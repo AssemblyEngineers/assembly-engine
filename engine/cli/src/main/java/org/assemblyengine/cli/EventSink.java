@@ -11,12 +11,15 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.core.ComponentsAdded;
 import org.assemblyengine.engine.core.DiffOutcome;
+import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Pruned;
 import org.assemblyengine.engine.core.Queried;
 import org.assemblyengine.engine.core.RollbackOutcome;
+import org.assemblyengine.engine.core.ScenePruned;
 import org.assemblyengine.engine.core.ServerInfo;
 import org.assemblyengine.engine.core.Verification;
 
@@ -92,8 +95,8 @@ final class EventSink {
     out.print("\n");
   }
 
-  /// Draws an event as text: nothing for the start and progress of a command, which only the JSON
-  /// stream reports, and a line for how it ended. The cases follow the order of [Event].
+  /// Draws the human-readable outcome. Starts, progress and staged transaction totals are
+  /// machine-readable events. The text stream reports the individual stage receipts.
   private void text(Event event) {
     switch (event) {
       case Event.Started _,
@@ -121,76 +124,93 @@ final class EventSink {
           Event.SolveStarted _,
           Event.StaleSolveStarted _,
           Event.StaleSolveJob _,
-          Event.SolveProgress _ -> {}
+          Event.SolveProgress _,
+          Event.StagesApplied _,
+          Event.StagesRolledBack _ -> {}
       case Event.ComponentsMet met ->
           met.met().forEach(component -> out.print(componentLine(component) + "\n"));
       case Event.Finished finished ->
           out.print(
               "files: " + finished.files() + ", rewritten: " + finished.rewritten().size() + "\n");
-      case Event.FixFinished finished ->
-          out.print(
-              "files: "
-                  + finished.files()
-                  + ", rewritten: "
-                  + finished.rewritten().size()
-                  + ", fixed: "
-                  + finished.fixed()
-                  + "\n");
+      case Event.FixFinished finished -> fixed(finished);
       case Event.Stored stored -> out.print("stored: " + stored.path() + "\n");
       case Event.SnapshotsPruned pruned -> pruned(pruned.pruned());
-      // A prune of the scene store that removes nothing prints nothing.
-      case Event.SceneFilesPruned pruned -> {
-        String verb = pruned.pruned().dryRun() ? "would-remove " : "remove ";
-        pruned.pruned().paths().forEach(path -> out.print(verb + path + "\n"));
-      }
-      case Event.Planned planned -> {
-        planned.findings().forEach(finding -> out.print(Lines.finding(finding) + "\n"));
-        out.print("planned: " + planned.path() + "\n");
-      }
-      case Event.Warned warned ->
-          warned.findings().forEach(finding -> out.print(Lines.finding(finding) + "\n"));
+      case Event.SceneFilesPruned pruned -> scenePruned(pruned.pruned());
+      case Event.Planned planned -> planned(planned);
+      case Event.Warned warned -> findings(warned.findings());
       case Event.Applied applied -> out.print("applied: " + applied.path() + "\n");
       case Event.StageApplied applied -> out.print("applied: " + applied.path() + "\n");
-      case Event.StagesApplied _ -> {}
       case Event.Rehearsed rehearsed -> out.print("dry run passed: " + rehearsed.planId() + "\n");
       case Event.RolledBack rolledBack -> rolledBack(rolledBack.path(), rolledBack.left());
       case Event.StageRolledBack rolledBack -> rolledBack(rolledBack.path(), rolledBack.left());
-      case Event.StagesRolledBack _ -> {}
       case Event.Checked checked -> checked(checked);
       case Event.Verified verified ->
           out.print(
               "verified: " + verified.records() + " records in " + verified.files() + " files\n");
       case Event.Diffed diffed -> diffed(diffed.verdict());
-      case Event.Accepted accepted ->
-          out.print(
-              "accepted: "
-                  + accepted.accepted()
-                  + " records"
-                  + accepted.acceptance().map(id -> " in " + id).orElse("")
-                  + "\n");
+      case Event.Accepted accepted -> accepted(accepted);
       case Event.Rendered rendered -> out.print("rendered: " + rendered.path() + "\n");
       case Event.Built built -> out.print("built: " + built.path() + "\n");
       case Event.Informed informed -> informed(informed.info());
       case Event.QueryAnswered answered -> queried(answered.answer());
       case Event.Noted noted -> out.print("noted: " + noted.path() + "\n");
       case Event.Explained explained -> explained(explained.entry());
-      case Event.ViewFailed failed -> out.print(Lines.finding(failed.finding()) + "\n");
+      case Event.ViewFailed failed -> finding(failed.finding());
       case Event.SolveFinished finished -> result(finished.result());
-      case Event.SolveRefused refused -> {
-        refused.result().ifPresent(this::result);
-        refused.findings().forEach(finding -> out.print(Lines.finding(finding) + "\n"));
-      }
+      case Event.SolveRefused refused -> solveRefused(refused);
       case Event.StaleSolveFinished finished -> reviewed(finished.review());
-      case Event.StaleSolveRefused refused ->
-          refused.findings().forEach(finding -> out.print(Lines.finding(finding) + "\n"));
-      case Event.Refused refused ->
-          refused.findings().forEach(finding -> out.print(Lines.finding(finding) + "\n"));
-      case Event.WaitingForSolve waiting -> {
-        waiting.findings().forEach(finding -> out.print(Lines.finding(finding) + "\n"));
-        out.print("Planning is waiting for a solve.\n");
-      }
+      case Event.StaleSolveRefused refused -> findings(refused.findings());
+      case Event.Refused refused -> findings(refused.findings());
+      case Event.WaitingForSolve waiting -> waitingForSolve(waiting);
       case Event.Failed failed -> err.print(Lines.fault(failed.fault()) + "\n");
     }
+  }
+
+  /// A file may contain several fixes, so the two counts are reported separately.
+  private void fixed(Event.FixFinished finished) {
+    out.print(
+        "files: "
+            + finished.files()
+            + ", rewritten: "
+            + finished.rewritten().size()
+            + ", fixed: "
+            + finished.fixed()
+            + "\n");
+  }
+
+  /// The plan's findings precede the path that announces the completed plan.
+  private void planned(Event.Planned planned) {
+    findings(planned.findings());
+    out.print("planned: " + planned.path() + "\n");
+  }
+
+  /// A drift acceptance with no records has no file to report.
+  private void accepted(Event.Accepted accepted) {
+    out.print(
+        "accepted: "
+            + accepted.accepted()
+            + " records"
+            + accepted.acceptance().map(id -> " in " + id).orElse("")
+            + "\n");
+  }
+
+  /// A standalone result can be examined even when the command ends with a refusal.
+  private void solveRefused(Event.SolveRefused refused) {
+    refused.result().ifPresent(this::result);
+    findings(refused.findings());
+  }
+
+  private void waitingForSolve(Event.WaitingForSolve waiting) {
+    findings(waiting.findings());
+    out.print("Planning is waiting for a solve.\n");
+  }
+
+  private void findings(List<Finding> findings) {
+    findings.forEach(this::finding);
+  }
+
+  private void finding(Finding finding) {
+    out.print(Lines.finding(finding) + "\n");
   }
 
   /// Draws the review set of a run that solves every pending element: a line for each job in solve
@@ -208,7 +228,7 @@ final class EventSink {
     out.print("review set: accept or refuse these proposals together in a client\n");
   }
 
-  private void result(org.assemblyengine.canonical.json.JsonObject result) {
+  private void result(JsonObject result) {
     out.print("result: ");
     out.writeBytes(CanonicalJson.write(result));
     out.print("\n");
@@ -283,6 +303,12 @@ final class EventSink {
     }
   }
 
+  /// An empty scene prune has no path lines. Snapshot prune reports its empty result explicitly.
+  private void scenePruned(ScenePruned pruned) {
+    String verb = pruned.dryRun() ? "would-remove " : "remove ";
+    pruned.paths().forEach(path -> out.print(verb + path + "\n"));
+  }
+
   /// Draws a component `ae component add` met as one line: its id and fingerprint when it was
   /// added, and its id alone when it was in the lock already.
   private static String componentLine(ComponentsAdded.Met component) {
@@ -338,7 +364,7 @@ final class EventSink {
                   + floating.physicalFindings()
                   + "\n");
       case Verification.NotChecked notChecked -> {
-        notChecked.findings().forEach(finding -> out.print(Lines.finding(finding) + "\n"));
+        findings(notChecked.findings());
         out.print("not checked: " + receipt + "\n");
       }
     }
@@ -359,7 +385,7 @@ final class EventSink {
                   + String.join(", ", drifted.receipts())
                   + "\n");
       case DiffOutcome.NotChecked notChecked -> {
-        out.print(Lines.finding(notChecked.finding()) + "\n");
+        finding(notChecked.finding());
         out.print("not checked\n");
       }
     }

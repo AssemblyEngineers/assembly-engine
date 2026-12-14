@@ -18,399 +18,437 @@ import org.assemblyengine.engine.core.DiffOutcome;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.core.PruneRequest;
 import org.assemblyengine.engine.core.Pruned;
 import org.assemblyengine.engine.core.Queried;
 import org.assemblyengine.engine.core.Region;
 import org.assemblyengine.engine.core.RollbackOutcome;
+import org.assemblyengine.engine.core.ScenePruned;
 import org.assemblyengine.engine.core.ServerInfo;
 import org.assemblyengine.engine.core.Verification;
 
-/// The JSON form of an event, which `--json` writes one per line and the text rendering is drawn
-/// from. Every event has an `event` member naming its kind: `started`, `progress`, `finished`,
-/// `stage_finished`, `refused` or `failed`. A `JsonObject` keeps its members in code point order of
-/// their keys, so the order they are listed in here carries no meaning.
+/// The JSON form of a command event. Its `event` member is `started`, `progress`, `warned`, `job`,
+/// `stage_finished`, `finished`, `refused` or `failed`. The JSON stream writes one object per line.
+/// `JsonObject` sorts members by key in code point order. Arrays preserve the order supplied by
+/// each event.
 ///
-/// The writers are grouped by the command whose event they write, in the order of [Event]. `of`
-/// writes each event that a few members make. The finished events of `ae check` and `ae index diff`
-/// vary by verdict and each have a method of their own below it.
+/// The exhaustive dispatch follows [Event]. Payloads that have their own shape are written by the
+/// command's encoder. Shared shapes such as finding-only events use the same encoder.
 final class EventJson {
   private EventJson() {}
 
   /// The event as a JSON value.
   static JsonValue of(Event event) {
     return switch (event) {
-      // ae fmt
       case Event.Started started ->
-          object(
-              Map.of(
-                  "command", text("fmt"),
-                  "event", text("started"),
-                  "mode", text(started.mode().name().toLowerCase(Locale.ROOT))));
-      case Event.Progress progress ->
-          object(
-              Map.of(
-                  "done", number(progress.done()),
-                  "event", text("progress"),
-                  "total", number(progress.total())));
-      case Event.Finished finished ->
-          object(
-              Map.of(
-                  "event", text("finished"),
-                  "files", number(finished.files()),
-                  "rewritten",
-                      new JsonArray(finished.rewritten().stream().map(EventJson::text).toList())));
-      // ae fix
-      case Event.FixStarted _ -> object(Map.of("command", text("fix"), "event", text("started")));
-      case Event.FixFinished finished ->
-          object(
-              Map.of(
-                  "event", text("finished"),
-                  "files", number(finished.files()),
-                  "fixed", number(finished.fixed()),
-                  "rewritten",
-                      new JsonArray(finished.rewritten().stream().map(EventJson::text).toList())));
-      // ae fetch
+          started("fmt", "mode", text(started.mode().name().toLowerCase(Locale.ROOT)));
+      case Event.Progress progress -> progress(progress.done(), number(progress.total()));
+      case Event.Finished finished -> formatted(finished);
+      case Event.FixStarted _ -> started("fix");
+      case Event.FixFinished finished -> fixed(finished);
       case Event.FetchStarted started ->
-          object(
-              Map.of(
-                  "command", text("fetch " + started.kind()),
-                  "event", text("started"),
-                  "server", text(started.server())));
-      case Event.FetchProgress progress ->
-          object(
-              Map.of(
-                  "box", box(progress.tile()),
-                  "done", number(progress.done()),
-                  "event", text("progress"),
-                  "path", text(progress.path()),
-                  "reused", progress.reused() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
-                  "total", number(progress.total())));
+          started("fetch " + started.kind(), "server", text(started.server()));
+      case Event.FetchProgress progress -> tileStored(progress);
       case Event.Stored stored ->
           object(Map.of("event", text("finished"), "path", text(stored.path())));
-      // ae prune snapshots
-      case Event.PruneStarted started ->
-          object(
-              Map.of(
-                  "abandon_fetches",
-                  started.request().abandonFetches() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
-                  "command",
-                  text("prune snapshots"),
-                  "dry_run",
-                  started.request().dryRun() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
-                  "event",
-                  text("started"),
-                  "keep",
-                  new JsonArray(
-                      started.request().keep().stream()
-                          .map(keep -> text(keep.digits()))
-                          .toList())));
-      case Event.SnapshotsPruned pruned ->
-          object(
-              Map.of(
-                  "dry_run",
-                  pruned.pruned().dryRun() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
-                  "event",
-                  text("finished"),
-                  "files",
-                  new JsonArray(pruned.pruned().files().stream().map(EventJson::file).toList())));
-      // ae prune scene
-      case Event.ScenePruneStarted _ ->
-          object(Map.of("command", text("prune scene"), "event", text("started")));
-      case Event.SceneFilesPruned pruned ->
-          object(
-              Map.of(
-                  "dry_run",
-                  pruned.pruned().dryRun() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
-                  "event",
-                  text("finished"),
-                  "paths",
-                  new JsonArray(pruned.pruned().paths().stream().map(EventJson::text).toList())));
-      // ae plan
-      case Event.PlanStarted started ->
-          object(
-              Map.of(
-                  "command", text("plan"),
-                  "event", text("started"),
-                  "registry", text(started.registry().digits()),
-                  "snapshot", text(started.snapshot().digits())));
-      case Event.Planned planned ->
-          object(
-              Map.of(
-                  "event", text("finished"),
-                  "findings", findings(planned.findings()),
-                  "path", text(planned.path()),
-                  "plan_id", text(planned.planId())));
-      // ae apply
-      case Event.ApplyStarted started ->
-          object(
-              Map.of(
-                  "command", text("apply"),
-                  "event", text("started"),
-                  "plan_id", text(started.planId()),
-                  "server", text(started.server())));
-      case Event.Warned warned ->
-          object(Map.of("event", text("warned"), "findings", findings(warned.findings())));
-      case Event.Applied applied ->
-          object(
-              Map.of(
-                  "cells", number(applied.cells()),
-                  "event", text("finished"),
-                  "path", text(applied.path()),
-                  "plan_id", text(applied.planId()),
-                  "receipt_id", text(applied.receiptId())));
-      case Event.StageApplied applied ->
-          object(
-              Map.of(
-                  "cells", number(applied.cells()),
-                  "event", text("stage_finished"),
-                  "path", text(applied.path()),
-                  "plan_id", text(applied.planId()),
-                  "receipt_id", text(applied.receiptId()),
-                  "stage", number(applied.stage())));
-      case Event.StagesApplied applied ->
-          object(
-              Map.of(
-                  "cells", number(applied.cells()),
-                  "event", text("finished"),
-                  "plan_id", text(applied.planId())));
-      case Event.Rehearsed rehearsed ->
-          object(
-              Map.of(
-                  "cells", number(rehearsed.cells()),
-                  "event", text("finished"),
-                  "plan_id", text(rehearsed.planId())));
-      // ae rollback
-      case Event.RollbackStarted started ->
-          object(
-              Map.of(
-                  "command", text("rollback"),
-                  "event", text("started"),
-                  "receipt_id", text(started.receiptId()),
-                  "server", text(started.server())));
-      case Event.RolledBack rolledBack ->
-          withLeft(
-              rolledBack.left(),
-              Map.of(
-                  "cells", number(rolledBack.cells()),
-                  "event", text("finished"),
-                  "path", text(rolledBack.path()),
-                  "receipt_id", text(rolledBack.receiptId()),
-                  "rolls_back", text(rolledBack.rollsBack())));
-      case Event.StageRolledBack rolledBack ->
-          withLeft(
-              rolledBack.left(),
-              Map.of(
-                  "cells", number(rolledBack.cells()),
-                  "event", text("stage_finished"),
-                  "path", text(rolledBack.path()),
-                  "receipt_id", text(rolledBack.receiptId()),
-                  "rolls_back", text(rolledBack.rollsBack()),
-                  "stage", number(rolledBack.stage())));
-      case Event.StagesRolledBack rolledBack ->
-          object(
-              Map.of(
-                  "cells", number(rolledBack.cells()),
-                  "event", text("finished"),
-                  "rolls_back", text(rolledBack.rollsBack())));
-      // ae check
-      case Event.CheckStarted started ->
-          object(
-              Map.of(
-                  "command", text("check"),
-                  "event", text("started"),
-                  "receipt_id", text(started.receiptId()),
-                  "snapshot", text(started.snapshot().digits())));
+      case Event.PruneStarted started -> pruningSnapshots(started.request());
+      case Event.SnapshotsPruned pruned -> snapshotsPruned(pruned.pruned());
+      case Event.ScenePruneStarted _ -> started("prune scene");
+      case Event.SceneFilesPruned pruned -> scenePruned(pruned.pruned());
+      case Event.PlanStarted started -> planning(started);
+      case Event.Planned planned -> planned(planned);
+      case Event.ApplyStarted started -> applying(started);
+      case Event.Warned warned -> findingEvent("warned", warned.findings());
+      case Event.Applied applied -> applied(applied);
+      case Event.StageApplied applied -> stageApplied(applied);
+      case Event.StagesApplied applied -> applySummary(applied.planId(), applied.cells());
+      case Event.Rehearsed rehearsed -> applySummary(rehearsed.planId(), rehearsed.cells());
+      case Event.RollbackStarted started -> rollingBack(started);
+      case Event.RolledBack rolledBack -> rolledBack(rolledBack);
+      case Event.StageRolledBack rolledBack -> stageRolledBack(rolledBack);
+      case Event.StagesRolledBack rolledBack -> stagesRolledBack(rolledBack);
+      case Event.CheckStarted started -> checking(started);
       case Event.Checked checked -> checked(checked);
-      // ae index
-      case Event.VerifyStarted _ ->
-          object(Map.of("command", text("index verify"), "event", text("started")));
-      case Event.Verified verified ->
-          object(
-              Map.of(
-                  "event",
-                  text("finished"),
-                  "files",
-                  number(verified.files()),
-                  "receipt",
-                  verified.receipt().<JsonValue>map(EventJson::text).orElse(JsonNull.NULL),
-                  "records",
-                  number(verified.records())));
+      case Event.VerifyStarted _ -> started("index verify");
+      case Event.Verified verified -> verified(verified);
       case Event.DiffStarted started ->
-          object(
-              Map.of(
-                  "command", text("index diff"),
-                  "event", text("started"),
-                  "snapshot", text(started.snapshot().digits())));
+          started("index diff", "snapshot", text(started.snapshot().digits()));
       case Event.Diffed diffed -> diffed(diffed.verdict());
       case Event.AcceptStarted started ->
-          object(
-              Map.of(
-                  "command", text("index accept-drift"),
-                  "event", text("started"),
-                  "snapshot", text(started.snapshot().digits())));
-      case Event.Accepted accepted ->
-          object(
-              Map.of(
-                  "accepted",
-                  number(accepted.accepted()),
-                  "acceptance",
-                  accepted.acceptance().<JsonValue>map(EventJson::text).orElse(JsonNull.NULL),
-                  "event",
-                  text("finished")));
-      // ae render
-      case Event.RenderStarted started ->
-          object(
-              Map.of(
-                  "command", text("render"),
-                  "event", text("started"),
-                  "image", text(started.image().text()),
-                  "plan_id", text(started.planId()),
-                  "view", text(started.view())));
-      case Event.Rendered rendered ->
-          object(
-              Map.of(
-                  "event", text("finished"),
-                  "findings", findings(List.of()),
-                  "path", text(rendered.path())));
-      // ae assets build
-      case Event.AssetsStarted started ->
-          object(
-              Map.of(
-                  "command", text("assets build"),
-                  "event", text("started"),
-                  "game", text(started.game()),
-                  "out", text(started.out())));
-      case Event.Built built ->
-          object(
-              Map.of(
-                  "entries", number(built.entries()),
-                  "event", text("finished"),
-                  "path", text(built.path()),
-                  "sha256", text(built.sha256())));
-      // ae info
-      case Event.InfoStarted started ->
-          object(
-              Map.of(
-                  "command", text("info"),
-                  "event", text("started"),
-                  "server", text(started.server())));
+          started("index accept-drift", "snapshot", text(started.snapshot().digits()));
+      case Event.Accepted accepted -> accepted(accepted);
+      case Event.RenderStarted started -> rendering(started);
+      case Event.Rendered rendered -> rendered(rendered);
+      case Event.AssetsStarted started -> buildingAssets(started);
+      case Event.Built built -> assetsBuilt(built);
+      case Event.InfoStarted started -> started("info", "server", text(started.server()));
       case Event.Informed informed -> informed(informed.info());
-      // ae query
-      case Event.QueryStarted started ->
-          object(
-              Map.of(
-                  "command", text("query"),
-                  "event", text("started"),
-                  "max", corner(started.max()),
-                  "min", corner(started.min()),
-                  "snapshot", text(started.snapshot().text())));
+      case Event.QueryStarted started -> querying(started);
       case Event.QueryAnswered answered -> queried(answered.answer());
-      // ae receipt note
-      case Event.NoteStarted started ->
-          object(
-              Map.of(
-                  "command", text("receipt note"),
-                  "event", text("started"),
-                  "plan_id", text(started.planId())));
-      case Event.Noted noted ->
-          object(
-              Map.of(
-                  "event", text("finished"),
-                  "path", text(noted.path()),
-                  "plan_id", text(noted.planId())));
-      // ae explain
-      case Event.ExplainStarted started ->
-          object(
-              Map.of(
-                  "code", text(started.code()),
-                  "command", text("explain"),
-                  "event", text("started")));
+      case Event.NoteStarted started -> started("receipt note", "plan_id", text(started.planId()));
+      case Event.Noted noted -> noted(noted);
+      case Event.ExplainStarted started -> started("explain", "code", text(started.code()));
       case Event.Explained explained -> explained(explained.entry());
-      // ae component add
-      case Event.ComponentStarted started ->
-          object(
-              Map.of(
-                  "command", text("component add"),
-                  "event", text("started"),
-                  "id", text(started.id())));
+      case Event.ComponentStarted started -> started("component add", "id", text(started.id()));
       case Event.ComponentFilesStarted started ->
-          object(
-              Map.of(
-                  "command",
-                  text("component add"),
-                  "event",
-                  text("started"),
-                  "files",
-                  new JsonArray(started.files().stream().map(EventJson::text).toList())));
+          started("component add", "files", strings(started.files()));
       case Event.ComponentsMet met -> componentsMet(met.met());
-      case Event.SolveStarted started ->
-          object(
-              Map.of(
-                  "event", text("started"),
-                  "command", text("solve"),
-                  "element", text(started.element()),
-                  "component", text(started.component()),
-                  "solver", text(started.solver())));
-      case Event.SolveProgress progress ->
-          object(
-              Map.of(
-                  "event", text("progress"),
-                  "done", number(progress.done()),
-                  "total",
-                      progress.total().isPresent()
-                          ? number(progress.total().getAsLong())
-                          : JsonNull.NULL));
+      case Event.SolveStarted started -> solving(started);
+      case Event.SolveProgress progress -> solveProgress(progress);
       case Event.SolveFinished finished ->
           object(Map.of("event", text("finished"), "result", finished.result()));
       case Event.SolveRefused refused ->
-          object(
-              Map.of(
-                  "event", text("refused"),
-                  "findings", findings(refused.findings()),
-                  "result", refused.result().<JsonValue>map(value -> value).orElse(JsonNull.NULL)));
-      case Event.StaleSolveStarted _ ->
-          object(
-              Map.of(
-                  "event", text("started"), "command", text("solve"), "stale", JsonBoolean.TRUE));
-      case Event.StaleSolveJob job ->
-          object(
-              Map.of(
-                  "event", text("job"),
-                  "job", text(job.job()),
-                  "element", text(job.element()),
-                  "component", text(job.component()),
-                  "solver", text(job.solver())));
-      case Event.StaleSolveFinished finished ->
-          object(
-              Map.of(
-                  "event",
-                  text("finished"),
-                  "review",
-                  new JsonArray(
-                      finished.review().stream()
-                          .<JsonValue>map(Event.StaleSolveFinished.Reviewed::result)
-                          .toList())));
+          solveRefused(
+              findings(refused.findings()),
+              refused.result().<JsonValue>map(value -> value).orElse(JsonNull.NULL));
+      case Event.StaleSolveStarted _ -> started("solve", "stale", JsonBoolean.TRUE);
+      case Event.StaleSolveJob job -> staleSolveJob(job);
+      case Event.StaleSolveFinished finished -> staleSolveFinished(finished.review());
       case Event.StaleSolveRefused refused ->
-          object(
-              Map.of(
-                  "event", text("refused"),
-                  "findings", findings(refused.findings()),
-                  "result", refused.result().<JsonValue>map(value -> value).orElse(JsonNull.NULL)));
-      // A view without an image, a refusal and a failure
-      case Event.ViewFailed failed ->
-          object(
-              Map.of("event", text("finished"), "findings", findings(List.of(failed.finding()))));
-      case Event.Refused refused ->
-          object(Map.of("event", text("refused"), "findings", findings(refused.findings())));
-      case Event.WaitingForSolve waiting ->
-          object(
-              Map.of(
-                  "event", text("refused"),
-                  "reason", text("needs_solve"),
-                  "findings", standingFindings(waiting.findings())));
+          solveRefused(
+              findings(refused.findings()),
+              refused.result().<JsonValue>map(value -> value).orElse(JsonNull.NULL));
+      case Event.ViewFailed failed -> findingEvent("finished", List.of(failed.finding()));
+      case Event.Refused refused -> findingEvent("refused", refused.findings());
+      case Event.WaitingForSolve waiting -> waitingForSolve(waiting.findings());
       case Event.Failed failed ->
           object(Map.of("event", text("failed"), "fault", fault(failed.fault())));
     };
+  }
+
+  private static JsonValue started(String command) {
+    return object(Map.of("command", text(command), "event", text("started")));
+  }
+
+  private static JsonValue started(String command, String member, JsonValue value) {
+    return object(Map.of("command", text(command), "event", text("started"), member, value));
+  }
+
+  private static JsonValue progress(long done, JsonValue total) {
+    return object(Map.of("done", number(done), "event", text("progress"), "total", total));
+  }
+
+  /// Formatting reports the files it rewrote, in the order it processed them.
+  private static JsonValue formatted(Event.Finished finished) {
+    return object(
+        Map.of(
+            "event", text("finished"),
+            "files", number(finished.files()),
+            "rewritten", strings(finished.rewritten())));
+  }
+
+  /// Fixing also reports the number of fixes, which can exceed the number of rewritten files.
+  private static JsonValue fixed(Event.FixFinished finished) {
+    return object(
+        Map.of(
+            "event", text("finished"),
+            "files", number(finished.files()),
+            "fixed", number(finished.fixed()),
+            "rewritten", strings(finished.rewritten())));
+  }
+
+  /// A reused tile still counts toward the progress of the current fetch.
+  private static JsonValue tileStored(Event.FetchProgress progress) {
+    return object(
+        Map.of(
+            "box", box(progress.tile()),
+            "done", number(progress.done()),
+            "event", text("progress"),
+            "path", text(progress.path()),
+            "reused", progress.reused() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
+            "total", number(progress.total())));
+  }
+
+  /// The start reports the prune request's selectors, before it resolves any of them to files.
+  private static JsonValue pruningSnapshots(PruneRequest request) {
+    return object(
+        Map.of(
+            "abandon_fetches",
+            request.abandonFetches() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
+            "command",
+            text("prune snapshots"),
+            "dry_run",
+            request.dryRun() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
+            "event",
+            text("started"),
+            "keep",
+            new JsonArray(request.keep().stream().map(keep -> text(keep.digits())).toList())));
+  }
+
+  /// Dry runs report the same file identities and removal order as a prune that writes.
+  private static JsonValue snapshotsPruned(Pruned pruned) {
+    return object(
+        Map.of(
+            "dry_run",
+            pruned.dryRun() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
+            "event",
+            text("finished"),
+            "files",
+            new JsonArray(pruned.files().stream().map(EventJson::file).toList())));
+  }
+
+  /// Scene prune identifies removed results by their paths.
+  private static JsonValue scenePruned(ScenePruned pruned) {
+    return object(
+        Map.of(
+            "dry_run", pruned.dryRun() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
+            "event", text("finished"),
+            "paths", strings(pruned.paths())));
+  }
+
+  /// The start identifies the requested registry and snapshot by their supplied prefixes.
+  private static JsonValue planning(Event.PlanStarted started) {
+    return object(
+        Map.of(
+            "command", text("plan"),
+            "event", text("started"),
+            "registry", text(started.registry().digits()),
+            "snapshot", text(started.snapshot().digits())));
+  }
+
+  /// A finished plan includes its findings even when the compile produced no blocking finding.
+  private static JsonValue planned(Event.Planned planned) {
+    return object(
+        Map.of(
+            "event", text("finished"),
+            "findings", findings(planned.findings()),
+            "path", text(planned.path()),
+            "plan_id", text(planned.planId())));
+  }
+
+  /// Before apply, the stream names the requested plan and server.
+  private static JsonValue applying(Event.ApplyStarted started) {
+    return object(
+        Map.of(
+            "command", text("apply"),
+            "event", text("started"),
+            "plan_id", text(started.planId()),
+            "server", text(started.server())));
+  }
+
+  /// A completed apply has a receipt whose id and path clients can use independently.
+  private static JsonValue applied(Event.Applied applied) {
+    return object(
+        Map.of(
+            "cells", number(applied.cells()),
+            "event", text("finished"),
+            "path", text(applied.path()),
+            "plan_id", text(applied.planId()),
+            "receipt_id", text(applied.receiptId())));
+  }
+
+  /// One committed stage has its own receipt and a stage number within the plan.
+  private static JsonValue stageApplied(Event.StageApplied applied) {
+    return object(
+        Map.of(
+            "cells", number(applied.cells()),
+            "event", text("stage_finished"),
+            "path", text(applied.path()),
+            "plan_id", text(applied.planId()),
+            "receipt_id", text(applied.receiptId()),
+            "stage", number(applied.stage())));
+  }
+
+  /// A dry run and the completion of a staged apply report a count without a receipt.
+  private static JsonValue applySummary(String planId, long cells) {
+    return object(
+        Map.of("cells", number(cells), "event", text("finished"), "plan_id", text(planId)));
+  }
+
+  /// Before rollback, the receipt is the existing apply receipt.
+  private static JsonValue rollingBack(Event.RollbackStarted started) {
+    return object(
+        Map.of(
+            "command", text("rollback"),
+            "event", text("started"),
+            "receipt_id", text(started.receiptId()),
+            "server", text(started.server())));
+  }
+
+  /// The rollback receipt is distinct from the apply receipt it undoes.
+  private static JsonValue rolledBack(Event.RolledBack rolledBack) {
+    return withLeft(
+        rolledBack.left(),
+        Map.of(
+            "cells", number(rolledBack.cells()),
+            "event", text("finished"),
+            "path", text(rolledBack.path()),
+            "receipt_id", text(rolledBack.receiptId()),
+            "rolls_back", text(rolledBack.rollsBack())));
+  }
+
+  /// A stage rollback identifies both receipts and preserves the order of the cells left behind.
+  private static JsonValue stageRolledBack(Event.StageRolledBack rolledBack) {
+    return withLeft(
+        rolledBack.left(),
+        Map.of(
+            "cells", number(rolledBack.cells()),
+            "event", text("stage_finished"),
+            "path", text(rolledBack.path()),
+            "receipt_id", text(rolledBack.receiptId()),
+            "rolls_back", text(rolledBack.rollsBack()),
+            "stage", number(rolledBack.stage())));
+  }
+
+  /// The final staged rollback count follows the receipt events and has no receipt of its own.
+  private static JsonValue stagesRolledBack(Event.StagesRolledBack rolledBack) {
+    return object(
+        Map.of(
+            "cells", number(rolledBack.cells()),
+            "event", text("finished"),
+            "rolls_back", text(rolledBack.rollsBack())));
+  }
+
+  /// Checking compares a published receipt with the selected stored snapshot.
+  private static JsonValue checking(Event.CheckStarted started) {
+    return object(
+        Map.of(
+            "command", text("check"),
+            "event", text("started"),
+            "receipt_id", text(started.receiptId()),
+            "snapshot", text(started.snapshot().digits())));
+  }
+
+  /// Verification reports a null receipt for a site with no index.
+  private static JsonValue verified(Event.Verified verified) {
+    return object(
+        Map.of(
+            "event", text("finished"),
+            "files", number(verified.files()),
+            "receipt", verified.receipt().<JsonValue>map(EventJson::text).orElse(JsonNull.NULL),
+            "records", number(verified.records())));
+  }
+
+  /// Zero retired records have no acceptance file, which the stream represents with null.
+  private static JsonValue accepted(Event.Accepted accepted) {
+    return object(
+        Map.of(
+            "accepted", number(accepted.accepted()),
+            "acceptance",
+                accepted.acceptance().<JsonValue>map(EventJson::text).orElse(JsonNull.NULL),
+            "event", text("finished")));
+  }
+
+  /// The start reports the selected view and image kind even if rendering later fails.
+  private static JsonValue rendering(Event.RenderStarted started) {
+    return object(
+        Map.of(
+            "command", text("render"),
+            "event", text("started"),
+            "image", text(started.image().text()),
+            "plan_id", text(started.planId()),
+            "view", text(started.view())));
+  }
+
+  /// The empty findings list distinguishes an image from a view that ended with a finding.
+  private static JsonValue rendered(Event.Rendered rendered) {
+    return object(
+        Map.of(
+            "event",
+            text("finished"),
+            "findings",
+            findings(List.of()),
+            "path",
+            text(rendered.path())));
+  }
+
+  /// The output path is the one requested by the command, before building the archive.
+  private static JsonValue buildingAssets(Event.AssetsStarted started) {
+    return object(
+        Map.of(
+            "command", text("assets build"),
+            "event", text("started"),
+            "game", text(started.game()),
+            "out", text(started.out())));
+  }
+
+  /// The archive digest lets a reader identify the exact bytes emitted by the build.
+  private static JsonValue assetsBuilt(Event.Built built) {
+    return object(
+        Map.of(
+            "entries", number(built.entries()),
+            "event", text("finished"),
+            "path", text(built.path()),
+            "sha256", text(built.sha256())));
+  }
+
+  /// An inspection record belongs to the plan named in the request.
+  private static JsonValue noted(Event.Noted noted) {
+    return object(
+        Map.of(
+            "event",
+            text("finished"),
+            "path",
+            text(noted.path()),
+            "plan_id",
+            text(noted.planId())));
+  }
+
+  /// A query start echoes the selector as written and the inclusive corners.
+  private static JsonValue querying(Event.QueryStarted started) {
+    return object(
+        Map.of(
+            "command", text("query"),
+            "event", text("started"),
+            "max", corner(started.max()),
+            "min", corner(started.min()),
+            "snapshot", text(started.snapshot().text())));
+  }
+
+  /// A standalone solve identifies the concrete element and solver before reporting progress.
+  private static JsonValue solving(Event.SolveStarted started) {
+    return object(
+        Map.of(
+            "event", text("started"),
+            "command", text("solve"),
+            "element", text(started.element()),
+            "component", text(started.component()),
+            "solver", text(started.solver())));
+  }
+
+  /// A solver may report completed work before it knows its total.
+  private static JsonValue solveProgress(Event.SolveProgress progress) {
+    return progress(
+        progress.done(),
+        progress.total().isPresent() ? number(progress.total().getAsLong()) : JsonNull.NULL);
+  }
+
+  /// Each stale solve job identifies its element and solver before the review set is complete.
+  private static JsonValue staleSolveJob(Event.StaleSolveJob job) {
+    return object(
+        Map.of(
+            "event", text("job"),
+            "job", text(job.job()),
+            "element", text(job.element()),
+            "component", text(job.component()),
+            "solver", text(job.solver())));
+  }
+
+  /// The review set retains the order in which its jobs ran.
+  private static JsonValue staleSolveFinished(List<Event.StaleSolveFinished.Reviewed> review) {
+    return object(
+        Map.of(
+            "event",
+            text("finished"),
+            "review",
+            new JsonArray(
+                review.stream()
+                    .<JsonValue>map(Event.StaleSolveFinished.Reviewed::result)
+                    .toList())));
+  }
+
+  /// Both solve modes expose a retained result on refusal, or null when no result was saved.
+  private static JsonValue solveRefused(JsonValue findings, JsonValue result) {
+    return object(Map.of("event", text("refused"), "findings", findings, "result", result));
+  }
+
+  /// Standing travels with each pending finding because other findings can accompany it.
+  private static JsonValue waitingForSolve(List<Finding> refusals) {
+    return object(
+        Map.of(
+            "event", text("refused"),
+            "reason", text("needs_solve"),
+            "findings", standingFindings(refusals)));
   }
 
   /// The finished event of `ae component add`: the components added, as their id and fingerprint,
@@ -505,8 +543,7 @@ final class EventJson {
   private static JsonValue explained(Catalog.Entry entry) {
     return object(
         Map.ofEntries(
-            Map.entry(
-                "causes", new JsonArray(entry.causes().stream().map(EventJson::text).toList())),
+            Map.entry("causes", strings(entry.causes())),
             Map.entry("code", text(entry.code())),
             Map.entry("downgradable", entry.downgradable() ? JsonBoolean.TRUE : JsonBoolean.FALSE),
             Map.entry("event", text("finished")),
@@ -528,8 +565,7 @@ final class EventJson {
             new LinkedHashMap<String, JsonValue>(
                 Map.of(
                     "event", text("finished"),
-                    "not_checked",
-                        new JsonArray(landed.notChecked().stream().map(EventJson::text).toList()),
+                    "not_checked", strings(landed.notChecked()),
                     "plan_id", text(landed.planId()),
                     "receipt_id", receipt,
                     "verdict", text("landed")));
@@ -582,8 +618,7 @@ final class EventJson {
                   "drifted", number(drifted.drifted()),
                   "event", text("finished"),
                   "read", number(drifted.read()),
-                  "receipts",
-                      new JsonArray(drifted.receipts().stream().map(EventJson::text).toList()),
+                  "receipts", strings(drifted.receipts()),
                   "unread", number(drifted.unread()),
                   "verdict", text("drifted")));
       case DiffOutcome.NotChecked notChecked ->
@@ -607,6 +642,10 @@ final class EventJson {
 
   private static JsonValue findings(List<Finding> findings) {
     return new JsonArray(findings.stream().map(EventJson::finding).toList());
+  }
+
+  private static JsonValue findingEvent(String kind, List<Finding> findings) {
+    return object(Map.of("event", text(kind), "findings", findings(findings)));
   }
 
   /// The findings as [#findings] writes them, each that waits for a solve also with its standing.
@@ -726,6 +765,10 @@ final class EventJson {
 
   private static JsonValue text(String value) {
     return new JsonString(value);
+  }
+
+  private static JsonValue strings(List<String> values) {
+    return new JsonArray(values.stream().map(EventJson::text).toList());
   }
 
   private static JsonValue number(long value) {

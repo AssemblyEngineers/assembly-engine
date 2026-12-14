@@ -26,63 +26,32 @@ final class ValueExplanations {
 
   private ValueExplanations() {}
 
-  /// `AE2004`: a value the member does not accept.
+  /// Explains a rejected member or record field value (`AE2004` and `AE2500`).
   static void value(Explainer explainer, Draft draft, Located at) {
-    String name = ((Finding.Named) draft.finding()).name();
-    // A value inside a record of a list is a field's, and the field's type is the member's own.
-    Optional<Explainer.RecordContext> record = explainer.recordAtField(at);
-    Optional<EditorResult.Field> field = record.flatMap(context -> context.field(name));
-    String owner =
-        record.isPresent()
-            ? record.orElseThrow().owner(at.block().orElseThrow())
-            : at.block().map(Explainer::label).orElse("The block");
-    String type =
-        field.map(EditorResult.Field::type).orElseGet(() -> expectedType(explainer, at, name));
-    String actual = actual(at);
+    ValueContext value = context(explainer, at, ((Finding.Named) draft.finding()).name());
     Cause cause = draft.finding().cause();
-    draft.fact("member", name).fact("expected_type", type);
+    draft.fact("member", value.name()).fact("expected_type", value.type());
     // An inverted box is placed at its member's name, so the token there is not its value.
-    if (cause != Cause.INVERTED_BOX) draft.fact("actual", actual);
+    if (cause != Cause.INVERTED_BOX) draft.fact("actual", value.actual());
 
     if (cause == Cause.WRONG_TYPE) {
-      draft
-          .summary(
-              "`"
-                  + name
-                  + "` of "
-                  + owner
-                  + " must be "
-                  + Explainer.typeText(type)
-                  + ", but it is "
-                  + actual
-                  + ".")
-          .step(
-              "Write `"
-                  + name
-                  + " = "
-                  + Explainer.exampleValue(type).replace("\n", " ").replaceAll(" +", " ")
-                  + "`"
-                  + (Explainer.exampleValue(type).contains("<")
-                      ? ", choosing the parts in angle brackets."
-                      : ", with the values you mean."));
-      quoteWord(draft, at, type);
+      wrongType(draft, at, value);
     } else if (cause == Cause.QUOTED_WORD) {
-      draft
-          .summary(
-              "`"
-                  + name
-                  + "` of "
-                  + owner
-                  + " takes a word, which is written without quotes, but it holds "
-                  + actual
-                  + ".")
-          .step("Write the value without quotes.");
-      unquoteWord(draft, at);
+      quotedWord(draft, at, value);
     } else if (cause == Cause.MALFORMED_RESOURCE_ID) {
-      resourceId(explainer, draft, at, owner, name);
+      resourceId(explainer, draft, at, value.owner(), value.name());
     } else if (cause == Cause.INVERTED_BOX) {
-      invertedBox(draft, at, owner);
-    } else if (cause == Cause.UNSUPPORTED_LANGUAGE) {
+      invertedBox(draft, at, value.owner());
+    } else if (cause == Cause.UNSUPPORTED_CHOICE) {
+      unsupportedChoice(explainer, draft, at, value);
+    } else {
+      unsupportedKernelValue(draft, cause, value.actual());
+    }
+  }
+
+  /// These kernel members have fixed choices outside the extension registry.
+  private static void unsupportedKernelValue(Draft draft, Cause cause, String actual) {
+    if (cause == Cause.UNSUPPORTED_LANGUAGE) {
       draft
           .summary(
               "`language` asks for version " + actual + ", but this engine reads only version `1`.")
@@ -99,29 +68,93 @@ final class ValueExplanations {
       draft
           .summary("`look` takes the word `top` or `iso`, but it holds " + actual + ".")
           .step("Write `look = top` for a plan view or `look = iso` for an isometric one.");
-    } else if (cause == Cause.UNSUPPORTED_CHOICE) {
-      List<String> words =
-          field
-              .map(EditorResult.Field::choices)
-              .orElseGet(() ->
-                  explainer
-                      .queries()
-                      .choices(at.path(), at.block().orElseThrow())
-                      .getOrDefault(name, List.of()));
-      String listed = String.join(", ", words.stream().map(word -> "`" + word + "`").toList());
-      draft
-          .summary(
-              "`"
-                  + name
-                  + "` of "
-                  + owner
-                  + " takes one of "
-                  + listed
-                  + ", but it holds "
-                  + actual
-                  + ".")
-          .step("Write `" + name + " = ` and one of those words.");
     }
+  }
+
+  /// The value expected by the declaration and what the captured source shows at the finding.
+  private record ValueContext(
+      String name, String owner, String type, String actual, Optional<EditorResult.Field> field) {}
+
+  /// Inside a record, the field's declaration supplies the type and any accepted choices.
+  private static ValueContext context(Explainer explainer, Located at, String name) {
+    // A value inside a record of a list is a field's, and the field's type is the member's own.
+    Optional<Explainer.RecordContext> record = explainer.recordAtField(at);
+    Optional<EditorResult.Field> field = record.flatMap(context -> context.field(name));
+    String owner =
+        record.isPresent()
+            ? record.orElseThrow().owner(at.block().orElseThrow())
+            : at.block().map(Explainer::label).orElse("The block");
+    String type =
+        field.map(EditorResult.Field::type).orElseGet(() -> expectedType(explainer, at, name));
+    return new ValueContext(name, owner, type, actual(at), field);
+  }
+
+  /// Examples with placeholders require a choice before they can be used as a replacement.
+  private static void wrongType(Draft draft, Located at, ValueContext value) {
+    String example = Explainer.exampleValue(value.type());
+    draft
+        .summary(
+            "`"
+                + value.name()
+                + "` of "
+                + value.owner()
+                + " must be "
+                + Explainer.typeText(value.type())
+                + ", but it is "
+                + value.actual()
+                + ".")
+        .step(
+            "Write `"
+                + value.name()
+                + " = "
+                + example.replace("\n", " ").replaceAll(" +", " ")
+                + "`"
+                + (example.contains("<")
+                    ? ", choosing the parts in angle brackets."
+                    : ", with the values you mean."));
+    quoteWord(draft, at, value.type());
+  }
+
+  /// A quoted word only gets an edit when the unquoted spelling is a grammatical name.
+  private static void quotedWord(Draft draft, Located at, ValueContext value) {
+    draft
+        .summary(
+            "`"
+                + value.name()
+                + "` of "
+                + value.owner()
+                + " takes a word, which is written without quotes, but it holds "
+                + value.actual()
+                + ".")
+        .step("Write the value without quotes.");
+    unquoteWord(draft, at);
+  }
+
+  /// Choice advice uses the field's own vocabulary inside a record, in declaration order.
+  private static void unsupportedChoice(
+      Explainer explainer, Draft draft, Located at, ValueContext value) {
+    List<String> words =
+        value
+            .field()
+            .map(EditorResult.Field::choices)
+            .orElseGet(() ->
+                explainer
+                    .queries()
+                    .choices(at.path(), at.block().orElseThrow())
+                    .getOrDefault(value.name(), List.of()));
+    String listed = String.join(", ", words.stream().map(word -> "`" + word + "`").toList());
+    draft
+        .summary(
+            "`"
+                + value.name()
+                + "` of "
+                + value.owner()
+                + " takes one of "
+                + listed
+                + ", but it holds "
+                + value.actual()
+                + ".")
+        .step("Write `" + value.name() + " = ` and one of those words.");
   }
 
   /// The member types that take a string, where a word is the wrong spelling and quotes are the

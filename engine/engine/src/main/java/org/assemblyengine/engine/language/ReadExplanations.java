@@ -145,7 +145,6 @@ final class ReadExplanations {
 
   /// The steps for a broken read: a verified candidate with an example, or how to provide one.
   private static void steps(Explainer explainer, Draft draft, Subject element, Broken broken) {
-    String what = readText(broken.read());
     if (broken.candidates().isEmpty()) {
       draft.step(
           "No element of the site can be read through `"
@@ -160,54 +159,67 @@ final class ReadExplanations {
       return;
     }
 
-    List<String> names =
-        broken.candidates().stream().map(c -> c.block().name().spelling()).toList();
-    Optional<String> misspelled = Near.single(broken.target(), names);
-    EditorQueries.Declaration candidate =
-        misspelled
-            .flatMap(near ->
-                broken.candidates().stream()
-                    .filter(c -> c.block().name().spelling().equals(near))
-                    .findFirst())
-            .orElse(broken.candidates().getFirst());
-    String name = candidate.block().name().spelling();
-    Block block = element.declaration().block();
+    replacementStep(explainer, draft, element, broken, preferredCandidate(broken));
+    intendedTargetStep(draft, broken);
+  }
+
+  /// A verified publisher, with whether the written name uniquely suggests this publisher.
+  private record Candidate(EditorQueries.Declaration declaration, boolean correctsSpelling) {
+    String name() {
+      return declaration.block().name().spelling();
+    }
+  }
+
+  /// A unique near match can repair a typo. Otherwise the first candidate in name order is only an
+  /// example, since choosing another publisher can change the element's cells.
+  private static Candidate preferredCandidate(Broken broken) {
+    List<EditorQueries.Declaration> candidates = broken.candidates();
+    List<String> names = candidates.stream().map(c -> c.block().name().spelling()).toList();
+    return Near.single(broken.target(), names)
+        .map(name -> new Candidate(candidates.get(names.indexOf(name)), true))
+        .orElseGet(() -> new Candidate(candidates.getFirst(), false));
+  }
+
+  /// Replaces only the token that named the unreadable element, including inside a list.
+  private static void spellingFix(
+      Draft draft, Subject element, Broken broken, Candidate candidate, Token token) {
+    String name = candidate.name();
+    draft
+        .summary(
+            draft.summaryText() + " `" + name + "`, which can be read, is spelled almost the same.")
+        .fix(
+            new Explanation.Fix(
+                "Change `" + broken.target() + "` to `" + name + "`",
+                "`" + element.name() + "` reads " + readText(broken.read()) + " of `" + name + "`.",
+                List.of(
+                    new Explanation.Edit(
+                        Explainer.range(element.declaration().path(), token.start(), token.end()),
+                        "\"" + name + "\"")),
+                true));
+  }
+
+  /// A replacement that passes the declaration check may still yield different cells.
+  private static void replacementStep(
+      Explainer explainer, Draft draft, Subject element, Broken broken, Candidate candidate) {
+    String name = candidate.name();
+    EditorQueries.Declaration source = element.declaration();
     String example =
         broken
             .value()
             .map(token ->
                 explainer.rewritten(
-                    element.declaration().path(),
-                    block,
-                    token.start(),
-                    token.end(),
-                    "\"" + name + "\""))
+                    source.path(), source.block(), token.start(), token.end(), "\"" + name + "\""))
             .orElse("");
-    if (misspelled.isPresent() && broken.value().isPresent()) {
-      Token token = broken.value().orElseThrow();
-      draft
-          .summary(
-              draft.summaryText()
-                  + " `"
-                  + name
-                  + "`, which can be read, is spelled almost the same.")
-          .fix(
-              new Explanation.Fix(
-                  "Change `" + broken.target() + "` to `" + name + "`",
-                  "`" + element.name() + "` reads " + what + " of `" + name + "`.",
-                  List.of(
-                      new Explanation.Edit(
-                          Explainer.range(element.declaration().path(), token.start(), token.end()),
-                          "\"" + name + "\"")),
-                  true));
+    if (candidate.correctsSpelling()) {
+      broken.value().ifPresent(token -> spellingFix(draft, element, broken, candidate, token));
     }
     draft.step(
         "Name an element that can be read instead, such as `"
             + name
             + "` ("
-            + Explainer.label(candidate.block())
+            + Explainer.label(candidate.declaration().block())
             + " in `"
-            + candidate.path()
+            + candidate.declaration().path()
             + "`)"
             + (broken.candidates().size() > 1
                 ? "; " + others(broken.candidates(), name) + " also pass this check"
@@ -219,10 +231,14 @@ final class ReadExplanations {
           "Naming another element changes what `"
               + element.name()
               + "` is built from: it reads "
-              + what
+              + readText(broken.read())
               + " of that element. Whether the element sets any cells under that role is only known"
               + " once it is lowered against a snapshot, so the check above cannot promise it.");
     }
+  }
+
+  /// A reader that wants the original target needs a publisher of the required kind.
+  private static void intendedTargetStep(Draft draft, Broken broken) {
     draft.step(
         "If you did mean `"
             + broken.target()

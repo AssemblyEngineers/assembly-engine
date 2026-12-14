@@ -55,7 +55,14 @@ public final class Explainer {
   public Explanation explain(Finding finding) {
     Located at = locate(finding);
     var draft = new Draft(finding, category(finding.code()));
-    switch (finding.code()) {
+    explainInContext(draft, at);
+    return catalog(draft).done();
+  }
+
+  /// Only findings with advice specific to the captured compile need a handler. All findings
+  /// receive the catalog's advice after any handler runs.
+  private void explainInContext(Draft draft, Located at) {
+    switch (draft.finding().code()) {
       case SYNTAX -> SourceExplanations.syntax(this, draft, at);
       case NUMBER_SYNTAX -> SourceExplanations.number(draft, at);
       case SITE_FILE -> SourceExplanations.siteFile(this, draft, at);
@@ -84,76 +91,24 @@ public final class Explainer {
           BLOCK_PACK_FAMILY ->
           InputExplanations.component(this, draft);
       case SOLVED_DATA -> solvedData(draft);
-      case NOT_CANONICAL,
-          WRITTEN_SOLVED_MEMBER,
-          ORPHAN_SOLVED_FILE,
-          RESERVED_PATH_SPELLING,
-          OVERLAPPING_PROTECTIONS,
-          CONFLICT,
-          PLAN_SUPPORT,
-          FAMILY,
-          COMMAND_LINE,
-          VIEW,
-          VIEW_OUTSIDE_BOUNDS,
-          PHYSICAL_COMPONENT,
-          PHYSICAL_FALLING,
-          PHYSICAL_LEAF,
-          ORIGINAL_GRAVITY_ORDER,
-          PHYSICAL_SEAM,
-          PHYSICAL_SUPPORT,
-          PHYSICAL_MISSING_SEAM,
-          RULE_EXTENSION,
-          PLAN_APPLY,
-          PLAN_UNREADABLE,
-          PLAN_UNCHANGED,
-          PLAN_FILL_SKIPPED,
-          APPLY_LIVE,
-          ROLLBACK_GATE,
-          UNKNOWN_CODE,
-          INDEX,
-          INDEX_DRIFT,
-          PLAN_STAGE,
-          PLAN_POST,
-          PLAN_DOWNGRADE,
-          SYNC_REFUSED,
-          SYNC_ANSWER,
-          SYNC_STREAM,
-          SYNC_PROTOCOL,
-          APPLY_SERVER,
-          APPLY_SETTING,
-          APPLY_ANSWER,
-          APPLY_REFUSED,
-          APPLY_FAILED,
-          APPLY_RECEIPTS,
-          ROLLBACK_RECEIPT,
-          CHECK_BUILD,
-          APPLY_GATE,
-          APPLY_PROTECTIONS,
-          APPLY_FIDELITY,
-          APPLY_RECONCILE,
-          RENDER_VIEW,
-          RENDER_PLAN,
-          RENDER_ASSETS,
-          INSPECTION_NOTE,
-          SCENE_REQUEST,
-          SCENE_PRUNE,
-          ASSETS_BUILD,
-          SERVERS_FILE,
-          UNKNOWN_SERVER,
-          MANIFEST,
-          ENVIRONMENT_UNREADABLE,
-          ENVIRONMENT_BUSY,
-          QUERY_SIZE,
-          SNAPSHOT_PRUNE,
-          SOLVE,
-          MISPLACED_SOLVER_STORE,
-          ORPHAN_SOLVER_STORE,
-          STALE_SOLVE,
-          DISTRIBUTION_INDEX,
-          DISTRIBUTION_COMPONENT,
-          CONFIRM -> {}
+      case NOT_CANONICAL, COMMAND_LINE -> {}
+      case WRITTEN_SOLVED_MEMBER, ORPHAN_SOLVED_FILE, RESERVED_PATH_SPELLING, VIEW -> {}
+      case OVERLAPPING_PROTECTIONS, CONFLICT, VIEW_OUTSIDE_BOUNDS -> {}
+      case PHYSICAL_COMPONENT, PHYSICAL_FALLING, PHYSICAL_LEAF, ORIGINAL_GRAVITY_ORDER -> {}
+      case PHYSICAL_SEAM, PHYSICAL_SUPPORT, PHYSICAL_MISSING_SEAM, RULE_EXTENSION -> {}
+      case PLAN_APPLY, PLAN_UNREADABLE, PLAN_SUPPORT, PLAN_UNCHANGED, PLAN_FILL_SKIPPED -> {}
+      case INDEX, INDEX_DRIFT, PLAN_STAGE, PLAN_POST, PLAN_DOWNGRADE -> {}
+      case SYNC_REFUSED, SYNC_ANSWER, SYNC_STREAM, SYNC_PROTOCOL -> {}
+      case APPLY_SERVER, APPLY_SETTING, APPLY_ANSWER, APPLY_REFUSED, APPLY_FAILED -> {}
+      case APPLY_RECEIPTS, ROLLBACK_RECEIPT, CHECK_BUILD, APPLY_RECONCILE -> {}
+      case APPLY_GATE, ROLLBACK_GATE, APPLY_PROTECTIONS, APPLY_FIDELITY, APPLY_LIVE -> {}
+      case RENDER_VIEW, RENDER_PLAN, RENDER_ASSETS, INSPECTION_NOTE -> {}
+      case SCENE_REQUEST, SCENE_PRUNE, ASSETS_BUILD -> {}
+      case SERVERS_FILE, UNKNOWN_SERVER, FAMILY, CONFIRM, MANIFEST -> {}
+      case ENVIRONMENT_UNREADABLE, ENVIRONMENT_BUSY, QUERY_SIZE, SNAPSHOT_PRUNE, UNKNOWN_CODE -> {}
+      case SOLVE, MISPLACED_SOLVER_STORE, ORPHAN_SOLVER_STORE, STALE_SOLVE -> {}
+      case DISTRIBUTION_INDEX, DISTRIBUTION_COMPONENT -> {}
     }
-    return catalog(draft).done();
   }
 
   /// A solve the element waits for is the environment's to resolve, by running the solver; invalid
