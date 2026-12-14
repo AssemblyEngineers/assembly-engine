@@ -3,9 +3,11 @@ package org.assemblyengine.engine.apply.fidelity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.InterruptedIOException;
@@ -23,6 +25,7 @@ import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -61,25 +64,32 @@ import org.junit.jupiter.api.io.TempDir;
 /// families has no record and would be sampled.
 class FidelityTest {
   private static final String PAYLOAD = "AQID";
+  private static final String BARREL = "minecraft:barrel";
+  private static final String CHEST = "minecraft:chest";
+  private static final Map<String, BlockFamily> PLAN_FAMILIES =
+      Map.of(
+          BARREL, new BlockFamily("sha256:" + "1".repeat(64), "traits"),
+          CHEST, new BlockFamily("sha256:" + "2".repeat(64), "traits"));
   private static final Registry.States NO_STATES = new Registry.States(Map.of(), Map.of());
 
   @TempDir Path site;
 
-  // A plan that writes a barrel and a chest, each with a payload.
-  private static PlanReading.Accepted plan() {
+  /// Makes one unit of payload writes, with each block at the next position along x.
+  private static PlanReading.Accepted payloadPlan(String... blocks) {
     var air = new Content.Plain("minecraft:air", Map.of());
-    var barrel = new Cell(new Position(0, 0, 0), air, payload("minecraft:barrel"));
-    var chest = new Cell(new Position(1, 0, 0), air, payload("minecraft:chest"));
+    var writes = new ArrayList<Cell>(blocks.length);
     var families = new TreeMap<String, BlockFamily>(CodePointOrder.INSTANCE);
-    families.put("minecraft:barrel", new BlockFamily("sha256:" + "1".repeat(64), "traits"));
-    families.put("minecraft:chest", new BlockFamily("sha256:" + "2".repeat(64), "traits"));
+    for (String block : blocks) {
+      var payload = new Content.WithPayload(block, Map.of(), PAYLOAD);
+      writes.add(new Cell(new Position(writes.size(), 0, 0), air, payload));
+      families.put(block, PLAN_FAMILIES.get(block));
+    }
     return new PlanReading.Accepted(
         "p-" + "0".repeat(64),
         "minecraft:overworld",
         new PlanReading.Origin("model", "snapshot"),
         false,
-        new PlanReading.Cells(
-            List.of(List.of(barrel, chest)), List.of(), List.of(), Map.of(), Map.of()),
+        new PlanReading.Cells(List.of(writes), List.of(), List.of(), Map.of(), Map.of()),
         families,
         new PlanReading.Declared(new TreeSet<>(), new TreeMap<>()),
         new PlanReading.Supports(List.of(), List.of()),
@@ -87,38 +97,12 @@ class FidelityTest {
         new PlanReading.Releases(List.of(), 0),
         List.of(),
         List.of());
-  }
-
-  private static PlanReading.Accepted chestPlan() {
-    var air = new Content.Plain("minecraft:air", Map.of());
-    var chest = new Cell(new Position(0, 0, 0), air, payload("minecraft:chest"));
-    var families = new TreeMap<String, BlockFamily>(CodePointOrder.INSTANCE);
-    families.put("minecraft:chest", new BlockFamily("sha256:" + "2".repeat(64), "traits"));
-    return new PlanReading.Accepted(
-        "p-" + "0".repeat(64),
-        "minecraft:overworld",
-        new PlanReading.Origin("model", "snapshot"),
-        false,
-        new PlanReading.Cells(List.of(List.of(chest)), List.of(), List.of(), Map.of(), Map.of()),
-        families,
-        new PlanReading.Declared(new TreeSet<>(), new TreeMap<>()),
-        new PlanReading.Supports(List.of(), List.of()),
-        Optional.empty(),
-        new PlanReading.Releases(List.of(), 0),
-        List.of(),
-        List.of());
-  }
-
-  private static Content payload(String block) {
-    return new Content.WithPayload(block, Map.of(), PAYLOAD);
   }
 
   private static Registry registry() {
     var family = RegistryFixtures.family(NO_STATES, RegistryFixtures.blockEntity());
     return new Registry(
-        "1.20.1",
-        Map.of("minecraft", "1.20.1"),
-        Map.of("minecraft:barrel", family, "minecraft:chest", family));
+        "1.20.1", Map.of("minecraft", "1.20.1"), Map.of(BARREL, family, CHEST, family));
   }
 
   private static Info info() {
@@ -145,7 +129,7 @@ class FidelityTest {
 
   // A barrel family without a default payload, and a chest family with the one the plan writes.
   private static List<Family> declared() {
-    return List.of(family("minecraft:barrel"), family("minecraft:chest", PAYLOAD));
+    return List.of(family(BARREL), family(CHEST, PAYLOAD));
   }
 
   private static Family family(String block) {
@@ -194,7 +178,7 @@ class FidelityTest {
       var server = new Servers.Server(mod.port(), "sandbox-key", true, List.of("/home/m/site"));
 
       // The barrel has no default payload, which refuses it, and the chest has no record.
-      PlanReading.Accepted plan = plan();
+      PlanReading.Accepted plan = payloadPlan(BARREL, CHEST);
       Outcome<Optional<Info>> outcome =
           Fidelity.run(site, plan, server, registry(), plan.families(), declared());
 
@@ -210,7 +194,7 @@ class FidelityTest {
   void collectsEveryScreeningFindingInBlockOrderBeforeRefusing() throws IOException {
     try (var mod = new ScriptedMod()) {
       var server = new Servers.Server(mod.port(), "sandbox-key", true, List.of("/home/m/site"));
-      PlanReading.Accepted accepted = plan();
+      PlanReading.Accepted accepted = payloadPlan(BARREL, CHEST);
 
       Outcome<Optional<Info>> outcome =
           Fidelity.run(
@@ -219,12 +203,12 @@ class FidelityTest {
               server,
               registry(),
               accepted.families(),
-              List.of(family("minecraft:barrel"), family("minecraft:chest")));
+              List.of(family(BARREL), family(CHEST)));
 
       assertInstanceOf(Outcome.Refused.class, outcome);
       List<Finding> findings = ((Outcome.Refused<Optional<Info>>) outcome).findings();
       assertEquals(
-          List.of("minecraft:barrel", "minecraft:chest"),
+          List.of(BARREL, CHEST),
           findings.stream().map(finding -> ((Finding.Named) finding).name()).toList());
       assertEquals(List.of("AE6013 no_family", "AE6013 no_family"), described(findings));
       assertEquals(List.of(), mod.requests());
@@ -235,79 +219,10 @@ class FidelityTest {
   @Test
   void restoresTheLastReadRunAfterAnInterruptedPollAndKeepsTheIoFailure() throws IOException {
     Thread applying = Thread.currentThread();
-    PlanReading.Accepted plan = chestPlan();
-    Family declaredChest = declared().getLast();
-    var requests = Collections.synchronizedList(new ArrayList<String>());
-    var state = new AtomicReference<TransactionState>();
-    var releaseInterruptedGet = new CountDownLatch(1);
-    var restoreArrived = new CountDownLatch(1);
-
-    HttpServer mod =
-        HttpServer.create(
-            new InetSocketAddress(InetAddress.getByAddress(new byte[] {127, 0, 0, 1}), 0), 0);
-    var executor = Executors.newFixedThreadPool(2);
-    mod.setExecutor(executor);
-    mod.createContext(
-        "/",
-        exchange -> {
-          String method = exchange.getRequestMethod();
-          String path = exchange.getRequestURI().getRawPath();
-          String query = exchange.getRequestURI().getRawQuery();
-          requests.add(method + " " + path + (query == null ? "" : "?" + query));
-          byte[] sent = exchange.getRequestBody().readAllBytes();
-          int status;
-          byte[] response;
-
-          if (method.equals("GET") && path.equals("/v1/info")) {
-            status = 200;
-            response = info().toBytes();
-          } else if (method.equals("GET") && path.equals("/v1/snapshot")) {
-            status = 200;
-            response = snapshot(info().tick()).toBytes();
-          } else if (method.equals("POST") && path.equals("/v1/transactions")) {
-            TransactionRequest transaction =
-                switch (TransactionRequest.read(sent)) {
-                  case Parsed.Accepted<TransactionRequest> accepted -> accepted.value();
-                  case Parsed.Invalid<TransactionRequest> _ ->
-                      throw new IllegalStateException("test request must be valid");
-                };
-            TransactionState running =
-                new TransactionState(
-                    transaction.key(),
-                    new TransactionState.Request.Recorded(Fingerprint.of(sent).text()),
-                    1,
-                    0,
-                    new Progress.Running(),
-                    Purpose.FIDELITY,
-                    new Cleanup.None());
-            state.set(running);
-            status = 202;
-            response = running.toBytes();
-          } else if (method.equals("GET") && path.startsWith("/v1/transactions/")) {
-            applying.interrupt();
-            await(releaseInterruptedGet, "restore handler did not release the interrupted GET");
-            status = 200;
-            response = state.get().toBytes();
-          } else if (method.equals("POST") && path.endsWith("/restore")) {
-            restoreArrived.countDown();
-            releaseInterruptedGet.countDown();
-            exchange.close();
-            return;
-          } else {
-            status = 404;
-            response = new byte[0];
-          }
-
-          exchange.sendResponseHeaders(status, response.length == 0 ? -1 : response.length);
-          try (OutputStream output = exchange.getResponseBody()) {
-            output.write(response);
-          }
-        });
-    mod.start();
-    try {
-      var server =
-          new Servers.Server(
-              mod.getAddress().getPort(), "sandbox-key", true, List.of("/home/m/site"));
+    PlanReading.Accepted plan = payloadPlan(CHEST);
+    Family declaredChest = family(CHEST, PAYLOAD);
+    try (var mod = new InterruptedPollMod(applying)) {
+      var server = new Servers.Server(mod.port(), "sandbox-key", true, List.of("/home/m/site"));
 
       EngineIoException failure =
           assertThrows(
@@ -316,43 +231,133 @@ class FidelityTest {
                   Fidelity.run(
                       site, plan, server, registry(), plan.families(), List.of(declaredChest)));
 
-      assertEquals(
-          "http://127.0.0.1:" + mod.getAddress().getPort() + "/v1/transactions/" + state.get().id(),
-          failure.path());
+      String transaction = mod.transactionPath();
+      String url = "http://127.0.0.1:" + mod.port() + transaction;
+      assertEquals(url, failure.path());
       assertInstanceOf(InterruptedIOException.class, failure.getCause());
 
       assertEquals(1, failure.getSuppressed().length);
       EngineIoException restoreFailure =
           assertInstanceOf(EngineIoException.class, failure.getSuppressed()[0]);
-      assertEquals(
-          "http://127.0.0.1:"
-              + mod.getAddress().getPort()
-              + "/v1/transactions/"
-              + state.get().id()
-              + "/restore",
-          restoreFailure.path());
+      assertEquals(url + "/restore", restoreFailure.path());
       assertInstanceOf(IOException.class, restoreFailure.getCause());
 
-      assertEquals(0, restoreArrived.getCount());
+      assertEquals(0, mod.restoreArrived.getCount(), "restore reached the mod");
       assertTrue(applying.isInterrupted());
       assertEquals(
           List.of(
               "GET /v1/info",
               "GET /v1/snapshot?dimension=minecraft%3Aoverworld&cx=0&cz=0&count_x=1&count_z=1",
               "POST /v1/transactions",
-              "GET /v1/transactions/" + state.get().id(),
-              "POST /v1/transactions/" + state.get().id() + "/restore"),
-          List.copyOf(requests));
+              "GET " + transaction,
+              "POST " + transaction + "/restore"),
+          List.copyOf(mod.requests));
     } finally {
+      Thread.interrupted();
+    }
+  }
+
+  /// Keeps the poll in flight until cleanup reaches the mod. The restore needs its own handler
+  /// thread and intentionally drops the connection to exercise failure precedence.
+  private static final class InterruptedPollMod implements AutoCloseable {
+    private final Thread applying;
+    private final HttpServer server;
+    private final ExecutorService executor;
+    private final List<String> requests = Collections.synchronizedList(new ArrayList<>());
+    private final AtomicReference<TransactionState> state = new AtomicReference<>();
+    private final CountDownLatch releaseInterruptedGet = new CountDownLatch(1);
+    private final CountDownLatch restoreArrived = new CountDownLatch(1);
+
+    InterruptedPollMod(Thread applying) throws IOException {
+      this.applying = applying;
+      server =
+          HttpServer.create(
+              new InetSocketAddress(InetAddress.getByAddress(new byte[] {127, 0, 0, 1}), 0), 0);
+      executor = Executors.newFixedThreadPool(2);
+      server.setExecutor(executor);
+      server.createContext("/", this::answer);
+      server.start();
+    }
+
+    int port() {
+      return server.getAddress().getPort();
+    }
+
+    String transactionPath() {
+      TransactionState running = state.get();
+      assertNotNull(running, "the mod accepted the fidelity run");
+      return "/v1/transactions/" + running.id();
+    }
+
+    private void answer(HttpExchange exchange) throws IOException {
+      String route = exchange.getRequestMethod() + " " + exchange.getRequestURI().getRawPath();
+      String query = exchange.getRequestURI().getRawQuery();
+      requests.add(query == null ? route : route + "?" + query);
+      byte[] sent = exchange.getRequestBody().readAllBytes();
+      switch (route) {
+        case "GET /v1/info" -> respond(exchange, 200, info().toBytes());
+        case "GET /v1/snapshot" -> respond(exchange, 200, snapshot(info().tick()).toBytes());
+        case "POST /v1/transactions" -> respond(exchange, 202, startRun(sent).toBytes());
+        default -> answerTransaction(exchange, route);
+      }
+    }
+
+    private TransactionState startRun(byte[] sent) {
+      TransactionRequest transaction =
+          switch (TransactionRequest.read(sent)) {
+            case Parsed.Accepted<TransactionRequest> accepted -> accepted.value();
+            case Parsed.Invalid<TransactionRequest> _ ->
+                throw new IllegalStateException("test request must be valid");
+          };
+      var running =
+          new TransactionState(
+              transaction.key(),
+              new TransactionState.Request.Recorded(Fingerprint.of(sent).text()),
+              1,
+              0,
+              new Progress.Running(),
+              Purpose.FIDELITY,
+              new Cleanup.None());
+      state.set(running);
+      return running;
+    }
+
+    private void answerTransaction(HttpExchange exchange, String route) throws IOException {
+      if (route.startsWith("GET /v1/transactions/")) {
+        applying.interrupt();
+        await(releaseInterruptedGet, "restore handler did not release the interrupted GET");
+        respond(exchange, 200, state.get().toBytes());
+      } else if (route.startsWith("POST ") && route.endsWith("/restore")) {
+        restoreArrived.countDown();
+        releaseInterruptedGet.countDown();
+        exchange.close();
+      } else {
+        respond(exchange, 404, new byte[0]);
+      }
+    }
+
+    private static void respond(HttpExchange exchange, int status, byte[] response)
+        throws IOException {
+      exchange.sendResponseHeaders(status, response.length == 0 ? -1 : response.length);
+      try (OutputStream output = exchange.getResponseBody()) {
+        output.write(response);
+      }
+    }
+
+    @Override
+    public void close() {
       releaseInterruptedGet.countDown();
-      mod.stop(0);
+      server.stop(0);
       executor.shutdownNow();
+      boolean interrupted = Thread.interrupted();
       try {
-        executor.awaitTermination(5, TimeUnit.SECONDS);
+        assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS), "the mod handlers stopped");
       } catch (InterruptedException _) {
         Thread.currentThread().interrupt();
       } finally {
-        Thread.interrupted();
+        if (interrupted) {
+          Thread.currentThread().interrupt();
+        }
       }
     }
   }

@@ -70,10 +70,21 @@ class BiomesAndStreamsTest {
 
   private static final Function<JsonValue, Parsed<?>> SNAPSHOT_READER = Snapshot::fromJson;
   private static final Function<JsonValue, Parsed<?>> REGISTRY_READER = Registry::fromJson;
+  private static final String FIRST_BIOMES = "/chunks/0/biomes";
 
   /// A body that should be refused, and the pointer of the member that should be named.
   private record Case(
-      String name, Function<JsonValue, Parsed<?>> reader, JsonValue body, String place) {}
+      String name, Function<JsonValue, Parsed<?>> reader, JsonValue body, String place) {
+    DynamicTest test() {
+      return dynamicTest(
+          name,
+          () -> {
+            var invalid = assertInstanceOf(Parsed.Invalid.class, reader.apply(body));
+            assertEquals(RefusalCode.INVALID_MEMBERS, invalid.refusal().code());
+            assertEquals(List.of(new Place.Member(place)), invalid.refusal().places());
+          });
+    }
+  }
 
   /// An end frame that is not what the mod would write, and what reading it gives.
   private record Frame(String name, JsonValue body, long frames, StreamEnd.Code code, int places) {}
@@ -111,107 +122,70 @@ class BiomesAndStreamsTest {
 
   @TestFactory
   Stream<DynamicTest> brokenBiomesAreRefusedAtTheBrokenMember() {
-    String chunk = "/chunks/0/biomes";
-    return Stream.of(
-            new Case(
-                "a palette that repeats a biome",
-                SNAPSHOT_READER,
-                with(SNAPSHOT, chunk + "/palette", "[\"minecraft:plains\",\"minecraft:plains\"]"),
-                chunk + "/palette/1"),
-            new Case(
-                "a biome id that is no resource location",
-                SNAPSHOT_READER,
-                with(SNAPSHOT, chunk + "/palette/0", "\"Plains\""),
-                chunk + "/palette/0"),
-            new Case(
-                "an empty palette",
-                SNAPSHOT_READER,
-                with(SNAPSHOT, chunk + "/palette", "[]"),
-                chunk + "/palette"),
-            new Case(
-                "runs that cover 63 of 64 biome cells",
-                SNAPSHOT_READER,
-                with(SNAPSHOT, chunk + "/runs", "[0,59,1,4]"),
-                chunk + "/runs"),
-            new Case(
-                "runs that cover 65 of 64 biome cells",
-                SNAPSHOT_READER,
-                with(SNAPSHOT, chunk + "/runs", "[0,61,1,4]"),
-                chunk + "/runs"),
-            new Case(
-                "runs that cover the 4096 cells, not the 64 biome cells",
-                SNAPSHOT_READER,
-                with(SNAPSHOT, chunk + "/runs", "[0,4000,1,96]"),
-                chunk + "/runs"),
-            new Case(
-                "two runs with one index in a row",
-                SNAPSHOT_READER,
-                with(SNAPSHOT, chunk + "/runs", "[0,30,0,30,1,4]"),
-                chunk + "/runs/2"),
-            new Case(
-                "a run of no cells",
-                SNAPSHOT_READER,
-                with(SNAPSHOT, chunk + "/runs", "[0,64,1,0]"),
-                chunk + "/runs/3"),
-            new Case(
-                "a palette entry no run uses",
-                SNAPSHOT_READER,
-                with(SNAPSHOT, chunk + "/runs", "[0,64]"),
-                chunk + "/palette"),
-            new Case(
-                "a run that uses the second biome first",
-                SNAPSHOT_READER,
-                with(SNAPSHOT, chunk + "/runs", "[1,4,0,60]"),
-                chunk + "/runs/0"),
-            new Case(
-                "a run that names a biome past the palette",
-                SNAPSHOT_READER,
-                with(SNAPSHOT, chunk + "/runs", "[0,60,2,4]"),
-                chunk + "/runs/2"),
-            new Case(
-                "runs that are not pairs",
-                SNAPSHOT_READER,
-                with(SNAPSHOT, chunk + "/runs", "[0,60,1]"),
-                chunk + "/runs"),
-            new Case(
-                "a biomes object without runs",
-                SNAPSHOT_READER,
-                without(SNAPSHOT, chunk + "/runs"),
-                chunk),
-            new Case(
-                "a member the biomes do not have",
-                SNAPSHOT_READER,
-                with(SNAPSHOT, chunk + "/extra", "1"),
-                chunk + "/extra"),
-            new Case(
-                "biomes on a chunk that is not ok",
-                SNAPSHOT_READER,
-                with(
-                    SNAPSHOT,
-                    "/chunks/1/biomes",
-                    "{\"palette\":[\"minecraft:plains\"],\"runs\":[0,64]}"),
-                "/chunks/1/biomes"),
-            new Case(
-                "biomes on the first ok chunk and not on the last",
-                SNAPSHOT_READER,
-                without(SNAPSHOT, "/chunks/2/biomes"),
-                "/chunks/2/biomes"),
-            new Case(
-                "biomes on the last ok chunk and not on the first",
-                SNAPSHOT_READER,
-                without(SNAPSHOT, "/chunks/0/biomes"),
-                "/chunks/2/biomes"))
-        .map(fixture ->
-            dynamicTest(
-                fixture.name(),
-                () -> {
-                  Parsed<?> parsed = fixture.reader().apply(fixture.body());
+    return Stream.concat(brokenBiomeEncoding(), inconsistentBiomePresence()).map(Case::test);
+  }
 
-                  var invalid = assertInstanceOf(Parsed.Invalid.class, parsed);
-                  assertEquals(RefusalCode.INVALID_MEMBERS, invalid.refusal().code());
-                  assertEquals(
-                      List.of(new Place.Member(fixture.place())), invalid.refusal().places());
-                }));
+  private static Stream<Case> brokenBiomeEncoding() {
+    return Stream.of(
+        changeBiomes(
+            "a palette that repeats a biome",
+            "/palette",
+            "[\"minecraft:plains\",\"minecraft:plains\"]",
+            "/palette/1"),
+        changeBiomes("a biome id that is no resource location", "/palette/0", "\"Plains\""),
+        changeBiomes("an empty palette", "/palette", "[]"),
+        changeBiomes("runs that cover 63 of 64 biome cells", "/runs", "[0,59,1,4]"),
+        changeBiomes("runs that cover 65 of 64 biome cells", "/runs", "[0,61,1,4]"),
+        changeBiomes(
+            "runs that cover the 4096 cells, not the 64 biome cells", "/runs", "[0,4000,1,96]"),
+        changeBiomes("two runs with one index in a row", "/runs", "[0,30,0,30,1,4]", "/runs/2"),
+        changeBiomes("a run of no cells", "/runs", "[0,64,1,0]", "/runs/3"),
+        changeBiomes("a palette entry no run uses", "/runs", "[0,64]", "/palette"),
+        changeBiomes("a run that uses the second biome first", "/runs", "[1,4,0,60]", "/runs/0"),
+        changeBiomes("a run that names a biome past the palette", "/runs", "[0,60,2,4]", "/runs/2"),
+        changeBiomes("runs that are not pairs", "/runs", "[0,60,1]"),
+        new Case(
+            "a biomes object without runs",
+            SNAPSHOT_READER,
+            without(SNAPSHOT, FIRST_BIOMES + "/runs"),
+            FIRST_BIOMES),
+        changeBiomes("a member the biomes do not have", "/extra", "1"));
+  }
+
+  private static Case changeBiomes(String name, String member, String replacement) {
+    return changeBiomes(name, member, replacement, member);
+  }
+
+  /// A changed run list can invalidate a different member, such as an unused palette entry.
+  private static Case changeBiomes(
+      String name, String member, String replacement, String refusedMember) {
+    return new Case(
+        name,
+        SNAPSHOT_READER,
+        with(SNAPSHOT, FIRST_BIOMES + member, replacement),
+        FIRST_BIOMES + refusedMember);
+  }
+
+  private static Stream<Case> inconsistentBiomePresence() {
+    return Stream.of(
+        new Case(
+            "biomes on a chunk that is not ok",
+            SNAPSHOT_READER,
+            with(
+                SNAPSHOT,
+                "/chunks/1/biomes",
+                "{\"palette\":[\"minecraft:plains\"],\"runs\":[0,64]}"),
+            "/chunks/1/biomes"),
+        new Case(
+            "biomes on the first ok chunk and not on the last",
+            SNAPSHOT_READER,
+            without(SNAPSHOT, "/chunks/2/biomes"),
+            "/chunks/2/biomes"),
+        new Case(
+            "biomes on the last ok chunk and not on the first",
+            SNAPSHOT_READER,
+            without(SNAPSHOT, FIRST_BIOMES),
+            "/chunks/2/biomes"));
   }
 
   @Test
@@ -317,17 +291,7 @@ class BiomesAndStreamsTest {
                 REGISTRY_READER,
                 with(REGISTRY, swamp + "/sky_color", "1"),
                 swamp + "/sky_color"))
-        .map(fixture ->
-            dynamicTest(
-                fixture.name(),
-                () -> {
-                  Parsed<?> parsed = fixture.reader().apply(fixture.body());
-
-                  var invalid = assertInstanceOf(Parsed.Invalid.class, parsed);
-                  assertEquals(RefusalCode.INVALID_MEMBERS, invalid.refusal().code());
-                  assertEquals(
-                      List.of(new Place.Member(fixture.place())), invalid.refusal().places());
-                }));
+        .map(Case::test);
   }
 
   @TestFactory

@@ -122,6 +122,19 @@ class FixtureWorld implements GameAccess {
   /// terrain selection can change the origin's classification or a neighbor's.
   @Override
   public ChunkRecord recordOf(String dimension, ChunkPos chunk) {
+    checkChunkAccess();
+    return switch (terrain) {
+      case UNREADABLE_ORIGIN ->
+          chunk.equals(new ChunkPos(0, 0)) ? ChunkRecord.UNREADABLE : savedRecord(chunk);
+      case BELOW_FULL_NEIGHBOR ->
+          chunk.equals(new ChunkPos(1, 1)) ? ChunkRecord.BELOW_FULL : savedRecord(chunk);
+      case UNREADY_NEIGHBOR ->
+          chunk.equals(new ChunkPos(1, 1)) ? ChunkRecord.ABSENT : savedRecord(chunk);
+      case READY, FULL_BEDROCK -> savedRecord(chunk);
+    };
+  }
+
+  private void checkChunkAccess() {
     if (fault == Fault.STORAGE) {
       throw new IllegalStateException(
           "snapshot storage failed", new IOException("device I/O failure"));
@@ -129,18 +142,11 @@ class FixtureWorld implements GameAccess {
     if (fault == Fault.CHUNK) {
       throw new IllegalStateException("a chunk section holds a state the registry does not list");
     }
+  }
 
+  private static ChunkRecord savedRecord(ChunkPos chunk) {
     if (chunk.cx() == 3 && chunk.cz() == 0) {
       return ChunkRecord.UNREADABLE;
-    }
-    if (terrain == Terrain.UNREADABLE_ORIGIN && chunk.cx() == 0 && chunk.cz() == 0) {
-      return ChunkRecord.UNREADABLE;
-    }
-    if (terrain == Terrain.BELOW_FULL_NEIGHBOR && chunk.cx() == 1 && chunk.cz() == 1) {
-      return ChunkRecord.BELOW_FULL;
-    }
-    if (terrain == Terrain.UNREADY_NEIGHBOR && chunk.cx() == 1 && chunk.cz() == 1) {
-      return ChunkRecord.ABSENT;
     }
     boolean full = isAround(chunk, 0) || isAround(chunk, SCRATCH_CHUNK);
     return full ? ChunkRecord.FULL : ChunkRecord.ABSENT;

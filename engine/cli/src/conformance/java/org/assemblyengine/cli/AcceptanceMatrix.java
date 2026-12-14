@@ -236,6 +236,18 @@ final class AcceptanceMatrix {
     boolean needsMove() {
       return this == ABSENT_COMPANION || this == CHANGED_COMPANION || this == UNREADABLE_COMPANION;
     }
+
+    boolean changesComponentPresence() {
+      return this == CREATE_COMPONENT || this == REMOVE_COMPONENT;
+    }
+
+    /// Denying or removing a flat file requires it to exist. A directory blocks an update there.
+    boolean appliesTo(Shape shape) {
+      if (this == REMOVED_STORE_FILE || this == UNREADABLE_STORE) {
+        return shape == Shape.FLAT || shape == Shape.MIXED;
+      }
+      return this != CHANGED_STORE || shape != Shape.OWNER_AT_FLAT;
+    }
   }
 
   /// A reproducible tuple; the same capture and perturbations feed both clients.
@@ -261,45 +273,70 @@ final class AcceptanceMatrix {
   /// with every other fault.
   static List<DynamicTest> tests(Path temporary) {
     var cases = new LinkedHashSet<Scenario>();
-    for (var shape : Shape.values())
-      for (var moves : Moves.values()) {
-        for (var prior : History.values()) {
+    addPermissionScenarios(cases);
+    addComponentTransitions(cases);
+    addFaultsAfterHistory(cases);
+    addFaultsAcrossShapes(cases);
+    addPrecedencePairs(cases);
+    var tests = new ArrayList<DynamicTest>(cases.size());
+    for (Scenario scenario : cases) {
+      tests.add(
+          dynamicTest(
+              scenario.toString(), () -> AcceptanceDiskReplay.compare(temporary, scenario)));
+    }
+    new AcceptanceVariants(temporary, tests).generate();
+    return tests;
+  }
+
+  private static void addPermissionScenarios(Set<Scenario> cases) {
+    for (Shape shape : Shape.values()) {
+      for (Moves moves : Moves.values()) {
+        List<String> deniedPaths = deniedPaths(shape, moves);
+        for (History prior : History.values()) {
           cases.add(new Scenario(shape, moves, prior, Fault.VALID, Fault.VALID, ""));
-          for (String denied : deniedPaths(shape, moves))
+          for (String denied : deniedPaths) {
             cases.add(new Scenario(shape, moves, prior, Fault.VALID, Fault.VALID, denied));
+          }
         }
       }
+    }
+  }
 
-    for (var moves : Moves.values()) {
+  /// A component can appear after capture or disappear if it was empty.
+  private static void addComponentTransitions(Set<Scenario> cases) {
+    for (Moves moves : Moves.values()) {
       cases.add(
           new Scenario(
               Shape.NO_COMPONENT, moves, History.FRESH, Fault.CREATE_COMPONENT, Fault.VALID, ""));
       cases.add(
           new Scenario(Shape.EMPTY, moves, History.FRESH, Fault.REMOVE_COMPONENT, Fault.VALID, ""));
     }
-    for (var fault : Fault.values())
-      for (var moves : Moves.values()) {
-        if (fault == Fault.REMOVE_COMPONENT || fault == Fault.CREATE_COMPONENT) continue;
-        if (fault.needsMove() && (moves == Moves.NO_STORE || moves == Moves.READ_ONLY)) continue;
-        for (var prior : History.values())
+  }
+
+  private static void addFaultsAfterHistory(Set<Scenario> cases) {
+    for (Fault fault : Fault.values()) {
+      if (fault.changesComponentPresence()) {
+        continue;
+      }
+      for (Moves moves : Moves.values()) {
+        if (fault.needsMove() && (moves == Moves.NO_STORE || moves == Moves.READ_ONLY)) {
+          continue;
+        }
+        for (History prior : History.values()) {
           cases.add(new Scenario(Shape.MIXED, moves, prior, fault, Fault.VALID, ""));
+        }
       }
-    for (var shape : Shape.values())
-      for (var fault : Fault.values()) {
-        if (fault == Fault.REMOVE_COMPONENT || fault == Fault.CREATE_COMPONENT) continue;
-        // Removing or denying a flat file needs a shape that contains that file.
-        if ((fault == Fault.REMOVED_STORE_FILE || fault == Fault.UNREADABLE_STORE)
-            && shape != Shape.FLAT
-            && shape != Shape.MIXED) continue;
-        if (fault == Fault.CHANGED_STORE && shape == Shape.OWNER_AT_FLAT) continue;
-        cases.add(new Scenario(shape, Moves.BOTH, History.FRESH, fault, Fault.VALID, ""));
+    }
+  }
+
+  private static void addFaultsAcrossShapes(Set<Scenario> cases) {
+    for (Shape shape : Shape.values()) {
+      for (Fault fault : Fault.values()) {
+        if (!fault.changesComponentPresence() && fault.appliesTo(shape)) {
+          cases.add(new Scenario(shape, Moves.BOTH, History.FRESH, fault, Fault.VALID, ""));
+        }
       }
-    addPrecedencePairs(cases);
-    var tests = new ArrayList<DynamicTest>(cases.size());
-    for (var c : cases)
-      tests.add(dynamicTest(c.toString(), () -> AcceptanceDiskReplay.compare(temporary, c)));
-    new AcceptanceVariants(temporary, tests).generate();
-    return tests;
+    }
   }
 
   /// Only existing paths can lose permissions; missing paths are exercised by the shape and guard

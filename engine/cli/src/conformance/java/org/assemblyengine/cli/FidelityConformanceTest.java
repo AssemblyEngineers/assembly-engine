@@ -12,6 +12,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -236,7 +237,63 @@ class FidelityConformanceTest {
   /// @param status the answer's status
   /// @param answer the answer's body
   private record Exchange(
-      String server, String request, String body, boolean lost, int status, String answer) {}
+      String server, String request, String body, boolean lost, int status, String answer) {
+    boolean matches(Request received) {
+      return server.equals(received.server())
+          && request.equals(received.target())
+          && StandardCharsets.UTF_8.encode(body).equals(received.body())
+          && ("Bearer " + server + "-key").equals(received.authorization());
+    }
+  }
+
+  /// The request as received, including the raw query and the body bytes.
+  private record Request(String server, String target, ByteBuffer body, String authorization) {
+    static Request read(String server, HttpExchange exchange) throws IOException {
+      String query = exchange.getRequestURI().getRawQuery();
+      String target =
+          exchange.getRequestMethod()
+              + " "
+              + exchange.getRequestURI().getRawPath()
+              + (query == null ? "" : "?" + query);
+      return new Request(
+          server,
+          target,
+          ByteBuffer.wrap(exchange.getRequestBody().readAllBytes()).asReadOnlyBuffer(),
+          exchange.getRequestHeaders().getFirst("Authorization"));
+    }
+
+    String retryKey() {
+      return server + " " + target;
+    }
+
+    String describe() {
+      return retryKey()
+          + " "
+          + authorization
+          + " "
+          + StandardCharsets.UTF_8.decode(body.duplicate());
+    }
+  }
+
+  /// The answer and whether completing it should arm the interruption of the next wait.
+  private record Reply(int status, String body, boolean lost, boolean interrupt) {
+    private static final Reply DISCONNECTED = new Reply(0, "", true, false);
+    private static final Reply UNEXPECTED = new Reply(404, "", false, false);
+
+    void send(HttpExchange exchange) throws IOException {
+      if (lost) {
+        // Advertise one byte and close before writing it, so the client sees a truncated answer.
+        exchange.sendResponseHeaders(HttpURLConnection.HTTP_OK, 1);
+        exchange.close();
+        return;
+      }
+      byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+      exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
+      try (OutputStream out = exchange.getResponseBody()) {
+        out.write(bytes);
+      }
+    }
+  }
 
   private static List<Exchange> exchanges(Path directory) throws IOException {
     var exchanges = new ArrayList<Exchange>();
@@ -294,60 +351,32 @@ class FidelityConformanceTest {
     }
 
     private void answer(String name, HttpExchange exchange) throws IOException {
-      String query = exchange.getRequestURI().getRawQuery();
-      String request =
-          exchange.getRequestMethod()
-              + " "
-              + exchange.getRequestURI().getRawPath()
-              + (query == null ? "" : "?" + query);
-      String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-      String key = exchange.getRequestHeaders().getFirst("Authorization");
-      int status = 404;
-      String answer = "";
-      boolean lost = false;
-      boolean interrupt = false;
-      synchronized (this) {
-        Exchange expected = next < exchanges.size() ? exchanges.get(next) : null;
-        boolean matches =
-            unexpected.isEmpty()
-                && expected != null
-                && expected.server().equals(name)
-                && expected.request().equals(request)
-                && expected.body().equals(body)
-                && ("Bearer " + name + "-key").equals(key);
-        String sent = name + " " + request;
-        if (sent.equals(resent)) {
-          resent = null;
-          lost = true;
-        } else if (matches && expected != null) {
-          lost = expected.lost();
-          status = expected.status();
-          answer = expected.answer();
-          interrupt = next == interruptAfter;
-          next++;
-          if (lost && request.startsWith("GET ")) {
-            resent = sent;
-          }
-        } else {
-          unexpected.add(
-              "exchange " + (next + 1) + ": " + name + " " + request + " " + key + " " + body);
-        }
-      }
-      if (lost) {
-        // Promises a body of one byte that never comes, so the client reads a connection that
-        // ended before the whole answer.
-        exchange.sendResponseHeaders(HttpURLConnection.HTTP_OK, 1);
-        exchange.close();
-        return;
-      }
-      byte[] bytes = answer.getBytes(StandardCharsets.UTF_8);
-      exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
-      try (OutputStream out = exchange.getResponseBody()) {
-        out.write(bytes);
-      }
-      if (interrupt) {
+      Reply reply = nextReply(Request.read(name, exchange));
+      reply.send(exchange);
+      if (reply.interrupt()) {
         interruptWhenWaiting();
       }
+    }
+
+    /// Both servers share one cursor. A retry of a lost GET consumes no scripted exchange.
+    private synchronized Reply nextReply(Request request) {
+      if (request.retryKey().equals(resent)) {
+        resent = null;
+        return Reply.DISCONNECTED;
+      }
+      Exchange expected = next < exchanges.size() ? exchanges.get(next) : null;
+      if (!unexpected.isEmpty() || expected == null || !expected.matches(request)) {
+        unexpected.add("exchange " + (next + 1) + ": " + request.describe());
+        return Reply.UNEXPECTED;
+      }
+      int answered = next++;
+      if (expected.lost()) {
+        if (request.target().startsWith("GET ")) {
+          resent = request.retryKey();
+        }
+        return Reply.DISCONNECTED;
+      }
+      return new Reply(expected.status(), expected.answer(), false, answered == interruptAfter);
     }
 
     // Interrupts the apply thread once it is in the pause between two requests, so that the

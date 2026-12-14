@@ -275,7 +275,31 @@ class AcceptedStageViewTest {
   @Test
   void copiesInputsAndExposesImmutableCollections() {
     var base = staged();
+    var plan = planAfterClearingInputs(base);
 
+    assertEquals(List.of(List.of(cell(A))), plan.cells().units());
+    assertEquals(List.of(List.of(A)), plan.supports().stages());
+    assertEquals(base.cells().owners(), plan.cells().owners());
+    assertEquals(Map.of(A, List.of("wall")), plan.cells().coOwners());
+
+    // These names sort differently in UTF-16 and code point order.
+    assertEquals(List.of("\uE000", "\uD800\uDC00"), List.copyOf(plan.declared().elements()));
+    assertEquals(List.of("\uE000", "\uD800\uDC00"), List.copyOf(plan.declared().roles().keySet()));
+    assertEquals(List.of("\uE000", "\uD800\uDC00"), List.copyOf(plan.families().keySet()));
+
+    assertEquals(base.cells().confirms(), plan.cells().confirms());
+    assertEquals(List.of(B), plan.cells().conflicts());
+    assertEquals(List.of(C), plan.supports().whole());
+
+    assertEquals(List.of("old"), plan.releases().names());
+    assertEquals(List.of("data/a"), plan.dataFiles());
+    assertEquals(List.of(new PlanReading.View("view", "top", A, C)), plan.views());
+
+    assertImmutableCollections(plan);
+  }
+
+  /// Clears the inner lists as well as their containers to expose shallow copies.
+  private static PlanReading.Accepted planAfterClearingInputs(PlanReading.Accepted base) {
     var unit = new ArrayList<>(base.cells().units().getFirst());
     List<List<Cell>> units = new ArrayList<>(List.of(unit));
     var stageSupport = new ArrayList<>(List.of(A));
@@ -333,24 +357,10 @@ class AcceptedStageViewTest {
     releases.clear();
     dataFiles.clear();
     views.clear();
+    return plan;
+  }
 
-    assertEquals(List.of(List.of(cell(A))), plan.cells().units());
-    assertEquals(List.of(List.of(A)), plan.supports().stages());
-    assertEquals(base.cells().owners(), plan.cells().owners());
-    assertEquals(Map.of(A, List.of("wall")), plan.cells().coOwners());
-
-    assertEquals(List.of("\uE000", "\uD800\uDC00"), List.copyOf(plan.declared().elements()));
-    assertEquals(List.of("\uE000", "\uD800\uDC00"), List.copyOf(plan.declared().roles().keySet()));
-    assertEquals(List.of("\uE000", "\uD800\uDC00"), List.copyOf(plan.families().keySet()));
-
-    assertEquals(base.cells().confirms(), plan.cells().confirms());
-    assertEquals(List.of(B), plan.cells().conflicts());
-    assertEquals(List.of(C), plan.supports().whole());
-
-    assertEquals(List.of("old"), plan.releases().names());
-    assertEquals(List.of("data/a"), plan.dataFiles());
-    assertEquals(1, plan.views().size());
-
+  private static void assertImmutableCollections(PlanReading.Accepted plan) {
     assertThrows(
         UnsupportedOperationException.class, () -> plan.cells().units().getFirst().clear());
     assertThrows(UnsupportedOperationException.class, () -> plan.cells().units().clear());

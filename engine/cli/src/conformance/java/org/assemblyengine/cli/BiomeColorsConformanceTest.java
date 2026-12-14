@@ -301,60 +301,27 @@ class BiomeColorsConformanceTest {
 
   // ---- request
 
+  /// Pairs a fixture's stand-in digest with the name of the file installed in the site.
+  private record StoredDigest(String standIn, String name) {}
+
+  /// A registry fixture can require a file that the stored-dump reader refuses.
+  private record RegistryInput(String digest, String refusal) {}
+
+  /// The site's actual request and the bindings used to check the returned tile keys.
+  private record SceneRequest(
+      Path root,
+      JsonObject params,
+      RetainedCompile retained,
+      List<StoredDigest> snapshots,
+      List<StoredDigest> registry) {}
+
   private void request(Path directory) throws Exception {
     JsonObject given = object(directory.resolve("case.json"));
-    var params = new LinkedHashMap<>(((JsonObject) given.members().get("params")).members());
-    JsonObject site = (JsonObject) given.members().get("site");
+    var original = ((JsonObject) given.members().get("params")).members();
     String expected = string(given, "expected");
     Path root = Files.createDirectories(work.resolve(directory.getFileName().toString()));
-
-    for (JsonValue archive : array(site, "archives")) {
-      Files.copy(SCENE.resolve("assets.zip"), root.resolve(((JsonString) archive).value()));
-    }
-
-    // The case's snapshots are the fixtures' first stored snapshots, in name order.
-    List<Path> realSnapshots;
-    try (Stream<Path> list = Files.list(SCENE.resolve("snapshots"))) {
-      realSnapshots = list.sorted().toList();
-    }
-    List<JsonValue> fakeSnapshots = array(site, "snapshots");
-    Path snapshots = Files.createDirectories(root.resolve(".ae/snapshots"));
-    var snapshotDigests = new ArrayList<String>();
-    for (int i = 0; i < fakeSnapshots.size(); i++) {
-      Files.copy(
-          realSnapshots.get(i), snapshots.resolve(realSnapshots.get(i).getFileName().toString()));
-      String name = realSnapshots.get(i).getFileName().toString();
-      snapshotDigests.add(name.substring(0, name.length() - ".json".length()));
-    }
-
-    List<String> fakeDigests = new ArrayList<>();
-    // The cause a dump is refused with, or the empty text for a dump the reader accepts.
-    List<String> refusals = new ArrayList<>();
-    for (JsonValue file : array(site, "registry")) {
-      var members = ((JsonObject) file).members();
-      fakeDigests.add(((JsonString) members.get("digest")).value());
-      refusals.add(members.get("refused") instanceof JsonString(String cause) ? cause : "");
-    }
-    List<String> realDigests = storeRegistry(root, fakeDigests, refusals);
-
-    var fakes = new ArrayList<String>();
-    array(site, "snapshots")
-        .forEach(
-            file -> fakes.add(((JsonString) ((JsonObject) file).members().get("digest")).value()));
-    String selector = mapped(params.get("snapshot"), fakes, snapshotDigests);
-    params.put("snapshot", new JsonString(selector));
-    String registry = null;
-    if (params.get("registry") instanceof JsonString) {
-      registry = mapped(params.get("registry"), fakeDigests, realDigests);
-      params.put("registry", new JsonString(registry));
-    }
-
-    RetainedCompile retained =
-        params.get("compile") instanceof JsonString(String identity)
-            ? DesignFacts.read(
-                List.of("compile " + identity, "element road", "cell 1 1 1 road minecraft:stone"))
-            : RetainedCompile.NONE;
-    SceneReply reply = new Engine(root).sceneTiles(new JsonObject(params), retained);
+    SceneRequest request = prepareRequest(root, (JsonObject) given.members().get("site"), original);
+    SceneReply reply = new Engine(root).sceneTiles(request.params(), request.retained());
 
     String[] words = Pattern.compile(" ").split(expected, 3);
     String where = directory.getFileName() + ": " + expected;
@@ -367,62 +334,90 @@ class BiomeColorsConformanceTest {
       case "AE8003", "AE7003" -> {
         var refused = assertInstanceOf(SceneReply.Refused.class, reply, where);
         var finding = finding(refused.error());
-        assertEquals(words[0], ((JsonString) finding.members().get("code")).value(), where);
-        assertEquals(words[1], ((JsonString) finding.members().get("cause")).value(), where);
-        String name = ((JsonString) finding.members().get("name")).value();
+        assertEquals(words[0], string(finding, "code"), where);
+        assertEquals(words[1], string(finding, "cause"), where);
         String wanted = words[2];
-        if (params(given).get("registry") instanceof JsonString(String asked)
+        // A finding names the request's translated selector. Registry takes precedence if both
+        // selectors in the fixture have the same text.
+        if (original.get("registry") instanceof JsonString(String asked) && wanted.equals(asked)) {
+          wanted = string(request.params(), "registry");
+        } else if (original.get("snapshot") instanceof JsonString(String asked)
             && wanted.equals(asked)) {
-          wanted = registry;
-        } else if (wanted.equals(string(new JsonObject(params(given)), "snapshot"))) {
-          wanted = selector;
+          wanted = string(request.params(), "snapshot");
         }
-        assertEquals(wanted, name, where);
+        assertEquals(wanted, string(finding, "name"), where);
       }
       default -> {
         var result = assertInstanceOf(SceneReply.Result.class, reply, where);
-        keys(
-            directory,
-            expected,
-            (JsonObject) result.value(),
-            params,
-            realDigests,
-            fakeDigests,
-            snapshotDigests,
-            root,
-            retained);
+        keys(directory, expected, (JsonObject) result.value(), request);
       }
     }
   }
 
-  private static Map<String, JsonValue> params(JsonObject given) {
-    return ((JsonObject) given.members().get("params")).members();
+  private static SceneRequest prepareRequest(
+      Path root, JsonObject site, Map<String, JsonValue> original) throws IOException {
+    for (JsonValue archive : array(site, "archives")) {
+      Files.copy(SCENE.resolve("assets.zip"), root.resolve(((JsonString) archive).value()));
+    }
+    List<StoredDigest> snapshots = storeSnapshots(root, array(site, "snapshots"));
+    List<RegistryInput> dumps =
+        array(site, "registry").stream()
+            .map(file -> {
+              var dump = (JsonObject) file;
+              String refusal =
+                  dump.members().get("refused") instanceof JsonString(String cause) ? cause : "";
+              return new RegistryInput(string(dump, "digest"), refusal);
+            })
+            .toList();
+    List<StoredDigest> registry = storeRegistry(root, dumps);
+
+    var params = new LinkedHashMap<>(original);
+    params.put("snapshot", remap((JsonString) params.get("snapshot"), snapshots));
+    if (params.get("registry") instanceof JsonString selector) {
+      params.put("registry", remap(selector, registry));
+    }
+    RetainedCompile retained =
+        params.get("compile") instanceof JsonString(String identity)
+            ? DesignFacts.read(
+                List.of("compile " + identity, "element road", "cell 1 1 1 road minecraft:stone"))
+            : RetainedCompile.NONE;
+    return new SceneRequest(root, new JsonObject(params), retained, snapshots, registry);
+  }
+
+  /// The fixture's snapshot declarations bind to the first stored snapshots in name order.
+  private static List<StoredDigest> storeSnapshots(Path root, List<JsonValue> declared)
+      throws IOException {
+    List<Path> realSnapshots;
+    try (Stream<Path> list = Files.list(SCENE.resolve("snapshots"))) {
+      realSnapshots = list.sorted().toList();
+    }
+    Path snapshots = Files.createDirectories(root.resolve(".ae/snapshots"));
+    var bindings = new ArrayList<StoredDigest>();
+    for (int i = 0; i < declared.size(); i++) {
+      Path source = realSnapshots.get(i);
+      Files.copy(source, snapshots.resolve(source.getFileName()));
+      bindings.add(new StoredDigest(string((JsonObject) declared.get(i), "digest"), stem(source)));
+    }
+    return List.copyOf(bindings);
   }
 
   /// Holds the key of every tile of a result to the registry the case expects for its layer: the
   /// key of a world tile is the fingerprint of its members with the fingerprint of the chosen dump,
   /// and that of a design tile is the key it has when the request names no dump at all.
-  private void keys(
-      Path directory,
-      String expected,
-      JsonObject result,
-      Map<String, JsonValue> params,
-      List<String> realDigests,
-      List<String> fakeDigests,
-      List<String> snapshotDigests,
-      Path root,
-      RetainedCompile retained)
-      throws Exception {
+  private static void keys(Path directory, String expected, JsonObject result, SceneRequest request)
+      throws IOException, InterruptedException {
     var wanted = new LinkedHashMap<String, String>();
     for (String word : parts(expected.substring("ok".length()).strip(), " ")) {
       wanted.put(word.substring(0, word.indexOf('=')), word.substring(word.indexOf('=') + 1));
     }
 
-    var withoutDump = new LinkedHashMap<>(params);
+    var withoutDump = new LinkedHashMap<>(request.params().members());
     withoutDump.put("registry", JsonNull.NULL);
     var plain =
         (JsonObject)
-            ((SceneReply.Result) new Engine(root).sceneTiles(new JsonObject(withoutDump), retained))
+            ((SceneReply.Result)
+                    new Engine(request.root())
+                        .sceneTiles(new JsonObject(withoutDump), request.retained()))
                 .value();
 
     List<JsonValue> tiles = ((JsonArray) result.members().get("tiles")).elements();
@@ -445,22 +440,30 @@ class BiomeColorsConformanceTest {
       var members = new LinkedHashMap<String, JsonValue>();
       members.put("assets", result.members().get("assets"));
       members.put("cells", JsonNull.NULL);
-      members.put("detail", params.get("detail"));
+      members.put("detail", request.params().members().get("detail"));
       members.put("format", new JsonInteger(3));
       members.put("layer", new JsonString("world"));
       members.put(
           "registry",
           value.equals("null")
               ? JsonNull.NULL
-              : new JsonString(
-                  "sha256:"
-                      + realDigests.get(fakeDigests.indexOf(value.substring("sha256:".length())))));
-      members.put("snapshot", new JsonString("sha256:" + snapshotDigests.getFirst()));
+              : storedRegistryDigest(value, request.registry(), where));
+      members.put("snapshot", new JsonString("sha256:" + request.snapshots().getFirst().name()));
       members.put("tx", tile.get("tx"));
       members.put("tz", tile.get("tz"));
       assertEquals(Fingerprint.of(new JsonObject(members)).text(), key, where);
     }
     assertTrue(world > 0 || !wanted.containsKey("world"), directory.getFileName().toString());
+  }
+
+  private static JsonString storedRegistryDigest(
+      String fingerprint, List<StoredDigest> registry, String where) {
+    String standIn = fingerprint.substring("sha256:".length());
+    return registry.stream()
+        .filter(dump -> dump.standIn().equals(standIn))
+        .findFirst()
+        .map(dump -> new JsonString("sha256:" + dump.name()))
+        .orElseThrow(() -> new AssertionError(where + ": no registry fixture for " + fingerprint));
   }
 
   /// The finding of a refusal, as the object of the error's `data`.
@@ -472,33 +475,38 @@ class BiomeColorsConformanceTest {
   /// A selector in the case's terms, changed to the real digests: one that is a prefix of a
   /// stand-in digest, with or without `sha256:`, becomes the same length of the real one, and any
   /// other stays as it is.
-  private static String mapped(JsonValue selector, List<String> fakes, List<String> reals) {
-    String text = ((JsonString) selector).value();
+  private static JsonString remap(JsonString selector, List<StoredDigest> bindings) {
+    String text = selector.value();
     String digits = text.startsWith("sha256:") ? text.substring("sha256:".length()) : text;
-    for (int i = 0; i < fakes.size(); i++) {
-      if (!digits.isEmpty() && digits.matches("[0-9a-f]+") && fakes.get(i).startsWith(digits)) {
-        return text.substring(0, text.length() - digits.length())
-            + reals.get(i).substring(0, digits.length());
+    if (!digits.matches("[0-9a-f]+")) {
+      return selector;
+    }
+    for (StoredDigest binding : bindings) {
+      if (binding.standIn().startsWith(digits)) {
+        return new JsonString(
+            text.substring(0, text.length() - digits.length())
+                + binding.name().substring(0, digits.length()));
       }
     }
-    return text;
+    return selector;
   }
 
   /// Stores the case's registry dumps: each as a variant of one valid dump, under its own digest,
   /// so that two stand-ins that share a prefix of three digits are two dumps that do, and one a
   /// reader refuses for its name or its form under the stand-in's name. Returns the digest each is
   /// selected by.
-  private static List<String> storeRegistry(Path root, List<String> fakes, List<String> refusals)
+  private static List<StoredDigest> storeRegistry(Path root, List<RegistryInput> inputs)
       throws IOException {
     Path directory = Files.createDirectories(root.resolve(".ae/registry"));
-    var reals = new ArrayList<String>();
-    for (int i = 0; i < fakes.size(); i++) {
-      String refused = refusals.get(i);
+    var bindings = new ArrayList<StoredDigest>();
+    for (int i = 0; i < inputs.size(); i++) {
+      RegistryInput input = inputs.get(i);
+      String refused = input.refusal();
       if (!refused.isEmpty()) {
         switch (refused) {
           case "misnamed" -> {
-            Files.write(directory.resolve(fakes.get(i) + ".json"), variant(1_000_000 + i));
-            reals.add(fakes.get(i));
+            Files.write(directory.resolve(input.digest() + ".json"), variant(1_000_000 + i));
+            bindings.add(new StoredDigest(input.digest(), input.digest()));
           }
           case "not_canonical" -> {
             byte[] bytes =
@@ -506,13 +514,13 @@ class BiomeColorsConformanceTest {
                     .getBytes(StandardCharsets.UTF_8);
             String digest = Fingerprint.of(bytes).digits();
             Files.write(directory.resolve(digest + ".json"), bytes);
-            reals.add(digest);
+            bindings.add(new StoredDigest(input.digest(), digest));
           }
           case "invalid_members" -> {
             byte[] bytes = CanonicalJson.write(new JsonObject(Map.of()));
             String digest = Fingerprint.of(bytes).digits();
             Files.write(directory.resolve(digest + ".json"), bytes);
-            reals.add(digest);
+            bindings.add(new StoredDigest(input.digest(), digest));
           }
           default -> throw new AssertionError("a dump refused as " + refused + " has no real file");
         }
@@ -524,27 +532,28 @@ class BiomeColorsConformanceTest {
       for (int n = 0; ; n++) {
         byte[] bytes = variant(i * 100_000 + n);
         String digest = Fingerprint.of(bytes).digits();
-        if (fits(digest, i, fakes, reals, refusals)) {
+        if (fits(digest, i, inputs, bindings)) {
           Files.write(directory.resolve(digest + ".json"), bytes);
-          reals.add(digest);
+          bindings.add(new StoredDigest(input.digest(), digest));
           break;
         }
       }
     }
-    return reals;
+    return List.copyOf(bindings);
   }
 
   private static boolean fits(
-      String digest, int index, List<String> fakes, List<String> reals, List<String> refusals) {
+      String digest, int index, List<RegistryInput> inputs, List<StoredDigest> bindings) {
     if (digest.startsWith("0000") || digest.startsWith("ffff")) {
       return false;
     }
     for (int before = 0; before < index; before++) {
-      if (!refusals.get(before).isEmpty()) {
+      if (!inputs.get(before).refusal().isEmpty()) {
         continue;
       }
-      int wanted = Math.min(common(fakes.get(before), fakes.get(index)), 3);
-      int has = common(reals.get(before), digest);
+      StoredDigest prior = bindings.get(before);
+      int wanted = Math.min(common(prior.standIn(), inputs.get(index).digest()), 3);
+      int has = common(prior.name(), digest);
       if (wanted == 3 ? has != 3 : has >= 3) {
         return false;
       }

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -321,71 +322,49 @@ class SupportTraitTest {
     return state.canSurvive(level(state, around, stone), AT);
   }
 
-  /// A level of one block, holding a state at [AT] and a ground everywhere else but the cells
-  /// given, in full light. Only what `canSurvive` and `updateShape` read is answered, a scheduled
-  /// tick is dropped, and the rest is the type's zero.
   private static LevelAccessor level(
       BlockState state, Map<BlockPos, BlockState> around, BlockState ground) {
-    InvocationHandler handler =
-        (proxy, method, arguments) -> {
-          String name = method.getName();
-          if (name.equals("getBlockState") || name.equals("getFluidState")) {
-            BlockPos position = (BlockPos) arguments[0];
-            BlockState at = position.equals(AT) ? state : around.getOrDefault(position, ground);
-            return name.equals("getBlockState") ? at : at.getFluidState();
-          }
-          if (name.equals("scheduleTick")) {
-            return null;
-          }
-          // An observer asks whether it has a tick waiting before it schedules one.
-          if (name.equals("getBlockTicks") || name.equals("getFluidTicks")) {
-            return nothingScheduled();
-          }
-          // A growing plant's body picks a random age when it turns back into a head.
-          if (name.equals("getRandom")) {
-            return RandomSource.create(0L);
-          }
-          if (name.equals("getRawBrightness") || name.equals("getMaxLocalRawBrightness")) {
-            return 15;
-          }
-          if (name.equals("canSeeSky")) {
-            return true;
-          }
-          // Lava reads the dimension to time its flow when a neighbor changes.
-          if (name.equals("dimensionType")) {
-            return overworld;
-          }
-          // The overworld's build height, so that AT is inside it.
-          if (name.equals("getMinBuildHeight")) {
-            return -64;
-          }
-          if (name.equals("getHeight")) {
-            return 384;
-          }
-          if (method.isDefault()) {
-            return InvocationHandler.invokeDefault(proxy, method, arguments);
-          }
-          Class<?> type = method.getReturnType();
-          if (type == boolean.class) {
-            return false;
-          }
-          if (type == int.class) {
-            return 0;
-          }
-          if (type == float.class) {
-            return 0f;
-          }
-          if (type == double.class) {
-            return 0d;
-          }
-          if (type == long.class) {
-            return 0L;
-          }
-          return null;
-        };
     return (LevelAccessor)
         Proxy.newProxyInstance(
-            LevelAccessor.class.getClassLoader(), new Class<?>[] {LevelAccessor.class}, handler);
+            LevelAccessor.class.getClassLoader(),
+            new Class<?>[] {LevelAccessor.class},
+            new SupportLevel(state, around, ground));
+  }
+
+  /// Gives the game a state at [AT], explicit neighbors and ground everywhere else, in full light.
+  /// Scheduled ticks are discarded because the fixture observes only the immediate block response.
+  private record SupportLevel(BlockState state, Map<BlockPos, BlockState> around, BlockState ground)
+      implements InvocationHandler {
+    private static final Map<Class<?>, Object> ZEROS =
+        Map.of(
+            boolean.class, false, int.class, 0, float.class, 0f, double.class, 0d, long.class, 0L);
+
+    @Override
+    public Object invoke(Object proxy, Method method, Object[] arguments) throws Throwable {
+      return switch (method.getName()) {
+        case "getBlockState" -> blockAt((BlockPos) arguments[0]);
+        case "getFluidState" -> blockAt((BlockPos) arguments[0]).getFluidState();
+        case "scheduleTick" -> null;
+        // An observer checks whether a tick is waiting before it schedules one.
+        case "getBlockTicks", "getFluidTicks" -> nothingScheduled();
+        // A growing plant's body picks a random age when it turns back into a head.
+        case "getRandom" -> RandomSource.create(0L);
+        case "getRawBrightness", "getMaxLocalRawBrightness" -> 15;
+        case "canSeeSky" -> true;
+        // Lava reads the dimension to time its flow when a neighbor changes.
+        case "dimensionType" -> overworld;
+        case "getMinBuildHeight" -> overworld.minY();
+        case "getHeight" -> overworld.height();
+        default ->
+            method.isDefault()
+                ? InvocationHandler.invokeDefault(proxy, method, arguments)
+                : ZEROS.get(method.getReturnType());
+      };
+    }
+
+    private BlockState blockAt(BlockPos position) {
+      return position.equals(AT) ? state : around.getOrDefault(position, ground);
+    }
   }
 
   /// The ticks of a level in which nothing is scheduled and a tick scheduled is dropped.

@@ -142,11 +142,21 @@ class LoweringConformanceTest {
     assertEquals(model, ModelHash.read(site, listed).orElseThrow());
   }
 
-  // The plan's elements, its roles, its data files, its written cells with their co-owners and its
-  // conflict cells as `plan.txt` writes them.
+  /// The fixture lists the manifest declarations first, then writes and clears, then conflicts.
   private static List<String> planLines(JsonObject manifest, Path planDirectory)
       throws IOException {
     var lines = new ArrayList<String>();
+    appendManifestLines(manifest, lines);
+    var cells = readCellLines(planDirectory.resolve("cells"));
+    cells.values().stream()
+        .filter(cell -> !cell.conflict())
+        .map(CellLine::text)
+        .forEach(lines::add);
+    cells.values().stream().filter(CellLine::conflict).map(CellLine::text).forEach(lines::add);
+    return lines;
+  }
+
+  private static void appendManifestLines(JsonObject manifest, List<String> lines) {
     for (JsonValue element :
         assertInstanceOf(JsonArray.class, manifest.members().get("elements")).elements()) {
       lines.add("element " + string(element));
@@ -166,79 +176,88 @@ class LoweringConformanceTest {
         lines.add("data " + string(file));
       }
     }
+  }
 
-    var writes = new TreeMap<long[], String>(BOTTOM_UP);
-    var conflicts = new TreeMap<long[], String>(BOTTOM_UP);
-    Path cells = planDirectory.resolve("cells");
-    if (Files.isDirectory(cells)) {
-      try (Stream<Path> files = Files.list(cells)) {
-        for (Path file : files.sorted().toList()) {
-          for (JsonValue value :
-              assertInstanceOf(JsonArray.class, read(Files.readAllBytes(file))).elements()) {
-            var cell = assertInstanceOf(JsonObject.class, value).members();
-            long[] at =
-                assertInstanceOf(JsonArray.class, cell.get("at")).elements().stream()
-                    .mapToLong(v -> assertInstanceOf(JsonInteger.class, v).value())
-                    .toArray();
-            String position = at[0] + " " + at[1] + " " + at[2];
-            if (cell.get("kind").equals(new JsonString("conflict"))) {
-              var names = new ArrayList<String>();
-              assertInstanceOf(JsonArray.class, cell.get("elements"))
-                  .elements()
-                  .forEach(name -> names.add(string(name)));
-              assertEquals(
-                  null,
-                  conflicts.put(at, position + " " + String.join(" ", names)),
-                  "a cell given twice");
-              continue;
-            }
-
-            boolean clears = cell.get("kind").equals(new JsonString("clear"));
-            assertTrue(
-                clears || cell.get("kind").equals(new JsonString("write")),
-                "a lowering case has only write, clear and conflict cells");
-            String owner =
-                cell.get("owner") instanceof JsonObject o
-                    ? string(o.members().get("element")) + " " + string(o.members().get("role"))
-                    : "- -";
-            var coOwners = new ArrayList<String>();
-            if (cell.get("co_owners") != null) {
-              assertInstanceOf(JsonArray.class, cell.get("co_owners"))
-                  .elements()
-                  .forEach(name -> coOwners.add(" " + string(name)));
-            }
-            assertEquals(
-                null,
-                writes.put(
-                    at,
-                    (clears ? "clear " : "write ")
-                        + position
-                        + " "
-                        + (clears ? "" : content(cell.get("to")) + " ")
-                        + content(cell.get("from"))
-                        + " "
-                        + owner
-                        + String.join("", coOwners)),
-                "a cell given twice");
-          }
+  /// All cell kinds share a position index so a conflict and a write cannot claim the same cell.
+  private static SortedMap<CellPosition, CellLine> readCellLines(Path directory)
+      throws IOException {
+    var cells = new TreeMap<CellPosition, CellLine>(BOTTOM_UP);
+    if (!Files.isDirectory(directory)) {
+      return cells;
+    }
+    try (Stream<Path> files = Files.list(directory)) {
+      for (Path file : files.sorted().toList()) {
+        for (JsonValue value :
+            assertInstanceOf(JsonArray.class, read(Files.readAllBytes(file))).elements()) {
+          var cell = assertInstanceOf(JsonObject.class, value).members();
+          CellPosition at = CellPosition.read(cell.get("at"));
+          assertEquals(
+              null, cells.put(at, CellLine.from(cell, at)), "a cell given twice at " + at.text());
         }
       }
     }
+    return cells;
+  }
 
-    for (long[] at : conflicts.keySet()) {
-      assertFalse(writes.containsKey(at), "a cell given twice");
+  /// The fixture text and the output group to which it belongs.
+  private record CellLine(boolean conflict, String text) {
+    static CellLine from(Map<String, JsonValue> cell, CellPosition at) {
+      String position = at.text();
+      if (cell.get("kind").equals(new JsonString("conflict"))) {
+        var elements = assertInstanceOf(JsonArray.class, cell.get("elements")).elements();
+        String owners =
+            String.join(" ", elements.stream().map(LoweringConformanceTest::string).toList());
+        return new CellLine(true, "conflict " + position + " " + owners);
+      }
+
+      boolean clears = cell.get("kind").equals(new JsonString("clear"));
+      assertTrue(
+          clears || cell.get("kind").equals(new JsonString("write")),
+          "a lowering case has only write, clear and conflict cells");
+      String owner =
+          cell.get("owner") instanceof JsonObject o
+              ? string(o.members().get("element")) + " " + string(o.members().get("role"))
+              : "- -";
+      var coOwners = new ArrayList<String>();
+      if (cell.get("co_owners") != null) {
+        assertInstanceOf(JsonArray.class, cell.get("co_owners"))
+            .elements()
+            .forEach(name -> coOwners.add(" " + string(name)));
+      }
+      String write =
+          (clears ? "clear " : "write ")
+              + position
+              + " "
+              + (clears ? "" : content(cell.get("to")) + " ")
+              + content(cell.get("from"))
+              + " "
+              + owner
+              + String.join("", coOwners);
+      return new CellLine(false, write);
+    }
+  }
+
+  /// The coordinates as serialized in the plan, before sorting by height.
+  private record CellPosition(long x, long y, long z) {
+    static CellPosition read(JsonValue value) {
+      var coordinates = assertInstanceOf(JsonArray.class, value).elements();
+      assertEquals(3, coordinates.size(), "a cell position has three coordinates");
+      return new CellPosition(
+          assertInstanceOf(JsonInteger.class, coordinates.get(0)).value(),
+          assertInstanceOf(JsonInteger.class, coordinates.get(1)).value(),
+          assertInstanceOf(JsonInteger.class, coordinates.get(2)).value());
     }
 
-    lines.addAll(writes.values());
-    conflicts.values().forEach(c -> lines.add("conflict " + c));
-    return lines;
+    String text() {
+      return x + " " + y + " " + z;
+    }
   }
 
   // Cells from the bottom up, by y, then z, then x.
-  private static final Comparator<long[]> BOTTOM_UP =
-      Comparator.<long[]>comparingLong(a -> a[1])
-          .thenComparingLong(a -> a[2])
-          .thenComparingLong(a -> a[0]);
+  private static final Comparator<CellPosition> BOTTOM_UP =
+      Comparator.comparingLong(CellPosition::y)
+          .thenComparingLong(CellPosition::z)
+          .thenComparingLong(CellPosition::x);
 
   // A content as the fixtures write it: its block, then its properties in code point order.
   private static String content(JsonValue value) {

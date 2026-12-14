@@ -21,6 +21,7 @@ import java.nio.file.Path;
 import java.nio.file.PathMatcher;
 import java.nio.file.SecureDirectoryStream;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardWatchEventKinds;
 import java.nio.file.WatchEvent;
 import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
@@ -348,57 +349,85 @@ final class RecoveryFileSystem extends FileSystem {
     @Override
     public DirectoryStream<Path> newDirectoryStream(
         Path dir, DirectoryStream.Filter<? super Path> filter) throws IOException {
-      if ((mode.equals("fail-list") && dir.getFileName().toString().equals("scene"))
-          || (mode.equals("search-only-parent") && dir.getFileName().toString().equals(".ae"))) {
+      Path directory = nativePath(dir);
+      Path fileName = directory.getFileName();
+      String name = fileName == null ? "" : fileName.toString();
+      if (refusesListing(name)) {
         throw filesystem.injected;
       }
-      Path directory = nativePath(dir);
       DirectoryStream<Path> stream =
           delegate.newDirectoryStream(directory, p -> filter.accept(filesystem.path(p)));
-      boolean scene = dir.getFileName().toString().equals("scene");
-      boolean model =
-          scene
-              && (mode.equals("secure-model")
-                  || mode.equals("swap-directory-secure")
-                  || (mode.equals("fail-delete") && !(stream instanceof SecureDirectoryStream<?>)));
-      ModelStream modeled = model ? new ModelStream(stream, directory) : null;
-      if (modeled != null) {
-        filesystem.modeledStreams.add(modeled);
+      if (!name.equals("scene")) {
+        return wrapListing(stream, directory);
       }
+
+      DirectoryStream<Path> listing = sceneListing(stream, directory);
       try {
-        if (mode.equals("swap-scene") && scene) {
-          Files.move(directory, directory.resolveSibling("scene-held"));
-          Files.createSymbolicLink(directory, control.resolve("outside"));
-        }
-        if ((mode.equals("swap-directory")
-                || mode.equals("swap-directory-secure")
-                || mode.equals("swap-directory-nonsecure"))
-            && scene) {
-          Path moved = directory.resolveSibling("scene-held");
-          Files.move(directory, moved);
-          if (modeled != null) {
-            directoryMoved(dir, moved);
-          }
-          Files.move(control.resolve("outside"), directory);
-        }
+        replaceOpenedScene(dir, directory, listing);
       } catch (IOException | RuntimeException failure) {
-        if (modeled != null) {
-          filesystem.modeledStreams.remove(modeled);
-        }
         try {
-          stream.close();
+          listing.close();
         } catch (IOException closeFailure) {
           failure.addSuppressed(closeFailure);
         }
         throw failure;
       }
-      if (modeled != null) {
-        return modeled;
+      return listing;
+    }
+
+    private boolean refusesListing(String name) {
+      return switch (mode) {
+        case "fail-list" -> name.equals("scene");
+        case "search-only-parent" -> name.equals(".ae");
+        default -> false;
+      };
+    }
+
+    private DirectoryStream<Path> sceneListing(DirectoryStream<Path> stream, Path directory) {
+      boolean model =
+          switch (mode) {
+            case "secure-model", "swap-directory-secure" -> true;
+            case "fail-delete" -> !(stream instanceof SecureDirectoryStream<?>);
+            default -> false;
+          };
+      if (!model) {
+        return wrapListing(stream, directory);
       }
-      if (!mode.equals("no-secure")
-          && !mode.equals("fail-delete-no-secure")
-          && !mode.equals("swap-directory-nonsecure")
-          && stream instanceof SecureDirectoryStream<Path> secure) {
+      var listing = new ModelStream(stream, directory);
+      filesystem.modeledStreams.add(listing);
+      return listing;
+    }
+
+    /// The rename lands after the stream opens. A modeled secure stream follows the old directory,
+    /// while a path-based lookup still names the replacement.
+    private void replaceOpenedScene(Path wrapped, Path directory, DirectoryStream<Path> listing)
+        throws IOException {
+      Path held = directory.resolveSibling("scene-held");
+      switch (mode) {
+        case "swap-scene" -> {
+          Files.move(directory, held);
+          Files.createSymbolicLink(directory, control.resolve("outside"));
+        }
+        case "swap-directory", "swap-directory-secure", "swap-directory-nonsecure" -> {
+          Files.move(directory, held);
+          if (listing instanceof ModelStream) {
+            directoryMoved(wrapped, held);
+          }
+          Files.move(control.resolve("outside"), directory);
+        }
+        default -> {
+          // Only the swap scenarios replace the directory.
+        }
+      }
+    }
+
+    private DirectoryStream<Path> wrapListing(DirectoryStream<Path> stream, Path directory) {
+      boolean hideSecure =
+          switch (mode) {
+            case "no-secure", "fail-delete-no-secure", "swap-directory-nonsecure" -> true;
+            default -> false;
+          };
+      if (!hideSecure && stream instanceof SecureDirectoryStream<Path> secure) {
         return new SecureStream(secure, directory);
       }
       return new DirectoryStream<>() {
@@ -711,18 +740,29 @@ final class RecoveryFileSystem extends FileSystem {
         length -= first;
         if (written == 16) {
           out.flush();
-          signal(control, "scratch", scratch.toAbsolutePath().toString());
-          while (!Files.exists(control.resolve("resume"))) {
-            try {
-              Thread.sleep(10);
-            } catch (InterruptedException e) {
-              Thread.currentThread().interrupt();
-              throw new IOException("Interrupted while waiting to resume writer", e);
-            }
-          }
+          pauseAfterWritingPrefix();
         }
       }
       out.write(bytes, offset, length);
+    }
+
+    private void pauseAfterWritingPrefix() throws IOException {
+      Path resume = control.resolve("resume");
+      try (WatchService watcher = control.getFileSystem().newWatchService()) {
+        // Register before publishing the scratch checkpoint so a fast resume cannot be missed.
+        control.register(watcher, StandardWatchEventKinds.ENTRY_CREATE);
+        signal(control, "scratch", scratch.toAbsolutePath().toString());
+        while (!Files.exists(resume)) {
+          WatchKey key = watcher.take();
+          key.pollEvents();
+          if (!key.reset()) {
+            throw new IOException("Writer control directory is no longer watched: " + control);
+          }
+        }
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new IOException("Interrupted while waiting to resume writer", e);
+      }
     }
   }
 }
