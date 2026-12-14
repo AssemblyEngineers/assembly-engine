@@ -28,6 +28,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
+import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -808,6 +809,102 @@ class LspOperationObserverTest {
   }
 
   @Test
+  @Timeout(20)
+  void countsOnlyTheObservationRequestAtASharedLocation() throws Exception {
+    String type = "org.assemblyengine.engine.apply.Verifier";
+    // Compile into the temporary target classpath so the test exercises JDI without engine inputs.
+    Path source = temporary.resolve("Verifier.java");
+    Files.writeString(source, """
+        package org.assemblyengine.engine.apply;
+        public final class Verifier {
+          public static void main(String[] args) throws Exception {
+            System.in.read();
+            verify();
+            Thread.ofVirtual().start(Verifier::verify).join();
+            verify();
+          }
+          static void verify() {}
+        }
+        """);
+    assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
+        "-d", temporary.toString(), source.toString()));
+    String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+    var command = List.of(java, "-cp", temporary.toString(), type);
+    try (var observer = new LspOperationObserver(command, temporary, TIMEOUT)) {
+      observer.holdNextEntryTo(type, "verify");
+      step(observer.process().getOutputStream());
+      var held = observer.awaitHeldCompile();
+      assertTrue(held.isSuspended());
+      held.resume();
+
+      assertTrue(observer.process().waitFor(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS));
+      assertEquals(0, observer.process().exitValue());
+      String entry = type + "#verify";
+      assertEquals(List.of(entry, entry + "@virtual", entry), observer.entries());
+    }
+  }
+
+  @Test
+  @Timeout(20)
+  void preservesVmOrderAndLaunchOrderWhenChildrenFinishInReverse() throws Exception {
+    String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+    String classes = Path.of(TraceFront.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString();
+    var front = List.of(java, "-cp", classes, TraceFront.class.getName());
+    var children = new LspOperationObserver.DescendantLaunch(
+        TraceFront.class.getName() + "#main", TraceChild.class.getName(),
+        List.of(traceCommand(java, classes, "first"), traceCommand(java, classes, "second")));
+
+    try (var observer = new LspOperationObserver(front, temporary, TIMEOUT, children, true)) {
+      var first = observer.awaitChild();
+      var second = observer.awaitChild();
+      second.release();
+      assertEquals(List.of("child: site write second", "child: site write second",
+          "child: site write second-last"), second.entries());
+      assertFalse(Files.exists(temporary.resolve("first")));
+      first.release();
+
+      assertTrue(observer.process().waitFor(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS));
+      assertEquals(0, observer.process().exitValue());
+      assertEquals(List.of("front: site write front-first", "front: site write front-last",
+          "child: site write first", "child: site write first", "child: site write first-last",
+          "child: site write second", "child: site write second", "child: site write second-last"),
+          observer.entries());
+    }
+  }
+
+  private static List<String> traceCommand(String java, String classes, String name) {
+    return List.of(java, "-cp", classes, TraceChild.class.getName(), name, name + "-last");
+  }
+
+  public static final class TraceFront {
+    public static void main(String[] args) throws Exception {
+      writeWitness("front-first");
+      String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+      String classes = System.getProperty("java.class.path");
+      Process first = new ProcessBuilder(new ArrayList<>(traceCommand(java, classes, "first"))).start();
+      Process second = new ProcessBuilder(new ArrayList<>(traceCommand(java, classes, "second"))).start();
+      if (second.waitFor() != 0 || first.waitFor() != 0) {
+        throw new IOException("child trace did not finish");
+      }
+      writeWitness("front-last");
+    }
+  }
+
+  public static final class TraceChild {
+    public static void main(String[] args) throws IOException {
+      writeWitness(args[0]);
+      writeWitness(args[0]);
+      writeWitness(args[1]);
+    }
+  }
+
+  private static void writeWitness(String name) throws IOException {
+    try (var output = new FileOutputStream(name)) {
+      output.write(1);
+    }
+  }
+
+  @Test
   void refusesAnUnexpectedCompleteLaunchShape() throws Exception {
     try (var observer = observe("wrong-shape", EntryChild.class.getName())) {
       IOException failure = assertThrows(IOException.class, observer::entries);
@@ -1025,8 +1122,7 @@ class LspOperationObserverTest {
 
   /// Kills a child only after its collector holds the selected real JDI event.
   private void stopDuringChildObservation(ChildObservation observation) throws Exception {
-    boolean queuedEffect = observation == ChildObservation.EFFECT || observation == ChildObservation.KILL_EFFECT;
-    boolean detach = observation == ChildObservation.DETACH;
+    var race = new ChildStopRace(observation);
     String executable = Path.of(System.getProperty("java.home"), "bin", "java").toString();
     String classes = Path.of(Front.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString();
     String classpath = System.getProperty("assembly.observerRuntimeClasspath") + File.pathSeparator + classes;
@@ -1036,86 +1132,20 @@ class LspOperationObserverTest {
     var descendants = new LspOperationObserver.DescendantLaunch(
         Front.class.getName() + "#main", LateTarget.class.getName(), List.of(command));
     var front = List.of(executable, "-cp", classpath, Front.class.getName(), temporary.toString(), "1",
-        LateTarget.class.getName(), queuedEffect ? "effect-race" : "prepare-race");
+        LateTarget.class.getName(), race.queuedEffect() ? "effect-race" : "prepare-race");
 
-    int pendingSignalCount = 1;
-    var preparing = new CountDownLatch(pendingSignalCount);
-    var proceed = new CountDownLatch(pendingSignalCount);
-    var stopping = new CountDownLatch(pendingSignalCount);
-    var releaseStop = new CountDownLatch(pendingSignalCount);
-
-    Runnable hold = () -> {
-      preparing.countDown();
-      try {
-        if (!proceed.await(TIMEOUT.toMillis() * 3, TimeUnit.MILLISECONDS)) {
-          throw new IllegalStateException("prepare control timed out");
-        }
-      } catch (InterruptedException failure) {
-        Thread.currentThread().interrupt();
-        throw new IllegalStateException(failure);
-      }
-    };
-
-    Runnable proceedNormally = () -> {};
-    var probe = new LspOperationObserver.PrepareProbe(LatePrepared.class.getName(),
-        target -> {
-          if (!queuedEffect) {
-            hold.run();
-          }
-          if (detach) {
-            target.dispose();
-          }
-        }, queuedEffect ? hold : proceedNormally);
-
-    Runnable stopHook = () -> {
-      stopping.countDown();
-      if (detach) {
-        try {
-          if (!releaseStop.await(TIMEOUT.toMillis() * 3, TimeUnit.MILLISECONDS)) {
-            throw new IllegalStateException("stop control timed out");
-          }
-        } catch (InterruptedException failure) {
-          Thread.currentThread().interrupt();
-          throw new IllegalStateException(failure);
-        }
-      }
-    };
-
-    boolean holdCompileChild = false;
-    var controls = new LspOperationObserver.ObservationControls(queuedEffect, !detach, holdCompileChild, stopHook, probe);
-    try (var observer = new LspOperationObserver(front, temporary, TIMEOUT, descendants, controls)) {
+    try (var observer = new LspOperationObserver(front, temporary, TIMEOUT, descendants, race.controls())) {
       long childPid = Long.parseLong(observer.process().inputReader(StandardCharsets.UTF_8).readLine());
-      LspOperationObserver.Child held = null;
-      if (detach) {
-        held = observer.awaitChild();
-        held.expectFrontTermination();
-        held.release();
-      }
-      int proceedSignal = 1;
-      observer.process().getOutputStream().write(proceedSignal);
-      observer.process().getOutputStream().flush();
+      var held = race.detaches() ? releaseForFrontStop(observer) : null;
+      step(observer.process().getOutputStream());
       try {
-        assertTrue(preparing.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS));
+        race.awaitObservation();
         if (observation == ChildObservation.KILL_EFFECT) {
-          var lost = ProcessHandle.of(childPid).orElseThrow();
-          lost.destroyForcibly();
-          lost.onExit().get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
-          proceed.countDown();
-          IOException failure = assertThrows(IOException.class, () -> awaitChildFailure(observer));
-          assertEquals("descendant lifecycle failed", failure.getMessage());
-          assertEquals("cannot classify effect entry", failure.getCause().getMessage());
-          assertTrue(failure.getCause().getCause() instanceof VMDisconnectedException);
-          assertFalse(Files.exists(temporary.resolve("forbidden")));
+          verifyLossDuringEffect(observer, race, childPid);
           return;
         }
-        observer.process().getOutputStream().write(proceedSignal);
-        observer.process().getOutputStream().flush();
-        assertFalse(stopping.await(1, TimeUnit.SECONDS), "stop was authorized while a child event was being handled");
-        proceed.countDown();
-        assertTrue(stopping.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS), "front did not reach stop");
-
-        if (detach) {
-          proceed.countDown();
+        race.authorizeStop(observer.process());
+        if (race.detaches()) {
           IOException failure = assertThrows(IOException.class, Objects.requireNonNull(held)::entries);
           assertTrue(failure.getCause() instanceof VMDisconnectedException);
           assertTrue(ProcessHandle.of(childPid).orElseThrow().isAlive());
@@ -1123,21 +1153,114 @@ class LspOperationObserverTest {
         }
         ProcessHandle.of(childPid).orElseThrow().onExit().get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
       } finally {
-        proceed.countDown();
-        releaseStop.countDown();
+        race.release();
       }
-      if (queuedEffect) {
-        List<String> effects = observer.entries();
-        assertEquals(1, effects.size(), effects.toString());
-        assertTrue(effects.getFirst().startsWith("child: site write "), effects.toString());
-        assertTrue(effects.getFirst().endsWith("forbidden"), effects.toString());
-        assertFalse(Files.exists(temporary.resolve("forbidden")));
-      } else {
-        assertEquals(List.of(), observer.entries());
-      }
+      verifyStoppedTrace(observer.entries(), race.queuedEffect());
       assertTrue(observer.process().waitFor(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS));
-      int expectedFrontExit = 0;
-      assertEquals(expectedFrontExit, observer.process().exitValue());
+      assertEquals(0, observer.process().exitValue());
+    }
+  }
+
+  private static LspOperationObserver.Child releaseForFrontStop(LspOperationObserver observer) throws Exception {
+    var child = observer.awaitChild();
+    child.expectFrontTermination();
+    child.release();
+    return child;
+  }
+
+  private void verifyLossDuringEffect(LspOperationObserver observer, ChildStopRace race, long childPid)
+      throws Exception {
+    var lost = ProcessHandle.of(childPid).orElseThrow();
+    lost.destroyForcibly();
+    lost.onExit().get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+    race.observation.release();
+    IOException failure = assertThrows(IOException.class, () -> awaitChildFailure(observer));
+    assertEquals("descendant lifecycle failed", failure.getMessage());
+    assertEquals("cannot classify effect entry", failure.getCause().getMessage());
+    assertTrue(failure.getCause().getCause() instanceof VMDisconnectedException);
+    assertFalse(Files.exists(temporary.resolve("forbidden")));
+  }
+
+  private void verifyStoppedTrace(List<String> entries, boolean queuedEffect) {
+    if (queuedEffect) {
+      assertEquals(List.of("child: site write " + temporary.resolve("forbidden")), entries);
+      assertFalse(Files.exists(temporary.resolve("forbidden")));
+    } else {
+      assertEquals(List.of(), entries);
+    }
+  }
+
+  private static final class ChildStopRace {
+    private final ChildObservation mode;
+    private final PausedEvent observation = new PausedEvent("prepare");
+    private final PausedEvent stop = new PausedEvent("stop");
+
+    ChildStopRace(ChildObservation mode) {
+      this.mode = mode;
+    }
+
+    boolean queuedEffect() {
+      return mode == ChildObservation.EFFECT || mode == ChildObservation.KILL_EFFECT;
+    }
+
+    boolean detaches() {
+      return mode == ChildObservation.DETACH;
+    }
+
+    LspOperationObserver.ObservationControls controls() {
+      var probe = new LspOperationObserver.PrepareProbe(LatePrepared.class.getName(),
+          target -> {
+            if (!queuedEffect()) {
+              observation.pause();
+            }
+            if (detaches()) {
+              target.dispose();
+            }
+          }, queuedEffect() ? observation::pause : () -> {});
+      Runnable stopHook = detaches() ? stop::pause : stop.arrived::countDown;
+      return new LspOperationObserver.ObservationControls(queuedEffect(), !detaches(), false, stopHook, probe);
+    }
+
+    void awaitObservation() throws InterruptedException {
+      assertTrue(observation.arrived.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS));
+    }
+
+    void authorizeStop(Process front) throws Exception {
+      step(front.getOutputStream());
+      assertFalse(stop.arrived.await(1, TimeUnit.SECONDS), "stop was authorized while a child event was being handled");
+      observation.release();
+      assertTrue(stop.arrived.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS), "front did not reach stop");
+    }
+
+    void release() {
+      observation.release();
+      stop.release();
+    }
+  }
+
+  private static final class PausedEvent {
+    private final String name;
+    private final CountDownLatch arrived = new CountDownLatch(1);
+    private final CountDownLatch proceed = new CountDownLatch(1);
+
+    PausedEvent(String name) {
+      this.name = name;
+    }
+
+    void pause() {
+      arrived.countDown();
+      try {
+        if (!proceed.await(TIMEOUT.toMillis() * 3, TimeUnit.MILLISECONDS)) {
+          throw new IllegalStateException(name + " control timed out");
+        }
+      } catch (InterruptedException failure) {
+        Thread.currentThread().interrupt();
+        throw new IllegalStateException(failure);
+      }
+    }
+
+    void release() {
+      proceed.countDown();
     }
   }
 
@@ -1195,76 +1318,109 @@ class LspOperationObserverTest {
       var child = observer.awaitChild();
       assertTrue(ProcessHandle.of(child.pid()).orElseThrow().isAlive());
       child.release();
-      Process process = observer.process();
-      var lines = LspRuntimeCases.lines(fixture.resolve("client.jsonl"), site);
-      send(process, lines.get(0));
-      assertEquals(1, response(process, calls).path("id").asInt());
-      send(process, lines.get(1));
+      var requests = new CheckpointRequests(observer.process(), child, calls);
+      var transcript = LspRuntimeCases.lines(fixture.resolve("client.jsonl"), site);
+      requests.compile(transcript.get(0), transcript.get(1));
+      int generation = verifyCheckpointOmissions(requests, transcript.get(13), transcript.get(23));
+      verifyEmptyAndRestoredInputs(requests, generation);
+      requests.verifyWrongGenerationIsRejected();
+    }
+  }
+
+  private static int verifyCheckpointOmissions(CheckpointRequests requests, String members, String print)
+      throws Exception {
+    var omitted = requests.replace("omit", new LspOperationObserver.Child.Selection(false, true, true));
+    assertFalse(omitted.virtualThread(), "the compile request runs on its platform reader thread");
+    assertTrue(omitted.inputs());
+    assertEquals(-32801, requests.reply(members, 13).path("error").path("code").asInt());
+
+    var restored = requests.replace("restore", new LspOperationObserver.Child.Selection(true, true, true));
+    assertTrue(restored.inputs());
+    assertEquals(omitted.generation(), restored.generation());
+    assertTrue(requests.reply(members, 13).has("result"));
+
+    var noMetadata = requests.replace("metadata", new LspOperationObserver.Child.Selection(true, false, true));
+    assertEquals(restored.generation(), noMetadata.generation());
+    assertEquals(-32801, requests.reply(members, 13).path("error").path("code").asInt());
+
+    var noInputs = requests.replace("inputs", new LspOperationObserver.Child.Selection(true, true, false));
+    assertEquals(restored.generation(), noInputs.generation());
+    assertEquals(-32801, requests.reply(print, 23).path("error").path("code").asInt());
+    return restored.generation();
+  }
+
+  private static void verifyEmptyAndRestoredInputs(CheckpointRequests requests, int generation) throws Exception {
+    var empty = requests.replaceWithEmptyInputs("empty");
+    assertTrue(empty.inputs());
+    assertTrue(empty.emptyInputs());
+    assertEquals(generation, empty.generation());
+
+    var actual = requests.replace("restore-inputs", new LspOperationObserver.Child.Selection(true, true, true));
+    assertTrue(actual.inputs());
+    assertFalse(actual.emptyInputs());
+    assertEquals(generation, actual.generation());
+  }
+
+  /// Drives one request at a time so the held view and the framed reply can be correlated.
+  private record CheckpointRequests(Process process, LspOperationObserver.Child child, ExecutorService calls) {
+    void compile(String initialize, String compile) throws Exception {
+      reply(initialize, 1);
+      send(process, compile);
       for (int index = 0; ; index++) {
-        send(process, request("barrier" + index));
-        var answer = response(process, calls);
+        String id = "barrier" + index;
+        send(process, request(id));
+        var answer = responseWithId(id);
+        assertTrue(answer.path("result").has("snapshot"), answer.toString());
         if (!answer.path("result").path("snapshot").isNull()) {
-          break;
+          return;
         }
         assertTrue(index < 100, "compile never completed");
       }
-      child.holdNextCheckpoint();
-      send(process, request("omit"));
-      var omitted = calls.submit(() -> child.replaceCheckpoint(new LspOperationObserver.Child.Selection(false, true, true)))
-          .get(30, TimeUnit.SECONDS);
-      assertTrue(!omitted.virtualThread(), "the compile request runs on its platform reader thread");
-      assertTrue(omitted.inputs());
-      assertEquals("omit", response(process, calls).path("id").asString());
-      send(process, lines.get(13));
-      assertEquals(-32801, response(process, calls).path("error").path("code").asInt());
+    }
 
-      child.holdNextCheckpoint();
-      send(process, request("restore"));
-      var restored = calls.submit(() -> child.replaceCheckpoint(new LspOperationObserver.Child.Selection(true, true, true)))
-          .get(30, TimeUnit.SECONDS);
-      assertTrue(restored.inputs());
-      assertEquals("restore", response(process, calls).path("id").asString());
-      send(process, lines.get(13));
-      assertTrue(response(process, calls).has("result"));
+    JsonNode reply(String message, int id) throws Exception {
+      send(process, message);
+      var reply = response(process, calls);
+      assertTrue(reply.path("id").isIntegralNumber(), reply.toString());
+      assertEquals(id, reply.path("id").asInt(), reply.toString());
+      return reply;
+    }
 
-      child.holdNextCheckpoint();
-      send(process, request("metadata"));
-      calls.submit(() -> child.replaceCheckpoint(new LspOperationObserver.Child.Selection(true, false, true)))
-          .get(30, TimeUnit.SECONDS);
-      assertEquals("metadata", response(process, calls).path("id").asString());
-      send(process, lines.get(13));
-      assertEquals(-32801, response(process, calls).path("error").path("code").asInt());
+    LspOperationObserver.Child.Checkpoint replace(String id, LspOperationObserver.Child.Selection selection)
+        throws Exception {
+      armAndSend(id);
+      var checkpoint = calls.submit(() -> child.replaceCheckpoint(selection)).get(30, TimeUnit.SECONDS);
+      responseWithId(id);
+      return checkpoint;
+    }
 
-      child.holdNextCheckpoint();
-      send(process, request("inputs"));
-      calls.submit(() -> child.replaceCheckpoint(new LspOperationObserver.Child.Selection(true, true, false)))
-          .get(30, TimeUnit.SECONDS);
-      assertEquals("inputs", response(process, calls).path("id").asString());
-      send(process, lines.get(23));
-      assertEquals(-32801, response(process, calls).path("error").path("code").asInt());
+    LspOperationObserver.Child.Checkpoint replaceWithEmptyInputs(String id) throws Exception {
+      armAndSend(id);
+      var checkpoint = calls.submit(child::replaceWithEmptyInputs).get(30, TimeUnit.SECONDS);
+      responseWithId(id);
+      return checkpoint;
+    }
 
-      child.holdNextCheckpoint();
-      send(process, request("empty"));
-      var empty = calls.submit(child::replaceWithEmptyInputs).get(30, TimeUnit.SECONDS);
-      assertTrue(empty.inputs());
-      assertTrue(empty.emptyInputs());
-      assertEquals("empty", response(process, calls).path("id").asString());
-
-      child.holdNextCheckpoint();
-      send(process, request("restore-inputs"));
-      var actual = calls.submit(() -> child.replaceCheckpoint(new LspOperationObserver.Child.Selection(true, true, true)))
-          .get(30, TimeUnit.SECONDS);
-      assertTrue(actual.inputs());
-      assertTrue(!actual.emptyInputs());
-      assertEquals("restore-inputs", response(process, calls).path("id").asString());
-
-      child.holdNextCheckpoint();
-      send(process, request("wrong-generation"));
+    void verifyWrongGenerationIsRejected() throws Exception {
+      armAndSend("wrong-generation");
       var failure = assertThrows(ExecutionException.class,
           () -> calls.submit(() -> { child.verifyFreshCheckpoint(Integer.MAX_VALUE); return null; })
               .get(30, TimeUnit.SECONDS));
-      assertTrue(failure.getCause().getMessage().contains("cannot verify fresh checkpoint"));
+      assertEquals("cannot verify fresh checkpoint", failure.getCause().getMessage());
+      assertEquals("fresh checkpoint generation did not advance", failure.getCause().getCause().getMessage());
       assertTrue(ProcessHandle.of(child.pid()).isEmpty());
+    }
+
+    private void armAndSend(String id) throws Exception {
+      child.holdNextCheckpoint();
+      send(process, request(id));
+    }
+
+    private JsonNode responseWithId(String id) throws Exception {
+      var reply = response(process, calls);
+      assertTrue(reply.path("id").isString(), reply.toString());
+      assertEquals(id, reply.path("id").asString(), reply.toString());
+      return reply;
     }
   }
 
