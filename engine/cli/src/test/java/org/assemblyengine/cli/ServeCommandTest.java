@@ -3,11 +3,14 @@ package org.assemblyengine.cli;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
+import java.io.EOFException;
+import java.io.File;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -29,8 +32,12 @@ import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
@@ -79,12 +86,16 @@ class ServeCommandTest {
     System.clearProperty("assembly.rolesMarker");
   }
 
-  /// A session of `ae serve` in this JVM, its client's ends of standard input and output.
+  /// A CLI session and its client's ends of standard input and output.
   private final class Session implements AutoCloseable {
     private final OutputStream client;
     private final InputStream server;
     private final ByteArrayOutputStream errors = new ByteArrayOutputStream();
-    private final CompletableFuture<Integer> status;
+    // The piped streams use the reader thread's liveness to tell whether the reader went away.
+    private final ExecutorService threads =
+        Executors.newFixedThreadPool(2, Thread.ofPlatform().name("serve-test-", 1).factory());
+    private final Future<Integer> status;
+    private final Process process;
 
     Session() throws IOException {
       this(site, List.of("serve"));
@@ -112,17 +123,19 @@ class ServeCommandTest {
       var input = new PipedInputStream(pipe, 1 << 20);
       var output = new PrintStream(new PipedOutputStream(replies), true, StandardCharsets.UTF_8);
       var error = new PrintStream(errors, true, StandardCharsets.UTF_8);
+      process = null;
       status =
-          CompletableFuture.supplyAsync(() -> {
-            try {
+          threads.submit(() -> {
+            try (input;
+                output;
+                error) {
               return start.run(input, output, error);
-            } catch (IOException failure) {
-              throw new IllegalStateException(failure);
             }
           });
     }
 
     Session(Process process) {
+      this.process = process;
       client = process.getOutputStream();
       server = process.getInputStream();
       status = process.onExit().thenApply(Process::exitValue);
@@ -155,21 +168,62 @@ class ServeCommandTest {
     /// Reads messages until one contains `text`, and returns every one read.
     List<String> until(String text) throws Exception {
       var read = new ArrayList<String>();
+      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
       while (read.isEmpty() || !read.getLast().contains(text)) {
-        read.add(CompletableFuture.supplyAsync(() -> next(server)).get(60, TimeUnit.SECONDS));
+        Future<String> frame = threads.submit(() -> next(server));
+        try {
+          read.add(frame.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS));
+        } catch (ExecutionException | TimeoutException failure) {
+          throw new AssertionError(
+              "waiting for "
+                  + text
+                  + " after "
+                  + read
+                  + "\nstderr:\n"
+                  + errors.toString(StandardCharsets.UTF_8),
+              failure instanceof ExecutionException ? failure.getCause() : failure);
+        } finally {
+          frame.cancel(true);
+        }
       }
       return read;
     }
 
     @Override
     public void close() throws IOException, ExecutionException, TimeoutException {
-      send("{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}");
       try {
-        status.get(30, TimeUnit.SECONDS);
+        try (server;
+            client) {
+          if (status.isDone()) {
+            throw new IOException("serve session ended before exit with status " + status.get());
+          }
+          send("{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}");
+          status.get(CHILD_EXIT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } finally {
+          stopThreadsAndProcess();
+        }
       } catch (InterruptedException interrupted) {
         Thread.currentThread().interrupt();
         throw new IOException("the session's end was interrupted", interrupted);
       }
+    }
+
+    private void stopThreadsAndProcess()
+        throws InterruptedException, ExecutionException, TimeoutException {
+      threads.shutdownNow();
+      if (process != null && process.isAlive()) {
+        List<ProcessHandle> children = process.descendants().toList();
+        process.destroyForcibly();
+        children.forEach(ProcessHandle::destroyForcibly);
+        var exits =
+            Stream.concat(Stream.of(process.toHandle()), children.stream())
+                .map(ProcessHandle::onExit)
+                .toArray(CompletableFuture<?>[]::new);
+        CompletableFuture.allOf(exits).get(CHILD_EXIT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+      }
+      assertTrue(
+          threads.awaitTermination(CHILD_EXIT_TIMEOUT_SECONDS, TimeUnit.SECONDS),
+          "serve session threads did not terminate");
     }
   }
 
@@ -238,19 +292,23 @@ class ServeCommandTest {
     }
   }
 
-  private static String next(InputStream input) {
-    try {
-      var header = new ByteArrayOutputStream();
-      while (!header.toString(StandardCharsets.US_ASCII).endsWith("\r\n\r\n")) {
-        header.write(input.read());
+  private static String next(InputStream input) throws IOException {
+    var header = new ByteArrayOutputStream();
+    while (!header.toString(StandardCharsets.US_ASCII).endsWith("\r\n\r\n")) {
+      int next = input.read();
+      if (next == -1) {
+        throw new EOFException("session ended before the next complete response header");
       }
-      String text = header.toString(StandardCharsets.US_ASCII);
-      int length =
-          Integer.parseInt(text.substring("Content-Length: ".length(), text.indexOf('\r')));
-      return new String(input.readNBytes(length), StandardCharsets.UTF_8);
-    } catch (IOException failure) {
-      throw new IllegalStateException(failure);
+      header.write(next);
     }
+    String text = header.toString(StandardCharsets.US_ASCII);
+    int length = Integer.parseInt(text.substring("Content-Length: ".length(), text.indexOf('\r')));
+    byte[] body = input.readNBytes(length);
+    if (body.length != length) {
+      throw new EOFException(
+          "session ended after " + body.length + " of " + length + " body bytes");
+    }
+    return new String(body, StandardCharsets.UTF_8);
   }
 
   private void copySite() throws IOException {
@@ -684,32 +742,13 @@ class ServeCommandTest {
 
   @Test
   void realWorkerExitsOnAsynchronousJobDirectoryFailure() throws Exception {
-    var mapping = new TreeMap<>(WorkerListFixtures.install(site, WorkerListFixtures.Variant.SOLVE));
-    mapping.remove("fixture.roads");
-    var components = new LinkedHashMap<String, JsonValue>();
-    mapping.forEach((name, digest) -> components.put(name, new JsonString(digest)));
-    Files.write(
-        site.resolve("ae.lock"),
-        CanonicalJson.write(
-            new JsonObject(
-                Map.of(
-                    "components",
-                    new JsonObject(components),
-                    "libraries",
-                    new JsonObject(Map.of())))));
-    Files.writeString(
-        site.resolve("site.ae"),
-        "site town { language = 1 dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = [9, 9, 9] } uses = [\"fixture.transport\"] }");
-    Files.writeString(site.resolve("track.ae"), "transport track {}\n");
-    try (var session = new Session()) {
-      session.send(initialize());
-      session.until("\"id\":1");
-      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
-      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
-      assertTrue(session.until("\"id\":2").getLast().contains("\"stale\":false"));
+    installRouteSolverSite();
+    Process front = startServeProcess(ProcessBuilder.Redirect.INHERIT);
+    try (var session = new Session(front)) {
+      bindRouteSolver(session);
       session.send("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/job/list\"}");
       session.until("\"id\":3");
-      ProcessHandle first = children("worker").getFirst();
+      ProcessHandle first = onlyChild(front, "worker");
       Files.move(site.resolve(".ae/jobs"), site.resolve(".ae/jobs-saved"));
       Files.writeString(site.resolve(".ae/jobs"), "not a directory");
       session.send(
@@ -721,12 +760,60 @@ class ServeCommandTest {
       Files.move(site.resolve(".ae/jobs-saved"), site.resolve(".ae/jobs"));
       session.send("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ae/job/list\"}");
       assertTrue(session.until("\"id\":5").getLast().contains("\"route\""));
-      assertTrue(!children("worker").getFirst().equals(first));
+      assertFalse(onlyChild(front, "worker").equals(first));
     }
   }
 
   @Test
   void realWorkerReturnsCompletedJobAfterUnexpectedReplacement() throws Exception {
+    installRouteSolverSite();
+    Files.writeString(site.resolve("solve-done"), "done");
+    Process front = startServeProcess(ProcessBuilder.Redirect.INHERIT);
+    try (var session = new Session(front)) {
+      bindRouteSolver(session);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/job/start\",\"params\":{\"component\":\"fixture.transport\",\"solver\":\"route\",\"target\":{\"path\":\"track.ae\",\"start\":{\"line\":0,\"character\":0}}}}");
+      var started = jobResult(session.until("\"id\":3").getLast());
+      String job = ((JsonString) started.members().get("job")).value();
+      Path directory = site.resolve(".ae/jobs/" + job);
+
+      JsonObject original = readJobResult(session, 4, job);
+      assertEquals(new JsonString("done"), original.members().get("outcome"));
+      assertTrue(original.members().get("edit") instanceof JsonObject, original.toString());
+      assertFalse(original.members().containsKey("refused"), original.toString());
+      assertEquals(
+          new JsonArray(List.of(new JsonString(".ae/jobs/" + job + "/solution"))),
+          original.members().get("files"));
+      assertEquals(
+          "solver stdout\nsolver stderr\n", Files.readString(directory.resolve("worker.log")));
+
+      ProcessHandle first = onlyChild(front, "worker");
+      killChild(first);
+      String stopped = session.until("ae/worker/stopped").getLast();
+      assertTrue(stopped.contains("\"reason\":\"exited\""), stopped);
+      assertTrue(Files.exists(directory.resolve("solution")));
+      assertEquals(original, readJobResult(session, 5, job));
+      assertFalse(onlyChild(front, "worker").equals(first));
+
+      assertJobRefusalSurvivesChildReplacement(session, front, job);
+
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\""
+              + site.resolve("track.ae").toUri()
+              + "\",\"version\":2},\"contentChanges\":[{\"text\":\"transport track {}\\n\"}]}}");
+      String cleared = session.until("textDocument/publishDiagnostics").getLast();
+      assertTrue(cleared.contains("track.ae"), cleared);
+      assertTrue(cleared.contains("\"diagnostics\":[]"), cleared);
+      var accepted = readJobResult(session, 10, job);
+      assertTrue(accepted.members().get("edit") instanceof JsonObject, accepted.toString());
+      assertFalse(accepted.members().containsKey("refused"), accepted.toString());
+      String discarded = jobRequest(session, 6, "ae/job/discard", job);
+      assertTrue(discarded.contains("\"result\":null"), discarded);
+      assertTrue(Files.notExists(directory));
+    }
+  }
+
+  private void installRouteSolverSite() throws Exception {
     var mapping = new TreeMap<>(WorkerListFixtures.install(site, WorkerListFixtures.Variant.SOLVE));
     mapping.remove("fixture.roads");
     var components = new LinkedHashMap<String, JsonValue>();
@@ -744,107 +831,68 @@ class ServeCommandTest {
         site.resolve("site.ae"),
         "site town { language = 1 dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = [9, 9, 9] } uses = [\"fixture.transport\"] }");
     Files.writeString(site.resolve("track.ae"), "transport track {}\n");
-    Files.writeString(site.resolve("solve-done"), "done");
-    try (var session = new Session()) {
-      session.send(initialize());
-      session.until("\"id\":1");
-      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
-      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
-      String elements = session.until("\"id\":2").getLast();
-      assertTrue(elements.contains("\"stale\":false"), elements);
-      session.send(
-          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/job/start\",\"params\":{\"component\":\"fixture.transport\",\"solver\":\"route\",\"target\":{\"path\":\"track.ae\",\"start\":{\"line\":0,\"character\":0}}}}");
-      var started = jobResult(session.until("\"id\":3").getLast());
-      String job = ((JsonString) started.members().get("job")).value();
-      Path directory = site.resolve(".ae/jobs/" + job);
-      session.send(
-          "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/job/result\",\"params\":{\"job\":\""
-              + job
-              + "\"}}");
-      var original = jobResult(session.until("\"id\":4").getLast());
-      assertEquals(new JsonString("done"), original.members().get("outcome"));
-      assertTrue(original.members().get("edit") instanceof JsonObject);
-      assertTrue(!original.members().containsKey("refused"));
-      assertEquals(
-          new JsonArray(List.of(new JsonString(".ae/jobs/" + job + "/solution"))),
-          original.members().get("files"));
-      assertEquals(
-          "solver stdout\nsolver stderr\n", Files.readString(directory.resolve("worker.log")));
+  }
 
-      ProcessHandle first = children("worker").getFirst();
-      assertTrue(first.destroyForcibly());
-      first.onExit().get(CHILD_EXIT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-      String stopped = session.until("ae/worker/stopped").getLast();
-      assertTrue(stopped.contains("\"reason\":\"exited\""), stopped);
-      assertTrue(Files.exists(directory.resolve("solution")));
-      session.send(
-          "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ae/job/result\",\"params\":{\"job\":\""
-              + job
-              + "\"}}");
-      var recovered = jobResult(session.until("\"id\":5").getLast());
-      assertEquals(original, recovered);
-      ProcessHandle replacement = children("worker").getFirst();
-      assertTrue(!replacement.equals(first));
-      session.send(open(site.resolve("track.ae"), DOCUMENT_VERSION, "this is not a design {"));
-      String diagnostics = session.until("textDocument/publishDiagnostics").getLast();
-      assertTrue(diagnostics.contains("track.ae"), diagnostics);
-      assertTrue(diagnostics.contains("AE1001"), diagnostics);
-      session.send(
-          "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ae/job/result\",\"params\":{\"job\":\""
-              + job
-              + "\"}}");
-      var refused = jobResult(session.until("\"id\":7").getLast());
-      assertEquals(JsonNull.NULL, refused.members().get("edit"));
-      assertEquals(
-          new JsonString("syntax"),
-          ((JsonObject) refused.members().get("refused")).members().get("reason"));
-      ProcessHandle oldCompile = children("compile").getFirst();
-      oldCompile.destroyForcibly();
-      session.until("ae/compile/stopped");
-      children("worker").forEach(ProcessHandle::destroyForcibly);
-      session.until("ae/worker/stopped");
-      session.send(
-          "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"ae/job/result\",\"params\":{\"job\":\""
-              + job
-              + "\"}}");
-      assertEquals(refused, jobResult(session.until("\"id\":8").getLast()));
-      session.send("{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"ae/elements\"}");
-      session.until("\"id\":9");
-      assertTrue(!children("compile").getFirst().equals(oldCompile));
-      session.send(
-          "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"ae/job/result\",\"params\":{\"job\":\""
-              + job
-              + "\"}}");
-      assertEquals(refused, jobResult(session.until("\"id\":11").getLast()));
-      session.send(
-          "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\""
-              + site.resolve("track.ae").toUri()
-              + "\",\"version\":2},\"contentChanges\":[{\"text\":\"transport track {}\\n\"}]}}");
-      String cleared = session.until("textDocument/publishDiagnostics").getLast();
-      assertTrue(cleared.contains("track.ae"), cleared);
-      assertTrue(cleared.contains("\"diagnostics\":[]"), cleared);
-      session.send(
-          "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"ae/job/result\",\"params\":{\"job\":\""
-              + job
-              + "\"}}");
-      var accepted = jobResult(session.until("\"id\":10").getLast());
-      assertTrue(accepted.members().get("edit") instanceof JsonObject);
-      assertTrue(!accepted.members().containsKey("refused"));
-      session.send(
-          "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"ae/job/discard\",\"params\":{\"job\":\""
-              + job
-              + "\"}}");
-      assertTrue(session.until("\"id\":6").getLast().contains("\"result\":null"));
-      assertTrue(Files.notExists(directory));
-    }
+  private void bindRouteSolver(Session session) throws Exception {
+    session.send(initialize());
+    session.until("\"id\":1");
+    session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+    session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
+    String elements = session.until("\"id\":2").getLast();
+    assertTrue(elements.contains("\"stale\":false"), elements);
+  }
+
+  private void assertJobRefusalSurvivesChildReplacement(Session session, Process front, String job)
+      throws Exception {
+    session.send(open(site.resolve("track.ae"), DOCUMENT_VERSION, "this is not a design {"));
+    String diagnostics = session.until("textDocument/publishDiagnostics").getLast();
+    assertTrue(diagnostics.contains("track.ae"), diagnostics);
+    assertTrue(diagnostics.contains("AE1001"), diagnostics);
+    var refused = readJobResult(session, 7, job);
+    assertEquals(JsonNull.NULL, refused.members().get("edit"));
+    assertEquals(
+        new JsonString("syntax"),
+        ((JsonObject) refused.members().get("refused")).members().get("reason"));
+
+    ProcessHandle oldCompile = onlyChild(front, "compile");
+    killChild(oldCompile);
+    session.until("ae/compile/stopped");
+    killChild(onlyChild(front, "worker"));
+    session.until("ae/worker/stopped");
+    // The front must retain the refusal both before and after restarting its compile child.
+    assertEquals(refused, readJobResult(session, 8, job));
+    session.send("{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"ae/elements\"}");
+    session.until("\"id\":9");
+    assertFalse(onlyChild(front, "compile").equals(oldCompile));
+    assertEquals(refused, readJobResult(session, 11, job));
+  }
+
+  private static void killChild(ProcessHandle child) throws Exception {
+    assertTrue(child.destroyForcibly(), () -> "failed to stop child " + child.pid());
+    child.onExit().get(CHILD_EXIT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+  }
+
+  private static JsonObject readJobResult(Session session, int id, String job) throws Exception {
+    return jobResult(jobRequest(session, id, "ae/job/result", job));
+  }
+
+  private static String jobRequest(Session session, int id, String method, String job)
+      throws Exception {
+    session.send(
+        "{\"jsonrpc\":\"2.0\",\"id\":%s,\"method\":\"%s\",\"params\":{\"job\":\"%s\"}}"
+            .formatted(id, method, job));
+    return session.until("\"id\":" + id + ",").getLast();
   }
 
   /// Reads one job response for structural comparisons across worker processes.
   private static JsonObject jobResult(String response) {
     var accepted =
-        (ReadResult.Accepted) CanonicalJson.readValue(response.getBytes(StandardCharsets.UTF_8));
-    var message = (JsonObject) accepted.value();
-    return (JsonObject) message.members().get("result");
+        assertInstanceOf(
+            ReadResult.Accepted.class,
+            CanonicalJson.readValue(response.getBytes(StandardCharsets.UTF_8)),
+            response);
+    var message = assertInstanceOf(JsonObject.class, accepted.value(), response);
+    return assertInstanceOf(JsonObject.class, message.members().get("result"), response);
   }
 
   /// Fingerprints every site file so tool tests detect any workspace write.
@@ -1014,16 +1062,7 @@ class ServeCommandTest {
     Files.writeString(site.resolve("track.ae"), "transport track {}\n");
     assertTrue(WorkerSolve.capture(WorkerListFixtures.checkpoint(site)).isPresent());
     Path error = site.resolve("worker-stderr");
-    Process front =
-        new ProcessBuilder(
-                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-cp",
-                System.getProperty("java.class.path"),
-                Main.class.getName(),
-                "serve")
-            .directory(site.toFile())
-            .redirectError(error.toFile())
-            .start();
+    Process front = startServeProcess(ProcessBuilder.Redirect.to(error.toFile()));
     try (var session = new Session(front)) {
       session.send(initialize());
       session.until("\"id\":1");
@@ -1367,7 +1406,17 @@ class ServeCommandTest {
 
   /// The live child processes of this JVM whose arguments name any of the roles.
   private static List<ProcessHandle> children(String... roles) {
-    return ProcessHandle.current()
+    return childrenOf(ProcessHandle.current(), roles);
+  }
+
+  private static ProcessHandle onlyChild(Process front, String role) {
+    List<ProcessHandle> children = childrenOf(front.toHandle(), role);
+    assertEquals(1, children.size(), () -> "expected one " + role + " in " + children);
+    return children.getFirst();
+  }
+
+  private static List<ProcessHandle> childrenOf(ProcessHandle parent, String... roles) {
+    return parent
         .children()
         .filter(ProcessHandle::isAlive)
         .filter(child ->
@@ -1375,5 +1424,36 @@ class ServeCommandTest {
                 .flatMap(Arrays::stream)
                 .anyMatch(argument -> List.of(roles).contains(argument)))
         .toList();
+  }
+
+  /// Starts the packaged CLI so each session owns its children and uses the real launch options.
+  private Process startServeProcess(ProcessBuilder.Redirect error) throws IOException {
+    Path engine = Path.of(System.getProperty("assembly.fixtureRoot")).getParent().getParent();
+    String modules =
+        Stream.concat(
+                Stream.of(
+                        "cli",
+                        "authoring",
+                        "authoring-api",
+                        "lsp",
+                        "serve",
+                        "workspace",
+                        "engine",
+                        "canonical-json",
+                        "extension-api",
+                        "sync-protocol",
+                        "world")
+                    .map(name -> engine.resolve(name + "/build/libs/" + name + ".jar")),
+                Stream.of(engine.resolve("cli/build/library-jars")))
+            .map(Path::toString)
+            .collect(Collectors.joining(File.pathSeparator));
+    return new ProcessBuilder(
+            engine.resolveSibling("bin").resolve("ae-java").toString(),
+            Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+            modules,
+            "serve")
+        .directory(site.toFile())
+        .redirectError(error)
+        .start();
   }
 }

@@ -119,89 +119,86 @@ final class KindsComponents {
 
   /// The source of the entry of each component, by the component's id.
   private static Map<String, String> components(List<String> lines) {
-    var sources = new LinkedHashMap<String, StringBuilder>();
-    // The member a `field` line belongs to, and the kinds, groups and members as expressions.
-    var kinds = new LinkedHashMap<String, List<Declared>>();
-    String current = null;
-    var order = new ArrayList<String>();
-    var parts = new ArrayList<String>();
-    var groups = new ArrayList<String>();
-    var owners = new LinkedHashMap<String, String>();
-    String owner = null;
+    var result = new LinkedHashMap<String, String>();
+    declarations(lines)
+        .forEach((component, declarations) -> {
+          String registrations =
+              declarations.stream().map(Declaration::registration).collect(Collectors.joining());
+          result.put(component, entry(pack(component), registrations));
+        });
+    return result;
+  }
+
+  /// Fixture order determines registration order and is part of the generated jar's identity.
+  private static Map<String, List<Declaration>> declarations(List<String> lines) {
+    var components = new LinkedHashMap<String, List<Declaration>>();
+    List<Declaration> current = new ArrayList<>();
+    Declaration owner = null;
     for (String line : lines) {
       List<String> fields = List.of(line.split(" "));
       switch (fields.getFirst()) {
-        case "component" -> {
-          current = fields.get(1);
-          sources.put(current, new StringBuilder());
-        }
+        case "component" ->
+            current = components.computeIfAbsent(fields.get(1), _ -> new ArrayList<>());
         case "kind" -> {
-          owner = current + "/kind/" + fields.get(1);
-          kinds.put(owner, new ArrayList<>());
-          order.add(owner);
-          owners.put(owner, current);
-          if (fields.size() > 2) {
-            parts.add(owner);
-          }
+          var kind = fields.size() > 2 ? Registration.PART : Registration.ELEMENT;
+          owner = new Declaration(fields.get(1), kind, new ArrayList<>());
+          current.add(owner);
         }
         case "group" -> {
-          owner = current + "/group/" + fields.get(1);
-          kinds.put(owner, new ArrayList<>());
-          order.add(owner);
-          owners.put(owner, current);
-          groups.add(owner);
+          owner = new Declaration(fields.get(1), Registration.SETTINGS, new ArrayList<>());
+          current.add(owner);
         }
-        case "member" ->
-            kinds.get(owner).add(new Declared(fields.subList(1, fields.size()), new ArrayList<>()));
-        case "field" ->
-            kinds.get(owner).stream()
-                .filter(member -> member.fields().getFirst().equals(fields.get(1)))
-                .findFirst()
-                .orElseThrow()
-                .nested()
-                .add(new Declared(fields.subList(2, fields.size()), new ArrayList<>()));
+        case "member", "field" -> {
+          if (owner == null) {
+            throw new IllegalArgumentException("no kind or settings group for " + line);
+          }
+          if (fields.getFirst().equals("member")) {
+            owner.members().add(new Declared(fields.subList(1, fields.size()), new ArrayList<>()));
+          } else {
+            owner.addField(fields.get(1), fields.subList(2, fields.size()));
+          }
+        }
         default -> {
           // A read, a feature or a lowerer belongs to a case of the language fixtures.
         }
       }
     }
 
-    var result = new LinkedHashMap<String, String>();
-    for (String component : sources.keySet()) {
-      var registrations = new StringBuilder();
-      for (String key : order) {
-        if (!owners.get(key).equals(component)) {
-          continue;
-        }
-        String name = key.substring(key.lastIndexOf('/') + 1);
-        String members =
-            kinds.get(key).stream().map(KindsComponents::member).collect(Collectors.joining(", "));
-        if (groups.contains(key)) {
-          registrations.append(
-              "    registry.settings(new SettingsDeclaration(new Name(\""
-                  + name
-                  + "\"), List.of("
-                  + members
-                  + ")));\n");
-        } else if (parts.contains(key)) {
-          registrations.append(
-              "    registry.partKind(new PartKind(new Name(\""
-                  + name
-                  + "\"), List.of("
-                  + members
-                  + "), new NoParts()));\n");
-        } else {
-          registrations.append(
-              "    registry.elementKind(ElementKind.dataOnly(new Name(\""
-                  + name
-                  + "\"), List.of("
-                  + members
-                  + ")));\n");
-        }
-      }
-      result.put(component, entry(pack(component), registrations.toString()));
+    return components;
+  }
+
+  /// The registry entry and constructor used for a fixture declaration.
+  private enum Registration {
+    ELEMENT,
+    PART,
+    SETTINGS
+  }
+
+  /// One registration with members and fields in the order the fixture declares them.
+  private record Declaration(String name, Registration kind, List<Declared> members) {
+    void addField(String memberName, List<String> field) {
+      members.stream()
+          .filter(member -> member.name().equals(memberName))
+          .findFirst()
+          .orElseThrow(
+              () -> new IllegalArgumentException("unknown member " + name + "." + memberName))
+          .nested()
+          .add(new Declared(field, new ArrayList<>()));
     }
-    return result;
+
+    String registration() {
+      String arguments =
+          "new Name(\""
+              + name
+              + "\"), List.of("
+              + members.stream().map(KindsComponents::member).collect(Collectors.joining(", "))
+              + ")";
+      return switch (kind) {
+        case ELEMENT -> "    registry.elementKind(ElementKind.dataOnly(" + arguments + "));\n";
+        case PART -> "    registry.partKind(new PartKind(" + arguments + ", new NoParts()));\n";
+        case SETTINGS -> "    registry.settings(new SettingsDeclaration(" + arguments + "));\n";
+      };
+    }
   }
 
   /// A member or a field as `name type presence [words]` writes it, with its fields.

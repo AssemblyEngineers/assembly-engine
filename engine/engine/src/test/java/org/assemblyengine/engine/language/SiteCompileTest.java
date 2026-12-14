@@ -61,7 +61,11 @@ class SiteCompileTest {
   }
 
   private static Site compiled(Map<String, byte[]> files) {
-    return switch (TestSites.compile(files)) {
+    return compiled(files, Kinds.NONE);
+  }
+
+  private static Site compiled(Map<String, byte[]> files, Kinds kinds) {
+    return switch (TestSites.compile(files, kinds)) {
       case Outcome.Done<Site>(var site) -> site;
       case Outcome.Refused<Site> refused -> throw new AssertionError(refused.findings());
     };
@@ -337,54 +341,7 @@ class SiteCompileTest {
 
   @Test
   void everyBlockKeepsTheValuesAndPlacesItsMembersGive() {
-    Kinds kinds =
-        TestSites.kinds(
-            Map.of(
-                "example.first",
-                Map.of(
-                    "gadget",
-                    Map.of(
-                        "area", Kinds.Type.BOX,
-                        "count", Kinds.Type.INTEGER,
-                        "points", Kinds.Type.POSITIONS,
-                        "id", Kinds.Type.RESOURCE_ID,
-                        "partner", Kinds.Type.ELEMENT,
-                        "slot", Kinds.Type.SLOT,
-                        "shape", Kinds.Type.DATA_FILE))));
-    String design =
-        """
-        cells alpha {
-          box = { min = [0, 0, 0] max = [1, 1, 1] }
-          block = "assembly:slab"
-          adopt = in_place
-        }
-        owns alpha { roles = ["core:base"] }
-        downgrade alpha { code = "AE4171" reason = "said \\"so\\" \\\\ here" }
-        view room { look = top box = { min = [2, 0, 0] max = [3, 1, 1] } }
-        protection guard { box = { min = [4, 0, 0] max = [5, 1, 1] } }
-        gadget tool {
-          area = { min = [6, 0, 0] max = [7, 1, 1] }
-          count = -9223372036854775808
-          points = [[1, 2, 3], [4, 5, 6]]
-          id = "example:thing"
-          partner = alpha
-          slot = left
-          shape = "shape.json"
-        }
-        """;
-    var files =
-        files(
-            "site.ae",
-            SITE.replace("  bounds =", "  uses = [\"example.first\"]\n  bounds ="),
-            "design.ae",
-            design);
-    files.put("data/shape.json", new byte[0]);
-
-    Site site =
-        switch (TestSites.compile(files, kinds)) {
-          case Outcome.Done<Site>(var done) -> done;
-          case Outcome.Refused<Site> refused -> throw new AssertionError(refused.findings());
-        };
+    Site site = compileDesignWithEveryBlock();
 
     assertEquals("minecraft:the_nether", site.dimension());
     assertEquals(new Box(new Position(-5, 0, 0), new Position(10, 10, 10)), site.bounds());
@@ -428,6 +385,53 @@ class SiteCompileTest {
             new Site.MemberValue.DataFileValue("data/shape.json")),
         site.extensions().getFirst().members());
     assertEquals(new Place.Position("design.ae", 10, 8), site.extensions().getFirst().place());
+  }
+
+  private static Site compileDesignWithEveryBlock() {
+    Kinds kinds =
+        TestSites.kinds(
+            Map.of(
+                "example.first",
+                Map.of(
+                    "gadget",
+                    Map.of(
+                        "area", Kinds.Type.BOX,
+                        "count", Kinds.Type.INTEGER,
+                        "points", Kinds.Type.POSITIONS,
+                        "id", Kinds.Type.RESOURCE_ID,
+                        "partner", Kinds.Type.ELEMENT,
+                        "slot", Kinds.Type.SLOT,
+                        "shape", Kinds.Type.DATA_FILE))));
+    String design =
+        """
+        cells alpha {
+          box = { min = [0, 0, 0] max = [1, 1, 1] }
+          block = "assembly:slab"
+          adopt = in_place
+        }
+        owns alpha { roles = ["core:base"] }
+        downgrade alpha { code = "AE4171" reason = "said \\"so\\" \\\\ here" }
+        view room { look = top box = { min = [2, 0, 0] max = [3, 1, 1] } }
+        protection guard { box = { min = [4, 0, 0] max = [5, 1, 1] } }
+        gadget tool {
+          area = { min = [6, 0, 0] max = [7, 1, 1] }
+          count = -9223372036854775808
+          points = [[1, 2, 3], [4, 5, 6]]
+          id = "example:thing"
+          partner = alpha
+          slot = left
+          shape = "shape.json"
+        }
+        """;
+    var files =
+        files(
+            "site.ae",
+            SITE.replace("  bounds =", "  uses = [\"example.first\"]\n  bounds ="),
+            "design.ae",
+            design);
+    files.put("data/shape.json", new byte[0]);
+
+    return compiled(files, kinds);
   }
 
   @Test

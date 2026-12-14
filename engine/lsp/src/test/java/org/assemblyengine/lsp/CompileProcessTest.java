@@ -2,6 +2,7 @@ package org.assemblyengine.lsp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -14,14 +15,19 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
@@ -30,6 +36,8 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.EditorInputs;
 import org.assemblyengine.workspace.BoundSnapshot;
 import org.assemblyengine.workspace.CheckpointCodec;
+import org.assemblyengine.workspace.EditorContext;
+import org.assemblyengine.workspace.Workspace;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,11 +50,13 @@ import org.junit.jupiter.api.io.TempDir;
 class CompileProcessTest {
   private static final Path FIXTURE =
       Path.of(System.getProperty("assembly.fixtureRoot"), "plan-directory", "one-box");
+  private static final int WAIT_SECONDS = 10;
 
   @TempDir Path site;
 
   private final Channel channel = new Channel();
-  private CompletableFuture<Integer> status;
+  private final ExecutorService sessionThreads = Executors.newSingleThreadExecutor();
+  private FutureTask<Integer> status;
 
   /// The front's end of the pipe, as the test plays it: inputs it hands, and what it was sent and
   /// told, in order.
@@ -56,6 +66,20 @@ class CompileProcessTest {
     private final List<String> events = new CopyOnWriteArrayList<>();
     private final List<String> identities = new CopyOnWriteArrayList<>();
     private final List<JsonObject> snapshots = new CopyOnWriteArrayList<>();
+    private final Object activity = new Object();
+
+    private void record(String event) {
+      synchronized (activity) {
+        events.add(event);
+        activity.notifyAll();
+      }
+    }
+
+    private void processEnded() {
+      synchronized (activity) {
+        activity.notifyAll();
+      }
+    }
 
     @Override
     public Optional<Input> take() throws IOException {
@@ -68,81 +92,94 @@ class CompileProcessTest {
     }
 
     @Override
+    public void close() {
+      inputs.add(List.of());
+    }
+
+    @Override
     public void send(JsonObject message) {
-      events.add("send " + new String(CanonicalJson.write(message), StandardCharsets.UTF_8));
+      record("send " + json(message));
     }
 
     @Override
     public void compileStarted(CompileChannel.Started started) {
-      events.add(
-          "started "
-              + started.run()
-              + " "
-              + new TreeMap<>(started.versions())
-              + (started.identity().isPresent() ? " identified" : ""));
-      started.identity().ifPresent(identities::add);
+      synchronized (activity) {
+        started.identity().ifPresent(identities::add);
+        record(
+            "started "
+                + started.run()
+                + " "
+                + new TreeMap<>(started.versions())
+                + (started.identity().isPresent() ? " identified" : ""));
+      }
     }
 
     @Override
     public void compileEnded(int run) {
-      events.add("ended " + run);
+      record("ended " + run);
     }
 
     @Override
     public void compiled(int compile) {
-      events.add("compiled " + compile);
+      record("compiled " + compile);
     }
 
     @Override
     public void published(String path, Diagnostics diagnostics) {
-      events.add("published " + path + " " + diagnostics);
+      record("published " + path + " " + diagnostics);
     }
 
     @Override
     public void prepareBound(int compile, String snapshot, JsonObject retained) {
-      events.add("prepare " + compile + " " + snapshot.length());
-      snapshots.add(retained);
+      recordSnapshot("prepare " + compile + " " + snapshot.length(), retained);
     }
 
     @Override
     public void resourceFailed(int compile, String snapshot, Map<String, Integer> versions) {
-      events.add("resource " + compile + " " + snapshot + " " + new TreeMap<>(versions));
+      record("resource " + compile + " " + snapshot + " " + new TreeMap<>(versions));
     }
 
     @Override
     public void bound(int compile, String snapshot, JsonObject retained) {
-      events.add("bound " + compile + " " + snapshot.length());
-      snapshots.add(retained);
+      recordSnapshot("bound " + compile + " " + snapshot.length(), retained);
+    }
+
+    private void recordSnapshot(String event, JsonObject retained) {
+      // A test that sees the report must also see the corresponding retained data.
+      synchronized (activity) {
+        snapshots.add(retained);
+        record(event);
+      }
     }
 
     @Override
     public void accepted(JsonObject buffer) {
-      events.add("accepted " + json(buffer));
+      record("accepted " + json(buffer));
     }
 
     @Override
     public void closed(String path) {
-      events.add("closed " + path);
+      record("closed " + path);
     }
 
     @Override
     public void context(JsonObject context) {
-      events.add("context " + json(context));
+      record("context " + json(context));
     }
 
     @Override
     public void unblocked() {
-      events.add("unblocked");
+      record("unblocked");
     }
 
     @Override
     public void resynchronization(Resynchronization state) {
-      events.add("resynchronization " + state);
+      record("resynchronization " + state);
     }
 
     @Override
     public void resynchronizationTaken(Resynchronization state) {
-      events.add("resynchronization " + state);
+      record("resynchronization " + state);
     }
   }
 
@@ -179,23 +216,41 @@ class CompileProcessTest {
   }
 
   @BeforeEach
-  void startTheProcess() throws Exception {
+  void copySite() throws IOException {
     Files.copy(FIXTURE.resolve("site.ae"), site.resolve("site.ae"));
     Files.copy(FIXTURE.resolve("floor.ae"), site.resolve("floor.ae"));
+  }
+
+  private void startProcess(Callable<Integer> run) {
     status =
-        CompletableFuture.supplyAsync(() -> {
-          try {
-            return LspServer.compile(channel, EditorInputs.NONE);
-          } catch (IOException failure) {
-            throw new IllegalStateException(failure);
+        new FutureTask<>(run) {
+          @Override
+          protected void done() {
+            channel.processEnded();
           }
-        });
+        };
+    sessionThreads.execute(status);
   }
 
   @AfterEach
-  void endThePipe() throws Exception {
-    channel.inputs.add(List.of());
-    status.get(10, TimeUnit.SECONDS);
+  void stopProcess() throws Exception {
+    try {
+      endThePipe();
+    } finally {
+      sessionThreads.shutdownNow();
+      assertTrue(
+          sessionThreads.awaitTermination(WAIT_SECONDS, TimeUnit.SECONDS),
+          "compile session did not terminate");
+    }
+  }
+
+  private void endThePipe() throws Exception {
+    if (status != null) {
+      FutureTask<Integer> ending = status;
+      status = null;
+      channel.close();
+      ending.get(WAIT_SECONDS, TimeUnit.SECONDS);
+    }
   }
 
   private void hand(String message) {
@@ -216,7 +271,13 @@ class CompileProcessTest {
   /// Begins the session from a seed, or from none for a JSON null.
   private void begin(Begun started, JsonValue seed) {
     String params = "{\"rootUri\":\"" + site.toUri().toString().replaceAll("/$", "") + "\"}";
-    var begin = new CompileChannel.Begin(value(params), started == Begun.INITIALIZED, seed);
+    sendBegin(new CompileChannel.Begin(value(params), started == Begun.INITIALIZED, seed));
+  }
+
+  private void sendBegin(CompileChannel.Begin begin) {
+    if (status == null) {
+      startProcess(() -> LspServer.compile(channel, EditorInputs.NONE));
+    }
     channel.inputs.add(List.of(begin));
   }
 
@@ -226,7 +287,7 @@ class CompileProcessTest {
         "{\"rootUri\":\""
             + site.toUri().toString().replaceAll("/$", "")
             + "\",\"capabilities\":{\"experimental\":{\"ae\":{\"status\":true}}}}";
-    channel.inputs.add(List.of(new CompileChannel.Begin(value(params), true, JsonNull.NULL)));
+    sendBegin(new CompileChannel.Begin(value(params), true, JsonNull.NULL));
     List<String> events = await("send {\"jsonrpc\":\"2.0\",\"method\":\"ae/status\"");
     int compiled = events.indexOf("compiled 1");
     int sent =
@@ -249,13 +310,29 @@ class CompileProcessTest {
   }
 
   private List<String> awaitEvent(Predicate<String> wanted, String description) throws Exception {
-    for (int round = 0; round < 1000; round++) {
-      if (channel.events.stream().anyMatch(wanted)) {
-        return List.copyOf(channel.events);
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
+    synchronized (channel.activity) {
+      while (true) {
+        List<String> events = List.copyOf(channel.events);
+        if (status.isDone()) {
+          throw new AssertionError(
+              "compile session ended with status "
+                  + status.get()
+                  + " waiting for "
+                  + description
+                  + ": "
+                  + events);
+        }
+        if (events.stream().anyMatch(wanted)) {
+          return events;
+        }
+        long remaining = deadline - System.nanoTime();
+        if (remaining <= 0) {
+          throw new AssertionError("no event " + description + ": " + events);
+        }
+        TimeUnit.NANOSECONDS.timedWait(channel.activity, remaining);
       }
-      Thread.sleep(10);
     }
-    throw new AssertionError("no event " + description + ": " + channel.events);
   }
 
   @Test
@@ -474,7 +551,7 @@ class CompileProcessTest {
         "{\"rootUri\":\""
             + site.toUri()
             + "\",\"capabilities\":{\"general\":{\"positionEncodings\":[\"utf-32\"]}}}";
-    channel.inputs.add(List.of(new CompileChannel.Begin(value(params), true, JsonNull.NULL)));
+    sendBegin(new CompileChannel.Begin(value(params), true, JsonNull.NULL));
     String target = "{\"path\":\"floor.ae\",\"start\":{\"line\":1,\"character\":0}}";
     hand(print(1, target, "block", "\"minecraft:dirt\"", ""));
     List<String> events = await("send {\"id\":1,");
@@ -512,7 +589,6 @@ class CompileProcessTest {
     Files.delete(data.resolve("old"));
     Files.writeString(data.resolve("new"), "new");
     channel.events.clear();
-    startTheSecondProcess();
     String buffers = "[{\"path\":\"floor.ae\",\"text\":\"cells floor {\\n\",\"version\":2}]";
     String restart =
         seed(buffers, "[]", "null", 1, "null", "[]")
@@ -705,7 +781,6 @@ class CompileProcessTest {
     String retained = json(channel.snapshots.getLast());
     endThePipe();
     channel.events.clear();
-    startTheSecondProcess();
 
     String buffers =
         "[{\"path\":\"settings.ae\",\"text\":\"settings corridor {\\n\",\"version\":2}]";
@@ -792,30 +867,26 @@ class CompileProcessTest {
   }
 
   private void assertPrintError(int id, String message, String data) throws Exception {
-    List<String> events = await("send {\"error\":");
-    for (int round = 0; round < 1000; round++) {
-      var response =
-          events.stream()
-              .filter(event -> event.startsWith("send {") && event.contains("\"id\":" + id + ","))
-              .findFirst();
-      if (response.isPresent()) {
-        JsonObject envelope = (JsonObject) value(response.orElseThrow().substring(5));
-        JsonObject error = (JsonObject) envelope.members().get("error");
-        int code =
-            switch (message) {
-              case "Content modified" -> -32801;
-              case "Locked library" -> -32803;
-              default -> -32602;
-            };
-        assertEquals(value(Integer.toString(code)), error.members().get("code"));
-        assertEquals(new JsonString(message), error.members().get("message"));
-        assertEquals(data == null ? null : value(data), error.members().get("data"));
-        return;
-      }
-      Thread.sleep(10);
-      events = List.copyOf(channel.events);
-    }
-    throw new AssertionError("missing " + message + " for " + id + ": " + events);
+    Predicate<String> matching = responseFor(id);
+    List<String> events = awaitEvent(matching, message + " response for request " + id);
+    String response = events.stream().filter(matching).findFirst().orElseThrow();
+    JsonObject envelope = (JsonObject) value(response.substring(5));
+    JsonObject error =
+        assertInstanceOf(JsonObject.class, envelope.members().get("error"), response);
+    int code =
+        switch (message) {
+          case "Content modified" -> -32801;
+          case "Locked library" -> -32803;
+          default -> -32602;
+        };
+    assertEquals(new JsonInteger(code), error.members().get("code"), response);
+    assertEquals(new JsonString(message), error.members().get("message"), response);
+    assertEquals(data == null ? null : value(data), error.members().get("data"), response);
+  }
+
+  private static Predicate<String> responseFor(int id) {
+    String member = "\"id\":" + id + ",\"jsonrpc\":\"2.0\"";
+    return event -> event.startsWith("send {") && event.contains(member);
   }
 
   @Test
@@ -832,7 +903,6 @@ class CompileProcessTest {
     String retained = json(channel.snapshots.getLast());
     endThePipe();
     channel.events.clear();
-    startTheSecondProcess();
     String buffers = "[{\"path\":\"floor.ae\",\"text\":\"cells floor {\\n\",\"version\":2}]";
     String restart =
         seed(buffers, "[]", "null", 1, "null", "[]")
@@ -884,7 +954,6 @@ class CompileProcessTest {
     String retained = json(new JsonObject(fields));
     endThePipe();
     channel.events.clear();
-    startTheSecondProcess();
     String buffers = "[{\"path\":\"floor.ae\",\"text\":\"cells floor {\\n\",\"version\":2}]";
     String restart =
         seed(buffers, "[]", "null", 1, "null", "[]")
@@ -899,13 +968,8 @@ class CompileProcessTest {
         "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/scene/designCells\",\"params\":{\"compile\":"
             + identity
             + ",\"region\":{\"min\":[1,0,0],\"max\":[0,0,0]}}}");
-    List<String> events = List.of();
-    for (int round = 0; round < 1000; round++) {
-      events = List.copyOf(channel.events);
-      if (events.stream().anyMatch(event -> event.contains("\"id\":2,"))
-          && events.stream().anyMatch(event -> event.contains("\"id\":3,"))) break;
-      Thread.sleep(10);
-    }
+    awaitEvent(responseFor(2), "response for the legacy compile");
+    List<String> events = awaitEvent(responseFor(3), "response for the invalid region");
     assertTrue(
         events.stream()
             .anyMatch(event -> event.contains("\"id\":2,") && event.contains("\"code\":-32801")),
@@ -939,7 +1003,6 @@ class CompileProcessTest {
     String retained = json(new JsonObject(fields));
     endThePipe();
     channel.events.clear();
-    startTheSecondProcess();
     String buffers = "[{\"path\":\"floor.ae\",\"text\":\"cells floor {\\n\",\"version\":2}]";
     String restart =
         seed(buffers, "[]", "null", 1, "null", "[]")
@@ -967,14 +1030,37 @@ class CompileProcessTest {
 
   @Test
   void aSessionBegunBeforeInitializedCompilesOnceItArrives() throws Exception {
-    begin(Begun.NOT_INITIALIZED);
-    hand("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"textDocument/hover\",\"params\":{}}");
-    Thread.sleep(500);
-    assertFalse(channel.events.stream().anyMatch(event -> event.startsWith("started")));
+    try (var timer = new ScheduledThreadPoolExecutor(1);
+        var workers = Executors.newSingleThreadExecutor()) {
+      startProcess(() -> {
+        var threads = new Workspace.Threads(timer, workers);
+        var reports = new CompileProcess.Reports(channel);
+        try (var editor =
+            new EditorOperations(
+                EditorContext.start(EditorInputs.NONE),
+                threads,
+                reports,
+                EditorOperations.Mode.SERVE)) {
+          return new LspSession(
+                  new CompileProcess.Relay(channel), new CompileProcess.Watched(editor, channel))
+              .run();
+        }
+      });
+      try {
+        begin(Begun.NOT_INITIALIZED);
+        hand("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"textDocument/hover\",\"params\":{}}");
 
-    hand("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+        // The response proves the reader handled Begin. Count dispatched and pending debounce work
+        // so an early compile fails the test even if its timer has not fired.
+        awaitEvent(responseFor(1), "response before initialized");
+        assertEquals(0, timer.getTaskCount(), channel.events.toString());
+        hand("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
 
-    assertTrue(await("started 1").contains("started 1 {} identified"));
+        assertTrue(await("started 1").contains("started 1 {} identified"));
+      } finally {
+        endThePipe();
+      }
+    }
   }
 
   @Test
@@ -1265,100 +1351,105 @@ class CompileProcessTest {
   @Test
   void aSessionSeededWithTheBlockedIdentityRefusesWhatNeedsACompileUntilAChangeGivesAnother()
       throws Exception {
-    begin(Begun.INITIALIZED);
     String design = Files.readString(site.resolve("floor.ae"));
+    beginWithBlockedIdentity(design);
+
+    List<BlockedQuery> queries = blockedQueries();
+    for (BlockedQuery query : queries) {
+      hand(query.request());
+    }
+    List<String> answers =
+        awaitEvent(responseFor(11), "settings response from the blocked process");
+    queries.forEach(query -> query.assertAnswer(answers));
+    assertFalse(answers.stream().anyMatch(e -> e.startsWith("started")), answers.toString());
+
+    change(2, design);
+
+    List<String> after = await("started");
+    int unblocked = after.indexOf("unblocked");
+    int started =
+        after.indexOf(
+            after.stream().filter(e -> e.startsWith("started")).findFirst().orElseThrow());
+    assertTrue(unblocked >= 0 && unblocked < started, after.toString());
+  }
+
+  private void beginWithBlockedIdentity(String design) throws Exception {
+    begin(Begun.INITIALIZED);
     open(1, design);
     hand("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ae/elements\"}");
     await("send {\"id\":1,");
     String blocked = channel.identities.getLast();
     endThePipe();
     channel.events.clear();
-    startTheSecondProcess();
 
     String buffer = "[{\"path\":\"floor.ae\",\"text\":" + text(design) + ",\"version\":1}]";
     begin(
         Begun.INITIALIZED,
         value(seed(buffer, "[]", "null", 1, json(new JsonString(blocked)), "[]")));
     channel.inputs.add(List.of(new CompileChannel.Activate()));
-    hand("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
-    hand(
-        "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"textDocument/formatting\",\"params\":{\"textDocument\":{\"uri\":\""
-            + floorUri()
-            + "\"},\"options\":{\"tabSize\":2,\"insertSpaces\":true}}}");
-    String position =
-        "{\"textDocument\":{\"uri\":\""
-            + floorUri()
-            + "\"},\"position\":{\"line\":0,\"character\":0}}";
-    hand(
-        "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"textDocument/completion\",\"params\":"
-            + position
-            + "}");
-    hand(
-        "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"textDocument/hover\",\"params\":"
-            + position
-            + "}");
-    hand("{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"ae/status\"}");
-    hand(
-        "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"textDocument/codeAction\",\"params\":{\"textDocument\":{\"uri\":\""
-            + floorUri()
-            + "\"},\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":0}}}}");
-    hand(
-        "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"ae/elementCells\",\"params\":{\"path\":\"floor.ae\",\"start\":{\"line\":0,\"character\":0},\"snapshot\":\"abc\"}}");
-    hand(
-        "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"textDocument/definition\",\"params\":"
-            + position
-            + "}");
-    hand(
-        "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"ae/workspace/members\",\"params\":{\"path\":\"floor.ae\",\"start\":{\"line\":0,\"character\":0}}}");
-    hand("{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"ae/workspace/settings\"}");
-    List<String> answers =
-        await(
-            "send {\"error\":{\"code\":-32803,\"data\":{\"reason\":\"time_limit\"},\"message\":\"Compile stopped\"},\"id\":11,");
-    change(2, design);
-
-    assertTrue(
-        answers.contains(
-            "send {\"error\":{\"code\":-32803,\"data\":{\"reason\":\"time_limit\"},\"message\":\"Compile stopped\"},\"id\":2,\"jsonrpc\":\"2.0\"}"),
-        answers.toString());
-    for (int id : List.of(6, 7, 8, 9, 10, 11)) {
-      assertTrue(
-          answers.contains(
-              "send {\"error\":{\"code\":-32803,\"data\":{\"reason\":\"time_limit\"},\"message\":\"Compile stopped\"},\"id\":"
-                  + id
-                  + ",\"jsonrpc\":\"2.0\"}"),
-          answers.toString());
-    }
-    // Formatting needs no compile: the tolerant parse answers it.
-    assertTrue(
-        answers.stream()
-            .anyMatch(e -> e.startsWith("send {\"id\":3,\"jsonrpc\":\"2.0\",\"result\":")),
-        answers.toString());
-    assertTrue(
-        answers.stream()
-            .anyMatch(e -> e.startsWith("send {\"id\":4,\"jsonrpc\":\"2.0\",\"result\":")),
-        answers.toString());
-    assertTrue(
-        answers.stream()
-            .anyMatch(e -> e.startsWith("send {\"id\":5,\"jsonrpc\":\"2.0\",\"result\":")),
-        answers.toString());
-    assertFalse(answers.stream().anyMatch(e -> e.startsWith("started")), answers.toString());
-    List<String> after = await("started");
-    assertTrue(after.indexOf("unblocked") >= 0, after.toString());
-    assertTrue(
-        after.indexOf("unblocked")
-            < after.indexOf(
-                after.stream().filter(e -> e.startsWith("started")).findFirst().orElseThrow()));
   }
 
-  /// Starts a second compile process on the same channel, once the first has ended.
-  private void startTheSecondProcess() {
-    status =
-        CompletableFuture.supplyAsync(() -> {
-          try {
-            return LspServer.compile(channel, EditorInputs.NONE);
-          } catch (IOException failure) {
-            throw new IllegalStateException(failure);
-          }
-        });
+  private List<BlockedQuery> blockedQueries() {
+    String document = "\"textDocument\":{\"uri\":" + json(new JsonString(floorUri())) + "}";
+    String origin = "{\"line\":0,\"character\":0}";
+    String position = "{" + document + ",\"position\":" + origin + "}";
+    String target = "\"path\":\"floor.ae\",\"start\":" + origin;
+    return List.of(
+        new BlockedQuery(2, "ae/elements", "", BlockedAnswer.COMPILE_STOPPED),
+        new BlockedQuery(
+            3,
+            "textDocument/formatting",
+            "{" + document + ",\"options\":{\"tabSize\":2,\"insertSpaces\":true}}",
+            BlockedAnswer.TOLERANT_RESULT),
+        new BlockedQuery(4, "textDocument/completion", position, BlockedAnswer.TOLERANT_RESULT),
+        new BlockedQuery(5, "textDocument/hover", position, BlockedAnswer.TOLERANT_RESULT),
+        new BlockedQuery(6, "ae/status", "", BlockedAnswer.COMPILE_STOPPED),
+        new BlockedQuery(
+            7,
+            "textDocument/codeAction",
+            "{" + document + ",\"range\":{\"start\":" + origin + ",\"end\":" + origin + "}}",
+            BlockedAnswer.COMPILE_STOPPED),
+        new BlockedQuery(
+            8,
+            "ae/elementCells",
+            "{" + target + ",\"snapshot\":\"abc\"}",
+            BlockedAnswer.COMPILE_STOPPED),
+        new BlockedQuery(9, "textDocument/definition", position, BlockedAnswer.COMPILE_STOPPED),
+        new BlockedQuery(
+            10, "ae/workspace/members", "{" + target + "}", BlockedAnswer.COMPILE_STOPPED),
+        new BlockedQuery(11, "ae/workspace/settings", "", BlockedAnswer.COMPILE_STOPPED));
+  }
+
+  /// A request that either needs a compile or can use the tolerant parse of the same inputs.
+  private record BlockedQuery(int id, String method, String params, BlockedAnswer expected) {
+    String request() {
+      return "{\"jsonrpc\":\"2.0\",\"id\":"
+          + id
+          + ",\"method\":\""
+          + method
+          + "\""
+          + (params.isEmpty() ? "" : ",\"params\":" + params)
+          + "}";
+    }
+
+    void assertAnswer(List<String> answers) {
+      var diagnosis = method + " (id " + id + "): " + answers;
+      if (expected == BlockedAnswer.TOLERANT_RESULT) {
+        String result = "send {\"id\":" + id + ",\"jsonrpc\":\"2.0\",\"result\":";
+        assertTrue(answers.stream().anyMatch(event -> event.startsWith(result)), diagnosis);
+      } else {
+        String stopped =
+            "send {\"error\":{\"code\":-32803,\"data\":{\"reason\":\"time_limit\"},\"message\":\"Compile stopped\"},\"id\":"
+                + id
+                + ",\"jsonrpc\":\"2.0\"}";
+        assertTrue(answers.contains(stopped), diagnosis);
+      }
+    }
+  }
+
+  /// The outcome a query must return while recompilation of its inputs is blocked.
+  private enum BlockedAnswer {
+    TOLERANT_RESULT,
+    COMPILE_STOPPED
   }
 }

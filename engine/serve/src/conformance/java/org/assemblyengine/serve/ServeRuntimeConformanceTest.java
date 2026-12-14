@@ -12,7 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +44,7 @@ import org.junit.jupiter.api.io.TempDir;
 /// one test per case.
 class ServeRuntimeConformanceTest {
   private static final int SHA256_PREFIX_LENGTH = "sha256:".length();
-  private static final int INITIAL_DOCUMENT_VERSION = 0;
+  private static final long NO_JOB_SESSIONS = 0;
   private static final long ORIGIN_COORDINATE = 0;
   private static final String REGISTRATION_FAULT = "engine fault UncheckedIOException:";
   private static final String FINGERPRINT_FAULT = "AE8006 fingerprint_mismatch at ";
@@ -582,60 +582,64 @@ class ServeRuntimeConformanceTest {
   private static Delivery.Load boundLoad(Path site, Map<String, String> mapping, List<String> uses)
       throws Exception {
     byte[] lock = Files.readAllBytes(site.resolve("ae.lock"));
+    JsonObject checkpoint =
+        componentJarsMatch(site, mapping.values())
+            ? compileCheckpoint(site, uses)
+            : checkpointForMismatchedJars(mapping, uses, lock);
+    var initialization =
+        new JsonObject(
+            Map.of(
+                "rootUri",
+                new JsonString(site.toUri().toString()),
+                "capabilities",
+                new JsonObject(Map.of())));
+    return new Delivery.Load(
+        mapping,
+        uses,
+        List.of(),
+        Optional.of(checkpoint),
+        NO_JOB_SESSIONS,
+        new Delivery.Current(initialization, List.of()));
+  }
+
+  private static boolean componentJarsMatch(Path site, Collection<String> fingerprints)
+      throws IOException {
+    boolean matches = true;
+    // Read every jar so an incomplete fixture fails even if a preceding jar has changed.
+    for (String fingerprint : fingerprints) {
+      String digest = fingerprint.substring(SHA256_PREFIX_LENGTH);
+      byte[] bytes = Files.readAllBytes(site.resolve(componentJar(digest)));
+      if (!Fingerprint.of(bytes).digits().equals(digest)) {
+        matches = false;
+      }
+    }
+    return matches;
+  }
+
+  private static String componentJar(String digest) {
+    return ".ae/components/" + digest + ".jar";
+  }
+
+  private static JsonObject compileCheckpoint(Path site, List<String> uses) throws Exception {
+    writeAuthoringSite(
+        site, uses.stream().map(id -> "\"" + id + "\"").collect(Collectors.joining(",")));
+    JsonObject checkpoint = WorkerListFixtures.checkpoint(site);
+    assertTrue(ToolBinding.read(checkpoint).capturedSourcesValid());
+    return checkpoint;
+  }
+
+  /// A compile of the changed jar cannot bind. Give the worker the prior fingerprints so it has to
+  /// revalidate the jars on disk before registering authoring code.
+  private static JsonObject checkpointForMismatchedJars(
+      Map<String, String> mapping, List<String> uses, byte[] lock) {
     var inputs = new ArrayList<EditorResult.Input>();
     inputs.add(
         new EditorResult.Input("lock", "ae.lock", Optional.of(Fingerprint.of(lock).digits())));
     for (String fingerprint : mapping.values()) {
-      String digest = fingerprint.substring("sha256:".length());
-      inputs.add(
-          new EditorResult.Input("jar", ".ae/components/" + digest + ".jar", Optional.of(digest)));
+      String digest = fingerprint.substring(SHA256_PREFIX_LENGTH);
+      inputs.add(new EditorResult.Input("jar", componentJar(digest), Optional.of(digest)));
     }
-
-    var jars = new HashMap<String, EditorResult.Source>();
-    for (var entry : mapping.entrySet()) {
-      Path jar =
-          site.resolve(
-              ".ae/components/" + entry.getValue().substring(SHA256_PREFIX_LENGTH) + ".jar");
-      jars.put(
-          ".ae/components/" + entry.getValue().substring(SHA256_PREFIX_LENGTH) + ".jar",
-          new EditorResult.Source(Files.readAllBytes(jar)));
-    }
-    boolean validJars =
-        mapping.entrySet().stream()
-            .allMatch(entry ->
-                Fingerprint.of(
-                        jars.get(
-                                ".ae/components/"
-                                    + entry.getValue().substring(SHA256_PREFIX_LENGTH)
-                                    + ".jar")
-                            .bytes())
-                    .digits()
-                    .equals(entry.getValue().substring(SHA256_PREFIX_LENGTH)));
-    var registered =
-        validJars
-            ? new EditorResult.RegisteredLoad(
-                mapping, uses, Optional.of(lock), Optional.of(jars), Optional.of(Map.of()))
-            : new EditorResult.RegisteredLoad(mapping, uses, Optional.of(lock));
-    if (validJars) {
-      writeAuthoringSite(
-          site, uses.stream().map(id -> "\"" + id + "\"").collect(Collectors.joining(",")));
-      var checkpoint = WorkerListFixtures.checkpoint(site);
-      assertTrue(ToolBinding.read(checkpoint).capturedSourcesValid());
-      var initialization =
-          new JsonObject(
-              Map.of(
-                  "rootUri",
-                  new JsonString(site.toUri().toString()),
-                  "capabilities",
-                  new JsonObject(Map.of())));
-      return new Delivery.Load(
-          mapping,
-          uses,
-          java.util.List.of(),
-          Optional.of(checkpoint),
-          INITIAL_DOCUMENT_VERSION,
-          new Delivery.Current(initialization, List.of()));
-    }
+    var registered = new EditorResult.RegisteredLoad(mapping, uses, Optional.of(lock));
     var kinds =
         List.of("earthworks", "infrastructure", "roads", "transport").stream()
             .map(name ->
@@ -679,20 +683,7 @@ class ServeRuntimeConformanceTest {
             Optional.of(registered),
             Optional.of(authoring));
 
-    var initialization =
-        new JsonObject(
-            Map.of(
-                "rootUri",
-                new JsonString(site.toUri().toString()),
-                "capabilities",
-                new JsonObject(Map.of())));
-    return new Delivery.Load(
-        mapping,
-        uses,
-        java.util.List.of(),
-        Optional.of(CheckpointCodec.write(binding)),
-        0,
-        new Delivery.Current(initialization, List.of()));
+    return CheckpointCodec.write(binding);
   }
 
   /// Runnable operations reach their target refusals.

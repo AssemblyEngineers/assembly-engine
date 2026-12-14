@@ -15,6 +15,7 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.EditorResult.Box;
 import org.assemblyengine.engine.core.EditorResult.Cell;
@@ -30,39 +31,34 @@ import org.junit.jupiter.api.Test;
 
 /// Tests the wire shape of retained elements and precomposition cell runs.
 class SnapshotProjectionTest {
+  /// Pairs a declaration with its expected retained value in declaration order.
+  private record RetainedMember(String name, String type, JsonValue value) {}
+
   @Test
   void projectsEveryRetainedValueTypeAndPartMembers() {
     var start = new Place.Position("site.ae", 1, 1);
     var end = new Place.Position("site.ae", 1, 2);
-    var types = new LinkedHashMap<String, String>();
-    types.put("integer", "INTEGER");
-    types.put("number", "NUMBER");
-    types.put("resource", "RESOURCE_ID");
-    types.put("element", "ELEMENT");
-    types.put("file", "DATA_FILE");
-    types.put("box", "BOX");
-    types.put("positions", "POSITIONS");
-    types.put("elements", "ELEMENTS");
-    types.put("on", "ELEMENT");
-    types.put("slot", "SLOT");
     var coordinates =
         new JsonArray(List.of(new JsonInteger(1), new JsonInteger(2), new JsonInteger(3)));
-    var jsonValues =
-        List.<org.assemblyengine.canonical.json.JsonValue>of(
-            new JsonInteger(5),
-            new JsonString("1/2"),
-            new JsonString("minecraft:stone"),
-            new JsonString("host"),
-            new JsonString("data.txt"),
-            new JsonObject(Map.of("min", coordinates, "max", coordinates)),
-            new JsonArray(List.of(coordinates)),
-            new JsonArray(List.of(new JsonString("host"))),
-            new JsonString("host"),
-            new JsonString("top"));
-    var values = new LinkedHashMap<String, EditorResult.Value>();
-    int index = 0;
-    for (String name : types.keySet()) {
-      values.put(name, new EditorResult.Value(jsonValues.get(index++), start, end));
+    var expected =
+        List.of(
+            new RetainedMember("integer", "INTEGER", new JsonInteger(5)),
+            new RetainedMember("number", "NUMBER", new JsonString("1/2")),
+            new RetainedMember("resource", "RESOURCE_ID", new JsonString("minecraft:stone")),
+            new RetainedMember("element", "ELEMENT", new JsonString("host")),
+            new RetainedMember("file", "DATA_FILE", new JsonString("data.txt")),
+            new RetainedMember(
+                "box", "BOX", new JsonObject(Map.of("min", coordinates, "max", coordinates))),
+            new RetainedMember("positions", "POSITIONS", new JsonArray(List.of(coordinates))),
+            new RetainedMember(
+                "elements", "ELEMENTS", new JsonArray(List.of(new JsonString("host")))),
+            new RetainedMember("on", "ELEMENT", new JsonString("host")),
+            new RetainedMember("slot", "SLOT", new JsonString("top")));
+    var types = new LinkedHashMap<String, String>();
+    var values = new LinkedHashMap<String, JsonValue>();
+    for (RetainedMember member : expected) {
+      types.put(member.name(), member.type());
+      values.put(member.name(), member.value());
     }
     var kind =
         new EditorResult.Kind(
@@ -75,49 +71,65 @@ class SnapshotProjectionTest {
             Set.of(),
             Map.of(),
             Map.of());
-    var element =
-        new Element(
-            "p",
-            "part",
-            "example",
-            start,
-            end,
-            start,
-            end,
-            Optional.empty(),
-            Optional.empty(),
-            values);
-    var entry = new BoundSnapshot.Entry(element, Optional.empty());
-    var snapshot =
-        new BoundSnapshot(
-            "retained",
-            Map.of(),
-            Map.of("site.ae", new Source("x".getBytes(StandardCharsets.UTF_8))),
-            List.of(entry),
-            Optional.of(1),
-            Optional.of(new EditorResult.Metadata(List.of(kind), Map.of(), List.of())),
-            List.of(),
-            Optional.empty());
 
-    var result =
-        SnapshotProjection.members(snapshot, entry, Encoding.UTF32, Freshness.CURRENT)
-            .orElseThrow();
-    var members = ((JsonArray) result.members().get("members")).elements();
+    var entry = retainedEntry(kind, "p", start, end, values);
+    var members = projectMembers(kind, entry, "x", Map.of(), 1);
+
     assertEquals(
-        List.copyOf(types.keySet()),
+        expected,
         members.stream()
-            .map(value -> ((JsonString) ((JsonObject) value).members().get("name")).value())
+            .map(member ->
+                new RetainedMember(
+                    ((JsonString) member.get("name")).value(),
+                    ((JsonString) member.get("type")).value(),
+                    member.get("value")))
             .toList());
-    assertEquals(
-        jsonValues,
-        members.stream().map(value -> ((JsonObject) value).members().get("value")).toList());
-    assertEquals(new JsonString("SLOT"), ((JsonObject) members.getLast()).members().get("type"));
   }
 
   @Test
   void projectsDeclaredMembersInOrderWithFieldsChoicesAndAbsentValues() {
     var start = new Place.Position("site.ae", 1, 3);
     var end = new Place.Position("site.ae", 1, 4);
+    var kind = deckKind();
+    var recordValues =
+        new JsonArray(
+            List.of(
+                new JsonObject(
+                    Map.of(
+                        "style", new JsonString("plain"),
+                        "slope", new JsonString("1/3"),
+                        "anchor", new JsonString("north-pier"))),
+                new JsonObject(Map.of("style", new JsonString("fancy")))));
+    var entry =
+        retainedEntry(
+            kind, "d", start, end, Map.of("mode", new JsonString("two"), "rows", recordValues));
+
+    var members = projectMembers(kind, entry, "😀 x", Map.of("site.ae", 4), 7);
+
+    assertEquals(
+        List.of(new JsonString("mode"), new JsonString("rows"), new JsonString("count")),
+        members.stream().map(member -> member.get("name")).toList());
+    var mode = members.get(0);
+    assertEquals(
+        new JsonArray(List.of(new JsonString("one"), new JsonString("two"))), mode.get("words"));
+    assertEquals(new JsonString("two"), mode.get("value"));
+    assertEquals(
+        new JsonInteger(2),
+        ((JsonObject) ((JsonObject) mode.get("range")).members().get("start"))
+            .members()
+            .get("character"));
+
+    var rows = members.get(1);
+    assertEquals(deckFieldDescriptors(), rows.get("fields"));
+    assertEquals(recordValues, rows.get("value"));
+
+    var absent = members.get(2);
+    assertEquals(new JsonString("optional"), absent.get("presence"));
+    assertEquals(JsonNull.NULL, absent.get("value"));
+    assertEquals(JsonNull.NULL, absent.get("range"));
+  }
+
+  private static EditorResult.Kind deckKind() {
     var types = new LinkedHashMap<String, String>();
     types.put("mode", "CHOICE");
     types.put("rows", "RECORDS");
@@ -125,53 +137,57 @@ class SnapshotProjectionTest {
     var style = new EditorResult.Field("style", "CHOICE", List.of("plain", "fancy"));
     var slope = new EditorResult.Field("slope", "NUMBER", true, List.of());
     var anchor = new EditorResult.Field("anchor", "ELEMENT", true, List.of());
-    var kind =
-        new EditorResult.Kind(
-            "example",
-            "deck",
-            types,
-            List.of(),
-            List.of(),
-            Optional.empty(),
-            Set.of("count"),
-            Map.of("mode", List.of("one", "two")),
-            Map.of("rows", List.of(style, slope, anchor)));
+    return new EditorResult.Kind(
+        "example",
+        "deck",
+        types,
+        List.of(),
+        List.of(),
+        Optional.empty(),
+        Set.of("count"),
+        Map.of("mode", List.of("one", "two")),
+        Map.of("rows", List.of(style, slope, anchor)));
+  }
 
-    var completeRow =
-        new JsonObject(
-            Map.of(
-                "style",
-                new JsonString("plain"),
-                "slope",
-                new JsonString("1/3"),
-                "anchor",
-                new JsonString("north-pier")));
-    var sparseRow = new JsonObject(Map.of("style", new JsonString("fancy")));
-    var recordValues = new JsonArray(List.of(completeRow, sparseRow));
-    var element =
+  private static BoundSnapshot.Entry retainedEntry(
+      EditorResult.Kind kind,
+      String name,
+      Place.Position start,
+      Place.Position end,
+      Map<String, JsonValue> values) {
+    var authored = new LinkedHashMap<String, EditorResult.Value>();
+    values.forEach(
+        (member, value) -> authored.put(member, new EditorResult.Value(value, start, end)));
+    return new BoundSnapshot.Entry(
         new Element(
-            "d",
-            "deck",
-            "example",
+            name,
+            kind.name(),
+            kind.component(),
             start,
             end,
             start,
             end,
             Optional.empty(),
             Optional.empty(),
-            Map.of(
-                "mode",
-                new EditorResult.Value(new JsonString("two"), start, end),
-                "rows",
-                new EditorResult.Value(recordValues, start, end)));
-    var entry = new BoundSnapshot.Entry(element, Optional.empty());
+            authored),
+        Optional.empty());
+  }
+
+  private static List<Map<String, JsonValue>> projectMembers(
+      EditorResult.Kind kind,
+      BoundSnapshot.Entry entry,
+      String source,
+      Map<String, Integer> versions,
+      int compile) {
     var snapshot =
         new BoundSnapshot(
             "retained",
-            Map.of("site.ae", 4),
-            Map.of("site.ae", new Source("😀 x".getBytes(StandardCharsets.UTF_8))),
+            versions,
+            Map.of(
+                entry.element().start().path(),
+                new Source(source.getBytes(StandardCharsets.UTF_8))),
             List.of(entry),
-            Optional.of(7),
+            Optional.of(compile),
             Optional.of(new EditorResult.Metadata(List.of(kind), Map.of(), List.of())),
             List.of(),
             Optional.empty());
@@ -179,24 +195,11 @@ class SnapshotProjectionTest {
     var result =
         SnapshotProjection.members(snapshot, entry, Encoding.UTF32, Freshness.CURRENT)
             .orElseThrow();
-    var members = ((JsonArray) result.members().get("members")).elements();
-    assertEquals(
-        List.of("mode", "rows", "count"),
-        members.stream()
-            .map(value -> ((JsonString) ((JsonObject) value).members().get("name")).value())
-            .toList());
-    var mode = (JsonObject) members.get(0);
-    assertEquals(
-        new JsonArray(List.of(new JsonString("one"), new JsonString("two"))),
-        mode.members().get("words"));
-    assertEquals(new JsonString("two"), mode.members().get("value"));
-    assertEquals(
-        new JsonInteger(2),
-        ((JsonObject) ((JsonObject) mode.members().get("range")).members().get("start"))
-            .members()
-            .get("character"));
+    return ((JsonArray) result.members().get("members"))
+        .elements().stream().map(JsonObject.class::cast).map(JsonObject::members).toList();
+  }
 
-    var rows = (JsonObject) members.get(1);
+  private static JsonArray deckFieldDescriptors() {
     var styleWords = new JsonArray(List.of(new JsonString("plain"), new JsonString("fancy")));
     var styleDescriptor =
         new JsonObject(
@@ -229,15 +232,7 @@ class SnapshotProjectionTest {
                 JsonNull.NULL,
                 "presence",
                 new JsonString("optional")));
-    assertEquals(
-        new JsonArray(List.of(styleDescriptor, slopeDescriptor, anchorDescriptor)),
-        rows.members().get("fields"));
-    assertEquals(recordValues, rows.members().get("value"));
-
-    var absent = (JsonObject) members.get(2);
-    assertEquals(new JsonString("optional"), absent.members().get("presence"));
-    assertEquals(JsonNull.NULL, absent.members().get("value"));
-    assertEquals(JsonNull.NULL, absent.members().get("range"));
+    return new JsonArray(List.of(styleDescriptor, slopeDescriptor, anchorDescriptor));
   }
 
   @Test

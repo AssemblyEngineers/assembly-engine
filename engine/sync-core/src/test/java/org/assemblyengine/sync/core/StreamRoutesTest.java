@@ -218,7 +218,15 @@ class StreamRoutesTest {
       RefusalCode code,
       List<Place> places,
       long unlisted,
-      List<String> questions) {}
+      List<String> questions) {
+    Refused(String name, Request request, RefusalCode code) {
+      this(name, request, code, List.of());
+    }
+
+    Refused(String name, Request request, RefusalCode code, List<Place> places) {
+      this(name, request, code, places, 0, List.of());
+    }
+  }
 
   private static Request postWithoutKey(byte[] body) {
     return new Request("POST", "/v1/snapshot/stream", "", "", ByteBuffer.wrap(body));
@@ -226,6 +234,11 @@ class StreamRoutesTest {
 
   private static Request post(byte[] body) {
     return Fixtures.post("/v1/snapshot/stream", body);
+  }
+
+  private static Request postWithUnexpectedParameter(byte[] body) {
+    return new Request(
+        "POST", "/v1/snapshot/stream", "x=1", "Bearer " + Fixtures.KEY, ByteBuffer.wrap(body));
   }
 
   private static List<Place> members(String... pointers) {
@@ -246,175 +259,140 @@ class StreamRoutesTest {
 
   @TestFactory
   Stream<DynamicTest> aRequestThatCannotBeAnsweredIsRefusedWholeAndNothingIsRead() {
+    return Stream.of(envelopeRefusals(), memberRefusals(), boxAndDimensionRefusals())
+        .flatMap(List::stream)
+        .map(refused -> dynamicTest(refused.name(), () -> assertRefused(refused)));
+  }
+
+  private static void assertRefused(Refused expected) {
+    var game = world();
+    Reply reply = Fixtures.routes(game).handle(expected.request());
+    Refusal refusal = Fixtures.refusal(reply, Route.SNAPSHOT_STREAM);
+
+    assertEquals(expected.code().status(), reply.status());
+    assertEquals(expected.code(), refusal.code());
+    assertEquals(expected.places(), refusal.places());
+    assertEquals(expected.unlisted(), refusal.unlisted());
+    assertTrue(reply.stream().isEmpty(), "a refusal is never a stream");
+    assertEquals(expected.questions(), game.questions());
+  }
+
+  private static List<Refused> envelopeRefusals() {
     byte[] garbage = new byte[MAX_BODY + 1];
+    return List.of(
+        new Refused(
+            "a request without the key is answered 401 whatever its body",
+            postWithoutKey(text("{ not json")),
+            RefusalCode.UNAUTHORIZED),
+        new Refused(
+            "a body over the limit without the key is answered 401 and not 413",
+            postWithoutKey(garbage),
+            RefusalCode.UNAUTHORIZED),
+        new Refused(
+            "a body over the limit is answered 413 before it is read as JSON",
+            post(garbage),
+            RefusalCode.BODY_TOO_LARGE),
+        new Refused(
+            "a body of exactly the limit is not over it",
+            post(new byte[MAX_BODY]),
+            RefusalCode.INVALID_JSON),
+        new Refused(
+            "a body that is not JSON beats a parameter the route does not take",
+            postWithUnexpectedParameter(text("{ not json")),
+            RefusalCode.INVALID_JSON),
+        new Refused(
+            "a body that is not canonical JSON",
+            post(
+                text(
+                    "{\"boxes\": [{\"count_x\":1,\"count_z\":1,\"cx\":0,\"cz\":0}],"
+                        + "\"dimension\":\"minecraft:overworld\"}")),
+            RefusalCode.INVALID_JSON));
+  }
+
+  private static List<Refused> memberRefusals() {
+    var small = new Snapshot.Area(0, 0, 1, 1);
+    return List.of(
+        new Refused(
+            "a count of zero in the second box",
+            post(
+                text(
+                    "{\"boxes\":[{\"count_x\":1,\"count_z\":1,\"cx\":0,\"cz\":0},"
+                        + "{\"count_x\":0,\"count_z\":1,\"cx\":1,\"cz\":0}],"
+                        + "\"dimension\":\"minecraft:overworld\"}")),
+            RefusalCode.INVALID_MEMBERS,
+            members("/boxes/1/count_x")),
+        new Refused(
+            "no box",
+            post(text("{\"boxes\":[],\"dimension\":\"minecraft:overworld\"}")),
+            RefusalCode.INVALID_MEMBERS,
+            members("/boxes")),
+        new Refused(
+            "a member beats a box over the limit that comes after it",
+            post(
+                text(
+                    "{\"boxes\":[{\"count_x\":0,\"count_z\":1,\"cx\":0,\"cz\":0},"
+                        + "{\"count_x\":47,\"count_z\":45,\"cx\":5,\"cz\":0}],"
+                        + "\"dimension\":\"minecraft:overworld\"}")),
+            RefusalCode.INVALID_MEMBERS,
+            members("/boxes/0/count_x")),
+        new Refused(
+            "a parameter the route does not take",
+            postWithUnexpectedParameter(request(OVERWORLD, small)),
+            RefusalCode.INVALID_MEMBERS,
+            List.of(new Place.Parameter("x"))));
+  }
+
+  private static List<Refused> boxAndDimensionRefusals() {
     var big = new Snapshot.Area(0, 0, 47, 45);
     var edge = new Snapshot.Area(1_875_000, 0, 2, 1);
     var small = new Snapshot.Area(0, 0, 1, 1);
-    return Stream.of(
-            new Refused(
-                "a request without the key is answered 401 whatever its body",
-                postWithoutKey(text("{ not json")),
-                RefusalCode.UNAUTHORIZED,
-                List.of(),
-                0,
-                List.of()),
-            new Refused(
-                "a body over the limit without the key is answered 401 and not 413",
-                postWithoutKey(garbage),
-                RefusalCode.UNAUTHORIZED,
-                List.of(),
-                0,
-                List.of()),
-            new Refused(
-                "a body over the limit is answered 413 before it is read as JSON",
-                post(garbage),
-                RefusalCode.BODY_TOO_LARGE,
-                List.of(),
-                0,
-                List.of()),
-            new Refused(
-                "a body of exactly the limit is not over it",
-                post(new byte[MAX_BODY]),
-                RefusalCode.INVALID_JSON,
-                List.of(),
-                0,
-                List.of()),
-            new Refused(
-                "a body that is not JSON beats a parameter the route does not take",
-                new Request(
-                    "POST",
-                    "/v1/snapshot/stream",
-                    "x=1",
-                    "Bearer " + Fixtures.KEY,
-                    ByteBuffer.wrap(text("{ not json"))),
-                RefusalCode.INVALID_JSON,
-                List.of(),
-                0,
-                List.of()),
-            new Refused(
-                "a body that is not canonical JSON",
-                post(
-                    text(
-                        "{\"boxes\": [{\"count_x\":1,\"count_z\":1,\"cx\":0,\"cz\":0}],"
-                            + "\"dimension\":\"minecraft:overworld\"}")),
-                RefusalCode.INVALID_JSON,
-                List.of(),
-                0,
-                List.of()),
-            new Refused(
-                "a count of zero in the second box",
-                post(
-                    text(
-                        "{\"boxes\":[{\"count_x\":1,\"count_z\":1,\"cx\":0,\"cz\":0},"
-                            + "{\"count_x\":0,\"count_z\":1,\"cx\":1,\"cz\":0}],"
-                            + "\"dimension\":\"minecraft:overworld\"}")),
-                RefusalCode.INVALID_MEMBERS,
-                members("/boxes/1/count_x"),
-                0,
-                List.of()),
-            new Refused(
-                "no box",
-                post(text("{\"boxes\":[],\"dimension\":\"minecraft:overworld\"}")),
-                RefusalCode.INVALID_MEMBERS,
-                members("/boxes"),
-                0,
-                List.of()),
-            new Refused(
-                "a member beats a box over the limit that comes after it",
-                post(
-                    text(
-                        "{\"boxes\":[{\"count_x\":0,\"count_z\":1,\"cx\":0,\"cz\":0},"
-                            + "{\"count_x\":47,\"count_z\":45,\"cx\":5,\"cz\":0}],"
-                            + "\"dimension\":\"minecraft:overworld\"}")),
-                RefusalCode.INVALID_MEMBERS,
-                members("/boxes/0/count_x"),
-                0,
-                List.of()),
-            new Refused(
-                "a parameter the route does not take",
-                new Request(
-                    "POST",
-                    "/v1/snapshot/stream",
-                    "x=1",
-                    "Bearer " + Fixtures.KEY,
-                    ByteBuffer.wrap(request(OVERWORLD, small))),
-                RefusalCode.INVALID_MEMBERS,
-                List.of(new Place.Parameter("x")),
-                0,
-                List.of()),
-            new Refused(
-                "boxes over the limit are named, and only they, in the order of the list",
-                post(request(OVERWORLD, big, small, new Snapshot.Area(50, 0, 48, 45))),
-                RefusalCode.TOO_MANY_CHUNKS,
-                members("/boxes/0", "/boxes/2"),
-                0,
-                List.of()),
-            new Refused(
-                "a box of exactly the limit is not over it",
-                post(request("example:moon", new Snapshot.Area(0, 0, 48, 44))),
-                RefusalCode.UNKNOWN_DIMENSION,
-                members("/dimension"),
-                0,
-                List.of("task")),
-            new Refused(
-                "a box over the limit is answered by the count in a dimension the server lacks",
-                post(request("example:moon", new Snapshot.Area(0, 0, 48, 45))),
-                RefusalCode.TOO_MANY_CHUNKS,
-                members("/boxes/0"),
-                0,
-                List.of()),
-            new Refused(
-                "the first 64 boxes over the limit are listed and the rest counted",
-                post(over(65)),
-                RefusalCode.TOO_MANY_CHUNKS,
-                firstBoxes(64),
-                1,
-                List.of()),
-            new Refused(
-                "a box that reaches past the largest chunk coordinate cannot be named",
-                post(request(OVERWORLD, small, edge)),
-                RefusalCode.INVALID_MEMBERS,
-                members("/boxes/1/count_x"),
-                0,
-                List.of()),
-            new Refused(
-                "a box that reaches past the largest chunk coordinate in z cannot be named",
-                post(request(OVERWORLD, small, new Snapshot.Area(0, 1_875_000, 1, 2))),
-                RefusalCode.INVALID_MEMBERS,
-                members("/boxes/1/count_z"),
-                0,
-                List.of()),
-            new Refused(
-                "a box over the limit beats one past the edge",
-                post(request(OVERWORLD, edge, big)),
-                RefusalCode.TOO_MANY_CHUNKS,
-                members("/boxes/1"),
-                0,
-                List.of()),
-            new Refused(
-                "a dimension the server does not have",
-                post(request("example:moon", small)),
-                RefusalCode.UNKNOWN_DIMENSION,
-                members("/dimension"),
-                0,
-                List.of("task")))
-        .map(refused ->
-            dynamicTest(
-                refused.name(),
-                () -> {
-                  var game = world();
-                  var routes = Fixtures.routes(game);
-
-                  Reply reply = routes.handle(refused.request());
-
-                  Refusal refusal = Fixtures.refusal(reply, Route.SNAPSHOT_STREAM);
-                  assertEquals(refused.code().status(), reply.status());
-                  assertEquals(refused.code(), refusal.code());
-                  assertEquals(refused.places(), refusal.places());
-                  assertEquals(refused.unlisted(), refusal.unlisted());
-                  assertTrue(reply.stream().isEmpty(), "a refusal is never a stream");
-                  assertEquals(refused.questions(), game.questions());
-                }));
+    return List.of(
+        new Refused(
+            "boxes over the limit are named, and only they, in the order of the list",
+            post(request(OVERWORLD, big, small, new Snapshot.Area(50, 0, 48, 45))),
+            RefusalCode.TOO_MANY_CHUNKS,
+            members("/boxes/0", "/boxes/2")),
+        new Refused(
+            "a box of exactly the limit is not over it",
+            post(request("example:moon", new Snapshot.Area(0, 0, 48, 44))),
+            RefusalCode.UNKNOWN_DIMENSION,
+            members("/dimension"),
+            0,
+            List.of("task")),
+        new Refused(
+            "a box over the limit is answered by the count in a dimension the server lacks",
+            post(request("example:moon", new Snapshot.Area(0, 0, 48, 45))),
+            RefusalCode.TOO_MANY_CHUNKS,
+            members("/boxes/0")),
+        new Refused(
+            "the first 64 boxes over the limit are listed and the rest counted",
+            post(over(65)),
+            RefusalCode.TOO_MANY_CHUNKS,
+            firstBoxes(64),
+            1,
+            List.of()),
+        new Refused(
+            "a box that reaches past the largest chunk coordinate cannot be named",
+            post(request(OVERWORLD, small, edge)),
+            RefusalCode.INVALID_MEMBERS,
+            members("/boxes/1/count_x")),
+        new Refused(
+            "a box that reaches past the largest chunk coordinate in z cannot be named",
+            post(request(OVERWORLD, small, new Snapshot.Area(0, 1_875_000, 1, 2))),
+            RefusalCode.INVALID_MEMBERS,
+            members("/boxes/1/count_z")),
+        new Refused(
+            "a box over the limit beats one past the edge",
+            post(request(OVERWORLD, edge, big)),
+            RefusalCode.TOO_MANY_CHUNKS,
+            members("/boxes/1")),
+        new Refused(
+            "a dimension the server does not have",
+            post(request("example:moon", small)),
+            RefusalCode.UNKNOWN_DIMENSION,
+            members("/dimension"),
+            0,
+            List.of("task")));
   }
 
   private static List<Place> firstBoxes(int count) {

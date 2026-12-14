@@ -1,7 +1,9 @@
 package org.assemblyengine.engine.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
@@ -78,96 +80,58 @@ class DesignCellsTest {
   void aRunIsContinuedOnlyByTheNextCellOfTheSameRowThatAgreesInEverythingButItsPlace() {
     var run = stone(0, 0, 0, 2);
 
-    assertEquals(true, run.continuedBy(stone(2, 0, 0, 1)));
-    assertEquals(false, run.continuedBy(stone(3, 0, 0, 1)));
-    assertEquals(false, run.continuedBy(stone(2, 1, 0, 1)));
-    assertEquals(false, run.continuedBy(stone(2, 0, 1, 1)));
-    // The same block as a clear, which the block alone does not tell apart.
-    assertEquals(
-        false,
+    assertTrue(run.continuedBy(stone(2, 0, 0, 1)));
+    assertFalse(run.continuedBy(stone(3, 0, 0, 1)), "gap");
+    assertFalse(run.continuedBy(stone(2, 1, 0, 1)), "different y");
+    assertFalse(run.continuedBy(stone(2, 0, 1, 1)), "different z");
+    // Keep the block constant here so only the role can distinguish the cells.
+    assertFalse(
         run.continuedBy(
-            new DesignCells.Owned(
-                2,
-                0,
-                0,
-                1,
-                DesignCells.Role.CLEAR,
-                "minecraft:stone",
-                Map.of(),
-                "floor",
-                false,
-                false)));
-    assertEquals(
-        false,
+            adjacentCell(
+                DesignCells.Role.CLEAR, "minecraft:stone", Map.of(), "floor", false, false)),
+        "different role");
+    assertFalse(
         run.continuedBy(
-            new DesignCells.Owned(
-                2,
-                0,
-                0,
-                1,
-                DesignCells.Role.WRITE,
-                "minecraft:dirt",
-                Map.of(),
-                "floor",
-                false,
-                false)));
-    assertEquals(
-        false,
+            adjacentCell(
+                DesignCells.Role.WRITE, "minecraft:dirt", Map.of(), "floor", false, false)),
+        "different block");
+    assertFalse(
         run.continuedBy(
-            new DesignCells.Owned(
-                2,
-                0,
-                0,
-                1,
-                DesignCells.Role.WRITE,
-                "minecraft:stone",
-                Map.of(),
-                "road",
-                false,
-                false)));
-    assertEquals(
-        false,
+            adjacentCell(
+                DesignCells.Role.WRITE, "minecraft:stone", Map.of(), "road", false, false)),
+        "different owner");
+    assertFalse(
         run.continuedBy(
-            new DesignCells.Owned(
-                2,
-                0,
-                0,
-                1,
-                DesignCells.Role.WRITE,
-                "minecraft:stone",
-                Map.of(),
-                "floor",
-                true,
-                false)));
-    assertEquals(
-        false,
+            adjacentCell(
+                DesignCells.Role.WRITE, "minecraft:stone", Map.of(), "floor", true, false)),
+        "held");
+    assertFalse(
         run.continuedBy(
-            new DesignCells.Owned(
-                2,
-                0,
-                0,
-                1,
-                DesignCells.Role.WRITE,
-                "minecraft:stone",
-                Map.of(),
-                "floor",
-                false,
-                true)));
-    assertEquals(
-        false,
+            adjacentCell(
+                DesignCells.Role.WRITE, "minecraft:stone", Map.of(), "floor", false, true)),
+        "in place");
+    assertFalse(
         run.continuedBy(
-            new DesignCells.Owned(
-                2,
-                0,
-                0,
-                1,
+            adjacentCell(
                 DesignCells.Role.WRITE,
                 "minecraft:stone",
                 Map.of("facing", "north"),
                 "floor",
                 false,
-                false)));
-    assertEquals(false, run.continuedBy(new DesignCells.Conflict(2, 0, 0, 1, List.of("a", "b"))));
+                false)),
+        "different properties");
+    assertFalse(
+        run.continuedBy(new DesignCells.Conflict(2, 0, 0, 1, List.of("a", "b"))), "conflict");
+  }
+
+  private static DesignCells.Owned adjacentCell(
+      DesignCells.Role role,
+      String block,
+      Map<String, String> properties,
+      String owner,
+      boolean held,
+      boolean inPlace) {
+    return new DesignCells.Owned(2, 0, 0, 1, role, block, properties, owner, held, inPlace);
   }
 
   @Test
