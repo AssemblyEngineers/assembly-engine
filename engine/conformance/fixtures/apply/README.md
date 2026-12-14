@@ -13,8 +13,9 @@ bytes, so `.gitattributes` turns off line-ending conversion for the directory.
 An apply compares sandbox settings or checks the live gate, takes the index lock, reads the receipt
 store and reconciles each receipt without `index`. A dry run takes no lock and settles no receipt.
 The apply checks ownership and `.ae/protections.json` before contacting the server for family
-checks and `confirm` cells. It publishes the protection list and samples payload fidelity; every
-plan here writes no payload, and a dry run skips sampling. The fixtures in `../fidelity/` show both.
+checks, `confirm` cells, and supports the current stage needs that earlier stages wrote.
+Apply samples payload fidelity and publishes the protection list. A dry run stops after the
+support check of the first unapplied stage. The fixtures in `../fidelity/` show payload sampling.
 Once the receipt is done, the apply merges it into the ownership index under the lock.
 
 ## Layout
@@ -251,10 +252,10 @@ in.
 | `dry-run-prepared-receipt` | A dry run of `reconciled-done`, whose store holds a `prepared` receipt: step 3's reconciliation is not part of it, so the sandbox receives no second info request and no lookup, no lock file is left and the receipt stays `prepared` (`R-APPLY-17`, `R-APPLY-19`, `R-RCPT-67`) |
 | `dry-run-staged-applied` | A dry run of a staged plan whose every stage is applied is `AE5002` `applied`, as `refused-staged-applied` is (`R-APPLY-18`, `R-RCPT-168`) |
 | `dry-run-stage-order` | A dry run of a staged plan in which a stage is applied past one that is not is `AE5002` `stage_order`, as `refused-stage-order` is (`R-APPLY-18`, `R-RCPT-167`) |
-| `dry-run-staged-resumed` | A dry run of a staged plan whose first stage, which holds the `confirm` cells, is applied, and whose second stage failed: it judges the stages from the receipts as stored and sends the requests of the second stage, which holds no `confirm` cell, so no snapshot request (`R-APPLY-17`, `R-APPLY-18`, `R-RCPT-166`, `R-RCPT-169`) |
+| `dry-run-staged-resumed` | A dry run of a staged plan whose first stage is applied and whose second stage failed. It judges the stages from the stored receipts, and rereads the wall because the first stage wrote it and the second stage needs it (`R-APPLY-17`, `R-APPLY-18`, `R-RCPT-166`, `R-RCPT-169`) |
 | `dry-run-staged-live-after-sandbox-failed` | The live dry run of the staged plan of `dry-run-staged-resumed`, whose receipts all name the sandbox: no stage counts as applied on the live server, so the dry run starts at the first stage and the live server receives the snapshot request of its `confirm` cells (`R-APPLY-4`, `R-RCPT-166`, `R-RCPT-169`, `R-RCPT-204`) |
 | `dry-run-staged-live-after-sandbox-applied` | The live dry run of the staged plan of `dry-run-staged-applied`, whose every stage is applied on the sandbox: it is not refused as `applied`, since no stage is applied on the live server (`R-APPLY-4`, `R-RCPT-168`, `R-RCPT-204`) |
-| `applied-staged-adopting` | The plan directory fixture `staged-adopt-lever`, made with `--stage 1`, adopts two cells and has the stages of a wall and a lever that stands on it: the `confirm` cells are read once and kept by the first receipt alone, the second receipt has the wall's cell as its `supports`, and each stage's merge records its own cells (`R-RCPT-100`, `R-RCPT-163`, `R-RCPT-169`, `R-RCPT-170`); the receipts are the receipt fixture `applied-staged-adopting` |
+| `applied-staged-adopting` | The plan directory fixture `staged-adopt-lever`, made with `--stage 1`, adopts two cells and builds a wall and a lever in separate stages. Apply rereads the `confirm` cells for the first stage and the wall for the second. The second receipt records the wall as its support, and each stage's merge records its own cells (`R-RCPT-100`, `R-RCPT-163`, `R-RCPT-169`, `R-RCPT-170`). The receipts are the receipt fixture `applied-staged-adopting` |
 | `usage-no-arguments` | `apply` with no argument after it is `missing_option` (`R-APPLY-12`) |
 | `usage-missing-plan` | An apply without a plan (`R-APPLY-12`) |
 | `usage-option-first` | A first argument that starts with `-` and is none of the three options is `unknown_option` (`R-APPLY-12`) |

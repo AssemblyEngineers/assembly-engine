@@ -124,8 +124,10 @@ independent of every implementation:
 - an apply receipt's request is computed from the plan: its id, dimension, units, `expect` and
   `write` (`R-RCPT-16`, `R-RCPT-17`, `R-RCPT-19` to `R-RCPT-21`), and so is its `confirm_chunks`
   (`R-RCPT-81`, `R-RCPT-82`), and its masks from a read of the block pack data of the plan case's
-  site by the `blockPacksFixtures` reader (`R-RCPT-83`), and so is its `supports`, from the plan's
-  `registry.json` (`R-RCPT-100`, `R-RCPT-101`);
+  site by the `blockPacksFixtures` reader (`R-RCPT-83`). The receipt fixtures here derive
+  `supports` from the plan's `registry.json` (`R-RCPT-100`, `R-RCPT-101`). Apply also records
+  the cell below each written block whose block pack declares the `falls` role, when that cell
+  lies outside the request.
 - an apply receipt that has a request has a `rollback_order` that holds every position of the
   request's units once (`R-RESTORE-4`), and when no cell of that request has a liquid in its
   `expect` or its `write` (`R-WATER-1`, `R-WATER-2`) the order is plain reverse, from the last unit

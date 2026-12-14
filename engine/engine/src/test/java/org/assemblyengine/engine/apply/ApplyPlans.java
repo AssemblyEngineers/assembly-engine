@@ -133,17 +133,24 @@ final class ApplyPlans {
   // Plans the site as it is over the snapshot, and returns the plan's id. Short grass stands on the
   // cell below it.
   String publish(Snapshot snapshot) throws IOException {
+    return publish(snapshot, Map.of());
+  }
+
+  String publish(Snapshot snapshot, Map<String, Registry.Family> additionalBlocks)
+      throws IOException {
     var standing = List.of(new Registry.Rule(Registry.Direction.DOWN, Map.of()));
     var grass =
         family(NO_STATES, new Registry.Traits(false, standing, List.of(), List.of(), false, false));
 
     var blocks =
-        Map.of(
-            "minecraft:air", family(NO_STATES),
-            "minecraft:stone", family(NO_STATES),
-            "minecraft:chest", family(NO_STATES, blockEntity()),
-            "minecraft:water", family(NO_STATES),
-            "minecraft:grass", grass);
+        new TreeMap<>(
+            Map.of(
+                "minecraft:air", family(NO_STATES),
+                "minecraft:stone", family(NO_STATES),
+                "minecraft:chest", family(NO_STATES, blockEntity()),
+                "minecraft:water", family(NO_STATES),
+                "minecraft:grass", grass));
+    blocks.putAll(additionalBlocks);
     registry = new Registry("1.20.1", Map.of("minecraft", "1.20.1"), blocks);
 
     String snapshotDigest = files.store(StoredKind.SNAPSHOT, snapshot.toBytes());

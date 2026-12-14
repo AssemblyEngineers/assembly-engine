@@ -52,6 +52,7 @@ import org.assemblyengine.engine.store.SyncClient;
 import org.assemblyengine.sync.protocol.Box;
 import org.assemblyengine.sync.protocol.Info;
 import org.assemblyengine.sync.protocol.Mask;
+import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.ProtectionList;
 import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.sync.protocol.Route;
@@ -61,8 +62,8 @@ import org.assemblyengine.sync.protocol.TransactionRequest;
 /// refusal ends the run before anything later changes the server:
 ///
 /// 1. `readPlan` reads and verifies the plan, and refuses a blocking plan and one that neither
-///    writes nor releases a cell. The site's block pack data is then read once, for the masks the
-///    requests carry and the families that step 7 samples.
+///    writes nor releases a cell. The site's block pack data is then read once, for the request
+///    masks, gravity supports and the families that step 7 samples.
 /// 2. `reach` finds the server. A sandbox is compared with its live servers by [LiveComparison],
 ///    whose warnings are handed to the caller as soon as the comparison ends, before the rest of
 ///    the run; a server not marked as a sandbox goes through the live gate, which needs an
@@ -74,10 +75,11 @@ import org.assemblyengine.sync.protocol.TransactionRequest;
 ///    record over another element's cell. `protections` then refuses a cell inside a protected box.
 /// 5. `registry` asks the server for its registry and refuses a block whose family differs from the
 ///    plan's.
-/// 6. `sendStages` reads the plan's `confirm` cells from the server again and refuses the plan when
-///    the world no longer holds what the plan adopts. A dry run ends here.
+/// 6. `sendStages` rereads the current stage's `confirm` cells and any supports written by earlier
+///    stages, and refuses the stage when the world no longer holds the expected content. A dry run
+///    ends here.
 /// 7. `sendStages` samples each payload family that has no fidelity record.
-/// 8. `publish` publishes the site's protection list.
+/// 8. `publish` publishes the site's protection list before the first transaction of the run.
 /// 9. `send` prepares the receipt and sends the transaction.
 /// 10. `send` also waits for the transaction to end, completes the receipt and merges a `done`
 ///     receipt into the index under the same lock.
@@ -88,8 +90,8 @@ import org.assemblyengine.sync.protocol.TransactionRequest;
 /// A plan made with `--stage` is sent one stage to a transaction, from the first stage that is not
 /// applied, under one hold of the index lock. The checks that decide whether the plan may be
 /// applied at all run once, for the whole plan, before the first request of the run; what goes into
-/// a stage's request and receipt, its `confirm` re-read and its fidelity sampling come from the
-/// stage's cells alone.
+/// a stage's request and receipt, its `confirm` reread and its fidelity sampling come from the
+/// stage's own cells. Its support reread also uses writes from earlier stages.
 public final class Applier {
   private static final String PROTECTIONS_PATH = "/v1/protections";
 
@@ -139,13 +141,14 @@ public final class Applier {
   /// What one transaction of a run carries: the plan as that transaction sends it, which is the
   /// stage's view for a plan made with `--stage` and the whole plan otherwise, the stage's index
   /// for a plan made with `--stage`, and the chunks that hold the records the whole plan's releases
-  /// retire, and the registry the server answered with, whose support traits give the holds between
-  /// the units of the transaction.
+  /// retire, the registry the server answered with for ordering the rollback, and the positions
+  /// outside the request that its writes depend on.
   private record Transaction(
       PlanReading.Accepted plan,
       OptionalInt stage,
       List<StoredReceipt.ConfirmChunk> releaseChunks,
-      Registry registry) {}
+      Registry registry,
+      List<Position> supports) {}
 
   /// A stage whose transaction ended `done` and was merged, and the receipts of the store as that
   /// left them.
@@ -508,12 +511,10 @@ public final class Applier {
   /// by the next stage of the plan under the same lock, if there is one, and the run stops at the
   /// first stage that does not end `done`. A dry run ends at step 6 of the first stage.
   ///
-  /// Step 6: the server applied to must still hold each cell the stage adopts. It is read after the
-  /// registry, so a plan the registry refuses sends no snapshot request, and before the protection
-  /// list is published and the receipt is prepared, so a refused plan changes nothing on the server
-  /// and writes no receipt. A dry run ends here, before step 7 samples a family, which sends a
-  /// transaction, and so sends no request that changes the server and writes nothing under
-  /// `.ae/fidelity/`.
+  /// Step 6: the server applied to must still hold each cell the stage adopts and each external
+  /// support written by an earlier stage. The reads come after registry validation and before
+  /// payload sampling, protection publication and receipt preparation for this stage. A dry run
+  /// ends here, so it sends no request that changes the server and writes no file.
   ///
   /// Step 7: samples each payload family of the stage that has no fidelity record, and refuses the
   /// plan when one does not pass. When a sample ran, steps 8 and 9 use the info asked for after it,
@@ -532,10 +533,17 @@ public final class Applier {
     Info info = start;
     Held held = first;
     OptionalInt stage = preflight.stage();
+    var supports = new RequestSupports(run.families(), plan, stage);
 
     while (true) {
       PlanReading.Accepted stagePlan = stage.isPresent() ? plan.stage(stage.getAsInt()) : plan;
       List<Finding> refusals = ConfirmRead.check(stagePlan, run.server(), masks);
+      if (!refusals.isEmpty()) {
+        return stopped(plan, sent, refusals);
+      }
+
+      List<Position> external = supports.external(stagePlan);
+      refusals = supports.checkEarlier(run.server(), stagePlan, external, masks);
       if (!refusals.isEmpty()) {
         return stopped(plan, sent, refusals);
       }
@@ -574,7 +582,11 @@ public final class Applier {
 
       var transaction =
           new Transaction(
-              stagePlan, stage, preflight.releaseChunks(), preflight.registry().registry());
+              stagePlan,
+              stage,
+              preflight.releaseChunks(),
+              preflight.registry().registry(),
+              external);
       Outcome<Landed> sending = send(run, info, held, transaction);
       if (!(sending instanceof Outcome.Done<Landed>(var landed))) {
         return stopped(plan, sent, Refusals.findings(sending));
@@ -592,6 +604,7 @@ public final class Applier {
         return new ApplyOutcome.Staged(plan.planId(), sent, List.of());
       }
 
+      supports.landed(stagePlan.cells().units());
       stage = OptionalInt.of(following);
       held = held.withReceipts(landed.receipts());
     }
@@ -686,7 +699,7 @@ public final class Applier {
             run.targetName(),
             confirmChunks(plan),
             released,
-            plan.supports().whole(),
+            transaction.supports(),
             Optional.of(order));
 
     if (transaction.stage().isPresent()) {

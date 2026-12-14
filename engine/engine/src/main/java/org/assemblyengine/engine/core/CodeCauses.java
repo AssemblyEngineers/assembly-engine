@@ -201,7 +201,9 @@ final class CodeCauses {
         Cause.PROTECTED,
         Cause.RELEASED_SINCE,
         Cause.ROLE_CHANGED,
-        Cause.STAGE_ORDER);
+        Cause.STAGE_ORDER,
+        Cause.STAGE_SUPPORT_CHANGED,
+        Cause.STAGE_SUPPORT_UNKNOWN);
     define(
         definitions,
         Code.INDEX,

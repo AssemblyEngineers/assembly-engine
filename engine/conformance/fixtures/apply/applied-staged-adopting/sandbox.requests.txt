@@ -4,6 +4,7 @@ GET /v1/snapshot?dimension=minecraft%3Aoverworld&cx=0&cz=0&count_x=1&count_z=1 B
 PUT /v1/protections Bearer sandbox-key
 POST /v1/transactions Bearer sandbox-key
 GET /v1/transactions/tx-184b0949ce74cd8c83078e3d1cfc6a3bf89b90760aa2704696f9c9558bb30543 Bearer sandbox-key
+GET /v1/snapshot?dimension=minecraft%3Aoverworld&cx=0&cz=0&count_x=1&count_z=1 Bearer sandbox-key
 GET /v1/info Bearer sandbox-key
 POST /v1/transactions Bearer sandbox-key
 GET /v1/transactions/tx-7570b6cb660fd9053da631f0176205ed333c7580aea9100fe7dca09415200c75 Bearer sandbox-key
