@@ -3,9 +3,11 @@ package org.assemblyengine.engine.plan.core;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.canonical.json.CanonicalJson;
@@ -20,6 +22,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.CapturedWorld;
+import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.SolveInputs;
 import org.assemblyengine.engine.core.SolveInputs.AreaObservation;
 import org.assemblyengine.extension.api.Name;
@@ -45,6 +48,7 @@ public final class SolvedData {
   private static final int FOURTH_INDEX = 3;
   private static final int FIFTH_INDEX = 4;
   private static final int SIXTH_INDEX = 5;
+  private static final Set<String> DEFAULT_TYPES = Set.of("INTEGER", "NUMBER", "CHOICE");
 
   private static final byte[] MAGIC = "AEJOBDAT".getBytes(StandardCharsets.US_ASCII);
 
@@ -67,7 +71,7 @@ public final class SolvedData {
       this.payloadStart = payloadStart;
     }
 
-    /// Returns the validated context fields shared by both wire shapes.
+    /// Returns the validated base context fields.
     public JsonObject constraints() {
       return header.constraints();
     }
@@ -75,6 +79,11 @@ public final class SolvedData {
     /// Returns the observed area scope and projection, including an observed empty projection.
     public Optional<AreaObservation> areas() {
       return header.areas();
+    }
+
+    /// Compares fallback evidence after the base context has matched.
+    public boolean settingDefaultsMatch(EditorResult.Metadata metadata, Set<String> ownComponents) {
+      return header.settingDefaults().matches(metadata, ownComponents);
     }
 
     /// Whether every replayed world value matches the selected snapshot.
@@ -90,7 +99,11 @@ public final class SolvedData {
 
   /// The context data retained across world rows and the wire shape that follows it.
   private record Header(
-      JsonObject constraints, Optional<AreaObservation> areas, boolean observed) {}
+      JsonObject constraints,
+      Optional<AreaObservation> areas,
+      SettingDefaults settingDefaults,
+      boolean hasWorld,
+      Token tail) {}
 
   /// Writes the framing around a kernel-produced context and the solver's payload.
   public static byte[] write(byte[] context, byte[] payload) {
@@ -131,14 +144,16 @@ public final class SolvedData {
       var input = CanonicalJson.stream(bytes, HEADER_SIZE, (int) length);
       Header header = header(input);
       var comparison = WorldObservations.Comparison.MATCH;
-      if (header.observed()) {
-        require(input, Token.KEY);
+      Token tail = header.tail();
+      if (header.hasWorld()) {
+        if (tail != Token.KEY) throw invalid();
         field(input, "world", Token.START_ARRAY);
         Token first = input.next();
         if (header.areas().isEmpty() && first == Token.END_ARRAY) throw invalid();
         comparison = new WorldObservations(input, world).read(first);
+        tail = input.next();
       }
-      require(input, Token.END_OBJECT);
+      if (tail != Token.END_OBJECT) throw invalid();
       require(input, Token.END);
       return Optional.of(new Envelope(header, comparison, bytes, end));
     } catch (NotCanonical | InvalidContext invalid) {
@@ -151,16 +166,29 @@ public final class SolvedData {
     try {
       require(input, Token.START_OBJECT);
       require(input, Token.KEY);
-      boolean observed = input.string().equals("areas");
+      boolean hasWorld = input.string().equals("areas");
       Optional<AreaObservation> areas = Optional.empty();
-      if (observed) {
+      if (hasWorld) {
         Token type = input.next();
         if (type == Token.START_ARRAY) areas = Optional.of(SolveInputs.readAreas(input));
         else if (type != Token.NULL) throw invalid();
         require(input, Token.KEY);
       }
 
-      return new Header(constraints(input), areas, observed);
+      var candidates = new LinkedHashMap<SettingDefaults.Key, SettingDefaults.Candidate>();
+      var constraints = constraints(input, candidates);
+      Token tail = input.next();
+      Optional<Map<SettingDefaults.Key, JsonValue>> defaults = Optional.empty();
+      if (tail == Token.KEY && input.string().equals("settingDefaults")) {
+        defaults = Optional.of(SettingDefaults.read(input, candidates));
+        tail = input.next();
+      }
+      return new Header(
+          constraints,
+          areas,
+          new SettingDefaults(Map.copyOf(candidates), defaults),
+          hasWorld,
+          tail);
     } catch (IllegalArgumentException
         | ArithmeticException
         | ClassCastException
@@ -171,14 +199,16 @@ public final class SolvedData {
   }
 
   /// Reads the four required base members in canonical key order and checks their typed values.
-  private static JsonObject constraints(CanonicalStream input) throws NotCanonical {
+  private static JsonObject constraints(
+      CanonicalStream input, Map<SettingDefaults.Key, SettingDefaults.Candidate> candidates)
+      throws NotCanonical {
     field(input, "bounds", Token.START_ARRAY);
     JsonValue bounds = input.value();
     box(bounds);
     require(input, Token.KEY);
     field(input, "groups", Token.START_ARRAY);
     JsonValue declarations = input.value();
-    groups(declarations);
+    groups(declarations, candidates);
 
     require(input, Token.KEY);
     field(input, "member", Token.STRING);
@@ -222,10 +252,29 @@ public final class SolvedData {
     }
   }
 
+  /// An empty lookup list is redundant when the generated base context already accounts for every
+  /// setting that could take a default. Keep those contexts byte-identical to legacy ones.
+  public static boolean hasSettingDefaultCandidates(JsonObject constraints) {
+    for (JsonValue group : array(Objects.requireNonNull(constraints.members().get("groups")))) {
+      for (JsonValue item : array(array(group).get(FOURTH_INDEX))) {
+        var declaration = array(item);
+        var state = array(declaration.get(SIXTH_INDEX)).getFirst();
+        if (!text(state).equals("present")
+            && canDefault(
+                text(declaration.get(SECOND_INDEX)), text(declaration.get(THIRD_INDEX)))) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   /// Checks group order and all declarations against their own typed values.
-  private static void groups(JsonValue value) {
+  private static void groups(
+      JsonValue value, Map<SettingDefaults.Key, SettingDefaults.Candidate> candidates) {
     List<JsonValue> groups = array(value);
     var components = new LinkedHashSet<String>();
+    var names = new LinkedHashSet<String>();
     String previousComponent = "";
     String previousGroup = "";
     for (JsonValue item : groups) {
@@ -234,6 +283,7 @@ public final class SolvedData {
       if (!component.matches("[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*")) throw invalid();
 
       String groupName = name(group.get(SECOND_INDEX));
+      boolean firstGroupOfName = names.add(groupName);
       int order = CodePointOrder.INSTANCE.compare(previousComponent, component);
       if (!(order < 0
           || (order == 0 && CodePointOrder.INSTANCE.compare(previousGroup, groupName) < 0)))
@@ -248,9 +298,13 @@ public final class SolvedData {
               .map(g -> exact(g, GROUP_SIZE))
               .filter(g -> text(g.get(SECOND_INDEX)).equals(groupName) && bool(g.get(THIRD_INDEX)))
               .count();
-      members(
-          group.get(FOURTH_INDEX),
-          !used ? State.ABSENT : usedOfName > 1 ? State.AMBIGUOUS : State.ACCESSIBLE);
+      State state = !used ? State.ABSENT : usedOfName > 1 ? State.AMBIGUOUS : State.ACCESSIBLE;
+      // An ambiguous group or an unused non-representative is only readable through an element.
+      var access =
+          state == State.AMBIGUOUS || (!used && (usedOfName > 0 || !firstGroupOfName))
+              ? SettingDefaults.Access.ELEMENT_ONLY
+              : SettingDefaults.Access.SOLVER;
+      members(group.get(FOURTH_INDEX), component, state, access, candidates);
     }
   }
 
@@ -262,7 +316,12 @@ public final class SolvedData {
   }
 
   /// Checks member declarations and the states of their values.
-  private static void members(JsonValue value, State groupState) {
+  private static void members(
+      JsonValue value,
+      String component,
+      State groupState,
+      SettingDefaults.Access access,
+      Map<SettingDefaults.Key, SettingDefaults.Candidate> candidates) {
     String previous = "";
     for (JsonValue item : array(value)) {
       List<JsonValue> declaration = exact(item, DECLARATION_SIZE);
@@ -287,23 +346,43 @@ public final class SolvedData {
       List<JsonValue> choices = choices(type, declaration.get(FOURTH_INDEX));
       List<JsonValue> fields = fields(type, declaration.get(FIFTH_INDEX));
       List<JsonValue> held = array(declaration.get(SIXTH_INDEX));
-      if (held.isEmpty()) throw invalid();
-      String state = text(held.get(FIRST_INDEX));
-      if (groupState == State.ABSENT && !state.equals("absent")) throw invalid();
-      if (groupState == State.AMBIGUOUS && !state.equals("ambiguous")) throw invalid();
-      if (groupState == State.ACCESSIBLE && state.equals("ambiguous")) throw invalid();
-
-      switch (state) {
-        case "absent", "ambiguous" -> {
-          if (held.size() != 1) throw invalid();
-        }
-        case "present" -> {
-          if (held.size() != 2) throw invalid();
-          typed(type, choices, fields, held.get(SECOND_INDEX));
-        }
-        default -> throw new IllegalArgumentException("invalid setting state");
+      if (unwritten(type, choices, fields, held, groupState) && canDefault(type, presence)) {
+        candidates.put(
+            new SettingDefaults.Key(component, current),
+            new SettingDefaults.Candidate(type, choices, access));
       }
     }
+  }
+
+  private static boolean canDefault(String type, String presence) {
+    return presence.equals("OPTIONAL") && DEFAULT_TYPES.contains(type);
+  }
+
+  /// An unwritten value can have a fallback only if its declaration allows one.
+  private static boolean unwritten(
+      String type,
+      List<JsonValue> choices,
+      List<JsonValue> fields,
+      List<JsonValue> held,
+      State groupState) {
+    if (held.isEmpty()) throw invalid();
+    String state = text(held.getFirst());
+    if (groupState == State.ABSENT && !state.equals("absent")) throw invalid();
+    if (groupState == State.AMBIGUOUS && !state.equals("ambiguous")) throw invalid();
+    if (groupState == State.ACCESSIBLE && state.equals("ambiguous")) throw invalid();
+
+    return switch (state) {
+      case "absent", "ambiguous" -> {
+        if (held.size() != 1) throw invalid();
+        yield true;
+      }
+      case "present" -> {
+        if (held.size() != PAIR_SIZE) throw invalid();
+        typed(type, choices, fields, held.get(SECOND_INDEX));
+        yield false;
+      }
+      default -> throw invalid();
+    };
   }
 
   /// Checks the choices of a declaration.

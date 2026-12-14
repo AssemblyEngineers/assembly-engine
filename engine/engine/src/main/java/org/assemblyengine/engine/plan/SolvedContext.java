@@ -34,32 +34,39 @@ public final class SolvedContext {
 
   /// Encodes the effective settings and constraints for one solved member.
   public static byte[] of(SolvedBinding binding, String element, String member) {
-    return CanonicalJson.write(object(binding, element, member));
+    return CanonicalJson.write(object(binding, ownComponents(binding, element), member));
   }
 
-  /// Adds the new input observations only when one was made.
+  /// Adds the input observations, preserving evidence of an empty set of fallback lookups.
   public static byte[] of(
       SolvedBinding binding, String element, String member, JsonObject observed) {
-    var base = object(binding, element, member);
+    var base = object(binding, ownComponents(binding, element), member);
     if (observed.members().isEmpty()) return CanonicalJson.write(base);
 
     var fields = new LinkedHashMap<>(base.members());
     fields.putAll(observed.members());
+    if (observed.members().get("settingDefaults") instanceof JsonArray(var rows)
+        && rows.isEmpty()
+        && !SolvedData.hasSettingDefaultCandidates(base)) {
+      fields.remove("settingDefaults");
+    }
     return CanonicalJson.write(new JsonObject(fields));
   }
 
   /// Compares the retained constraints and replays only the captured observations.
   static boolean matches(
       SolvedBinding binding, String element, String member, SolvedData.Envelope stored) {
-    return stored.worldMatches()
-        && stored.constraints().equals(object(binding, element, member))
+    if (!stored.worldMatches()) return false;
+    var own = ownComponents(binding, element);
+    return stored.constraints().equals(object(binding, own, member))
+        && stored.settingDefaultsMatch(binding.metadata(), own)
         && stored.areas().map(areas -> areas.matches(binding, element)).orElse(true);
   }
 
-  /// Constructs the constraints common to both context shapes.
-  private static JsonObject object(SolvedBinding binding, String element, String member) {
+  /// Constructs the constraints shared by all context shapes.
+  private static JsonObject object(SolvedBinding binding, Set<String> own, String member) {
     var constraints = binding.constraints();
-    var groups = groups(binding, ownComponents(binding, element));
+    var groups = groups(binding, own);
     var protections = protections(constraints);
     return new JsonObject(
         Map.of(

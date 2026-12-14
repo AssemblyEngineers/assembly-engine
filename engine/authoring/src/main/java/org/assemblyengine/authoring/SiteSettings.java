@@ -5,9 +5,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentSkipListMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonNull;
+import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.MemberPresentation;
+import org.assemblyengine.extension.api.MemberPresentation.Scalar;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Setting;
 import org.assemblyengine.extension.api.SettingsDeclaration;
@@ -19,8 +26,21 @@ import org.jspecify.annotations.Nullable;
 /// register reads as the group of the first of them in code point order of id, with every setting
 /// absent, as a lowerer of such a component reads its own.
 public final class SiteSettings {
+  /// A fallback's identity follows the registration, even for groups with a shared name.
+  private record DefaultRead(String component, String setting) {
+    private static final Comparator<DefaultRead> ORDER =
+        Comparator.comparing(DefaultRead::component, CodePointOrder.INSTANCE)
+            .thenComparing(DefaultRead::setting, CodePointOrder.INSTANCE);
+
+    private JsonValue row(JsonValue value) {
+      return new JsonArray(List.of(new JsonString(component), new JsonString(setting), value));
+    }
+  }
+
   private final List<Component> components;
   private final Map<String, Map<String, JsonValue>> blocks;
+  private final Map<DefaultRead, JsonValue> observed =
+      new ConcurrentSkipListMap<>(DefaultRead.ORDER);
 
   /// A locked component as the settings see it.
   ///
@@ -87,6 +107,14 @@ public final class SiteSettings {
     return ownSetting(component, setting);
   }
 
+  /// The completed fallback lookups for the solve context's `settingDefaults` member. Share this
+  /// instance across the problem and its elements. An empty array records that the solve made no
+  /// fallback lookups, which is evidence older contexts do not carry.
+  public JsonArray observedDefaults() {
+    return new JsonArray(
+        observed.entrySet().stream().map(row -> row.getKey().row(row.getValue())).toList());
+  }
+
   /// Retains the choice word for callers with a different declaration order.
   WorkerSetting ownSetting(String component, Name setting) {
     Objects.requireNonNull(setting, "a setting needs its name");
@@ -105,7 +133,7 @@ public final class SiteSettings {
   }
 
   /// The setting a component's group declares, read from a block or from none.
-  private static WorkerSetting read(
+  private WorkerSetting read(
       Component owner, Name setting, @Nullable Map<String, JsonValue> block) {
     SettingsDeclaration declaration = owner.group().orElseThrow();
     Member member =
@@ -118,6 +146,31 @@ public final class SiteSettings {
                         + declaration.group().text()
                         + " declare no setting "
                         + setting.text()));
-    return new WorkerSetting(declaration, member, block);
+    return new WorkerSetting(
+        declaration, member, block, fallback -> observeDefault(owner, member, fallback));
+  }
+
+  /// Required settings cannot have a registered default. For optional settings, a caught
+  /// missing-default exception can affect the solve just as a returned value can.
+  private void observeDefault(Component owner, Member member, @Nullable Scalar fallback) {
+    if (member.presence() == Member.Presence.OPTIONAL) {
+      observed.computeIfAbsent(
+          new DefaultRead(owner.id(), member.name().text()),
+          _ -> fallback == null ? JsonNull.NULL : encodeDefault(fallback));
+    }
+  }
+
+  /// Uses the same scalar representation as captured group presentation. A choice word stays
+  /// meaningful for both the setting's own choice order and the order of a member inheriting it.
+  private static JsonValue encodeDefault(Scalar scalar) {
+    return switch (scalar) {
+      case MemberPresentation.IntegerValue(long value) -> new JsonInteger(value);
+      case MemberPresentation.ChoiceValue(String word) -> new JsonString(word);
+      case MemberPresentation.NumberValue(var value) ->
+          new JsonString(
+              value.denominator() == 1
+                  ? Long.toString(value.numerator())
+                  : value.numerator() + "/" + value.denominator());
+    };
   }
 }

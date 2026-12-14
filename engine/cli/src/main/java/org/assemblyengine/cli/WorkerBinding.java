@@ -57,12 +57,22 @@ final class WorkerBinding {
 
   /// Gives an element when the checkpoint retained all data needed by an authoring call.
   static Optional<Element> element(ToolBinding binding, EditorResult.Element element) {
+    return values(binding, element)
+        .map(values ->
+            values.element(
+                settings(
+                    binding.metadata().orElseThrow(),
+                    binding.facts().load().orElseThrow(),
+                    binding.facts().settings())));
+  }
+
+  /// Gives the captured values so one solve can share its settings across all its elements.
+  static Optional<ElementValues> values(ToolBinding binding, EditorResult.Element element) {
     var facts = binding.facts();
     if (binding.metadata().isEmpty() || facts.load().isEmpty() || facts.authoring().isEmpty()) {
       return Optional.empty();
     }
     EditorResult.Metadata metadata = binding.metadata().orElseThrow();
-    EditorResult.RegisteredLoad load = facts.load().orElseThrow();
     EditorResult.AuthoringCapture capture = facts.authoring().orElseThrow();
     Optional<EditorResult.Kind> declared =
         metadata.kinds().stream()
@@ -105,7 +115,7 @@ final class WorkerBinding {
             files,
             digests,
             kind.presentation());
-    return Optional.of(supplied.element(settings(metadata, load, facts.settings())));
+    return Optional.of(supplied);
   }
 
   /// An authoring call must have every value its element may expose, even after a restart.

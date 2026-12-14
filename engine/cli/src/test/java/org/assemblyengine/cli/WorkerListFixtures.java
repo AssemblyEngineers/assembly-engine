@@ -39,7 +39,9 @@ public final class WorkerListFixtures {
     SOLVE,
     OBSERVED,
     GENERATION,
-    ACCEPTANCE
+    ACCEPTANCE,
+    FALLBACK_ORIGINAL,
+    FALLBACK_REVISED
   }
 
   private static final Path FIXTURE =
@@ -302,7 +304,7 @@ public final class WorkerListFixtures {
               List.of(
                   "ObservedTools", "ObservedTools$Observed", "Tools", "Tools$Drag", "Tools$Lazy"),
               EMPTY_LOWERER_ENGINE);
-      case ORIGINAL, CHANGED, SOLVE, GENERATION, ACCEPTANCE ->
+      case ORIGINAL, CHANGED, SOLVE, GENERATION, ACCEPTANCE, FALLBACK_ORIGINAL, FALLBACK_REVISED ->
           new Part("Tools", List.of("Tools", "Tools$Drag", "Tools$Lazy"), EMPTY_LOWERER_ENGINE);
     };
   }
@@ -326,9 +328,21 @@ public final class WorkerListFixtures {
                   "AcceptanceEntry",
                   true,
                   List.of("Entry$Empty", "AcceptanceEntry", "AcceptanceEntry$CheckPayload")));
+      case FALLBACK_ORIGINAL -> fallbackPart("FallbackEntry");
+      case FALLBACK_REVISED -> fallbackPart("FallbackEntry$Revised");
       case ORIGINAL, REPLAY, OBSERVED ->
           new Part("Tools", List.of("Tools", "Tools$Drag"), ORIGINAL_ENGINE);
     };
+  }
+
+  private static Part fallbackPart(String entry) {
+    return new Part(
+        "FallbackTools",
+        List.of("FallbackTools"),
+        new EnginePart(
+            entry,
+            false,
+            List.of("FallbackEntry", "FallbackEntry$Revised", "FallbackEntry$CheckPayload")));
   }
 
   private static byte[] descriptor(byte[] original, String component, Part part) {

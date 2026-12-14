@@ -132,6 +132,7 @@ includes both ambiguous used groups, the first unused group for each other name,
 named component's otherwise unselected group.
 `typed-context` contains each supported setting type, ordered choices, record fields and list
 values, and a required absent setting. Its number is reduced before encoding.
+
 `preflight|file|metadata|dependency|findings` combines raw-file binding, solved-envelope
 validation and dependency findings. `missing` is a missing *named raw file*, not an absent
 conventional slot. It prevents validation of the present envelope.
@@ -153,6 +154,29 @@ writes an envelope with that name in its context and the binding's other constra
 asks for completion, print and members, including after a form finding and a later failed binding.
 `mesh-world` records that the selected snapshot has no block entity at `[0,-64,0]`. It must be
 `current` when the snapshot is available, even without a registry dump or a lowering pass.
+
+## Registered setting defaults
+
+The version 1 envelope can include `settingDefaults` in its canonical context, independently of
+`areas` and `world`. Each row is `[component, setting, value]`, sorted by component id and then
+setting name in code point order. A row records a typed fallback lookup for an unwritten optional
+setting. Integers are JSON integers, exact numbers are reduced rational strings with a denominator
+of 1 omitted, and choices are design words. A null value records that the lookup found no
+registered default. A written setting takes precedence and contributes only its ordinary setting
+row. `settingDefaults: []` records that there were no fallback lookups when unwritten optional
+scalars make that distinction necessary. If the base context already accounts for every
+possible setting fallback, the writer omits the empty field and preserves the existing bytes.
+
+Planning and editor facts compare each retained lookup to the corresponding registered default.
+Legacy contexts without `settingDefaults` remain readable. They are stale if a selected group
+could have supplied a default unaccounted for by the old context, even if today's declaration has
+no default. Re-solving records the missing evidence. When the old context accounts for all
+setting values that could have depended on a default, its usual freshness checks still apply.
+
+`SolvedSettingDefaultsTest` covers an accepted omitted fallback changed from 3 to 5 and a written
+setting that shadows the same change. `RegisteredDefaultsConformanceTest` compares fresh CLI and
+transferred worker results against the same expected envelope bytes and verifies both consumers
+after acceptance.
 
 ## Checkpoint coverage
 

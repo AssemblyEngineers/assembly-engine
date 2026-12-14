@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.List;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.plan.core.SolvedData;
@@ -28,6 +29,8 @@ class SolvedDataTest {
   private static final int TRUNCATION_LENGTH_INCREMENT = 1;
   private static final byte FRAME_VERSION = 1;
   private static final byte PAYLOAD_FIRST_BYTE = 9;
+  private static final String DEFAULT_GROUPS =
+      "[[\"fixture.test\",\"routes\",true,[[\"grade\",\"NUMBER\",\"OPTIONAL\",[],[],[\"absent\"]],[\"mode\",\"CHOICE\",\"OPTIONAL\",[\"fast\",\"slow\"],[],[\"absent\"]],[\"width\",\"INTEGER\",\"OPTIONAL\",[],[],[\"present\",3]]]]]";
 
   @Test
   void writesAndReadsTheExactFrameIncludingAnEmptyPayload() {
@@ -139,6 +142,50 @@ class SolvedDataTest {
     for (String context : new String[] {typed, duplicate}) {
       assertTrue(SolvedData.read(SolvedData.write(bytes(context), new byte[0])).isEmpty());
     }
+  }
+
+  @Test
+  void defaultEvidenceCanCoexistWithAreaAndWorldEvidence() {
+    String rows = "[[\"fixture.test\",\"grade\",\"-3/2\"],[\"fixture.test\",\"mode\",\"slow\"]]";
+    String header = defaultContext(rows);
+    String expanded =
+        "{\"areas\":[[\"route\"],[]],"
+            + header.substring(1, header.length() - 1)
+            + ",\"world\":[[\"entity\",[0,0,0],false]]}";
+    byte[] payload = {PAYLOAD_FIRST_BYTE};
+
+    assertArrayEquals(
+        payload, SolvedData.read(SolvedData.write(bytes(header), payload)).orElseThrow().payload());
+    var observed = SolvedData.read(SolvedData.write(bytes(expanded), payload)).orElseThrow();
+    assertEquals(List.of("route"), observed.areas().orElseThrow().kinds());
+    assertArrayEquals(payload, observed.payload());
+  }
+
+  @Test
+  void defaultEvidenceMustBeCanonicalAndDescribeAnUnwrittenScalar() {
+    for (String rows :
+        List.of(
+            "null",
+            "[[\"fixture.test\",\"grade\",\"-6/4\"]]",
+            "[[\"fixture.test\",\"grade\",\"1/1\"]]",
+            "[[\"fixture.test\",\"grade\",1]]",
+            "[[\"fixture.test\",\"mode\",\"unknown\"]]",
+            "[[\"fixture.test\",\"width\",3]]",
+            "[[\"fixture.other\",\"mode\",\"fast\"]]",
+            "[[\"fixture.test\",\"grade\",null],[\"fixture.test\",\"grade\",\"1/2\"]]",
+            "[[\"fixture.test\",\"mode\",\"fast\"],[\"fixture.test\",\"grade\",\"1/2\"]]")) {
+      assertTrue(
+          SolvedData.read(SolvedData.write(bytes(defaultContext(rows)), new byte[0])).isEmpty(),
+          rows);
+    }
+  }
+
+  private static String defaultContext(String rows) {
+    return "{\"bounds\":[[0,0,0],[1,1,1]],\"groups\":"
+        + DEFAULT_GROUPS
+        + ",\"member\":\"solved\",\"protections\":[],\"settingDefaults\":"
+        + rows
+        + "}";
   }
 
   private static byte[] bytes(String text) {

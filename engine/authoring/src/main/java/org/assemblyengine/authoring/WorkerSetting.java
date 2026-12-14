@@ -3,9 +3,11 @@ package org.assemblyengine.authoring;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
+import org.assemblyengine.extension.api.MemberPresentation.Scalar;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.RecordValue;
@@ -27,18 +29,23 @@ final class WorkerSetting implements Setting {
   private final boolean blockWritten;
   private final @Nullable JsonValue value;
   private final SettingsDeclaration declaration;
+  private final Consumer<@Nullable Scalar> observeFallback;
 
   /// A setting of a group.
   ///
   /// @param block the value of each setting the site's block of the group holds, by name, or null
   ///   when the site writes no block of the group that the setting is read from
   WorkerSetting(
-      SettingsDeclaration declaration, Member member, @Nullable Map<String, JsonValue> block) {
+      SettingsDeclaration declaration,
+      Member member,
+      @Nullable Map<String, JsonValue> block,
+      Consumer<@Nullable Scalar> observeFallback) {
     this.declaration = declaration;
     this.group = declaration.group();
     this.member = member;
     this.blockWritten = block != null;
     this.value = block == null ? null : block.get(member.name().text());
+    this.observeFallback = observeFallback;
   }
 
   @Override
@@ -125,12 +132,14 @@ final class WorkerSetting implements Setting {
   /// Resolves a typed fallback from the registered declaration.
   private MemberPresentation.Scalar fallback(Member.Type type) {
     Values.checkDeclaration(declaration.members(), member, type);
-    return declaration.presentation().members().stream()
-        .filter(entry -> entry.member().equals(member))
-        .findFirst()
-        .flatMap(entry -> entry.facts().defaultValue())
-        .orElseThrow(() ->
-            new IllegalArgumentException(member.name().text() + " has no registered default"));
+    var registered =
+        declaration.presentation().members().stream()
+            .filter(entry -> entry.member().equals(member))
+            .findFirst()
+            .flatMap(entry -> entry.facts().defaultValue());
+    observeFallback.accept(registered.orElse(null));
+    return registered.orElseThrow(
+        () -> new IllegalArgumentException(member.name().text() + " has no registered default"));
   }
 
   /// Reads the value as its type, refusing another type before any check of absence.

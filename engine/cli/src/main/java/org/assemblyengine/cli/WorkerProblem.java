@@ -5,6 +5,7 @@ import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -99,9 +100,10 @@ final class WorkerProblem implements Problem {
                 candidate.component().equals(target.component())
                     && candidate.name().equals(target.kind()))
             .findFirst();
-    var element = WorkerBinding.element(binding, target);
-    if (kind.isEmpty() || element.isEmpty()) return Optional.empty();
+    var targetValues = WorkerBinding.values(binding, target);
+    if (kind.isEmpty() || targetValues.isEmpty()) return Optional.empty();
 
+    var settings = WorkerBinding.settings(metadata, load, binding.facts().settings());
     var names = directNames(kind.orElseThrow(), target);
     if (names.isEmpty()) return Optional.empty();
     var named = new TreeMap<String, Element>(CodePointOrder.INSTANCE);
@@ -112,9 +114,9 @@ final class WorkerProblem implements Problem {
                   candidate.name().equals(name) && !candidate.component().equals("kernel"))
               .findFirst();
       if (found.isPresent()) {
-        var value = WorkerBinding.element(binding, found.orElseThrow());
+        var value = WorkerBinding.values(binding, found.orElseThrow());
         if (value.isEmpty()) return Optional.empty();
-        named.put(name, value.orElseThrow());
+        named.put(name, value.orElseThrow().element(settings));
       }
     }
     var constraints = authoring.constraints().orElseThrow();
@@ -122,9 +124,9 @@ final class WorkerProblem implements Problem {
     protections.putAll(constraints.protections());
     return Optional.of(
         new WorkerProblem(
-            element.orElseThrow(),
+            targetValues.orElseThrow().element(settings),
             named,
-            WorkerBinding.settings(metadata, load, binding.facts().settings()),
+            settings,
             world,
             box(constraints.bounds()),
             protections.values().stream().map(WorkerProblem::box).toList(),
@@ -190,11 +192,13 @@ final class WorkerProblem implements Problem {
   /// Finishes the context from this solve's binding and the reads it made.
   synchronized byte[] context(Name member) {
     var reads = world.observations();
-    if (areaObservation == JsonNull.NULL && reads.elements().isEmpty()) {
-      return Engine.solvedContext(binding, target, member.text());
+    var observed = new LinkedHashMap<String, JsonValue>();
+    observed.put("settingDefaults", settings.observedDefaults());
+    if (areaObservation != JsonNull.NULL || !reads.elements().isEmpty()) {
+      observed.put("areas", areaObservation);
+      observed.put("world", reads);
     }
-    var observed = new JsonObject(Map.of("areas", areaObservation, "world", reads));
-    return Engine.solvedContext(binding, target, member.text(), observed);
+    return Engine.solvedContext(binding, target, member.text(), new JsonObject(observed));
   }
 
   @Override

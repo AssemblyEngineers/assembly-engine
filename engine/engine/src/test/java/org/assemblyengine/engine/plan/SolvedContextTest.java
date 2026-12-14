@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.plan;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -12,6 +13,7 @@ import java.util.Set;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.plan.core.SolvedData;
 import org.junit.jupiter.api.Test;
 
 /// Pins the canonical context of a captured binding.
@@ -120,16 +122,10 @@ class SolvedContextTest {
     var constraints =
         new EditorResult.SiteConstraints(
             new EditorResult.Box(ORIGIN, ORIGIN, ORIGIN, UNIT, UNIT, UNIT), Map.of());
-    byte[] actual =
-        SolvedContext.of(
-            new EditorResult.SolvedBinding(
-                metadata,
-                List.of("b.comp", "a.comp"),
-                constraints,
-                List.of(named, target),
-                List.of()),
-            "route",
-            "route");
+    var binding =
+        new EditorResult.SolvedBinding(
+            metadata, List.of("b.comp", "a.comp"), constraints, List.of(named, target), List.of());
+    byte[] actual = SolvedContext.of(binding, "route", "route");
     String expected =
         Files.readString(
                 Path.of(
@@ -139,5 +135,9 @@ class SolvedContextTest {
                     "context.txt"))
             .stripTrailing();
     assertEquals(expected, new String(actual, StandardCharsets.UTF_8));
+
+    // These rows cannot prove which components the original element or its named peers used.
+    var legacy = SolvedData.read(SolvedData.write(actual, new byte[0])).orElseThrow();
+    assertFalse(SolvedContext.matches(binding, "route", "route", legacy));
   }
 }
