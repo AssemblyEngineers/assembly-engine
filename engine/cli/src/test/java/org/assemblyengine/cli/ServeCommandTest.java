@@ -743,7 +743,8 @@ class ServeCommandTest {
   @Test
   void realWorkerExitsOnAsynchronousJobDirectoryFailure() throws Exception {
     installRouteSolverSite();
-    Process front = startServeProcess(ProcessBuilder.Redirect.INHERIT);
+    Path error = site.resolve("worker-stderr");
+    Process front = startServeProcess(ProcessBuilder.Redirect.to(error.toFile()));
     try (var session = new Session(front)) {
       bindRouteSolver(session);
       session.send("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/job/list\"}");
@@ -754,7 +755,10 @@ class ServeCommandTest {
       session.send(
           "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/job/start\",\"params\":{\"component\":\"fixture.transport\",\"solver\":\"route\",\"target\":{\"path\":\"track.ae\",\"start\":{\"line\":0,\"character\":0}}}}");
       String stopped = session.until("ae/worker/stopped").getLast();
-      assertTrue(stopped.contains("\"reason\":\"exited\""), stopped);
+      // The front can reap the broken worker before its stderr is flushed. The stop notice
+      // and the next worker's successful list are the observable guarantees.
+      assertTrue(
+          stopped.contains("\"reason\":\"exited\""), stopped + "\n" + Files.readString(error));
       first.onExit().get(CHILD_EXIT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
       Files.delete(site.resolve(".ae/jobs"));
       Files.move(site.resolve(".ae/jobs-saved"), site.resolve(".ae/jobs"));
@@ -768,7 +772,8 @@ class ServeCommandTest {
   void realWorkerReturnsCompletedJobAfterUnexpectedReplacement() throws Exception {
     installRouteSolverSite();
     Files.writeString(site.resolve("solve-done"), "done");
-    Process front = startServeProcess(ProcessBuilder.Redirect.INHERIT);
+    Path error = site.resolve("worker-stderr");
+    Process front = startServeProcess(ProcessBuilder.Redirect.to(error.toFile()));
     try (var session = new Session(front)) {
       bindRouteSolver(session);
       session.send(
@@ -811,6 +816,10 @@ class ServeCommandTest {
       assertTrue(discarded.contains("\"result\":null"), discarded);
       assertTrue(Files.notExists(directory));
     }
+    // The solver's output belongs to the job log, even if its worker had to be replaced.
+    var diagnostic = Files.readString(error);
+    assertFalse(
+        diagnostic.contains("solver stdout") || diagnostic.contains("solver stderr"), diagnostic);
   }
 
   private void installRouteSolverSite() throws Exception {
@@ -1034,7 +1043,8 @@ class ServeCommandTest {
     Files.writeString(
         site.resolve("site.ae"),
         "site hall {\n  language = 1\n  uses = [\"fixture.transport\"]\n  dimension = \"minecraft:overworld\"\n  bounds = { min = [0, 0, 0] max = [15, 15, 15] }\n}\n");
-    try (var session = new Session()) {
+    Path error = site.resolve("worker-stderr");
+    try (var session = new Session(startServeProcess(ProcessBuilder.Redirect.to(error.toFile())))) {
       session.send(initialize());
       session.until("\"id\":1");
       session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
@@ -1051,6 +1061,8 @@ class ServeCommandTest {
           session.until("\"id\":3").getLast());
       assertTrue(Files.notExists(site.resolve("roads-registered")), "no sibling part registered");
     }
+    var diagnostic = Files.readString(error);
+    assertTrue(diagnostic.contains("AE8006 fingerprint_mismatch"), diagnostic);
   }
 
   @Test
