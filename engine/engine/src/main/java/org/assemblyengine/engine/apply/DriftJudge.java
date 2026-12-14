@@ -2,6 +2,7 @@ package org.assemblyengine.engine.apply;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -35,8 +36,6 @@ import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.plan.core.WorldFaults;
-import org.assemblyengine.engine.plan.directory.PlanReader;
-import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
@@ -282,9 +281,15 @@ public final class DriftJudge {
       return drift(Cause.EARLY_SNAPSHOT, early.get().id());
     }
 
-    return switch (expectedByReceipt(store, byNumber, positions)) {
-      case Outcome.Refused<Map<Long, Map<Position, Content>>> refused -> refused.refusedAs();
-      case Outcome.Done<Map<Long, Map<Position, Content>>> expected -> {
+    var history = new DriftHistory(site, store, view, byNumber, snapshot.dimension());
+    var covered = coverage.read().stream().map(Read::record).toList();
+    return switch (history.expected(covered)) {
+      case Outcome.Refused<Map<IndexRecord, DriftHistory.Expected>> refused -> refused.refusedAs();
+      case Outcome.Done<Map<IndexRecord, DriftHistory.Expected>> expected -> {
+        Optional<StoredReceipt> earlySource = earlySource(expected.value(), snapshot.tick());
+        if (earlySource.isPresent()) {
+          yield drift(Cause.EARLY_SNAPSHOT, earlySource.get().id());
+        }
         var evidence =
             new ReceiptEvidence(
                 byNumber,
@@ -370,40 +375,30 @@ public final class DriftJudge {
     return early.isEmpty() ? Optional.empty() : Optional.of(receipt(byNumber, early.first()));
   }
 
-  /// A refusal to establish the content at any covered position stops the whole judgment.
-  private Outcome<Map<Long, Map<Position, Content>>> expectedByReceipt(
-      ReceiptStore store,
-      Map<Long, StoredReceipt> byNumber,
-      NavigableMap<Long, Set<Position>> positions)
-      throws EngineIoException {
-    var expected = new TreeMap<Long, Map<Position, Content>>();
-    for (var entry : positions.entrySet()) {
-      StoredReceipt since = receipt(byNumber, entry.getKey());
-      switch (expected(store, since, entry.getValue())) {
-        case Outcome.Refused<Map<Position, Content>> refused -> {
-          return refused.refusedAs();
-        }
-        case Outcome.Done<Map<Position, Content>> left ->
-            expected.put(entry.getKey(), left.value());
-      }
-    }
-    return new Outcome.Done<>(expected);
+  /// An index-only release cannot make a snapshot eligible to judge an inherited write.
+  private static Optional<StoredReceipt> earlySource(
+      Map<IndexRecord, DriftHistory.Expected> expected, long tick) {
+    return expected.entrySet().stream()
+        .filter(entry -> entry.getKey().since() != entry.getValue().source().number())
+        .map(entry -> entry.getValue().source())
+        .distinct()
+        .filter(source -> finishedBy(source, tick))
+        .min(Comparator.comparingLong(StoredReceipt::number));
   }
 
   /// The receipt supplying expected content may differ from the one supplying its equality mask,
   /// for example when an apply adopts a cell that an earlier receipt wrote.
   private record ReceiptEvidence(
       Map<Long, StoredReceipt> receipts,
-      Map<Long, Map<Position, Content>> expected,
+      Map<IndexRecord, DriftHistory.Expected> expected,
       Map<Long, Map<Position, Equality>> judging) {
     /// Compare in coverage order, which is also the order the acceptance file requires.
     List<Drift> differences(List<Read> read, SnapshotView cells) {
       var differences = new ArrayList<Drift>();
       for (Read each : read) {
         IndexRecord record = each.record();
-        Map<Position, Content> left =
-            Objects.requireNonNull(expected.get(record.since()), "each read record's receipt");
-        Content want = Objects.requireNonNull(left.get(record.position()), "each record's content");
+        Content want =
+            Objects.requireNonNull(expected.get(record), "each read record's content").content();
         Content found = cells.contentAt(Coordinates.fromSync(record.position())).orElseThrow();
         if (drifted(judging, record, found, want)) {
           differences.add(new Drift(each, receipt(receipts, record.since()).id(), want, found));
@@ -482,50 +477,6 @@ public final class DriftJudge {
     return judging;
   }
 
-  /// The content the receipt left at each position: the `write` of the cell of its request there,
-  /// or else the `from` of the `confirm` cell of its plan there. Refused with the plan's own
-  /// finding when the plan is needed and cannot be read, and with `wrong_plan` when a position has
-  /// neither.
-  private Outcome<Map<Position, Content>> expected(
-      ReceiptStore store, StoredReceipt receipt, Set<Position> positions) throws EngineIoException {
-    var left = new LinkedHashMap<Position, Content>();
-    store.walk(
-        receipt,
-        cell -> {
-          if (positions.contains(cell.at())) {
-            left.putIfAbsent(cell.at(), cell.write());
-          }
-        });
-
-    if (left.size() == positions.size()) {
-      return new Outcome.Done<>(left);
-    }
-
-    return switch (PlanReader.read(site, receipt.planId())) {
-      case Reading.Refused(var refused) ->
-          new Outcome.Refused<>(List.of(PlanReader.unreadable(receipt.planId(), refused.cause())));
-      case Reading.Accepted(var plan) -> confirmed(receipt, positions, left, plan);
-    };
-  }
-
-  /// Completes what the receipt left with the `from` of the plan's `confirm` cells, or refuses with
-  /// `wrong_plan` when a position is still missing.
-  private static Outcome<Map<Position, Content>> confirmed(
-      StoredReceipt receipt,
-      Set<Position> positions,
-      Map<Position, Content> left,
-      PlanReading.Accepted plan) {
-    for (PlanReading.Confirm confirm : plan.cells().confirms()) {
-      if (positions.contains(confirm.at())) {
-        left.putIfAbsent(confirm.at(), confirm.from());
-      }
-    }
-
-    return left.size() == positions.size()
-        ? new Outcome.Done<>(left)
-        : drift(Cause.WRONG_PLAN, receipt.id());
-  }
-
   /// Whether the snapshot's tick is at most the game time of the tick in which the receipt's
   /// transaction reached `done`. The reader accepts a receipt with `index` only when it is `done`,
   /// or `rolled_back` after it was. An index-only receipt sent no transaction, so it never finished
@@ -557,7 +508,7 @@ public final class DriftJudge {
   }
 
   /// The receipt of the store with the number, which the index reader checked each record names.
-  private static StoredReceipt receipt(Map<Long, StoredReceipt> byNumber, long number) {
+  static StoredReceipt receipt(Map<Long, StoredReceipt> byNumber, long number) {
     StoredReceipt receipt = byNumber.get(number);
     if (receipt == null) {
       throw new EngineFault(
@@ -567,7 +518,7 @@ public final class DriftJudge {
   }
 
   /// A stop with `AE5005`, named by the receipt and placed at its directory.
-  private static <T> Outcome<T> drift(Cause cause, String receiptId) {
+  static <T> Outcome<T> drift(Cause cause, String receiptId) {
     var place = new Place.WholeFile(ReceiptStore.RECEIPTS + "/" + receiptId);
     return new Outcome.Refused<>(
         List.of(new Finding.Named(Code.INDEX_DRIFT, cause, place, receiptId)));

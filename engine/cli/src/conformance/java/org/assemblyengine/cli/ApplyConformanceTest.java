@@ -1,5 +1,6 @@
 package org.assemblyengine.cli;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
@@ -17,12 +18,15 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.apply.ScriptedMod;
 import org.assemblyengine.engine.apply.ScriptedMod.Reply;
 import org.assemblyengine.engine.apply.ScriptedMod.ReplyPolicy;
 import org.assemblyengine.engine.apply.StalledServer;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.io.TempDir;
 
 /// Runs every case of `engine/conformance/fixtures/apply` through the `ae` command against two
 /// scripted sync mods, a sandbox and a live server: standard output, standard error, the exit
@@ -65,6 +69,66 @@ class ApplyConformanceTest {
         .map(directory -> dynamicTest(directory.getFileName().toString(), () -> run(directory)));
   }
 
+  @Test
+  void judgesTheRemainingShareAfterACoOwnerOnlyRelease(@TempDir Path work) throws IOException {
+    Path directory = CASES.resolve("applied-co-owner-only-release");
+    String first = "receipts/r-000000000001/";
+    run(
+        directory,
+        work,
+        Map.of(
+            first + "request.json", canonicalBody(directory.resolve("far-write.request.txt")),
+            first + "receipt.json", canonicalBody(directory.resolve("far-write.receipt.txt"))));
+
+    String stone = storeSnapshot(directory.resolve("far-stone.snapshot.txt"), work);
+    String air = storeSnapshot(directory.resolve("far-air.snapshot.txt"), work);
+    String early = storeSnapshot(directory.resolve("far-early.snapshot.txt"), work);
+    String earlyFinding =
+        "AE5005 early_snapshot at receipts/r-000000000001: "
+            + "Drift in the index cannot be judged for r-000000000001: early_snapshot.\n";
+    assertAll(
+        () -> assertIndexRun(work, "diff", early, earlyFinding + "not checked\n"),
+        () ->
+            assertEquals(
+                new CaseFiles.Run(1, earlyFinding, ""),
+                CaseFiles.run(List.of("index", "accept-drift", "--snapshot", early), work)),
+        () -> assertIndexRun(work, "diff", stone, "agrees: 1 records\n"),
+        () -> assertIndexRun(work, "accept-drift", stone, "accepted: 0 records\n"),
+        () ->
+            assertIndexRun(
+                work, "diff", air, "drifted: 1 of 1 records read, receipts r-000000000003\n"),
+        () -> assertIndexRun(work, "accept-drift", air, "accepted: 1 records in a-000000000001\n"));
+
+    String after = Fingerprint.of(Files.readAllBytes(work.resolve("index/manifest.json"))).text();
+    assertEquals(
+        """
+        {"after":"%s","dimension":"minecraft:overworld","receipt":"r-000000000003",\
+        "records":[{"at":[32,0,0],"co_owners":[],"element":"keeper",\
+        "expected":{"block":"minecraft:stone","properties":{}},\
+        "found":{"block":"minecraft:air","properties":{}},"role":"core:base",\
+        "since":"r-000000000003"}],"snapshot":"sha256:%s","tick":1728101}\
+        """
+            .formatted(after, air),
+        Files.readString(work.resolve("index/accepted/a-000000000001.json")));
+  }
+
+  private static void assertIndexRun(Path work, String command, String digest, String output) {
+    assertEquals(
+        new CaseFiles.Run(0, output, ""),
+        CaseFiles.run(List.of("index", command, "--snapshot", digest), work));
+  }
+
+  private static String storeSnapshot(Path source, Path work) throws IOException {
+    byte[] bytes = canonicalBody(source);
+    String digest = Fingerprint.of(bytes).text().substring("sha256:".length());
+    Files.write(work.resolve(".ae/snapshots/" + digest + ".json"), bytes);
+    return digest;
+  }
+
+  private static byte[] canonicalBody(Path source) throws IOException {
+    return CaseFiles.text(source).stripTrailing().getBytes(StandardCharsets.UTF_8);
+  }
+
   // A port nothing listens on: the port a mod had before it was closed.
   private static int closedPort() throws IOException {
     try (var mod = new ScriptedMod(ReplyPolicy.LITERAL)) {
@@ -92,6 +156,14 @@ class ApplyConformanceTest {
 
   private void run(Path directory) throws IOException {
     Path work = Files.createTempDirectory("apply-case");
+    try {
+      run(directory, work, Map.of());
+    } finally {
+      CaseFiles.delete(work);
+    }
+  }
+
+  private void run(Path directory, Path work, Map<String, byte[]> history) throws IOException {
     try (var sandbox = new ScriptedMod(ReplyPolicy.LITERAL);
         var live = new ScriptedMod(ReplyPolicy.LITERAL);
         var silent = new ServerSocket(0, 1, InetAddress.getByAddress(new byte[] {127, 0, 0, 1}));
@@ -106,6 +178,9 @@ class ApplyConformanceTest {
               "{site}",
               work.toString());
       Map<String, byte[]> expected = start(directory, work, ports);
+      for (var file : history.entrySet()) {
+        Files.write(work.resolve(file.getKey()), file.getValue());
+      }
       script(directory, sandbox, live);
       List<String> arguments = CaseFiles.lines(directory.resolve("command.txt"));
 
@@ -120,14 +195,13 @@ class ApplyConformanceTest {
           live.putText(),
           "protection lists sent to the live server");
       CaseFiles.expectedReceipts(FIXTURES, directory, expected);
+      expected.putAll(history);
       CaseFiles.expectedIndex(FIXTURES, directory, expected);
       // Step 3 takes the index lock, which the run leaves as an empty file.
       if (Files.exists(directory.resolve("index.lock"))) {
         expected.put(CaseFiles.LOCK, new byte[0]);
       }
       CaseFiles.assertSameFiles(expected, CaseFiles.read(work));
-    } finally {
-      CaseFiles.delete(work);
     }
   }
 
