@@ -32,6 +32,12 @@ class PlanUmaskTest {
         PlanHashTest.run(List.of("sh", "-c", "umask 027 && exec \"$0\" \"$@\""), List.of(), site);
 
     assertTrue(printed.startsWith("planned: .ae/plans/p-"), printed);
+    for (String path : List.of(".ae/protections.json", ".ae/.publish.lock")) {
+      assertEquals(
+          "rw-r-----",
+          PosixFilePermissions.toString(Files.getPosixFilePermissions(site.resolve(path))),
+          path);
+    }
     try (Stream<Path> walk = Files.walk(site.resolve(".ae/plans"))) {
       List<Path> stored = walk.toList();
       assertTrue(stored.size() > 1);

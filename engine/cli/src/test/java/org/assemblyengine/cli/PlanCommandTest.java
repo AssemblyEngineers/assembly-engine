@@ -117,6 +117,51 @@ class PlanCommandTest {
   }
 
   @Test
+  void anObstructedNewPlanLeavesTheProtectionsOfOlderPlansIntact() throws IOException {
+    copyOneBox();
+    assertEquals(
+        ExitCode.FINISHED.status(),
+        run("plan", "--snapshot", "bda5", "--registry", "0fd2").status());
+    Path oldManifest = site.resolve(PLAN + "/manifest.json");
+    byte[] oldPlan = Files.readAllBytes(oldManifest);
+    Path guard =
+        Files.writeString(
+            site.resolve("guard.ae"),
+            """
+            protection guard {
+              box = {
+                min = [0, 0, 0]
+                max = [15, 0, 15]
+              }
+            }
+            """);
+    assertEquals(
+        ExitCode.FINISHED.status(),
+        run("plan", "--snapshot", "bda5", "--registry", "0fd2").status());
+    Path protections = site.resolve(".ae/protections.json");
+    byte[] protectedBytes = Files.readAllBytes(protections);
+    assertTrue(Files.readString(protections).contains("\"max\":[15,0,15]"));
+
+    Files.delete(guard);
+    String destination = ".ae/plans/p-ccf4bbc2528be088";
+    Path obstruction = Files.writeString(site.resolve(destination), "occupied");
+    Result failed = run("plan", "--snapshot", "bda5", "--registry", "0fd2", "--stage", "100");
+
+    assertEquals(ExitCode.ENGINE_FAULT.status(), failed.status(), failed.err());
+    assertTrue(failed.err().contains("p-ccf4bbc2528be088"), failed.err());
+    assertEquals("occupied", Files.readString(obstruction));
+    assertArrayEquals(oldPlan, Files.readAllBytes(oldManifest));
+    byte[] remaining = Files.readAllBytes(protections);
+    assertArrayEquals(protectedBytes, remaining, new String(remaining, StandardCharsets.UTF_8));
+
+    Files.delete(obstruction);
+    Result retry = run("plan", "--snapshot", "bda5", "--registry", "0fd2", "--stage", "100");
+    assertEquals(ExitCode.FINISHED.status(), retry.status(), retry.err());
+    assertEquals("planned: " + destination + "\n", retry.out());
+    assertEquals("{\"protections\":[],\"site\":\"hall\"}", Files.readString(protections));
+  }
+
+  @Test
   void aPlanDirectoryHoldingOtherBytesThanItsIdNamesIsAnEngineFaultExitThree() throws IOException {
     copyOneBox();
     assertEquals(0, run("plan", "--snapshot", "bda5", "--registry", "0fd2").status());

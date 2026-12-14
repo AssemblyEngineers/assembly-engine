@@ -22,12 +22,12 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.jspecify.annotations.Nullable;
 
-/// The lock files of the snapshot store, `.prune.lock`, `.fetch.lock` and `.plan.lock` in
-/// `.ae/snapshots/`. A prune of the store must not run beside a fetch, which stores a tile before
-/// its journal lists it, or beside a plan, which reads a snapshot that no plan names until its own
-/// is published. So a fetch and a plan each hold a shared lock on their own file and wait while a
-/// prune holds it. The locks are the operating system's, so a process that ends, killed or not,
-/// releases them.
+/// The locks of the snapshot store and plan publication. The snapshot locks are `.prune.lock`,
+/// `.fetch.lock` and `.plan.lock` in `.ae/snapshots/`. A prune of the store must not run beside a
+/// fetch, which stores a tile before its journal lists it, or beside a plan, which reads a snapshot
+/// that no plan names until its own is published. So a fetch and a plan each hold a shared lock on
+/// their own file and wait while a prune holds it. The locks are the operating system's, so a
+/// process that ends, killed or not, releases them.
 ///
 /// A lock file is part of the store's layout, made with the directory, and is no stored file. It is
 /// created in place and only when it is absent, never written under another name and moved over,
@@ -49,6 +49,7 @@ public final class StoreLocks {
   private static final String PRUNE = ".prune.lock";
   private static final String FETCH = ".fetch.lock";
   private static final String PLAN = ".plan.lock";
+  private static final String PUBLICATION = ".ae/.publish.lock";
   private static final List<String> FILES = List.of(PRUNE, FETCH, PLAN);
 
   // A prune tries these in this order, and the first it cannot take names the command that holds
@@ -64,9 +65,9 @@ public final class StoreLocks {
   // no channel of this process is opened or closed on a file beside another's.
   private static final Map<Path, Shared> SHARED = new LinkedHashMap<>();
 
-  // The lock files this process's prunes hold exclusively, by real path, guarded by the monitor of
-  // SHARED, which a plan or fetch waits on until the prune ends.
-  private static final Set<Path> EXCLUSIVE = new LinkedHashSet<>();
+  // Files reserved for one local holder, including a publication read with a shared OS lock.
+  // Guarded by the monitor of SHARED, including while a holder waits on another process.
+  private static final Set<Path> RESERVED = new LinkedHashSet<>();
 
   private StoreLocks() {}
 
@@ -120,6 +121,139 @@ public final class StoreLocks {
       return new Hold(null);
     }
     return share(site, PLAN, List.of(PLAN));
+  }
+
+  /// Takes the site's exclusive publication lock after compilation, while the snapshot lock is
+  /// still held. Publication never takes the index lock, which Apply may already hold when it reads
+  /// protections under the publication lock.
+  public static Publication publish(Path site) throws EngineIoException {
+    return publication(site, PublicationAccess.WRITE);
+  }
+
+  /// Takes a shared publication lock on an existing lock file. The file is opened for reading so a
+  /// dry run can use it without write permission.
+  public static Publication readPublication(Path site) throws EngineIoException {
+    return publication(site, PublicationAccess.READ);
+  }
+
+  /// A missing lock allows a legacy protections file to be read without creating any files. The
+  /// reader must check again after reading, since the first publisher could have created it.
+  public static boolean publicationLockAbsent(Path site) {
+    return Files.notExists(site.resolve(PUBLICATION));
+  }
+
+  /// A reader takes a shared OS lock, while a publisher takes an exclusive one.
+  private enum PublicationAccess {
+    READ,
+    WRITE
+  }
+
+  /// Reserves the file before opening the channel and hands the reservation to the returned hold.
+  private static Publication publication(Path site, PublicationAccess access)
+      throws EngineIoException {
+    try {
+      Path file = reservePublication(site, access);
+      boolean acquired = false;
+      try {
+        var hold = new Publication(new Taken(file, lockPublication(file, access)));
+        acquired = true;
+        return hold;
+      } finally {
+        if (!acquired) {
+          releaseReservation(file);
+        }
+      }
+    } catch (IOException e) {
+      throw new EngineIoException(PUBLICATION, "taking the plan publication lock", e);
+    }
+  }
+
+  /// Waits for a local holder and marks the file reserved before releasing the monitor.
+  private static Path reservePublication(Path site, PublicationAccess access) throws IOException {
+    synchronized (SHARED) {
+      Path path = site.resolve(PUBLICATION);
+      if (access == PublicationAccess.WRITE) {
+        Files.createDirectories(path.getParent());
+        createLockFile(path);
+      }
+      Path file = path.toRealPath();
+      while (RESERVED.contains(file) || SHARED.containsKey(file)) {
+        try {
+          SHARED.wait();
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          var interrupted =
+              new InterruptedIOException("interrupted while waiting for plan publication");
+          interrupted.initCause(e);
+          throw interrupted;
+        }
+      }
+      RESERVED.add(file);
+      return file;
+    }
+  }
+
+  /// Waits for other processes outside the registry monitor so unrelated sites can take locks.
+  private static FileChannel lockPublication(Path file, PublicationAccess access)
+      throws IOException {
+    boolean shared = access == PublicationAccess.READ;
+    var channel =
+        FileChannel.open(file, shared ? StandardOpenOption.READ : StandardOpenOption.WRITE);
+    try {
+      channel.lock(0, Long.MAX_VALUE, shared);
+      return channel;
+    } catch (IOException | OverlappingFileLockException e) {
+      try {
+        channel.close();
+      } catch (IOException closing) {
+        e.addSuppressed(closing);
+      }
+      throw e;
+    }
+  }
+
+  /// Lets a local waiter open a channel only after the earlier channel has closed.
+  private static void releaseReservation(Path file) {
+    synchronized (SHARED) {
+      RESERVED.remove(file);
+      SHARED.notifyAll();
+    }
+  }
+
+  /// The publication lock of one operation. A same-process reader or writer waits without opening a
+  /// second channel on the lock file.
+  public static final class Publication implements AutoCloseable {
+    private final Taken taken;
+
+    private Publication(Taken taken) {
+      this.taken = taken;
+    }
+
+    @Override
+    public synchronized void close() throws EngineIoException {
+      // In particular, a second close must not release a different holder's reservation.
+      if (!taken.channel().isOpen()) {
+        return;
+      }
+      try {
+        taken.channel().close();
+      } catch (IOException e) {
+        throw new EngineIoException(PUBLICATION, "releasing the plan publication lock", e);
+      } finally {
+        releaseReservation(taken.file());
+      }
+    }
+
+    /// Gives the committed outcome even if releasing its lock fails.
+    public <T> T keeping(T outcome) {
+      try {
+        close();
+      } catch (EngineIoException _) {
+        // The channel counts as closed and the installed files stand.
+        return outcome;
+      }
+      return outcome;
+    }
   }
 
   /// Starts the lock of `ae fetch snapshot`, a shared lock on `.fetch.lock`, waiting while a prune
@@ -243,7 +377,7 @@ public final class StoreLocks {
   /// second channel could drop that hold when it is closed. Another process's hold, or a lock of
   /// this JVM that the registry does not know, ends the try. Holding the monitor of `SHARED`.
   private static boolean tryExclusively(Path file, List<Taken> taken) throws IOException {
-    if (SHARED.containsKey(file) || EXCLUSIVE.contains(file)) {
+    if (SHARED.containsKey(file) || RESERVED.contains(file)) {
       return false;
     }
 
@@ -263,7 +397,7 @@ public final class StoreLocks {
       channel.close();
       return false;
     }
-    EXCLUSIVE.add(file);
+    RESERVED.add(file);
     taken.add(new Taken(file, channel));
     return true;
   }
@@ -273,7 +407,7 @@ public final class StoreLocks {
   private static void end(List<Taken> taken) throws IOException {
     IOException failure = null;
     for (Taken lock : taken) {
-      EXCLUSIVE.remove(lock.file());
+      RESERVED.remove(lock.file());
       try {
         lock.channel().close();
       } catch (IOException e) {
@@ -349,7 +483,7 @@ public final class StoreLocks {
   /// prune's lock as an `OverlappingFileLockException` and not as a wait. Holding the monitor of
   /// `SHARED`, which the wait lets go.
   private static void awaitPrune(Path file) throws InterruptedIOException {
-    while (EXCLUSIVE.contains(file)) {
+    while (RESERVED.contains(file)) {
       try {
         SHARED.wait();
       } catch (InterruptedException e) {
@@ -363,15 +497,18 @@ public final class StoreLocks {
   private static void create(Path site, List<String> names) throws IOException {
     Path directory = Files.createDirectories(site.resolve(DIRECTORY));
     for (String name : names) {
-      Path file = directory.resolve(name);
-      try {
-        Files.createFile(file);
-      } catch (FileAlreadyExistsException present) {
-        // A lock file that is there is kept as it is, so a lock another process holds on it stays
-        // on the file every later fetch and plan opens. Anything else at its name cannot be locked.
-        if (!Files.isRegularFile(file)) {
-          throw present;
-        }
+      createLockFile(directory.resolve(name));
+    }
+  }
+
+  /// Keeps an existing lock file in place so all holders and waiters use the same inode.
+  private static void createLockFile(Path file) throws IOException {
+    try {
+      Files.createFile(file);
+    } catch (FileAlreadyExistsException present) {
+      // Replacing a lock file would let a later command lock a different file at the same name.
+      if (!Files.isRegularFile(file)) {
+        throw present;
       }
     }
   }
@@ -397,6 +534,8 @@ public final class StoreLocks {
         shared.channel.close();
       } catch (IOException e) {
         throw new EngineIoException(shared.path, "releasing the lock", e);
+      } finally {
+        SHARED.notifyAll();
       }
     }
   }

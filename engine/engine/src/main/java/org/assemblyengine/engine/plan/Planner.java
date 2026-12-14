@@ -183,10 +183,7 @@ public final class Planner {
         Built built = done.value();
         byte[] protections = ProtectionsFile.of(built.site());
         beforeWrite.run();
-        // Apply reads the protections from this file and never from the designs, so it is written
-        // first and a plan is never published without it.
-        ProtectionsFile.write(site, protections);
-        String path = new PlanPublisher(site).publish(built.plan());
+        String path = new PlanPublisher(site).publish(built.plan(), protections);
         yield new Outcome.Done<>(new Planned(built.plan().planId(), path, built.plan().findings()));
       }
     };

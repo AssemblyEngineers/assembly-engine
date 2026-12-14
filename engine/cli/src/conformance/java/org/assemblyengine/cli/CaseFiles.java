@@ -40,6 +40,7 @@ final class CaseFiles {
   private static final String INDEX = "index/";
   // The lock file of the index, which a merge, an unmerge and a verify leave empty.
   static final String LOCK = ".ae/index/lock";
+  static final String PUBLICATION_LOCK = ".ae/.publish.lock";
   private static final String SNAPSHOTS = ".ae/snapshots/";
   // The lock files of the snapshot store, which a fetch makes with the store, empty.
   static final List<String> STORE_LOCKS =

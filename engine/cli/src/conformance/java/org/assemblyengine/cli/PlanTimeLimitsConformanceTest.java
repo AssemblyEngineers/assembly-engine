@@ -28,10 +28,9 @@ import org.junit.jupiter.api.TestFactory;
 ///
 /// For each case it holds the exit status, standard output and standard error to the case's bytes,
 /// the finding lines of a text run to its `findings.txt`, and the site to the files and directories
-/// it started with: a case that plans writes the one plan directory its `planned.txt` names and
-/// leaves every other file as it was, and a case that does not leaves the whole site as it was,
-/// with no directory created, changed or removed. It enumerates the directory, so a new case runs
-/// without being listed, and it fails when the directory holds none.
+/// it started with: a case that plans writes the plan its `planned.txt` names and the publication
+/// lock, and a case that does not leaves the whole site as it was. It enumerates the directory, so
+/// a new case runs without being listed, and it fails when the directory holds none.
 class PlanTimeLimitsConformanceTest {
   private static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"));
   private static final Path CASES = FIXTURES.resolve("plan-time-limits");
@@ -138,9 +137,8 @@ class PlanTimeLimitsConformanceTest {
     return found;
   }
 
-  // A run that plans writes the plan directory `planned.txt` names, under `.ae/plans`, and the
-  // protections file; it changes nothing else. A run that does not plan leaves the files and the
-  // directories exactly as they were, the protections file included.
+  // A run that plans writes the plan directory, the protections file and the empty publication
+  // lock. A run stopped by the limit leaves the files and directories exactly as they were.
   private void assertFiles(
       Path directory, Map<String, byte[]> before, Set<String> directoriesBefore, Path work)
       throws IOException {
@@ -158,7 +156,9 @@ class PlanTimeLimitsConformanceTest {
     Map<String, byte[]> rest = new TreeMap<>(after);
     rest.keySet().removeIf(path -> path.startsWith(plan + "/"));
     // The protections the plan publishes are those of the base site, which holds none.
-    CaseFiles.assertSameFiles(before, rest);
+    Map<String, byte[]> expected = new TreeMap<>(before);
+    expected.put(CaseFiles.PUBLICATION_LOCK, new byte[0]);
+    CaseFiles.assertSameFiles(expected, rest);
 
     assertTrue(after.containsKey(plan + "/manifest.json"), "the plan has its manifest");
     var created = new TreeSet<>(directoriesAfter);

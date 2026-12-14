@@ -5,7 +5,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -16,10 +15,11 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.plan.directory.DirectoryTree;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
+import org.assemblyengine.engine.store.StoreLocks;
 
-/// Publishes a plan directory directly in the site's `.ae/plans/`. The plan is written to a
-/// temporary directory beside its final place and moved into place, so no reader sees half a plan,
-/// and republishing an existing id verifies the directory instead of rewriting it.
+/// Publishes a site's protections and immutable plan under the same lock. The protections reach
+/// their place before a new plan can be found. An existing plan is verified before any change to
+/// protections and is kept byte for byte.
 final class PlanPublisher {
   // `renders/` and `ir/` hold what the plan's fingerprints leave out, so a republish does not look
   // at them.
@@ -31,35 +31,61 @@ final class PlanPublisher {
     this.site = site;
   }
 
-  /// Writes the plan, or confirms that the directory already holds the plan, and returns the plan's
-  /// path relative to the site.
-  String publish(PlanFiles.Built plan) throws EngineIoException {
+  /// Installs the protections with the plan and gives the plan's path relative to the site.
+  String publish(PlanFiles.Built plan, byte[] protections) throws EngineIoException {
     String path = PlanPaths.directory(plan.planId());
     Path plans = site.resolve(PlanPaths.PLANS);
     Path target = plans.resolve(plan.planId());
 
-    try {
+    try (StoreLocks.Publication lock = StoreLocks.publish(site)) {
       Files.createDirectories(plans);
+      var publication = new PlanPublication(site);
+      publication.recover();
 
-      if (Files.exists(target)) {
-        verify(target, plan);
-
-        return path;
-      }
-
-      Path temporary = SiteDirectory.createScratchDirectory(plans, "publish");
-
+      install(publication, plan, protections, target);
       try {
-        write(temporary, plan);
-        Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
-      } catch (IOException e) {
-        remove(temporary, e);
-        throw e;
+        publication.clear();
+      } catch (IOException _) {
+        // The commit stands. The next publisher can clear the remaining staging paths.
+        return lock.keeping(path);
       }
+      return lock.keeping(path);
+    } catch (EngineIoException e) {
+      throw e;
     } catch (IOException e) {
       throw new EngineIoException(path, "publishing the plan", e);
     }
-    return path;
+  }
+
+  /// Stages both artifacts before changing the protections a reader can see.
+  private static void install(
+      PlanPublication publication, PlanFiles.Built plan, byte[] protections, Path target)
+      throws IOException {
+    boolean installing = !Files.exists(target);
+    if (!installing) {
+      verify(target, plan);
+    }
+    try {
+      if (installing) {
+        Files.createDirectory(publication.stagedPlan());
+        write(publication.stagedPlan(), plan);
+      }
+      publication.stageProtections(protections);
+      if (installing) {
+        publication.markPending();
+      }
+      publication.replaceProtections();
+      if (installing) {
+        Files.move(publication.stagedPlan(), target, StandardCopyOption.ATOMIC_MOVE);
+      }
+    } catch (IOException e) {
+      try {
+        publication.recover();
+      } catch (IOException rollback) {
+        e.addSuppressed(rollback);
+      }
+      throw e;
+    }
   }
 
   /// Writes every file of the plan under the directory, making the directories it needs.
@@ -112,17 +138,5 @@ final class PlanPublisher {
         .filter(path -> OUTSIDE_THE_PLAN.stream().noneMatch(path::startsWith))
         .sorted(CodePointOrder.INSTANCE)
         .toList();
-  }
-
-  /// Removes the temporary directory after a failed publish, and keeps the failure that caused it.
-  private static void remove(Path directory, IOException failure) {
-    try {
-      for (Path path :
-          DirectoryTree.paths(directory).stream().sorted(Comparator.reverseOrder()).toList()) {
-        Files.delete(path);
-      }
-    } catch (IOException cleanup) {
-      failure.addSuppressed(cleanup);
-    }
   }
 }

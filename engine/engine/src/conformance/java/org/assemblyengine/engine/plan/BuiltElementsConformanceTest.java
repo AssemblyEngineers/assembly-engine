@@ -730,7 +730,7 @@ class BuiltElementsConformanceTest {
               new Releases(released, released.isEmpty() ? 0 : 1),
               OptionalInt.empty());
       PlanFiles.Built built = PlanFiles.of(source, planning, BUILD);
-      new PlanPublisher(directory).publish(built);
+      new PlanPublisher(directory).publish(built, ProtectionsFile.of(site));
 
       assertEquals(each.expected().get("apply"), applyAnswer(directory, built.planId()), "apply");
     } finally {

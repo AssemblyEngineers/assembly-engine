@@ -106,14 +106,17 @@ class PlanConformanceTest {
     }
   }
 
-  // The run changes nothing outside `.ae/plans/` but the protections file, which a case whose run
-  // writes other protections gives as `protections.json`. A case that plans names the directory it
-  // writes, and no other plan is left; a case that does not leaves no plan.
+  // A publication leaves the protections file, the empty lock and the plan directory it names.
+  // A case whose run writes other protections gives their bytes as `protections.json`.
   private void assertFiles(Path directory, Map<String, byte[]> before, Map<String, byte[]> after)
       throws IOException {
     Map<String, byte[]> rest = new TreeMap<>(after);
     rest.keySet().removeIf(path -> path.startsWith(PLANS));
     Map<String, byte[]> expectedRest = new TreeMap<>(before);
+    Path planned = directory.resolve("planned.txt");
+    if (Files.exists(planned)) {
+      expectedRest.put(CaseFiles.PUBLICATION_LOCK, new byte[0]);
+    }
     Path protections = directory.resolve("protections.json");
     if (Files.exists(protections)) {
       expectedRest.put(PROTECTIONS, Files.readAllBytes(protections));
@@ -126,7 +129,6 @@ class PlanConformanceTest {
             .map(path -> path.substring(0, path.indexOf('/', PLANS.length())))
             .distinct()
             .toList();
-    Path planned = directory.resolve("planned.txt");
     if (Files.exists(planned)) {
       String expected = CaseFiles.text(planned).strip();
       assertEquals(List.of(expected), plans, "plan directories");

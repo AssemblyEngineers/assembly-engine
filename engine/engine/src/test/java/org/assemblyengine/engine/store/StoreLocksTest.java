@@ -20,6 +20,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 /// Pins the lock files of the snapshot store: which a plan and a fetch create, when, that they are
@@ -200,6 +201,25 @@ class StoreLocksTest {
     try (var _ = LockHolder.shared(plan)) {
       CompletableFuture.runAsync(this::holdPlanOnce).get(30, TimeUnit.SECONDS);
     }
+  }
+
+  @Test
+  @Timeout(15)
+  void readersAndWritersUseTheSameOperatingSystemLock() throws Exception {
+    Path file = site.resolve(".ae/.publish.lock");
+    try (StoreLocks.Publication _ = StoreLocks.publish(site)) {
+      assertTrue(LockHolder.exclusivelyHeld(file), "a publisher holds an exclusive OS lock");
+    }
+    Object key = Files.readAttributes(file, BasicFileAttributes.class).fileKey();
+
+    try (var other = LockHolder.shared(file);
+        StoreLocks.Publication _ = StoreLocks.readPublication(site)) {
+      other.release();
+      assertTrue(LockHolder.held(file), "the local reader still holds a shared OS lock");
+      assertFalse(LockHolder.exclusivelyHeld(file));
+    }
+    assertFalse(LockHolder.held(file));
+    assertEquals(key, Files.readAttributes(file, BasicFileAttributes.class).fileKey());
   }
 
   private void holdPlanOnce() {

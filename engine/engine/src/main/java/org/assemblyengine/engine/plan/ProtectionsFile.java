@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,12 +17,12 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.language.Site;
-import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
 import org.assemblyengine.engine.schema.PositionJson;
 import org.assemblyengine.engine.schema.Tree;
+import org.assemblyengine.engine.store.StoreLocks;
 import org.assemblyengine.sync.protocol.Box;
 import org.assemblyengine.sync.protocol.Position;
 
@@ -34,7 +33,6 @@ public final class ProtectionsFile {
   /// Where the file is, relative to the site, with `/` between names.
   public static final String PATH = ".ae/protections.json";
 
-  private static final String DIRECTORY = ".ae";
   private static final List<String> MEMBERS = List.of("protections", "site");
   private static final List<String> BOX_MEMBERS = List.of("dimension", "max", "min");
   // The name of a `site` block, no longer than the protocol allows a site id to be.
@@ -76,43 +74,17 @@ public final class ProtectionsFile {
     return CanonicalJson.write(new JsonObject(root));
   }
 
-  /// Writes the file under a scratch name and moves it into place, so no reader finds part of it.
-  static void write(Path site, byte[] bytes) throws EngineIoException {
-    Path directory = site.resolve(DIRECTORY);
-    try {
-      Files.createDirectories(directory);
-      Path scratch = SiteDirectory.createScratchFile(directory, "protections");
-
-      try {
-        Files.write(scratch, bytes);
-        Files.move(
-            scratch,
-            site.resolve(PATH),
-            StandardCopyOption.ATOMIC_MOVE,
-            StandardCopyOption.REPLACE_EXISTING);
-      } catch (IOException e) {
-        try {
-          Files.deleteIfExists(scratch);
-        } catch (IOException cleanup) {
-          e.addSuppressed(cleanup);
-        }
-
-        throw e;
-      }
-    } catch (IOException e) {
-      throw new EngineIoException(PATH, "writing the protections", e);
-    }
-  }
-
   /// Reads the site's file and checks its members, the name of its site and the order of its boxes,
   /// and that no two of its boxes share a cell, which the language guarantees of the blocks it is
   /// written from.
   public static Reading<Content> read(Path site) throws EngineIoException {
     byte[] bytes;
     try {
-      bytes = Files.readAllBytes(site.resolve(PATH));
+      bytes = committedBytes(site);
     } catch (NoSuchFileException e) {
       return refused(Cause.MISSING, PATH + " does not exist");
+    } catch (EngineIoException e) {
+      throw e;
     } catch (IOException e) {
       throw new EngineIoException(PATH, "reading the protections", e);
     }
@@ -133,6 +105,30 @@ public final class ProtectionsFile {
       return new Reading.Accepted<>(new Content(name, boxes(root.member("protections"))));
     } catch (Abort e) {
       return new Reading.Refused<>(e.refusal());
+    }
+  }
+
+  /// Reads one committed version without creating a lock file at sites that have never published.
+  private static byte[] committedBytes(Path site) throws IOException {
+    if (StoreLocks.publicationLockAbsent(site)) {
+      // Legacy sites have no lock file. If the first publisher created it during our read, the
+      // bytes may be provisional and must be read again under the lock. Publishers keep the lock
+      // file in place, so a second absence is enough even if publication starts immediately after.
+      try {
+        byte[] bytes = Files.readAllBytes(site.resolve(PATH));
+        if (StoreLocks.publicationLockAbsent(site)) {
+          return bytes;
+        }
+      } catch (IOException e) {
+        if (StoreLocks.publicationLockAbsent(site)) {
+          throw e;
+        }
+      }
+    }
+
+    try (StoreLocks.Publication lock = StoreLocks.readPublication(site)) {
+      Path committed = new PlanPublication(site).visibleProtections();
+      return lock.keeping(Files.readAllBytes(committed));
     }
   }
 
