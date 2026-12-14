@@ -8,7 +8,9 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.UnaryOperator;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -66,108 +68,189 @@ final class LspRuntimeReplay {
   static void run(Path repository, Path fixture, Path site, List<String> command, Duration timeout,
       LspRuntimeProcess.Observation observation, UnaryOperator<String> expected, TurnObserver observer,
       ServeMode serveMode) throws IOException, InterruptedException {
-    boolean trackExpectedLedger = serveMode == ServeMode.TRACK_EXPECTED_LEDGER;
     Path fixtures = FixtureRoots.resolve(repository, "engine/conformance/fixtures");
     JsonNode scenario = LspRuntimeCases.materialize(fixtures, fixture, site);
-    Path expectedSite = site.resolveSibling(site.getFileName() + "-expected");
-    LspRuntimeCases.materialize(fixtures, fixture, expectedSite);
-    Path expectedLedger = expectedSite.resolve(".ae/jobs/serve-1");
-    if (trackExpectedLedger) {
-      Files.createDirectories(expectedLedger.getParent());
-      Files.createFile(expectedLedger);
-    }
-    List<LspRuntimeCases.Turn> turns = LspRuntimeCases.turns(fixture, site, scenario).stream()
-        .map(turn -> new LspRuntimeCases.Turn(turn.client(), turn.server().stream().map(expected).toList(),
-            turn.disk(), turn.compile(), turn.legacyRetained()))
-        .toList();
+    ReplaySite sites = ReplaySite.prepare(fixtures, fixture, site, serveMode);
+    List<LspRuntimeCases.Turn> turns = expectedTurns(fixture, site, scenario, expected);
     boolean legacy = turns.stream().anyMatch(turn -> turn.legacyRetained().isPresent());
+    var barrier = new CompileBarrier(elementsSchema(repository), timeout);
+    String idPrefix = uniquePrefix(turns);
+
+    // The final site comparison runs after process teardown, including on a failed replay.
+    try (sites;
+        var process = startProcess(command, site, timeout, observation, legacy)) {
+      var checkpoints = RetainedCheckpoints.attach(process, legacy);
+      var session = new ReplaySession(process, sites, barrier, checkpoints, idPrefix);
+      session.replayTurns(repository, fixture, scenario, turns, observer);
+      session.finish();
+    }
+  }
+
+  private static List<LspRuntimeCases.Turn> expectedTurns(
+      Path fixture, Path site, JsonNode scenario, UnaryOperator<String> expected)
+      throws IOException {
+    return LspRuntimeCases.turns(fixture, site, scenario).stream()
+        .map(turn ->
+            new LspRuntimeCases.Turn(
+                turn.client(),
+                turn.server().stream().map(expected).toList(),
+                turn.disk(),
+                turn.compile(),
+                turn.legacyRetained()))
+        .toList();
+  }
+
+  private static Schema elementsSchema(Path repository) throws IOException {
     var schema = ContractSchemas.load(repository, "lsp-elements.schema.json");
     if (!schema.findings().isEmpty() || schema.loaded().isEmpty()) {
       throw new IOException("cannot load elements schema: " + schema.findings());
     }
-    String idPrefix = uniquePrefix(turns);
-    boolean firstBarrier = true;
-    boolean exited = false;
-    boolean shutdown = false;
-    int controlledGeneration = 0;
+    return schema.loaded().orElseThrow().schema();
+  }
 
-    try (Closeable _ = () -> {
-          if (trackExpectedLedger) Files.deleteIfExists(expectedLedger);
-          requireUnchanged(expectedSite, site);
-        };
-        var process = new LspRuntimeProcess(command, site, timeout,
-            legacy && observation != LspRuntimeProcess.Observation.ISOLATED
-                ? LspRuntimeProcess.Observation.REQUIRED : observation,
-            legacy || observation == LspRuntimeProcess.Observation.ISOLATED
-                ? compileChild(command, observation == LspRuntimeProcess.Observation.ISOLATED) : null,
-            legacy)) {
-      LspOperationObserver.Child child = null;
-      if (legacy) {
-        child = process.compileControl().awaitChild();
-        child.release();
+  private static LspRuntimeProcess startProcess(
+      List<String> command,
+      Path site,
+      Duration timeout,
+      LspRuntimeProcess.Observation observation,
+      boolean legacy)
+      throws IOException {
+    boolean isolated = observation == LspRuntimeProcess.Observation.ISOLATED;
+    var mode = legacy && !isolated ? LspRuntimeProcess.Observation.REQUIRED : observation;
+    var descendants = legacy || isolated ? compileChild(command, isolated) : null;
+    return new LspRuntimeProcess(command, site, timeout, mode, descendants, legacy);
+  }
+
+  /// Owns the independent expectation for the site through both normal exit and failure.
+  private record ReplaySite(Path actual, Path expected, Optional<Path> ledger)
+      implements Closeable {
+    static ReplaySite prepare(Path fixtures, Path fixture, Path actual, ServeMode mode)
+        throws IOException {
+      Path expected = actual.resolveSibling(actual.getFileName() + "-expected");
+      LspRuntimeCases.materialize(fixtures, fixture, expected);
+      if (mode != ServeMode.TRACK_EXPECTED_LEDGER) {
+        return new ReplaySite(actual, expected, Optional.empty());
       }
+      Path ledger = expected.resolve(".ae/jobs/serve-1");
+      Files.createDirectories(ledger.getParent());
+      Files.createFile(ledger);
+      return new ReplaySite(actual, expected, Optional.of(ledger));
+    }
+
+    void applyDisk(JsonNode disk) throws IOException {
+      LspRuntimeCases.applyDisk(actual, disk);
+      LspRuntimeCases.applyDisk(expected, disk);
+    }
+
+    void verify() throws IOException {
+      var wanted = LspRuntimeCases.contents(expected);
+      var received = LspRuntimeCases.contents(actual);
+      if (!wanted.equals(received)) {
+        throw new IOException("site contents changed; expected " + wanted + ", got " + received);
+      }
+    }
+
+    @Override
+    public void close() throws IOException {
+      if (ledger.isPresent()) {
+        Files.deleteIfExists(ledger.orElseThrow());
+      }
+      verify();
+    }
+  }
+
+  /// Drives all turns against the same front and remembers the lifecycle the fixture has requested.
+  private static final class ReplaySession {
+    private final LspRuntimeProcess process;
+    private final ReplaySite sites;
+    private final CompileBarrier barrier;
+    private final RetainedCheckpoints checkpoints;
+    private final String idPrefix;
+    private boolean firstBarrier = true;
+    private boolean exited;
+    private boolean shutdown;
+
+    ReplaySession(
+        LspRuntimeProcess process,
+        ReplaySite sites,
+        CompileBarrier barrier,
+        RetainedCheckpoints checkpoints,
+        String idPrefix) {
+      this.process = process;
+      this.sites = sites;
+      this.barrier = barrier;
+      this.checkpoints = checkpoints;
+      this.idPrefix = idPrefix;
+    }
+
+    void replayTurns(
+        Path repository,
+        Path fixture,
+        JsonNode scenario,
+        List<LspRuntimeCases.Turn> turns,
+        TurnObserver observer)
+        throws IOException, InterruptedException {
       for (int index = 0; index < turns.size(); index++) {
-        var turn = turns.get(index);
         try {
-          LspRuntimeCases.applyDisk(site, turn.disk());
-          LspRuntimeCases.applyDisk(expectedSite, turn.disk());
-          if (turn.legacyRetained().isPresent()) {
-            var control = turn.legacyRetained().orElseThrow();
-            String id = idPrefix + "legacy_" + index;
-            var controlledChild = requiredChild(child);
-            controlledChild.holdNextCheckpoint();
-            process.sendAll(List.of(request(id, "ae/elements")));
-            var checkpoint = controlledChild.replaceCheckpoint(new LspOperationObserver.Child.Selection(
-                control.bindingNumber(), control.authoringDeclarations(), control.inputsCaptured()));
-            controlledGeneration = checkpoint.generation();
-            JsonNode response = JSON.readTree(read(process));
-            if (!response.path("id").asString().equals(id) || !response.has("result")) {
-              throw new IOException("invalid checkpoint probe response: " + response);
-            }
-          }
-          boolean fresh = child != null && controlledGeneration > 0 && turn.compile() && turn.client().isEmpty();
-          if (fresh) {
-            var controlledChild = requiredChild(child);
-            controlledChild.holdNextCompilerEntry();
-            String uri = JSON.writeValueAsString(site.resolve("ae.lock").toUri().toASCIIString());
-            process.sendAll(List.of("{\"jsonrpc\":\"2.0\",\"method\":\"workspace/didChangeWatchedFiles\","
-                + "\"params\":{\"changes\":[{\"type\":2,\"uri\":" + uri + "}]}}"));
-            controlledChild.awaitCompilerEntry();
-          }
-          if (child != null && hasMethod(turn.client(), "exit")) {
-            child.expectFrontTermination();
-          }
-          process.sendAll(turn.client());
-          boolean initial = firstBarrier && turn.compile() && turn.server().isEmpty() && initializedOnly(turn.client());
-          String expectedInitial =
-              initial ? LspRuntimeInitialSnapshot.of(repository, expectedSite, LspRuntimeCases.selected(scenario)) : "";
-          List<String> actual = compareTurn(process, turn, idPrefix + index, expectedInitial, schema.loaded().orElseThrow().schema(), timeout);
-          if (fresh) {
-            String id = idPrefix + "fresh_" + index;
-            var controlledChild = requiredChild(child);
-            controlledChild.holdNextCheckpoint();
-            process.sendAll(List.of(request(id, "ae/elements")));
-            controlledChild.verifyFreshCheckpoint(controlledGeneration);
-            JsonNode response = JSON.readTree(read(process));
-            if (!response.path("id").asString().equals(id) || !response.has("result")) {
-              throw new IOException("invalid fresh checkpoint probe response: " + response);
-            }
-            controlledGeneration = 0;
-          }
-          observer.accept(turn, actual);
-          if (trackExpectedLedger && hasMethod(turn.client(), "exit")) {
-            shutdown |= hasMethod(turn.client(), "shutdown");
-            process.requireExit(shutdown ? 0 : 1);
-            Files.delete(expectedLedger);
-          }
-          requireUnchanged(expectedSite, site);
-          firstBarrier &= !turn.compile();
-          exited |= hasMethod(turn.client(), "exit");
-          shutdown |= hasMethod(turn.client(), "shutdown");
+          replayTurn(repository, scenario, turns.get(index), index, observer);
         } catch (IOException failure) {
           throw new IOException(fixture.getFileName() + " turn " + (index + 1) + ": " + failure.getMessage(), failure);
         }
       }
+    }
+
+    private void replayTurn(
+        Path repository,
+        JsonNode scenario,
+        LspRuntimeCases.Turn turn,
+        int index,
+        TurnObserver observer)
+        throws IOException, InterruptedException {
+      sites.applyDisk(turn.disk());
+      if (turn.legacyRetained().isPresent()) {
+        checkpoints.replace(turn.legacyRetained().orElseThrow(), idPrefix + "legacy_" + index);
+      }
+      boolean fresh = checkpoints.requiresFreshCompile(turn);
+      if (fresh) {
+        checkpoints.triggerFreshCompile(sites.actual().resolve("ae.lock"));
+      }
+      boolean exit = hasMethod(turn.client(), "exit");
+      if (exit) {
+        checkpoints.expectFrontTermination();
+      }
+      process.sendAll(turn.client());
+      String initial = expectedInitialSnapshot(repository, scenario, turn);
+      List<String> actual = barrier.compareTurn(process, turn, idPrefix + index, initial);
+      if (fresh) {
+        checkpoints.verifyFreshCheckpoint(idPrefix + "fresh_" + index);
+      }
+      observer.accept(turn, actual);
+
+      shutdown |= hasMethod(turn.client(), "shutdown");
+      if (exit && sites.ledger().isPresent()) {
+        // The ledger belongs to the live front. Compare its removal only after confirmed exit.
+        process.requireExit(exitStatus());
+        Files.delete(sites.ledger().orElseThrow());
+      }
+      sites.verify();
+      firstBarrier &= !turn.compile();
+      exited |= exit;
+    }
+
+    private String expectedInitialSnapshot(
+        Path repository, JsonNode scenario, LspRuntimeCases.Turn turn) throws IOException {
+      if (firstBarrier
+          && turn.compile()
+          && turn.server().isEmpty()
+          && turn.client().size() == 1
+          && hasMethod(turn.client(), "initialized")) {
+        return LspRuntimeInitialSnapshot.of(
+            repository, sites.expected(), LspRuntimeCases.selected(scenario));
+      }
+      return "";
+    }
+
+    void finish() throws IOException, InterruptedException {
       if (!exited) {
         if (!shutdown) {
           String id = idPrefix + "shutdown";
@@ -175,20 +258,107 @@ final class LspRuntimeReplay {
           LspRuntimeComparison.requireEqual("{\"jsonrpc\":\"2.0\",\"id\":\"" + id + "\",\"result\":null}", read(process));
           shutdown = true;
         }
-        if (child != null) {
-          child.expectFrontTermination();
-        }
+        checkpoints.expectFrontTermination();
         process.sendAll(List.of("{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}"));
       }
-      process.requireExit(shutdown ? 0 : 1);
+      process.requireExit(exitStatus());
+    }
+
+    private int exitStatus() {
+      return shutdown ? 0 : 1;
     }
   }
 
-  private static LspOperationObserver.Child requiredChild(LspOperationObserver.Child child) throws IOException {
-    if (child == null) {
-      throw new IOException("checkpoint control requires a compile child");
+  /// Keeps the observed child and the modified checkpoint generation paired until recovery.
+  private static final class RetainedCheckpoints {
+    private final LspRuntimeProcess process;
+    private final Optional<LspOperationObserver.Child> child;
+    private int modifiedGeneration;
+
+    private RetainedCheckpoints(
+        LspRuntimeProcess process, Optional<LspOperationObserver.Child> child) {
+      this.process = process;
+      this.child = child;
     }
-    return child;
+
+    static RetainedCheckpoints attach(LspRuntimeProcess process, boolean legacy)
+        throws IOException, InterruptedException {
+      if (!legacy) {
+        return new RetainedCheckpoints(process, Optional.empty());
+      }
+      var child = process.compileControl().awaitChild();
+      child.release();
+      return new RetainedCheckpoints(process, Optional.of(child));
+    }
+
+    void replace(LspRuntimeCases.LegacyRetained control, String id)
+        throws IOException, InterruptedException {
+      var controlledChild = requiredChild();
+      controlledChild.holdNextCheckpoint();
+      process.sendAll(List.of(request(id, "ae/elements")));
+      var checkpoint =
+          controlledChild.replaceCheckpoint(
+              new LspOperationObserver.Child.Selection(
+                  control.bindingNumber(),
+                  control.authoringDeclarations(),
+                  control.inputsCaptured()));
+      modifiedGeneration = checkpoint.generation();
+      requireProbeResponse(id, "checkpoint");
+    }
+
+    boolean requiresFreshCompile(LspRuntimeCases.Turn turn) {
+      return child.isPresent()
+          && modifiedGeneration > 0
+          && turn.compile()
+          && turn.client().isEmpty();
+    }
+
+    void triggerFreshCompile(Path lock) throws IOException, InterruptedException {
+      var controlledChild = requiredChild();
+      controlledChild.holdNextCompilerEntry();
+      String uri = JSON.writeValueAsString(lock.toUri().toASCIIString());
+      process.sendAll(
+          List.of(
+              "{\"jsonrpc\":\"2.0\",\"method\":\"workspace/didChangeWatchedFiles\","
+                  + "\"params\":{\"changes\":[{\"type\":2,\"uri\":"
+                  + uri
+                  + "}]}}"));
+      controlledChild.awaitCompilerEntry();
+    }
+
+    void verifyFreshCheckpoint(String id) throws IOException, InterruptedException {
+      var controlledChild = requiredChild();
+      controlledChild.holdNextCheckpoint();
+      process.sendAll(List.of(request(id, "ae/elements")));
+      controlledChild.verifyFreshCheckpoint(modifiedGeneration);
+      requireProbeResponse(id, "fresh checkpoint");
+      modifiedGeneration = 0;
+    }
+
+    void expectFrontTermination() throws IOException, InterruptedException {
+      if (child.isPresent()) {
+        child.orElseThrow().expectFrontTermination();
+      }
+    }
+
+    private LspOperationObserver.Child requiredChild() throws IOException {
+      return child.orElseThrow(
+          () -> new IOException("checkpoint control requires a compile child"));
+    }
+
+    private void requireProbeResponse(String id, String probe)
+        throws IOException, InterruptedException {
+      JsonNode response = JSON.readTree(read(process));
+      if (!response.path("id").asString().equals(id) || !response.has("result")) {
+        throw new IOException(
+            "invalid "
+                + probe
+                + " probe response: expected result for "
+                + id
+                + ", got "
+                + response);
+      }
+    }
   }
 
   /// Pins the exact modular compile command selected by the packaged front.
@@ -214,75 +384,83 @@ final class LspRuntimeReplay {
         "org.assemblyengine.cli.ServeChild", commands);
   }
 
-  /// Compares the site with an independent copy receiving only declared disk changes.
-  private static void requireUnchanged(Path expected, Path actual) throws IOException {
-    var wanted = LspRuntimeCases.contents(expected);
-    var received = LspRuntimeCases.contents(actual);
-    if (!wanted.equals(received)) {
-      throw new IOException("site contents changed; expected " + wanted + ", got " + received);
-    }
-  }
-
-  /// Collects every expected message and validates the uniquely identified barrier response.
-  private static List<String> compareTurn(LspRuntimeProcess process, LspRuntimeCases.Turn turn, String id,
-      String initial, Schema schema, Duration timeout) throws IOException, InterruptedException {
-    long deadline = System.nanoTime() + timeout.toNanos();
-    int attempts = 0;
-    String probe = id + "_" + attempts;
-    if (turn.compile()) {
-      process.sendAll(List.of(request(probe, "ae/elements")));
-    }
-    var actual = new ArrayList<String>();
-    boolean barrier = !turn.compile();
-    while (actual.size() < turn.server().size() || !barrier) {
-      String message = read(process);
-      LspRuntimeComparison.requireEqual(message, message);
-      JsonNode value = JSON.readTree(message);
-      if (value.path("id").asString().equals(probe)) {
-        if (barrier) {
-          throw new IOException("duplicate barrier response: " + message);
-        }
-        boolean pending = validateBarrier(value, probe, initial, schema);
-        if (pending) {
-          if (System.nanoTime() - deadline >= 0) {
-            throw new IOException("initial compile barrier timed out");
+  /// Collects fixture output while correlating compile replies to a distinct probe ID.
+  private record CompileBarrier(Schema schema, Duration timeout) {
+    List<String> compareTurn(
+        LspRuntimeProcess process, LspRuntimeCases.Turn turn, String id, String initial)
+        throws IOException, InterruptedException {
+      long deadline = System.nanoTime() + timeout.toNanos();
+      int attempts = 0;
+      String probe = id + "_" + attempts;
+      if (turn.compile()) {
+        process.sendAll(List.of(request(probe, "ae/elements")));
+      }
+      var actual = new ArrayList<String>();
+      boolean barrier = !turn.compile();
+      while (actual.size() < turn.server().size() || !barrier) {
+        String message = read(process);
+        LspRuntimeComparison.requireEqual(message, message);
+        JsonNode value = JSON.readTree(message);
+        if (value.path("id").asString().equals(probe)) {
+          if (barrier) {
+            throw new IOException("duplicate barrier response: " + message);
           }
-          probe = id + "_" + ++attempts;
-          process.sendAll(List.of(request(probe, "ae/elements")));
+          if (initialPending(validateBarrier(value, probe), initial)) {
+            if (System.nanoTime() - deadline >= 0) {
+              throw new IOException("initial compile barrier timed out");
+            }
+            probe = id + "_" + ++attempts;
+            process.sendAll(List.of(request(probe, "ae/elements")));
+          } else {
+            barrier = true;
+          }
         } else {
-          barrier = true;
-        }
-      } else {
-        actual.add(message);
-        if (actual.size() > turn.server().size()) {
-          throw new IOException("unexpected frame: " + message);
+          actual.add(message);
+          if (actual.size() > turn.server().size()) {
+            throw new IOException("unexpected frame: " + message);
+          }
         }
       }
+      LspRuntimeComparison.requireTurn(turn.server(), actual);
+      return List.copyOf(actual);
     }
-    LspRuntimeComparison.requireTurn(turn.server(), actual);
-    return List.copyOf(actual);
-  }
 
-  /// Checks the complete barrier envelope and, for a clean initial compile, its identity.
-  private static boolean validateBarrier(JsonNode message, String id, String initial, Schema schema) throws IOException {
-    if (!message.isObject() || message.size() != 3 || !message.path("jsonrpc").asString().equals("2.0")
-        || !message.path("id").asString().equals(id) || !message.has("result")) {
-      throw new IOException("invalid barrier response: " + message);
+    private JsonNode validateBarrier(JsonNode message, String id) throws IOException {
+      if (!message.isObject()
+          || message.size() != 3
+          || !message.path("jsonrpc").asString().equals("2.0")
+          || !message.path("id").asString().equals(id)
+          || !message.has("result")) {
+        throw new IOException(
+            "invalid barrier response: expected JSON-RPC result for " + id + ", got " + message);
+      }
+      JsonNode result = message.path("result");
+      var violations = schema.validate(result);
+      if (!violations.isEmpty()) {
+        throw new IOException("invalid barrier result: " + violations);
+      }
+      return result;
     }
-    JsonNode result = message.path("result");
-    var violations = schema.validate(result);
-    if (!violations.isEmpty()) {
-      throw new IOException("invalid barrier result: " + violations);
+
+    /// Only the pre-compile result may delay a barrier that requires an initial snapshot.
+    private static boolean initialPending(JsonNode result, String initial) throws IOException {
+      if (initial.isEmpty()) {
+        return false;
+      }
+      if (result.path("snapshot").isNull()
+          && result.path("stale").asBoolean()
+          && result.path("versions").isEmpty()
+          && result.path("elements").isEmpty()) {
+        return true;
+      }
+      if (!result.path("snapshot").asString().equals(initial)
+          || result.path("stale").asBoolean(true)
+          || !result.path("versions").isEmpty()) {
+        throw new IOException(
+            "initial barrier expected clean snapshot " + initial + ", got " + result);
+      }
+      return false;
     }
-    if (!initial.isEmpty() && result.path("snapshot").isNull() && result.path("stale").asBoolean()
-        && result.path("versions").isEmpty() && result.path("elements").isEmpty()) {
-      return true;
-    }
-    if (!initial.isEmpty() && (!result.path("snapshot").asString().equals(initial)
-        || result.path("stale").asBoolean(true) || !result.path("versions").isEmpty())) {
-      throw new IOException("initial barrier expected clean snapshot " + initial + ", got " + result);
-    }
-    return false;
   }
 
   private static String read(LspRuntimeProcess process) throws IOException, InterruptedException {
@@ -302,10 +480,6 @@ final class LspRuntimeReplay {
     return prefix;
   }
 
-  private static boolean initializedOnly(List<String> messages) throws IOException {
-    return messages.size() == 1 && hasMethod(messages, "initialized");
-  }
-
   /// Ignores malformed payloads while looking for valid lifecycle notifications.
   private static boolean hasMethod(List<String> messages, String method) {
     for (String message : messages) {
@@ -313,7 +487,7 @@ final class LspRuntimeReplay {
         if (JSON.readTree(message).path("method").asString().equals(method)) {
           return true;
         }
-      } catch (tools.jackson.core.JacksonException _) {
+      } catch (JacksonException _) {
         // Malformed client messages remain literal protocol inputs.
       }
     }

@@ -61,8 +61,35 @@ final class LspRuntimeFrames {
   private static int length(String header) throws IOException {
     int result = -1;
     boolean contentType = false;
-    String[] lines = header.substring(0, header.length() - 4).split("\r\n", -1);
-    for (String line : lines) {
+    for (String line : header.substring(0, header.length() - 4).split("\r\n", -1)) {
+      HeaderField field = HeaderField.parse(line);
+      switch (field.name()) {
+        case "content-length" -> {
+          if (result >= 0) {
+            throw new IOException("invalid or duplicate Content-Length");
+          }
+          result = contentLength(field.value());
+        }
+        case "content-type" -> {
+          if (contentType) {
+            throw new IOException("duplicate Content-Type");
+          }
+          requireContentType(field.value());
+          contentType = true;
+        }
+        default -> {
+          // Unknown fields still have to satisfy the header syntax.
+        }
+      }
+    }
+    if (result < 0) {
+      throw new IOException("missing Content-Length");
+    }
+    return result;
+  }
+
+  private record HeaderField(String name, String value) {
+    static HeaderField parse(String line) throws IOException {
       int colon = line.indexOf(':');
       if (colon <= 0 || !line.substring(0, colon).chars().allMatch(LspRuntimeFrames::fieldCharacter)
           || line.indexOf('\r') >= 0 || line.indexOf('\n') >= 0) {
@@ -73,34 +100,24 @@ final class LspRuntimeFrames {
       if (!rawValue.chars().allMatch(c -> c == '\t' || c >= 32 && c <= 126)) {
         throw new IOException("invalid frame header value");
       }
-      String value = rawValue.trim();
-      if (name.equals("content-type")) {
-        if (contentType) {
-          throw new IOException("duplicate Content-Type");
-        }
-        contentType = true;
-        requireContentType(value);
-        continue;
-      }
-      if (!name.equals("content-length")) {
-        continue;
-      }
-      if (result >= 0 || value.isEmpty() || !value.chars().allMatch(c -> c >= '0' && c <= '9')) {
-        throw new IOException("invalid or duplicate Content-Length");
-      }
-      try {
-        result = Integer.parseInt(value);
-      } catch (NumberFormatException failure) {
-        throw new IOException("Content-Length is too large", failure);
-      }
-      if (result > MAX_BODY) {
-        throw new IOException("frame body is too large");
-      }
+      return new HeaderField(name, rawValue.trim());
     }
-    if (result < 0) {
-      throw new IOException("missing Content-Length");
+  }
+
+  private static int contentLength(String value) throws IOException {
+    if (value.isEmpty() || !value.chars().allMatch(c -> c >= '0' && c <= '9')) {
+      throw new IOException("invalid or duplicate Content-Length");
     }
-    return result;
+    int bytes;
+    try {
+      bytes = Integer.parseInt(value);
+    } catch (NumberFormatException failure) {
+      throw new IOException("Content-Length is too large", failure);
+    }
+    if (bytes > MAX_BODY) {
+      throw new IOException("frame body is too large");
+    }
+    return bytes;
   }
 
   /// Accepts only the JSON-RPC media type and its UTF-8 charset.

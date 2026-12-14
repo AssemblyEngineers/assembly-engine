@@ -1,11 +1,12 @@
 package org.assemblyengine.build.fixtures;
 
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,6 +14,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
 
 /// Exercises the complete turn driver with an independently scripted subprocess.
@@ -41,28 +43,77 @@ class LspRuntimeReplayTest {
 
   @Test
   void replaysLifecycleAndRejectsAnUnexpectedPublication() throws Exception {
-    Path fixture = FIXTURES.resolve("lsp/lifecycle");
-    Path identitySite = temporary.resolve("identity");
-    LspRuntimeCases.materialize(FIXTURES, fixture, identitySite);
-    String snapshot = LspRuntimeInitialSnapshot.of(ENGINE.getParent(), identitySite);
-    String initialize = LspRuntimeCases.lines(fixture.resolve("server.jsonl"), identitySite).getFirst();
-    LspRuntimeReplay.run(ENGINE.getParent(), fixture, temporary.resolve("good"), command(snapshot, initialize, "good"), Duration.ofSeconds(5));
-    IOException failure = assertThrows(IOException.class, () -> LspRuntimeReplay.run(ENGINE.getParent(), fixture,
-        temporary.resolve("bad"), command(snapshot, initialize, "extra"), Duration.ofSeconds(5)));
-    assertTrue(failure.getSuppressed().length == 0);
+    var fixture = lifecycle();
+    LspRuntimeReplay.run(
+        ENGINE.getParent(),
+        fixture.path(),
+        temporary.resolve("good"),
+        fixture.command("good"),
+        Duration.ofSeconds(5));
+    IOException failure =
+        assertThrows(
+            IOException.class,
+            () ->
+                LspRuntimeReplay.run(
+                    ENGINE.getParent(),
+                    fixture.path(),
+                    temporary.resolve("bad"),
+                    fixture.command("extra"),
+                    Duration.ofSeconds(5)));
+    assertEquals(
+        "lifecycle turn 2: unexpected frame: {\"jsonrpc\":\"2.0\",\"method\":\"unexpected\"}",
+        failure.getMessage());
+    assertEquals(0, failure.getSuppressed().length);
+  }
+
+  @Test
+  void retriesThePendingInitialProbeAndRequiresTheExpectedSnapshot() throws Exception {
+    var fixture = lifecycle();
+    Duration timeout = Duration.ofSeconds(5);
+    LspRuntimeReplay.run(
+        ENGINE.getParent(),
+        fixture.path(),
+        temporary.resolve("pending"),
+        fixture.command("pending"),
+        timeout);
+    IOException failure =
+        assertThrows(
+            IOException.class,
+            () ->
+                LspRuntimeReplay.run(
+                    ENGINE.getParent(),
+                    fixture.path(),
+                    temporary.resolve("other-snapshot"),
+                    fixture.command("pending-wrong-snapshot"),
+                    timeout));
+    String message = failure.getMessage();
+    assertTrue(
+        message.startsWith(
+            "lifecycle turn 2: initial barrier expected clean snapshot "
+                + fixture.snapshot()
+                + ", got "),
+        message);
+    assertTrue(
+        message.contains("\"snapshot\":\"" + FakeServer.otherSnapshot(fixture.snapshot()) + "\""),
+        message);
+    assertEquals(0, failure.getSuppressed().length);
   }
 
   @Test
   void reportsSiteChangesAlongsideOutputTimeoutAndExitFailures() throws Exception {
-    Path fixture = FIXTURES.resolve("lsp/lifecycle");
-    Path identitySite = temporary.resolve("identity");
-    LspRuntimeCases.materialize(FIXTURES, fixture, identitySite);
-    String snapshot = LspRuntimeInitialSnapshot.of(ENGINE.getParent(), identitySite);
-    String initialize = LspRuntimeCases.lines(fixture.resolve("server.jsonl"), identitySite).getFirst();
+    var fixture = lifecycle();
 
     for (String behavior : List.of("wrong-write", "hang-write", "exit-write")) {
-      IOException failure = assertThrows(IOException.class, () -> LspRuntimeReplay.run(ENGINE.getParent(), fixture,
-          temporary.resolve(behavior), command(snapshot, initialize, behavior), Duration.ofSeconds(2)));
+      IOException failure =
+          assertThrows(
+              IOException.class,
+              () ->
+                  LspRuntimeReplay.run(
+                      ENGINE.getParent(),
+                      fixture.path(),
+                      temporary.resolve(behavior),
+                      fixture.command(behavior),
+                      Duration.ofSeconds(2)));
       String primary = failure.getMessage();
       assertTrue(behavior.equals("wrong-write") ? primary.contains("turn 1")
           : behavior.equals("hang-write") ? primary.contains("timed out") : primary.contains("exited 7"), primary);
@@ -83,15 +134,19 @@ class LspRuntimeReplayTest {
 
   @Test
   void detectsEachEntryChangeOnItsOwn() throws Exception {
-    Path fixture = FIXTURES.resolve("lsp/lifecycle");
-    Path identitySite = temporary.resolve("identity");
-    LspRuntimeCases.materialize(FIXTURES, fixture, identitySite);
-    String snapshot = LspRuntimeInitialSnapshot.of(ENGINE.getParent(), identitySite);
-    String initialize = LspRuntimeCases.lines(fixture.resolve("server.jsonl"), identitySite).getFirst();
+    var fixture = lifecycle();
 
     for (String behavior : List.of("wrong-dir", "wrong-bytes", "wrong-delete", "wrong-link")) {
-      IOException failure = assertThrows(IOException.class, () -> LspRuntimeReplay.run(ENGINE.getParent(), fixture,
-          temporary.resolve(behavior), command(snapshot, initialize, behavior), Duration.ofSeconds(2)));
+      IOException failure =
+          assertThrows(
+              IOException.class,
+              () ->
+                  LspRuntimeReplay.run(
+                      ENGINE.getParent(),
+                      fixture.path(),
+                      temporary.resolve(behavior),
+                      fixture.command(behavior),
+                      Duration.ofSeconds(2)));
       assertTrue(failure.getMessage().contains("turn 1"));
       assertTrue(failure.getSuppressed().length == 1);
       assertTrue(failure.getSuppressed()[0].getMessage().contains("site contents changed"));
@@ -100,20 +155,21 @@ class LspRuntimeReplayTest {
 
   @Test
   void checksTheExactServeLedgerThroughoutTheSession() throws Throwable {
-    Path fixture = FIXTURES.resolve("lsp/lifecycle");
-    Path identitySite = temporary.resolve("identity");
-    LspRuntimeCases.materialize(FIXTURES, fixture, identitySite);
-    String snapshot = LspRuntimeInitialSnapshot.of(ENGINE.getParent(), identitySite);
-    String initialize = LspRuntimeCases.lines(fixture.resolve("server.jsonl"), identitySite).getFirst();
+    var fixture = lifecycle();
 
     for (String behavior : List.of("serve-good", "serve-ledger", "serve-extra", "serve-design", "serve-leak")) {
-      var action = (org.junit.jupiter.api.function.Executable) () -> LspRuntimeReplay.run(
-          ENGINE.getParent(), fixture, temporary.resolve(behavior), command(snapshot, initialize, behavior),
-          Duration.ofSeconds(SERVE_REPLAY_TIMEOUT_SECONDS),
-          LspRuntimeProcess.Observation.DISABLED,
-          UnaryOperator.identity(),
-          (_, _) -> {},
-          LspRuntimeReplay.ServeMode.TRACK_EXPECTED_LEDGER);
+      Executable action =
+          () ->
+              LspRuntimeReplay.run(
+                  ENGINE.getParent(),
+                  fixture.path(),
+                  temporary.resolve(behavior),
+                  fixture.command(behavior),
+                  Duration.ofSeconds(SERVE_REPLAY_TIMEOUT_SECONDS),
+                  LspRuntimeProcess.Observation.DISABLED,
+                  UnaryOperator.identity(),
+                  (_, _) -> {},
+                  LspRuntimeReplay.ServeMode.TRACK_EXPECTED_LEDGER);
       if (behavior.equals("serve-good")) {
         action.execute();
       } else {
@@ -123,59 +179,130 @@ class LspRuntimeReplayTest {
     }
   }
 
-  private static List<String> command(String snapshot, String initialize, String behavior) throws Exception {
-    String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-    String classes = Path.of(FakeServer.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString();
-    return List.of(java, "-cp", classes, FakeServer.class.getName(), snapshot, initialize, behavior);
+  private LifecycleFixture lifecycle() throws IOException {
+    Path fixture = FIXTURES.resolve("lsp/lifecycle");
+    Path identitySite = temporary.resolve("identity");
+    LspRuntimeCases.materialize(FIXTURES, fixture, identitySite);
+    String snapshot = LspRuntimeInitialSnapshot.of(ENGINE.getParent(), identitySite);
+    String initialize =
+        LspRuntimeCases.lines(fixture.resolve("server.jsonl"), identitySite).getFirst();
+    return new LifecycleFixture(fixture, snapshot, initialize);
+  }
+
+  private record LifecycleFixture(Path path, String snapshot, String initialize) {
+    List<String> command(String behavior) throws URISyntaxException {
+      String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+      String classes =
+          Path.of(FakeServer.class.getProtectionDomain().getCodeSource().getLocation().toURI())
+              .toString();
+      return List.of(
+          java, "-cp", classes, FakeServer.class.getName(), snapshot, initialize, behavior);
+    }
   }
 
   /// Supplies a deterministic lifecycle transcript from a separate JVM.
   public static final class FakeServer {
-    private FakeServer() {}
+    private static final String INITIAL_PROBE = "__ae_runtime_barrier_1_0";
+    private static final String RETRY_PROBE = "__ae_runtime_barrier_1_1";
+    private static final Path LEDGER = Path.of(".ae/jobs/serve-1");
+    private final String snapshot;
+    private final String initialized;
+    private final String behavior;
 
-    public static void main(String[] args) throws Exception {
-      if (args[2].startsWith("serve-")) {
-        Files.createDirectories(Path.of(".ae/jobs"));
-        Files.writeString(Path.of(".ae/jobs/serve-1"), args[2].equals("serve-ledger") ? "wrong" : "");
-        if (args[2].equals("serve-extra")) Files.writeString(Path.of(".ae/jobs/extra"), "");
-        if (args[2].equals("serve-design")) Files.writeString(Path.of("unexpected.ae"), "wrong");
+    private FakeServer(String snapshot, String initialized, String behavior) {
+      this.snapshot = snapshot;
+      this.initialized = initialized;
+      this.behavior = behavior;
+    }
+
+    public static void main(String[] args) throws IOException, InterruptedException {
+      var server = new FakeServer(args[0], args[1], args[2]);
+      if (server.behavior.startsWith("serve-")) {
+        server.createLedger();
       }
-      while (true) {
-        var next = LspRuntimeFrames.read(System.in);
-        if (next.isEmpty()) {
-          return;
-        }
+      server.replay();
+    }
+
+    private void createLedger() throws IOException {
+      Files.createDirectories(LEDGER.getParent());
+      Files.writeString(LEDGER, behavior.equals("serve-ledger") ? "wrong" : "");
+      if (behavior.equals("serve-extra")) {
+        Files.writeString(Path.of(".ae/jobs/extra"), "");
+      }
+      if (behavior.equals("serve-design")) {
+        Files.writeString(Path.of("unexpected.ae"), "wrong");
+      }
+    }
+
+    private void replay() throws IOException, InterruptedException {
+      for (var next = LspRuntimeFrames.read(System.in);
+          next.isPresent();
+          next = LspRuntimeFrames.read(System.in)) {
         String input = next.orElseThrow();
         if (input.contains("\"method\":\"initialize\"")) {
-          if (args[2].startsWith("wrong-") || args[2].equals("hang-write")) {
-            changeSite(args[2]);
-            if (args[2].equals("hang-write")) {
-              Thread.sleep(30000);
-            }
-            frame("{}");
-            continue;
-          }
-          frame(args[1]);
+          initialize();
         } else if (input.contains("\"method\":\"ae/elements\"")) {
-          if (args[2].equals("extra")) {
-            frame("{\"jsonrpc\":\"2.0\",\"method\":\"unexpected\"}");
-          }
-          frame("{\"jsonrpc\":\"2.0\",\"id\":\"__ae_runtime_barrier_1_0\",\"result\":{\"versions\":{},\"snapshot\":\""
-              + args[0] + "\",\"stale\":false,\"elements\":[]}}");
+          elements(input);
         } else if (input.contains("\"method\":\"shutdown\"")) {
           frame("{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":null}");
         } else if (input.contains("\"method\":\"exit\"")) {
-          if (args[2].equals("exit-write")) {
-            // Let the replay verify this turn before reporting the site mutation.
-            while (LspRuntimeFrames.read(System.in).isPresent()) {}
-            changeSite(args[2]);
-            System.exit(7);
-          }
-          if (args[2].startsWith("serve-") && !args[2].equals("serve-leak")) {
-            Files.delete(Path.of(".ae/jobs/serve-1"));
-          }
+          exit();
           return;
         }
+      }
+    }
+
+    private void initialize() throws IOException, InterruptedException {
+      if (behavior.startsWith("wrong-") || behavior.equals("hang-write")) {
+        changeSite(behavior);
+        if (behavior.equals("hang-write")) {
+          Thread.sleep(30000);
+        }
+        frame("{}");
+        return;
+      }
+      frame(initialized);
+    }
+
+    private void elements(String input) throws IOException {
+      if (behavior.equals("extra")) {
+        frame("{\"jsonrpc\":\"2.0\",\"method\":\"unexpected\"}");
+      }
+      boolean retry = behavior.startsWith("pending");
+      if (retry && input.contains("\"id\":\"" + INITIAL_PROBE + "\"")) {
+        elementsResult(INITIAL_PROBE, "null", true);
+        return;
+      }
+      String identity =
+          behavior.equals("pending-wrong-snapshot") ? otherSnapshot(snapshot) : snapshot;
+      elementsResult(retry ? RETRY_PROBE : INITIAL_PROBE, "\"" + identity + "\"", false);
+    }
+
+    private static void elementsResult(String id, String snapshot, boolean stale)
+        throws IOException {
+      frame(
+          "{\"jsonrpc\":\"2.0\",\"id\":\""
+              + id
+              + "\",\"result\":{\"versions\":{},\"snapshot\":"
+              + snapshot
+              + ",\"stale\":"
+              + stale
+              + ",\"elements\":[]}}");
+    }
+
+    private static String otherSnapshot(String snapshot) {
+      return (snapshot.charAt(0) == '0' ? "1" : "0") + snapshot.substring(1);
+    }
+
+    private void exit() throws IOException {
+      if (behavior.equals("exit-write")) {
+        // Let the replay verify this turn before reporting the site mutation.
+        while (LspRuntimeFrames.read(System.in).isPresent()) {}
+        changeSite(behavior);
+        System.exit(7);
+      }
+      if (behavior.startsWith("serve-") && !behavior.equals("serve-leak")) {
+        Files.delete(LEDGER);
       }
     }
 
