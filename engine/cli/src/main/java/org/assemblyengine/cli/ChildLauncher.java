@@ -57,6 +57,10 @@ final class ChildLauncher implements Launcher {
       command.addAll(List.of("--add-modules", "ALL-DEFAULT"));
       if (modules != null) {
         command.add("--enable-native-access=" + ServeChild.class.getModule().getName());
+      } else if (ServeChild.class.getModule().isNativeAccessEnabled()) {
+        // A classpath worker needs the same descriptor operations as its parent. Carry the
+        // caller's explicit grant only when the parent already runs with native access.
+        command.add("--enable-native-access=ALL-UNNAMED");
       }
     }
     if (modules != null) {
