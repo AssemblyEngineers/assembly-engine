@@ -17,16 +17,17 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
+import org.assemblyengine.authoring.Catalog;
 import org.assemblyengine.authoring.JobEnd;
 import org.assemblyengine.authoring.OfferedSolver;
 import org.assemblyengine.authoring.SolveJob;
-import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.lsp.ToolProjection;
 import org.assemblyengine.serve.ChildChannel;
@@ -48,6 +49,7 @@ final class WorkerJobs implements Worker.Jobs {
   private final WorkerTools tools;
   private final ExecutorService authoring;
   private final WorkerLog log;
+  // The reader and the authoring executor access job state under this worker's monitor.
   private final Map<String, Running> running = new LinkedHashMap<>();
   private final Map<String, JsonObject> completed = new LinkedHashMap<>();
   private final Map<Delivery.Retained, List<JsonObject>> preparing = new LinkedHashMap<>();
@@ -67,6 +69,12 @@ final class WorkerJobs implements Worker.Jobs {
       String element,
       ToolBinding binding,
       ToolProjection projection) {}
+
+  /// A catalog and the solver it offers for this request.
+  private record RegisteredSolver(Catalog catalog, OfferedSolver solver) {}
+
+  /// The validated target and its declared output members.
+  private record AdmittedTarget(WorkerSolveTarget target, Set<String> members) {}
 
   /// A solve and requests waiting for its actual exit.
   private record Running(
@@ -105,54 +113,80 @@ final class WorkerJobs implements Worker.Jobs {
     if (!message.members().containsKey("id")) return;
     String method = ((JsonString) Objects.requireNonNull(message.members().get("method"))).value();
     if (method.equals("ae/job/start")) {
-      var request = startRequest(message, retained);
-      synchronized (this) {
-        for (var entry : running.entrySet()) {
-          if (request.isPresent()
-              && matches(entry.getValue().key(), retained, request.orElseThrow())) {
-            started(channel, message, entry.getKey());
-            return;
-          }
-        }
-        if (request.isPresent()) {
-          var waiting = preparing.get(retained);
-          if (waiting != null) {
-            waiting.add(message);
-            return;
-          }
-          preparing.put(retained, new ArrayList<>());
-        }
-      }
-      var preparation = request.isPresent() ? Preparation.SHARED : Preparation.SEPARATE;
-      authoring.execute(() -> startUnchecked(channel, message, retained, preparation));
-      return;
+      queueStart(channel, message, retained);
+    } else {
+      handleExisting(channel, message, retained, method);
     }
+  }
+
+  /// Keeps authoring preparation off the reader so it can take requests for active jobs.
+  private void queueStart(ChildChannel channel, JsonObject message, Delivery.Retained retained)
+      throws IOException {
+    var request = shareableStart(message, retained);
+    if (request.isPresent() && joinStart(channel, message, retained, request.orElseThrow())) return;
+    var preparation = request.isPresent() ? Preparation.SHARED : Preparation.SEPARATE;
+    authoring.execute(() -> startUnchecked(channel, message, retained, preparation));
+  }
+
+  /// Joins a running job or its generation's preparation, otherwise reserves the preparation.
+  private synchronized boolean joinStart(
+      ChildChannel channel, JsonObject message, Delivery.Retained retained, WorkerJobStart request)
+      throws IOException {
+    for (var entry : running.entrySet()) {
+      if (matches(entry.getValue().key(), retained, request)) {
+        started(channel, message, entry.getKey());
+        return true;
+      }
+    }
+    var waiting = preparing.get(retained);
+    if (waiting != null) {
+      waiting.add(message);
+      return true;
+    }
+    preparing.put(retained, new ArrayList<>());
+    return false;
+  }
+
+  /// Checks request shape before looking up any job state.
+  private void handleExisting(
+      ChildChannel channel, JsonObject message, Delivery.Retained retained, String method)
+      throws IOException {
     if (!(message.members().get("params") instanceof JsonObject params)
         || !(params.members().get("job") instanceof JsonString(String job))) {
       error(channel, message, INVALID_PARAMS, "Invalid params", Map.of());
       return;
     }
-    synchronized (this) {
-      Running active = running.get(job);
-      JsonObject record = completed.get(job);
-      if (active == null && record == null) {
-        error(channel, message, INVALID_PARAMS, "Unknown job", Map.of("job", new JsonString(job)));
-      } else if (method.equals("ae/job/result")) {
-        if (active == null)
+    answerExisting(channel, message, retained, method, job);
+  }
+
+  /// Keeps lookup and the decision to wait atomic with respect to job completion.
+  private synchronized void answerExisting(
+      ChildChannel channel,
+      JsonObject message,
+      Delivery.Retained retained,
+      String method,
+      String job)
+      throws IOException {
+    Running active = running.get(job);
+    JsonObject record = completed.get(job);
+    if (active == null && record == null) {
+      error(channel, message, INVALID_PARAMS, "Unknown job", Map.of("job", new JsonString(job)));
+      return;
+    }
+    switch (method) {
+      case "ae/job/result" -> {
+        if (active == null) {
           result(
               channel,
               message,
               WorkerResult.response(site, Objects.requireNonNull(record), retained));
-        else
-          active
-              .results()
-              .add(
-                  new ResultRequest(
-                      message,
-                      retained,
-                      WorkerResult.current(
-                          site, active.key().binding(), active.key().element(), retained)));
-      } else if (method.equals("ae/job/cancel") || method.equals("ae/job/discard")) {
+        } else {
+          var key = active.key();
+          var text = WorkerResult.current(site, key.binding(), key.element(), retained);
+          active.results().add(new ResultRequest(message, retained, text));
+        }
+      }
+      case "ae/job/cancel", "ae/job/discard" -> {
         if (active == null) {
           if (method.equals("ae/job/discard")) discard(channel, job);
           result(channel, message, JsonNull.NULL);
@@ -160,9 +194,8 @@ final class WorkerJobs implements Worker.Jobs {
           active.solve().cancel();
           active.cancels().add(message);
         }
-      } else {
-        error(channel, message, METHOD_NOT_FOUND, "Method not found", Map.of());
       }
+      default -> error(channel, message, METHOD_NOT_FOUND, "Method not found", Map.of());
     }
   }
 
@@ -192,50 +225,30 @@ final class WorkerJobs implements Worker.Jobs {
   }
 
   /// Parses starts eligible to share work on this exact captured generation.
-  private static Optional<ToolRequest.Begin> startRequest(
+  private static Optional<WorkerJobStart> shareableStart(
       JsonObject message, Delivery.Retained retained) {
-    if (retained.blocked()
-        || retained.snapshot().isEmpty()
-        || retained.load().isEmpty()
-        || retained.load().orElseThrow().checkpoint().isEmpty()
-        || !(message.members().get("params") instanceof JsonObject params)
-        || !(params.members().get("solver") instanceof JsonString solver)) return Optional.empty();
-    var translated = new LinkedHashMap<>(params.members());
-    translated.put("tool", solver);
-    var parsed = ToolRequest.read("ae/tool/begin", new JsonObject(translated));
-    if (parsed.isEmpty()
-        || !(parsed.orElseThrow() instanceof ToolRequest.Begin request)
-        || request
-            .target()
-            .snapshot()
-            .filter(value -> !value.equals(retained.snapshot().orElseThrow()))
-            .isPresent()) return Optional.empty();
-    return Optional.of(request);
+    if (retained.blocked()) return Optional.empty();
+    return WorkerJobStart.read(message)
+        .filter(request ->
+            WorkerCheckpoint.current(retained, request.target().snapshot().orElse(null))
+                .isPresent());
   }
 
   /// Resolves a request using only the values validated for the running solve.
-  private static boolean matches(
-      StartKey key, Delivery.Retained retained, ToolRequest.Begin request) {
+  private static boolean matches(StartKey key, Delivery.Retained retained, WorkerJobStart request) {
     return key.retained().equals(retained)
         && key.component().equals(request.component())
-        && key.solver().equals(request.tool())
+        && key.solver().equals(request.solver())
         && WorkerBinding.target(key.binding(), key.projection(), request.target())
             .filter(element -> element.name().equals(key.element()))
             .isPresent();
   }
 
-  /// Prepares, registers and runs a solve from the request's captured generation.
+  /// Orders the refusals before any job is registered with the front.
   private void start(ChildChannel channel, JsonObject message, Delivery.Retained retained)
       throws IOException {
-    if (!(message.members().get("params") instanceof JsonObject params)
-        || !(params.members().get("solver") instanceof JsonString solver)) {
-      error(channel, message, INVALID_PARAMS, "Invalid params", Map.of());
-      return;
-    }
-    var translated = new LinkedHashMap<>(params.members());
-    translated.put("tool", solver);
-    Optional<ToolRequest> parsed = ToolRequest.read("ae/tool/begin", new JsonObject(translated));
-    if (parsed.isEmpty() || !(parsed.orElseThrow() instanceof ToolRequest.Begin request)) {
+    var parsed = WorkerJobStart.read(message);
+    if (parsed.isEmpty()) {
       error(channel, message, INVALID_PARAMS, "Invalid params", Map.of());
       return;
     }
@@ -248,93 +261,120 @@ final class WorkerJobs implements Worker.Jobs {
           Map.of("reason", new JsonString("time_limit")));
       return;
     }
-    if (retained.snapshot().isEmpty()
-        || retained.load().isEmpty()
-        || retained.load().orElseThrow().checkpoint().isEmpty()
-        || request
-            .target()
-            .snapshot()
-            .filter(value -> !value.equals(retained.snapshot().orElseThrow()))
-            .isPresent()) {
+    var request = parsed.orElseThrow();
+    var current = WorkerCheckpoint.current(retained, request.target().snapshot().orElse(null));
+    if (current.isEmpty()) {
       error(channel, message, CONTENT_MODIFIED, "Content modified", Map.of());
       return;
     }
-    Delivery.Load load = retained.load().orElseThrow();
-    var capture = WorkerSolve.validate(load.checkpoint().orElseThrow());
-    var projection = ToolProjection.from(load.current().initialization());
-    if (capture.isEmpty() || projection.isEmpty()) {
+    var checkpoint = current.orElseThrow();
+    var inputs = request.capture(checkpoint);
+    if (inputs.isEmpty()) {
       error(channel, message, CONTENT_MODIFIED, "Content modified", Map.of());
       return;
     }
-    var binding = capture.orElseThrow().binding();
-    var target = WorkerBinding.target(binding, projection.orElseThrow(), request.target());
-    var problem = target.flatMap(element -> WorkerSolve.problem(capture.orElseThrow(), element));
-    if (target.isPresent() && problem.isEmpty()) {
-      error(channel, message, CONTENT_MODIFIED, "Content modified", Map.of());
-      return;
-    }
-    if (tools.registrationUnavailable(load)) {
-      error(channel, message, INVALID_PARAMS, "Unknown solver", Map.of("solver", solver));
-      return;
-    }
-    var registered = WorkerSolve.loadCatalog(capture.orElseThrow());
-    var offered =
-        registered.catalog().stream()
-            .flatMap(catalog -> catalog.solvers().stream())
-            .filter(value ->
-                value.component().equals(request.component())
-                    && value.declaration().name().text().equals(request.tool())
-                    && load.uses().contains(value.component()))
-            .findFirst();
+    var captured = inputs.orElseThrow();
+    var offered = registeredSolver(checkpoint.load(), request, captured.solve());
     if (offered.isEmpty()) {
-      error(channel, message, INVALID_PARAMS, "Unknown solver", Map.of("solver", solver));
+      error(
+          channel,
+          message,
+          INVALID_PARAMS,
+          "Unknown solver",
+          Map.of("solver", new JsonString(request.solver())));
       return;
     }
-    if (target.isEmpty()) {
+    var registered = offered.orElseThrow();
+    var admitted = admitTarget(channel, message, captured, registered.solver());
+    if (admitted.isEmpty()
+        || !admitLaunch(channel, message, request.component(), captured.binding())) {
+      return;
+    }
+    var selection = admitted.orElseThrow();
+    String element = selection.target().element().name();
+    var key =
+        new StartKey(
+            retained,
+            request.component(),
+            request.solver(),
+            element,
+            captured.binding(),
+            captured.projection());
+    launch(channel, message, request.jobId(checkpoint, element), key, registered, selection);
+  }
+
+  /// Loads a validated checkpoint's catalog only if this generation can register authoring parts.
+  private Optional<RegisteredSolver> registeredSolver(
+      Delivery.Load load, WorkerJobStart request, WorkerSolve.Capture capture) {
+    if (tools.registrationUnavailable(load)) return Optional.empty();
+    return WorkerSolve.loadCatalog(capture)
+        .catalog()
+        .flatMap(catalog ->
+            catalog.solvers().stream()
+                .filter(value ->
+                    value.component().equals(request.component())
+                        && value.declaration().name().text().equals(request.solver())
+                        && load.uses().contains(value.component()))
+                .findFirst()
+                .map(solver -> new RegisteredSolver(catalog, solver)));
+  }
+
+  /// A registered solver must exist before an unknown target can be refused.
+  private static Optional<AdmittedTarget> admitTarget(
+      ChildChannel channel,
+      JsonObject message,
+      WorkerJobStart.Captured capture,
+      OfferedSolver solver)
+      throws IOException {
+    if (capture.target().isEmpty()) {
       error(channel, message, INVALID_PARAMS, "Unknown element", Map.of());
-      return;
+      return Optional.empty();
     }
-    var element = target.orElseThrow();
-    var kind =
-        binding.metadata().orElseThrow().kinds().stream()
-            .filter(value ->
-                value.component().equals(element.component())
-                    && value.name().equals(element.kind()))
-            .findFirst();
-    if (kind.isEmpty() || kind.orElseThrow().solved().isEmpty()) {
+    var target = capture.target().orElseThrow();
+    var element = target.element();
+    var members =
+        WorkerSolveTarget.declaredKind(capture.binding(), element)
+            .flatMap(EditorResult.Kind::solved);
+    if (members.isEmpty()) {
       error(channel, message, CONTENT_MODIFIED, "Content modified", Map.of());
-      return;
+      return Optional.empty();
     }
-    if (!offered.orElseThrow().declaration().kinds().contains(new Name(element.kind()))) {
+    if (!target.accepts(solver)) {
       error(
           channel,
           message,
           INVALID_PARAMS,
           "Wrong kind",
           Map.of("kind", new JsonString(element.kind())));
-      return;
+      return Optional.empty();
     }
-    String path = element.start().path();
-    if (binding.metadata().orElseThrow().libraries().keySet().stream()
-        .anyMatch(root -> path.startsWith(root + "/"))) {
+    if (target.locked(capture.binding())) {
       error(
           channel,
           message,
           BLOCKED_REQUEST,
           "Locked library",
-          Map.of("path", new JsonString(path)));
-      return;
+          Map.of("path", new JsonString(element.start().path())));
+      return Optional.empty();
     }
-    if (tools.openSession().isPresent()) {
+    return Optional.of(new AdmittedTarget(target, members.orElseThrow()));
+  }
+
+  /// Checks mutable admission state on the shared authoring executor before requesting a job.
+  private boolean admitLaunch(
+      ChildChannel channel, JsonObject message, String component, ToolBinding binding)
+      throws IOException {
+    var session = tools.openSession();
+    if (session.isPresent()) {
       error(
           channel,
           message,
           BLOCKED_REQUEST,
           "Session open",
-          Map.of("session", new JsonString(tools.openSession().orElseThrow())));
-      return;
+          Map.of("session", new JsonString(session.orElseThrow())));
+      return false;
     }
-    var refusal = SolverStore.admission(site, request.component(), binding.facts().elements());
+    var refusal = SolverStore.admission(site, component, binding.facts().elements());
     if (refusal.isPresent()) {
       var finding = refusal.orElseThrow();
       error(
@@ -343,59 +383,29 @@ final class WorkerJobs implements Worker.Jobs {
           BLOCKED_REQUEST,
           finding.message(),
           Map.of("code", new JsonString(finding.code().text())));
-      return;
+      return false;
     }
+    return true;
+  }
 
-    String job =
-        Fingerprint.of(
-                new JsonObject(
-                    Map.of(
-                        "component",
-                        new JsonString(request.component()),
-                        "solver",
-                        solver,
-                        "element",
-                        new JsonString(element.name()),
-                        "snapshot",
-                        new JsonString(retained.snapshot().orElseThrow()),
-                        "serve",
-                        new JsonInteger(load.serve()))))
-            .digits();
+  /// Waits for the front's acknowledgment before touching the job directory or publishing the job.
+  private void launch(
+      ChildChannel channel,
+      JsonObject message,
+      String job,
+      StartKey key,
+      RegisteredSolver registered,
+      AdmittedTarget admitted)
+      throws IOException {
     channel.registerJob(Objects.requireNonNull(message.members().get("id")), job);
     Path directory = directory(job);
     remove(directory);
     Files.createDirectories(directory);
     var solve =
-        new SolveJob(
-            registered.catalog().orElseThrow(),
-            (done, total) -> progress(channel, job, done, total));
-    synchronized (this) {
-      completed.remove(job);
-      discarded.remove(job);
-      var key =
-          new StartKey(
-              retained,
-              request.component(),
-              request.tool(),
-              element.name(),
-              binding,
-              projection.orElseThrow());
-      running.put(job, new Running(key, solve, new ArrayList<>(), new ArrayList<>()));
-      var waiting = preparing.get(retained);
-      if (waiting != null) {
-        var iterator = waiting.iterator();
-        while (iterator.hasNext()) {
-          JsonObject pending = iterator.next();
-          var candidate = startRequest(pending, retained);
-          if (candidate.isPresent() && matches(key, retained, candidate.orElseThrow())) {
-            started(channel, pending, job);
-            iterator.remove();
-          }
-        }
-      }
-    }
+        new SolveJob(registered.catalog(), (done, total) -> progress(channel, job, done, total));
+    publishRunning(channel, job, key, solve);
     started(channel, message, job);
-    var pinned = problem.orElseThrow().forSolver(offered.orElseThrow().declaration());
+    var pinned = admitted.target().problem().forSolver(registered.solver().declaration());
     JobEnd end;
     log.begin(directory);
     try (log) {
@@ -403,13 +413,32 @@ final class WorkerJobs implements Worker.Jobs {
           run(
               site,
               solve,
-              offered.orElseThrow(),
+              registered.solver(),
               pinned,
-              new Name(element.name()),
-              binding,
-              kind.orElseThrow().solved().orElseThrow().stream().sorted().map(Name::new).toList());
+              new Name(key.element()),
+              key.binding(),
+              WorkerSolveTarget.orderedMembers(admitted.members()));
     }
     finish(channel, job, end, pinned);
+  }
+
+  /// Makes the job visible to cancellation and result requests before replying to any start.
+  private synchronized void publishRunning(
+      ChildChannel channel, String job, StartKey key, SolveJob solve) throws IOException {
+    completed.remove(job);
+    discarded.remove(job);
+    running.put(job, new Running(key, solve, new ArrayList<>(), new ArrayList<>()));
+    var waiting = preparing.get(key.retained());
+    if (waiting == null) return;
+    var iterator = waiting.iterator();
+    while (iterator.hasNext()) {
+      JsonObject pending = iterator.next();
+      var candidate = shareableStart(pending, key.retained());
+      if (candidate.isPresent() && matches(key, key.retained(), candidate.orElseThrow())) {
+        started(channel, pending, job);
+        iterator.remove();
+      }
+    }
   }
 
   /// Captures the registering component's store after allocation and before invoking the solver.

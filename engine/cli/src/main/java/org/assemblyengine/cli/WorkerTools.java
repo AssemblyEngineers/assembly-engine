@@ -25,6 +25,7 @@ import org.assemblyengine.serve.ChildChannel;
 import org.assemblyengine.serve.Delivery;
 import org.assemblyengine.serve.ToolBinding;
 import org.assemblyengine.serve.Worker;
+import org.jspecify.annotations.Nullable;
 
 /// Dispatches tool requests against a retained binding and manages the live session.
 final class WorkerTools implements Worker.Tools {
@@ -106,107 +107,128 @@ final class WorkerTools implements Worker.Tools {
     if (!message.members().containsKey("id") && !(request instanceof ToolRequest.Move)) {
       return;
     }
-    if (request instanceof ToolRequest.Scratch scratch
-        && (!name(scratch.kind()) || !name(scratch.name()))) {
-      error(channel, message, -32602, "Invalid params", Map.of());
-      return;
-    }
-    if (request instanceof ToolRequest.Begin || request instanceof ToolRequest.Scratch) {
-      if (retained.blocked()) {
-        error(
-            channel,
-            message,
-            -32803,
-            "Compile stopped",
-            Map.of("reason", new JsonString("time_limit")));
-        return;
-      }
-      Optional<String> named =
-          request instanceof ToolRequest.Begin begin
-              ? begin.target().snapshot()
-              : ((ToolRequest.Scratch) request).snapshot();
-      if (retained.snapshot().isEmpty()
-          || retained.load().isEmpty()
-          || named
-              .filter(snapshot -> !retained.snapshot().orElseThrow().equals(snapshot))
-              .isPresent()
-          || retained.load().orElseThrow().checkpoint().isEmpty()) {
-        error(channel, message, -32801, "Content modified", Map.of());
-        return;
-      }
-    } else if (!knownSession(channel, message, request)) {
-      return;
-    }
-    Delivery.Load load = retained.load().orElseThrow();
-    ToolRequest.PointKey point =
-        switch (request) {
-          case ToolRequest.Move move -> move.key();
-          case ToolRequest.Insert insert -> insert.key();
-          case ToolRequest.Remove remove -> remove.key();
-          case ToolRequest.Begin _,
-              ToolRequest.Scratch _,
-              ToolRequest.Pick _,
-              ToolRequest.Range _,
-              ToolRequest.Gesture _,
-              ToolRequest.Commit _,
-              ToolRequest.Cancel _ ->
-              null;
-        };
-    Optional<ToolText.Current> pointText = Optional.empty();
-    if (point != null) {
-      ToolSession.PointOperation operation =
-          request instanceof ToolRequest.Insert
-              ? ToolSession.PointOperation.INSERT
-              : ToolSession.PointOperation.EXISTING;
-      if (!current().orElseThrow().session().valid(point.handle(), point.index(), operation)) {
-        error(channel, message, -32602, "Invalid params", Map.of());
-        return;
-      }
-      pointText = currentText(current().orElseThrow(), load);
-      if (pointText.isEmpty()) {
-        error(channel, message, -32801, "Content modified", Map.of());
-        return;
-      }
-    }
+    var load = requestLoad(channel, message, retained, request);
+    if (load.isEmpty()) return;
     try {
-      switch (request) {
-        case ToolRequest.Begin begin -> begin(channel, message, load, begin);
-        case ToolRequest.Scratch scratch -> scratch(channel, message, load, scratch);
-        case ToolRequest.Move move -> move(channel, pointText.orElseThrow(), move);
-        case ToolRequest.Insert insert ->
-            changed(
-                channel,
-                message,
-                pointText.orElseThrow(),
-                current()
-                    .orElseThrow()
-                    .session()
-                    .insert(
-                        new Name(insert.key().handle()),
-                        (int) insert.key().index(),
-                        insert.position()));
-        case ToolRequest.Remove remove ->
-            changed(
-                channel,
-                message,
-                pointText.orElseThrow(),
-                current()
-                    .orElseThrow()
-                    .session()
-                    .remove(new Name(remove.key().handle()), (int) remove.key().index()));
-        case ToolRequest.Pick pick ->
-            input(channel, message, load, current().orElseThrow().inputs().pick(pick));
-        case ToolRequest.Range range ->
-            input(channel, message, load, current().orElseThrow().inputs().range(range));
-        case ToolRequest.Gesture gesture ->
-            input(channel, message, load, current().orElseThrow().inputs().gesture(gesture));
-        case ToolRequest.Commit _ -> commit(channel, message, load);
-        case ToolRequest.Cancel _ -> cancel(channel, message);
-      }
+      dispatch(channel, message, load.orElseThrow(), request);
     } catch (ToolFailure failure) {
       channel.toolFailed();
       throw new IOException("tool failed", failure);
     }
+  }
+
+  /// An open needs the selected checkpoint. An operation on a live session uses current text.
+  private Optional<Delivery.Load> requestLoad(
+      ChildChannel channel, JsonObject message, Delivery.Retained retained, ToolRequest request)
+      throws IOException {
+    return switch (request) {
+      case ToolRequest.Begin begin ->
+          openingLoad(channel, message, retained, begin.target().snapshot().orElse(null));
+      case ToolRequest.Scratch scratch -> {
+        if (!name(scratch.kind()) || !name(scratch.name())) {
+          error(channel, message, -32602, "Invalid params", Map.of());
+          yield Optional.empty();
+        }
+        yield openingLoad(channel, message, retained, scratch.snapshot().orElse(null));
+      }
+      case ToolRequest.Move _,
+          ToolRequest.Insert _,
+          ToolRequest.Remove _,
+          ToolRequest.Pick _,
+          ToolRequest.Range _,
+          ToolRequest.Gesture _,
+          ToolRequest.Commit _,
+          ToolRequest.Cancel _ ->
+          knownSession(channel, message, request)
+              ? Optional.of(retained.load().orElseThrow())
+              : Optional.empty();
+    };
+  }
+
+  /// A stopped compile takes precedence over a missing or outdated checkpoint.
+  private static Optional<Delivery.Load> openingLoad(
+      ChildChannel channel, JsonObject message, Delivery.Retained retained, @Nullable String named)
+      throws IOException {
+    if (retained.blocked()) {
+      error(
+          channel,
+          message,
+          -32803,
+          "Compile stopped",
+          Map.of("reason", new JsonString("time_limit")));
+      return Optional.empty();
+    }
+    var checkpoint = WorkerCheckpoint.current(retained, named);
+    if (checkpoint.isEmpty()) {
+      error(channel, message, -32801, "Content modified", Map.of());
+    }
+    return checkpoint.map(WorkerCheckpoint::load);
+  }
+
+  /// Dispatches callbacks only after the request has passed its binding or session checks.
+  private void dispatch(
+      ChildChannel channel, JsonObject message, Delivery.Load load, ToolRequest request)
+      throws IOException {
+    switch (request) {
+      case ToolRequest.Begin begin -> begin(channel, message, load, begin);
+      case ToolRequest.Scratch scratch -> scratch(channel, message, load, scratch);
+      case ToolRequest.Move move -> {
+        var text =
+            pointText(channel, message, load, move.key(), ToolSession.PointOperation.EXISTING);
+        if (text.isPresent()) move(channel, text.orElseThrow(), move);
+      }
+      case ToolRequest.Insert insert -> {
+        var text =
+            pointText(channel, message, load, insert.key(), ToolSession.PointOperation.INSERT);
+        if (text.isPresent()) {
+          var key = insert.key();
+          var answer =
+              current()
+                  .orElseThrow()
+                  .session()
+                  .insert(new Name(key.handle()), (int) key.index(), insert.position());
+          changed(channel, message, text.orElseThrow(), answer);
+        }
+      }
+      case ToolRequest.Remove remove -> {
+        var text =
+            pointText(channel, message, load, remove.key(), ToolSession.PointOperation.EXISTING);
+        if (text.isPresent()) {
+          var key = remove.key();
+          var answer =
+              current().orElseThrow().session().remove(new Name(key.handle()), (int) key.index());
+          changed(channel, message, text.orElseThrow(), answer);
+        }
+      }
+      case ToolRequest.Pick pick ->
+          input(channel, message, load, current().orElseThrow().inputs().pick(pick));
+      case ToolRequest.Range range ->
+          input(channel, message, load, current().orElseThrow().inputs().range(range));
+      case ToolRequest.Gesture gesture ->
+          input(channel, message, load, current().orElseThrow().inputs().gesture(gesture));
+      case ToolRequest.Commit _ -> commit(channel, message, load);
+      case ToolRequest.Cancel _ -> cancel(channel, message);
+    }
+  }
+
+  /// A point must be valid in the pinned session before checking the current file.
+  private Optional<ToolText.Current> pointText(
+      ChildChannel channel,
+      JsonObject message,
+      Delivery.Load load,
+      ToolRequest.PointKey point,
+      ToolSession.PointOperation operation)
+      throws IOException {
+    Open open = current().orElseThrow();
+    if (!open.session().valid(point.handle(), point.index(), operation)) {
+      error(channel, message, -32602, "Invalid params", Map.of());
+      return Optional.empty();
+    }
+    var text = currentText(open, load);
+    if (text.isEmpty()) {
+      error(channel, message, -32801, "Content modified", Map.of());
+    }
+    return text;
   }
 
   /// Opens an existing element from the selected retained binding.
@@ -628,7 +650,7 @@ final class WorkerTools implements Worker.Tools {
     return true;
   }
 
-  /// Refuses a request for no live session and drops a notification for one.
+  /// Only the matching live session can accept an operation.
   private boolean knownSession(ChildChannel channel, JsonObject message, ToolRequest request)
       throws IOException {
     String id =
@@ -655,7 +677,7 @@ final class WorkerTools implements Worker.Tools {
     return slot instanceof Slot.Active active ? Optional.of(active.session()) : Optional.empty();
   }
 
-  /// The session that excludes a new solve, if one is open.
+  /// The session that excludes a new solve on the shared authoring executor, if one is open.
   Optional<String> openSession() {
     return current().map(Open::id);
   }

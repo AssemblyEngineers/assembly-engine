@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.TreeSet;
 import org.assemblyengine.authoring.JobEnd;
 import org.assemblyengine.authoring.SolveJob;
@@ -65,48 +66,9 @@ final class StandaloneWorker {
     Files.createDirectory(directory);
     if (stale) send(output, Map.of("directory", new JsonString(job)));
 
-    var solve =
-        new SolveJob(
-            selected.catalog(),
-            (done, total) -> {
-              try {
-                send(
-                    output,
-                    Map.of(
-                        "done",
-                        new JsonInteger(done),
-                        "total",
-                        total.isPresent() ? new JsonInteger(total.getAsLong()) : JsonNull.NULL));
-              } catch (IOException failure) {
-                throw new UncheckedIOException(failure);
-              }
-            });
+    var solve = new SolveJob(selected.catalog(), (done, total) -> progress(output, done, total));
     Thread.ofPlatform().daemon().start(() -> cancel(reader, solve));
-    var target =
-        selected.binding().facts().elements().stream()
-            .filter(value -> value.name().equals(element))
-            .findFirst()
-            .orElseThrow();
-    var kind =
-        selected.binding().metadata().orElseThrow().kinds().stream()
-            .filter(value ->
-                value.component().equals(target.component()) && value.name().equals(target.kind()))
-            .findFirst()
-            .orElseThrow();
-    JobEnd end;
-    log.begin(directory);
-    try (log) {
-      end =
-          WorkerJobs.run(
-              site,
-              solve,
-              selected.solver(),
-              selected.problem(),
-              new Name(element),
-              selected.binding(),
-              kind.solved().orElseThrow().stream().sorted().map(Name::new).toList(),
-              staged);
-    }
+    var end = solve(site, directory, log, selected, element, staged, solve);
     if (end instanceof JobEnd.Ended) {
       send(output, Map.of("cancelled", JsonNull.NULL));
       return 0;
@@ -118,19 +80,65 @@ final class StandaloneWorker {
       String summary = invalid.getClass().getName() + ": " + invalid.getMessage();
       result = result(site, job, checkpoint, selected, element, new JobEnd.Failed(summary), staged);
     }
-    // A run that solves every pending element saves the results of its done jobs together, once
-    // every job is done.
+    // A run that solves every pending element saves its successful results together at the end.
     if (!stale || !new JsonString("done").equals(result.members().get("outcome"))) {
-      byte[] bytes = CanonicalJson.write(result);
-      Files.write(directory.resolve("result.json"), bytes, StandardOpenOption.CREATE_NEW);
-      Files.writeString(
-          directory.resolve("result.json"),
-          "\n",
-          StandardCharsets.UTF_8,
-          StandardOpenOption.APPEND);
+      retain(directory, result);
     }
     send(output, Map.of("result", result));
     return 0;
+  }
+
+  /// Runs the selected solver with its declared outputs and the registered job's log.
+  private static JobEnd solve(
+      Path site,
+      Path directory,
+      WorkerLog log,
+      WorkerSolve selected,
+      String element,
+      Map<String, byte[]> staged,
+      SolveJob solve)
+      throws IOException {
+    var target =
+        selected.binding().facts().elements().stream()
+            .filter(value -> value.name().equals(element))
+            .findFirst()
+            .orElseThrow();
+    var kind = WorkerSolveTarget.declaredKind(selected.binding(), target).orElseThrow();
+    log.begin(directory);
+    try (log) {
+      return WorkerJobs.run(
+          site,
+          solve,
+          selected.solver(),
+          selected.problem(),
+          new Name(element),
+          selected.binding(),
+          WorkerSolveTarget.orderedMembers(kind.solved().orElseThrow()),
+          staged);
+    }
+  }
+
+  /// Refuses an existing result file so the worker cannot overwrite it.
+  private static void retain(Path directory, JsonObject result) throws IOException {
+    byte[] bytes = CanonicalJson.write(result);
+    Path path = directory.resolve("result.json");
+    Files.write(path, bytes, StandardOpenOption.CREATE_NEW);
+    Files.writeString(path, "\n", StandardCharsets.UTF_8, StandardOpenOption.APPEND);
+  }
+
+  /// Passes a broken output pipe through the solver callback boundary.
+  private static void progress(OutputStream output, long done, OptionalLong total) {
+    try {
+      send(
+          output,
+          Map.of(
+              "done",
+              new JsonInteger(done),
+              "total",
+              total.isPresent() ? new JsonInteger(total.getAsLong()) : JsonNull.NULL));
+    } catch (IOException failure) {
+      throw new UncheckedIOException(failure);
+    }
   }
 
   /// Constructs the retained result and projects the proposed edit against the saved file.
