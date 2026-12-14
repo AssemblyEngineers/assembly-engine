@@ -4,7 +4,6 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import tools.jackson.databind.JsonNode;
@@ -69,8 +68,12 @@ final class Runs {
     for (JsonNode tile : tiles) {
       JsonNode box = tile.path("box");
       boolean holds = false;
-      for (long z = box.path("cz").asLong(); z < box.path("cz").asLong() + box.path("count_z").asLong(); z++) {
-        for (long x = box.path("cx").asLong(); x < box.path("cx").asLong() + box.path("count_x").asLong(); x++) {
+      for (long z = box.path("cz").asLong();
+          z < box.path("cz").asLong() + box.path("count_z").asLong();
+          z++) {
+        for (long x = box.path("cx").asLong();
+            x < box.path("cx").asLong() + box.path("count_x").asLong();
+            x++) {
           holds |= chunks.contains(x + "," + z);
         }
       }
@@ -81,46 +84,22 @@ final class Runs {
 
   // One row: the cells from x to xEnd at this y and z, cut into runs.
   private void row(QueryView view, long x, long xEnd, long y, long z) {
-    Run before = runs.isEmpty() ? null : runs.getLast();
-    if (before != null && before.content() != null && Optional.of(before.content()).equals(view.at(x, y, z))) {
+    QueryView.Content before = runs.isEmpty() ? null : runs.getLast().content();
+    QueryView.Content first = x <= xEnd || before != null ? view.at(x, y, z).orElse(null) : null;
+    if (before != null && before.equals(first)) {
       facts.add("run-row-break");
     }
 
     long start = x;
     QueryView.Content current = null;
     for (long at = x; at <= xEnd; at++) {
-      Optional<QueryView.Content> content = view.at(at, y, z);
-      if (content.isEmpty()) {
-        unknown++;
-        facts.add("unknown-" + view.why(at, y, z));
-        // A top layer worked out from the height alone is right only when the lowest y is zero.
-        if (view.why(at, y, z).equals("above") && view.minY() != 0) {
-          facts.add("unknown-above-low-floor");
-        }
-        // A division that rounds toward zero would put a cell of a negative column in the chunk
-        // next to it, which a known neighbor shows.
-        if ((at < 0 || z < 0) && view.hasChunk(at / 16, z / 16)) {
-          facts.add("unknown-negative-neighbor");
-        }
+      QueryView.Content cell = at == x ? first : view.at(at, y, z).orElse(null);
+      if (cell == null) {
+        observeUnknown(view, at, y, z);
       } else {
-        chunks.add(Math.floorDiv(at, 16) + "," + Math.floorDiv(z, 16));
-        // The place of a cell in its chunk is a floored remainder: a remainder that drops the sign
-        // would read the mirrored cell of the chunk, which a case shows by a mirrored cell that
-        // holds something else.
-        long mirroredX = Math.floorDiv(at, 16) * 16 + Math.abs(at % 16);
-        long mirroredZ = Math.floorDiv(z, 16) * 16 + Math.abs(z % 16);
-        if (!view.at(mirroredX, y, z).equals(content)) {
-          facts.add("known-negative-x-differs");
-        }
-        if (!view.at(at, y, mirroredZ).equals(content)) {
-          facts.add("known-negative-z-differs");
-        }
-        if (y < 0) {
-          facts.add("known-below-zero");
-        }
+        observeKnown(view, at, y, z, cell);
       }
 
-      QueryView.Content cell = content.orElse(null);
       if (at > x && !Objects.equals(current, cell)) {
         close(start, at - 1, y, z, current);
         start = at;
@@ -130,12 +109,49 @@ final class Runs {
     close(start, xEnd, y, z, current);
   }
 
+  private void observeUnknown(QueryView view, long x, long y, long z) {
+    unknown++;
+    String reason = view.why(x, y, z);
+    facts.add("unknown-" + reason);
+    // A top layer worked out from the height alone is right only when the lowest y is zero.
+    if (reason.equals("above") && view.minY() != 0) {
+      facts.add("unknown-above-low-floor");
+    }
+    // A division that rounds toward zero would put a cell of a negative column in the chunk
+    // next to it, which a known neighbor shows.
+    if ((x < 0 || z < 0) && view.hasChunk(x / 16, z / 16)) {
+      facts.add("unknown-negative-neighbor");
+    }
+  }
+
+  private void observeKnown(QueryView view, long x, long y, long z, QueryView.Content content) {
+    long cx = Math.floorDiv(x, 16);
+    long cz = Math.floorDiv(z, 16);
+    chunks.add(cx + "," + cz);
+    // A remainder that drops the sign would read the mirrored cell of the chunk. Only a
+    // different position can show that the mirrored cell holds something else.
+    long mirroredX = cx * 16 + Math.abs(x % 16);
+    long mirroredZ = cz * 16 + Math.abs(z % 16);
+    if (mirroredX != x && !content.equals(view.at(mirroredX, y, z).orElse(null))) {
+      facts.add("known-negative-x-differs");
+    }
+    if (mirroredZ != z && !content.equals(view.at(x, y, mirroredZ).orElse(null))) {
+      facts.add("known-negative-z-differs");
+    }
+    if (y < 0) {
+      facts.add("known-below-zero");
+    }
+  }
+
   private void close(long from, long to, long y, long z, QueryView.Content content) {
     if (!runs.isEmpty() && content != null) {
       Run before = runs.getLast();
       QueryView.Content last = before.content();
       boolean sameRow = before.to()[1] == y && before.to()[2] == z;
-      if (sameRow && last != null && last.block().equals(content.block()) && last.properties().equals(content.properties())) {
+      if (sameRow
+          && last != null
+          && last.block().equals(content.block())
+          && last.properties().equals(content.properties())) {
         facts.add("run-payload-split");
       }
     }

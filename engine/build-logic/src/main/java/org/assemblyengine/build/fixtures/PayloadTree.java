@@ -39,15 +39,19 @@ final class PayloadTree {
   private static final int READ_DEPTH = 512;
   private static final int TEXT_DEPTH = 32;
   private static final int LONGEST_STRING = 65_535;
-  /// The quota a client reads the update tag of a block entity under. The game's reader charges each
-  /// tag it reads against it by its own accounting, which is not the length of the text or of the
-  /// bytes: a small tag is charged many times its size.
+
+  /// The quota a client reads the update tag of a block entity under. The game's reader charges
+  /// each tag it reads against it by its own accounting, which is not the length of the text or of
+  /// the bytes: a small tag is charged many times its size.
   static final long QUOTA = 2_097_152L;
+
   /// What the update tag holds besides the payload (its keys and the block entity's own fields) is
   /// charged against the same quota, so a payload may use the quota less this much.
   static final long RESERVED = 65_536L;
+
   /// The most a planned payload may be charged.
   static final long BOUND = QUOTA - RESERVED;
+
   private static final Set<String> NOT_IN_A_PAYLOAD = Set.of("id", "x", "y", "z");
 
   private PayloadTree() {}
@@ -102,7 +106,9 @@ final class PayloadTree {
     // is made of it.
     for (int i = 0; i < text.length(); i++) {
       char c = text.charAt(i);
-      if (Character.isHighSurrogate(c) && i + 1 < text.length() && Character.isLowSurrogate(text.charAt(i + 1))) {
+      if (Character.isHighSurrogate(c)
+          && i + 1 < text.length()
+          && Character.isLowSurrogate(text.charAt(i + 1))) {
         i++;
       } else if (Character.isSurrogate(c)) {
         return new Text(Optional.empty(), Optional.of(Reason.UNPAIRED_SURROGATE));
@@ -190,7 +196,10 @@ final class PayloadTree {
         return stringTag(string());
       }
       if (c == '[') {
-        boolean array = at + 2 < text.length() && "BIL".indexOf(text.charAt(at + 1)) >= 0 && text.charAt(at + 2) == ';';
+        boolean array =
+            at + 2 < text.length()
+                && "BIL".indexOf(text.charAt(at + 1)) >= 0
+                && text.charAt(at + 2) == ';';
         return array ? array(depth + 1) : list(depth + 1);
       }
       return number(Optional.empty());
@@ -239,14 +248,29 @@ final class PayloadTree {
       }
 
       int arrayType = kind == 'B' ? BYTE_ARRAY : kind == 'I' ? INT_ARRAY : LONG_ARRAY;
-      return new Leaf(arrayType, latin(new byte[] {(byte) (count >>> 24), (byte) (count >>> 16), (byte) (count >>> 8), (byte) count}) + bytes);
+      return new Leaf(
+          arrayType,
+          latin(
+                  new byte[] {
+                    (byte) (count >>> 24), (byte) (count >>> 16), (byte) (count >>> 8), (byte) count
+                  })
+              + bytes);
     }
 
     // An integer and its suffix. Inside an array the type is fixed, and a number of another type
     // is not in the grammar.
     private Leaf number(Optional<Integer> fixed) throws Broken {
-      boolean negative = next('-');
+      BigInteger value = integer();
+      int type = integerType();
+      if (fixed.isPresent() && fixed.get() != type) {
+        throw new Broken(Reason.SYNTAX);
+      }
+      return leaf(type, value);
+    }
+
+    private BigInteger integer() throws Broken {
       int start = at;
+      boolean negative = next('-');
       char first = peek();
       if (first == '0') {
         at++;
@@ -266,40 +290,42 @@ final class PayloadTree {
         throw new Broken(Reason.SYNTAX);
       }
 
-      if (at < text.length() && Character.isDigit(text.charAt(at)) && !isAsciiDigit(text.charAt(at))) {
+      if (at < text.length()
+          && Character.isDigit(text.charAt(at))
+          && !isAsciiDigit(text.charAt(at))) {
         throw new Broken(Reason.NON_ASCII_DIGIT);
       }
 
-      var value = new BigInteger((negative ? "-" : "") + text.substring(start, at));
-      int type = INT;
+      return new BigInteger(text.substring(start, at));
+    }
+
+    private int integerType() {
       if (next('b')) {
-        type = BYTE;
-      } else if (next('s')) {
-        type = SHORT;
-      } else if (next('L')) {
-        type = LONG;
+        return BYTE;
       }
-      if (fixed.isPresent() && fixed.get() != type) {
-        throw new Broken(Reason.SYNTAX);
+      if (next('s')) {
+        return SHORT;
       }
-      return leaf(type, value);
+      return next('L') ? LONG : INT;
     }
 
     private static Leaf leaf(int type, BigInteger value) throws Broken {
-      int width = switch (type) {
-        case BYTE -> 1;
-        case SHORT -> 2;
-        case INT -> 4;
-        default -> 8;
-      };
+      int width =
+          switch (type) {
+            case BYTE -> 1;
+            case SHORT -> 2;
+            case INT -> 4;
+            default -> 8;
+          };
       BigInteger limit = BigInteger.ONE.shiftLeft(width * 8 - 1);
       if (value.compareTo(limit.negate()) < 0 || value.compareTo(limit) >= 0) {
-        throw new Broken(switch (type) {
-          case BYTE -> Reason.RANGE_BYTE;
-          case SHORT -> Reason.RANGE_SHORT;
-          case INT -> Reason.RANGE_INT;
-          default -> Reason.RANGE_LONG;
-        });
+        throw new Broken(
+            switch (type) {
+              case BYTE -> Reason.RANGE_BYTE;
+              case SHORT -> Reason.RANGE_SHORT;
+              case INT -> Reason.RANGE_INT;
+              default -> Reason.RANGE_LONG;
+            });
       }
 
       long number = value.longValueExact();
@@ -393,9 +419,17 @@ final class PayloadTree {
   private static long charge(Tag tag) {
     return switch (tag) {
       case Leaf leaf -> chargeLeaf(leaf);
-      case Listed listed -> 37 + 4L * listed.elements().size() + listed.elements().stream().mapToLong(PayloadTree::charge).sum();
+      case Listed listed ->
+          37
+              + 4L * listed.elements().size()
+              + listed.elements().stream().mapToLong(PayloadTree::charge).sum();
       // The name is charged as it is read and the entry again as it is added to the compound.
-      case Compound compound -> 48 + compound.entries().entrySet().stream().mapToLong(entry -> 28 + 2L * entry.getKey().length() + 36 + charge(entry.getValue())).sum();
+      case Compound compound ->
+          48
+              + compound.entries().entrySet().stream()
+                  .mapToLong(
+                      entry -> 28 + 2L * entry.getKey().length() + 36 + charge(entry.getValue()))
+                  .sum();
     };
   }
 
@@ -413,7 +447,8 @@ final class PayloadTree {
     };
   }
 
-  // The characters of a string tag: its bytes, after the two of length, that are not a continuation of
+  // The characters of a string tag: its bytes, after the two of length, that are not a continuation
+  // of
   // a character in modified UTF-8.
   private static long characters(String bytes) {
     return bytes.substring(2).chars().filter(b -> (b & 0xC0) != 0x80).count();
@@ -439,7 +474,8 @@ final class PayloadTree {
       boolean clean = Collections.disjoint(root.entries().keySet(), NOT_IN_A_PAYLOAD);
       return clean && in.available() == 0 ? Optional.of(root) : Optional.empty();
     } catch (IOException e) {
-      // A cut payload, names that do not ascend, a type that is no tag, or a depth the game refuses.
+      // A cut payload, names that do not ascend, a type that is no tag, or a depth the game
+      // refuses.
       return Optional.empty();
     }
   }
@@ -489,7 +525,9 @@ final class PayloadTree {
     if (count < 0 || (long) count * width > in.available()) {
       throw new IOException("array longer than the payload");
     }
-    byte[] header = {(byte) (count >>> 24), (byte) (count >>> 16), (byte) (count >>> 8), (byte) count};
+    byte[] header = {
+      (byte) (count >>> 24), (byte) (count >>> 16), (byte) (count >>> 8), (byte) count
+    };
     return new Leaf(type, latin(header) + latin(take(in, count * width)));
   }
 
@@ -524,8 +562,8 @@ final class PayloadTree {
     return bytes;
   }
 
-  /// Writes a payload in the form of the sync protocol: the entries of every compound in ascending code
-  /// point order of their names, an empty root name, and base64 with padding.
+  /// Writes a payload in the form of the sync protocol: the entries of every compound in ascending
+  /// code point order of their names, an empty root name, and base64 with padding.
   static String encode(Compound root) {
     var bytes = new ByteArrayOutputStream();
     try (var out = new DataOutputStream(bytes)) {
@@ -619,7 +657,8 @@ final class PayloadTree {
       entries.put(name, value);
     } else {
       Tag below = entries.get(name);
-      Compound child = below instanceof Compound existing ? existing : new Compound(new TreeMap<>());
+      Compound child =
+          below instanceof Compound existing ? existing : new Compound(new TreeMap<>());
       entries.put(name, put(child, path, at + 1, value));
     }
     return new Compound(entries);

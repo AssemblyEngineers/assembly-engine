@@ -18,13 +18,13 @@ import org.assemblyengine.build.findings.Finding;
 
 /// The finding-catalog gate. The catalog, `findings.json` in the contracts, is valid against its
 /// schema; no entry's message, remedy, explanation or example cites a requirement id or a
-/// documentation path; every code and cause a fixture expects is in it; every entry is expected by a
-/// fixture, which is its test; every code raised in main source is in it; and every code a fixture
-/// of a contract whose conformance run is on expects has a raiser.
+/// documentation path; every code and cause a fixture expects is in it; every entry is expected by
+/// a fixture, which is its test; every code raised in main source is in it; and every code a
+/// fixture of a contract whose conformance run is on expects has a raiser.
 ///
 /// A fixture expects a code when a line of a file named `findings.txt` under
-/// `engine/conformance/fixtures/` starts with the code and its cause kind. Source raises a code when
-/// the code appears as a whole string literal, such as `"AE2003"`.
+/// `engine/conformance/fixtures/` starts with the code and its cause kind. Source raises a code
+/// when the code appears as a whole string literal, such as `"AE2003"`.
 public final class FindingCatalog {
   public static final String CATALOG = "contracts/findings.json";
   public static final String SCHEMA = "contracts/schemas/findings.schema.json";
@@ -32,7 +32,8 @@ public final class FindingCatalog {
 
   private static final String EXPECTED = "findings.txt";
   private static final Pattern RAISED = Pattern.compile("\"(AE[1-8]\\d{3})\"");
-  private static final Pattern CITATION = Pattern.compile("\\b(?:R-[A-Z]+|QG|QS)-[1-9]\\d*\\b|\\b[\\w./-]+\\.md\\b");
+  private static final Pattern CITATION =
+      Pattern.compile("\\b(?:R-[A-Z]+|QG|QS)-[1-9]\\d*\\b|\\b[\\w./-]+\\.md\\b");
   private static final Set<String> PROSE = Set.of("message", "remedy", "explanation", "example");
 
   private FindingCatalog() {}
@@ -46,9 +47,12 @@ public final class FindingCatalog {
   /// The sites fixtures expect and any problems found while reading those expectations.
   private record Expected(Map<String, List<Site>> sites, List<Finding> findings) {}
 
+  private record Raised(Set<String> codes, List<Finding> findings) {}
+
   /// Checks the catalog against the fixtures and the main source files, given relative to the
   /// repository.
-  public static List<Finding> check(Path repository, List<String> sources, List<String> liveFixtures) throws IOException {
+  public static List<Finding> check(
+      Path repository, List<String> sources, List<String> liveFixtures) throws IOException {
     for (String required : List.of(CATALOG, SCHEMA)) {
       if (!Files.isRegularFile(repository.resolve(required))) {
         return List.of(new Finding(required, 0, "the finding catalog needs this file"));
@@ -61,18 +65,21 @@ public final class FindingCatalog {
     try {
       schema = ReferenceJson.parse(Files.readAllBytes(repository.resolve(SCHEMA)));
     } catch (ReferenceJson.Refused e) {
-      return List.of(new Finding(SCHEMA, e.line(), "is refused by the JSON reader (" + e.getMessage() + ")"));
+      return List.of(
+          new Finding(SCHEMA, e.line(), "is refused by the JSON reader (" + e.getMessage() + ")"));
     }
     try {
       catalog = ReferenceJson.parse(Files.readAllBytes(repository.resolve(CATALOG)));
     } catch (ReferenceJson.Refused e) {
-      return List.of(new Finding(CATALOG, e.line(), "is refused by the JSON reader (" + e.getMessage() + ")"));
+      return List.of(
+          new Finding(CATALOG, e.line(), "is refused by the JSON reader (" + e.getMessage() + ")"));
     }
 
     try {
       findings.addAll(JsonSchema.of(schema).validate(CATALOG, catalog));
     } catch (IllegalArgumentException e) {
-      return List.of(new Finding(SCHEMA, 0, "is not a schema the gate can check: " + e.getMessage()));
+      return List.of(
+          new Finding(SCHEMA, 0, "is not a schema the gate can check: " + e.getMessage()));
     }
     if (!findings.isEmpty()) {
       return List.copyOf(findings);
@@ -87,33 +94,63 @@ public final class FindingCatalog {
 
     for (var entry : entries.entrySet()) {
       if (!expected.containsKey(entry.getKey())) {
-        findings.add(new Finding(CATALOG, entry.getValue().line(), entry.getKey() + " has no fixture that expects it, which would be its test"));
+        findings.add(
+            new Finding(
+                CATALOG,
+                entry.getValue().line(),
+                entry.getKey() + " has no fixture that expects it, which would be its test"));
       }
     }
 
-    var raised = new TreeMap<String, List<Site>>();
+    Raised raised = scanRaisers(repository, sources, entries.keySet());
+    findings.addAll(raised.findings());
+    checkLiveExpectations(expected, liveFixtures, raised.codes(), findings);
+    return List.copyOf(findings);
+  }
+
+  // A code only needs one raiser, but every occurrence of an unknown code gets its own finding.
+  private static Raised scanRaisers(Path repository, List<String> sources, Set<String> catalogCodes)
+      throws IOException {
+    var codes = new TreeSet<String>();
+    var findings = new ArrayList<Finding>();
     for (String source : sources) {
       List<String> lines = Files.readAllLines(repository.resolve(source), StandardCharsets.UTF_8);
       for (int i = 0; i < lines.size(); i++) {
         Matcher code = RAISED.matcher(lines.get(i));
         while (code.find()) {
-          raised.computeIfAbsent(code.group(1), c -> new ArrayList<>()).add(new Site(source, i + 1));
-          if (!entries.containsKey(code.group(1))) {
-            findings.add(new Finding(source, i + 1, code.group(1) + " is raised but is not in " + CATALOG));
+          String id = code.group(1);
+          if (catalogCodes.contains(id)) {
+            codes.add(id);
+          } else {
+            findings.add(new Finding(source, i + 1, id + " is raised but is not in " + CATALOG));
           }
         }
       }
     }
+    return new Raised(codes, findings);
+  }
 
+  private static void checkLiveExpectations(
+      Map<String, List<Site>> expected,
+      List<String> liveFixtures,
+      Set<String> raised,
+      List<Finding> findings) {
     for (var code : expected.entrySet()) {
+      if (raised.contains(code.getKey())) {
+        continue;
+      }
       for (Site site : code.getValue()) {
         boolean live = liveFixtures.stream().anyMatch(f -> site.path().startsWith(f + "/"));
-        if (live && !raised.containsKey(code.getKey())) {
-          findings.add(new Finding(site.path(), site.line(), code.getKey() + " is expected by a contract whose conformance run is on, and no main source raises it"));
+        if (live) {
+          findings.add(
+              new Finding(
+                  site.path(),
+                  site.line(),
+                  code.getKey()
+                      + " is expected by a contract whose conformance run is on, and no main source raises it"));
         }
       }
     }
-    return List.copyOf(findings);
   }
 
   // The catalog's entries by code, read once the schema has fixed their shape.
@@ -121,11 +158,12 @@ public final class FindingCatalog {
     var entries = new LinkedHashMap<String, Entry>();
     for (ReferenceJson.Member member : catalog.members()) {
       var entry = (ReferenceJson.JsonObject) member.value();
-      List<String> causes = entry.members().stream()
-          .filter(m -> m.key().equals("causes"))
-          .flatMap(m -> ((ReferenceJson.JsonArray) m.value()).elements().stream())
-          .map(c -> ((ReferenceJson.Text) c).chars())
-          .toList();
+      List<String> causes =
+          entry.members().stream()
+              .filter(m -> m.key().equals("causes"))
+              .flatMap(m -> ((ReferenceJson.JsonArray) m.value()).elements().stream())
+              .map(c -> ((ReferenceJson.Text) c).chars())
+              .toList();
       entries.put(member.key(), new Entry(entry.line(), causes));
     }
 
@@ -141,7 +179,16 @@ public final class FindingCatalog {
         if (field.value() instanceof ReferenceJson.Text text && PROSE.contains(field.key())) {
           Matcher citation = CITATION.matcher(text.chars());
           while (citation.find()) {
-            findings.add(new Finding(CATALOG, text.line(), member.key() + " " + field.key() + " cites " + citation.group() + ", which a user who reads it cannot follow"));
+            findings.add(
+                new Finding(
+                    CATALOG,
+                    text.line(),
+                    member.key()
+                        + " "
+                        + field.key()
+                        + " cites "
+                        + citation.group()
+                        + ", which a user who reads it cannot follow"));
           }
         }
       }
@@ -170,16 +217,23 @@ public final class FindingCatalog {
       for (int i = 0; i < lines.size(); i++) {
         String[] fields = lines.get(i).split(" ", -1);
         if (fields.length < 2) {
-          findings.add(new Finding(file, i + 1, "a line of " + EXPECTED + " starts with a code and a cause kind"));
+          findings.add(
+              new Finding(
+                  file, i + 1, "a line of " + EXPECTED + " starts with a code and a cause kind"));
           continue;
         }
         Entry entry = entries.get(fields[0]);
         if (entry == null) {
-          findings.add(new Finding(file, i + 1, fields[0] + " is expected but is not in " + CATALOG));
+          findings.add(
+              new Finding(file, i + 1, fields[0] + " is expected but is not in " + CATALOG));
           continue;
         }
         if (!entry.causes().contains(fields[1])) {
-          findings.add(new Finding(file, i + 1, fields[1] + " is not a cause kind of " + fields[0] + " in " + CATALOG));
+          findings.add(
+              new Finding(
+                  file,
+                  i + 1,
+                  fields[1] + " is not a cause kind of " + fields[0] + " in " + CATALOG));
         }
         expected.computeIfAbsent(fields[0], c -> new ArrayList<>()).add(new Site(file, i + 1));
       }

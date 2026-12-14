@@ -10,8 +10,8 @@ import java.util.Optional;
 /// The cells of a sweep's path as the curved path contract gives them, worked out from the corners,
 /// the radii and the way the path is laid alone. A segmented path keeps the rule of straight
 /// segments; a walked path, which every path with a radius above 0 is, is laid as legs and arcs in
-/// one horizontal plane, quantized to a fixed-point grid and walked one face at a time. Nothing here
-/// is shared with the engine's rasterizer.
+/// one horizontal plane, quantized to a fixed-point grid and walked one face at a time. Nothing
+/// here is shared with the engine's rasterizer.
 final class CurvedPaths {
   /// The fixed-point units in one cell.
   static final long UNIT = 65_536;
@@ -92,7 +92,8 @@ final class CurvedPaths {
 
   /// Why a list of corners and radii makes no path.
   enum Refusal {
-    /// The corners and radii break a rule of the records, so neither a `Path` nor a `Sweep` holds them.
+    /// The corners and radii break a rule of the records, so neither a `Path` nor a `Sweep` holds
+    /// them.
     INVALID,
     /// The records hold them, and the curve they describe cannot be laid.
     UNFIT
@@ -114,7 +115,10 @@ final class CurvedPaths {
       return Optional.empty();
     }
 
-    boolean laid = fits(corners) && acrosses.stream().allMatch(across -> fitsAt(corners, across)) && acrosses.stream().noneMatch(across -> foldsTooDeep(corners, across));
+    boolean laid =
+        fits(corners)
+            && acrosses.stream().allMatch(across -> fitsAt(corners, across))
+            && acrosses.stream().noneMatch(across -> foldsTooDeep(corners, across));
     return laid ? Optional.empty() : Optional.of(Refusal.UNFIT);
   }
 
@@ -131,10 +135,11 @@ final class CurvedPaths {
   /// for a segmented path the index of the corner its segment ends at, and for a walked one that of
   /// the corner of the piece whose walk gives it.
   static List<Integer> corners(List<Corner> corners, Laying laying, long across) {
-    List<Taken> taken = switch (laying) {
-      case SEGMENTED -> straightCells(corners, across);
-      case WALKED -> take(corners, across, Integer.MAX_VALUE).taken();
-    };
+    List<Taken> taken =
+        switch (laying) {
+          case SEGMENTED -> straightCells(corners, across);
+          case WALKED -> take(corners, across, Integer.MAX_VALUE).taken();
+        };
     return taken.stream().map(Taken::corner).toList();
   }
 
@@ -156,7 +161,12 @@ final class CurvedPaths {
       Facing right = facing.right();
 
       for (long i = 0; i <= n; i++) {
-        var cell = new Cell(p.x() + nearest(i, dx, n) + across * right.dx, p.y() + nearest(i, dy, n), p.z() + nearest(i, dz, n) + across * right.dz, facing);
+        var cell =
+            new Cell(
+                p.x() + nearest(i, dx, n) + across * right.dx,
+                p.y() + nearest(i, dy, n),
+                p.z() + nearest(i, dz, n) + across * right.dz,
+                facing);
         if (cells.isEmpty() || !cells.getLast().cell().samePlace(cell)) {
           cells.add(new Taken(cell, k + 1));
         }
@@ -173,9 +183,40 @@ final class CurvedPaths {
   // A point in binary64, before it is quantized.
   private record Spot(double x, double z) {}
 
-  // The geometry of a corner between two legs, in binary64 arithmetic as the contract writes it: the
+  private record Leg(long dx, long dz, double length) {
+    static Leg between(Corner from, Corner to) {
+      long dx = to.x() - from.x();
+      long dz = to.z() - from.z();
+      return new Leg(dx, dz, StrictMath.sqrt((double) (dx * dx + dz * dz)));
+    }
+
+    boolean isEmpty() {
+      return dx == 0 && dz == 0;
+    }
+  }
+
+  // The geometry of a corner between two legs, in binary64 arithmetic as the contract writes it:
+  // the
   // legs' lengths, `la * lb + dot`, the tangent length and the legs' unit vectors.
-  private record Turn(Corner corner, int side, double la, double lb, double bend, double t, double uax, double uaz, double ubx, double ubz) {
+  private record Turn(
+      Corner corner,
+      int side,
+      long dot,
+      double la,
+      double lb,
+      double bend,
+      double t,
+      double uax,
+      double uaz,
+      double ubx,
+      double ubz) {
+    boolean fits() {
+      if (side == 0) {
+        return dot >= 0;
+      }
+      return corner.radius() <= 0 || (bend > 0 && t <= la && t <= lb);
+    }
+
     double ax() {
       return corner.x() - t * uax;
     }
@@ -203,7 +244,8 @@ final class CurvedPaths {
     // Where the two legs moved `w` to their right cross.
     Spot meet(double w) {
       double q = 1 + (nax() * nbx() + naz() * nbz());
-      return new Spot(corner.x() + w * ((nax() + nbx()) / q), corner.z() + w * ((naz() + nbz()) / q));
+      return new Spot(
+          corner.x() + w * ((nax() + nbx()) / q), corner.z() + w * ((naz() + nbz()) / q));
     }
 
     double nax() {
@@ -225,67 +267,81 @@ final class CurvedPaths {
 
   // The turn at corner i of a curved path, which has a leg on each side.
   private static Turn turn(List<Corner> corners, int i) {
-    Corner o = corners.get(i - 1);
-    Corner p = corners.get(i);
-    Corner q = corners.get(i + 1);
-    long ax = p.x() - o.x();
-    long az = p.z() - o.z();
-    long bx = q.x() - p.x();
-    long bz = q.z() - p.z();
-
-    double la = StrictMath.sqrt((double) (ax * ax + az * az));
-    double lb = StrictMath.sqrt((double) (bx * bx + bz * bz));
-    long cross = ax * bz - az * bx;
-    long dot = ax * bx + az * bz;
-    int side = Long.signum(cross);
-    double bend = la * lb + (double) dot;
-    double t = side == 0 || p.radius() == 0 ? 0.0 : (double) p.radius() * (double) Math.abs(cross) / bend;
-
-    return new Turn(p, side, la, lb, bend, t, ax / la, az / la, bx / lb, bz / lb);
+    Corner at = corners.get(i);
+    return turn(at, Leg.between(corners.get(i - 1), at), Leg.between(at, corners.get(i + 1)));
   }
 
-  // Whether a walked path can be laid: level, inside the reach, with no leg of no length, no corner
-  // that turns back, each arc's tangent length finite and no longer than its legs, and the arcs'
-  // tangent lengths within each leg.
+  private static Turn turn(Corner corner, Leg incoming, Leg outgoing) {
+    double la = incoming.length();
+    double lb = outgoing.length();
+    long cross = incoming.dx() * outgoing.dz() - incoming.dz() * outgoing.dx();
+    long dot = incoming.dx() * outgoing.dx() + incoming.dz() * outgoing.dz();
+    int side = Long.signum(cross);
+    double bend = la * lb + (double) dot;
+    double t =
+        side == 0 || corner.radius() == 0
+            ? 0.0
+            : (double) corner.radius() * (double) Math.abs(cross) / bend;
+
+    return new Turn(
+        corner,
+        side,
+        dot,
+        la,
+        lb,
+        bend,
+        t,
+        incoming.dx() / la,
+        incoming.dz() / la,
+        outgoing.dx() / lb,
+        outgoing.dz() / lb);
+  }
+
   private static boolean fits(List<Corner> corners) {
+    return cornersFit(corners) && tangentsFit(corners);
+  }
+
+  private static boolean cornersFit(List<Corner> corners) {
     long y = corners.getFirst().y();
     for (Corner corner : corners) {
-      if (corner.y() != y || Math.abs(corner.x()) > REACH || Math.abs(corner.z()) > REACH || corner.radius() > REACH) {
-        return false;
-      }
-    }
-    for (int k = 0; k + 1 < corners.size(); k++) {
-      if (corners.get(k).x() == corners.get(k + 1).x() && corners.get(k).z() == corners.get(k + 1).z()) {
-        return false;
-      }
-    }
-
-    var tangents = new long[corners.size()];
-    for (int i = 1; i + 1 < corners.size(); i++) {
-      Corner o = corners.get(i - 1);
-      Corner p = corners.get(i);
-      Corner q = corners.get(i + 1);
-      long cross = (p.x() - o.x()) * (q.z() - p.z()) - (p.z() - o.z()) * (q.x() - p.x());
-      long dot = (p.x() - o.x()) * (q.x() - p.x()) + (p.z() - o.z()) * (q.z() - p.z());
-      if (cross == 0 && dot < 0) {
-        return false;
-      }
-
-      Turn turn = turn(corners, i);
-      if (turn.side() != 0 && p.radius() > 0 && !(turn.bend() > 0 && turn.t() <= turn.la() && turn.t() <= turn.lb())) {
-        return false;
-      }
-      tangents[i] = quantize(turn.t());
-    }
-
-    for (int k = 0; k + 1 < corners.size(); k++) {
-      long dx = corners.get(k + 1).x() - corners.get(k).x();
-      long dz = corners.get(k + 1).z() - corners.get(k).z();
-      if (tangents[k] + tangents[k + 1] > quantize(StrictMath.sqrt((double) (dx * dx + dz * dz)))) {
+      if (corner.y() != y
+          || Math.abs(corner.x()) > REACH
+          || Math.abs(corner.z()) > REACH
+          || corner.radius() > REACH) {
         return false;
       }
     }
     return true;
+  }
+
+  // Each leg must leave room for the quantized tangents of the arcs at both ends. The
+  // endpoints of the path have no arcs, so only the previous corner's tangent needs to be kept.
+  private static boolean tangentsFit(List<Corner> corners) {
+    Leg incoming = Leg.between(corners.getFirst(), corners.get(1));
+    if (incoming.isEmpty()) {
+      return false;
+    }
+
+    long previous = 0;
+    for (int i = 1; i + 1 < corners.size(); i++) {
+      Corner corner = corners.get(i);
+      Leg outgoing = Leg.between(corner, corners.get(i + 1));
+      if (outgoing.isEmpty()) {
+        return false;
+      }
+
+      Turn turn = turn(corner, incoming, outgoing);
+      if (!turn.fits()) {
+        return false;
+      }
+      long tangent = quantize(turn.t());
+      if (previous + tangent > quantize(incoming.length())) {
+        return false;
+      }
+      previous = tangent;
+      incoming = outgoing;
+    }
+    return previous <= quantize(incoming.length());
   }
 
   // Whether a walked path that can be laid can be laid at an offset: the offset inside the reach,
@@ -310,8 +366,12 @@ final class CurvedPaths {
         return false;
       }
       Point m = Point.of(meet.x(), meet.z());
-      boolean behind = dot(m.x() - o.x() * UNIT, m.z() - o.z() * UNIT, p.x() - o.x(), p.z() - o.z()).signum() < 0;
-      boolean past = dot(m.x() - q.x() * UNIT, m.z() - q.z() * UNIT, q.x() - p.x(), q.z() - p.z()).signum() > 0;
+      boolean behind =
+          dot(m.x() - o.x() * UNIT, m.z() - o.z() * UNIT, p.x() - o.x(), p.z() - o.z()).signum()
+              < 0;
+      boolean past =
+          dot(m.x() - q.x() * UNIT, m.z() - q.z() * UNIT, q.x() - p.x(), q.z() - p.z()).signum()
+              > 0;
       if (behind || past) {
         return false;
       }
@@ -340,7 +400,8 @@ final class CurvedPaths {
   }
 
   // A piece of the curve at one offset: a line from one point to another, facing the way its leg
-  // runs, or an arc around a center. Each is of a corner, whose index and radius it keeps: a line of
+  // runs, or an arc around a center. Each is of a corner, whose index and radius it keeps: a line
+  // of
   // the corner its leg ends at, an arc of the corner it rounds.
   private sealed interface Piece {
     Point from();
@@ -352,9 +413,12 @@ final class CurvedPaths {
     long cornerRadius();
   }
 
-  private record Line(Point from, Point to, long legX, long legZ, int corner, long cornerRadius) implements Piece {}
+  private record Line(Point from, Point to, long legX, long legZ, int corner, long cornerRadius)
+      implements Piece {}
 
-  private record Arc(Point from, Point to, Point center, long radius, int side, int corner, long cornerRadius) implements Piece {}
+  private record Arc(
+      Point from, Point to, Point center, long radius, int side, int corner, long cornerRadius)
+      implements Piece {}
 
   // The pieces of a curved path's line at an offset: a line along each leg and, at each corner that
   // turns, an arc whose radius at the offset is above 0, or else the point where the offset legs
@@ -363,8 +427,15 @@ final class CurvedPaths {
     double a = across;
     Corner first = corners.getFirst();
     Corner second = corners.get(1);
-    double lf = StrictMath.sqrt((double) ((second.x() - first.x()) * (second.x() - first.x()) + (second.z() - first.z()) * (second.z() - first.z())));
-    Point start = Point.of(first.x() + a * (-((second.z() - first.z()) / lf)), first.z() + a * ((second.x() - first.x()) / lf));
+    double lf =
+        StrictMath.sqrt(
+            (double)
+                ((second.x() - first.x()) * (second.x() - first.x())
+                    + (second.z() - first.z()) * (second.z() - first.z())));
+    Point start =
+        Point.of(
+            first.x() + a * (-((second.z() - first.z()) / lf)),
+            first.z() + a * ((second.x() - first.x()) / lf));
 
     var pieces = new ArrayList<Piece>();
     Point at = start;
@@ -388,16 +459,31 @@ final class CurvedPaths {
         Point from = Point.of(turn.ax() + a * turn.nax(), turn.az() + a * turn.naz());
         Point to = Point.of(turn.bx() + a * turn.nbx(), turn.bz() + a * turn.nbz());
         pieces.add(new Line(at, from, legX, legZ, i, p.radius()));
-        pieces.add(new Arc(from, to, Point.of(turn.cx(), turn.cz()), offset, turn.side(), i, p.radius()));
+        pieces.add(
+            new Arc(from, to, Point.of(turn.cx(), turn.cz()), offset, turn.side(), i, p.radius()));
         at = to;
       }
     }
 
     Corner last = corners.getLast();
     Corner before = corners.get(corners.size() - 2);
-    double ll = StrictMath.sqrt((double) ((last.x() - before.x()) * (last.x() - before.x()) + (last.z() - before.z()) * (last.z() - before.z())));
-    Point end = Point.of(last.x() + a * (-((last.z() - before.z()) / ll)), last.z() + a * ((last.x() - before.x()) / ll));
-    pieces.add(new Line(at, end, last.x() - before.x(), last.z() - before.z(), corners.size() - 1, last.radius()));
+    double ll =
+        StrictMath.sqrt(
+            (double)
+                ((last.x() - before.x()) * (last.x() - before.x())
+                    + (last.z() - before.z()) * (last.z() - before.z())));
+    Point end =
+        Point.of(
+            last.x() + a * (-((last.z() - before.z()) / ll)),
+            last.z() + a * ((last.x() - before.x()) / ll));
+    pieces.add(
+        new Line(
+            at,
+            end,
+            last.x() - before.x(),
+            last.z() - before.z(),
+            corners.size() - 1,
+            last.radius()));
     return List.copyOf(pieces);
   }
 
@@ -431,7 +517,8 @@ final class CurvedPaths {
   // The cells of a line taken as they are walked: the first cell of each walk after the first left
   // out, and each step straight back undone. A fold, the cells undone in a row, can only start at
   // the first cell a walk gives, and is held to the radius of the corner of the piece before the
-  // one that starts it. Below the last cell it holds at most `hold` cells, and refuses to guess at a
+  // one that starts it. Below the last cell it holds at most `hold` cells, and refuses to guess at
+  // a
   // fold that would reach further back.
   private static final class Taking {
     private final ArrayDeque<Taken> under = new ArrayDeque<>();
@@ -455,7 +542,8 @@ final class CurvedPaths {
       walkStarts = true;
     }
 
-    // The index of the corner of the piece about to be walked, which each cell its walks give is of.
+    // The index of the corner of the piece about to be walked, which each cell its walks give is
+    // of.
     void pieceStarts(int pieceCorner) {
       corner = pieceCorner;
     }
@@ -473,7 +561,8 @@ final class CurvedPaths {
         return;
       }
       if (under.isEmpty() && dropped) {
-        throw new IllegalStateException("a fold reaches back past the " + hold + " cells the check holds");
+        throw new IllegalStateException(
+            "a fold reaches back past the " + hold + " cells the check holds");
       }
 
       if (!under.isEmpty() && under.getLast().cell().samePlace(cell)) {
@@ -522,7 +611,8 @@ final class CurvedPaths {
     for (Facing axis : Facing.values()) {
       long vx = r * axis.dx;
       long vz = r * axis.dz;
-      if (arc.side() * cross(wax, waz, vx, vz).signum() > 0 && arc.side() * cross(vx, vz, wbx, wbz).signum() > 0) {
+      if (arc.side() * cross(wax, waz, vx, vz).signum() > 0
+          && arc.side() * cross(vx, vz, wbx, wbz).signum() > 0) {
         splits.add(new Point(c.x() + vx, c.z() + vz));
       }
     }
@@ -539,12 +629,14 @@ final class CurvedPaths {
   private static List<Point> ordered(Arc arc, List<Point> splits) {
     Point c = arc.center();
     var order = new ArrayList<>(splits);
-    order.sort((p, q) -> -arc.side() * cross(p.x() - c.x(), p.z() - c.z(), q.x() - c.x(), q.z() - c.z()).signum());
+    order.sort((p, q) ->
+        -arc.side() * cross(p.x() - c.x(), p.z() - c.z(), q.x() - c.x(), q.z() - c.z()).signum());
     order.add(arc.to());
     return order;
   }
 
-  // One monotone part of a piece, walked from the cell of one point to the cell of the other, a face
+  // One monotone part of a piece, walked from the cell of one point to the cell of the other, a
+  // face
   // at a time, each step to the candidate nearer the curve, a tie to the one on the right.
   private static void walk(Point from, Point to, Piece piece, long y, Taking taking) {
     long x = from.cellX();
@@ -584,14 +676,23 @@ final class CurvedPaths {
       case Line line -> {
         long ux = line.to().x() - line.from().x();
         long uz = line.to().z() - line.from().z();
-        BigInteger alongX = cross((x + sx) * UNIT - line.from().x(), z * UNIT - line.from().z(), ux, uz).abs();
-        BigInteger alongZ = cross(x * UNIT - line.from().x(), (z + sz) * UNIT - line.from().z(), ux, uz).abs();
+        BigInteger alongX =
+            cross((x + sx) * UNIT - line.from().x(), z * UNIT - line.from().z(), ux, uz).abs();
+        BigInteger alongZ =
+            cross(x * UNIT - line.from().x(), (z + sz) * UNIT - line.from().z(), ux, uz).abs();
         yield alongX.compareTo(alongZ);
       }
       case Arc arc -> {
         BigInteger r = BigInteger.valueOf(2 * arc.radius() * UNIT);
-        int midway = squared(2 * x * UNIT + sx * UNIT - 2 * arc.center().x(), 2 * z * UNIT + sz * UNIT - 2 * arc.center().z()).compareTo(r.multiply(r));
-        int farther = squared((x + sx) * UNIT - arc.center().x(), z * UNIT - arc.center().z()).compareTo(squared(x * UNIT - arc.center().x(), (z + sz) * UNIT - arc.center().z()));
+        int midway =
+            squared(
+                    2 * x * UNIT + sx * UNIT - 2 * arc.center().x(),
+                    2 * z * UNIT + sz * UNIT - 2 * arc.center().z())
+                .compareTo(r.multiply(r));
+        int farther =
+            squared((x + sx) * UNIT - arc.center().x(), z * UNIT - arc.center().z())
+                .compareTo(
+                    squared(x * UNIT - arc.center().x(), (z + sz) * UNIT - arc.center().z()));
         yield midway < 0 ? -farther : midway > 0 ? farther : 0;
       }
     };
@@ -619,11 +720,15 @@ final class CurvedPaths {
 
   // The dot product of two horizontal vectors, exactly.
   private static BigInteger dot(long ax, long az, long bx, long bz) {
-    return BigInteger.valueOf(ax).multiply(BigInteger.valueOf(bx)).add(BigInteger.valueOf(az).multiply(BigInteger.valueOf(bz)));
+    return BigInteger.valueOf(ax)
+        .multiply(BigInteger.valueOf(bx))
+        .add(BigInteger.valueOf(az).multiply(BigInteger.valueOf(bz)));
   }
 
   // The z component of the cross product of two horizontal vectors, exactly.
   private static BigInteger cross(long ax, long az, long bx, long bz) {
-    return BigInteger.valueOf(ax).multiply(BigInteger.valueOf(bz)).subtract(BigInteger.valueOf(az).multiply(BigInteger.valueOf(bx)));
+    return BigInteger.valueOf(ax)
+        .multiply(BigInteger.valueOf(bz))
+        .subtract(BigInteger.valueOf(az).multiply(BigInteger.valueOf(bx)));
   }
 }

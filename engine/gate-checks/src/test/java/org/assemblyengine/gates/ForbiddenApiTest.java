@@ -9,18 +9,24 @@ class ForbiddenApiTest {
       CompilationTestHelper.newInstance(ForbiddenApi.class, getClass());
 
   @Test
-  void refusesEveryItemOfTheDeterminismList() {
+  void refusesClockRandomnessAndHashOrder() {
     helper
         .addSourceLines(
-            "Violations.java",
+            "UnstableInputs.java",
             """
-            import java.io.*;
-            import java.nio.file.*;
-            import java.time.*;
-            import java.util.*;
-            import java.util.stream.*;
+            import java.time.Clock;
+            import java.time.Instant;
+            import java.time.LocalDateTime;
+            import java.util.HashMap;
+            import java.util.HashSet;
+            import java.util.List;
+            import java.util.Map;
+            import java.util.Random;
+            import java.util.Set;
+            import java.util.UUID;
+            import java.util.stream.Collectors;
 
-            class Violations {
+            class UnstableInputs {
               void clock() {
                 // BUG: Diagnostic contains: wall clock
                 long a = System.currentTimeMillis();
@@ -55,7 +61,27 @@ class ForbiddenApiTest {
                 // BUG: Diagnostic contains: hash iteration order
                 Map<Integer, List<String>> d = names.stream().collect(Collectors.groupingBy(String::length));
               }
+            }
+            """)
+        .doTest();
+  }
 
+  @Test
+  void refusesDefaultLocaleDefaultCharsetAndUtf16Order() {
+    helper
+        .addSourceLines(
+            "UnstableText.java",
+            """
+            import java.io.File;
+            import java.io.FileReader;
+            import java.io.FileWriter;
+            import java.io.IOException;
+            import java.io.Reader;
+            import java.io.Writer;
+            import java.nio.file.Files;
+            import java.util.Comparator;
+
+            class UnstableText {
               void locale(String s) {
                 // BUG: Diagnostic contains: default locale
                 String a = s.toLowerCase();
@@ -98,10 +124,15 @@ class ForbiddenApiTest {
         .addSourceLines(
             "Compliant.java",
             """
-            import java.io.*;
+            import java.io.File;
+            import java.io.IOException;
             import java.nio.charset.StandardCharsets;
-            import java.nio.file.*;
-            import java.util.*;
+            import java.nio.file.Files;
+            import java.util.LinkedHashMap;
+            import java.util.Locale;
+            import java.util.Map;
+            import java.util.Random;
+            import java.util.TreeMap;
 
             class Compliant {
               void run(File f, byte[] bytes, String s) throws IOException {

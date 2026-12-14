@@ -26,14 +26,19 @@ import tools.jackson.databind.node.ObjectNode;
 public final class OwnershipIndex {
   /// The directory of the index in a site.
   public static final String DIRECTORY = "index";
+
   /// The manifest's path in the index.
   public static final String MANIFEST = "manifest.json";
+
   /// The commit point's path in the site.
   public static final String PENDING = ".ae/index/pending.json";
+
   /// The directory of the staged files in the site.
   public static final String STAGED = ".ae/index/staged";
+
   /// The index lock's path in the site.
-  static final String LOCK =".ae/index/lock";
+  static final String LOCK = ".ae/index/lock";
+
   /// The finding code of a refused index.
   public static final String CODE = "AE5003";
 
@@ -41,14 +46,23 @@ public final class OwnershipIndex {
   public static final String ACCEPTED = "accepted";
 
   private static final String ENDING = ".own";
-  private static final Pattern ACCEPTANCE_PATH = Pattern.compile(ACCEPTED + "/a-([0-9]{12})\\.json");
+  private static final Pattern ACCEPTANCE_PATH =
+      Pattern.compile(ACCEPTED + "/a-([0-9]{12})\\.json");
   private static final String INTEGER = "(0|-?[1-9][0-9]*)";
   private static final Pattern CHUNK_PATH =
-      Pattern.compile("([a-z0-9_.-]+)/([a-z0-9_./-]+)/r\\." + INTEGER + "\\." + INTEGER + "/c\\." + INTEGER + "\\." + INTEGER + Pattern.quote(ENDING));
+      Pattern.compile(
+          "([a-z0-9_.-]+)/([a-z0-9_./-]+)/r\\."
+              + INTEGER
+              + "\\."
+              + INTEGER
+              + "/c\\."
+              + INTEGER
+              + "\\."
+              + INTEGER
+              + Pattern.quote(ENDING));
   private static final int MAGIC = 0x41454f31;
   private static final int HEADER = 8;
   private static final int RECORD = 8 + 8 + 8 + 4 + 4 + 8 + 8 + 4;
-  private static final long LAST_RECEIPT = 999_999_999_999L;
   private static final ObjectMapper JSON = new ObjectMapper();
   // The cause of AE5003 for each requirement a reader refuses an index for.
   private static final Map<String, String> CAUSES = causes();
@@ -56,10 +70,22 @@ public final class OwnershipIndex {
   private OwnershipIndex() {}
 
   /// One record of a chunk file.
-  public record Record(long x, long y, long z, int role, int element, long since, long until, List<Integer> coOwners) {
+  public record Record(
+      long x,
+      long y,
+      long z,
+      int role,
+      int element,
+      long since,
+      long until,
+      List<Integer> coOwners) {
     /// The order of a chunk file's records.
     static final Comparator<Record> ORDER =
-        Comparator.comparingLong(Record::y).thenComparingLong(Record::z).thenComparingLong(Record::x).thenComparingInt(Record::role).thenComparingLong(Record::since);
+        Comparator.comparingLong(Record::y)
+            .thenComparingLong(Record::z)
+            .thenComparingLong(Record::x)
+            .thenComparingInt(Record::role)
+            .thenComparingLong(Record::since);
 
     /// Copies the co-owners.
     public Record {
@@ -75,10 +101,22 @@ public final class OwnershipIndex {
   public record Role(String spatialClass, int id, boolean scoped) {}
 
   /// The manifest of the index.
-  public record Manifest(SortedMap<String, Integer> elements, SortedMap<String, String> files, int nextElement, int nextRole, String receipt, SortedMap<String, Role> roles) {
+  public record Manifest(
+      SortedMap<String, Integer> elements,
+      SortedMap<String, String> files,
+      int nextElement,
+      int nextRole,
+      String receipt,
+      SortedMap<String, Role> roles) {
     /// The tables and counters a site with no `manifest.json` has.
     public static Manifest empty() {
-      return new Manifest(new TreeMap<>(ReferenceJson::compareCodePoints), new TreeMap<>(ReferenceJson::compareCodePoints), 1, 1, "", new TreeMap<>(ReferenceJson::compareCodePoints));
+      return new Manifest(
+          new TreeMap<>(ReferenceJson::compareCodePoints),
+          new TreeMap<>(ReferenceJson::compareCodePoints),
+          1,
+          1,
+          "",
+          new TreeMap<>(ReferenceJson::compareCodePoints));
     }
 
     /// The canonical bytes of the manifest.
@@ -90,7 +128,12 @@ public final class OwnershipIndex {
       files.forEach(filesNode::put);
       root.put("next_element", nextElement).put("next_role", nextRole).put("receipt", receipt);
       ObjectNode rolesNode = root.putObject("roles");
-      roles.forEach((name, role) -> rolesNode.putObject(name).put("class", role.spatialClass()).put("id", role.id()).put("scoped", role.scoped()));
+      roles.forEach((name, role) ->
+          rolesNode
+              .putObject(name)
+              .put("class", role.spatialClass())
+              .put("id", role.id())
+              .put("scoped", role.scoped()));
 
       try {
         return ReferenceJson.write(ReferenceJson.parse(JSON.writeValueAsBytes(root)));
@@ -136,7 +179,8 @@ public final class OwnershipIndex {
 
   /// What a read finds: every requirement the index breaks, the index when the manifest could be
   /// read, and each acceptance file that could be read by its path relative to `index/`.
-  public record Reading(SortedSet<Break> breaks, Optional<Index> index, SortedMap<String, JsonNode> acceptances) {}
+  public record Reading(
+      SortedSet<Break> breaks, Optional<Index> index, SortedMap<String, JsonNode> acceptances) {}
 
   private record AcceptanceReading(SortedMap<String, JsonNode> acceptances, Set<Break> breaks) {}
 
@@ -152,7 +196,18 @@ public final class OwnershipIndex {
     /// The path of the chunk's file relative to `index/`.
     public String path() {
       int colon = dimension.indexOf(':');
-      return dimension.substring(0, colon) + "/" + dimension.substring(colon + 1) + "/r." + Math.floorDiv(cx, 32) + "." + Math.floorDiv(cz, 32) + "/c." + cx + "." + cz + ENDING;
+      return dimension.substring(0, colon)
+          + "/"
+          + dimension.substring(colon + 1)
+          + "/r."
+          + Math.floorDiv(cx, 32)
+          + "."
+          + Math.floorDiv(cz, 32)
+          + "/c."
+          + cx
+          + "."
+          + cz
+          + ENDING;
     }
 
     /// The chunk of a cell of a dimension.
@@ -206,15 +261,21 @@ public final class OwnershipIndex {
   }
 
   private record NoWrite() implements Write {
-    public boolean retires(int role) { return false; }
+    public boolean retires(int role) {
+      return false;
+    }
   }
 
   private record AllRoles() implements Write {
-    public boolean retires(int role) { return true; }
+    public boolean retires(int role) {
+      return true;
+    }
   }
 
   private record ScopedRole(int id) implements Write {
-    public boolean retires(int role) { return id == role; }
+    public boolean retires(int role) {
+      return id == role;
+    }
   }
 
   /// The chunk a path is the file of, when it is exactly that chunk's path: the integers in
@@ -232,7 +293,11 @@ public final class OwnershipIndex {
     }
 
     try {
-      var chunk = new Chunk(matcher.group(1) + ":" + matcher.group(2), Long.parseLong(matcher.group(5)), Long.parseLong(matcher.group(6)));
+      var chunk =
+          new Chunk(
+              matcher.group(1) + ":" + matcher.group(2),
+              Long.parseLong(matcher.group(5)),
+              Long.parseLong(matcher.group(6)));
       return chunk.path().equals(path) ? Optional.of(chunk) : Optional.empty();
     } catch (NumberFormatException _) {
       return Optional.empty();
@@ -247,7 +312,12 @@ public final class OwnershipIndex {
   /// @param receipts each `receipt.json` of the store by receipt id
   /// @param selection the chunks to read
   /// @param schemas the manifest schema and the acceptance schema
-  public static Reading read(SortedMap<String, byte[]> files, boolean pending, SortedMap<String, JsonNode> receipts, Selection selection, Schemas schemas) {
+  public static Reading read(
+      SortedMap<String, byte[]> files,
+      boolean pending,
+      SortedMap<String, JsonNode> receipts,
+      Selection selection,
+      Schemas schemas) {
     java.util.Objects.requireNonNull(selection);
     var breaks = new TreeSet<Break>();
     if (pending) {
@@ -283,27 +353,36 @@ public final class OwnershipIndex {
       }
     }
 
-    AcceptanceReading acceptanceReading = acceptances(acceptanceFiles, receipts, schemas.acceptance());
+    AcceptanceReading acceptanceReading =
+        acceptances(acceptanceFiles, receipts, schemas.acceptance());
     breaks.addAll(acceptanceReading.breaks());
     SortedMap<String, JsonNode> acceptances = acceptanceReading.acceptances();
 
-    ManifestReading manifestReading = manifest(files.get(MANIFEST), receipts, acceptances, schemas.manifest());
+    ManifestReading manifestReading =
+        manifest(files.get(MANIFEST), receipts, acceptances, schemas.manifest());
     breaks.addAll(manifestReading.breaks());
     Optional<Manifest> manifest = manifestReading.manifest();
     if (manifest.isEmpty()) {
       return new Reading(breaks, Optional.empty(), acceptances);
     }
 
-    Set<Long> merged = merged(receipts);
+    var recordRules = new ChunkRecordRules(manifest.get(), merged(receipts));
     var chunks = new TreeMap<String, List<Record>>(ReferenceJson::compareCodePoints);
     for (Map.Entry<String, Chunk> file : chunkFiles.entrySet()) {
-      RecordReading reading = records(file.getKey(), file.getValue(), files.get(file.getKey()), manifest.get(), merged);
+      RecordReading reading =
+          records(
+              file.getKey(),
+              file.getValue(),
+              files.get(file.getKey()),
+              manifest.get(),
+              recordRules);
       breaks.addAll(reading.breaks());
       reading.records().ifPresent(r -> chunks.put(file.getKey(), r));
     }
 
     for (String listed : manifest.get().files().keySet()) {
-      if (!files.containsKey(listed) && (!(selection instanceof Partial part) || part.paths().contains(listed))) {
+      if (!files.containsKey(listed)
+          && (!(selection instanceof Partial part) || part.paths().contains(listed))) {
         breaks.add(new Break("R-INDEX-7", DIRECTORY + "/" + MANIFEST));
       }
     }
@@ -312,7 +391,8 @@ public final class OwnershipIndex {
 
   /// The acceptance files checked against the contract's acceptance rules, each that could be read
   /// by its path relative to `index/`.
-  private static AcceptanceReading acceptances(SortedMap<String, byte[]> files, SortedMap<String, JsonNode> receipts, Schema schema) {
+  private static AcceptanceReading acceptances(
+      SortedMap<String, byte[]> files, SortedMap<String, JsonNode> receipts, Schema schema) {
     var read = new TreeMap<String, JsonNode>(ReferenceJson::compareCodePoints);
     var breaks = new TreeSet<Break>();
     long expected = 1;
@@ -337,7 +417,9 @@ public final class OwnershipIndex {
         continue;
       }
 
-      if (!receipts.getOrDefault(root.path("receipt").asString(), JSON.createObjectNode()).has("index")) {
+      if (!receipts
+          .getOrDefault(root.path("receipt").asString(), JSON.createObjectNode())
+          .has("index")) {
         breaks.add(new Break("R-INDEX-86", at));
       }
       read.put(file.getKey(), root);
@@ -370,7 +452,9 @@ public final class OwnershipIndex {
     var numbers = new TreeSet<Long>();
     for (Map.Entry<String, JsonNode> receipt : receipts.entrySet()) {
       String state = receipt.getValue().path("state").asString();
-      if (receipt.getValue().path("kind").asString().equals("apply") && (state.equals("done") || state.equals("rolled_back")) && receipt.getValue().has("index")) {
+      if (receipt.getValue().path("kind").asString().equals("apply")
+          && (state.equals("done") || state.equals("rolled_back"))
+          && receipt.getValue().has("index")) {
         numbers.add(number(receipt.getKey()));
       }
     }
@@ -384,7 +468,11 @@ public final class OwnershipIndex {
 
   /// The manifest checked against the contract's manifest rules, or the empty manifest when there
   /// is none, or empty when it cannot be read.
-  private static ManifestReading manifest(byte[] bytes, SortedMap<String, JsonNode> receipts, SortedMap<String, JsonNode> acceptances, Schema schema) {
+  private static ManifestReading manifest(
+      byte[] bytes,
+      SortedMap<String, JsonNode> receipts,
+      SortedMap<String, JsonNode> acceptances,
+      Schema schema) {
     var breaks = new TreeSet<Break>();
     String at = DIRECTORY + "/" + MANIFEST;
     if (bytes == null) {
@@ -410,22 +498,42 @@ public final class OwnershipIndex {
     var elements = new TreeMap<String, Integer>(ReferenceJson::compareCodePoints);
     root.path("elements").properties().forEach(e -> elements.put(e.getKey(), e.getValue().asInt()));
     var roles = new TreeMap<String, Role>(ReferenceJson::compareCodePoints);
-    root.path("roles").properties().forEach(e -> roles.put(e.getKey(), new Role(e.getValue().path("class").asString(), e.getValue().path("id").asInt(), e.getValue().path("scoped").asBoolean())));
+    root.path("roles")
+        .properties()
+        .forEach(e ->
+            roles.put(
+                e.getKey(),
+                new Role(
+                    e.getValue().path("class").asString(),
+                    e.getValue().path("id").asInt(),
+                    e.getValue().path("scoped").asBoolean())));
     var listed = new TreeMap<String, String>(ReferenceJson::compareCodePoints);
     root.path("files").properties().forEach(e -> listed.put(e.getKey(), e.getValue().asString()));
-    var manifest = new Manifest(elements, listed, root.path("next_element").asInt(), root.path("next_role").asInt(), root.path("receipt").asString(), roles);
+    var manifest =
+        new Manifest(
+            elements,
+            listed,
+            root.path("next_element").asInt(),
+            root.path("next_role").asInt(),
+            root.path("receipt").asString(),
+            roles);
 
     List<Integer> roleIds = roles.values().stream().map(Role::id).toList();
-    if (new TreeSet<>(elements.values()).size() != elements.size() || new TreeSet<>(roleIds).size() != roleIds.size()) {
+    if (new TreeSet<>(elements.values()).size() != elements.size()
+        || new TreeSet<>(roleIds).size() != roleIds.size()) {
       breaks.add(new Break("R-INDEX-9", at));
     }
-    if (elements.values().stream().anyMatch(id -> id >= manifest.nextElement()) || roleIds.stream().anyMatch(id -> id >= manifest.nextRole())) {
+    if (elements.values().stream().anyMatch(id -> id >= manifest.nextElement())
+        || roleIds.stream().anyMatch(id -> id >= manifest.nextRole())) {
       breaks.add(new Break("R-INDEX-10", at));
     }
 
     String print = ReferenceJson.fingerprint(bytes);
     // The highest-numbered acceptance of the manifest's receipt, if any, wrote the manifest.
-    Optional<JsonNode> last = acceptances.values().stream().filter(a -> a.path("receipt").asString().equals(manifest.receipt())).reduce((first, second) -> second);
+    Optional<JsonNode> last =
+        acceptances.values().stream()
+            .filter(a -> a.path("receipt").asString().equals(manifest.receipt()))
+            .reduce((first, second) -> second);
     if (last.isPresent()) {
       if (!last.get().path("after").asString().equals(print)) {
         breaks.add(new Break("R-INDEX-88", at));
@@ -442,15 +550,14 @@ public final class OwnershipIndex {
 
   /// The records of one chunk file checked against the contract's chunk file rules, or empty when
   /// its records cannot be read.
-  private static RecordReading records(String path, Chunk chunk, byte[] bytes, Manifest manifest, Set<Long> merged) {
+  private static RecordReading records(
+      String path, Chunk chunk, byte[] bytes, Manifest manifest, ChunkRecordRules rules) {
     var breaks = new TreeSet<Break>();
     String at = DIRECTORY + "/" + path;
     String listed = manifest.files().get(path);
     if (listed == null) {
       breaks.add(new Break("R-INDEX-7", at));
-    }
-
-    if (listed != null && !listed.equals(ReferenceJson.fingerprint(bytes))) {
+    } else if (!listed.equals(ReferenceJson.fingerprint(bytes))) {
       breaks.add(new Break("R-INDEX-8", at));
     }
     Optional<List<Record>> parsed = parse(bytes);
@@ -459,65 +566,11 @@ public final class OwnershipIndex {
       return new RecordReading(Optional.empty(), breaks);
     }
 
-    List<Record> records = parsed.get();
-    Set<Integer> roleIds = new TreeSet<>();
-    manifest.roles().values().forEach(r -> roleIds.add(r.id()));
-    Set<Integer> elementIds = new TreeSet<>(manifest.elements().values());
-    breakUnless(!records.isEmpty(), "R-INDEX-14", at, breaks);
-    breakUnless(records.stream().allMatch(chunk::holds), "R-INDEX-15", at, breaks);
-    for (int i = 1; i < records.size(); i++) {
-      breakUnless(Record.ORDER.compare(records.get(i - 1), records.get(i)) < 0, "R-INDEX-16", at, breaks);
-    }
-
-    breakUnless(records.stream().allMatch(r -> roleIds.contains(r.role())), "R-INDEX-17", at, breaks);
-    breakUnless(records.stream().allMatch(r -> elementIds.contains(r.element()) && elementIds.containsAll(r.coOwners())), "R-INDEX-18", at, breaks);
-    breakUnless(records.stream().allMatch(OwnershipIndex::coOwnersOrdered), "R-INDEX-19", at, breaks);
-    breakUnless(records.stream().allMatch(r -> r.since() >= 1 && r.since() <= LAST_RECEIPT && (r.until() == 0 || (r.until() > r.since() && r.until() <= LAST_RECEIPT))), "R-INDEX-20", at, breaks);
-    // Any two records of a cell and a role, whatever their order in the file.
-    for (Record one : records) {
-      for (Record other : records) {
-        boolean pair = one != other && one.x() == other.x() && one.y() == other.y() && one.z() == other.z() && one.role() == other.role() && one.since() <= other.since();
-        breakUnless(!pair || (one.until() != 0 && one.until() <= other.since()), "R-INDEX-21", at, breaks);
-      }
-    }
-
-    breakUnless(records.stream().allMatch(r -> merged.contains(r.since())), "R-INDEX-22", at, breaks);
-    breakUnless(records.stream().allMatch(r -> r.until() == 0 || merged.contains(r.until())), "R-INDEX-23", at, breaks);
-    // A cell has at most one live record of a scoped role, its one active scoped claim.
-    Set<Integer> scopedIds = new TreeSet<>();
-    manifest.roles().values().forEach(r -> {
-      if (r.scoped()) {
-        scopedIds.add(r.id());
-      }
-    });
-    for (Record one : records) {
-      for (Record other : records) {
-        boolean pair = one != other && one.x() == other.x() && one.y() == other.y() && one.z() == other.z() && one.until() == 0 && other.until() == 0 && scopedIds.contains(one.role()) && scopedIds.contains(other.role());
-        breakUnless(!pair, "R-INDEX-179", at, breaks);
-      }
-    }
-    return new RecordReading(Optional.of(records), breaks);
+    rules.violations(chunk, parsed.get()).forEach(id -> breaks.add(new Break(id, at)));
+    return new RecordReading(parsed, breaks);
   }
 
-  private static void breakUnless(boolean holds, String id, String at, Set<Break> breaks) {
-    if (!holds) {
-      breaks.add(new Break(id, at));
-    }
-  }
-
-  private static boolean coOwnersOrdered(Record record) {
-    for (int i = 0; i < record.coOwners().size(); i++) {
-      int coOwner = record.coOwners().get(i);
-      if (coOwner == record.element() || (i > 0 && coOwner <= record.coOwners().get(i - 1))) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
-  /// The records of a chunk file's bytes, or empty when they are not the contract's
-  /// record layout.
+  /// The records of a chunk file's bytes, or empty when they are not the contract's record layout.
   static Optional<List<Record>> parse(byte[] bytes) {
     ByteBuffer in = ByteBuffer.wrap(bytes);
     if (in.remaining() < HEADER || in.getInt() != MAGIC) {
@@ -567,7 +620,13 @@ public final class OwnershipIndex {
     ByteBuffer out = ByteBuffer.allocate(size);
     out.putInt(MAGIC).putInt(records.size());
     for (Record record : records) {
-      out.putLong(record.x()).putLong(record.y()).putLong(record.z()).putInt(record.role()).putInt(record.element()).putLong(record.since()).putLong(record.until());
+      out.putLong(record.x())
+          .putLong(record.y())
+          .putLong(record.z())
+          .putInt(record.role())
+          .putInt(record.element())
+          .putLong(record.since())
+          .putLong(record.until());
       out.putInt(record.coOwners().size());
       record.coOwners().forEach(out::putInt);
     }
@@ -583,7 +642,14 @@ public final class OwnershipIndex {
   /// @param receipt the apply receipt's id
   /// @param releases the names of the elements the plan releases
   /// @param releaseChunks the paths of the chunk files the receipt's `release_chunks` names
-  public static Index merge(Index before, String dimension, SortedMap<String, Role> declared, List<Cell> cells, String receipt, List<String> releases, Set<String> releaseChunks) {
+  public static Index merge(
+      Index before,
+      String dimension,
+      SortedMap<String, Role> declared,
+      List<Cell> cells,
+      String receipt,
+      List<String> releases,
+      Set<String> releaseChunks) {
     long number = number(receipt);
     var elements = new TreeMap<>(before.manifest().elements());
     var roles = new TreeMap<>(before.manifest().roles());
@@ -626,13 +692,28 @@ public final class OwnershipIndex {
 
     for (Cell cell : cells) {
       long[] at = {cell.x(), cell.y(), cell.z()};
-      List<Record> records = chunks.computeIfAbsent(Chunk.of(dimension, cell.x(), cell.z()).path(), p -> new ArrayList<>());
+      List<Record> records =
+          chunks.computeIfAbsent(
+              Chunk.of(dimension, cell.x(), cell.z()).path(), p -> new ArrayList<>());
       // A scoped claim replaces only the live records of its own role.
       Write write = write(cell, roles);
-      records.replaceAll(r -> r.at(at) && r.until() == 0 && write.retires(r.role()) ? new Record(r.x(), r.y(), r.z(), r.role(), r.element(), r.since(), number, r.coOwners()) : r);
+      records.replaceAll(r ->
+          r.at(at) && r.until() == 0 && write.retires(r.role())
+              ? new Record(
+                  r.x(), r.y(), r.z(), r.role(), r.element(), r.since(), number, r.coOwners())
+              : r);
       if (cell.claim() instanceof Owned claim) {
         List<Integer> coOwners = cell.coOwners().stream().map(elements::get).sorted().toList();
-        records.add(new Record(cell.x(), cell.y(), cell.z(), roles.get(claim.role()).id(), elements.get(claim.element()), number, 0, coOwners));
+        records.add(
+            new Record(
+                cell.x(),
+                cell.y(),
+                cell.z(),
+                roles.get(claim.role()).id(),
+                elements.get(claim.element()),
+                number,
+                0,
+                coOwners));
       }
     }
 
@@ -654,7 +735,14 @@ public final class OwnershipIndex {
   // of the chunk files the receipt names whose element or co-owner is released ends with the
   // receipt's number, and a record whose owner stays, that the plan's own cell at its position does
   // not retire, is added again without the released co-owners.
-  private static void release(SortedMap<String, List<Record>> chunks, SortedMap<String, Integer> elements, List<Cell> cells, SortedMap<String, Role> roles, List<String> releases, Set<String> releaseChunks, long number) {
+  private static void release(
+      SortedMap<String, List<Record>> chunks,
+      SortedMap<String, Integer> elements,
+      List<Cell> cells,
+      SortedMap<String, Role> roles,
+      List<String> releases,
+      Set<String> releaseChunks,
+      long number) {
     var released = new TreeSet<Integer>();
     for (String name : releases) {
       Integer id = elements.get(name);
@@ -679,17 +767,31 @@ public final class OwnershipIndex {
 
       var next = new ArrayList<Record>();
       for (Record r : records) {
-        boolean held = r.until() == 0 && (released.contains(r.element()) || r.coOwners().stream().anyMatch(released::contains));
+        boolean held =
+            r.until() == 0
+                && (released.contains(r.element())
+                    || r.coOwners().stream().anyMatch(released::contains));
         if (!held) {
           next.add(r);
           continue;
         }
 
-        next.add(new Record(r.x(), r.y(), r.z(), r.role(), r.element(), r.since(), number, r.coOwners()));
+        next.add(
+            new Record(
+                r.x(), r.y(), r.z(), r.role(), r.element(), r.since(), number, r.coOwners()));
         Write claim = written.getOrDefault(r.x() + "," + r.y() + "," + r.z(), new NoWrite());
         boolean retiredByPlan = claim.retires(r.role());
         if (!retiredByPlan && !released.contains(r.element())) {
-          next.add(new Record(r.x(), r.y(), r.z(), r.role(), r.element(), number, 0, r.coOwners().stream().filter(id -> !released.contains(id)).toList()));
+          next.add(
+              new Record(
+                  r.x(),
+                  r.y(),
+                  r.z(),
+                  r.role(),
+                  r.element(),
+                  number,
+                  0,
+                  r.coOwners().stream().filter(id -> !released.contains(id)).toList()));
         }
       }
       chunks.put(path, next);
@@ -699,15 +801,21 @@ public final class OwnershipIndex {
   /// The index an unmerge of an apply receipt leaves, made for its rollback receipt.
   public static Index unmerge(Index before, long number, String receipt) {
     var chunks = new TreeMap<String, List<Record>>(ReferenceJson::compareCodePoints);
-    before.chunks().forEach((path, records) -> {
-      var kept = new ArrayList<Record>();
-      for (Record r : records) {
-        if (r.since() != number) {
-          kept.add(r.until() == number ? new Record(r.x(), r.y(), r.z(), r.role(), r.element(), r.since(), 0, r.coOwners()) : r);
-        }
-      }
-      chunks.put(path, kept);
-    });
+    before
+        .chunks()
+        .forEach((path, records) -> {
+          var kept = new ArrayList<Record>();
+          for (Record r : records) {
+            if (r.since() != number) {
+              kept.add(
+                  r.until() == number
+                      ? new Record(
+                          r.x(), r.y(), r.z(), r.role(), r.element(), r.since(), 0, r.coOwners())
+                      : r);
+            }
+          }
+          chunks.put(path, kept);
+        });
 
     Manifest was = before.manifest();
     return changed(chunks, was.elements(), was.nextElement(), was.nextRole(), was.roles(), receipt);
@@ -720,18 +828,27 @@ public final class OwnershipIndex {
   /// @param retired the drifted records by the path of their chunk file
   public static Index accept(Index before, SortedMap<String, List<Record>> retired) {
     var chunks = new TreeMap<String, List<Record>>(ReferenceJson::compareCodePoints);
-    before.chunks().forEach((path, records) -> {
-      var kept = new ArrayList<Record>(records);
-      kept.removeAll(retired.getOrDefault(path, List.of()));
-      chunks.put(path, kept);
-    });
+    before
+        .chunks()
+        .forEach((path, records) -> {
+          var kept = new ArrayList<Record>(records);
+          kept.removeAll(retired.getOrDefault(path, List.of()));
+          chunks.put(path, kept);
+        });
 
     Manifest was = before.manifest();
-    return changed(chunks, was.elements(), was.nextElement(), was.nextRole(), was.roles(), was.receipt());
+    return changed(
+        chunks, was.elements(), was.nextElement(), was.nextRole(), was.roles(), was.receipt());
   }
 
   // The index of the records of each chunk, sorted, with the empty chunks gone.
-  private static Index changed(SortedMap<String, List<Record>> records, SortedMap<String, Integer> elements, int nextElement, int nextRole, SortedMap<String, Role> roles, String receipt) {
+  private static Index changed(
+      SortedMap<String, List<Record>> records,
+      SortedMap<String, Integer> elements,
+      int nextElement,
+      int nextRole,
+      SortedMap<String, Role> roles,
+      String receipt) {
     var chunks = new TreeMap<String, List<Record>>(ReferenceJson::compareCodePoints);
     var files = new TreeMap<String, String>(ReferenceJson::compareCodePoints);
     records.forEach((path, list) -> {

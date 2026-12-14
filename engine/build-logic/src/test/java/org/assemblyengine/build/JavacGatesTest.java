@@ -15,6 +15,7 @@ import org.junit.jupiter.api.io.TempDir;
 /// module code are not.
 class JavacGatesTest {
   private static final String PACKAGE = "org.assemblyengine.types";
+  private static final String MAIN_SOURCES = "types/src/main/java/";
 
   /// File name to the check that must refuse it.
   private static final Map<String, String> VIOLATIONS =
@@ -48,13 +49,20 @@ class JavacGatesTest {
     build.module("sync-mod-9.9.9", "assembly { versionModule = true }");
     writeFixtures(build);
 
-    BuildResult result = build.fails(":types:compileJava", ":sync-mod-9.9.9:compileJava", "--continue");
+    BuildResult result =
+        build.fails(":types:compileJava", ":sync-mod-9.9.9:compileJava", "--continue");
 
     for (var violation : VIOLATIONS.entrySet()) {
       String expected = violation.getKey() + ".java";
       boolean refused =
-          result.getOutput().lines().anyMatch(l -> l.contains(expected) && l.contains("error: [" + violation.getValue() + "]"));
-      assertTrue(refused, expected + " should be refused by " + violation.getValue() + "\n" + result.getOutput());
+          result
+              .getOutput()
+              .lines()
+              .anyMatch(
+                  l -> l.contains(expected) && l.contains("error: [" + violation.getValue() + "]"));
+      assertTrue(
+          refused,
+          expected + " should be refused by " + violation.getValue() + "\n" + result.getOutput());
     }
 
     assertFalse(
@@ -66,7 +74,8 @@ class JavacGatesTest {
     assertFalse(
         result.getOutput().contains("FallThroughSwitchCompliant.java"),
         "switches with fall-through semantics must not be flagged\n" + result.getOutput());
-    assertTrue(result.task(":sync-mod-9.9.9:compileJava").getOutcome() == TaskOutcome.SUCCESS,
+    assertTrue(
+        result.task(":sync-mod-9.9.9:compileJava").getOutcome() == TaskOutcome.SUCCESS,
         "the determinism list does not apply to a version module");
   }
 
@@ -79,7 +88,9 @@ class JavacGatesTest {
         "/// Fixture.\nmodule org.assemblyengine.types { exports " + PACKAGE + "; }\n");
     build.writeInEngine(
         "types/src/main/java/org/assemblyengine/types/Fixture.java",
-        "package " + PACKAGE + ";\n\n/// Fixture.\npublic final class Fixture {\n  private Fixture() {}\n}\n");
+        "package "
+            + PACKAGE
+            + ";\n\n/// Fixture.\npublic final class Fixture {\n  private Fixture() {}\n}\n");
     build.writeInEngine(
         "types/src/test/java/org/assemblyengine/types/PatternMatchingInstanceofTestUse.java",
         "package " + PACKAGE + ";\n\n" + patternViolation("PatternMatchingInstanceofTestUse"));
@@ -114,22 +125,27 @@ class JavacGatesTest {
     var build = new NestedBuild(temp.resolve("boolean-parameters"));
     build.module("sync-mod-9.9.9", "assembly { versionModule = true }");
     String main = "sync-mod-9.9.9/src/main/java/org/assemblyengine/sync/Fixture.java";
-    build.writeInEngine(main, "package org.assemblyengine.sync;\n/// Fixture.\n"
-        + "public final class Fixture {\n  /// Accepts a flag.\n"
-        + "  public void run(boolean value) {}\n}\n");
+    build.writeInEngine(
+        main,
+        "package org.assemblyengine.sync;\n/// Fixture.\n"
+            + "public final class Fixture {\n  /// Accepts a flag.\n"
+            + "  public void run(boolean value) {}\n}\n");
 
     BuildResult refused = build.fails(":sync-mod-9.9.9:compileJava");
-    assertTrue(refused.getOutput().contains("error: [BooleanParameterDeclaration]"), refused.getOutput());
+    assertTrue(
+        refused.getOutput().contains("error: [BooleanParameterDeclaration]"), refused.getOutput());
 
-    build.writeInEngine(main, "package org.assemblyengine.sync;\n/// Fixture.\n"
-        + "public final class Fixture {}\n");
+    build.writeInEngine(
+        main,
+        "package org.assemblyengine.sync;\n/// Fixture.\n" + "public final class Fixture {}\n");
     build.writeInEngine(
         "sync-mod-9.9.9/src/test/java/org/assemblyengine/sync/TestFixture.java",
         "package org.assemblyengine.sync;\n/// Fixture.\n"
             + "final class TestFixture { void run(boolean value) {} }\n");
 
     BuildResult accepted = build.succeeds(":sync-mod-9.9.9:compileTestJava");
-    assertTrue(accepted.task(":sync-mod-9.9.9:compileTestJava").getOutcome() == TaskOutcome.SUCCESS,
+    assertTrue(
+        accepted.task(":sync-mod-9.9.9:compileTestJava").getOutcome() == TaskOutcome.SUCCESS,
         accepted.getOutput());
   }
 
@@ -157,26 +173,31 @@ class JavacGatesTest {
             + "public record MutableTestRecord(java.util.List<String> values) {}\n");
 
     BuildResult accepted = build.succeeds(":sync-mod-9.9.9:compileTestJava");
-    assertTrue(accepted.task(":sync-mod-9.9.9:compileTestJava").getOutcome() == TaskOutcome.SUCCESS,
+    assertTrue(
+        accepted.task(":sync-mod-9.9.9:compileTestJava").getOutcome() == TaskOutcome.SUCCESS,
         accepted.getOutput());
   }
 
   @Test
   void mainCompilationRecompilesOnlyTheChangedSource() {
     var build = new NestedBuild(temp.resolve("incremental"));
-    build.module("sync-mod-9.9.9", """
+    build.module(
+        "sync-mod-9.9.9",
+        """
         assembly { versionModule = true }
         tasks.withType<JavaCompile>().configureEach { options.compilerArgs.add("-verbose") }
         """);
     String base = "sync-mod-9.9.9/src/main/java/org/assemblyengine/sync/";
-    String record = """
+    String record =
+        """
         package org.assemblyengine.sync;
         /// Owns values.
         public record Values(java.util.List<String> values) {
           public Values { values = java.util.List.copyOf(values); }
         }
         """;
-    String unrelated = """
+    String unrelated =
+        """
         package org.assemblyengine.sync;
         /// Has no tie to the record.
         public final class Unrelated {
@@ -190,18 +211,41 @@ class JavacGatesTest {
 
     build.writeInEngine(base + "Values.java", record + "\n");
     BuildResult changed = build.succeeds(":sync-mod-9.9.9:compileJava");
-    assertTrue(changed.task(":sync-mod-9.9.9:compileJava").getOutcome() == TaskOutcome.SUCCESS,
+    assertTrue(
+        changed.task(":sync-mod-9.9.9:compileJava").getOutcome() == TaskOutcome.SUCCESS,
         changed.getOutput());
-    assertTrue(changed.getOutput().lines().anyMatch(line -> line.contains("parsing started")
-        && line.contains("Values.java")), changed.getOutput());
-    assertFalse(changed.getOutput().lines().anyMatch(line -> line.contains("parsing started")
-        && line.contains("Unrelated.java")), changed.getOutput());
+    assertTrue(
+        changed
+            .getOutput()
+            .lines()
+            .anyMatch(line -> line.contains("parsing started") && line.contains("Values.java")),
+        changed.getOutput());
+    assertFalse(
+        changed
+            .getOutput()
+            .lines()
+            .anyMatch(line -> line.contains("parsing started") && line.contains("Unrelated.java")),
+        changed.getOutput());
   }
 
-  private void writeFixtures(NestedBuild build) {
-    String base = "types/src/main/java/org/assemblyengine/types/";
-    build.writeInEngine("types/src/main/java/module-info.java", "/// Fixture.\nmodule org.assemblyengine.types { exports " + PACKAGE + "; }\n");
-    fixture(build, base, "Compliant", """
+  private static void writeFixtures(NestedBuild build) {
+    build.writeInEngine(
+        MAIN_SOURCES + "module-info.java",
+        "/// Fixture.\nmodule org.assemblyengine.types { exports " + PACKAGE + "; }\n");
+    writeCompliantFixtures(build);
+    writeDeterminismFixtures(build);
+    writeSourceShapeFixtures(build);
+    writeDocumentationFixtures(build);
+    build.writeInEngine(
+        "sync-mod-9.9.9/src/main/java/org/assemblyengine/sync/VersionClock.java",
+        "package org.assemblyengine.sync;\n\n/// Version code reads the clock.\npublic final class VersionClock {\n  /// Now.\n  public static java.time.Instant now() {\n    return java.time.Instant.now();\n  }\n}\n");
+  }
+
+  private static void writeCompliantFixtures(NestedBuild build) {
+    fixture(
+        build,
+        "Compliant",
+        """
         /// Compliant.
         public final class Compliant {
           private Compliant() {}
@@ -212,7 +256,10 @@ class JavacGatesTest {
           }
         }
         """);
-    fixture(build, base, "PatternMatchingInstanceofCompliant", """
+    fixture(
+        build,
+        "PatternMatchingInstanceofCompliant",
+        """
         /// Uses binding patterns and type-only predicates.
         public final class PatternMatchingInstanceofCompliant {
           private PatternMatchingInstanceofCompliant() {}
@@ -231,7 +278,10 @@ class JavacGatesTest {
           }
         }
         """);
-    fixture(build, base, "FallThroughSwitchCompliant", """
+    fixture(
+        build,
+        "FallThroughSwitchCompliant",
+        """
         /// Keeps the value accumulated through fall-through.
         public final class FallThroughSwitchCompliant {
           private FallThroughSwitchCompliant() {}
@@ -253,18 +303,54 @@ class JavacGatesTest {
           }
         }
         """);
-    fixture(build, base, "ClockUse", "  /// Reads the clock.\n  public static java.time.Instant now() {\n    return java.time.Instant.now();\n  }\n");
-    fixture(build, base, "RandomUse", "  /// Unseeded.\n  public static java.util.Random random() {\n    return new java.util.Random();\n  }\n");
-    fixture(build, base, "HashOrderUse", "  /// Hash order.\n  public static java.util.Map<String, String> map() {\n    return new java.util.HashMap<>();\n  }\n");
-    fixture(build, base, "LocaleUse", "  /// Locale.\n  public static String lower(String s) {\n    return s.toLowerCase();\n  }\n");
-    fixture(build, base, "CharsetUse", "  /// Charset.\n  public static byte[] bytes(String s) {\n    return s.getBytes();\n  }\n");
-    fixture(build, base, "StringOrderUse", "  /// Order.\n  public static int order(String a, String b) {\n    return a.compareTo(b);\n  }\n");
+  }
 
-    fixture(build, base, "BroadCatchUse", "  /// Broad.\n  public static void run(Runnable r) {\n    try {\n      r.run();\n    } catch (Exception e) {\n      throw new IllegalStateException(e);\n    }\n  }\n");
-    fixture(build, base, "SwallowedUse", "  /// Swallowed.\n  public static void run(java.nio.file.Path p) {\n    try {\n      java.nio.file.Files.size(p);\n    } catch (java.io.IOException e) {\n    }\n  }\n");
-    fixture(build, base, "OrElseUse", "  /// Default.\n  public static String run(java.util.Optional<String> o, java.nio.file.Path p) {\n    try {\n      java.nio.file.Files.size(p);\n    } catch (java.io.IOException e) {\n      return o.orElse(\"x\");\n    }\n    return \"\";\n  }\n");
-    fixture(build, base, "PatternMatchingInstanceofUse", "  /// Casts after testing the type.\n  public static String cast(Object value) {\n    if (value instanceof String) {\n      return (String) value;\n    }\n    return \"\";\n  }\n");
-    fixture(build, base, "ReturnSwitchUse", """
+  private static void writeDeterminismFixtures(NestedBuild build) {
+    fixture(
+        build,
+        "ClockUse",
+        "  /// Reads the clock.\n  public static java.time.Instant now() {\n    return java.time.Instant.now();\n  }\n");
+    fixture(
+        build,
+        "RandomUse",
+        "  /// Unseeded.\n  public static java.util.Random random() {\n    return new java.util.Random();\n  }\n");
+    fixture(
+        build,
+        "HashOrderUse",
+        "  /// Hash order.\n  public static java.util.Map<String, String> map() {\n    return new java.util.HashMap<>();\n  }\n");
+    fixture(
+        build,
+        "LocaleUse",
+        "  /// Locale.\n  public static String lower(String s) {\n    return s.toLowerCase();\n  }\n");
+    fixture(
+        build,
+        "CharsetUse",
+        "  /// Charset.\n  public static byte[] bytes(String s) {\n    return s.getBytes();\n  }\n");
+    fixture(
+        build,
+        "StringOrderUse",
+        "  /// Order.\n  public static int order(String a, String b) {\n    return a.compareTo(b);\n  }\n");
+  }
+
+  private static void writeSourceShapeFixtures(NestedBuild build) {
+    fixture(
+        build,
+        "BroadCatchUse",
+        "  /// Broad.\n  public static void run(Runnable r) {\n    try {\n      r.run();\n    } catch (Exception e) {\n      throw new IllegalStateException(e);\n    }\n  }\n");
+    fixture(
+        build,
+        "SwallowedUse",
+        "  /// Swallowed.\n  public static void run(java.nio.file.Path p) {\n    try {\n      java.nio.file.Files.size(p);\n    } catch (java.io.IOException e) {\n    }\n  }\n");
+    fixture(
+        build,
+        "OrElseUse",
+        "  /// Default.\n  public static String run(java.util.Optional<String> o, java.nio.file.Path p) {\n    try {\n      java.nio.file.Files.size(p);\n    } catch (java.io.IOException e) {\n      return o.orElse(\"x\");\n    }\n    return \"\";\n  }\n");
+    fixture(
+        build, "PatternMatchingInstanceofUse", patternViolation("PatternMatchingInstanceofUse"));
+    fixture(
+        build,
+        "ReturnSwitchUse",
+        """
         /// Converts a return from each enum case into a switch expression.
         public final class ReturnSwitchUse {
           private ReturnSwitchUse() {}
@@ -283,38 +369,63 @@ class JavacGatesTest {
           }
         }
         """);
-    fixture(build, base, "DefaultSwitchUse", "  /// Mode.\n  public enum Mode { A, B }\n\n  /// Default.\n  public static int run(Mode m) {\n    return switch (m) {\n      case A -> 1;\n      default -> 2;\n    };\n  }\n");
-    fixture(build, base, "NullUse", "  /// Null.\n  public static String nothing() {\n    return null;\n  }\n");
-    fixture(build, base, "OptionalPositionUse", "  /// Refuses an Optional parameter.\n  public static void run(java.util.Optional<String> value) {}\n");
-    fixture(build, base, "BooleanParameterDeclarationUse", "  /// Refuses a boolean parameter.\n  public static void run(boolean value) {}\n");
-    fixture(build, base, "RecordCollectionCopyUse", """
+    fixture(
+        build,
+        "DefaultSwitchUse",
+        "  /// Mode.\n  public enum Mode { A, B }\n\n  /// Default.\n  public static int run(Mode m) {\n    return switch (m) {\n      case A -> 1;\n      default -> 2;\n    };\n  }\n");
+    fixture(
+        build,
+        "NullUse",
+        "  /// Null.\n  public static String nothing() {\n    return null;\n  }\n");
+    fixture(
+        build,
+        "OptionalPositionUse",
+        "  /// Refuses an Optional parameter.\n  public static void run(java.util.Optional<String> value) {}\n");
+    fixture(
+        build,
+        "BooleanParameterDeclarationUse",
+        "  /// Refuses a boolean parameter.\n  public static void run(boolean value) {}\n");
+    fixture(
+        build,
+        "RecordCollectionCopyUse",
+        """
         /// A record that borrows mutable storage.
         public record RecordCollectionCopyUse(java.util.List<String> values) {}
         """);
+  }
 
+  private static void writeDocumentationFixtures(NestedBuild build) {
     build.writeInEngine(
         "types/src/main/java/org/assemblyengine/types/BlockDocUse.java",
-        "package " + PACKAGE + ";\n\n/** A block comment. */\npublic final class BlockDocUse {\n  private BlockDocUse() {}\n}\n");
+        "package "
+            + PACKAGE
+            + ";\n\n/** A block comment. */\npublic final class BlockDocUse {\n  private BlockDocUse() {}\n}\n");
     build.writeInEngine(
         "types/src/main/java/org/assemblyengine/types/MissingTypeDocUse.java",
-        "package " + PACKAGE + ";\n\npublic final class MissingTypeDocUse {\n  private MissingTypeDocUse() {}\n}\n");
-    fixture(build, base, "MissingMethodDocUse", "  public static void undocumented() {}\n");
-    build.writeInEngine(
-        "sync-mod-9.9.9/src/main/java/org/assemblyengine/sync/VersionClock.java",
-        "package org.assemblyengine.sync;\n\n/// Version code reads the clock.\npublic final class VersionClock {\n  /// Now.\n  public static java.time.Instant now() {\n    return java.time.Instant.now();\n  }\n}\n");
+        "package "
+            + PACKAGE
+            + ";\n\npublic final class MissingTypeDocUse {\n  private MissingTypeDocUse() {}\n}\n");
+    fixture(build, "MissingMethodDocUse", "  public static void undocumented() {}\n");
   }
 
   private static void assertPatternViolation(BuildResult result, String fileName) {
     assertTrue(
-        result.getOutput().lines().anyMatch(
-            line -> line.contains(fileName) && line.contains("error: [PatternMatchingInstanceof]")),
+        result
+            .getOutput()
+            .lines()
+            .anyMatch(line ->
+                line.contains(fileName) && line.contains("error: [PatternMatchingInstanceof]")),
         fileName + " should be refused by PatternMatchingInstanceof\n" + result.getOutput());
   }
 
   private static String patternViolation(String name) {
     return "/// Casts after testing the type.\n"
-        + "public final class " + name + " {\n"
-        + "  private " + name + "() {}\n\n"
+        + "public final class "
+        + name
+        + " {\n"
+        + "  private "
+        + name
+        + "() {}\n\n"
         + "  /// Casts after testing.\n"
         + "  public static String cast(Object value) {\n"
         + "    if (value instanceof String) {\n"
@@ -325,13 +436,22 @@ class JavacGatesTest {
         + "}\n";
   }
 
-  private static void fixture(NestedBuild build, String base, String name, String body) {
-    if (body.startsWith("package") || body.startsWith("///")) {
-      build.writeInEngine(base + name + ".java", "package " + PACKAGE + ";\n\n" + body);
-      return;
+  private static void fixture(NestedBuild build, String name, String body) {
+    String source = body;
+    if (!body.startsWith("///")) {
+      source =
+          "/// Fixture "
+              + name
+              + ".\npublic final class "
+              + name
+              + " {\n  private "
+              + name
+              + "() {}\n\n"
+              + body
+              + "}\n";
     }
     build.writeInEngine(
-        base + name + ".java",
-        "package " + PACKAGE + ";\n\n/// Fixture " + name + ".\npublic final class " + name + " {\n  private " + name + "() {}\n\n" + body + "}\n");
+        MAIN_SOURCES + PACKAGE.replace('.', '/') + "/" + name + ".java",
+        "package " + PACKAGE + ";\n\n" + source);
   }
 }
