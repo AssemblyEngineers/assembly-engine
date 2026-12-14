@@ -1,5 +1,7 @@
 package org.assemblyengine.engine.apply;
 
+import static org.assemblyengine.engine.apply.OwnershipHistory.receipt;
+
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -281,11 +283,12 @@ public final class DriftJudge {
       return drift(Cause.EARLY_SNAPSHOT, early.get().id());
     }
 
-    var history = new DriftHistory(site, store, view, byNumber, snapshot.dimension());
+    var history = new OwnershipHistory(site, store, view, byNumber, snapshot.dimension());
     var covered = coverage.read().stream().map(Read::record).toList();
     return switch (history.expected(covered)) {
-      case Outcome.Refused<Map<IndexRecord, DriftHistory.Expected>> refused -> refused.refusedAs();
-      case Outcome.Done<Map<IndexRecord, DriftHistory.Expected>> expected -> {
+      case Outcome.Refused<Map<IndexRecord, OwnershipHistory.Expected>> refused ->
+          refused.refusedAs();
+      case Outcome.Done<Map<IndexRecord, OwnershipHistory.Expected>> expected -> {
         Optional<StoredReceipt> earlySource = earlySource(expected.value(), snapshot.tick());
         if (earlySource.isPresent()) {
           yield drift(Cause.EARLY_SNAPSHOT, earlySource.get().id());
@@ -377,7 +380,7 @@ public final class DriftJudge {
 
   /// An index-only release cannot make a snapshot eligible to judge an inherited write.
   private static Optional<StoredReceipt> earlySource(
-      Map<IndexRecord, DriftHistory.Expected> expected, long tick) {
+      Map<IndexRecord, OwnershipHistory.Expected> expected, long tick) {
     return expected.entrySet().stream()
         .filter(entry -> entry.getKey().since() != entry.getValue().source().number())
         .map(entry -> entry.getValue().source())
@@ -390,7 +393,7 @@ public final class DriftJudge {
   /// for example when an apply adopts a cell that an earlier receipt wrote.
   private record ReceiptEvidence(
       Map<Long, StoredReceipt> receipts,
-      Map<IndexRecord, DriftHistory.Expected> expected,
+      Map<IndexRecord, OwnershipHistory.Expected> expected,
       Map<Long, Map<Position, Equality>> judging) {
     /// Compare in coverage order, which is also the order the acceptance file requires.
     List<Drift> differences(List<Read> read, SnapshotView cells) {
@@ -505,16 +508,6 @@ public final class DriftJudge {
         .orElseThrow(() ->
             new EngineFault(
                 "index-receipts-finished", receipt.id() + " has no finished_tick in its result"));
-  }
-
-  /// The receipt of the store with the number, which the index reader checked each record names.
-  static StoredReceipt receipt(Map<Long, StoredReceipt> byNumber, long number) {
-    StoredReceipt receipt = byNumber.get(number);
-    if (receipt == null) {
-      throw new EngineFault(
-          "index-records-name-stored-receipts", "receipt " + number + " is not in the store");
-    }
-    return receipt;
   }
 
   /// A stop with `AE5005`, named by the receipt and placed at its directory.

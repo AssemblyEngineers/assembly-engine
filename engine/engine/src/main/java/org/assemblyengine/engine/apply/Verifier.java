@@ -20,6 +20,7 @@ import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.core.Verification;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexReader;
+import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.plan.ModelHash;
 import org.assemblyengine.engine.plan.core.ContentEquality;
@@ -199,8 +200,7 @@ public final class Verifier {
   private Verification judge(Usable applied, ReceiptPlan matched, SnapshotTiles snapshot)
       throws EngineIoException {
     PlanReading.Accepted plan = matched.plan();
-    Comparison comparison =
-        compare(plan, snapshot, matched.equality(), claimed(applied, plan.dimension()));
+    Comparison comparison = compare(plan, snapshot, matched.equality(), claimed(applied, plan));
     if (comparison.differing() > 0) {
       return new Verification.Differs(applied.planId(), comparison.differing());
     }
@@ -236,18 +236,27 @@ public final class Verifier {
     return new Verification.Landed(applied.planId(), List.of(), claims);
   }
 
-  /// The positions at which a live scoped record of a later receipt retains the live record of the
-  /// receipt checked. An index the reader refuses has none, and nor does one that is behind the
-  /// store: a receipt without `index` that is `prepared` or `done` is a merge or an unmerge not yet
-  /// made, so a live record may be a rolled back claim's, and a write may have retired none.
-  private Set<Position> claimed(Usable applied, String dimension) throws EngineIoException {
+  /// A later scoped claim can cover the build's own live share even after a release advances it. A
+  /// refused index or a pending merge or unmerge leaves no reliable evidence of claims.
+  private Set<Position> claimed(Usable applied, PlanReading.Accepted plan)
+      throws EngineIoException {
     if (indexBehind(applied.store())
         || !(IndexReader.whole(site, applied.store())
             instanceof Reading.Accepted<IndexView> accepted)) {
       return Set.of();
     }
 
-    return retainedPositions(accepted.value(), dimension, applied.receipt().number());
+    IndexView view = accepted.value();
+    long number = applied.receipt().number();
+    List<IndexRecord> candidates = claimCandidates(view, plan, number);
+    if (candidates.isEmpty()) {
+      return Set.of();
+    }
+    var receipts = new TreeMap<Long, StoredReceipt>();
+    applied.store().forEach(receipt -> receipts.put(receipt.number(), receipt));
+    var history =
+        new OwnershipHistory(site, new ReceiptStore(site), view, receipts, plan.dimension());
+    return history.retainedFrom(candidates, number);
   }
 
   /// A pending merge or unmerge makes ownership evidence unreliable even for earlier receipts.
@@ -259,21 +268,38 @@ public final class Verifier {
                     || receipt.status() instanceof StoredReceipt.Status.Done));
   }
 
-  /// Read claims only in the build's dimension because index positions alone carry no dimension.
-  private static Set<Position> retainedPositions(IndexView view, String dimension, long number) {
+  /// Only shares at writes in the build's dimension can affect this comparison.
+  private static List<IndexRecord> claimCandidates(
+      IndexView view, PlanReading.Accepted plan, long number) {
     Set<Integer> scoped = view.scopedRoles();
-    var claimed = new LinkedHashSet<Position>();
+    if (scoped.isEmpty()) {
+      return List.of();
+    }
+    Set<Position> written =
+        plan.cells().units().stream()
+            .flatMap(List::stream)
+            .map(Cell::at)
+            .collect(Collectors.toCollection(LinkedHashSet::new));
+    var candidates = new ArrayList<IndexRecord>();
     for (var chunk : view.chunks().entrySet()) {
-      if (Chunk.parse(chunk.getKey())
+      if (!Chunk.parse(chunk.getKey())
           .orElseThrow(() -> new EngineFault("index-paths-are-chunks", chunk.getKey()))
           .dimension()
-          .equals(dimension)) {
-        var records = chunk.getValue();
-        claimed.addAll(ScopedClaims.in(records, scoped).retainedFrom(records, number));
+          .equals(plan.dimension())) {
+        continue;
+      }
+      ScopedClaims claims = ScopedClaims.in(chunk.getValue(), scoped);
+      for (IndexRecord record : chunk.getValue()) {
+        if (record.isLive()
+            && record.since() >= number
+            && written.contains(record.position())
+            && claims.retainsAfter(record, number)) {
+          candidates.add(record);
+        }
       }
     }
 
-    return claimed;
+    return candidates;
   }
 
   /// The count of components of blocks that float in the world the snapshot shows and did not float

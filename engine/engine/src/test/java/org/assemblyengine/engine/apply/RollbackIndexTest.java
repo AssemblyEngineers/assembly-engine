@@ -29,6 +29,8 @@ import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexSites;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.plan.directory.PlanReader;
+import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
@@ -492,6 +494,101 @@ class RollbackIndexTest {
 
       assertEquals(List.of(), sandbox.requests());
     }
+  }
+
+  @Test
+  void declinesAnIndexOnlyReleaseAfterAnOwnerlessClearLeavesNoIndexEvidence() throws IOException {
+    String dimension = "minecraft:overworld";
+    receiptFiles.appliedReceipt(oneCell(dimension, FAR), "gate");
+    StoredReceipt release = releaseGate(dimension);
+    IndexView released = IndexSites.view(site);
+    assertEquals(
+        List.of(IndexRecord.live(FAR, 1, 1, 1).withUntil(release.number())),
+        released.records(Chunk.of(dimension, FAR)));
+
+    StoredReceipt clear = clearWithoutOwner(dimension, FAR);
+    IndexView cleared = IndexSites.view(site);
+    assertEquals(released.chunks(), cleared.chunks());
+
+    configureIndexOnlySandbox();
+    RollbackOutcome outcome = siteFiles.rollBack(release.id());
+
+    assertEquals(cleared, IndexSites.view(site), () -> "rollback outcome: " + outcome);
+    assertEquals(new RollbackOutcome.Declined(release.id(), Reason.TOUCHED), outcome);
+    assertEquals(List.of("r-000000000001", release.id(), clear.id()), receiptFiles.receipts());
+  }
+
+  @Test
+  void rollsBackAReleaseWhenLaterOwnerlessWritesMissTheRetiredPosition() throws IOException {
+    String dimension = "minecraft:overworld";
+    receiptFiles.appliedReceipt(oneCell(dimension, FAR), "gate");
+    StoredReceipt release = releaseGate(dimension);
+    clearWithoutOwner("minecraft:the_nether", FAR);
+    clearWithoutOwner(dimension, new Position(17, 0, 0));
+
+    configureIndexOnlySandbox();
+    assertInstanceOf(RollbackOutcome.RolledBack.class, siteFiles.rollBack(release.id()));
+    assertEquals(
+        List.of(IndexRecord.live(FAR, 1, 1, 1)),
+        IndexSites.view(site).records(Chunk.of(dimension, FAR)));
+  }
+
+  @Test
+  void aSupportDependencyTakesPriorityOverAWrittenReleaseCell() throws IOException {
+    String dimension = "minecraft:overworld";
+    receiptFiles.appliedReceipt(oneCell(dimension, FAR), "gate");
+    StoredReceipt release = releasingReceipt();
+    StoredReceipt standing =
+        mergedStanding(new Position(0, 0, 0), oneCell(dimension, new Position(0, 1, 0)), "torch");
+    clearWithoutOwner(dimension, FAR);
+    IndexView before = IndexSites.view(site);
+
+    assertEquals(
+        new RollbackOutcome.Declined(release.id(), Reason.DEPENDENT, standing.id()),
+        siteFiles.rollBack(release.id()));
+    assertEquals(before, IndexSites.view(site));
+  }
+
+  private StoredReceipt clearWithoutOwner(String dimension, Position at) throws IOException {
+    var stone = new Content.Plain("minecraft:stone", Map.of());
+    var air = new Content.Plain("minecraft:air", Map.of());
+    String plan = "p-0000000000000001";
+    StoredReceipt clear =
+        IndexSites.done(
+            site,
+            plan,
+            id ->
+                new TransactionRequest(
+                    plan + ":" + id,
+                    dimension,
+                    1728600,
+                    Map.of(),
+                    List.of(List.of(new Cell(at, stone, air)))));
+    var store = new ReceiptStore(site);
+    return IndexSites.merge(site, clear, IndexSites.unowned(plan, store.request(clear)));
+  }
+
+  private void configureIndexOnlySandbox() throws IOException {
+    siteFiles.write(
+        "servers.json",
+        """
+        {"sandbox":{"key":"sandbox-key","port":25575,"sandbox":true,"sites":["{site}"]}}
+        """);
+  }
+
+  private StoredReceipt releaseGate(String dimension) throws IOException {
+    Path fixture =
+        Path.of(System.getProperty("assembly.fixtureRoot"), "plan-directory/co-owner-only-release");
+    String planId = "p-16e763482cd5b72f";
+    var release = (Reading.Accepted<PlanReading.Accepted>) PlanReader.read(fixture, planId);
+    var store = new ReceiptStore(site);
+    StoredReceipt prepared =
+        store.prepareIndexOnly(
+            new ReceiptStore.IndexOnlyInputs(
+                planId, SERVER, dimension, List.of(), List.of(FAR_CHUNK)),
+            new ReceiptStore.Review(Optional.empty()));
+    StoredReceipt done = store.complete(prepared, new StoredReceipt.Status.Done(Optional.empty()));
+    return IndexSites.merge(site, done, IndexSites.releasing(release.value(), List.of("gate"), 1));
   }
 
   @Test

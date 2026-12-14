@@ -288,7 +288,8 @@ public final class Rollbacker {
   /// 3. a later apply in the store that wrote a cell of the request;
   /// 4. a later apply in the store whose supports stand on a cell of the request;
   /// 5. a refusal of the index read;
-  /// 6. a later or retired record in the index at a cell the receipt merged.
+  /// 6. later changes to ownership the receipt merged, or a later apply that wrote a cell where
+  ///    this receipt's release retired ownership.
   ///
   /// The reason `claimed` reads the index, so it is decided before the reasons the store decides; a
   /// read that refuses leaves it unheld, and the refusal comes after them.
@@ -320,7 +321,9 @@ public final class Rollbacker {
           new Check.Stop(
               new RollbackOutcome.Refused(List.of(refused.refusal().finding(Code.INDEX))));
       case Reading.Accepted<IndexView> index
-          when RollbackDependents.touchedInIndex(index.value(), applied, cells) ->
+          when RollbackDependents.touchedInIndex(index.value(), applied, cells)
+              || RollbackDependents.releasedCellsTouchedByStore(
+                  index.value(), held.store(), held.receipts(), applied, cells) ->
           new Check.Stop(new RollbackOutcome.Declined(id, RollbackOutcome.Reason.TOUCHED));
       case Reading.Accepted<IndexView> index -> new Check.Clear(cells, index.value().accepted(id));
     };

@@ -1,8 +1,5 @@
 package org.assemblyengine.engine.apply;
 
-import static org.assemblyengine.engine.apply.DriftJudge.drift;
-import static org.assemblyengine.engine.apply.DriftJudge.receipt;
-
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Comparator;
@@ -14,8 +11,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexManifest;
 import org.assemblyengine.engine.index.IndexRecord;
@@ -31,10 +32,10 @@ import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Position;
 import org.jspecify.annotations.Nullable;
 
-/// Resolves the content left for a covered ownership record. A release can advance its ownership
-/// receipt without writing or adopting the cell. Each such step must be the exact co-ownership
-/// change the applied stage made to the immediately preceding record of the same cell and role.
-final class DriftHistory {
+/// Traces an ownership record through releases that advanced its receipt without replacing its
+/// share. Each step must match the applied stage's co-ownership change to the immediately preceding
+/// record of the same cell and role.
+final class OwnershipHistory {
   private final Path site;
   private final ReceiptStore store;
   private final IndexView index;
@@ -45,8 +46,8 @@ final class DriftHistory {
   private final Map<Long, Writes> writes = new LinkedHashMap<>();
   private final Map<Long, Outcome<AppliedPlan>> plans = new LinkedHashMap<>();
 
-  /// Uses one checked view and receipt store for the lifetime of a snapshot judgment.
-  DriftHistory(
+  /// Uses one checked view and receipt store for a batch of records in the same dimension.
+  OwnershipHistory(
       Path site,
       ReceiptStore store,
       IndexView index,
@@ -59,12 +60,18 @@ final class DriftHistory {
     this.dimension = dimension;
   }
 
-  /// The receipt that supplies the content can be older than the receipt that owns the record.
-  record Expected(StoredReceipt source, Content content) {}
+  /// A merge either established the share's content or carried a preceding share forward.
+  sealed interface MergeEvidence permits Expected, Carried {}
+
+  /// The receipt that wrote or confirmed the share's content.
+  record Expected(StoredReceipt source, Content content) implements MergeEvidence {}
+
+  /// A release carried forward its predecessor's share without replacing its content.
+  private record Carried(IndexRecord prior) implements MergeEvidence {}
 
   /// Keep the live receipts' refusal order even when their evidence comes from earlier receipts.
   Outcome<Map<IndexRecord, Expected>> expected(List<IndexRecord> covered) throws EngineIoException {
-    covered.forEach(this::traceCandidates);
+    covered.forEach(record -> traceCandidates(record, 0));
     var expected = new LinkedHashMap<IndexRecord, Expected>();
     for (IndexRecord record :
         covered.stream().sorted(Comparator.comparingLong(IndexRecord::since)).toList()) {
@@ -78,19 +85,48 @@ final class DriftHistory {
     return new Outcome.Done<>(expected);
   }
 
-  /// Collect candidate cells before reading any receipts, so each request and needed plan is read
-  /// once, with only relevant content kept. A candidate does not prove that a release occurred.
-  private void traceCandidates(IndexRecord record) {
+  /// Finds cells whose live shares still belong to the build being checked. A direct record needs
+  /// no history. Refused evidence leaves a candidate available for ordinary comparison.
+  Set<Position> retainedFrom(List<IndexRecord> covered, long receipt) throws EngineIoException {
+    List<IndexRecord> candidates =
+        covered.stream()
+            .filter(record -> traceCandidates(record, receipt).since() == receipt)
+            .toList();
+    var retained = new LinkedHashSet<Position>();
+    for (IndexRecord record : candidates) {
+      if (carriedFrom(record, receipt)) {
+        retained.add(record.position());
+      }
+    }
+    return retained;
+  }
+
+  /// The build's receipt is already checked. Every newer span must carry its predecessor.
+  private boolean carriedFrom(IndexRecord record, long receipt) throws EngineIoException {
     IndexRecord current = record;
-    while (true) {
+    while (current.since() > receipt) {
+      if (!(merge(current) instanceof Outcome.Done<MergeEvidence>(Carried(var prior)))) {
+        return false;
+      }
+      current = prior;
+    }
+    return current.since() == receipt;
+  }
+
+  /// Collect candidate cells before reading any receipts, so each request and needed plan is read
+  /// once. Stop at the receipt being checked, or trace all the way back for content judgment.
+  private IndexRecord traceCandidates(IndexRecord record, long stopAt) {
+    IndexRecord current = record;
+    while (current.since() > stopAt) {
       wanted.computeIfAbsent(current.since(), _ -> new LinkedHashSet<>()).add(current.position());
       Optional<IndexRecord> prior = predecessor(current);
       if (prior.isEmpty()) {
-        return;
+        break;
       }
       predecessors.put(current, prior.get());
       current = prior.get();
     }
+    return current;
   }
 
   /// The reader guarantees non-overlapping spans ordered by cell, role and since. The adjacent
@@ -122,43 +158,67 @@ final class DriftHistory {
   private Outcome<Expected> resolve(IndexRecord record) throws EngineIoException {
     IndexRecord current = record;
     while (true) {
-      StoredReceipt since = receipt(receipts, current.since());
-      Writes request = writes.get(since.number());
-      if (request == null) {
-        request = readWrites(since);
-        writes.put(since.number(), request);
+      switch (merge(current)) {
+        case Outcome.Refused<MergeEvidence> refused -> {
+          return refused.refusedAs();
+        }
+        case Outcome.Done<MergeEvidence>(Expected content) -> {
+          return new Outcome.Done<>(content);
+        }
+        case Outcome.Done<MergeEvidence>(Carried(var prior)) -> current = prior;
       }
-      if (!dimension.equals(request.dimension())) {
-        return drift(Cause.WRONG_PLAN, since.id());
-      }
-
-      Content written = request.cells().get(current.position());
-      IndexRecord prior = predecessors.get(current);
-      if (written != null && prior == null) {
-        return new Outcome.Done<>(new Expected(since, written));
-      }
-
-      Outcome<AppliedPlan> read = plans.get(since.number());
-      if (read == null) {
-        read = readPlan(since);
-        plans.put(since.number(), read);
-      }
-      if (read instanceof Outcome.Refused<AppliedPlan> refused) {
-        return refused.refusedAs();
-      }
-      AppliedPlan plan = ((Outcome.Done<AppliedPlan>) read).value();
-      PlannedCell cell = plan.cells().get(current.position());
-      if ((written != null) != (cell != null && cell.confirmed().isEmpty())) {
-        return drift(Cause.WRONG_PLAN, since.id());
-      }
-      if (cell != null && cell.replaces(current, index.manifest())) {
-        return replacement(since, current, cell, written);
-      }
-      if (prior == null || !retains(plan, prior, current)) {
-        return drift(Cause.WRONG_PLAN, since.id());
-      }
-      current = prior;
     }
+  }
+
+  /// An adjoining span makes the plan necessary to distinguish a release from a replacement.
+  private Outcome<MergeEvidence> merge(IndexRecord current) throws EngineIoException {
+    StoredReceipt since = receipt(receipts, current.since());
+    Writes request = writes.get(since.number());
+    if (request == null) {
+      request = readWrites(since);
+      writes.put(since.number(), request);
+    }
+    if (!dimension.equals(request.dimension())) {
+      return wrongPlan(since);
+    }
+
+    Content written = request.cells().get(current.position());
+    IndexRecord prior = predecessors.get(current);
+    if (written != null && prior == null) {
+      return new Outcome.Done<>(new Expected(since, written));
+    }
+
+    Outcome<AppliedPlan> read = plans.get(since.number());
+    if (read == null) {
+      read = readPlan(since);
+      plans.put(since.number(), read);
+    }
+    return switch (read) {
+      case Outcome.Refused<AppliedPlan> refused -> refused.refusedAs();
+      case Outcome.Done<AppliedPlan>(var plan) ->
+          plannedMerge(since, current, prior, written, plan);
+    };
+  }
+
+  /// A release cannot carry a share that the same stage replaced, even if both spans meet and their
+  /// owners resemble a co-owner release.
+  private Outcome<MergeEvidence> plannedMerge(
+      StoredReceipt since,
+      IndexRecord current,
+      @Nullable IndexRecord prior,
+      @Nullable Content written,
+      AppliedPlan plan) {
+    PlannedCell cell = plan.cells().get(current.position());
+    if ((written != null) != (cell != null && cell.confirmed().isEmpty())) {
+      return wrongPlan(since);
+    }
+    if (cell != null && cell.replaces(current, index.manifest())) {
+      return replacement(since, current, cell, written);
+    }
+    if (prior == null || !matchesRelease(plan, prior, current)) {
+      return wrongPlan(since);
+    }
+    return new Outcome.Done<>(new Carried(prior));
   }
 
   /// Request content is evidence only for ownership records in the request's dimension.
@@ -198,7 +258,7 @@ final class DriftHistory {
     Optional<PlanReading.Accepted> applied =
         stage.isPresent() ? whole.forReceipt(stage.getAsInt()) : whole.forReceipt();
     if (applied.isEmpty() || !dimension.equals(whole.dimension())) {
-      return drift(Cause.WRONG_PLAN, since.id());
+      return wrongPlan(since);
     }
     PlanReading.Accepted plan = applied.get();
     Set<Position> positions = Objects.requireNonNull(wanted.get(since.number()));
@@ -242,7 +302,7 @@ final class DriftHistory {
   }
 
   /// A write or confirmation can supply content only for the share it installs.
-  private Outcome<Expected> replacement(
+  private Outcome<MergeEvidence> replacement(
       StoredReceipt since, IndexRecord record, PlannedCell cell, @Nullable Content written) {
     PlanCell.Owner owner = cell.owner().orElse(null);
     Content content = cell.confirmed().orElse(written);
@@ -253,7 +313,7 @@ final class DriftHistory {
         || !Integer.valueOf(record.element()).equals(manifest.elements().get(owner.element()))
         || cell.coOwners().size() != record.coOwners().size()
         || !index.elementIds(cell.coOwners()).containsAll(record.coOwners())) {
-      return drift(Cause.WRONG_PLAN, since.id());
+      return wrongPlan(since);
     }
     return new Outcome.Done<>(new Expected(since, content));
   }
@@ -265,7 +325,7 @@ final class DriftHistory {
   }
 
   /// A carried share keeps its primary owner and loses exactly the co-owners the stage releases.
-  private boolean retains(AppliedPlan plan, IndexRecord prior, IndexRecord current) {
+  private boolean matchesRelease(AppliedPlan plan, IndexRecord prior, IndexRecord current) {
     if (prior.since() > plan.through()
         || prior.element() != current.element()
         || plan.released().contains(prior.element())
@@ -277,5 +337,22 @@ final class DriftHistory {
         .filter(owner -> !plan.released().contains(owner))
         .toList()
         .equals(current.coOwners());
+  }
+
+  /// The index reader checked that every ownership span names a stored apply receipt.
+  static StoredReceipt receipt(Map<Long, StoredReceipt> byNumber, long number) {
+    StoredReceipt receipt = byNumber.get(number);
+    if (receipt == null) {
+      throw new EngineFault(
+          "index-records-name-stored-receipts", "receipt " + number + " is not in the store");
+    }
+    return receipt;
+  }
+
+  /// A checked receipt and its plan must account for the ownership evidence at the cell.
+  private static <T> Outcome<T> wrongPlan(StoredReceipt since) {
+    var place = new Place.WholeFile(ReceiptStore.RECEIPTS + "/" + since.id());
+    return new Outcome.Refused<>(
+        List.of(new Finding.Named(Code.INDEX_DRIFT, Cause.WRONG_PLAN, place, since.id())));
   }
 }

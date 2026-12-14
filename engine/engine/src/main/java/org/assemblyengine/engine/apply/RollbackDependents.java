@@ -12,10 +12,9 @@ import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.sync.protocol.Position;
 
-/// Finds who still depends on the cells an apply receipt wrote: the later applies, in the receipt
-/// store and in the ownership index, whose state a rollback of that receipt would overwrite or
-/// invalidate. The rollback declines when any query answers yes, so each query reads only the store
-/// or the index and none changes either.
+/// Finds later applies whose writes, supports or ownership a rollback would overwrite or
+/// invalidate. The rollback declines when any query answers yes, so these queries only read
+/// evidence from the receipt store and the ownership index.
 ///
 /// The questions about the store and about the index have different evidence. A later apply that
 /// wrote the same cell shows in the store as a request with a cell there; the index shows a later
@@ -32,19 +31,50 @@ final class RollbackDependents {
       StoredReceipt applied,
       Rollbacker.Cells cells)
       throws EngineIoException {
+    return touchedByStore(store, receipts, applied, cells.dimension(), cells.positions());
+  }
+
+  /// Only a completed apply in this dimension can supersede the applied receipt's cells.
+  private static boolean touchedByStore(
+      ReceiptStore store,
+      List<StoredReceipt> receipts,
+      StoredReceipt applied,
+      String dimension,
+      Set<Position> positions)
+      throws EngineIoException {
+    long number = applied.number();
     for (StoredReceipt later : receipts) {
-      boolean counts =
-          later.number() > applied.number()
-              && later.kind() instanceof StoredReceipt.Kind.Apply
-              && later.status() instanceof StoredReceipt.Status.Done;
-      if (counts) {
-        if (store.hasCellIn(later, cells.dimension(), cells.positions())) {
-          return true;
-        }
+      if (later.number() > number
+          && later.kind() instanceof StoredReceipt.Kind.Apply
+          && later.status() instanceof StoredReceipt.Status.Done
+          && store.hasCellIn(later, dimension, positions)) {
+        return true;
       }
     }
 
     return false;
+  }
+
+  /// Later ownerless writes can leave no index evidence at a released position. The receipt's
+  /// tombstones delimit the positions an unmerge could revive in its release chunks.
+  static boolean releasedCellsTouchedByStore(
+      IndexView view,
+      ReceiptStore store,
+      List<StoredReceipt> receipts,
+      StoredReceipt applied,
+      Rollbacker.Cells cells)
+      throws EngineIoException {
+    long number = applied.number();
+    var retired = new LinkedHashSet<Position>();
+    for (String path : cells.released()) {
+      for (IndexRecord record : view.chunks().getOrDefault(path, List.of())) {
+        if (record.until() == number) {
+          retired.add(record.position());
+        }
+      }
+    }
+    return !retired.isEmpty()
+        && touchedByStore(store, receipts, applied, cells.dimension(), retired);
   }
 
   /// The id of the first later apply receipt, in order of id, that is `done` and keeps in its

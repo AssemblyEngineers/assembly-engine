@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CanonicalJson;
@@ -77,7 +78,7 @@ class DriftHistoryTest {
     IndexRecord current = liveAt(afterRelease, at);
     assertEquals(IndexRecord.live(at, 1, 1, released.number(), List.of(3)), current);
     assertEquals(
-        new Outcome.Done<>(Map.of(current, new DriftHistory.Expected(latest, STONE))),
+        new Outcome.Done<>(Map.of(current, new OwnershipHistory.Expected(latest, STONE))),
         expected(afterRelease, current));
 
     StoredReceipt rollback = undoRelease(released);
@@ -87,7 +88,7 @@ class DriftHistoryTest {
     assertEquals(afterStage.records(chunk), afterRollback.records(chunk));
     IndexRecord restored = liveAt(afterRollback, at);
     assertEquals(
-        new Outcome.Done<>(Map.of(restored, new DriftHistory.Expected(latest, STONE))),
+        new Outcome.Done<>(Map.of(restored, new OwnershipHistory.Expected(latest, STONE))),
         expected(afterRollback, restored));
   }
 
@@ -121,6 +122,32 @@ class DriftHistoryTest {
     IndexRecord replacement = liveAt(view, at);
     assertEquals(IndexRecord.live(at, 1, 1, missingWrite.number()), replacement);
     assertEquals(wrongPlan(missingWrite), expected(view, replacement));
+  }
+
+  @Test
+  void aReplacementByTheSameOwnerBreaksTheReleaseLineage() throws IOException {
+    copyPlan("staged-released", STAGED);
+    PlanReading.Accepted first = readPlan(STAGED).stage(0);
+    List<List<Cell>> units = first.cells().units();
+    Cell write = units.getFirst().getFirst();
+    Position at = write.at();
+    StoredReceipt build = writeShared(DIRT_PLAN, at, AIR, write.expect(), List.of("tuft"));
+    StoredReceipt replace = applyFirstStage(first, at, units);
+    IndexView view = IndexSites.view(site);
+    IndexRecord live = liveAt(view, at);
+    assertEquals(IndexRecord.live(at, 1, 1, replace.number()), live);
+    assertEquals(
+        List.of(
+            IndexRecord.live(at, 1, 1, build.number(), List.of(2)).withUntil(replace.number()),
+            live),
+        view.records(Chunk.of(DIMENSION, at)).stream()
+            .filter(record -> record.position().equals(at))
+            .toList());
+
+    assertEquals(Set.of(), history(view).retainedFrom(List.of(live), build.number()));
+    assertEquals(
+        new Outcome.Done<>(Map.of(live, new OwnershipHistory.Expected(replace, write.write()))),
+        expected(view, live));
   }
 
   /// Give two real receipts the same share so only the latest write can establish its content.
@@ -232,13 +259,17 @@ class DriftHistoryTest {
   }
 
   /// Use the same accepted receipts and whole-index view that drift judgment would use.
-  private Outcome<Map<IndexRecord, DriftHistory.Expected>> expected(
+  private Outcome<Map<IndexRecord, OwnershipHistory.Expected>> expected(
       IndexView view, IndexRecord record) throws IOException {
+    return history(view).expected(List.of(record));
+  }
+
+  private OwnershipHistory history(IndexView view) throws IOException {
     var store = new ReceiptStore(site);
     var accepted = (Outcome.Done<List<StoredReceipt>>) store.checked();
     var receipts = new TreeMap<Long, StoredReceipt>();
     accepted.value().forEach(receipt -> receipts.put(receipt.number(), receipt));
-    return new DriftHistory(site, store, view, receipts, DIMENSION).expected(List.of(record));
+    return new OwnershipHistory(site, store, view, receipts, DIMENSION);
   }
 
   private static IndexRecord liveAt(IndexView view, Position at) {
@@ -254,7 +285,8 @@ class DriftHistoryTest {
   }
 
   /// Neither valid receipt syntax nor adjoining ownership spans can vouch for a missing write.
-  private static Outcome<Map<IndexRecord, DriftHistory.Expected>> wrongPlan(StoredReceipt since) {
+  private static Outcome<Map<IndexRecord, OwnershipHistory.Expected>> wrongPlan(
+      StoredReceipt since) {
     return new Outcome.Refused<>(
         List.of(
             new Finding.Named(
