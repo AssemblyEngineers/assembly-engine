@@ -2,9 +2,7 @@ package org.assemblyengine.engine.registry;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -174,25 +172,13 @@ final class Jar {
   /// @throws EngineIoException when reading the jar fails other than by its bytes
   static Inspection inspect(Path site, String id, Fingerprint fingerprint, Set<String> locked)
       throws EngineIoException {
-    String path = path(fingerprint);
-    Path file = site.resolve(path);
-    if (!Files.isRegularFile(file)) {
-      return new Inspection(
-          new Reading.Refused<>(new Refusal(Cause.MISSING)),
-          inputPath(site, file, path),
-          Optional.empty());
+    ArchiveSource source = ArchiveSource.read(site, path(fingerprint));
+    Optional<byte[]> bytes = source.bytes();
+    if (bytes.isPresent()) {
+      return inspected(id, fingerprint, locked, source.inputPath(), bytes.orElseThrow());
     }
-
-    byte[] bytes;
-    String inputPath;
-    try {
-      Path resolved = file.toRealPath();
-      inputPath = inputPath(site, file, path);
-      bytes = Files.readAllBytes(resolved);
-    } catch (IOException e) {
-      throw new EngineIoException(path, "reading the jar", e);
-    }
-    return inspected(id, fingerprint, locked, inputPath, bytes);
+    return new Inspection(
+        new Reading.Refused<>(new Refusal(Cause.MISSING)), source.inputPath(), Optional.empty());
   }
 
   /// Checks jar bytes that are not in the site yet, as the jar of the component a lock names by an
@@ -209,53 +195,6 @@ final class Jar {
       return new Inspection(new Reading.Accepted<>(result), inputPath, Optional.of(bytes));
     } catch (Abort abort) {
       return new Inspection(new Reading.Refused<>(abort.refusal()), inputPath, Optional.of(bytes));
-    }
-  }
-
-  /// Names an absent linked jar by its external target when that target can be resolved.
-  static String inputPath(Path site, Path file, String path) throws EngineIoException {
-    try {
-      Path root = site.toRealPath();
-      Optional<Path> resolved = resolvedPath(file, path);
-      return resolved
-          .filter(candidate -> !candidate.startsWith(root))
-          .map(candidate -> candidate.toUri().toString())
-          .orElse(path);
-    } catch (IOException failure) {
-      throw new EngineIoException(path, "resolving the jar", failure);
-    }
-  }
-
-  /// Resolves links and parents in filesystem order, including absent targets.
-  static Optional<Path> resolvedPath(Path file, String path) throws EngineIoException {
-    try {
-      Path absolute = file.toAbsolutePath();
-      Path candidate = absolute.getRoot();
-      var pending = new ArrayDeque<Path>();
-      absolute.forEach(pending::addLast);
-      int followed = 0;
-      while (!pending.isEmpty()) {
-        Path part = pending.removeFirst();
-        if (part.toString().equals("..")) {
-          if (candidate.getParent() != null) candidate = candidate.getParent();
-        } else if (!part.toString().equals(".")) {
-          Path next = candidate.resolve(part);
-          if (!Files.isSymbolicLink(next)) {
-            candidate = next;
-          } else {
-            // Bound expansion even when a cycle grows the remaining path on every traversal.
-            if (++followed > 40) return Optional.empty();
-            Path target = Files.readSymbolicLink(next);
-            if (target.isAbsolute()) candidate = target.getRoot();
-            for (int i = target.getNameCount() - 1; i >= 0; i--) {
-              pending.addFirst(target.getName(i));
-            }
-          }
-        }
-      }
-      return Optional.of(candidate);
-    } catch (IOException failure) {
-      throw new EngineIoException(path, "resolving the jar", failure);
     }
   }
 

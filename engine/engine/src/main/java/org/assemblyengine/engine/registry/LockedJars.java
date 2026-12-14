@@ -1,7 +1,5 @@
 package org.assemblyengine.engine.registry;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Map;
@@ -53,26 +51,14 @@ public final class LockedJars {
     var absent = new TreeSet<String>(CodePointOrder.INSTANCE);
     if (inspection.result() instanceof Reading.Accepted<Lock> read) {
       for (Fingerprint fingerprint : read.value().components().values()) {
-        String path = Jar.path(fingerprint);
-        Path file = site.resolve(path);
-        String input = Jar.inputPath(site, file, path);
-        if (Files.isRegularFile(file)) {
-          jars.put(input, bytes(file, path));
-        } else {
-          absent.add(input);
-        }
+        ArchiveSource source = ArchiveSource.read(site, Jar.path(fingerprint));
+        source
+            .bytes()
+            .ifPresentOrElse(
+                bytes -> jars.put(source.inputPath(), bytes), () -> absent.add(source.inputPath()));
       }
     }
     return new Read(inspection.bytes(), jars, absent);
-  }
-
-  /// A jar's bytes, read through its links.
-  private static byte[] bytes(Path file, String path) throws EngineIoException {
-    try {
-      return Files.readAllBytes(file.toRealPath());
-    } catch (IOException e) {
-      throw new EngineIoException(path, "reading the jar", e);
-    }
   }
 
   /// The captured identity of a locked jar matching an absolute watched path, if any.
@@ -92,12 +78,12 @@ public final class LockedJars {
     for (Fingerprint fingerprint : lock.components().values()) {
       String path = Jar.path(fingerprint);
       Path file = site.resolve(path).toAbsolutePath().normalize();
-      String identity = Jar.inputPath(site, file, path);
+      String identity = ArchiveSource.inputPath(site, file, path);
       if (watched.normalize().equals(file)) {
         return Optional.of(identity);
       }
-      Optional<Path> target = Jar.resolvedPath(file, path);
-      if (target.isPresent() && target.equals(Jar.resolvedPath(watched, ""))) {
+      Optional<Path> target = ArchiveSource.resolvedPath(file, path);
+      if (target.isPresent() && target.equals(ArchiveSource.resolvedPath(watched, ""))) {
         return Optional.of(identity);
       }
     }
