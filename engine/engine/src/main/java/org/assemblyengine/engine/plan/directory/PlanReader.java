@@ -291,20 +291,20 @@ public final class PlanReader {
         files.containsKey(PlanPaths.VIEWS) ? views(present(files, PlanPaths.VIEWS)) : List.of();
 
     PlanReading.Cells cells = layout.cells();
+    var families =
+        BlockFamily.of(
+            registry.bytes(), PlanReading.Accepted.blocksOf(cells.units(), cells.confirms()));
     return new PlanReading.Accepted(
         planId,
         manifest.dimension(),
         manifest.origin(),
         manifest.blocking(),
         cells,
-        BlockFamily.of(
-            registry.bytes(), PlanReading.Accepted.blocksOf(cells.units(), cells.confirms())),
         manifest.declared(),
         layout.supports(registry.value()),
         layout.staging(),
         manifest.releases(),
-        manifest.dataFiles(),
-        views);
+        new PlanReading.PlanMetadata(families, manifest.dataFiles(), views));
   }
 
   /// Reads `views.json` against its schema and the order of its entries. Whether each entry is a

@@ -53,7 +53,6 @@ class AcceptedStageViewTest {
             List.of(),
             owners,
             Map.of()),
-        new TreeMap<>(),
         new PlanReading.Declared(
             new TreeSet<>(List.of("floor")),
             new TreeMap<>(Map.of("core:base", PlanCell.Role.BASE))),
@@ -61,37 +60,22 @@ class AcceptedStageViewTest {
             List.of(), List.of(List.of(new Position(0, -1, 0)), List.of(new Position(2, -1, 0)))),
         Optional.empty(),
         new PlanReading.Releases(List.of(), 0),
-        List.of(),
-        List.of());
+        new PlanReading.PlanMetadata(new TreeMap<>(), List.of(), List.of()));
   }
 
   private static PlanReading.Accepted plan(Staging staging) {
-    var owners = new LinkedHashMap<Position, PlanCell.Owner>();
-    for (Position at : List.of(A, B, C, ADOPTED)) {
-      owners.put(at, new PlanCell.Owner("floor", PlanCell.Role.BASE));
-    }
-
+    var base = plan();
     return new PlanReading.Accepted(
-        "p-0000000000000001",
-        "minecraft:overworld",
-        new PlanReading.Origin("sha256:" + "0".repeat(64), "sha256:" + "0".repeat(64)),
-        false,
-        new PlanReading.Cells(
-            List.of(List.of(cell(A)), List.of(cell(B)), List.of(cell(C))),
-            List.of(new PlanReading.Confirm(ADOPTED, STONE, "floor")),
-            List.of(),
-            owners,
-            Map.of()),
-        new TreeMap<>(),
-        new PlanReading.Declared(
-            new TreeSet<>(List.of("floor")),
-            new TreeMap<>(Map.of("core:base", PlanCell.Role.BASE))),
-        new PlanReading.Supports(
-            List.of(), List.of(List.of(new Position(0, -1, 0)), List.of(new Position(2, -1, 0)))),
+        base.planId(),
+        base.dimension(),
+        base.origin(),
+        base.blocking(),
+        base.cells(),
+        base.declared(),
+        base.supports(),
         Optional.of(staging),
-        new PlanReading.Releases(List.of(), 0),
-        List.of(),
-        List.of());
+        base.releases(),
+        base.metadata());
   }
 
   // The units split into the stages [2, 1].
@@ -123,13 +107,11 @@ class AcceptedStageViewTest {
             plan.origin(),
             plan.blocking(),
             plan.cells(),
-            plan.families(),
             plan.declared(),
             plan.supports(),
             plan.staging(),
             new PlanReading.Releases(List.of("gate", "wall"), 0),
-            List.of(),
-            List.of());
+            plan.metadata());
 
     // Only the first stage's merge retires the released records.
     assertEquals(List.of("gate", "wall"), releasing.stage(0).releases().names());
@@ -217,13 +199,11 @@ class AcceptedStageViewTest {
                 base.cells().conflicts(),
                 base.cells().owners(),
                 coOwners),
-            base.families(),
             base.declared(),
             base.supports(),
             base.staging(),
             base.releases(),
-            base.dataFiles(),
-            base.views());
+            base.metadata());
 
     assertEquals(
         Map.of(A, List.of("wall"), ADOPTED, List.of("path")), plan.stage(0).cells().coOwners());
@@ -248,13 +228,11 @@ class AcceptedStageViewTest {
                 List.of(B),
                 base.cells().owners(),
                 base.cells().coOwners()),
-            families,
             base.declared(),
             base.supports(),
             base.staging(),
             new PlanReading.Releases(List.of("old"), 42),
-            List.of("data/a"),
-            List.of(view));
+            new PlanReading.PlanMetadata(families, List.of("data/a"), List.of(view)));
 
     var first = plan.stage(0);
     var second = plan.stage(1);
@@ -331,13 +309,11 @@ class AcceptedStageViewTest {
             base.origin(),
             base.blocking(),
             new PlanReading.Cells(units, confirms, conflicts, owners, coOwners),
-            families,
             new PlanReading.Declared(elements, roles),
             new PlanReading.Supports(supports, stageSupports),
             base.staging(),
             new PlanReading.Releases(releases, base.releases().through()),
-            dataFiles,
-            views);
+            new PlanReading.PlanMetadata(families, dataFiles, views));
 
     unit.clear();
     units.clear();
@@ -411,13 +387,11 @@ class AcceptedStageViewTest {
                 base.cells().conflicts(),
                 owners,
                 Map.of()),
-            base.families(),
             new PlanReading.Declared(base.declared().elements(), roles),
             base.supports(),
             base.staging(),
             base.releases(),
-            base.dataFiles(),
-            base.views());
+            base.metadata());
 
     assertEquals(Map.of(A, "scoped"), plan.claims());
     assertThrows(UnsupportedOperationException.class, () -> plan.claims().clear());

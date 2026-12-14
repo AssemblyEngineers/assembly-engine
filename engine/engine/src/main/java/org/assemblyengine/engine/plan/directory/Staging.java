@@ -36,9 +36,13 @@ public record Staging(int maxCells, List<Integer> stages) {
 
   public static final String FILE = "stages.json";
 
-  /// Copies the stages.
+  /// Copies the stages into an index of their unit boundaries.
   public Staging {
-    stages = List.copyOf(stages);
+    stages = new PlanCellLayout.StageOffsets(stages);
+  }
+
+  PlanCellLayout.StageOffsets offsets() {
+    return (PlanCellLayout.StageOffsets) stages;
   }
 
   /// Splits the units, in their order, into stages that each take as many of the units that follow

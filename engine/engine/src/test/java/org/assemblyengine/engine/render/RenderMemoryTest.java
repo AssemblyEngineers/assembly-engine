@@ -64,13 +64,11 @@ class RenderMemoryTest {
             new PlanReading.Origin(DIGEST, DIGEST),
             false,
             new PlanReading.Cells(units, List.of(), List.of(), Map.of(), Map.of()),
-            Collections.emptySortedMap(),
             new PlanReading.Declared(Collections.emptySortedSet(), Collections.emptySortedMap()),
             new PlanReading.Supports(List.of(), List.of()),
             Optional.empty(),
             new PlanReading.Releases(List.of(), 0),
-            List.of(),
-            List.of());
+            new PlanReading.PlanMetadata(Collections.emptySortedMap(), List.of(), List.of()));
     return new RenderInputs(plan, snapshot, DIGEST, new CellDrawings(Map.of()));
   }
 

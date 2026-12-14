@@ -90,13 +90,11 @@ class FidelityTest {
         new PlanReading.Origin("model", "snapshot"),
         false,
         new PlanReading.Cells(List.of(writes), List.of(), List.of(), Map.of(), Map.of()),
-        families,
         new PlanReading.Declared(new TreeSet<>(), new TreeMap<>()),
         new PlanReading.Supports(List.of(), List.of()),
         Optional.empty(),
         new PlanReading.Releases(List.of(), 0),
-        List.of(),
-        List.of());
+        new PlanReading.PlanMetadata(families, List.of(), List.of()));
   }
 
   private static Registry registry() {

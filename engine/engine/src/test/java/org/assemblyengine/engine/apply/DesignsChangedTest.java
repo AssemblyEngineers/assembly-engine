@@ -51,13 +51,11 @@ class DesignsChangedTest {
         new PlanReading.Origin(model, "sha256:" + "0".repeat(64)),
         false,
         new PlanReading.Cells(List.of(), List.of(), List.of(), Map.of(), Map.of()),
-        new TreeMap<>(),
         new PlanReading.Declared(new TreeSet<>(), new TreeMap<>()),
         new PlanReading.Supports(List.of(), List.of()),
         Optional.empty(),
         new PlanReading.Releases(List.of(), 0),
-        listed,
-        List.of());
+        new PlanReading.PlanMetadata(new TreeMap<>(), listed, List.of()));
   }
 
   @Test

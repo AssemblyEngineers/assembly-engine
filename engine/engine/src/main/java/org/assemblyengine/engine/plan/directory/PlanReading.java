@@ -1,11 +1,14 @@
 package org.assemblyengine.engine.plan.directory;
 
+import java.util.AbstractList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.RandomAccess;
 import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeMap;
@@ -28,38 +31,43 @@ public final class PlanReading {
   /// @param origin the model and snapshot the plan was compiled from
   /// @param blocking whether the compile raised an error finding, so that apply refuses the plan
   /// @param cells the write, confirm and conflict cells and their owners
-  /// @param families the identity that the plan's `registry.json` gives each block of the plan it
-  ///   lists, by block id; a block of the plan it does not list has no entry
   /// @param declared the elements and roles declared by the manifest
   /// @param supports the supports of the whole plan and each stage
   /// @param staging what the plan's `stages.json` holds, empty for a plan made without `--stage`,
   ///   which has none
   /// @param releases the elements to retire from the index and the receipt they were released from
-  /// @param dataFiles the paths the manifest's `data_files` lists, relative to the site, in code
-  ///   point order: the data files the model hash covers; empty when the manifest has none
-  /// @param views the views the plan's `views.json` holds, in its order, which is code point order
-  ///   of their names; empty for a plan without one
+  /// @param metadata the immutable registry, input paths and views shared by all stages
   public record Accepted(
       String planId,
       String dimension,
       Origin origin,
       boolean blocking,
       Cells cells,
-      SortedMap<String, BlockFamily> families,
       Declared declared,
       Supports supports,
       Optional<Staging> staging,
       Releases releases,
-      List<String> dataFiles,
-      List<View> views) {
-    /// Copies the families, data files and views.
-    public Accepted {
-      dataFiles = List.copyOf(dataFiles);
-      views = List.copyOf(views);
+      PlanMetadata metadata) {
+    private static final Releases NO_RELEASES = new Releases(List.of(), 0);
 
-      var copy = new TreeMap<String, BlockFamily>(CodePointOrder.INSTANCE);
-      copy.putAll(families);
-      families = Collections.unmodifiableSortedMap(copy);
+    /// A stage carries the same registry and input set as its whole plan.
+    public Accepted {
+      Objects.requireNonNull(metadata);
+    }
+
+    /// Block identities listed in the plan's registry, by block id.
+    public SortedMap<String, BlockFamily> families() {
+      return metadata.families();
+    }
+
+    /// The data files covered by the model hash, relative to the site in code point order.
+    public List<String> dataFiles() {
+      return metadata.dataFiles();
+    }
+
+    /// The plan's declared views in code point order by name.
+    public List<View> views() {
+      return metadata.views();
     }
 
     /// The name of the role of each write cell that is a scoped claim: its owner is not null and
@@ -105,62 +113,37 @@ public final class PlanReading {
     ///
     /// @throws IllegalArgumentException when the plan has no such stage
     public Accepted stage(int index) {
-      Staging stages =
-          staging.orElseThrow(() -> new IllegalArgumentException(planId + " has no stages"));
-
-      if (index < 0 || index >= stages.stages().size()) {
-        throw new IllegalArgumentException(planId + " has no stage " + index);
-      }
-
-      int from = 0;
-      for (int i = 0; i < index; i++) {
-        from += stages.stages().get(i);
-      }
-
-      List<List<Cell>> own = cells.units().subList(from, from + stages.stages().get(index));
+      List<List<Cell>> units = stageUnits(index);
       List<Confirm> adopted = index == 0 ? cells.confirms() : List.of();
-
-      var positions = new LinkedHashSet<Position>();
-      own.forEach(unit -> unit.forEach(cell -> positions.add(cell.at())));
-      adopted.forEach(confirm -> positions.add(confirm.at()));
-
-      var kept = new LinkedHashMap<Position, PlanCell.Owner>();
-      cells
-          .owners()
-          .forEach((at, owner) -> {
-            if (positions.contains(at)) {
-              kept.put(at, owner);
-            }
-          });
-
-      var keptCoOwners = new LinkedHashMap<Position, List<String>>();
-      cells
-          .coOwners()
-          .forEach((at, names) -> {
-            if (positions.contains(at)) {
-              keptCoOwners.put(at, names);
-            }
-          });
-
       return new Accepted(
           planId,
           dimension,
           origin,
           blocking,
-          new Cells(own, adopted, List.of(), kept, keptCoOwners),
-          families,
+          PlanCellLayout.stageCells(units, adopted, cells.owners(), cells.coOwners()),
           declared,
-          new Supports(supports.stages().get(index), supports.stages()),
+          supports.forStage(index),
           staging,
-          index == 0 ? releases : new Releases(List.of(), 0),
-          dataFiles,
-          views);
+          index == 0 ? releases : NO_RELEASES,
+          metadata);
+    }
+
+    /// The write units of a stage, for matching a stored request before resuming apply.
+    ///
+    /// @throws IllegalArgumentException when the plan has no such stage
+    public List<List<Cell>> stageUnits(int index) {
+      Staging stages =
+          staging.orElseThrow(() -> new IllegalArgumentException(planId + " has no stages"));
+      if (index < 0 || index >= stages.stages().size()) {
+        throw new IllegalArgumentException(planId + " has no stage " + index);
+      }
+      return stages.offsets().units(cells.units(), index);
     }
 
     /// The view of the plan's `views.json` of a name, and none when it holds no view of that name
     /// or the plan has no `views.json`.
     public Optional<View> view(String name) {
-      return views.stream().filter(view -> view.name().equals(name)).findFirst();
+      return views().stream().filter(view -> view.name().equals(name)).findFirst();
     }
 
     /// The blocks of the plan: each block id that the `from` or the `to` of a cell names, in code
@@ -185,6 +168,19 @@ public final class PlanReading {
       }
 
       return Collections.unmodifiableSortedSet(blocks);
+    }
+  }
+
+  /// The registry families, data file paths and views shared by a plan and its stage views.
+  public record PlanMetadata(
+      SortedMap<String, BlockFamily> families, List<String> dataFiles, List<View> views) {
+    /// Snapshots these collections before any stage can share them.
+    public PlanMetadata {
+      dataFiles = List.copyOf(dataFiles);
+      views = List.copyOf(views);
+      var sorted = new TreeMap<String, BlockFamily>(CodePointOrder.INSTANCE);
+      sorted.putAll(families);
+      families = Collections.unmodifiableSortedMap(sorted);
     }
   }
 
@@ -222,7 +218,33 @@ public final class PlanReading {
     /// Copies the supports, including each stage.
     public Supports {
       whole = List.copyOf(whole);
-      stages = stages.stream().map(List::copyOf).toList();
+      if (!(stages instanceof StageSupports)) {
+        stages = new StageSupports(stages);
+      }
+    }
+
+    private Supports forStage(int stage) {
+      return new Supports(stages.get(stage), stages);
+    }
+  }
+
+  /// A snapshot of all support lists, including each inner list, shared by stage views.
+  private static final class StageSupports extends AbstractList<List<Position>>
+      implements RandomAccess {
+    private final List<List<Position>> stages;
+
+    private StageSupports(List<List<Position>> stages) {
+      this.stages = stages.stream().map(List::copyOf).toList();
+    }
+
+    @Override
+    public List<Position> get(int index) {
+      return stages.get(index);
+    }
+
+    @Override
+    public int size() {
+      return stages.size();
     }
   }
 

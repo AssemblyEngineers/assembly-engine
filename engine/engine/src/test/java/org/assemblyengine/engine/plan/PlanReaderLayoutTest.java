@@ -2,6 +2,7 @@ package org.assemblyengine.engine.plan;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -42,16 +43,16 @@ class PlanReaderLayoutTest {
   private static final String FLOOR_OWNER = "{\"element\":\"floor\",\"role\":\"core:base\"}";
   private static final String GATE_OWNER = "{\"element\":\"gate\",\"role\":\"test:edge\"}";
   private static final String BASE_ROLE = "{\"core:base\":{\"class\":\"body\",\"scoped\":false}}";
+  private static final String STAGED_ROLES =
+      "{\"core:base\":{\"class\":\"body\",\"scoped\":false},"
+          + "\"test:edge\":{\"class\":\"edge\",\"scoped\":true}}";
   private static final JsonString PRINT = new JsonString(Fingerprint.of(new byte[0]).text());
 
   @TempDir Path site;
 
   @Test
   void assemblesChunkCellsAndRequestStagesInTheirRespectiveOrders() throws IOException {
-    String roles =
-        "{\"core:base\":{\"class\":\"body\",\"scoped\":false},"
-            + "\"test:edge\":{\"class\":\"edge\",\"scoped\":true}}";
-    String id = seal(stagedFiles(), roles);
+    String id = seal(stagedFiles(), STAGED_ROLES);
 
     PlanReading.Accepted plan = accepted(id);
     var cells = plan.cells();
@@ -91,6 +92,32 @@ class PlanReaderLayoutTest {
         new PlanReading.Supports(
             List.of(adopted), List.of(List.of(), List.of(foundation, adopted))),
         plan.supports());
+  }
+
+  @Test
+  void stageViewsSharePlanMetadataAndKeepOnlyTheirOwnCells() throws IOException {
+    var plan = accepted(seal(stagedFiles(), STAGED_ROLES));
+    var first = plan.stage(0);
+    var second = plan.forReceipt(1).orElseThrow();
+    var scoped = new Position(-1, 1, 0);
+
+    assertEquals(plan.cells().units().subList(0, 2), first.cells().units());
+    assertEquals(plan.cells().units().subList(2, 3), second.cells().units());
+    assertEquals(plan.cells().confirms(), first.cells().confirms());
+    assertEquals(List.of(), second.cells().confirms());
+    assertEquals(List.of(), first.cells().conflicts());
+    assertEquals(List.of(), second.cells().conflicts());
+    assertEquals(Map.of(), first.cells().coOwners());
+    assertEquals(Map.of(scoped, List.of("wall", "floor")), second.cells().coOwners());
+    assertEquals(Map.of(), first.claims());
+    assertEquals(Map.of(scoped, "test:edge"), second.claims());
+    assertEquals(plan.supports().stages().get(1), second.supports().whole());
+    assertSame(plan.metadata(), first.metadata());
+    assertSame(plan.metadata(), second.metadata());
+    assertSame(plan.families(), first.families());
+    assertSame(plan.families(), second.families());
+    assertSame(plan.supports().stages(), second.supports().stages());
+    assertSame(plan.staging(), second.staging());
   }
 
   /// The grass stands on a write in its own stage, a write in another stage or a confirm.

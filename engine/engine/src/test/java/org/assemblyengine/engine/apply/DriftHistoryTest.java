@@ -144,13 +144,11 @@ class DriftHistoryTest {
             base.blocking(),
             new PlanReading.Cells(
                 cells, List.of(), List.of(), base.cells().owners(), Map.of(at, coOwners)),
-            base.families(),
             new PlanReading.Declared(owners, base.declared().roles()),
             base.supports(),
             base.staging(),
             base.releases(),
-            base.dataFiles(),
-            base.views());
+            base.metadata());
     return IndexSites.merge(site, done, coOwned);
   }
 

@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.plan.directory;
 
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -11,6 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.RandomAccess;
 import java.util.SequencedMap;
 import java.util.Set;
 import java.util.TreeSet;
@@ -94,6 +96,73 @@ final class PlanCellLayout {
     return Optional.ofNullable(staging);
   }
 
+  /// Consecutive stage boundaries in unit order. Once the counts have been fitted, the last
+  /// boundary is the number of units, so selecting a stage need not revisit earlier counts. Keeping
+  /// the counts as differences lets `stages.json` use the same layout as its readers.
+  static final class StageOffsets extends AbstractList<Integer> implements RandomAccess {
+    private final int[] offsets;
+
+    /// Snapshots the counts in one pass, also for counts supplied as a sequential list.
+    StageOffsets(List<Integer> counts) {
+      offsets = new int[counts.size() + 1];
+      int i = 0;
+      for (int count : counts) {
+        offsets[i + 1] = offsets[i] + count;
+        i++;
+      }
+    }
+
+    @Override
+    public Integer get(int index) {
+      return offsets[index + 1] - offsets[index];
+    }
+
+    @Override
+    public int size() {
+      return offsets.length - 1;
+    }
+
+    List<List<Cell>> units(List<List<Cell>> units, int stage) {
+      return units.subList(offsets[stage], offsets[stage + 1]);
+    }
+  }
+
+  /// The owners of the request's cells can be looked up by position, since unit positions and
+  /// confirm positions are disjoint and each occurs once in the layout.
+  static PlanReading.Cells stageCells(
+      List<List<Cell>> units,
+      List<PlanReading.Confirm> confirms,
+      Map<Position, PlanCell.Owner> owners,
+      Map<Position, List<String>> coOwners) {
+    return new PlanReading.Cells(
+        units,
+        confirms,
+        List.of(),
+        ownershipOf(units, confirms, owners),
+        ownershipOf(units, confirms, coOwners));
+  }
+
+  /// A request can include clears and other unowned cells, so missing entries stay absent.
+  private static <T> Map<Position, T> ownershipOf(
+      List<List<Cell>> units, List<PlanReading.Confirm> confirms, Map<Position, T> ownership) {
+    if (ownership.isEmpty()) {
+      return Map.of();
+    }
+    var selected = new LinkedHashMap<Position, T>();
+    units.forEach(unit -> unit.forEach(cell -> keepOwner(cell.at(), ownership, selected)));
+    confirms.forEach(confirm -> keepOwner(confirm.at(), ownership, selected));
+    return selected;
+  }
+
+  /// The index has no null values, so a lookup also tests whether the position has an entry.
+  private static <T> void keepOwner(
+      Position at, Map<Position, T> ownership, Map<Position, T> selected) {
+    T owner = ownership.get(at);
+    if (owner != null) {
+      selected.put(at, owner);
+    }
+  }
+
   /// Projects supports after the plan's other files have passed validation. A write in another
   /// stage can be an external support for this stage even though it belongs to the whole request.
   PlanReading.Supports supports(JsonValue registry) {
@@ -104,18 +173,20 @@ final class PlanCellLayout {
 
   /// Each stage excludes the write positions in its own contiguous slice of validated units.
   private List<List<Position>> stageSupports(Tree blocks) {
-    var supports = new ArrayList<List<Position>>();
-    int next = 0;
-    for (int count : staging().map(Staging::stages).orElse(List.of())) {
+    if (staging == null) {
+      return List.of();
+    }
+    StageOffsets offsets = staging.offsets();
+    var supports = new ArrayList<List<Position>>(offsets.size());
+    for (int i = 0; i < offsets.size(); i++) {
       var stageWrites = new LinkedHashMap<Position, Cell>();
-      for (List<Cell> unit : cells.units().subList(next, next + count)) {
+      for (List<Cell> unit : offsets.units(cells.units(), i)) {
         for (Cell cell : unit) {
           stageWrites.put(cell.at(), cell);
         }
       }
 
       supports.add(externalSupports(blocks, stageWrites));
-      next += count;
     }
     return supports;
   }

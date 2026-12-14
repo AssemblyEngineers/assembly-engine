@@ -43,19 +43,14 @@ record StageProgress(List<Boolean> applied) {
   static Optional<StoredReceipt> firstRequestMismatch(
       ReceiptStore store, PlanReading.Accepted plan, String server, List<StoredReceipt> receipts)
       throws EngineIoException {
-    List<Integer> sizes = plan.staging().orElseThrow().stages();
-    int[] offsets = new int[sizes.size() + 1];
-    for (int i = 0; i < sizes.size(); i++) {
-      offsets[i + 1] = offsets[i] + sizes.get(i);
-    }
+    int stages = plan.staging().orElseThrow().stages().size();
 
     for (StoredReceipt receipt : receipts) {
-      OptionalInt stage = stageOf(receipt, plan.planId(), server, sizes.size());
+      OptionalInt stage = stageOf(receipt, plan.planId(), server, stages);
       if (stage.isEmpty()) {
         continue;
       }
-      int i = stage.getAsInt();
-      var units = plan.cells().units().subList(offsets[i], offsets[i + 1]);
+      var units = plan.stageUnits(stage.getAsInt());
       if (ReceiptPlan.requestMasks(store, receipt, plan.dimension(), units).isEmpty()) {
         return Optional.of(receipt);
       }

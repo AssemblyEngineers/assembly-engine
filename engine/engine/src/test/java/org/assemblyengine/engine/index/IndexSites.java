@@ -57,13 +57,11 @@ public final class IndexSites {
         new PlanReading.Origin("sha256:" + "0".repeat(64), "sha256:" + "0".repeat(64)),
         false,
         new PlanReading.Cells(units, confirms, List.of(), new LinkedHashMap<>(owners), coOwners),
-        new TreeMap<>(),
         new PlanReading.Declared(new TreeSet<>(elements), new TreeMap<>(roles)),
         new PlanReading.Supports(List.of(), List.of()),
         Optional.empty(),
         new PlanReading.Releases(List.of(), 0),
-        List.of(),
-        List.of());
+        new PlanReading.PlanMetadata(new TreeMap<>(), List.of(), List.of()));
   }
 
   static Map<String, PlanCell.Role> base() {
@@ -142,14 +140,12 @@ public final class IndexSites {
         new PlanReading.Origin("sha256:" + "0".repeat(64), "sha256:" + "0".repeat(64)),
         false,
         new PlanReading.Cells(request.units(), List.of(), List.of(), owners, Map.of()),
-        new TreeMap<>(),
         new PlanReading.Declared(
             new TreeSet<>(List.of(element)), new TreeMap<>(Map.of(role, scoped(role)))),
         new PlanReading.Supports(List.of(), List.of()),
         Optional.empty(),
         new PlanReading.Releases(List.of(), 0),
-        List.of(),
-        List.of());
+        new PlanReading.PlanMetadata(new TreeMap<>(), List.of(), List.of()));
   }
 
   /// The plan that also releases the elements: the same plan with `releases` in its manifest.
@@ -166,13 +162,11 @@ public final class IndexSites {
         plan.origin(),
         plan.blocking(),
         plan.cells(),
-        plan.families(),
         plan.declared(),
         plan.supports(),
         plan.staging(),
         new PlanReading.Releases(releases, through),
-        List.of(),
-        List.of());
+        plan.metadata());
   }
 
   private static PlanReading.Accepted plan(
@@ -194,13 +188,11 @@ public final class IndexSites {
         new PlanReading.Origin("sha256:" + "0".repeat(64), "sha256:" + "0".repeat(64)),
         false,
         new PlanReading.Cells(request.units(), confirms, List.of(), owners, Map.of()),
-        new TreeMap<>(),
         new PlanReading.Declared(elements, new TreeMap<>(base())),
         new PlanReading.Supports(List.of(), List.of()),
         Optional.empty(),
         new PlanReading.Releases(List.of(), 0),
-        List.of(),
-        List.of());
+        new PlanReading.PlanMetadata(new TreeMap<>(), List.of(), List.of()));
   }
 
   /// Prepares an apply receipt of the plan with the request and completes it `done`, as a mod that
