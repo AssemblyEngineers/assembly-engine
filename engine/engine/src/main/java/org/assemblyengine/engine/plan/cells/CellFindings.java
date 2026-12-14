@@ -4,10 +4,12 @@ import static org.assemblyengine.world.Coordinates.BOTTOM_UP;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableSet;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.SortedSet;
@@ -304,87 +306,101 @@ final class CellFindings {
       return List.of();
     }
 
-    var kinds = new TreeMap<String, String>(CodePointOrder.INSTANCE);
-    elements.forEach(element -> kinds.put(element.name(), CELLS));
-
-    var after = new TreeMap<Position, Content>(BOTTOM_UP);
-    round.cells().forEach(cell -> after.put(cell.at(), cell.to()));
-    FloatingComponents.World world = FloatingComponents.overlay(view, after);
-
-    var open = new TreeSet<String>(CodePointOrder.INSTANCE);
-    var seamless = new TreeSet<String>(CodePointOrder.INSTANCE);
-    var leaning = new TreeSet<String>(CodePointOrder.INSTANCE);
-
-    for (Lowered element : lowered) {
-      if (element instanceof Lowered.Composed set) {
-        kinds.put(set.element().name(), set.element().kind());
-      }
-    }
-
-    for (Lowered element : lowered) {
-      if (!(element instanceof Lowered.Composed set) || held.contains(set.element().name())) {
-        continue;
-      }
-
-      String name = set.element().name();
-
-      for (Conditions.Seam seam : conditions.seams()) {
-        if (!set.isOfKind(seam.component(), seam.kind())) {
-          continue;
-        }
-
-        if (!hasSeam(set)) {
-          // A condition with nothing to test passes, so an element that sets a cell is told.
-          if (!set.cells().isEmpty()) {
-            seamless.add(name);
-          }
-        } else if (set.seamOutside()
-            || set.seams().stream().anyMatch(at -> !meets(seam, at, kinds, world, held))) {
-          open.add(name);
-        }
-      }
-
-      for (Conditions.Support support : conditions.supports()) {
-        if (set.isOfKind(support.component(), support.kind())
-            && !leans(support, set, world, held)) {
-          leaning.add(name);
-        }
+    List<Lowered.Composed> composed = Lowered.composed(lowered);
+    var world = new ConditionWorld(elementKinds(elements, composed), plannedWorld(round), held);
+    var found = new EnumMap<ConditionFailure, SortedSet<String>>(ConditionFailure.class);
+    for (Lowered.Composed element : composed) {
+      if (!held.contains(element.element().name())) {
+        checkConditions(element, world, found);
       }
     }
 
     var findings = new ArrayList<Finding>();
-    open.forEach(name -> findings.add(physical(Code.PHYSICAL_SEAM, Cause.OPEN_SEAM, places, name)));
-    seamless.forEach(
-        name -> findings.add(physical(Code.PHYSICAL_MISSING_SEAM, Cause.NO_SEAM, places, name)));
-    leaning.forEach(
-        name -> findings.add(physical(Code.PHYSICAL_SUPPORT, Cause.UNMET_SUPPORT, places, name)));
-
+    found.forEach((failure, names) ->
+        names.forEach(name -> findings.add(physical(failure.code, failure.cause, places, name))));
     return findings;
   }
 
-  /// Whether the element has a seam cell, one outside the bounds among them.
-  private static boolean hasSeam(Lowered.Composed element) {
-    return !element.seams().isEmpty() || element.seamOutside();
+  /// Conditions resolve ownership and content against the same composition pass.
+  private record ConditionWorld(
+      Map<String, String> kinds, FloatingComponents.World content, Set<String> held) {}
+
+  /// The findings are emitted in this order, then by element name within each cause.
+  private enum ConditionFailure {
+    OPEN_SEAM(Code.PHYSICAL_SEAM, Cause.OPEN_SEAM),
+    NO_SEAM(Code.PHYSICAL_MISSING_SEAM, Cause.NO_SEAM),
+    UNMET_SUPPORT(Code.PHYSICAL_SUPPORT, Cause.UNMET_SUPPORT);
+
+    private final Code code;
+    private final Cause cause;
+
+    ConditionFailure(Code code, Cause cause) {
+      this.code = code;
+      this.cause = cause;
+    }
+  }
+
+  /// Seam ownership can name a kernel cells element as well as a composed extension element.
+  private static Map<String, String> elementKinds(
+      List<Site.Element> elements, List<Lowered.Composed> composed) {
+    var kinds = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+    elements.forEach(element -> kinds.put(element.name(), CELLS));
+    composed.forEach(element -> kinds.put(element.element().name(), element.element().kind()));
+    return kinds;
+  }
+
+  /// Evaluates every applicable declaration in order, even after a finding of that cause.
+  private void checkConditions(
+      Lowered.Composed element,
+      ConditionWorld world,
+      Map<ConditionFailure, SortedSet<String>> found) {
+    String name = element.element().name();
+    for (Conditions.Seam seam : conditions.seams()) {
+      if (!element.isOfKind(seam.component(), seam.kind())) continue;
+      seamFailure(seam, element, world).ifPresent(failure -> recordFailure(found, failure, name));
+    }
+    for (Conditions.Support support : conditions.supports()) {
+      if (element.isOfKind(support.component(), support.kind())
+          && !leans(support, element, world)) {
+        recordFailure(found, ConditionFailure.UNMET_SUPPORT, name);
+      }
+    }
+  }
+
+  private static void recordFailure(
+      Map<ConditionFailure, SortedSet<String>> found, ConditionFailure failure, String name) {
+    found.computeIfAbsent(failure, _ -> new TreeSet<>(CodePointOrder.INSTANCE)).add(name);
+  }
+
+  /// An out-of-bounds seam is open even when there are no in-bounds seam cells.
+  private Optional<ConditionFailure> seamFailure(
+      Conditions.Seam seam, Lowered.Composed element, ConditionWorld world) {
+    if (element.seamOutside()) return Optional.of(ConditionFailure.OPEN_SEAM);
+    if (element.seams().isEmpty()) {
+      // A condition with nothing to test passes, so an element that sets a cell is told.
+      return element.cells().isEmpty() ? Optional.empty() : Optional.of(ConditionFailure.NO_SEAM);
+    }
+    return element.seams().stream().anyMatch(at -> !meets(seam, at, world))
+        ? Optional.of(ConditionFailure.OPEN_SEAM)
+        : Optional.empty();
   }
 
   /// Whether a seam cell meets the condition: an element of a listed kind owns it, or it holds a
-  /// listed block. The kinds are the kind of each element by name, and the world is the one the
-  /// plan writes.
-  private boolean meets(
-      Conditions.Seam seam,
-      Position at,
-      Map<String, String> kinds,
-      FloatingComponents.World world,
-      Set<String> held) {
+  /// listed block in the world the plan writes.
+  private boolean meets(Conditions.Seam seam, Position at, ConditionWorld world) {
     if (setting
-        .ownerAfter(at, held)
-        .map(owner -> kinds.get(owner.element()))
+        .ownerAfter(at, world.held())
+        .map(owner -> world.kinds().get(owner.element()))
         .filter(kind -> seam.kinds().contains(kind))
         .isPresent()) {
       return true;
     }
 
-    return world.at(at).filter(content -> seam.blocks().contains(content.block())).isPresent();
+    return world
+        .content()
+        .at(at)
+        .filter(content -> seam.blocks().contains(content.block()))
+        .isPresent();
   }
 
   /// Whether every cell of the condition's role that the element owns has its neighbor on the
@@ -392,16 +408,13 @@ final class CellFindings {
   /// allows it, holding a block with a sturdy face toward the cell. A neighbor that nothing owns
   /// and the snapshot gives no content is none of those.
   private boolean leans(
-      Conditions.Support support,
-      Lowered.Composed element,
-      FloatingComponents.World world,
-      Set<String> held) {
+      Conditions.Support support, Lowered.Composed element, ConditionWorld world) {
     String name = element.element().name();
     var face = new Connection.Neighbor.Sturdy(CellPrediction.opposite(support.side()));
 
     for (Position at : element.cells().keySet()) {
       if (setting
-          .ownerAfter(at, held)
+          .ownerAfter(at, world.held())
           .filter(own -> own.element().equals(name) && own.role().name().equals(support.role()))
           .isEmpty()) {
         continue;
@@ -409,13 +422,14 @@ final class CellFindings {
 
       Position next = CellPrediction.step(at, support.side());
       if (setting
-          .ownerAfter(next, held)
+          .ownerAfter(next, world.held())
           .filter(other -> other.element().equals(name))
           .isPresent()) {
         continue;
       }
 
       if (world
+          .content()
           .at(next)
           .filter(content ->
               support.blocks().contains(content.block())
@@ -426,6 +440,13 @@ final class CellFindings {
     }
 
     return true;
+  }
+
+  /// Both conditions and rules read the writes of this pass over the captured snapshot.
+  private FloatingComponents.World plannedWorld(Round round) {
+    var after = new TreeMap<Position, Content>(BOTTOM_UP);
+    round.cells().forEach(cell -> after.put(cell.at(), cell.to()));
+    return FloatingComponents.overlay(view, after);
   }
 
   /// The findings of the rules the components registered: the plan calls each rule once for each
@@ -446,9 +467,7 @@ final class CellFindings {
       return List.of();
     }
 
-    var after = new TreeMap<Position, Content>(BOTTOM_UP);
-    round.cells().forEach(cell -> after.put(cell.at(), cell.to()));
-    FloatingComponents.World world = FloatingComponents.overlay(view, after);
+    FloatingComponents.World world = plannedWorld(round);
 
     // A rule's view is bounded by the cells the element sets, so an element that sets none has no
     // cell for the view to start from and every read of it would lie outside.

@@ -7,6 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CodePointOrder;
@@ -18,11 +19,17 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.EditorResult.SolvedBinding;
+import org.assemblyengine.engine.core.EditorResult.Value;
 import org.assemblyengine.engine.language.syntax.Numbers;
 import org.assemblyengine.engine.plan.core.SolvedData;
+import org.jspecify.annotations.Nullable;
 
 /// The settings and site constraints that a solve is allowed to depend on.
 public final class SolvedContext {
+  private static final Comparator<EditorResult.Group> GROUP_ORDER =
+      Comparator.comparing(EditorResult.Group::component, CodePointOrder.INSTANCE)
+          .thenComparing(EditorResult.Group::name, CodePointOrder.INSTANCE);
+
   private SolvedContext() {}
 
   /// Encodes the effective settings and constraints for one solved member.
@@ -51,110 +58,149 @@ public final class SolvedContext {
 
   /// Constructs the constraints common to both context shapes.
   private static JsonObject object(SolvedBinding binding, String element, String member) {
-    var metadata = binding.metadata();
-    var uses = binding.uses();
     var constraints = binding.constraints();
+    var groups = groups(binding, ownComponents(binding, element));
+    var protections = protections(constraints);
+    return new JsonObject(
+        Map.of(
+            "bounds",
+            box(constraints.bounds()),
+            "groups",
+            groups,
+            "member",
+            new JsonString(member),
+            "protections",
+            protections));
+  }
+
+  /// Resolves a kind by both names, since components can declare the same local kind name.
+  static EditorResult.Kind kindOf(SolvedBinding binding, String component, String kind) {
+    return binding.metadata().kinds().stream()
+        .filter(k -> k.component().equals(component) && k.name().equals(kind))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  /// Includes the target's component and the components of its direct element references.
+  private static Set<String> ownComponents(SolvedBinding binding, String element) {
     var elements = binding.elements();
-    var settings = binding.settings();
-
     var target = elements.stream().filter(e -> e.name().equals(element)).findFirst().orElseThrow();
-    var kind =
-        metadata.kinds().stream()
-            .filter(k -> k.component().equals(target.component()) && k.name().equals(target.kind()))
+    var kind = kindOf(binding, target.component(), target.kind());
+    var own = new LinkedHashSet<String>();
+    own.add(target.component());
+    for (var member : kind.members().entrySet()) {
+      if (!member.getValue().equals("ELEMENT") && !member.getValue().equals("ELEMENTS")) continue;
+      var value = target.members().get(member.getKey());
+      if (value == null) continue;
+      List<JsonValue> names =
+          value.value() instanceof JsonArray array ? array.elements() : List.of(value.value());
+      for (JsonValue named : names) {
+        String name = ((JsonString) named).value();
+        elements.stream()
+            .filter(e -> e.name().equals(name))
             .findFirst()
-            .orElseThrow();
-
-    var ownComponents = new LinkedHashSet<String>();
-    ownComponents.add(target.component());
-    kind.members()
-        .forEach((name, type) -> {
-          if (!type.equals("ELEMENT") && !type.equals("ELEMENTS")) return;
-          var value = target.members().get(name);
-          if (value == null) return;
-          List<JsonValue> names =
-              value.value() instanceof JsonArray array ? array.elements() : List.of(value.value());
-          for (JsonValue named : names) {
-            String text = ((JsonString) named).value();
-            elements.stream()
-                .filter(e -> e.name().equals(text))
-                .findFirst()
-                .ifPresent(e -> ownComponents.add(e.component()));
-          }
-        });
-
-    var byName = new TreeMap<String, List<EditorResult.Group>>(CodePointOrder.INSTANCE);
-    metadata.groups().forEach(g -> byName.computeIfAbsent(g.name(), _ -> new ArrayList<>()).add(g));
-    var chosen = new LinkedHashSet<EditorResult.Group>();
-    for (var groups : byName.values()) {
-      groups.sort(Comparator.comparing(EditorResult.Group::component, CodePointOrder.INSTANCE));
-      var used = groups.stream().filter(g -> uses.contains(g.component())).toList();
-      chosen.addAll(used.isEmpty() ? List.of(groups.getFirst()) : used);
-      groups.stream().filter(g -> ownComponents.contains(g.component())).forEach(chosen::add);
+            .ifPresent(e -> own.add(e.component()));
+      }
     }
+    return own;
+  }
 
-    var sorted =
-        chosen.stream()
-            .sorted(
-                Comparator.comparing(EditorResult.Group::component, CodePointOrder.INSTANCE)
-                    .thenComparing(EditorResult.Group::name, CodePointOrder.INSTANCE))
-            .toList();
-    var groups = new ArrayList<JsonValue>();
-    for (var group : sorted) {
-      boolean used = uses.contains(group.component());
-      boolean ambiguous =
-          Objects.requireNonNull(byName.get(group.name())).stream()
-                  .filter(g -> uses.contains(g.component()))
-                  .count()
-              > 1;
-      var block = settings.stream().filter(s -> s.group().equals(group.name())).findFirst();
+  /// Resolves each group name independently before putting its declarations in wire order.
+  private static JsonArray groups(SolvedBinding binding, Set<String> ownComponents) {
+    var byName = new TreeMap<String, List<EditorResult.Group>>(CodePointOrder.INSTANCE);
+    binding
+        .metadata()
+        .groups()
+        .forEach(group -> byName.computeIfAbsent(group.name(), _ -> new ArrayList<>()).add(group));
+    return new JsonArray(
+        byName.values().stream()
+            .flatMap(groups -> selectGroups(groups, binding.uses(), ownComponents).stream())
+            .sorted(Comparator.comparing(SelectedGroup::group, GROUP_ORDER))
+            .<JsonValue>map(group -> group.encode(binding.settings()))
+            .toList());
+  }
+
+  /// Retains a representative declaration for unused names. Own groups also matter even when their
+  /// settings cannot be read through the site's uses.
+  private static List<SelectedGroup> selectGroups(
+      List<EditorResult.Group> groups, List<String> uses, Set<String> ownComponents) {
+    groups.sort(GROUP_ORDER);
+    var used = groups.stream().filter(group -> uses.contains(group.component())).toList();
+    var chosen = new LinkedHashSet<>(used.isEmpty() ? List.of(groups.getFirst()) : used);
+    groups.stream().filter(group -> ownComponents.contains(group.component())).forEach(chosen::add);
+
+    Access usedAccess = used.size() > 1 ? Access.AMBIGUOUS : Access.ACCESSIBLE;
+    return chosen.stream()
+        .map(group ->
+            new SelectedGroup(group, uses.contains(group.component()) ? usedAccess : Access.UNUSED))
+        .toList();
+  }
+
+  /// The site's uses determine whether a declared group can supply settings.
+  private enum Access {
+    UNUSED,
+    AMBIGUOUS,
+    ACCESSIBLE
+  }
+
+  /// A declaration and the access that binding gives its settings block.
+  private record SelectedGroup(EditorResult.Group group, Access access) {
+    /// Member rows are sorted by name while choices and record fields keep declaration order.
+    private JsonArray encode(List<EditorResult.Setting> settings) {
+      var values =
+          settings.stream()
+              .filter(s -> s.group().equals(group.name()))
+              .findFirst()
+              .map(EditorResult.Setting::members)
+              .orElse(Map.of());
       var members = new TreeMap<String, String>(CodePointOrder.INSTANCE);
       members.putAll(group.members());
-
       var declarations = new ArrayList<JsonValue>();
-      members.forEach((name, type) -> {
-        var choices = group.choices().getOrDefault(name, List.of());
-        var fields = group.fields().getOrDefault(name, List.of());
-        JsonValue value = new JsonArray(List.of(new JsonString("absent")));
-        if (used && ambiguous) {
-          value = new JsonArray(List.of(new JsonString("ambiguous")));
-        } else if (used && block.isPresent() && block.orElseThrow().members().containsKey(name)) {
-          value =
-              new JsonArray(
-                  List.of(
-                      new JsonString("present"),
-                      typed(
-                          type, choices, fields, block.orElseThrow().members().get(name).value())));
-        }
-        declarations.add(
-            new JsonArray(
-                List.of(
-                    new JsonString(name),
-                    new JsonString(type),
-                    new JsonString(group.optional().contains(name) ? "OPTIONAL" : "REQUIRED"),
-                    strings(choices),
-                    fields(fields),
-                    value)));
-      });
-      groups.add(
-          new JsonArray(
-              List.of(
-                  new JsonString(group.component()),
-                  new JsonString(group.name()),
-                  used ? JsonBoolean.TRUE : JsonBoolean.FALSE,
-                  new JsonArray(declarations))));
+      members.forEach((name, type) -> declarations.add(declaration(name, type, values.get(name))));
+      return new JsonArray(
+          List.of(
+              new JsonString(group.component()),
+              new JsonString(group.name()),
+              access == Access.UNUSED ? JsonBoolean.FALSE : JsonBoolean.TRUE,
+              new JsonArray(declarations)));
     }
 
+    /// The schema is part of the context even when the setting cannot supply a value.
+    private JsonArray declaration(String name, String type, @Nullable Value value) {
+      var choices = group.choices().getOrDefault(name, List.of());
+      var fields = group.fields().getOrDefault(name, List.of());
+      return new JsonArray(
+          List.of(
+              new JsonString(name),
+              new JsonString(type),
+              new JsonString(group.optional().contains(name) ? "OPTIONAL" : "REQUIRED"),
+              strings(choices),
+              fields(fields),
+              setting(type, choices, fields, value)));
+    }
+
+    /// An ambiguous declaration has no usable value even when a block names that member.
+    private JsonArray setting(
+        String type, List<String> choices, List<EditorResult.Field> fields, @Nullable Value value) {
+      if (access == Access.AMBIGUOUS) {
+        return new JsonArray(List.of(new JsonString("ambiguous")));
+      }
+      if (access == Access.ACCESSIBLE && value != null) {
+        return new JsonArray(
+            List.of(new JsonString("present"), typed(type, choices, fields, value.value())));
+      }
+      return new JsonArray(List.of(new JsonString("absent")));
+    }
+  }
+
+  /// Protection names are part of the context, so equal boxes under different names differ.
+  private static JsonArray protections(EditorResult.SiteConstraints constraints) {
     var protections = new TreeMap<String, EditorResult.Box>(CodePointOrder.INSTANCE);
     protections.putAll(constraints.protections());
     var boxes = new ArrayList<JsonValue>();
     protections.forEach(
         (name, box) -> boxes.add(new JsonArray(List.of(new JsonString(name), box(box)))));
-    return new JsonObject(
-        Map.of(
-            "bounds", box(constraints.bounds()),
-            "groups", new JsonArray(groups),
-            "member", new JsonString(member),
-            "protections", new JsonArray(boxes)));
+    return new JsonArray(boxes);
   }
 
   /// Writes fields in declaration order.

@@ -52,6 +52,7 @@ import org.assemblyengine.engine.plan.core.Post;
 import org.assemblyengine.engine.plan.core.Reports;
 import org.assemblyengine.engine.plan.core.Rules;
 import org.assemblyengine.engine.plan.core.SolvedData;
+import org.assemblyengine.engine.plan.core.SolvedData.Envelope;
 import org.assemblyengine.engine.plan.core.WriteCell;
 import org.assemblyengine.engine.plan.directory.Staging;
 import org.assemblyengine.engine.plan.lower.Lowering;
@@ -75,6 +76,7 @@ import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.world.Coordinates;
 import org.assemblyengine.world.physics.Physics;
 import org.assemblyengine.world.snapshot.SnapshotTiles;
+import org.jspecify.annotations.Nullable;
 
 /// Compiles a site against a stored snapshot, or a manifest and its tiles, and a stored registry
 /// dump, and publishes the plan in the site's `.ae/plans/`. It reads the site, the stored files,
@@ -596,16 +598,51 @@ public final class Planner {
   Compilation compile(
       Compiling compiling, SiteDirectory.Capture designs, SiteDirectory.Data capture)
       throws EngineIoException {
+    var source = inspectSources(compiling, designs, capture);
+    Map<String, byte[]> capturedData = capture.bytes();
+    var inspection = source.inspection();
+    SiteCompilation result =
+        switch (inspection.outcome()) {
+          case Outcome.Refused<Site> refused ->
+              sourceRefusal(compiling, source, capturedData, refused);
+          case Outcome.Done<Site> done ->
+              compileBoundSite(compiling, source, capturedData, done.value());
+        };
+    return new Compilation(
+        result.outcome(),
+        inspection.elements(),
+        result.solved(),
+        inspection.settings(),
+        result.site(),
+        result.lowered(),
+        Optional.of(designs),
+        Optional.of(compiling.stored()),
+        compiling.mode() == CompileMode.EDITOR ? Optional.of(capturedData) : Optional.empty(),
+        result.cells(),
+        result.design(),
+        source.inputs(),
+        Optional.of(source.metadata()),
+        compiling.registryInputs(),
+        EditorProjection.registeredLoad(compiling.components(), inspection));
+  }
+
+  /// The language inspection and its input evidence, also available when form checks refuse.
+  private record InspectedSources(
+      SiteCheck.Inspection inspection,
+      Optional<List<EditorResult.Input>> inputs,
+      EditorResult.Metadata metadata) {}
+
+  /// Inspects the effective designs against the loaded kinds and records any editor data misses.
+  private InspectedSources inspectSources(
+      Compiling compiling, SiteDirectory.Capture designs, SiteDirectory.Data capture) {
     boolean editor = compiling.mode() == CompileMode.EDITOR;
     Map<String, byte[]> capturedData = capture.bytes();
-    Optional<Map<String, byte[]>> data = editor ? Optional.of(capturedData) : Optional.empty();
     Kinds kinds = compiling.components().kinds();
     List<String> libraries = List.copyOf(kinds.libraries().keySet());
-    Map<String, byte[]> read = designs.effective();
     Set<String> absentData = new TreeSet<>(CodePointOrder.INSTANCE);
     SiteCheck.Inspection inspection =
         SiteCheck.inspect(
-            read,
+            designs.effective(),
             kinds,
             path -> {
               if (!editor && !SolvedFiles.reserved(path))
@@ -626,69 +663,73 @@ public final class Planner {
                     capturedData,
                     absentData))
             : Optional.empty();
-    Optional<EditorResult.Metadata> metadata =
-        Optional.of(
-            EditorProjection.metadata(
-                compiling.components(), EditorProjection.blockIds(compiling.stored().registry())));
-    return switch (inspection.outcome()) {
-      case Outcome.Refused<Site> refused ->
-          new Compilation(
-              refused.refusedAs(),
-              inspection.elements(),
-              editor
-                  ? editorFacts(
-                      inspection,
-                      metadata.orElseThrow(),
-                      capturedData,
-                      CapturedPhysics.planningWorld(compiling.stored().snapshot()))
-                  : Map.of(),
-              inspection.settings(),
-              Optional.empty(),
-              Optional.empty(),
-              Optional.of(designs),
-              Optional.of(compiling.stored()),
-              data,
-              Optional.empty(),
-              Optional.empty(),
-              inputs,
-              metadata,
-              compiling.registryInputs(),
-              EditorProjection.registeredLoad(compiling.components(), inspection));
-      case Outcome.Done<Site> compiled -> {
-        var binding = solvedBinding(inspection, metadata.orElseThrow(), compiled.value());
-        CellsBuilt built = cells(compiling, compiled.value(), capturedData, binding);
-        Optional<Map<String, List<EditorCells.Cell>>> editorCells =
-            compiling.mode() == CompileMode.EDITOR
-                ? built
-                    .lowered()
-                    .map(lowered ->
-                        EditorCells.of(
-                            compiled.value(),
-                            lowered,
-                            compiling.stored().snapshot(),
-                            compiling.stored().registry(),
-                            declarationsOf(compiling.components().families())))
-                : Optional.empty();
-        Optional<LazyDesign> design =
-            editor ? built.lowered().map(_ -> new LazyDesign(built.design())) : Optional.empty();
-        yield new Compilation(
-            built.outcome(),
-            inspection.elements(),
-            built.solved(),
-            inspection.settings(),
-            Optional.of(compiled.value()),
-            built.lowered(),
-            Optional.of(designs),
-            Optional.of(compiling.stored()),
-            data,
-            editorCells,
-            design,
-            inputs,
-            metadata,
-            compiling.registryInputs(),
-            EditorProjection.registeredLoad(compiling.components(), inspection));
-      }
-    };
+    var metadata =
+        EditorProjection.metadata(
+            compiling.components(), EditorProjection.blockIds(compiling.stored().registry()));
+    return new InspectedSources(inspection, inputs, metadata);
+  }
+
+  /// The outcome and artifacts of planning, with solved facts even if source checks stop it.
+  private record SiteCompilation(
+      Outcome<Built> outcome,
+      Map<String, Map<String, SolveState>> solved,
+      Optional<Site> site,
+      Optional<List<Lowered>> lowered,
+      Optional<Map<String, List<EditorCells.Cell>>> cells,
+      Optional<LazyDesign> design) {}
+
+  /// A source refusal can still have a binding whose solved members the editor needs to see.
+  private static SiteCompilation sourceRefusal(
+      Compiling compiling,
+      InspectedSources source,
+      Map<String, byte[]> capturedData,
+      Outcome.Refused<Site> refused) {
+    Map<String, Map<String, SolveState>> solved =
+        compiling.mode() == CompileMode.EDITOR
+            ? editorFacts(
+                source.inspection(),
+                source.metadata(),
+                capturedData,
+                CapturedPhysics.planningWorld(compiling.stored().snapshot()))
+            : Map.of();
+    return new SiteCompilation(
+        refused.refusedAs(),
+        solved,
+        Optional.empty(),
+        Optional.empty(),
+        Optional.empty(),
+        Optional.empty());
+  }
+
+  /// A bound site can retain its lowering and cell projection even if plan assembly refuses.
+  private SiteCompilation compileBoundSite(
+      Compiling compiling, InspectedSources source, Map<String, byte[]> capturedData, Site compiled)
+      throws EngineIoException {
+    var binding = solvedBinding(source.inspection(), source.metadata(), compiled);
+    CellsBuilt built = cells(compiling, compiled, capturedData, binding);
+    boolean editor = compiling.mode() == CompileMode.EDITOR;
+    var stored = compiling.stored();
+    Optional<Map<String, List<EditorCells.Cell>>> editorCells =
+        editor
+            ? built
+                .lowered()
+                .map(lowered ->
+                    EditorCells.of(
+                        compiled,
+                        lowered,
+                        stored.snapshot(),
+                        stored.registry(),
+                        declarationsOf(compiling.components().families())))
+            : Optional.empty();
+    Optional<LazyDesign> design =
+        editor ? built.lowered().map(_ -> new LazyDesign(built.design())) : Optional.empty();
+    return new SiteCompilation(
+        built.outcome(),
+        built.solved(),
+        Optional.of(compiled),
+        built.lowered(),
+        editorCells,
+        design);
   }
 
   /// A refusal before the language has bound any element.
@@ -805,55 +846,81 @@ public final class Planner {
       SolvedBinding binding,
       CapturedWorld world,
       SolveUse use) {
-    var solved = new LinkedHashMap<String, Map<String, SolveState>>();
-    var failures = new TreeMap<String, Cause>(CodePointOrder.INSTANCE);
-    var envelopes = new TreeMap<String, SolvedData.Envelope>(CodePointOrder.INSTANCE);
-    var invalid = new TreeSet<String>(CodePointOrder.INSTANCE);
-    var payloads = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
-    for (Site.Extension element : site.extensions()) {
-      var kind =
-          binding.metadata().kinds().stream()
-              .filter(
-                  k -> k.component().equals(element.component()) && k.name().equals(element.kind()))
-              .findFirst()
-              .orElseThrow();
-      if (kind.solved().orElseThrow().isEmpty()) continue;
+    return new SolvedPreflight(data, binding, world, use).check(site);
+  }
+
+  /// A single preflight reads captured bytes and retains verdicts for one binding and snapshot.
+  private static final class SolvedPreflight {
+    private final Map<String, byte[]> files;
+    private final SolvedBinding binding;
+    private final CapturedWorld world;
+    private final SolveUse use;
+    // A cached null means the file's envelope was invalid.
+    private final Map<String, @Nullable Envelope> envelopes =
+        new TreeMap<>(CodePointOrder.INSTANCE);
+    private final Map<String, byte[]> payloads = new TreeMap<>(CodePointOrder.INSTANCE);
+    private final Map<String, Cause> failures = new TreeMap<>(CodePointOrder.INSTANCE);
+    private final Map<String, Map<String, SolveState>> solved = new LinkedHashMap<>();
+
+    /// All envelope checks in this pass use the same captured world.
+    private SolvedPreflight(
+        Map<String, byte[]> files, SolvedBinding binding, CapturedWorld world, SolveUse use) {
+      this.files = files;
+      this.binding = binding;
+      this.world = world;
+      this.use = use;
+    }
+
+    /// Checks before lowering can invoke any component code.
+    private Preflight check(Site site) {
+      for (Site.Extension element : site.extensions()) {
+        var kind = SolvedContext.kindOf(binding, element.component(), element.kind());
+        Set<String> declared = kind.solved().orElseThrow();
+        if (!declared.isEmpty()) checkElement(element, declared);
+      }
+      return new Preflight(
+          failures, new ElementData(use == SolveUse.FACTS ? Map.of() : files, payloads), solved);
+    }
+
+    /// The first failure in member name order is the element's lowering refusal.
+    private void checkElement(Site.Extension element, Set<String> declared) {
       Map<String, SolveState> facts = use == SolveUse.LOWER ? Map.of() : new LinkedHashMap<>();
       if (use != SolveUse.LOWER) solved.put(element.name(), facts);
       var members = new TreeSet<String>(CodePointOrder.INSTANCE);
-      members.addAll(kind.solved().orElseThrow());
+      members.addAll(declared);
       for (String member : members) {
-        var value = element.members().get(member);
-        if (value == null) {
-          if (use != SolveUse.LOWER) facts.put(member, SolveState.ABSENT);
-          continue;
-        }
-
-        String path = ((Site.MemberValue.DataFileValue) value).path();
-        var envelope = envelopes.get(path);
-        if (envelope == null && !invalid.contains(path)) {
-          envelope = SolvedData.read(Objects.requireNonNull(data.get(path)), world).orElse(null);
-          if (envelope == null) invalid.add(path);
-          else envelopes.put(path, envelope);
-        }
-        SolveState state =
-            envelope == null
-                ? SolveState.INVALID
-                : SolvedContext.matches(binding, element.name(), member, envelope)
-                    ? SolveState.CURRENT
-                    : SolveState.STALE;
+        SolveState state = checkMember(element, member);
         if (use != SolveUse.LOWER) facts.put(member, state);
         if (state == SolveState.INVALID || state == SolveState.STALE) {
           failures.putIfAbsent(
               element.name(), state == SolveState.INVALID ? Cause.INVALID : Cause.STALE);
           if (use == SolveUse.LOWER) break;
-        } else if (use != SolveUse.FACTS && !payloads.containsKey(path)) {
-          payloads.put(path, Objects.requireNonNull(envelope).payload());
         }
       }
     }
-    return new Preflight(
-        failures, new ElementData(use == SolveUse.FACTS ? Map.of() : data, payloads), solved);
+
+    /// A shared file still needs its constraints compared against each member that names it.
+    private SolveState checkMember(Site.Extension element, String member) {
+      var value = element.members().get(member);
+      if (value == null) return SolveState.ABSENT;
+
+      String path = ((Site.MemberValue.DataFileValue) value).path();
+      var checked = envelope(path);
+      if (checked == null) return SolveState.INVALID;
+      if (!SolvedContext.matches(binding, element.name(), member, checked)) return SolveState.STALE;
+
+      if (use != SolveUse.FACTS) payloads.computeIfAbsent(path, _ -> checked.payload());
+      return SolveState.CURRENT;
+    }
+
+    /// Replays captured world observations once per path, even when the file is invalid.
+    private @Nullable Envelope envelope(String path) {
+      if (!envelopes.containsKey(path)) {
+        envelopes.put(
+            path, SolvedData.read(Objects.requireNonNull(files.get(path)), world).orElse(null));
+      }
+      return envelopes.get(path);
+    }
   }
 
   /// Works out the cells of a compiled site and the plan they make.
@@ -896,21 +963,24 @@ public final class Planner {
             stored.registryFile().bytes());
 
     Placement placement = place(compiling, compiled, declared, checked);
+    Outcome<Built> outcome = planOutcome(compiling, source, placement);
+    return new CellsBuilt(outcome, placement.lowered(), placement.design(), checked.solved());
+  }
+
+  /// A pending solve takes precedence over placement or staging refusals for publication.
+  private Outcome<Built> planOutcome(
+      Compiling compiling, PlanFiles.Source source, Placement placement) throws EngineIoException {
     // Planning that has found a solve an element waits for publishes nothing, so it is refused with
     // the findings its plan would have had, even where a later step, the write order, the ownership
     // index or the stage split, would refuse the plan on its own.
-    Outcome<Built> outcome;
     if (compiling.mode() == CompileMode.PLAN
         && placement.found().stream().anyMatch(Finding::pendingSolve)) {
-      outcome = new Outcome.Refused<>(Downgrades.of(compiled, placement.found()).findings());
-    } else {
-      outcome =
-          switch (placement.outcome()) {
-            case Outcome.Refused<Placed> refused -> refused.refusedAs();
-            case Outcome.Done<Placed> placed -> assemble(compiling, source, placed.value());
-          };
+      return new Outcome.Refused<>(Downgrades.of(source.site(), placement.found()).findings());
     }
-    return new CellsBuilt(outcome, placement.lowered(), placement.design(), checked.solved());
+    return switch (placement.outcome()) {
+      case Outcome.Refused<Placed> refused -> refused.refusedAs();
+      case Outcome.Done<Placed> placed -> assemble(compiling, source, placed.value());
+    };
   }
 
   /// The planned cells, ordered units, releases and rule margin.
