@@ -620,7 +620,9 @@ final class ServeSession {
       case "ae/workspace/print" -> Optional.of(print(params));
       case "ae/tool/list" -> Optional.of(list("tools", "tool-list-empty"));
       case "ae/job/list" -> Optional.of(list("jobs", "job-list-empty"));
-      case "ae/tool/begin", "ae/tool/scratch", "ae/job/start" -> Optional.of(targeted(method, params));
+      case "ae/tool/begin" -> Optional.of(targeted(TargetedOperation.BEGIN, params));
+      case "ae/tool/scratch" -> Optional.of(targeted(TargetedOperation.SCRATCH, params));
+      case "ae/job/start" -> Optional.of(targeted(TargetedOperation.START, params));
       case "ae/tool/insert", "ae/tool/remove", "ae/tool/commit", "ae/tool/cancel" -> Optional.of(unknown("Unknown session", "session", params, "unknown-session-" + method.substring("ae/tool/".length())));
       case "ae/job/cancel", "ae/job/result", "ae/job/discard" -> Optional.of(unknown("Unknown job", "job", params, "unknown-job-" + method.substring("ae/job/".length())));
       default -> Optional.empty();
@@ -634,29 +636,58 @@ final class ServeSession {
     return Reply.of(result);
   }
 
-  // A begin, a scratch or a start, refused by the first rows of the contract's table that a site with
-  // no authoring module reaches: its parameters, the retained snapshot, and the tool or solver,
-  // which such a site does not offer.
-  private Reply targeted(String method, JsonNode params) {
-    boolean scratch = method.equals("ae/tool/scratch");
-    String named = method.equals("ae/job/start") ? "solver" : "tool";
-    JsonNode snapshot = scratch ? params.path("snapshot") : params.path("target").path("snapshot");
-    boolean target = scratch
-        ? params.path("path").isString() && params.path("kind").isString() && params.path("name").isString()
-        : params.path("target").path("path").isString() && position(params.path("target").path("start"));
-    if (!params.path("component").isString() || !params.path(named).isString() || !target || (!snapshot.isMissingNode() && !snapshot.isString())) {
+  // Scratch names a new element in the request itself. Begin and start locate a retained element.
+  private enum TargetedOperation {
+    BEGIN("tool", "Unknown tool", "unknown-tool-begin"),
+    SCRATCH("tool", "Unknown tool", "unknown-tool-scratch"),
+    START("solver", "Unknown solver", "unknown-solver");
+
+    private final String member;
+    private final String unknownMessage;
+    private final String unknownFact;
+
+    TargetedOperation(String member, String unknownMessage, String unknownFact) {
+      this.member = member;
+      this.unknownMessage = unknownMessage;
+      this.unknownFact = unknownFact;
+    }
+
+    JsonNode target(JsonNode params) {
+      return this == SCRATCH ? params : params.path("target");
+    }
+
+    boolean valid(JsonNode params, JsonNode target) {
+      return params.path("component").isString()
+          && params.path(member).isString()
+          && target.path("path").isString()
+          && validLocation(target)
+          && (!target.has("snapshot") || target.path("snapshot").isString());
+    }
+
+    private boolean validLocation(JsonNode target) {
+      if (this == SCRATCH) {
+        return target.path("kind").isString() && target.path("name").isString();
+      }
+      return position(target.path("start"));
+    }
+  }
+
+  // Parameter and snapshot refusals precede the absent tool or solver on a site with no authoring.
+  private Reply targeted(TargetedOperation operation, JsonNode params) {
+    JsonNode target = operation.target(params);
+    if (!operation.valid(params, target)) {
       facts.add("targeted-invalid-params");
       if (retained.isEmpty()) {
         facts.add("targeted-order-params-unbound");
       }
       return Reply.error(-32602, "Invalid params");
     }
+    JsonNode snapshot = target.path("snapshot");
     if (retained.isEmpty() || (snapshot.isString() && !snapshot.asString().equals(retained.get().snapshot()))) {
       facts.add(retained.isEmpty() ? "targeted-before-bound" : "targeted-other-snapshot");
       return Reply.error(-32801, "Content modified");
     }
-    String fact = scratch ? "unknown-tool-scratch" : method.equals("ae/job/start") ? "unknown-solver" : "unknown-tool-begin";
-    return unknown(named.equals("tool") ? "Unknown tool" : "Unknown solver", named, params, fact);
+    return unknown(operation.unknownMessage, operation.member, params, operation.unknownFact);
   }
 
   // A site whose components have no authoring module offers no tool, no solver, no session and no
@@ -846,17 +877,57 @@ final class ServeSession {
     return incomplete;
   }
 
+  private sealed interface PrintTarget permits ElementTarget, SettingsTarget {
+    static Optional<PrintTarget> read(JsonNode target) {
+      if (target.path("path").isString()
+          && position(target.path("start"))
+          && !target.has("group")) {
+        return Optional.of(new ElementTarget(target.path("path").asString(), target.path("start")));
+      }
+      if (target.path("group").isString() && !target.has("path") && !target.has("start")) {
+        return Optional.of(new SettingsTarget(target.path("group").asString()));
+      }
+      return Optional.empty();
+    }
+  }
+
+  private record ElementTarget(String file, JsonNode start) implements PrintTarget {}
+
+  private record SettingsTarget(String group) implements PrintTarget {}
+
+  private record PrintRequest(
+      PrintTarget target, String member, JsonNode value, JsonNode snapshot) {
+    static Optional<PrintRequest> read(JsonNode params) {
+      if (!params.path("member").isString()
+          || !params.has("value")
+          || (params.has("snapshot") && !params.path("snapshot").isString())) {
+        return Optional.empty();
+      }
+      return PrintTarget.read(params.path("target"))
+          .map(target ->
+              new PrintRequest(
+                  target,
+                  params.path("member").asString(),
+                  params.path("value"),
+                  params.path("snapshot")));
+    }
+  }
+
   private Reply print(JsonNode params) throws IOException {
-    JsonNode target = params.path("target");
-    boolean element = target.path("path").isString() && position(target.path("start")) && !target.has("group");
-    boolean group = target.path("group").isString() && !target.has("path") && !target.has("start");
-    if (!(element || group) || !params.path("member").isString() || !params.has("value") || (params.has("snapshot") && !params.path("snapshot").isString())) {
+    Optional<PrintRequest> parsed = PrintRequest.read(params);
+    if (parsed.isEmpty()) {
       facts.add("print-invalid-params");
       invalidParamsBeforeIncomplete("print");
       return Reply.error(-32602, "Invalid params");
     }
+    if (printCheckpointUnavailable()) {
+      facts.add("print-refused-content");
+      return Reply.error(-32801, "Content modified");
+    }
 
-    List<Refusal> rows = refusals(params, group ? Optional.of(target.path("group").asString()) : Optional.empty());
+    PrintRequest request = parsed.orElseThrow();
+    Optional<Located> target = locate(request.target());
+    List<Refusal> rows = refusals(request, target);
     if (rows.size() > 1) {
       facts.add("print-order-" + rows.get(0).row() + "-" + rows.get(1).row());
     }
@@ -864,83 +935,120 @@ final class ServeSession {
       facts.add("print-refused-" + rows.getFirst().row());
       return rows.getFirst().reply();
     }
-    return printed(params, group ? Optional.of(target.path("group").asString()) : Optional.empty());
+    return printed(request, target.orElseThrow());
   }
 
   // A row of the contract's table of refusals that applies to a print request.
   private record Refusal(String row, Reply reply) {}
 
-  // Every row of the table that applies to the request, each worked out on its own, in the table's
-  // order: so a request that meets two rows shows which one the table puts first.
-  private List<Refusal> refusals(JsonNode params, Optional<String> group) throws IOException {
-    var rows = new ArrayList<Refusal>();
+  // An incomplete checkpoint cannot supply a target or captured data for the refusal table.
+  private boolean printCheckpointUnavailable() {
     if (retained.isEmpty()) {
       facts.add("print-before-bound");
-      rows.add(new Refusal("content", Reply.error(-32801, "Content modified")));
-      return rows;
+      return true;
     }
     if (!retainedInputsCaptured) {
       facts.add("print-incomplete-captured-inputs");
     }
-    if (incompleteRetained("print") || !retainedInputsCaptured) {
-      facts.add("print-refused-content");
-      rows.add(new Refusal("content", Reply.error(-32801, "Content modified")));
-      return rows;
-    }
+    return incompleteRetained("print") || !retainedInputsCaptured;
+  }
 
-    Optional<Located> target = target(params, group);
-    boolean otherSnapshot = params.has("snapshot") && !params.path("snapshot").asString().equals(retained.get().snapshot());
-    // The file of an element target is named by its path, whatever its start names.
-    Optional<String> file = group.isPresent() ? target.map(Located::file) : Optional.of(params.path("target").path("path").asString());
-    boolean otherText = file.isPresent() && !sameText(file.get());
-    if (otherSnapshot || otherText) {
-      facts.add(otherSnapshot ? "print-other-snapshot" : target.isEmpty() ? "print-file-changed-unknown-start" : "print-file-changed");
-      rows.add(new Refusal("content", Reply.error(-32801, "Content modified")));
-    }
-    if (group.isPresent() && declared.group(group.get()).isEmpty()) {
-      rows.add(new Refusal("target", Reply.error(-32602, "Unknown group", "group", group.get())));
-    } else if (group.isEmpty() && target.isEmpty()) {
-      rows.add(new Refusal("target", Reply.error(-32602, "Unknown element")));
-    } else if (target.isEmpty()) {
-      rows.add(new Refusal("block", Reply.error(-32602, "No settings block", "group", group.get())));
-    }
+  // Evaluate every applicable row in contract order. Overlapping refusals verify precedence.
+  private List<Refusal> refusals(PrintRequest request, Optional<Located> target)
+      throws IOException {
+    var rows = new ArrayList<Refusal>();
+    printContentRefusal(request, target).ifPresent(rows::add);
     if (target.isEmpty()) {
+      rows.add(unlocatedTarget(request.target()));
       return rows;
     }
-
-    if (target.get().file().startsWith(LIBRARIES)) {
-      rows.add(new Refusal("library", Reply.error(-32803, "Locked library", "path", target.get().file())));
+    Located block = target.orElseThrow();
+    if (block.file().startsWith(LIBRARIES)) {
+      rows.add(new Refusal("library", Reply.error(-32803, "Locked library", "path", block.file())));
     }
-    String name = params.path("member").asString();
-    Optional<Member> member = declaration(target.get(), group).members().stream().filter(m -> m.name().equals(name)).findFirst();
-    JsonNode value = params.path("value");
-    if (member.isPresent() && member.get().type().equals("DATA_FILE") && !value.isNull()
-        && ServeValues.print(member.get(), value).isPresent()) {
-      facts.add(retained.get().data().contains(dataPath(target.get().file(), value.asString()))
-          ? "print-data-present" : "print-data-missing");
-    }
-    if (member.isEmpty()) {
-      rows.add(new Refusal("member", Reply.error(-32602, "Unknown member", "member", name)));
-    } else if (value.isNull() && member.get().required()) {
-      rows.add(new Refusal("required", Reply.error(-32602, "Required member", "member", name)));
-    } else if (!value.isNull() && (ServeValues.print(member.get(), value).isEmpty()
-        || member.get().type().equals("DATA_FILE") && !retained.get().data().contains(dataPath(target.get().file(), value.asString())))) {
-      Reply invalid = Reply.error(-32602, "Invalid value", "member", name);
-      ((ObjectNode) invalid.error().orElseThrow().path("data")).put("type", member.get().type());
-      facts.add("invalid-" + member.get().type());
-      if (member.get().type().equals("NUMBER") && value.isString()) {
-        facts.add(numberFact(value.asString()));
-      }
-      rows.add(new Refusal("value", invalid));
-    }
+    memberRefusal(request, block).ifPresent(rows::add);
     return rows;
   }
 
-  private Optional<Located> target(JsonNode params, Optional<String> group) {
-    if (group.isPresent()) {
-      return declared.group(group.get()).isEmpty() ? Optional.empty() : settingsBlock(group.get());
+  private Optional<Refusal> printContentRefusal(PrintRequest request, Optional<Located> target)
+      throws IOException {
+    boolean otherSnapshot =
+        request.snapshot().isString()
+            && !request.snapshot().asString().equals(retained.orElseThrow().snapshot());
+    // An element request names its file even when its position names no element.
+    Optional<String> file =
+        switch (request.target()) {
+          case ElementTarget element -> Optional.of(element.file());
+          case SettingsTarget _ -> target.map(Located::file);
+        };
+    boolean otherText = file.isPresent() && !sameText(file.get());
+    if (otherSnapshot || otherText) {
+      String textFact = target.isEmpty() ? "print-file-changed-unknown-start" : "print-file-changed";
+      facts.add(otherSnapshot ? "print-other-snapshot" : textFact);
+      return Optional.of(new Refusal("content", Reply.error(-32801, "Content modified")));
     }
-    return element(params.path("target").path("path").asString(), params.path("target").path("start"));
+    return Optional.empty();
+  }
+
+  private Refusal unlocatedTarget(PrintTarget target) {
+    return switch (target) {
+      case ElementTarget _ -> new Refusal("target", Reply.error(-32602, "Unknown element"));
+      case SettingsTarget settings ->
+          declared.group(settings.group()).isEmpty()
+              ? new Refusal(
+                  "target", Reply.error(-32602, "Unknown group", "group", settings.group()))
+              : new Refusal(
+                  "block", Reply.error(-32602, "No settings block", "group", settings.group()));
+    };
+  }
+
+  private Optional<Refusal> memberRefusal(PrintRequest request, Located target) {
+    String name = request.member();
+    Optional<Member> member = printMember(request, target);
+    if (member.isEmpty()) {
+      return Optional.of(
+          new Refusal("member", Reply.error(-32602, "Unknown member", "member", name)));
+    }
+    Member declaredMember = member.orElseThrow();
+    JsonNode value = request.value();
+    if (value.isNull()) {
+      return declaredMember.required()
+          ? Optional.of(
+              new Refusal("required", Reply.error(-32602, "Required member", "member", name)))
+          : Optional.empty();
+    }
+    if (!printableValue(declaredMember, value, target.file())) {
+      Reply invalid = Reply.error(-32602, "Invalid value", "member", name);
+      ((ObjectNode) invalid.error().orElseThrow().path("data")).put("type", declaredMember.type());
+      facts.add("invalid-" + declaredMember.type());
+      if (declaredMember.type().equals("NUMBER") && value.isString()) {
+        facts.add(numberFact(value.asString()));
+      }
+      return Optional.of(new Refusal("value", invalid));
+    }
+    return Optional.empty();
+  }
+
+  private boolean printableValue(Member member, JsonNode value, String file) {
+    if (ServeValues.print(member, value).isEmpty()) {
+      return false;
+    }
+    if (member.type().equals("DATA_FILE")) {
+      boolean captured = retained.orElseThrow().data().contains(dataPath(file, value.asString()));
+      facts.add(captured ? "print-data-present" : "print-data-missing");
+      return captured;
+    }
+    return true;
+  }
+
+  private Optional<Located> locate(PrintTarget target) {
+    return switch (target) {
+      case ElementTarget element -> element(element.file(), element.start());
+      case SettingsTarget settings ->
+          declared.group(settings.group()).isEmpty()
+              ? Optional.empty()
+              : settingsBlock(settings.group());
+    };
   }
 
   // Whether a file holds the text the retained snapshot bound; a file the snapshot has not holds
@@ -954,20 +1062,27 @@ final class ServeSession {
     return Arrays.equals(now, source.text());
   }
 
-  private Declaration declaration(Located target, Optional<String> group) {
-    return group.isPresent() ? declared.group(group.get()).orElseThrow() : declared.kind(name(target.source(), target.block(), 0)).orElseThrow();
+  private Optional<Member> printMember(PrintRequest request, Located target) {
+    Declaration declaration =
+        switch (request.target()) {
+          case ElementTarget _ ->
+              declared.kind(name(target.source(), target.block(), 0)).orElseThrow();
+          case SettingsTarget settings -> declared.group(settings.group()).orElseThrow();
+        };
+    return declaration.members().stream()
+        .filter(m -> m.name().equals(request.member()))
+        .findFirst();
   }
 
-  private Reply printed(JsonNode params, Optional<String> group) {
-    Located target = target(params, group).orElseThrow();
-    Member member = declaration(target, group).members().stream().filter(m -> m.name().equals(params.path("member").asString())).findFirst().orElseThrow();
-    JsonNode value = params.path("value");
+  private Reply printed(PrintRequest request, Located target) {
+    Member member = printMember(request, target).orElseThrow();
+    JsonNode value = request.value();
     Optional<String> text = value.isNull() ? Optional.empty() : ServeValues.print(member, value);
 
     boolean held = members(target.block(), target.source().text()).containsKey(member.name());
     facts.add(value.isNull() ? "print-remove" : held ? "print-replace" : "print-add");
     facts.add("print-" + member.type());
-    if (group.isPresent()) {
+    if (request.target() instanceof SettingsTarget) {
       facts.add("print-settings");
     }
     if (member.type().equals("NUMBER") && value.isString()) {
@@ -1002,48 +1117,10 @@ final class ServeSession {
     return value.denominator().equals(NumberSyntax.LONG_MAX) ? "number-at-range" : "number-in-range";
   }
 
-  // The edit that rewrites the target's block in canonical form with the member set, added or left
-  // out, and the text of the value in it.
   private Reply edit(Located target, String member, Optional<String> printed) {
     int[] text = target.source().text();
     Ebnf.Symbol block = target.block();
-    List<Ebnf.Symbol> all = ShapeSyntax.members(block.first("record"));
-    Optional<Ebnf.Symbol> held = all.stream().filter(m -> Language.spelling(text, m.first("Name")).equals(member)).findFirst();
-
-    String changed;
-    if (held.isPresent()) {
-      Ebnf.Symbol old = held.get();
-      Ebnf.Symbol oldValue = ShapeSyntax.value(old);
-      String comments = nestedComments(text, oldValue);
-      if (!comments.isEmpty()) {
-        facts.add(printed.isEmpty() ? "print-remove-nested-comments" : "print-replace-nested-comments");
-        if (printed.isPresent() && comments.lines().count() >= 3) {
-          facts.add("print-replace-three-nested-comments");
-        }
-        if (printed.isPresent() && oldValue.name().equals("record")) {
-          facts.add("print-replace-record-comments");
-        }
-        if (printed.isPresent() && oldValue.name().equals("list") && ShapeSyntax.items(oldValue).isEmpty()) {
-          facts.add("print-replace-empty-commented-list");
-        }
-        if (printed.isEmpty()) {
-          facts.add(old.equals(all.getLast()) ? "print-remove-last-commented" : "print-remove-before-member-commented");
-        }
-      }
-      String replacement = printed.map(value -> member + " = " + value).orElse("");
-      changed = splice(text, block, old.start(), old.end(), comments + replacement);
-    } else {
-      List<Ebnf.Symbol> entries = ShapeSyntax.recordItems(block.first("record"));
-      if (!entries.isEmpty() && entries.getLast().name().equals("Comment")) {
-        facts.add("print-add-after-comment");
-        if (all.isEmpty()) {
-          facts.add("print-add-comments-only");
-        }
-      }
-      int at = block.first("record").end() - 1;
-      changed = splice(text, block, at, at, "\n" + member + " = " + printed.orElseThrow() + "\n");
-    }
-
+    String changed = rewriteMember(text, block, member, printed);
     String canonical = ServeValues.canonicalBlock(contracts.language(), changed).orElseThrow();
     ObjectNode result = tagged();
     result.set("text", printed.isEmpty() ? JSON.nullNode() : JSON.getNodeFactory().stringNode(valueText(canonical, member)));
@@ -1060,6 +1137,57 @@ final class ServeSession {
     offered.computeIfAbsent(target.file(), f -> new ArrayList<>()).add(textEdit);
     facts.add(buffer == null ? "print-closed-file" : "print-open-file");
     return Reply.of(result);
+  }
+
+  private String rewriteMember(
+      int[] text, Ebnf.Symbol block, String member, Optional<String> printed) {
+    Ebnf.Symbol record = block.first("record");
+    List<Ebnf.Symbol> members = ShapeSyntax.members(record);
+    Optional<Ebnf.Symbol> held =
+        members.stream()
+            .filter(m -> Language.spelling(text, m.first("Name")).equals(member))
+            .findFirst();
+    if (held.isPresent()) {
+      Ebnf.Symbol old = held.orElseThrow();
+      Ebnf.Symbol oldValue = ShapeSyntax.value(old);
+      String comments = nestedComments(text, oldValue);
+      if (!comments.isEmpty()) {
+        observePreservedComments(
+            comments, oldValue, printed.isEmpty(), old.equals(members.getLast()));
+      }
+      // Promote comments within the replaced range to the member's position in source order.
+      String replacement = printed.map(value -> member + " = " + value).orElse("");
+      return splice(text, block, old.start(), old.end(), comments + replacement);
+    }
+    List<Ebnf.Symbol> entries = ShapeSyntax.recordItems(record);
+    if (!entries.isEmpty() && entries.getLast().name().equals("Comment")) {
+      facts.add("print-add-after-comment");
+      if (members.isEmpty()) {
+        facts.add("print-add-comments-only");
+      }
+    }
+    int at = record.end() - 1;
+    return splice(text, block, at, at, "\n" + member + " = " + printed.orElseThrow() + "\n");
+  }
+
+  private void observePreservedComments(
+      String comments, Ebnf.Symbol oldValue, boolean removed, boolean lastMember) {
+    if (removed) {
+      facts.add("print-remove-nested-comments");
+      facts.add(
+          lastMember ? "print-remove-last-commented" : "print-remove-before-member-commented");
+      return;
+    }
+    facts.add("print-replace-nested-comments");
+    if (comments.lines().count() >= 3) {
+      facts.add("print-replace-three-nested-comments");
+    }
+    if (oldValue.name().equals("record")) {
+      facts.add("print-replace-record-comments");
+    }
+    if (oldValue.name().equals("list") && ShapeSyntax.items(oldValue).isEmpty()) {
+      facts.add("print-replace-empty-commented-list");
+    }
   }
 
   static String nestedComments(int[] text, Ebnf.Symbol symbol) {

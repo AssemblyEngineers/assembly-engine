@@ -29,7 +29,47 @@ final class ServeTraces {
 
   // A message in a queue: its label, its bytes, the request id when it is a request, and the key
   // it coalesces by when it has one.
-  private record Entry(String label, long bytes, Optional<String> id, Optional<String> key, String method, Map<String, String> params) {}
+  private record Entry(
+      String label,
+      long bytes,
+      Optional<String> id,
+      Optional<String> key,
+      String method,
+      Map<String, String> params) {
+    boolean isTool() {
+      return method.startsWith("ae/tool/");
+    }
+
+    boolean goesToWorker() {
+      return isTool() || method.startsWith("ae/job/");
+    }
+
+    boolean isResynchronization() {
+      return method.equals("resynchronize") || method.equals("overflow-resynchronize");
+    }
+
+    boolean carriedAfterCompileStop() {
+      return id.isEmpty() && (CARRIED.contains(method) || isResynchronization());
+    }
+  }
+
+  private enum WorkerReadiness {
+    READY,
+    PENDING_CONTROL,
+    AWAITING_FULL_TEXT
+  }
+
+  private enum CompileStop {
+    OVERFLOW("overflow"),
+    TIME_LIMIT("time_limit"),
+    EXITED("exited");
+
+    private final String reason;
+
+    CompileStop(String reason) {
+      this.reason = reason;
+    }
+  }
 
   private final String path;
   private final long bound;
@@ -227,57 +267,93 @@ final class ServeTraces {
 
   // The reader answers what no destination may take, and hands the rest to its queue.
   private boolean route(Entry entry) {
-    boolean worker = entry.method().startsWith("ae/tool/") || entry.method().startsWith("ae/job/");
-    Optional<String> id = entry.id();
-    if (!initialized && id.isPresent()) {
-      facts.add(worker ? "worker-request-before-initialize" : "request-before-initialize");
-      toClient(response(id.get(), "error -32002 Server not initialized", 0));
+    if (refuseOutsideSession(entry)) {
       return true;
     }
-    if (shutdown && id.isPresent()) {
-      facts.add(worker ? "worker-request-after-shutdown" : "request-after-shutdown");
-      toClient(response(id.get(), "error -32600 Invalid Request", 0));
+    return entry.goesToWorker() ? routeWorker(entry) : toCompile(entry);
+  }
+
+  private boolean refuseOutsideSession(Entry entry) {
+    if (entry.id().isEmpty()) {
+      return false;
+    }
+    String prefix = entry.goesToWorker() ? "worker-" : "";
+    String id = entry.id().orElseThrow();
+    if (!initialized) {
+      facts.add(prefix + "request-before-initialize");
+      toClient(response(id, "error -32002 Server not initialized", 0));
       return true;
     }
-    boolean pendingResync = compileQueue.stream()
-        .anyMatch(e -> e.method().equals("resynchronize") || e.method().equals("overflow-resynchronize"));
-    boolean resyncing = !waitingBuffers.isEmpty() || pendingResync;
-    Optional<String> running = jobs.entrySet().stream().filter(e -> e.getValue().equals("running")).map(Map.Entry::getKey).findFirst();
-    if (worker && resyncing && id.isPresent()) {
-      facts.add("worker-request-while-resyncing");
-      if (entry.method().startsWith("ae/tool/")) {
-        String stage = pendingResync ? "pending" : "accepted";
-        if (running.isPresent()) {
-          facts.add("readiness-" + stage + "-before-running-job");
-        }
-        if (!pendingStarts.isEmpty()) {
-          facts.add("readiness-" + stage + "-before-queued-start");
-        }
+    if (shutdown) {
+      facts.add(prefix + "request-after-shutdown");
+      toClient(response(id, "error -32600 Invalid Request", 0));
+      return true;
+    }
+    return false;
+  }
+
+  private boolean routeWorker(Entry entry) {
+    // Readiness takes precedence over a solve or a blocked compile.
+    WorkerReadiness readiness = workerReadiness();
+    if (readiness != WorkerReadiness.READY && entry.id().isPresent()) {
+      refuseWhileResynchronizing(entry, readiness);
+      return true;
+    }
+    // A queued start reserves the worker before it answers, so a later tool call is refused.
+    if (entry.isTool()) {
+      Optional<String> running = firstRunningJob();
+      if (running.isPresent() || !pendingStarts.isEmpty()) {
+        refuseToolDuringSolve(entry, running);
+        return true;
       }
-      toClient(response(id.get(), "error -32801 Content modified", 0));
+    }
+    if (isBlocked() && targeted.contains(entry.method()) && entry.id().isPresent()) {
+      refuseWhileBlocked(entry, "target-refused-while-blocked");
       return true;
     }
-    // A solve holds the worker until it returns, so from the moment a start is queued a tool request
-    // is refused rather than held behind it.
-    if (entry.method().startsWith("ae/tool/") && (running.isPresent() || !pendingStarts.isEmpty())) {
-      if (id.isPresent()) {
-        facts.add(running.isPresent() ? "tool-refused-while-job-runs" : "tool-refused-while-start-queued");
-        if (jobs.values().stream().filter("running"::equals).count() > 1) {
-          facts.add("tool-refused-while-jobs-run");
-        }
-        toClient(response(id.get(), "error -32803 Job running " + running.orElseGet(() -> "start=" + pendingStarts.iterator().next()), 0));
-      } else {
-        facts.add("move-dropped-while-job-runs");
+    return toWorker(entry);
+  }
+
+  private WorkerReadiness workerReadiness() {
+    if (compileQueue.stream().anyMatch(Entry::isResynchronization)) {
+      return WorkerReadiness.PENDING_CONTROL;
+    }
+    return waitingBuffers.isEmpty() ? WorkerReadiness.READY : WorkerReadiness.AWAITING_FULL_TEXT;
+  }
+
+  private Optional<String> firstRunningJob() {
+    return jobs.entrySet().stream()
+        .filter(e -> e.getValue().equals("running"))
+        .map(Map.Entry::getKey)
+        .findFirst();
+  }
+
+  private void refuseWhileResynchronizing(Entry entry, WorkerReadiness readiness) {
+    facts.add("worker-request-while-resyncing");
+    if (entry.isTool()) {
+      String stage = readiness == WorkerReadiness.PENDING_CONTROL ? "pending" : "accepted";
+      if (jobs.containsValue("running")) {
+        facts.add("readiness-" + stage + "-before-running-job");
       }
-      return true;
+      if (!pendingStarts.isEmpty()) {
+        facts.add("readiness-" + stage + "-before-queued-start");
+      }
     }
-    if (worker && isBlocked() && targeted.contains(entry.method()) && id.isPresent()) {
-      facts.add("target-refused-while-blocked");
-      facts.add("blocked-refused " + entry.method());
-      toClient(response(id.get(), "error -32803 Compile stopped time_limit", 0));
-      return true;
+    toClient(response(entry.id().orElseThrow(), "error -32801 Content modified", 0));
+  }
+
+  private void refuseToolDuringSolve(Entry entry, Optional<String> running) {
+    if (entry.id().isEmpty()) {
+      facts.add("move-dropped-while-job-runs");
+      return;
     }
-    return worker ? toWorker(entry) : toCompile(entry);
+    facts.add(
+        running.isPresent() ? "tool-refused-while-job-runs" : "tool-refused-while-start-queued");
+    if (jobs.values().stream().filter("running"::equals).count() > 1) {
+      facts.add("tool-refused-while-jobs-run");
+    }
+    String job = running.orElseGet(() -> "start=" + pendingStarts.iterator().next());
+    toClient(response(entry.id().orElseThrow(), "error -32803 Job running " + job, 0));
   }
 
   // The current inputs are those a compile ran past the limit with, so none is started for them.
@@ -292,32 +368,15 @@ final class ServeTraces {
     }
     if (isBlocked() && entry.id().isPresent()) {
       if (needsCompile.contains(entry.method())) {
-        facts.add("refused-while-blocked");
-        facts.add("blocked-refused " + entry.method());
-        toClient(response(entry.id().get(), "error -32803 Compile stopped time_limit", 0));
+        refuseWhileBlocked(entry, "refused-while-blocked");
         return true;
       }
       facts.add("tolerant-while-blocked");
     }
-    if (!compileRunning && entry.id().isEmpty()) {
-      facts.add("exited-waits-for-request");
-    }
-    if (!compileRunning && entry.id().isPresent()) {
-      facts.add("compile-restarted-on-demand");
-      compileRunning = true;
-      compileProcesses++;
-      seedOpen = Set.copyOf(openBuffers);
-      seedWaiting = Set.copyOf(waitingBuffers);
-      firstAfterRestart = true;
-
-      scheduled = !isBlocked();
-      if (scheduled) {
-        facts.add("scheduled-after-exited-restart");
-      }
-    }
+    restartCompileOnDemand(entry);
     if (bytes(compileQueue) + entry.bytes() > bound) {
       facts.add(entry.id().isPresent() ? "overflow-compile" : "overflow-compile-by-change");
-      stopCompile("overflow", Optional.of(entry));
+      stopCompile(CompileStop.OVERFLOW, Optional.of(entry));
       return true;
     }
 
@@ -330,6 +389,37 @@ final class ServeTraces {
     keptBeside(compileQueue, entry);
     compileQueue.add(entry);
     return true;
+  }
+
+  private void refuseWhileBlocked(Entry entry, String fact) {
+    facts.add(fact);
+    facts.add("blocked-refused " + entry.method());
+    toClient(response(entry.id().orElseThrow(), "error -32803 Compile stopped time_limit", 0));
+  }
+
+  private void restartCompileOnDemand(Entry entry) {
+    if (compileRunning) {
+      return;
+    }
+    if (entry.id().isEmpty()) {
+      facts.add("exited-waits-for-request");
+      return;
+    }
+    facts.add("compile-restarted-on-demand");
+    compileRunning = true;
+    seedCompileReplacement();
+    if (scheduled) {
+      facts.add("scheduled-after-exited-restart");
+    }
+  }
+
+  // Seed only accepted buffers. Pending controls and changes stay in queue order for replay.
+  private void seedCompileReplacement() {
+    compileProcesses++;
+    seedOpen = Set.copyOf(openBuffers);
+    seedWaiting = Set.copyOf(waitingBuffers);
+    firstAfterRestart = true;
+    scheduled = !isBlocked();
   }
 
   private boolean toWorker(Entry entry) {
@@ -462,7 +552,7 @@ final class ServeTraces {
       facts.add("cancel-taken");
       if (bytes(compileQueue) + size > bound) {
         facts.add("cancel-overflows-compile");
-        stopCompile("overflow", Optional.empty());
+        stopCompile(CompileStop.OVERFLOW, Optional.empty());
         return true;
       }
       compileQueue.addFirst(cancel);
@@ -531,12 +621,12 @@ final class ServeTraces {
       }
       case "past-limit" -> {
         facts.add("compile-time-limit");
-        stopCompile("time_limit", Optional.empty());
+        stopCompile(CompileStop.TIME_LIMIT, Optional.empty());
         return true;
       }
       case "exits" -> {
         facts.add("compile-exited");
-        stopCompile("exited", Optional.empty());
+        stopCompile(CompileStop.EXITED, Optional.empty());
         return true;
       }
       default -> {
@@ -626,7 +716,7 @@ final class ServeTraces {
 
   private void acceptCompile(Entry entry) {
     String uri = entry.params().get("uri");
-    if (entry.method().equals("resynchronize") || entry.method().equals("overflow-resynchronize")) {
+    if (entry.isResynchronization()) {
       waitingBuffers.clear();
       waitingBuffers.addAll(openBuffers);
     } else if (uri != null && entry.method().equals("textDocument/didOpen")) {
@@ -703,19 +793,46 @@ final class ServeTraces {
   // with the error, and the client learns why. Queued changes and pending controls follow the seed
   // to the replacement. A process that ran past the limit or overflowed is replaced at once; one
   // that ended by itself is replaced by the next request for it.
-  private void stopCompile(String reason, Optional<Entry> overflowed) {
+  private void stopCompile(CompileStop stop, Optional<Entry> overflowed) {
+    answerStoppedCompileRequests(stop, overflowed);
+    List<Entry> carried = carriedCompileNotifications();
+    compileTaken.clear();
+    compileQueue.clear();
+    compileQueue.addAll(carried);
+    thisCompile.clear();
+    announceCompileStop(stop);
+
+    if (stop == CompileStop.TIME_LIMIT) {
+      blocked = compiling;
+    }
+    if (stop == CompileStop.EXITED) {
+      compileRunning = false;
+      return;
+    }
+
+    seedCompileReplacement();
+    facts.add("compile-restarted-" + stop.reason);
+    if (scheduled && stop == CompileStop.TIME_LIMIT) {
+      facts.add("scheduled-after-change-during-stuck");
+    }
+  }
+
+  // The client sees replies in take order, then queue order, then the request that overflowed.
+  private void answerStoppedCompileRequests(CompileStop stop, Optional<Entry> overflowed) {
     var answered = new ArrayList<String>(compileTaken.keySet());
     compileQueue.stream().flatMap(e -> e.id().stream()).forEach(answered::add);
     overflowed.flatMap(Entry::id).ifPresent(answered::add);
     for (String id : answered) {
-      toClient(response(id, "error -32803 Compile stopped " + reason, 0));
+      toClient(response(id, "error -32803 Compile stopped " + stop.reason, 0));
     }
     stopped.addAll(answered);
     if (!answered.isEmpty()) {
-      facts.add("compile-stop-answers-" + reason);
+      facts.add("compile-stop-answers-" + stop.reason);
     }
+  }
 
-    List<Entry> carried = compileQueue.stream().filter(e -> e.id().isEmpty() && (CARRIED.contains(e.method()) || e.method().equals("resynchronize") || e.method().equals("overflow-resynchronize"))).toList();
+  private List<Entry> carriedCompileNotifications() {
+    List<Entry> carried = compileQueue.stream().filter(Entry::carriedAfterCompileStop).toList();
     if (!carried.isEmpty()) {
       facts.add("notification-carried-after-stop");
     }
@@ -727,33 +844,22 @@ final class ServeTraces {
       facts.add("partial-wait-restored");
     }
 
-    compileTaken.clear();
-    compileQueue.clear();
-    compileQueue.addAll(carried);
-    thisCompile.clear();
-    toClient(new Entry("ae/compile/stopped " + reason + " " + limit, 0, Optional.empty(), Optional.empty(), "ae/compile/stopped", Map.of()));
-    if (reason.equals("overflow")) {
+    return carried;
+  }
+
+  private void announceCompileStop(CompileStop stop) {
+    toClient(
+        new Entry(
+            "ae/compile/stopped " + stop.reason + " " + limit,
+            0,
+            Optional.empty(),
+            Optional.empty(),
+            "ae/compile/stopped",
+            Map.of()));
+    if (stop == CompileStop.OVERFLOW) {
       facts.add("overflow-resync");
       toClient(new Entry("ae/resync", 0, Optional.empty(), Optional.empty(), "ae/resync", Map.of()));
       compileQueue.add(new Entry("overflow-resynchronize", 0, Optional.empty(), Optional.empty(), "overflow-resynchronize", Map.of()));
-    }
-
-    if (reason.equals("time_limit")) {
-      blocked = compiling;
-    }
-    if (reason.equals("exited")) {
-      compileRunning = false;
-      return;
-    }
-
-    compileProcesses++;
-    seedOpen = Set.copyOf(openBuffers);
-    seedWaiting = Set.copyOf(waitingBuffers);
-    firstAfterRestart = true;
-    facts.add("compile-restarted-" + reason);
-    scheduled = !isBlocked();
-    if (scheduled && reason.equals("time_limit")) {
-      facts.add("scheduled-after-change-during-stuck");
     }
   }
 

@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.UnaryOperator;
@@ -46,57 +47,75 @@ final class ServeRuntimeParity implements LspRuntimeReplay.TurnObserver {
   /// Tracks accepted full buffers, the actual offered edit, and diagnostics at compile barriers.
   @Override
   public void accept(LspRuntimeCases.Turn turn, List<String> actual) throws IOException {
-    var published = new TreeMap<String, JsonNode>(ReferenceJson::compareCodePoints);
     for (String line : turn.client()) {
-      JsonNode message = JSON.readTree(line);
-      String method = message.path("method").asString();
-      JsonNode params = message.path("params");
-      if (method.equals("textDocument/didOpen")) {
-        JsonNode document = params.path("textDocument");
-        buffers.put(path(document.path("uri").asString()), new Buffer(document.path("text").asString(), document.path("version").asInt()));
-      } else if (method.equals("textDocument/didChange")) {
-        JsonNode document = params.path("textDocument");
-        String path = path(document.path("uri").asString());
-        String text = params.path("contentChanges").get(0).path("text").asString();
-        if (!path.equals(editedPath) || !text.equals(offered)) {
-          throw new IOException("client change does not apply the offered print edit");
-        }
-        buffers.put(path, new Buffer(text, document.path("version").asInt()));
-      }
+      observeClient(JSON.readTree(line));
     }
+    var published = new TreeMap<String, JsonNode>(ReferenceJson::compareCodePoints);
     for (String line : actual) {
-      JsonNode message = JSON.readTree(line);
-      if (message.path("result").path("edit").isObject()) {
-        captureEdit(message.path("result").path("edit"));
-      }
-      if (message.path("method").asString().equals("textDocument/publishDiagnostics")) {
-        JsonNode params = message.path("params");
-        String path = path(params.path("uri").asString());
-        Buffer buffer = buffers.get(path);
-        if (buffer == null ? params.has("version") : !params.path("version").isInt() || params.path("version").asInt() != buffer.version()) {
-          throw new IOException("diagnostic version differs for " + path);
-        }
-        if (!published.isEmpty() && ReferenceJson.compareCodePoints(published.lastKey(), path) >= 0) {
-          throw new IOException("diagnostic publications are not in path order");
-        }
-        published.put(path, params);
-      }
-    }
-    if (!published.isEmpty() && !turn.compile()) {
-      throw new IOException("diagnostics outside a compile turn");
+      observeServer(JSON.readTree(line), published);
     }
     if (turn.compile()) {
-      if (!published.keySet().containsAll(diagnostics.keySet())) {
-        throw new IOException("compile omitted a previously diagnosed path");
-      }
-      diagnostics.clear();
-      published.forEach((path, params) -> {
-        if (!params.path("diagnostics").isEmpty()) {
-          diagnostics.put(path, params);
-        }
-      });
+      acceptCompile(published);
+    } else if (!published.isEmpty()) {
+      throw new IOException("diagnostics outside a compile turn");
     }
-    if (turn.compile() && !editedPath.isEmpty() && buffers.get(editedPath).text().equals(offered)) {
+  }
+
+  private void observeClient(JsonNode message) throws IOException {
+    JsonNode params = message.path("params");
+    JsonNode document = params.path("textDocument");
+    switch (message.path("method").asString()) {
+      case "textDocument/didOpen" ->
+          buffers.put(
+              path(document.path("uri").asString()),
+              new Buffer(document.path("text").asString(), document.path("version").asInt()));
+      case "textDocument/didChange" -> {
+        String file = path(document.path("uri").asString());
+        String text = params.path("contentChanges").get(0).path("text").asString();
+        if (!file.equals(editedPath) || !text.equals(offered)) {
+          throw new IOException("client change does not apply the offered print edit");
+        }
+        buffers.put(file, new Buffer(text, document.path("version").asInt()));
+      }
+      default -> {}
+    }
+  }
+
+  private void observeServer(JsonNode message, SortedMap<String, JsonNode> published)
+      throws IOException {
+    JsonNode edit = message.path("result").path("edit");
+    if (edit.isObject()) {
+      captureEdit(edit);
+    }
+    if (!message.path("method").asString().equals("textDocument/publishDiagnostics")) {
+      return;
+    }
+    JsonNode params = message.path("params");
+    String file = path(params.path("uri").asString());
+    Buffer buffer = buffers.get(file);
+    if (buffer == null
+        ? params.has("version")
+        : !params.path("version").isInt() || params.path("version").asInt() != buffer.version()) {
+      throw new IOException("diagnostic version differs for " + file);
+    }
+    if (!published.isEmpty() && ReferenceJson.compareCodePoints(published.lastKey(), file) >= 0) {
+      throw new IOException("diagnostic publications are not in path order");
+    }
+    published.put(file, params);
+  }
+
+  private void acceptCompile(Map<String, JsonNode> published) throws IOException {
+    // A compile must explicitly clear a previously diagnosed path before it can disappear.
+    if (!published.keySet().containsAll(diagnostics.keySet())) {
+      throw new IOException("compile omitted a previously diagnosed path");
+    }
+    diagnostics.clear();
+    published.forEach((file, params) -> {
+      if (!params.path("diagnostics").isEmpty()) {
+        diagnostics.put(file, params);
+      }
+    });
+    if (!editedPath.isEmpty() && buffers.get(editedPath).text().equals(offered)) {
       editedCompile = true;
     }
   }

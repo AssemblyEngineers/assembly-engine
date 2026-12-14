@@ -2,10 +2,13 @@ package org.assemblyengine.build.fixtures;
 
 import static org.assemblyengine.build.fixtures.ModeledOffer.hash;
 
-import java.util.Objects;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -29,7 +32,7 @@ public final class SolverStoreAcceptanceModel {
       int slash = path.indexOf('/');
       if (slash >= 0) {
         String directory = path.substring(0, slash + 1);
-        manifest.put(directory, java.util.Arrays.asList(directory, null));
+        manifest.put(directory, Arrays.asList(directory, null));
       }
       if (!path.endsWith("/")) manifest.put(path, List.of(path, hash(contents)));
     });
@@ -117,7 +120,7 @@ public final class SolverStoreAcceptanceModel {
     private final TreeMap<String, String> disk = new TreeMap<>();
     private final ModeledOffer capture;
     private final OfferSchemas schemas;
-    private final java.util.Set<CanonicalOffer.Identity> retired;
+    private final Set<CanonicalOffer.Identity> retired;
     private final Inputs inputs;
     private final Map<String, String> staged = new TreeMap<>();
     private CanonicalOffer.Identity offer;
@@ -166,6 +169,24 @@ public final class SolverStoreAcceptanceModel {
     }
 
     private enum State { READY, LOCKED, COMMITTED, INTERRUPTED, INTERRUPTED_COMMIT }
+
+    private enum Refusal {
+      RETIRED("retired"),
+      INVALID_SOURCE("invalid_source"),
+      VERSION_MODIFIED("version_modified"),
+      DESIGN_MODIFIED("design_modified"),
+      BUFFER_MODIFIED("buffer_modified"),
+      DESTINATION_MODIFIED("destination_modified"),
+      STORE_MODIFIED("store_modified"),
+      GUARD_MISMATCH("guard_mismatch"),
+      STAGED_MODIFIED("staged_modified");
+
+      private final String outcome;
+
+      Refusal(String outcome) {
+        this.outcome = outcome;
+      }
+    }
 
     private JsonNode run() {
       JsonNode steps = row.path("steps");
@@ -237,49 +258,138 @@ public final class SolverStoreAcceptanceModel {
     }
 
     private void begin() {
-      require(state == State.READY || state == State.COMMITTED, "accept before recovery or lock release");
+      require(
+          state == State.READY || state == State.COMMITTED,
+          "accept before recovery or lock release");
       boolean failedRecovery = cannotRecoverPending();
-      if (row.has("recovery")) require(row.path("recovery").asString().equals(failedRecovery ? "failed" : "complete"), "host recovery outcome disagrees");
+      if (row.has("recovery")) {
+        require(
+            row.path("recovery").asString().equals(failedRecovery ? "failed" : "complete"),
+            "host recovery outcome disagrees");
+      }
       if (failedRecovery) {
         result = "pending_journal";
         return;
       }
 
-      if (unavailable("operations")) { result = "unsupported"; return; }
-      CanonicalOffer decoded;
-      try { decoded = capture.decode(row, schemas); }
-      catch (IllegalArgumentException malformed) { result = "unsupported"; return; }
-      offer = decoded.identity();
-      var file = offer.solved();
-      var store = offer.store().orElse(null);
-      var version = inputs.version();
-      if (unavailable("retirement") || retired.contains(offer)) result = "retired";
-      else if (decoded.traversal() || inputs.legacyLink() || !job.equals(".ae/jobs/" + offer.job())
-          || !file.move().source().equals(job + "/solution") || !file.move().destination().equals(solved) || !file.design().equals(design)
-          || hasVariant("data") || hasVariant("data/solved") || store != null && hasVariant("data/stores")
-          || !fileBound(file.design()) || !fileBound(file.move().destination()) || !fileBound(file.move().source())
-          || store != null && (!(store.directory() + "/").equals(storeRoot) || !parentsBound(storeRoot) || !companionsBound(store.files()))) result = "invalid_source";
-      else if (unavailable("version") || !Objects.equals(version, file.version())) result = "version_modified";
-      else if (unreadable(file.design()) || !file.designFingerprint().equals(hash(disk.get(file.design())))) result = "design_modified";
-      else if (version != null && (!inputs.bufferReadable() || !file.designFingerprint().equals(hash(inputs.buffer())))) result = "buffer_modified";
-      else if (unreadable(solved) || !Objects.equals(hash(disk.get(solved)), file.previousFingerprint())) result = "destination_modified";
-      else if (store != null && (liveStore().keySet().stream().anyMatch(path -> unreadable(path) || !canListParent(path))
-          || !store.fingerprint().equals(inventory()))) result = "store_modified";
-      else if (store != null && (unavailable("guards") || !file.designFingerprint().equals(store.designFingerprint()) || !file.move().fingerprint().equals(store.solutionFingerprint()))) result = "guard_mismatch";
-      else if (!stagedMatches(file.move()) || companions().stream().anyMatch(c -> !stagedMatches(c.move()))) result = "staged_modified";
-      else {
-        originals.clear();
-        created.clear();
-        remember(file.move().destination());
-        for (var move : companions()) {
-          String path = move.name();
-          if (path.contains("/")) remember(storeRoot + path.substring(0, path.indexOf('/') + 1));
-          remember(move.move().destination());
-        }
-        changes.clear();
-        durable = false;
-        state = State.LOCKED;
+      if (unavailable("operations")) {
+        result = "unsupported";
+        return;
       }
+      CanonicalOffer decoded;
+      try {
+        decoded = capture.decode(row, schemas);
+      } catch (IllegalArgumentException malformed) {
+        result = "unsupported";
+        return;
+      }
+      offer = decoded.identity();
+
+      Optional<Refusal> refusal = preflight(decoded);
+      if (refusal.isPresent()) {
+        result = refusal.get().outcome;
+        return;
+      }
+      lockDestinations();
+    }
+
+    // The first refusal wins. In particular, retirement uses the decoded identity before
+    // checking its binding, and only an offer with matching guards reaches the staged reads.
+    private Optional<Refusal> preflight(CanonicalOffer decoded) {
+      CanonicalOffer.Identity identity = decoded.identity();
+      if (unavailable("retirement") || retired.contains(identity)) {
+        return Optional.of(Refusal.RETIRED);
+      }
+      if (!pathsBound(decoded)) {
+        return Optional.of(Refusal.INVALID_SOURCE);
+      }
+      CanonicalOffer.Solved file = identity.solved();
+      Optional<Refusal> refusal = solvedRefusal(file);
+      if (refusal.isPresent()) {
+        return refusal;
+      }
+      if (identity.store().isPresent()) {
+        refusal = storeRefusal(file, identity.store().orElseThrow());
+        if (refusal.isPresent()) {
+          return refusal;
+        }
+      }
+      if (!stagedMatches(file.move())
+          || companions(identity).stream().anyMatch(c -> !stagedMatches(c.move()))) {
+        return Optional.of(Refusal.STAGED_MODIFIED);
+      }
+      return Optional.empty();
+    }
+
+    private boolean pathsBound(CanonicalOffer decoded) {
+      CanonicalOffer.Identity identity = decoded.identity();
+      CanonicalOffer.Solved file = identity.solved();
+      Optional<CanonicalOffer.Store> store = identity.store();
+      return !decoded.traversal()
+          && !inputs.legacyLink()
+          && job.equals(".ae/jobs/" + identity.job())
+          && file.move().source().equals(job + "/solution")
+          && file.move().destination().equals(solved)
+          && file.design().equals(design)
+          && !hasVariant("data")
+          && !hasVariant("data/solved")
+          && (store.isEmpty() || !hasVariant("data/stores"))
+          && fileBound(file.design())
+          && movePathsBound(file.move())
+          && store.map(this::storePathsBound).orElse(true);
+    }
+
+    private boolean storePathsBound(CanonicalOffer.Store store) {
+      return (store.directory() + "/").equals(storeRoot)
+          && parentsBound(storeRoot)
+          && companionsBound(store.files());
+    }
+
+    private Optional<Refusal> solvedRefusal(CanonicalOffer.Solved file) {
+      Long version = inputs.version();
+      if (unavailable("version") || !Objects.equals(version, file.version())) {
+        return Optional.of(Refusal.VERSION_MODIFIED);
+      }
+      if (unreadable(file.design())
+          || !file.designFingerprint().equals(hash(disk.get(file.design())))) {
+        return Optional.of(Refusal.DESIGN_MODIFIED);
+      }
+      if (version != null
+          && (!inputs.bufferReadable()
+              || !file.designFingerprint().equals(hash(inputs.buffer())))) {
+        return Optional.of(Refusal.BUFFER_MODIFIED);
+      }
+      if (unreadable(solved)
+          || !Objects.equals(hash(disk.get(solved)), file.previousFingerprint())) {
+        return Optional.of(Refusal.DESTINATION_MODIFIED);
+      }
+      return Optional.empty();
+    }
+
+    private Optional<Refusal> storeRefusal(CanonicalOffer.Solved file, CanonicalOffer.Store store) {
+      if (liveStore().keySet().stream().anyMatch(path -> unreadable(path) || !canListParent(path))
+          || !store.fingerprint().equals(inventory())) {
+        return Optional.of(Refusal.STORE_MODIFIED);
+      }
+      if (unavailable("guards")
+          || !file.designFingerprint().equals(store.designFingerprint())
+          || !file.move().fingerprint().equals(store.solutionFingerprint())) {
+        return Optional.of(Refusal.GUARD_MISMATCH);
+      }
+      return Optional.empty();
+    }
+
+    private void lockDestinations() {
+      originals.clear();
+      created.clear();
+      remember(offer.solved().move().destination());
+      for (var move : companions(offer)) {
+        companionDirectory(move).ifPresent(this::remember);
+        remember(move.move().destination());
+      }
+      changes.clear();
+      durable = false;
+      state = State.LOCKED;
     }
 
     private void remember(String path) {
@@ -316,8 +426,8 @@ public final class SolverStoreAcceptanceModel {
       return fingerprint(files);
     }
 
-    private List<CanonicalOffer.Companion> companions() {
-      return offer.store().map(CanonicalOffer.Store::files).orElse(List.of());
+    private static List<CanonicalOffer.Companion> companions(CanonicalOffer.Identity identity) {
+      return identity.store().map(CanonicalOffer.Store::files).orElse(List.of());
     }
 
     /// Disk keys preserve listed names, including ancestors of files and empty directories.
@@ -337,6 +447,10 @@ public final class SolverStoreAcceptanceModel {
       return (child == null || !child.startsWith(path + "/")) && parentsBound(path);
     }
 
+    private boolean movePathsBound(CanonicalOffer.Move move) {
+      return fileBound(move.destination()) && fileBound(move.source());
+    }
+
     private boolean parentsBound(String path) {
       if (!canListParent(path)) return false;
       for (int end = path.indexOf('/'); end >= 0; end = path.indexOf('/', end + 1)) {
@@ -351,9 +465,11 @@ public final class SolverStoreAcceptanceModel {
         String path = move.name();
         int slash = path.indexOf('/');
         String name = path.substring(slash + 1);
-        if ((slash >= 0 && !path.substring(0, slash).equals(element)) || name.length() > 128
-            || !name.matches("[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?") || previous.compareTo(path) >= 0
-            || !fileBound(move.move().destination()) || !fileBound(move.move().source())
+        if ((slash >= 0 && !path.substring(0, slash).equals(element))
+            || name.length() > 128
+            || !name.matches("[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?")
+            || previous.compareTo(path) >= 0
+            || !movePathsBound(move.move())
             || !move.move().source().equals(job + "/store/" + path)
             || !move.move().destination().equals(storeRoot + path)) return false;
         previous = path;
@@ -361,6 +477,12 @@ public final class SolverStoreAcceptanceModel {
       return true;
     }
 
+    private Optional<String> companionDirectory(CanonicalOffer.Companion move) {
+      int separator = move.name().indexOf('/');
+      return separator < 0
+          ? Optional.empty()
+          : Optional.of(storeRoot + move.name().substring(0, separator + 1));
+    }
 
     /// Distinguishes no journal from a journal the reader cannot recover.
     private boolean cannotRecoverPending() {
@@ -376,16 +498,22 @@ public final class SolverStoreAcceptanceModel {
       require(state == State.LOCKED && changes.size() < writes.size() && writes.get(changes.size()).equals(key),
           "out-of-order write");
       changes.add(key);
-      if (key.equals("data")) disk.put(offer.solved().move().destination(), staged.get(offer.solved().move().source()));
-      else for (var move : companions()) {
-        String path = move.name();
-        if (path.contains("/")) disk.put(storeRoot + path.substring(0, path.indexOf('/') + 1), "directory");
-        disk.put(move.move().destination(), staged.get(move.move().source()));
+      if (key.equals("data")) {
+        install(offer.solved().move());
+      } else {
+        for (var move : companions(offer)) {
+          companionDirectory(move).ifPresent(path -> disk.put(path, "directory"));
+          install(move.move());
+        }
       }
     }
 
+    private void install(CanonicalOffer.Move move) {
+      disk.put(move.destination(), staged.get(move.source()));
+    }
+
     private List<String> writes() {
-      return companions().isEmpty() ? List.of("data") : List.of("data", "store");
+      return companions(offer).isEmpty() ? List.of("data") : List.of("data", "store");
     }
 
     private void rollback() {
