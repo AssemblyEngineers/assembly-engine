@@ -57,10 +57,14 @@ final class Controls {
     JOB_REGISTER,
     /// From a worker: a registered job ended.
     JOB_ENDED,
-    /// From a worker: a completed job was discarded.
+    /// From a worker: invalidate a result before deleting its directory.
+    JOB_DISCARD,
+    /// From a worker: a discarded job's directory was removed.
     JOB_DISCARDED,
     /// From the front: a job was recorded in the session ledger.
     JOB_ACK,
+    /// From the front: a result was invalidated and its directory may be removed.
+    JOB_DISCARD_ACK,
     /// From the front: a checkpoint was committed.
     BOUND_ACK,
     /// From a compile process: an open or a change of a document was accepted, with its buffer.
@@ -108,6 +112,7 @@ final class Controls {
           ToolCalling,
           JobRegister,
           JobEnded,
+          JobDiscard,
           JobDiscarded,
           Buffer,
           Closed,
@@ -137,8 +142,14 @@ final class Controls {
   /// A job that no longer runs.
   record JobEnded(String job, JsonObject record) implements Report {}
 
-  /// A completed job whose directory was discarded.
+  /// A completed job whose result must be invalidated before unlinking.
+  record JobDiscard(String job) implements Report {}
+
+  /// A discarded job whose directory was removed.
   record JobDiscarded(String job) implements Report {}
+
+  /// The exact job and operation authorized by the front.
+  record JobAck(Kind kind, String job) {}
 
   /// A compile of buffers at these versions started, of inputs of this identity when they could be
   /// read.
@@ -389,6 +400,10 @@ final class Controls {
     return of(Kind.JOB_ENDED, Map.of("job", new JsonString(job), "record", record));
   }
 
+  static JsonObject jobDiscard(String job) {
+    return of(Kind.JOB_DISCARD, Map.of("job", new JsonString(job)));
+  }
+
   static JsonObject jobDiscarded(String job) {
     return of(Kind.JOB_DISCARDED, Map.of("job", new JsonString(job)));
   }
@@ -397,8 +412,15 @@ final class Controls {
     return of(Kind.JOB_ACK, Map.of("job", new JsonString(job)));
   }
 
-  static Optional<String> jobAckValue(JsonObject control) throws IOException {
-    return kind(control) == Kind.JOB_ACK ? Optional.of(string(control, "job")) : Optional.empty();
+  static JsonObject jobDiscardAck(String job) {
+    return of(Kind.JOB_DISCARD_ACK, Map.of("job", new JsonString(job)));
+  }
+
+  /// Identifies job acknowledgments before the channel dispatches ordinary deliveries.
+  static Optional<JobAck> jobAckValue(JsonObject control) throws IOException {
+    Kind kind = kind(control);
+    if (kind != Kind.JOB_ACK && kind != Kind.JOB_DISCARD_ACK) return Optional.empty();
+    return Optional.of(new JobAck(kind, string(control, "job")));
   }
 
   /// Writes the captured registered load for a worker.
@@ -575,6 +597,7 @@ final class Controls {
       case TOOL_CALLING -> new ToolCalling(member(control, "request"));
       case JOB_REGISTER -> new JobRegister(member(control, "request"), string(control, "job"));
       case JOB_ENDED -> new JobEnded(string(control, "job"), object(control, "record"));
+      case JOB_DISCARD -> new JobDiscard(string(control, "job"));
       case JOB_DISCARDED -> new JobDiscarded(string(control, "job"));
       case BUFFER -> readBuffer(object(control, "buffer"));
       case CLOSED -> new Closed(string(control, "path"));
@@ -582,7 +605,14 @@ final class Controls {
       case UNBLOCKED -> new Unblocked();
       case RESYNCHRONIZATION -> new Resynchronization(flag(control, "waiting"));
       case RESYNCHRONIZATION_TAKEN -> new ResynchronizationTaken(flag(control, "waiting"));
-      case BEGIN, UNREADABLE, ACTIVATE, RETAINED, COMPLETED_JOBS, BOUND_ACK, JOB_ACK ->
+      case BEGIN,
+          UNREADABLE,
+          ACTIVATE,
+          RETAINED,
+          COMPLETED_JOBS,
+          BOUND_ACK,
+          JOB_ACK,
+          JOB_DISCARD_ACK ->
           throw new IOException("a child sent a control only the front sends: " + kind(control));
     };
   }
@@ -658,8 +688,10 @@ final class Controls {
           TOOL_CALLING,
           JOB_REGISTER,
           JOB_ENDED,
+          JOB_DISCARD,
           JOB_DISCARDED,
           JOB_ACK,
+          JOB_DISCARD_ACK,
           BOUND_ACK,
           BUFFER,
           CLOSED,

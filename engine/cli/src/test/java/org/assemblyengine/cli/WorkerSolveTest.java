@@ -177,6 +177,7 @@ class WorkerSolveTest {
         jobs.handle(worker.channel(), route.request(3, action.method), retained);
         hold.release();
       }
+      if (action == JobAction.DISCARD) worker.acknowledgeDiscard(route.job());
       worker.awaitIdle();
       assertCancelled(route, worker, action, boundary);
     } finally {
@@ -305,7 +306,7 @@ class WorkerSolveTest {
       replacement.restore(route.records(stopped));
       replacement.handle(worker.channel(), route.request(3, "result"), retained);
       assertEquals(stopped, worker.response(3), worker::transcript);
-      replacement.handle(worker.channel(), route.request(4, "discard"), retained);
+      worker.discard(replacement, route.request(4, "discard"), retained, route.job());
       assertEquals(JsonNull.NULL, worker.message(4).members().get("result"));
       replacement.restore(route.records(stopped));
       replacement.handle(worker.channel(), route.request(5, "result"), retained);

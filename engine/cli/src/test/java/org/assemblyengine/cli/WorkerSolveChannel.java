@@ -57,6 +57,22 @@ final class WorkerSolveChannel implements AutoCloseable {
     WorkerTestWire.acknowledge(toWorker.output(), registration.job());
   }
 
+  void acknowledgeDiscard(String job) throws Exception {
+    assertEquals(job, await(readAsync(() -> WorkerTestWire.readDiscard(fromWorker.input()))));
+    WorkerTestWire.acknowledgeDiscard(toWorker.output(), job);
+  }
+
+  void discard(WorkerJobs jobs, JsonObject request, Delivery.Retained retained, String job)
+      throws Exception {
+    var handled =
+        readAsync(() -> {
+          jobs.handle(channel, request, retained);
+          return null;
+        });
+    acknowledgeDiscard(job);
+    await(handled);
+  }
+
   CompletableFuture<Optional<Delivery>> takeLater() {
     return readAsync(channel::take);
   }

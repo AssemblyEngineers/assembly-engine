@@ -112,6 +112,7 @@ final class Router implements Child.Listener {
     private @Nullable SeedAttempt seedAttempt;
     // For a worker, the version of the retained snapshot and blocked state it last heard.
     private long heard = -1;
+    private long heardJobs = -1;
     private boolean heardCompleted;
 
     private Destination(Launcher.Role role) {
@@ -162,9 +163,6 @@ final class Router implements Child.Listener {
   /// they have once `settled` reaches `after`.
   private record Held(Relayed message, long after) {}
 
-  /// An append in flight for one request occurrence, even when its client id is reused.
-  private record Registration(Child child, RoutedRequests.Request request, String job) {}
-
   /// Stores job ownership and cleans job data for a stopped worker.
   @FunctionalInterface
   interface JobStorage {
@@ -198,10 +196,7 @@ final class Router implements Child.Listener {
   private final Destination compile = new Destination(Launcher.Role.COMPILE);
   private final Destination worker = new Destination(Launcher.Role.WORKER);
   private final RoutedRequests requests = new RoutedRequests();
-  private final SortedSet<String> jobs = new TreeSet<>(CodePointOrder.INSTANCE);
-  private final SortedMap<String, JsonValue> completedJobs = new TreeMap<>(CodePointOrder.INSTANCE);
-  private final @Nullable JobLedger jobLedger;
-  private final JobStorage jobStorage;
+  private final WorkerJobState jobs;
   // The compiles that have started and not ended, by their run.
   private final NavigableMap<Integer, Run> running = new TreeMap<>();
   private final List<Held> held = new ArrayList<>();
@@ -216,7 +211,6 @@ final class Router implements Child.Listener {
   private final Set<CompletableFuture<Void>> retiredCompiles = new LinkedHashSet<>();
   private CompletableFuture<Void> stoppedWorker = CompletableFuture.completedFuture(null);
   private @Nullable CompletableFuture<Void> finishing;
-  private @Nullable CompletableFuture<Void> registration;
   private boolean workerStopping;
   private Phase phase = Phase.NEW;
   private Delivery.@Nullable Begin begin;
@@ -285,8 +279,7 @@ final class Router implements Child.Listener {
     this.client = client;
     this.error = error;
     this.bound = bound;
-    this.jobLedger = jobLedger;
-    this.jobStorage = jobStorage;
+    jobs = new WorkerJobState(jobLedger, jobStorage);
   }
 
   /// Starts the compile process, which waits for the session to begin.
@@ -336,6 +329,7 @@ final class Router implements Child.Listener {
     closeSession();
     var exits = new ArrayList<>(retiredCompiles);
     exits.add(stoppedWorker);
+    var registration = jobs.registration();
     if (registration != null) exits.add(registration);
     Child compiler = end(compile);
     Child author = end(worker);
@@ -584,14 +578,14 @@ final class Router implements Child.Listener {
   private boolean refuseQueuedJob(Relayed message) {
     if (!message.method().startsWith("ae/tool/")) return false;
     Optional<JsonValue> start = requests.firstStart();
-    if (start.isEmpty() && jobs.isEmpty()) return false;
+    if (start.isEmpty() && !jobs.running()) return false;
     Optional<JsonValue> id = message.request();
     // Name the first queued start until there is a running job to name.
     if (id.isPresent()) {
       var data =
-          jobs.isEmpty()
-              ? new JsonObject(Map.of("start", start.orElseThrow()))
-              : new JsonObject(Map.of("job", new JsonString(jobs.first())));
+          jobs.running()
+              ? new JsonObject(Map.of("job", new JsonString(jobs.firstRunning())))
+              : new JsonObject(Map.of("start", start.orElseThrow()));
       send(Messages.error(id.orElseThrow(), SERVER_ERROR, "Job running", data));
     }
     return true;
@@ -744,6 +738,7 @@ final class Router implements Child.Listener {
       case Controls.ToolCalling calling -> toolCalling(destination, calling.request());
       case Controls.JobRegister job -> registerJob(destination, job.request(), job.job());
       case Controls.JobEnded job -> endedJob(destination, job.job(), job.record());
+      case Controls.JobDiscard job -> beginDiscard(destination, job.job());
       case Controls.JobDiscarded job -> discardedJob(destination, job.job());
       case Controls.ToolFailed _ -> toolFailed(destination);
       case Controls.InputResourceFailed _ -> {
@@ -1036,74 +1031,58 @@ final class Router implements Child.Listener {
 
   /// Records a worker's job before acknowledging permission to create its directory.
   private void registerJob(Destination destination, JsonValue requestId, String job) {
-    JobLedger ledger = jobLedger;
     Child child = destination.child;
     var request = child == null ? null : requests.taken(child, requestId);
     if (destination != worker
-        || ledger == null
         || child == null
         || request == null
         || !request.method().equals("ae/job/start")
-        || registration != null
-        || jobs.contains(job)
-        || !job.matches("[0-9a-f]{64}")) {
+        || !jobs.register(
+            new WorkerJobState.Registration(child, request, job), this::registrationSettled)) {
       stop(destination, Reason.EXITED);
-      return;
-    }
-    var pending = new Registration(child, request, job);
-    registration =
-        CompletableFuture.runAsync(
-                () -> appendJob(ledger, job), task -> Thread.ofVirtual().start(task))
-            .whenCompleteAsync((_, failure) -> registrationSettled(pending, failure));
-  }
-
-  /// Storage may block, so the reader and process pumps never share its thread.
-  private void appendJob(JobLedger ledger, String job) {
-    try {
-      jobStorage.append(ledger, job);
-    } catch (IOException failure) {
-      throw new CompletionException(failure);
     }
   }
 
   /// Acknowledges under the monitor only after the append and its exit fence have been published.
-  private synchronized void registrationSettled(Registration pending, @Nullable Throwable failure) {
+  private synchronized void registrationSettled(
+      WorkerJobState.Registration pending, @Nullable Throwable failure) {
     if (failure != null) {
       failed(resourceFailure("job registration failed", failure));
       return;
     }
     if (worker.child == pending.child() && phase != Phase.ENDED) acknowledgeJob(pending);
-    registration = null;
+    jobs.registrationSettled();
   }
 
   /// A reused client id cannot authorize the job reserved for the previous occurrence.
-  private void acknowledgeJob(Registration pending) {
+  private void acknowledgeJob(WorkerJobState.Registration pending) {
     if (requests.taken(pending.child(), pending.request().id()) != pending.request()) {
       stopWorker(Reason.EXITED);
       return;
     }
-    if (completedJobs.remove(pending.job()) != null) retainedVersion++;
-    jobs.add(pending.job());
+    jobs.started(pending.job());
     pending.child().send(List.of(new Outbound.Control(Controls.jobAck(pending.job()))), this);
   }
 
   /// Releases the tool barrier when a registered solve has actually ended.
   private void endedJob(Destination destination, String job, JsonObject record) {
-    if (destination != worker || !jobs.remove(job)) {
+    if (destination != worker || !jobs.ended(job, record)) {
       stop(destination, Reason.EXITED);
-      return;
     }
-    completedJobs.put(job, record);
-    retainedVersion++;
   }
 
-  /// Forgets a completed job only after the worker removes its directory.
-  private void discardedJob(Destination destination, String job) {
-    if (destination != worker || completedJobs.remove(job) == null) {
+  /// The worker may remove files only after the front has invalidated the transferable result.
+  private void beginDiscard(Destination destination, String job) {
+    Child child = destination.child;
+    if (destination != worker || child == null || !jobs.beginDiscard(job)) {
       stop(destination, Reason.EXITED);
       return;
     }
-    retainedVersion++;
+    child.send(List.of(new Outbound.Control(Controls.jobDiscardAck(job))), this);
+  }
+
+  private void discardedJob(Destination destination, String job) {
+    if (destination != worker || !jobs.finishDiscard(job)) stop(destination, Reason.EXITED);
   }
 
   // Handing children their inputs.
@@ -1123,7 +1102,8 @@ final class Router implements Child.Listener {
     destination.asked = false;
     var frames = new ArrayList<Outbound>();
     Entry entry = next.orElseThrow();
-    if (destination == worker && destination.heard != retainedVersion) {
+    if (destination == worker
+        && (worker.heard != retainedVersion || worker.heardJobs != jobs.completedVersion())) {
       addWorkerState(frames);
     }
     destination.handed = entry;
@@ -1141,6 +1121,7 @@ final class Router implements Child.Listener {
   /// Places retained state ahead of the first worker input that can observe its new version.
   private void addWorkerState(List<Outbound> frames) {
     worker.heard = retainedVersion;
+    worker.heardJobs = jobs.completedVersion();
     var current =
         new Delivery.Current(
             begin == null ? JsonNull.NULL : begin.params(),
@@ -1158,15 +1139,17 @@ final class Router implements Child.Listener {
                     Optional.ofNullable(retainedSnapshot),
                     toolSessions,
                     current,
-                    jobLedger == null ? 0 : jobLedger.number()));
+                    jobs.sessionNumber()));
     var heard = new Delivery.Retained(Optional.ofNullable(retained), blocked != null, delivered);
     if (load != null && toolSession == null) {
       workerLoad = load.fingerprints();
     }
     frames.add(new Outbound.Control(Controls.retained(heard)));
-    if (!completedJobs.isEmpty() || worker.heardCompleted) {
-      frames.add(new Outbound.Control(Controls.completedJobs(new JsonObject(completedJobs))));
-      worker.heardCompleted = !completedJobs.isEmpty();
+    JsonObject completed = jobs.completed();
+    boolean hasCompleted = !completed.members().isEmpty();
+    if (hasCompleted || worker.heardCompleted) {
+      frames.add(new Outbound.Control(Controls.completedJobs(completed)));
+      worker.heardCompleted = hasCompleted;
     }
   }
 
@@ -1291,7 +1274,8 @@ final class Router implements Child.Listener {
     if (child == null
         || !worker.asked
         || toolSession != null
-        || !jobs.isEmpty()
+        || jobs.running()
+        || jobs.discarding()
         || workerLoad == null
         || retainedLoad == null
         || workerLoad.equals(retainedLoad.fingerprints())
@@ -1396,10 +1380,10 @@ final class Router implements Child.Listener {
     }
     List<JsonValue> sessions =
         toolSession == null ? List.of() : List.of(new JsonString(toolSession));
-    List<String> stopped = List.copyOf(jobs);
-    List<JsonValue> stoppedJobs = stopped.stream().<JsonValue>map(JsonString::new).toList();
+    WorkerJobState.Retired retired = jobs.retire();
+    List<JsonValue> stoppedJobs =
+        retired.running().stream().<JsonValue>map(JsonString::new).toList();
     Child child = end(worker);
-    jobs.clear();
 
     var params =
         new JsonObject(
@@ -1408,7 +1392,7 @@ final class Router implements Child.Listener {
                 "sessions", new JsonArray(sessions),
                 "jobs", new JsonArray(stoppedJobs)));
     // A reply may disconnect the client. Shutdown must then already own this child's exit.
-    if (child != null) awaitWorkerExit(child, () -> cleanupStopped(stopped, params));
+    if (child != null) awaitWorkerExit(child, () -> cleanupStopped(retired, params));
     answer(answered, WORKER_STOPPED, reason);
     if (child == null) send(Messages.notification("ae/worker/stopped", params));
   }
@@ -1417,7 +1401,7 @@ final class Router implements Child.Listener {
   /// Completion runs off the monitor even when the process has already exited.
   private void awaitWorkerExit(Child child, Runnable afterExit) {
     workerStopping = true;
-    CompletableFuture<Void> pending = registration;
+    CompletableFuture<Void> pending = jobs.registration();
     CompletableFuture<Void> exited = child.exited();
     if (pending != null) exited = CompletableFuture.allOf(exited, pending);
     stoppedWorker =
@@ -1438,16 +1422,12 @@ final class Router implements Child.Listener {
   }
 
   /// Cleans a stopped generation after its process exits, then releases the replacement fence.
-  private void cleanupStopped(List<String> stopped, JsonObject params) {
-    JobLedger ledger = jobLedger;
-    if (ledger != null) {
-      try {
-        for (String job : stopped) jobStorage.remove(ledger, job);
-      } catch (IOException failure) {
-        throw new CompletionException(failure);
-      }
+  private void cleanupStopped(WorkerJobState.Retired retired, JsonObject params) {
+    jobs.cleanup(retired);
+    synchronized (this) {
+      jobs.recordStopped(retired);
+      workerExited(params);
     }
-    workerExited(params);
   }
 
   /// A changed load retires its worker quietly. A stop announces after cleanup and before launch.

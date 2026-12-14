@@ -20,6 +20,7 @@ import org.assemblyengine.serve.ChildChannel;
 import org.assemblyengine.serve.Delivery;
 import org.assemblyengine.serve.JobLedger;
 import org.assemblyengine.serve.JobRecords;
+import org.assemblyengine.serve.WorkerTestWire;
 
 /// Exercises the real serve worker's job frames with the front's ledger owning the job directory.
 final class PrivateStoreWorker implements AutoCloseable {
@@ -49,7 +50,7 @@ final class PrivateStoreWorker implements AutoCloseable {
     front.write(JobsCapturedConformanceTest.ack(job));
     front.flush();
 
-    output = new ByteArrayOutputStream();
+    output = WorkerTestWire.acknowledgeDiscards(front);
     channel = new ChildChannel(input, output);
     executor = new JobTestExecutor();
     jobs =

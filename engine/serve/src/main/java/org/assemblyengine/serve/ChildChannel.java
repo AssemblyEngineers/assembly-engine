@@ -57,7 +57,7 @@ public final class ChildChannel {
   private boolean cleanEnd;
   private Controls.@Nullable BoundAck pending;
   private boolean acknowledged;
-  private @Nullable String pendingJob;
+  private Controls.@Nullable JobAck pendingJob;
   private boolean jobAcknowledged;
 
   /// The channel over the child's standard input and the stream the protocol writes on.
@@ -176,16 +176,27 @@ public final class ChildChannel {
 
   /// Waits until the front has recorded this job before its directory can be created.
   public void registerJob(JsonValue request, String job) throws IOException {
+    awaitJobAck(
+        Controls.jobRegister(request, job), new Controls.JobAck(Controls.Kind.JOB_ACK, job));
+  }
+
+  /// Waits for the front to invalidate this result before its directory is removed.
+  public void beginJobDiscard(String job) throws IOException {
+    awaitJobAck(Controls.jobDiscard(job), new Controls.JobAck(Controls.Kind.JOB_DISCARD_ACK, job));
+  }
+
+  /// Both changes of directory ownership require permission from the front before touching files.
+  private void awaitJobAck(JsonObject report, Controls.JobAck expected) throws IOException {
     synchronized (state) {
       checkOpen();
-      if (pendingJob != null) throw new IOException("a job registration is already pending");
-      pendingJob = job;
+      if (pendingJob != null) throw new IOException("a job acknowledgment is already pending");
+      pendingJob = expected;
       jobAcknowledged = false;
       startReader();
       state.notifyAll();
     }
     try {
-      control(Controls.jobRegister(request, job));
+      control(report);
       synchronized (state) {
         awaitState(() -> !jobAcknowledged && failure == null);
         checkOpen();
@@ -202,7 +213,7 @@ public final class ChildChannel {
     control(Controls.jobEnded(job, record));
   }
 
-  /// Reports that a completed job and its directory have been discarded.
+  /// Releases the front's pending cleanup after the worker has removed the directory.
   public void jobDiscarded(String job) throws IOException {
     control(Controls.jobDiscarded(job));
   }
@@ -327,7 +338,7 @@ public final class ChildChannel {
   private void receive(Frames.Frame frame) throws IOException {
     synchronized (state) {
       if (frame instanceof Frames.Control control) {
-        Optional<String> jobAck = Controls.jobAckValue(control.value());
+        Optional<Controls.JobAck> jobAck = Controls.jobAckValue(control.value());
         if (jobAck.isPresent()) {
           if (!jobAck.orElseThrow().equals(pendingJob) || jobAcknowledged) {
             throw new IOException("unexpected job acknowledgment");

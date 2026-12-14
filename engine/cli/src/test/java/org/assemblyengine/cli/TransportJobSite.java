@@ -20,6 +20,7 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.serve.ChildChannel;
 import org.assemblyengine.serve.Delivery;
 import org.assemblyengine.serve.JobRecords;
+import org.assemblyengine.serve.WorkerTestWire;
 
 /// Builds the disk and protocol inputs for jobs using the transport component.
 record TransportJobSite(Path root, Map<String, String> components) {
@@ -130,7 +131,7 @@ record TransportJobSite(Path root, Map<String, String> components) {
     private final Delivery.Retained retained;
     private final String solver;
     private final String id;
-    private final ByteArrayOutputStream output = new ByteArrayOutputStream();
+    private final ByteArrayOutputStream output;
     private final ChildChannel channel;
     private final PipedOutputStream front;
     private final JobTestExecutor executor = new JobTestExecutor();
@@ -155,6 +156,7 @@ record TransportJobSite(Path root, Map<String, String> components) {
       front = new PipedOutputStream(input);
       front.write(acknowledgement);
       front.flush();
+      output = WorkerTestWire.acknowledgeDiscards(front);
       channel = new ChildChannel(input, output);
       worker = new WorkerJobs(root, new WorkerTools(root, new WorkerLists(root)), executor);
     }

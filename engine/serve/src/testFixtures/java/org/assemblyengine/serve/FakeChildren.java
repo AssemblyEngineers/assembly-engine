@@ -9,6 +9,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.UnaryOperator;
 import org.assemblyengine.canonical.json.JsonObject;
 
 /// A launcher whose children are played by the test: each start gives a process over pipes in
@@ -65,6 +66,11 @@ final class FakeChildren implements Launcher {
     /// The child's end of its pipe.
     ChildChannel channel() {
       return channel;
+    }
+
+    /// Opens the child's endpoint with a gate on its reports, instead of the default channel.
+    ChildChannel channel(UnaryOperator<OutputStream> reports) {
+      return new ChildChannel(toChild.input(), reports.apply(toFront.output()));
     }
 
     /// Writes a report without reading its response, as a child that loses an acknowledgment.

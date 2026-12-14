@@ -388,7 +388,7 @@ final class WorkerJobs implements Worker.Jobs {
     return true;
   }
 
-  /// Waits for the front's acknowledgment before touching the job directory or publishing the job.
+  /// Runs the solver only once its owned directory and running record are ready.
   private void launch(
       ChildChannel channel,
       JsonObject message,
@@ -397,13 +397,10 @@ final class WorkerJobs implements Worker.Jobs {
       RegisteredSolver registered,
       AdmittedTarget admitted)
       throws IOException {
-    channel.registerJob(Objects.requireNonNull(message.members().get("id")), job);
-    Path directory = directory(job);
-    remove(directory);
-    Files.createDirectories(directory);
     var solve =
         new SolveJob(registered.catalog(), (done, total) -> progress(channel, job, done, total));
-    publishRunning(channel, job, key, solve);
+    Path directory =
+        openJob(channel, Objects.requireNonNull(message.members().get("id")), job, key, solve);
     started(channel, message, job);
     var pinned = admitted.target().problem().forSolver(registered.solver().declaration());
     JobEnd end;
@@ -422,14 +419,19 @@ final class WorkerJobs implements Worker.Jobs {
     finish(channel, job, end, pinned);
   }
 
-  /// Makes the job visible to cancellation and result requests before replying to any start.
-  private synchronized void publishRunning(
-      ChildChannel channel, String job, StartKey key, SolveJob solve) throws IOException {
+  /// Keeps registration and directory reuse ordered with discard under the jobs monitor.
+  private synchronized Path openJob(
+      ChildChannel channel, JsonValue request, String job, StartKey key, SolveJob solve)
+      throws IOException {
+    channel.registerJob(request, job);
+    Path directory = directory(job);
+    remove(directory);
+    Files.createDirectories(directory);
     completed.remove(job);
     discarded.remove(job);
     running.put(job, new Running(key, solve, new ArrayList<>(), new ArrayList<>()));
     var waiting = preparing.get(key.retained());
-    if (waiting == null) return;
+    if (waiting == null) return directory;
     var iterator = waiting.iterator();
     while (iterator.hasNext()) {
       JsonObject pending = iterator.next();
@@ -439,6 +441,7 @@ final class WorkerJobs implements Worker.Jobs {
         iterator.remove();
       }
     }
+    return directory;
   }
 
   /// Captures the registering component's store after allocation and before invoking the solver.
@@ -576,12 +579,13 @@ final class WorkerJobs implements Worker.Jobs {
     }
   }
 
-  /// Removes one completed job before telling the front to forget it.
+  /// Drops the result before unlinking, with the front holding cleanup until the final report.
   private void discard(ChildChannel channel, String job) throws IOException {
-    remove(directory(job));
-    channel.jobDiscarded(job);
+    channel.beginJobDiscard(job);
     completed.remove(job);
     discarded.add(job);
+    remove(directory(job));
+    channel.jobDiscarded(job);
   }
 
   private Path directory(String job) {

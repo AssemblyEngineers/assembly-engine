@@ -65,12 +65,16 @@ class RouterJobTest {
         return null;
       });
       front.read();
-      front.send(request("2", "ae/job/result", "{}"));
+      front.send(request("2", "ae/job/discard", "{\"job\":\"" + job + "\"}"));
       var replacement = front.worker();
       front.delivery(replacement);
       var retained = (Delivery.Completed) front.delivery(replacement);
       assertEquals(record, retained.jobs().members().get(job));
       front.take(replacement);
+      Front.within(() -> {
+        replacement.channel().beginJobDiscard(job);
+        return null;
+      });
       replacement.channel().jobDiscarded(job);
       front.reply(replacement, result("2", "null"));
       front.read();
@@ -80,6 +84,61 @@ class RouterJobTest {
       assertTrue(updated.jobs().members().isEmpty());
       front.take(replacement);
       front.router.finish();
+    }
+  }
+
+  @Test
+  void cleansAnAcknowledgedDiscardAfterExitWhenTheWorkerDidNotUnlink() throws Exception {
+    String job = "9".repeat(JOB_ID_LENGTH);
+    String params = "{\"job\":\"" + job + "\"}";
+    try (var ledger = JobLedger.open(site)) {
+      var front = Front.initialized(REQUEST_BUFFER_BYTES, ledger);
+      try {
+        front.send(request("1", "ae/job/start", "{}"));
+        var worker = front.worker();
+        front.take(worker);
+        front.take(worker);
+        Front.within(() -> {
+          worker.channel().registerJob(new JsonInteger(REGISTERED_JOB_NUMBER), job);
+          return null;
+        });
+        Path directory = Files.createDirectory(site.resolve(".ae/jobs").resolve(job));
+        Files.writeString(directory.resolve("solution"), "staged bytes");
+        worker.channel().jobEnded(job, new JsonObject(Map.of("outcome", new JsonString("done"))));
+        front.reply(worker, result("1", "null"));
+        front.read();
+
+        String discard = request("2", "ae/job/discard", params);
+        front.send(discard);
+        front.take(worker);
+        front.take(worker);
+        assertEquals(discard, front.take(worker));
+        Front.within(() -> {
+          worker.channel().beginJobDiscard(job);
+          return null;
+        });
+        worker.delayExit();
+        String lookup = request("3", "ae/job/result", params);
+        try {
+          worker.exit();
+          assertTrue(front.read().contains("Worker stopped"));
+          front.send(lookup);
+          assertEquals(EXPECTED_ONE_WORKER, front.children.of(Launcher.Role.WORKER).size());
+          assertTrue(Files.exists(directory.resolve("solution")));
+        } finally {
+          worker.releaseExit();
+        }
+        assertTrue(front.read().contains("\"jobs\":[]"));
+        assertFalse(Files.exists(directory));
+        FakeChildren.FakeChild replacement;
+        synchronized (front.router) {
+          replacement = front.worker();
+        }
+        front.take(replacement);
+        assertEquals(lookup, front.take(replacement));
+      } finally {
+        front.router.finish();
+      }
     }
   }
 

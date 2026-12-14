@@ -1,5 +1,7 @@
 package org.assemblyengine.serve;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -49,6 +51,48 @@ public final class WorkerTestWire {
   /// Acknowledges the registration before the worker can allocate the job's directory.
   public static void acknowledge(OutputStream output, String job) throws IOException {
     Frames.writeControl(output, Controls.jobAck(job));
+  }
+
+  /// Waits for a complete discard request before allowing its directory to be removed.
+  public static String readDiscard(InputStream input) throws IOException {
+    while (true) {
+      var frame =
+          Frames.read(input, Long.MAX_VALUE)
+              .orElseThrow(() -> new EOFException("worker output ended before discard"));
+      if (frame instanceof Frames.Control control
+          && Controls.report(control.value()) instanceof Controls.JobDiscard discard) {
+        return discard.job();
+      }
+    }
+  }
+
+  /// Plays the front's acknowledgment for an isolated worker test.
+  public static void acknowledgeDiscard(OutputStream output, String job) throws IOException {
+    Frames.writeControl(output, Controls.jobDiscardAck(job));
+  }
+
+  /// Records the transcript and grants discard only after the worker has reported it in full.
+  public static ByteArrayOutputStream acknowledgeDiscards(OutputStream front) {
+    return new ByteArrayOutputStream() {
+      private int observed;
+
+      @Override
+      public synchronized void flush() throws IOException {
+        var pending = new ByteArrayInputStream(buf, observed, count - observed);
+        Frames.Frame frame;
+        try {
+          frame = Frames.read(pending, Long.MAX_VALUE).orElse(null);
+        } catch (EOFException incomplete) {
+          // A control transfer is flushed in pieces.
+          return;
+        }
+        observed = count;
+        if (frame instanceof Frames.Control control
+            && Controls.report(control.value()) instanceof Controls.JobDiscard discard) {
+          acknowledgeDiscard(front, discard.job());
+        }
+      }
+    };
   }
 
   /// Transfers the front's checkpoint and session state to a worker process.
