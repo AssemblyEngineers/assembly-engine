@@ -23,6 +23,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.CapturedWorld;
 import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.PeerAreaIntersections;
 import org.assemblyengine.engine.core.SolveInputs;
 import org.assemblyengine.engine.core.SolveInputs.AreaObservation;
 import org.assemblyengine.extension.api.Name;
@@ -81,6 +82,11 @@ public final class SolvedData {
       return header.areas();
     }
 
+    /// Replays each captured intersection query against the current peer declarations and boxes.
+    public boolean areaIntersectionsMatch(EditorResult.SolvedBinding binding, String target) {
+      return header.intersections().map(queries -> queries.matches(binding, target)).orElse(true);
+    }
+
     /// Compares fallback evidence after the base context has matched.
     public boolean settingDefaultsMatch(EditorResult.Metadata metadata, Set<String> ownComponents) {
       return header.settingDefaults().matches(metadata, ownComponents);
@@ -101,6 +107,7 @@ public final class SolvedData {
   private record Header(
       JsonObject constraints,
       Optional<AreaObservation> areas,
+      Optional<PeerAreaIntersections> intersections,
       SettingDefaults settingDefaults,
       boolean hasWorld,
       Token tail) {}
@@ -166,6 +173,12 @@ public final class SolvedData {
     try {
       require(input, Token.START_OBJECT);
       require(input, Token.KEY);
+      Optional<PeerAreaIntersections> intersections = Optional.empty();
+      if (input.string().equals("areaIntersections")) {
+        require(input, Token.START_ARRAY);
+        intersections = Optional.of(PeerAreaIntersections.read(input));
+        require(input, Token.KEY);
+      }
       boolean hasWorld = input.string().equals("areas");
       Optional<AreaObservation> areas = Optional.empty();
       if (hasWorld) {
@@ -186,6 +199,7 @@ public final class SolvedData {
       return new Header(
           constraints,
           areas,
+          intersections,
           new SettingDefaults(Map.copyOf(candidates), defaults),
           hasWorld,
           tail);

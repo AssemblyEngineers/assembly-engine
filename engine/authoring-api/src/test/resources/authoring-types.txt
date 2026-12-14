@@ -52,7 +52,7 @@ biome `String biome(int x, int y, int z)`
 | `Solution` | record | `List<StoreFile> storeFiles` |
 
 ### Peer areas
-| `Problem` | interface | `List<ElementAreaPath> otherAreaPaths()` |
+| `Problem` | interface | `List<ElementAreaPath> otherAreaPaths()`, `List<ElementAreaPath> intersectingAreaPaths(List<Box> subjectAreas)` |
 | `ElementAreaPath` | record | `ElementArea area`, `String memberPath` |
 
 ### Stop subjects

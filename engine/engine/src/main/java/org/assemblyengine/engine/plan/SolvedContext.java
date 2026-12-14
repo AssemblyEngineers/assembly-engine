@@ -60,7 +60,8 @@ public final class SolvedContext {
     var own = ownComponents(binding, element);
     return stored.constraints().equals(object(binding, own, member))
         && stored.settingDefaultsMatch(binding.metadata(), own)
-        && stored.areas().map(areas -> areas.matches(binding, element)).orElse(true);
+        && stored.areas().map(areas -> areas.matches(binding, element)).orElse(true)
+        && stored.areaIntersectionsMatch(binding, element);
   }
 
   /// Constructs the constraints shared by all context shapes.

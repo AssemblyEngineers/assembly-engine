@@ -2,7 +2,7 @@ plugins {
     id("assembly.java")
 }
 
-version = "0.2.2"
+version = "0.2.3"
 description = "Assembly Engine authoring API for component tools and solvers"
 apply(from = rootProject.file("gradle/api-publication.gradle"))
 tasks.jar { archiveVersion.set("") }

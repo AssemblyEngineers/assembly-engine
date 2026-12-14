@@ -43,6 +43,41 @@ public interface Problem extends ProblemWorld {
         .toList();
   }
 
+  /// The peer areas visible to [#otherAreaPaths()] that share a cell with any subject box.
+  ///
+  /// Intersections are inclusive on all three axes and use the given coordinates without clipping
+  /// to site bounds. Each matching peer path appears once, with its full declared box, in the same
+  /// element and member path order as [#otherAreaPaths()]. An empty subject list gives an empty
+  /// result.
+  ///
+  /// The Engine records the query and its result, even when there were no matches. A saved solve
+  /// becomes stale if replay gives a different result. Other implementations can use the default,
+  /// which filters their [#otherAreaPaths()] view.
+  ///
+  /// @param subjectAreas the boxes to test, in any order and with duplicates allowed
+  /// @return an unmodifiable list of the matching peer areas and their paths
+  /// @throws NullPointerException when the list or any box is null
+  /// @since 0.2.3
+  default List<ElementAreaPath> intersectingAreaPaths(List<Box> subjectAreas) {
+    var subjects = List.copyOf(subjectAreas);
+    if (subjects.isEmpty()) return List.of();
+    return otherAreaPaths().stream()
+        .filter(
+            peer -> subjects.stream().anyMatch(subject -> sharesCell(subject, peer.area().box())))
+        .toList();
+  }
+
+  /// Comparing the corners directly includes shared faces without overflowing at a coordinate
+  /// limit.
+  private static boolean sharesCell(Box first, Box second) {
+    return first.min().x() <= second.max().x()
+        && second.min().x() <= first.max().x()
+        && first.min().y() <= second.max().y()
+        && second.min().y() <= first.max().y()
+        && first.min().z() <= second.max().z()
+        && second.min().z() <= first.max().z();
+  }
+
   /// The site's bounds.
   Box bounds();
 

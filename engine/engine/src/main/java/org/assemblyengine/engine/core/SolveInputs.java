@@ -19,6 +19,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 
 /// The additional observations recorded in a solved file and checked against a planning binding.
@@ -132,28 +133,28 @@ public final class SolveInputs {
 
   /// Encodes the area scope, even when its projection is empty.
   public static JsonArray areaObservation(List<String> kinds, List<Area> areas) {
-    var scope = new JsonArray(kinds.stream().<JsonValue>map(JsonString::new).toList());
-    var boxes = new JsonArray(areas.stream().<JsonValue>map(SolveInputs::encode).toList());
-    return new JsonArray(List.of(scope, boxes));
+    return new JsonArray(List.of(encodeKinds(kinds), encodeAreas(areas)));
+  }
+
+  static JsonArray encodeKinds(List<String> kinds) {
+    return new JsonArray(kinds.stream().<JsonValue>map(JsonString::new).toList());
+  }
+
+  static JsonArray encodeAreas(List<Area> areas) {
+    return new JsonArray(areas.stream().<JsonValue>map(SolveInputs::encode).toList());
   }
 
   /// Encodes an area with its identity and its ordered corners.
   private static JsonArray encode(Area area) {
-    var value = area.box();
-    var box =
-        new JsonArray(
-            List.of(
-                encode(value.minX(), value.minY(), value.minZ()),
-                encode(value.maxX(), value.maxY(), value.maxZ())));
     return new JsonArray(
         List.of(
             new JsonString(area.element()),
             new JsonString(area.kind()),
             new JsonString(area.member()),
-            box));
+            encodeBox(area.box())));
   }
 
-  private static void require(CanonicalStream input, Token expected) throws NotCanonical {
+  static void require(CanonicalStream input, Token expected) throws NotCanonical {
     if (input.next() != expected) throw invalid();
   }
 
@@ -171,8 +172,16 @@ public final class SolveInputs {
     }
   }
 
-  /// Consumes area rows into their typed identities and boxes, checking scope and order.
+  /// Reads the scope and rows after the caller has consumed the observation's opening array.
   public static AreaObservation readAreas(CanonicalStream input) throws NotCanonical {
+    var kinds = readKinds(input);
+    var boxes = readAreaRows(input, kinds);
+    require(input, Token.END_ARRAY);
+    return new AreaObservation(List.copyOf(kinds), boxes);
+  }
+
+  /// Keeps the declared kind scope in wire order so it can be retained exactly.
+  static Set<String> readKinds(CanonicalStream input) throws NotCanonical {
     require(input, Token.START_ARRAY);
     var kinds = new LinkedHashSet<String>();
     String previous = "";
@@ -184,28 +193,30 @@ public final class SolveInputs {
       previous = name;
     }
     if (kinds.isEmpty()) throw invalid();
+    return kinds;
+  }
 
+  /// An element's ordered paths must all describe the same kind in the captured scope.
+  static List<Area> readAreaRows(CanonicalStream input, Set<String> kinds) throws NotCanonical {
     var previousArea = new Area("", "", "", new EditorResult.Box(0, 0, 0, 0, 0, 0));
     var boxes = new ArrayList<Area>();
     require(input, Token.START_ARRAY);
     for (Token row = input.next(); row != Token.END_ARRAY; row = input.next()) {
       if (row != Token.START_ARRAY) throw invalid();
       var entry = exact(input.value(), 4);
-      var corners = exact(entry.get(3), 2);
       var area =
           new Area(
               name(entry.get(0)),
               name(entry.get(1)),
               areaPath(entry.get(2)),
-              box(position(corners.get(0)), position(corners.get(1))));
+              readBox(entry.get(3)));
       if (!kinds.contains(area.kind()) || AREAS.compare(previousArea, area) >= 0) throw invalid();
       if (area.element().equals(previousArea.element()) && !area.kind().equals(previousArea.kind()))
         throw invalid();
       previousArea = area;
       boxes.add(area);
     }
-    require(input, Token.END_ARRAY);
-    return new AreaObservation(List.copyOf(kinds), boxes);
+    return List.copyOf(boxes);
   }
 
   /// Accepts legacy bare names and validates canonical indexed paths before replay.
@@ -221,9 +232,34 @@ public final class SolveInputs {
     return new JsonArray(List.of(new JsonInteger(x), new JsonInteger(y), new JsonInteger(z)));
   }
 
+  /// Uses the same corner order for a query's subject and for a declared area.
+  static JsonArray encodeBox(EditorResult.Box box) {
+    return new JsonArray(
+        List.of(
+            encode(box.minX(), box.minY(), box.minZ()),
+            encode(box.maxX(), box.maxY(), box.maxZ())));
+  }
+
+  static EditorResult.Box readBox(JsonValue value) {
+    var corners = exact(value, 2);
+    return box(position(corners.getFirst()), position(corners.getLast()));
+  }
+
+  static Box spatialBox(EditorResult.Box box) {
+    return new Box(
+        new Position(box.minX(), box.minY(), box.minZ()),
+        new Position(box.maxX(), box.maxY(), box.maxZ()));
+  }
+
   private static EditorResult.Box box(Position min, Position max) {
-    if (min.x() > max.x() || min.y() > max.y() || min.z() > max.z()) throw invalid();
-    return new EditorResult.Box(min.x(), min.y(), min.z(), max.x(), max.y(), max.z());
+    var box = new EditorResult.Box(min.x(), min.y(), min.z(), max.x(), max.y(), max.z());
+    requireBox(box);
+    return box;
+  }
+
+  static void requireBox(EditorResult.Box box) {
+    if (box.minX() > box.maxX() || box.minY() > box.maxY() || box.minZ() > box.maxZ())
+      throw invalid();
   }
 
   private static Position position(JsonValue value) {
@@ -249,7 +285,7 @@ public final class SolveInputs {
     return ((JsonInteger) value).value();
   }
 
-  private static IllegalArgumentException invalid() {
+  static IllegalArgumentException invalid() {
     return new IllegalArgumentException("invalid solver inputs");
   }
 }

@@ -5,9 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Proxy;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
 import java.nio.ByteBuffer;
@@ -198,6 +200,39 @@ class AuthoringApiTest {
             "spoils[0].box")) {
       assertThrows(IllegalArgumentException.class, () -> new ElementAreaPath(area, malformed));
     }
+  }
+
+  @Test
+  void legacyProblemsCanFilterTheirExistingPeerView() {
+    var corner = new Position(1, 1, 1);
+    var inside = new Box(corner, corner);
+    var edge = new Box(corner, new Position(2, 2, 2));
+    var above = new Box(new Position(1, 2, 1), new Position(1, 2, 1));
+    var name = new Name("peer");
+    var kind = new Name("earthwork");
+    var member = new Name("edge");
+    var matching = new ElementArea(name, kind, member, edge);
+    var legacy =
+        (Problem)
+            Proxy.newProxyInstance(
+                Problem.class.getClassLoader(),
+                new Class<?>[] {Problem.class},
+                (proxy, method, arguments) -> {
+                  if (method.isDefault())
+                    return InvocationHandler.invokeDefault(proxy, method, arguments);
+                  if (method.getName().equals("otherAreas")) {
+                    return List.of(matching, new ElementArea(name, kind, new Name("roof"), above));
+                  }
+                  throw new AssertionError(method);
+                });
+    var result = legacy.intersectingAreaPaths(List.of(inside, inside));
+    assertEquals(List.of(new ElementAreaPath(matching, "edge")), result);
+    assertEquals(List.of(), legacy.intersectingAreaPaths(List.of()));
+    assertThrows(UnsupportedOperationException.class, result::clear);
+    assertThrows(NullPointerException.class, () -> legacy.intersectingAreaPaths(null));
+    assertThrows(
+        NullPointerException.class,
+        () -> legacy.intersectingAreaPaths(Arrays.asList(inside, null)));
   }
 
   /// Compiles the four-component pattern used by existing clients.

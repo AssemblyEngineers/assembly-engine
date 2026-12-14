@@ -29,6 +29,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.CapturedWorld;
 import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.PeerAreaIntersections;
 import org.assemblyengine.engine.core.SolveInputs;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
@@ -49,10 +50,12 @@ final class WorkerProblem implements Problem {
   private final Function<List<Position>, List<Position>> stranded;
   private final EditorResult.SolvedBinding binding;
   private final String target;
+  private final Map<PeerAreaIntersections.Query, List<SolveInputs.Area>> areaIntersections =
+      new LinkedHashMap<>();
   private List<String> solverKinds = List.of();
   private List<ElementArea> areas = List.of();
   private List<ElementAreaPath> areaPaths = List.of();
-  private List<SolveInputs.Area> areaProjection = List.of();
+  private @Nullable List<SolveInputs.Area> areaProjection;
   private JsonValue areaObservation = JsonNull.NULL;
   private @Nullable SolverStore store;
   private boolean storeRead;
@@ -198,6 +201,10 @@ final class WorkerProblem implements Problem {
       observed.put("areas", areaObservation);
       observed.put("world", reads);
     }
+    if (!areaIntersections.isEmpty()) {
+      observed.put(
+          "areaIntersections", PeerAreaIntersections.encode(solverKinds, areaIntersections));
+    }
     return Engine.solvedContext(binding, target, member.text(), new JsonObject(observed));
   }
 
@@ -225,11 +232,11 @@ final class WorkerProblem implements Problem {
 
   @Override
   public synchronized List<ElementArea> otherAreas() {
-    captureAreas();
-    if (areas.isEmpty() && !areaProjection.isEmpty()) {
+    var projection = captureAreas();
+    if (areas.isEmpty() && !projection.isEmpty()) {
       areas =
           areaPaths.isEmpty()
-              ? areaProjection.stream().map(WorkerProblem::elementArea).toList()
+              ? projection.stream().map(WorkerProblem::elementArea).toList()
               : areaPaths.stream().map(ElementAreaPath::area).toList();
     }
     return areas;
@@ -237,11 +244,11 @@ final class WorkerProblem implements Problem {
 
   @Override
   public synchronized List<ElementAreaPath> otherAreaPaths() {
-    captureAreas();
-    if (areaPaths.isEmpty() && !areaProjection.isEmpty()) {
-      var paths = new ArrayList<ElementAreaPath>(areaProjection.size());
-      for (int i = 0; i < areaProjection.size(); i++) {
-        var projected = areaProjection.get(i);
+    var projection = captureAreas();
+    if (areaPaths.isEmpty() && !projection.isEmpty()) {
+      var paths = new ArrayList<ElementAreaPath>(projection.size());
+      for (int i = 0; i < projection.size(); i++) {
+        var projected = projection.get(i);
         var area = areas.isEmpty() ? elementArea(projected) : areas.get(i);
         paths.add(new ElementAreaPath(area, projected.member()));
       }
@@ -250,11 +257,39 @@ final class WorkerProblem implements Problem {
     return areaPaths;
   }
 
+  @Override
+  public synchronized List<ElementAreaPath> intersectingAreaPaths(List<Box> subjectAreas) {
+    var query =
+        new PeerAreaIntersections.Query(
+            List.copyOf(subjectAreas).stream().map(WorkerProblem::boundBox).toList());
+    return areaIntersections.computeIfAbsent(query, key -> key.select(peerAreas())).stream()
+        .map(area -> new ElementAreaPath(elementArea(area), area.member()))
+        .toList();
+  }
+
+  private static EditorResult.Box boundBox(Box box) {
+    var min = box.min();
+    var max = box.max();
+    return new EditorResult.Box(min.x(), min.y(), min.z(), max.x(), max.y(), max.z());
+  }
+
   /// Either view is an observation of the same captured peer projection.
-  private void captureAreas() {
-    if (areaObservation != JsonNull.NULL) return;
-    areaProjection = SolveInputs.areas(binding, target, solverKinds);
-    areaObservation = SolveInputs.areaObservation(solverKinds, areaProjection);
+  private List<SolveInputs.Area> captureAreas() {
+    var projection = peerAreas();
+    if (areaObservation == JsonNull.NULL) {
+      areaObservation = SolveInputs.areaObservation(solverKinds, projection);
+    }
+    return projection;
+  }
+
+  /// Queries share the candidates, but only the unrestricted reads retain the full projection.
+  private List<SolveInputs.Area> peerAreas() {
+    var projection = areaProjection;
+    if (projection == null) {
+      projection = SolveInputs.areas(binding, target, solverKinds);
+      areaProjection = projection;
+    }
+    return projection;
   }
 
   /// Supplies the compatible top-level member name regardless of how deeply the box is declared.

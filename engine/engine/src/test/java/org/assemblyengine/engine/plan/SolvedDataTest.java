@@ -149,7 +149,7 @@ class SolvedDataTest {
     String rows = "[[\"fixture.test\",\"grade\",\"-3/2\"],[\"fixture.test\",\"mode\",\"slow\"]]";
     String header = defaultContext(rows);
     String expanded =
-        "{\"areas\":[[\"route\"],[]],"
+        "{\"areaIntersections\":[[\"route\"],[[[],[]]]],\"areas\":[[\"route\"],[]],"
             + header.substring(1, header.length() - 1)
             + ",\"world\":[[\"entity\",[0,0,0],false]]}";
     byte[] payload = {PAYLOAD_FIRST_BYTE};
@@ -159,6 +159,38 @@ class SolvedDataTest {
     var observed = SolvedData.read(SolvedData.write(bytes(expanded), payload)).orElseThrow();
     assertEquals(List.of("route"), observed.areas().orElseThrow().kinds());
     assertArrayEquals(payload, observed.payload());
+  }
+
+  @Test
+  void rejectsNoncanonicalOrImpossibleIntersectionEvidence() {
+    String cell = "[[0,0,0],[0,0,0]]";
+    String above = "[[0,1,0],[0,1,0]]";
+    String lowQuery = "[[" + cell + "],[]]";
+    String highQuery = "[[" + above + "],[]]";
+    String reversed = "[[1,0,0],[0,0,0]]";
+    String outside = "[\"peer\",\"route\",\"work\"," + above + "]";
+    String wrongKind = "[\"peer\",\"other\",\"work\"," + cell + "]";
+    for (String evidence :
+        List.of(
+            "null",
+            "[[\"route\"],[]]",
+            "[[],[" + lowQuery + "]]",
+            "[[\"route\",\"route\"],[" + lowQuery + "]]",
+            "[[\"route\"],[" + lowQuery + "," + lowQuery + "]]",
+            "[[\"route\"],[" + highQuery + "," + lowQuery + "]]",
+            "[[\"route\"],[[[" + cell + "," + cell + "],[]]]]",
+            "[[\"route\"],[[[" + above + "," + cell + "],[]]]]",
+            "[[\"route\"],[[[" + reversed + "],[]]]]",
+            "[[\"route\"],[[[" + cell + "],[" + outside + "]]]]",
+            "[[\"route\"],[[[" + cell + "],[" + wrongKind + "]]]]")) {
+      String context =
+          "{\"areaIntersections\":"
+              + evidence
+              + ","
+              + new String(CONTEXT, StandardCharsets.UTF_8).substring(1);
+      assertTrue(
+          SolvedData.read(SolvedData.write(bytes(context), new byte[0])).isEmpty(), evidence);
+    }
   }
 
   @Test

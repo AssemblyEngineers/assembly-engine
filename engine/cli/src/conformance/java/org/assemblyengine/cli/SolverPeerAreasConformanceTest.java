@@ -1,5 +1,6 @@
 package org.assemblyengine.cli;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -75,6 +76,10 @@ class SolverPeerAreasConformanceTest {
         row.containsKey("kinds")
             ? names(row.get("kinds")).stream().sorted().toList()
             : List.of("earthwork");
+    if (row.containsKey("queries")) {
+      checkIntersections(row, kinds);
+      return;
+    }
     var scope = new JsonArray(kinds.stream().<JsonValue>map(JsonString::new).toList());
     var saved = new JsonArray(List.of(scope, row.get("saved")));
     String status = text(row.get("status"));
@@ -104,6 +109,85 @@ class SolverPeerAreasConformanceTest {
     assertEquals(status.equals("fresh"), observed.matches(plan, target));
   }
 
+  /// Checks the API result, minimal stored evidence and replay against independent fixture rows.
+  private static void checkIntersections(Map<String, JsonValue> row, List<String> kinds) {
+    String target = text(row.get("target"));
+    var captured = binding(row.get("elements"), row.get("roles"));
+    var calls = ((JsonArray) row.get("queries")).elements();
+    var expected = expectedIntersections(row.get("saved"));
+    var problem = workerProblem(captured, target, kinds);
+    var answer = new Name("answer");
+    for (JsonValue raw : calls) {
+      var subjects = subjects(raw);
+      var actual = problem.intersectingAreaPaths(subjects);
+      assertEquals(expected.get(Set.copyOf(subjects)), actual);
+      assertThrows(UnsupportedOperationException.class, actual::clear);
+    }
+    byte[] context = problem.context(answer);
+    var reversed = workerProblem(captured, target, kinds);
+    for (JsonValue raw : calls.reversed()) reversed.intersectingAreaPaths(subjects(raw));
+    assertArrayEquals(context, reversed.context(answer));
+
+    var observed = parse(new String(context, StandardCharsets.UTF_8));
+    var scope = new JsonArray(kinds.stream().<JsonValue>map(JsonString::new).toList());
+    assertEquals(
+        new JsonArray(List.of(scope, row.get("saved"))), observed.get("areaIntersections"));
+    assertFalse(observed.containsKey("areas"));
+    assertFalse(observed.containsKey("world"));
+    var saved = SolvedData.read(SolvedData.write(context, new byte[0])).orElseThrow();
+    assertTrue(saved.areaIntersectionsMatch(captured, target));
+
+    var plan =
+        binding(
+            row.getOrDefault("afterElements", row.get("elements")),
+            row.getOrDefault("afterRoles", row.get("roles")));
+    assertEquals(
+        text(row.get("status")).equals("fresh"), saved.areaIntersectionsMatch(plan, target));
+  }
+
+  private static Map<Set<Box>, List<ElementAreaPath>> expectedIntersections(JsonValue raw) {
+    var results = new LinkedHashMap<Set<Box>, List<ElementAreaPath>>();
+    for (JsonValue entry : ((JsonArray) raw).elements()) {
+      var fields = ((JsonArray) entry).elements();
+      var peers =
+          ((JsonArray) fields.getLast())
+              .elements().stream().map(SolverPeerAreasConformanceTest::areaPath).toList();
+      results.put(Set.copyOf(subjects(fields.getFirst())), peers);
+    }
+    return results;
+  }
+
+  private static ElementAreaPath areaPath(JsonValue raw) {
+    var fields = ((JsonArray) raw).elements();
+    String path = text(fields.get(2));
+    int index = path.indexOf('[');
+    var area =
+        new ElementArea(
+            new Name(text(fields.get(0))),
+            new Name(text(fields.get(1))),
+            new Name(index < 0 ? path : path.substring(0, index)),
+            spatialBox(fields.get(3)));
+    return new ElementAreaPath(area, path);
+  }
+
+  private static List<Box> subjects(JsonValue raw) {
+    return ((JsonArray) raw)
+        .elements().stream().map(SolverPeerAreasConformanceTest::spatialBox).toList();
+  }
+
+  private static Box spatialBox(JsonValue raw) {
+    var corners = ((JsonArray) raw).elements();
+    return new Box(position(corners.getFirst()), position(corners.getLast()));
+  }
+
+  private static Position position(JsonValue raw) {
+    var p = ((JsonArray) raw).elements();
+    return new Position(
+        ((JsonInteger) p.get(0)).value(),
+        ((JsonInteger) p.get(1)).value(),
+        ((JsonInteger) p.get(2)).value());
+  }
+
   /// Frames fixture observations with valid constraints for the same reader that planning uses.
   private static byte[] savedContext(JsonArray areas) {
     return CanonicalJson.write(
@@ -120,6 +204,19 @@ class SolverPeerAreasConformanceTest {
   /// Runs the requested read order through the same capture builder a solver uses.
   private static byte[] savedByWorker(
       EditorResult.SolvedBinding capture, String target, List<String> kinds, List<String> reads) {
+    var problem = workerProblem(capture, target, kinds);
+    for (String read : reads) {
+      switch (read) {
+        case "otherAreas" -> problem.otherAreas();
+        case "otherAreaPaths" -> problem.otherAreaPaths();
+        default -> throw new AssertionError(read);
+      }
+    }
+    return problem.context(new Name("answer"));
+  }
+
+  private static WorkerProblem workerProblem(
+      EditorResult.SolvedBinding capture, String target, List<String> kinds) {
     var peer = capture.elements().getFirst();
     var current =
         new EditorResult.Element(
@@ -170,17 +267,9 @@ class SolverPeerAreasConformanceTest {
             (_, _) -> {
               throw new AssertionError("fixture calls the reads directly");
             });
-    var problem =
-        WorkerProblem.create(binding, current, world, List::copyOf).orElseThrow().forSolver(solver);
-    for (String read : reads) {
-      switch (read) {
-        case "otherAreas" -> problem.otherAreas();
-        case "otherAreaPaths" -> problem.otherAreaPaths();
-        default -> throw new AssertionError(read);
-      }
-    }
-
-    return problem.context(new Name("answer"));
+    return WorkerProblem.create(binding, current, world, List::copyOf)
+        .orElseThrow()
+        .forSolver(solver);
   }
 
   /// The constructor and query operations available to a component at the solver boundary.

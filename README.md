@@ -38,7 +38,7 @@ Format and verify the build from `engine/`.
 
 The [Earthworks extension](https://github.com/AssemblyEngineers/assembly-earthworks) shows
 how to depend on `org.assemblyengine:extension-api:0.5.22` and
-`org.assemblyengine:authoring-api:0.2.2` from GitHub Packages. Keep both dependencies
+`org.assemblyengine:authoring-api:0.2.3` from GitHub Packages. Keep both dependencies
 on the compile classpath. The Engine supplies their classes at runtime.
 
 For local integration, run `./gradlew publishAllPublicationsToStagingRepository` from
