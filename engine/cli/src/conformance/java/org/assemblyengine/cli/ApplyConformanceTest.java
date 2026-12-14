@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
@@ -17,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.apply.ScriptedMod;
@@ -129,6 +132,97 @@ class ApplyConformanceTest {
     return CaseFiles.text(source).stripTrailing().getBytes(StandardCharsets.UTF_8);
   }
 
+  @Test
+  void reportsTheMergedStageBeforeTheNextInfoConnectionDrops(@TempDir Path work)
+      throws IOException {
+    Path directory = CASES.resolve("applied-staged-json");
+    try (var sandbox = new ScriptedMod(ReplyPolicy.LITERAL);
+        var live = new ScriptedMod(ReplyPolicy.LITERAL)) {
+      Map<String, byte[]> starting = start(directory, work, ports(work, sandbox, live.port()));
+      script(directory, sandbox, live);
+      List<String> arguments = CaseFiles.lines(directory.resolve("command.txt"));
+      List<String> events = CaseFiles.lines(directory.resolve("stdout.txt"));
+      List<String> requests = requests(directory, "sandbox");
+      List<String> beforeStageOne = events.subList(0, 2);
+      String nextInfo = "GET /v1/info";
+      Reply[] sandboxInfo = info(directory, "sandbox");
+      sandbox.on(nextInfo, sandboxInfo[0], Reply.disconnect());
+
+      var out = new ByteArrayOutputStream();
+      var err = new ByteArrayOutputStream();
+      var beforeDrop = new AtomicReference<List<String>>();
+      // Arm the observation after the stage 0 lookup, so it sees output at the next info
+      // request, before the transport failure can reach the command.
+      sandbox.before(
+          requests.get(4).replace(" Bearer sandbox-key", ""),
+          () -> sandbox.before(nextInfo, () -> beforeDrop.set(outputLines(out))));
+      int status =
+          Ae.run(
+              arguments,
+              work,
+              new PrintStream(out, true, StandardCharsets.UTF_8),
+              new PrintStream(err, true, StandardCharsets.UTF_8));
+
+      var interrupted = new TreeMap<>(starting);
+      CaseFiles.expectedReceipts(FIXTURES, directory, interrupted);
+      interrupted.keySet().removeIf(path -> path.startsWith("receipts/r-000000000002/"));
+      CaseFiles.expectedIndex(FIXTURES, CASES.resolve("failed-staged"), interrupted);
+      CaseFiles.assertSameFiles(interrupted, CaseFiles.read(work));
+      var expectedRequests = new ArrayList<>(requests.subList(0, 6));
+      // The JDK retries the read once after EOF before the status line.
+      expectedRequests.add(requests.get(5));
+      assertEquals(expectedRequests, sandbox.requests());
+      assertEquals(requests(directory, "live"), live.requests());
+      assertEquals(puts(directory, expectedRequests), sandbox.putText());
+
+      assertEquals(ExitCode.IO.status(), status);
+      assertEquals(List.of(), outputLines(err));
+      String failure =
+          "{\"event\":\"failed\",\"fault\":{\"kind\":\"io\","
+              + "\"message\":\"requesting the server failed: IOException\","
+              + "\"path\":\"http://127.0.0.1:"
+              + sandbox.port()
+              + "/v1/info\"}}";
+      var interruptedEvents = new ArrayList<>(beforeStageOne);
+      interruptedEvents.add(failure);
+      assertEquals(interruptedEvents, outputLines(out));
+      assertEquals(beforeStageOne, beforeDrop.get(), "events when the next info request arrived");
+
+      // The first apply published version 4 before it sent stage 0.
+      String updatedInfo =
+          sandboxInfo[1].body().replace("\"protection_version\":3", "\"protection_version\":4");
+      sandbox.on(nextInfo, new Reply(200, updatedInfo));
+      CaseFiles.Run resumed = CaseFiles.run(arguments, work);
+
+      String finished =
+          "{\"cells\":1,\"event\":\"finished\",\"plan_id\":\"" + arguments.get(2) + "\"}";
+      assertEquals(ExitCode.FINISHED.status(), resumed.status());
+      assertEquals("", resumed.err());
+      assertEquals(
+          List.of(events.getFirst(), events.get(2), finished), resumed.out().lines().toList());
+      expectedRequests.addAll(requests.subList(0, 3));
+      expectedRequests.addAll(requests.subList(6, requests.size()));
+      assertEquals(expectedRequests, sandbox.requests());
+      CaseFiles.expectedReceipts(FIXTURES, directory, starting);
+      CaseFiles.expectedIndex(FIXTURES, directory, starting);
+      CaseFiles.assertSameFiles(starting, CaseFiles.read(work));
+    }
+  }
+
+  private static List<String> outputLines(ByteArrayOutputStream stream) {
+    return stream.toString(StandardCharsets.UTF_8).lines().toList();
+  }
+
+  private static Map<String, String> ports(Path work, ScriptedMod sandbox, int livePort) {
+    return Map.of(
+        "{sandbox}",
+        Integer.toString(sandbox.port()),
+        "{live}",
+        Integer.toString(livePort),
+        "{site}",
+        work.toString());
+  }
+
   // A port nothing listens on: the port a mod had before it was closed.
   private static int closedPort() throws IOException {
     try (var mod = new ScriptedMod(ReplyPolicy.LITERAL)) {
@@ -168,16 +262,8 @@ class ApplyConformanceTest {
         var live = new ScriptedMod(ReplyPolicy.LITERAL);
         var silent = new ServerSocket(0, 1, InetAddress.getByAddress(new byte[] {127, 0, 0, 1}));
         var stalled = new StalledServer(STALLED_ANSWER)) {
-      int livePort = livePort(directory, live, silent, stalled);
-      Map<String, String> ports =
-          Map.of(
-              "{sandbox}",
-              Integer.toString(sandbox.port()),
-              "{live}",
-              Integer.toString(livePort),
-              "{site}",
-              work.toString());
-      Map<String, byte[]> expected = start(directory, work, ports);
+      Map<String, byte[]> expected =
+          start(directory, work, ports(work, sandbox, livePort(directory, live, silent, stalled)));
       for (var file : history.entrySet()) {
         Files.write(work.resolve(file.getKey()), file.getValue());
       }

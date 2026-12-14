@@ -60,12 +60,25 @@ final class ApplyCommand implements SiteCommand {
     ApplyMode mode = dryRun ? ApplyMode.DRY_RUN : ApplyMode.APPLY;
     return SiteCommand.reportingFailure(
         events,
-        () ->
-            report(
-                new Engine(site)
-                    .apply(
-                        plan, servers, server, mode, found -> events.emit(new Event.Warned(found))),
-                events));
+        () -> {
+          ApplyOutcome outcome =
+              new Engine(site)
+                  .apply(
+                      plan,
+                      servers,
+                      server,
+                      mode,
+                      found -> events.emit(new Event.Warned(found)),
+                      (planId, sent) ->
+                          events.emit(
+                              new Event.StageApplied(
+                                  planId,
+                                  sent.stage(),
+                                  sent.receiptId(),
+                                  sent.path(),
+                                  sent.cells())));
+          return report(outcome, events);
+        });
   }
 
   /// Emits the events that say how the apply ended.
@@ -78,11 +91,6 @@ final class ApplyCommand implements SiteCommand {
         yield ExitCode.FINISHED;
       }
       case ApplyOutcome.Staged staged -> {
-        for (ApplyOutcome.Sent sent : staged.sent()) {
-          events.emit(
-              new Event.StageApplied(
-                  staged.planId(), sent.stage(), sent.receiptId(), sent.path(), sent.cells()));
-        }
         if (!staged.findings().isEmpty()) {
           events.emit(new Event.Refused(staged.findings()));
           yield ExitCode.REFUSED;

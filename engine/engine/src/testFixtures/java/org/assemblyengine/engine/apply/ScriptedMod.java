@@ -26,11 +26,18 @@ import org.assemblyengine.canonical.json.Fingerprint;
 /// fingerprint of the last body posted to it, as a real mod's state holds the fingerprint of the
 /// body it accepted. A test cannot know that body before the command builds it.
 public final class ScriptedMod implements AutoCloseable {
+  private static final int DISCONNECT = 0;
+
   /// The fingerprint a reply holds in place of the last posted body's.
   public static final String LAST_POSTED = "sha256:" + "0".repeat(64);
 
   /// What the mod answers.
-  public record Reply(int status, String body) {}
+  public record Reply(int status, String body) {
+    /// Drops the connection before sending a status line.
+    public static Reply disconnect() {
+      return new Reply(DISCONNECT, "");
+    }
+  }
 
   /// Whether reply bodies substitute the last posted fingerprint.
   public enum ReplyPolicy {
@@ -95,6 +102,10 @@ public final class ScriptedMod implements AutoCloseable {
             action.run();
           }
           observer.accept(target);
+          if (reply.status() == DISCONNECT) {
+            exchange.close();
+            return;
+          }
           byte[] body = text.getBytes(StandardCharsets.UTF_8);
           exchange.sendResponseHeaders(reply.status(), body.length == 0 ? -1 : body.length);
           try (OutputStream out = exchange.getResponseBody()) {

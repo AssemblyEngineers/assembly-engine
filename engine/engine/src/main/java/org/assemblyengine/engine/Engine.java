@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.assemblyengine.canonical.json.CodePointOrder;
@@ -640,6 +641,24 @@ public final class Engine {
       Consumer<List<Finding>> warned)
       throws EngineIoException {
     return new Applier(site).apply(plan, servers, server, mode, warned);
+  }
+
+  /// Applies the plan as [#apply(DigestPrefix, String, String, ApplyMode, Consumer)] does, with
+  /// progress for a staged plan.
+  ///
+  /// @param finished called with the full plan id and each stage applied by this run, once its
+  ///   receipt is done and merged into the index. It runs under the index lock before the next
+  ///   stage begins, so the caller can report that stage even if a later one fails. A callback
+  ///   exception ends the run after that stage has been committed.
+  public ApplyOutcome apply(
+      DigestPrefix plan,
+      String servers,
+      String server,
+      ApplyMode mode,
+      Consumer<List<Finding>> warned,
+      BiConsumer<String, ApplyOutcome.Sent> finished)
+      throws EngineIoException {
+    return new Applier(site).apply(plan, servers, server, mode, warned, finished);
   }
 
   /// Rolls back the apply receipt on the server `server` of the `servers` file: a sandbox, or the

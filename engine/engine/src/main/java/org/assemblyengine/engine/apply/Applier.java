@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.SortedSet;
 import java.util.TreeSet;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import org.assemblyengine.engine.apply.fidelity.Fidelity;
 import org.assemblyengine.engine.apply.server.Answers;
@@ -99,16 +100,17 @@ public final class Applier {
     this.site = site;
   }
 
-  /// What the steps after step 2 read and none changes: the plan, the families the read of the
-  /// site's block pack data gave, the name of the server applied to and the server, whether the run
-  /// stops before step 7, and the record a live apply's gate read, which the receipt keeps.
+  /// The inputs shared by the stages: the plan, the site's block pack families, the server and its
+  /// name, the apply mode, the live gate's record that the receipt keeps, and the progress
+  /// callback.
   private record Run(
       PlanReading.Accepted plan,
       List<Family> families,
       String targetName,
       ApplyMode mode,
       Servers.Server server,
-      Optional<byte[]> review) {}
+      Optional<byte[]> review,
+      BiConsumer<String, ApplyOutcome.Sent> finished) {}
 
   /// What step 2 gives the run: the server applied to, the first info received from it, and the
   /// record a live apply's gate read.
@@ -164,6 +166,19 @@ public final class Applier {
       ApplyMode mode,
       Consumer<List<Finding>> warned)
       throws EngineIoException {
+    return apply(prefix, serversFile, targetName, mode, warned, (_, _) -> {});
+  }
+
+  /// Applies the plan and hands over each newly applied stage after its index merge, while the
+  /// index lock still covers that stage and before any work on the next stage.
+  public ApplyOutcome apply(
+      DigestPrefix prefix,
+      String serversFile,
+      String targetName,
+      ApplyMode mode,
+      Consumer<List<Finding>> warned,
+      BiConsumer<String, ApplyOutcome.Sent> finished)
+      throws EngineIoException {
     Outcome<PlanReading.Accepted> read = readPlan(prefix);
     if (!(read instanceof Outcome.Done<PlanReading.Accepted>(var plan))) {
       return refused(read);
@@ -180,7 +195,14 @@ public final class Applier {
     }
 
     var run =
-        new Run(plan, blockPacks.families(), targetName, mode, reached.server(), reached.review());
+        new Run(
+            plan,
+            blockPacks.families(),
+            targetName,
+            mode,
+            reached.server(),
+            reached.review(),
+            finished);
     return switch (mode) {
       case APPLY -> settled(run, serversFile, reached.info());
       case DRY_RUN -> unsettled(run, reached.info());
@@ -564,6 +586,7 @@ public final class Applier {
       }
 
       sent.add(done);
+      run.finished().accept(plan.planId(), done);
       int following = stage.getAsInt() + 1;
       if (following == plan.staging().orElseThrow().stages().size()) {
         return new ApplyOutcome.Staged(plan.planId(), sent, List.of());
