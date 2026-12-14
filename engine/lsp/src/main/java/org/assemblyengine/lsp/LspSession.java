@@ -24,7 +24,6 @@ final class LspSession {
   private final Queue<CompletableFuture<?>> callbacks = new ConcurrentLinkedQueue<>();
   private State state = State.NEW;
   private boolean awaitingActivation;
-  private volatile boolean ended;
 
   /// A session that reads framed messages from `input` and writes them to `output`.
   LspSession(InputStream input, OutputStream output, Operations operations) {
@@ -152,14 +151,17 @@ final class LspSession {
     SHUTDOWN
   }
 
-  /// Whether asynchronous output has failed.
-  private sealed interface OutputState permits Healthy, OutputFailed {}
+  /// Whether asynchronous output is healthy, has failed or belongs to an ended session.
+  private sealed interface OutputState permits Healthy, OutputFailed, Ended {}
 
   /// Output has not failed.
   private record Healthy() implements OutputState {}
 
   /// The first asynchronous output failure.
   private record OutputFailed(IOException failure) implements OutputState {}
+
+  /// The reader has finished, so no callback can report another failure to it.
+  private record Ended() implements OutputState {}
 
   /// Reads until exit or EOF, returning the process status required by the lifecycle.
   int run() throws IOException {
@@ -287,25 +289,30 @@ final class LspSession {
 
   /// Registers an asynchronous editor request so cancellation can win before its reply.
   private void editorRequest(JsonRpc.Request request) throws IOException {
-    Optional<CompletableFuture<JsonObject>> response = requests.register(request.id());
-    if (response.isEmpty()) {
-      channel.write(JsonRpc.error(request.id(), -32600, "Invalid Request"));
+    JsonValue id = request.id();
+    Optional<CompletableFuture<JsonObject>> registered = requests.register(id);
+    if (registered.isEmpty()) {
+      channel.write(JsonRpc.error(id, -32600, "Invalid Request"));
       return;
     }
+    CompletableFuture<JsonObject> response = registered.orElseThrow();
     callbacks.removeIf(CompletableFuture::isDone);
-    callbacks.add(response.orElseThrow().thenAccept(this::writeAsync));
+    callbacks.add(response.thenAccept(this::writeAsync));
     var call = new Call(request.method(), request.params());
     Optional<CompletableFuture<Reply>> answer = operations.request(call);
     if (answer.isEmpty()) {
-      requests.fail(request.id(), -32601, "Method not found");
+      requests.fail(id, -32601, "Method not found");
       return;
     }
     callbacks.add(
         answer
             .orElseThrow()
             .handle((reply, failure) -> {
+              if (!requests.claim(id, response)) {
+                return null;
+              }
               if (failure == null) {
-                finish(request.id(), reply);
+                response.complete(replyMessage(id, reply));
               } else {
                 failAsync(new IOException("editor request failed", failure));
               }
@@ -336,12 +343,12 @@ final class LspSession {
     return method.equals("ae/scene/designCells") || method.equals("ae/scene/tiles");
   }
 
-  /// Maps an operation's result to the registered response exactly once.
-  private void finish(JsonValue id, Reply reply) {
-    switch (reply) {
-      case Success success -> requests.complete(id, success.value());
-      case Failure failure -> requests.fail(id, failure.response(id));
-    }
+  /// Echoes the wire id of the registration whose reply the operation claimed.
+  private static JsonObject replyMessage(JsonValue id, Reply reply) {
+    return switch (reply) {
+      case Success success -> JsonRpc.result(id, success.value());
+      case Failure failure -> failure.response(id);
+    };
   }
 
   /// Handles lifecycle and cancellation notifications without blocking on editor requests.
@@ -382,7 +389,7 @@ final class LspSession {
 
   /// Propagates output failure to the reader by closing its input and retaining the cause.
   private synchronized void writeAsync(JsonObject message) {
-    if (ended) {
+    if (outputState.get() instanceof Ended) {
       return;
     }
     try {
@@ -394,7 +401,7 @@ final class LspSession {
 
   /// Forwards notification failures to both the publisher and the blocked reader.
   private synchronized void sendNotification(JsonObject message) throws IOException {
-    if (ended) {
+    if (outputState.get() instanceof Ended) {
       return;
     }
     try {
@@ -405,13 +412,21 @@ final class LspSession {
     }
   }
 
+  /// Retires the reader's registrations before the workspace closes and settles its waiters.
   private synchronized void finishSession() {
-    ended = true;
+    outputState.set(new Ended());
+    requests.clear();
+    callbacks.clear();
   }
 
-  /// Wakes the reader when an asynchronous operation can no longer serve the session.
+  /// Wakes a live reader without waiting for an output writer that may be blocked on the pipe.
   private void failAsync(IOException failure) {
-    outputState.updateAndGet(state -> state instanceof Healthy ? new OutputFailed(failure) : state);
+    OutputState previous =
+        outputState.getAndUpdate(
+            state -> state instanceof Healthy ? new OutputFailed(failure) : state);
+    if (previous instanceof Ended) {
+      return;
+    }
     try {
       channel.close();
     } catch (IOException closeFailure) {
