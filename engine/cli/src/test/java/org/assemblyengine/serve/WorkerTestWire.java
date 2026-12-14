@@ -7,7 +7,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.canonical.json.ReadResult;
 
 /// Gives CLI worker tests the front's framing and control codec.
 public final class WorkerTestWire {
@@ -44,6 +50,27 @@ public final class WorkerTestWire {
       if (frame instanceof Frames.Control control
           && Controls.report(control.value()) instanceof Controls.JobRegister registered) {
         return new Registration(registered.request(), registered.job());
+      }
+    }
+  }
+
+  /// Counts complete registration reports through a reply already observed by the client.
+  public static List<String> registrationsBeforeReply(byte[] transcript, long id)
+      throws IOException {
+    var input = new ByteArrayInputStream(transcript);
+    var registrations = new ArrayList<String>();
+    while (true) {
+      var frame =
+          Frames.read(input, Long.MAX_VALUE)
+              .orElseThrow(() -> new EOFException("worker transcript ended before reply " + id));
+      if (frame instanceof Frames.Control control
+          && Controls.report(control.value()) instanceof Controls.JobRegister registered) {
+        registrations.add(registered.job());
+      } else if (frame instanceof Frames.Message message
+          && CanonicalJson.readValue(message.body())
+              instanceof ReadResult.Accepted(JsonObject reply)
+          && new JsonInteger(id).equals(reply.members().get("id"))) {
+        return List.copyOf(registrations);
       }
     }
   }

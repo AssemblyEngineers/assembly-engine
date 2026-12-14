@@ -53,6 +53,7 @@ import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.serve.Delivery;
 import org.assemblyengine.serve.JobRecords;
 import org.assemblyengine.serve.ToolBinding;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -128,6 +129,52 @@ class WorkerSolveTest {
   @Test
   void lateDiscardSuppressesReturnedSolution() throws Exception {
     cancellationBeforeFinish(JobAction.DISCARD, Boundary.AFTER_SOLVER_EXIT);
+  }
+
+  @Test
+  void aRunningStartSharesOnlyWithItsSnapshotAndServeSession() throws Exception {
+    var route = route("track.ae");
+    var original = checkpoint();
+    var retained = route.retained(ROUTE_SNAPSHOT, original);
+    writeRouteSite(8, "\"fixture.transport\"");
+    var changed = checkpoint();
+    String changedSnapshot = TransportJobSite.snapshot(changed);
+    long anotherServe = SERVE_NUMBER + 1L;
+    try (var worker = new WorkerSolveChannel(site);
+        var hold = new SolverHold(site)) {
+      var jobs = worker.newJobs();
+      jobs.handle(worker.channel(), route.start(1), retained);
+      worker.acknowledge(1, route.job());
+      hold.awaitEntry();
+
+      jobs.handle(worker.channel(), route.start(2), route.retained(changedSnapshot, changed));
+      jobs.handle(
+          worker.channel(), route.start(3), route.retained(ROUTE_SNAPSHOT, original, anotherServe));
+      jobs.handle(worker.channel(), route.start(4, "route", changedSnapshot), retained);
+      jobs.handle(
+          worker.channel(), route.start(5), route.retained(ROUTE_SNAPSHOT, null, SERVE_NUMBER));
+      jobs.handle(worker.channel(), route.start(6, "route", ROUTE_SNAPSHOT, 1), retained);
+      for (int id : List.of(2, 3, 4, 5, 6)) {
+        assertFalse(worker.transcript().contains("\"id\":" + id + ","), worker::transcript);
+      }
+      hold.release();
+
+      String changedJob = RouteSite.job(changedSnapshot, SERVE_NUMBER);
+      String otherSessionJob = RouteSite.job(ROUTE_SNAPSHOT, anotherServe);
+      worker.acknowledge(2, changedJob);
+      worker.acknowledge(3, otherSessionJob);
+      worker.awaitIdle();
+      assertEquals(new JsonString(changedJob), worker.response(2).members().get("job"));
+      assertEquals(new JsonString(otherSessionJob), worker.response(3).members().get("job"));
+      for (int id : List.of(4, 5)) {
+        assertEquals(new JsonInteger(-32801), errorObject(worker, id).members().get("code"));
+        assertEquals("Content modified", error(worker, id));
+      }
+      assertEquals("Unknown element", error(worker, 6));
+      assertEquals(
+          List.of(route.job(), changedJob, otherSessionJob),
+          JobRecords.registered(worker.output()));
+    }
   }
 
   /// The cancellation operation exercised by the worker test.
@@ -983,16 +1030,7 @@ class WorkerSolveTest {
             Map.of(
                 "rootUri", new JsonString(site.toUri().toString()),
                 "capabilities", new JsonObject(Map.of())));
-    private final String job =
-        Fingerprint.of(
-                new JsonObject(
-                    Map.of(
-                        "component", new JsonString("fixture.transport"),
-                        "solver", new JsonString("route"),
-                        "element", new JsonString("track"),
-                        "snapshot", new JsonString(ROUTE_SNAPSHOT),
-                        "serve", new JsonInteger(SERVE_NUMBER))))
-            .digits();
+    private final String job = job(ROUTE_SNAPSHOT, SERVE_NUMBER);
 
     private RouteSite(String path, Map<String, String> fingerprints) {
       this.path = path;
@@ -1004,25 +1042,47 @@ class WorkerSolveTest {
     }
 
     private Delivery.Retained retained(String snapshot, JsonObject checkpoint) {
-      return retained(snapshot, checkpoint, editor(List.of(), List.of()));
+      return retained(snapshot, checkpoint, SERVE_NUMBER);
+    }
+
+    private Delivery.Retained retained(
+        String snapshot, @Nullable JsonObject checkpoint, long serve) {
+      return retained(snapshot, checkpoint, editor(List.of(), List.of()), serve);
     }
 
     private Delivery.Retained retained(
         String snapshot, JsonObject checkpoint, Delivery.Current current) {
+      return retained(snapshot, checkpoint, current, SERVE_NUMBER);
+    }
+
+    private Delivery.Retained retained(
+        String snapshot, @Nullable JsonObject checkpoint, Delivery.Current current, long serve) {
       var load =
           new Delivery.Load(
               fingerprints,
               List.of("fixture.transport"),
               List.of(),
-              Optional.of(checkpoint),
+              Optional.ofNullable(checkpoint),
               0,
               current,
-              SERVE_NUMBER);
+              serve);
       return new Delivery.Retained(Optional.of(snapshot), false, Optional.of(load));
     }
 
     private String job() {
       return job;
+    }
+
+    private static String job(String snapshot, long serve) {
+      return Fingerprint.of(
+              new JsonObject(
+                  Map.of(
+                      "component", new JsonString("fixture.transport"),
+                      "solver", new JsonString("route"),
+                      "element", new JsonString("track"),
+                      "snapshot", new JsonString(snapshot),
+                      "serve", new JsonInteger(serve))))
+          .digits();
     }
 
     private Path directory() {
@@ -1046,9 +1106,15 @@ class WorkerSolveTest {
     }
 
     private JsonObject start(long id, String solver, String snapshot) {
+      return start(id, solver, snapshot, 0);
+    }
+
+    private JsonObject start(long id, String solver, String snapshot, int line) {
       var target = new LinkedHashMap<String, JsonValue>();
       target.put("path", new JsonString(path));
-      target.put("start", json("{\"line\":0,\"character\":0}"));
+      target.put(
+          "start",
+          new JsonObject(Map.of("line", new JsonInteger(line), "character", new JsonInteger(0))));
       if (snapshot != null) target.put("snapshot", new JsonString(snapshot));
       return jobRequest(
           id,

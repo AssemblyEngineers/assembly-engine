@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -22,6 +23,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.ReadResult;
@@ -243,6 +247,115 @@ class ServeServerTest {
     assertEquals(0, status.get());
     assertEquals(22, read.size());
     assertTrue(compile.destroyed());
+  }
+
+  @Test
+  void exitStillDetectsAStallAfterTheClientReadsOneMorePart() throws Exception {
+    var exitRead = new CompletableFuture<Void>();
+    var timers = new ConcurrentLinkedQueue<Runnable>();
+    var output = new GatedOutput();
+    var streams =
+        new ServeServer.Streams(
+            observeEof(exitRead), output, new PrintStream(OutputStream.nullOutputStream()));
+    var status =
+        CompletableFuture.supplyAsync(
+            () -> {
+              try {
+                return ServeServer.run(
+                    streams, PROTOCOL, children, site, (_, task) -> timers.add(task));
+              } catch (IOException failure) {
+                throw new CompletionException(failure);
+              }
+            },
+            Front.OWN_THREAD);
+    Path ledger = site.resolve(".ae/jobs/serve-1");
+    try {
+      send(request("0", "initialize", "{\"rootUri\":\"file:///site\"}"));
+      Front.within(output.headerStarted::get);
+      send(request("1", "shutdown", ""));
+      send(notification("exit", ""));
+      input.close();
+      Front.within(exitRead::get);
+      assertTrue(Files.exists(ledger));
+
+      output.releaseHeader.countDown();
+      Front.within(output.bodyStarted::get);
+      // The header's timer sees progress. Only a timer armed during the drain can detect this
+      // stall.
+      timers.remove().run();
+      assertEquals(1, timers.size(), "the blocked body needs its own stall timer after exit");
+      timers.remove().run();
+
+      int result = Front.within(status::get);
+      assertEquals(0, result);
+      assertTrue(children.last(Launcher.Role.COMPILE).destroyed());
+      assertTrue(Files.notExists(ledger));
+      output.releaseBody.countDown();
+      Front.within(output.flushStarted::get);
+      assertTrue(timers.isEmpty(), "a writer that resumes after teardown must not arm a timer");
+    } finally {
+      input.close();
+      output.releaseHeader.countDown();
+      output.releaseBody.countDown();
+      Front.within(status::get);
+      children.last(Launcher.Role.COMPILE).exit();
+    }
+  }
+
+  /// EOF is read after the router has handled the last complete client frame.
+  private InputStream observeEof(CompletableFuture<Void> eof) {
+    return new FilterInputStream(input.input()) {
+      @Override
+      public int read() throws IOException {
+        int value = super.read();
+        if (value < 0) eof.complete(null);
+        return value;
+      }
+
+      @Override
+      public int read(byte[] bytes, int offset, int length) throws IOException {
+        int count = super.read(bytes, offset, length);
+        if (count < 0) eof.complete(null);
+        return count;
+      }
+    };
+  }
+
+  /// Allows one frame header to finish while holding the next part of the same frame.
+  private static final class GatedOutput extends OutputStream {
+    private final CompletableFuture<Void> headerStarted = new CompletableFuture<>();
+    private final CompletableFuture<Void> bodyStarted = new CompletableFuture<>();
+    private final CompletableFuture<Void> flushStarted = new CompletableFuture<>();
+    private final CountDownLatch releaseHeader = new CountDownLatch(1);
+    private final CountDownLatch releaseBody = new CountDownLatch(1);
+
+    @Override
+    public void write(int value) {
+      throw new AssertionError("the test protocol writes whole parts");
+    }
+
+    @Override
+    public void write(byte[] bytes, int offset, int length) throws IOException {
+      if (headerStarted.complete(null)) {
+        awaitRelease(releaseHeader);
+      } else if (bodyStarted.complete(null)) {
+        awaitRelease(releaseBody);
+      }
+    }
+
+    @Override
+    public void flush() {
+      flushStarted.complete(null);
+    }
+
+    private static void awaitRelease(CountDownLatch release) throws IOException {
+      try {
+        if (!release.await(30, TimeUnit.SECONDS)) throw new IOException("output was not released");
+      } catch (InterruptedException failure) {
+        Thread.currentThread().interrupt();
+        throw new IOException(failure);
+      }
+    }
   }
 
   @Test

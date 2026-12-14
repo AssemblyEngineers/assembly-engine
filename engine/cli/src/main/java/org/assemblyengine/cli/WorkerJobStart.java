@@ -51,7 +51,7 @@ record WorkerJobStart(String component, String solver, ToolRequest.Target target
     return Optional.of(new Captured(capture, projection, selected));
   }
 
-  /// Job identity uses the resolved element, independent of the request's position encoding.
+  /// The resolved element and snapshot name the same job across recompiles of the same inputs.
   String jobId(WorkerCheckpoint checkpoint, String element) {
     return Fingerprint.of(
             new JsonObject(

@@ -62,13 +62,19 @@ final class WorkerJobs implements Worker.Jobs {
   }
 
   /// Captured values used to resolve another start without loading authoring code.
-  private record StartKey(
-      Delivery.Retained retained,
-      String component,
-      String solver,
-      String element,
-      ToolBinding binding,
-      ToolProjection projection) {}
+  private record PinnedStart(
+      Delivery.Retained retained, String element, ToolBinding binding, ToolProjection projection) {}
+
+  /// A request past the snapshot guards can resolve its target against a running job's binding.
+  private record ShareableStart(WorkerJobStart request, WorkerCheckpoint checkpoint) {
+    /// Uses the directory's identity to check scope before resolving the requested position.
+    boolean names(String job, PinnedStart pinned) {
+      return job.equals(request.jobId(checkpoint, pinned.element()))
+          && WorkerBinding.target(pinned.binding(), pinned.projection(), request.target())
+              .filter(element -> pinned.element().equals(element.name()))
+              .isPresent();
+    }
+  }
 
   /// A catalog and the solver it offers for this request.
   private record RegisteredSolver(Catalog catalog, OfferedSolver solver) {}
@@ -78,7 +84,7 @@ final class WorkerJobs implements Worker.Jobs {
 
   /// A solve and requests waiting for its actual exit.
   private record Running(
-      StartKey key, SolveJob solve, List<ResultRequest> results, List<JsonObject> cancels) {}
+      PinnedStart start, SolveJob solve, List<ResultRequest> results, List<JsonObject> cancels) {}
 
   /// A result request and the editor state retained when the worker took it.
   private record ResultRequest(
@@ -130,10 +136,10 @@ final class WorkerJobs implements Worker.Jobs {
 
   /// Joins a running job or its generation's preparation, otherwise reserves the preparation.
   private synchronized boolean joinStart(
-      ChildChannel channel, JsonObject message, Delivery.Retained retained, WorkerJobStart request)
+      ChildChannel channel, JsonObject message, Delivery.Retained retained, ShareableStart request)
       throws IOException {
     for (var entry : running.entrySet()) {
-      if (matches(entry.getValue().key(), retained, request)) {
+      if (request.names(entry.getKey(), entry.getValue().start())) {
         started(channel, message, entry.getKey());
         return true;
       }
@@ -181,8 +187,8 @@ final class WorkerJobs implements Worker.Jobs {
               message,
               WorkerResult.response(site, Objects.requireNonNull(record), retained));
         } else {
-          var key = active.key();
-          var text = WorkerResult.current(site, key.binding(), key.element(), retained);
+          var start = active.start();
+          var text = WorkerResult.current(site, start.binding(), start.element(), retained);
           active.results().add(new ResultRequest(message, retained, text));
         }
       }
@@ -224,24 +230,14 @@ final class WorkerJobs implements Worker.Jobs {
     }
   }
 
-  /// Parses starts eligible to share work on this exact captured generation.
-  private static Optional<WorkerJobStart> shareableStart(
+  /// Only a request for the currently usable checkpoint may join a running or preparing start.
+  private static Optional<ShareableStart> shareableStart(
       JsonObject message, Delivery.Retained retained) {
     if (retained.blocked()) return Optional.empty();
     return WorkerJobStart.read(message)
-        .filter(request ->
+        .flatMap(request ->
             WorkerCheckpoint.current(retained, request.target().snapshot().orElse(null))
-                .isPresent());
-  }
-
-  /// Resolves a request using only the values validated for the running solve.
-  private static boolean matches(StartKey key, Delivery.Retained retained, WorkerJobStart request) {
-    return key.retained().equals(retained)
-        && key.component().equals(request.component())
-        && key.solver().equals(request.solver())
-        && WorkerBinding.target(key.binding(), key.projection(), request.target())
-            .filter(element -> element.name().equals(key.element()))
-            .isPresent();
+                .map(checkpoint -> new ShareableStart(request, checkpoint)));
   }
 
   /// Orders the refusals before any job is registered with the front.
@@ -292,15 +288,8 @@ final class WorkerJobs implements Worker.Jobs {
     }
     var selection = admitted.orElseThrow();
     String element = selection.target().element().name();
-    var key =
-        new StartKey(
-            retained,
-            request.component(),
-            request.solver(),
-            element,
-            captured.binding(),
-            captured.projection());
-    launch(channel, message, request.jobId(checkpoint, element), key, registered, selection);
+    var start = new PinnedStart(retained, element, captured.binding(), captured.projection());
+    launch(channel, message, request.jobId(checkpoint, element), start, registered, selection);
   }
 
   /// Loads a validated checkpoint's catalog only if this generation can register authoring parts.
@@ -393,14 +382,14 @@ final class WorkerJobs implements Worker.Jobs {
       ChildChannel channel,
       JsonObject message,
       String job,
-      StartKey key,
+      PinnedStart start,
       RegisteredSolver registered,
       AdmittedTarget admitted)
       throws IOException {
     var solve =
         new SolveJob(registered.catalog(), (done, total) -> progress(channel, job, done, total));
     Path directory =
-        openJob(channel, Objects.requireNonNull(message.members().get("id")), job, key, solve);
+        openJob(channel, Objects.requireNonNull(message.members().get("id")), job, start, solve);
     started(channel, message, job);
     var pinned = admitted.target().problem().forSolver(registered.solver().declaration());
     JobEnd end;
@@ -412,8 +401,8 @@ final class WorkerJobs implements Worker.Jobs {
               solve,
               registered.solver(),
               pinned,
-              new Name(key.element()),
-              key.binding(),
+              new Name(start.element()),
+              start.binding(),
               WorkerSolveTarget.orderedMembers(admitted.members()));
     }
     finish(channel, job, end, pinned);
@@ -421,7 +410,7 @@ final class WorkerJobs implements Worker.Jobs {
 
   /// Keeps registration and directory reuse ordered with discard under the jobs monitor.
   private synchronized Path openJob(
-      ChildChannel channel, JsonValue request, String job, StartKey key, SolveJob solve)
+      ChildChannel channel, JsonValue request, String job, PinnedStart start, SolveJob solve)
       throws IOException {
     channel.registerJob(request, job);
     Path directory = directory(job);
@@ -429,14 +418,14 @@ final class WorkerJobs implements Worker.Jobs {
     Files.createDirectories(directory);
     completed.remove(job);
     discarded.remove(job);
-    running.put(job, new Running(key, solve, new ArrayList<>(), new ArrayList<>()));
-    var waiting = preparing.get(key.retained());
+    running.put(job, new Running(start, solve, new ArrayList<>(), new ArrayList<>()));
+    var waiting = preparing.get(start.retained());
     if (waiting == null) return directory;
     var iterator = waiting.iterator();
     while (iterator.hasNext()) {
       JsonObject pending = iterator.next();
-      var candidate = shareableStart(pending, key.retained());
-      if (candidate.isPresent() && matches(key, key.retained(), candidate.orElseThrow())) {
+      var candidate = shareableStart(pending, start.retained());
+      if (candidate.filter(value -> value.names(job, start)).isPresent()) {
         started(channel, pending, job);
         iterator.remove();
       }
@@ -489,8 +478,8 @@ final class WorkerJobs implements Worker.Jobs {
                 WorkerResult.done(
                     site,
                     job,
-                    active.key().binding(),
-                    active.key().element(),
+                    active.start().binding(),
+                    active.start().element(),
                     problem,
                     done.solution()));
       } catch (IllegalArgumentException invalid) {

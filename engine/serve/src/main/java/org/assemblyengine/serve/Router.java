@@ -213,6 +213,8 @@ final class Router implements Child.Listener {
   private @Nullable CompletableFuture<Void> finishing;
   private boolean workerStopping;
   private Phase phase = Phase.NEW;
+  // Exit closes admission before the writer is done. The final write still needs a deadline.
+  private boolean draining;
   private Delivery.@Nullable Begin begin;
   private ServeOptions options = new ServeOptions(ServeOptions.DEFAULT_LIMIT);
   private @Nullable JsonObject context;
@@ -326,6 +328,7 @@ final class Router implements Child.Listener {
   /// Ends the current children and waits for all current and retired processes and job cleanup.
   synchronized CompletableFuture<Void> finishAsync() {
     if (finishing != null) return finishing;
+    draining = false;
     closeSession();
     var exits = new ArrayList<>(retiredCompiles);
     exits.add(stoppedWorker);
@@ -672,6 +675,7 @@ final class Router implements Child.Listener {
       return;
     }
     int status = phase == Phase.SHUTDOWN ? 0 : 1;
+    draining = true;
     closeSession();
     end.complete(new End(status, Drain.WRITE));
   }
@@ -1524,19 +1528,22 @@ final class Router implements Child.Listener {
     }
   }
 
-  /// Watches a part of a message the writer is writing: if the client has read nothing 30 seconds
-  /// later, it has stalled. Once the session has ended there is nothing to watch, and the timers'
-  /// scheduler is shut down: a writer that a client unblocks after a give-up sets no timer.
+  /// Watches each write for progress, including writes started after exit while the queue drains.
   synchronized void writing(long progress) {
-    if (phase != Phase.ENDED) {
+    if (watchingClient()) {
       timers.after(STALL, () -> stallCheck(progress));
     }
   }
 
   private synchronized void stallCheck(long progress) {
-    if (client.stallSince(progress) && client.unread() > bound) {
+    if (watchingClient() && client.stallSince(progress) && client.unread() > bound) {
       disconnect();
     }
+  }
+
+  /// After teardown starts, a writer the client unblocks can no longer arm the timer.
+  private boolean watchingClient() {
+    return phase != Phase.ENDED || draining;
   }
 
   /// Ends a session whose client has read nothing for 30 seconds while more than the bound waited

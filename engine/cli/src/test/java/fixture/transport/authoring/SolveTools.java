@@ -47,6 +47,7 @@ public final class SolveTools implements Authoring {
       if (marked("solve-cancel")) return cancelled(job);
       String hold = System.getProperty("assembly.solveFixtureHold");
       if (hold != null) waitForRelease(Path.of(hold));
+      else if (marked("solve-hold")) waitForRelease(Path.of("solve-hold").toAbsolutePath());
       if (System.getProperty("assembly.solveFixtureLate") != null)
         job.progress(LATE_PROGRESS_PERCENT);
       return outcome(problem);

@@ -1530,7 +1530,7 @@ class RouterTest {
   }
 
   @Test
-  void aWriterUnblockedAfterTheSessionEndedSetsNoTimerOnTheShutScheduler() {
+  void aWriterUnblockedAfterTeardownSetsNoTimerOnTheShutScheduler() {
     var scheduler = Executors.newSingleThreadScheduledExecutor();
     var router =
         new Router(
@@ -1542,6 +1542,7 @@ class RouterTest {
             BOUND);
     router.start();
     router.clientEnded();
+    router.finish();
     scheduler.shutdownNow();
 
     assertDoesNotThrow(() -> router.writing(0));
