@@ -1,0 +1,15 @@
+{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-32"]}},"processId":null,"rootUri":"file:///site"}}
+{"jsonrpc":"2.0","method":"initialized","params":{}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"languageId":"ae","text":"deck crossing {\n  span = {min = [3, 5, 1] max = [8, 5, 6]}\n  grade = 6.25\n  # before\n  piers = [\n    # first\n    {\n      # second\n      at = 4\n      height = 2\n      style = plain\n    }\n    # third\n  ]\n  # after\n}\n\ntail loose {\n  # only\n}\n","uri":"file:///site/decks.ae","version":1}}}
+{"id":2,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"piers","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":[]}}
+{"id":3,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"arms","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":[]}}
+{"id":4,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"arms","target":{"path":"decks.ae","start":{"character":0,"line":17}},"value":[]}}
+{"id":5,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"arms","target":{"path":"removals.ae","start":{"character":0,"line":0}},"value":null}}
+{"id":6,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"arms","target":{"path":"removals.ae","start":{"character":0,"line":13}},"value":null}}
+{"id":7,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"span","target":{"path":"box.ae","start":{"character":0,"line":0}},"value":{"max":[8,6,6],"min":[3,5,1]}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"contentChanges":[{"text":"deck crossing {\n  span = { min = [3, 5, 1] max = [8, 5, 6] }\n  grade = 6.25\n  # before\n  # first\n  # second\n  # third\n  piers = []\n  # after\n}\n\ntail loose {\n  # only\n}\n"}],"textDocument":{"uri":"file:///site/decks.ae","version":2}}}
+{"id":8,"jsonrpc":"2.0","method":"ae/workspace/members","params":{"path":"decks.ae","start":{"character":0,"line":0}}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"languageId":"ae","text":"deck empty {\n  span = {min = [3, 5, 1] max = [8, 5, 6]}\n  grade = 6.25\n  piers = []\n  # before\n  arms = [\n    # empty list\n  ]\n  # after\n  after = crossing\n}\n","uri":"file:///site/empty.ae","version":1}}}
+{"id":9,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"arms","target":{"path":"empty.ae","start":{"character":0,"line":0}},"value":["west_abut"]}}
+{"id":10,"jsonrpc":"2.0","method":"shutdown"}
+{"jsonrpc":"2.0","method":"exit"}

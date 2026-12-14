@@ -1,0 +1,7 @@
+{
+  "id": "fixture.badread",
+  "api": "0.5.8",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.badread.Entry"
+}

@@ -1,0 +1,4 @@
+cells wall {
+  box = [0, 1, 0]
+  block = 7
+}

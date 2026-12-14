@@ -1,0 +1,1 @@
+An answer that is neither a 200 nor a refusal of the protocol with its own status is not stored.

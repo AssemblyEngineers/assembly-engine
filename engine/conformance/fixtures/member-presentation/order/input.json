@@ -1,0 +1,13 @@
+[
+  {"id":"defaultBeforeText","members":[{"name":"height","facts":{"label":"   ","default":"hold"}}]},
+  {"id":"groupBeforeMember","groups":[{"id":"empty","label":"   "}],"members":[{"name":"height","facts":{"default":"hold"}}]},
+  {"id":"attachmentBeforeDefault","members":[{"name":"height","declaration":{"name":"height","type":"NUMBER","optional":true},"facts":{"default":"hold"}}]},
+  {"id":"memberOrder","members":[{"name":"grade","facts":{"default":"hold"}},{"name":"height","facts":{"label":"   "}}]},
+  {"id":"factsBeforeFields","members":[{"name":"rows","facts":{"default":0},"fields":[{"name":"rise","facts":{"label":"   "}}]}]},
+  {"id":"fieldBeforeNextMember","members":[{"name":"rows","fields":[{"name":"rise","facts":{"label":"   "}}]},{"name":"height","facts":{"default":"hold"}}]},
+  {"id":"fieldOrder","members":[{"name":"rows","fields":[{"name":"slope","facts":{"default":"hold"}},{"name":"rise","facts":{"label":"   "}}]}]},
+  {"id":"legacyShapeBeforePresentation","declarations":[{"name":"mode","type":"CHOICE","optional":true,"words":[]},{"name":"height","type":"INTEGER","optional":true}],"members":[{"name":"height","facts":{"default":"hold"}}]},
+  {"id":"legacyComponentBeforePresentation","kind":"abutment","declarations":[{"name":"mode","type":"INTEGER"},{"name":"slot","type":"SLOT"}],"members":[{"name":"mode","facts":{"default":2}}]},
+  {"id":"defaultBeforeCondition","component":"fixture.terrain","kind":"terrain","members":[{"name":"floor","facts":{"default":0,"appliesWhen":{"member":"missing","words":["bowl"]}}}]},
+  {"id":"defaultBeforeFootprint","component":"fixture.terrain","kind":"terrain","members":[{"name":"floor","facts":{"default":0,"footprint":true}}]}
+]

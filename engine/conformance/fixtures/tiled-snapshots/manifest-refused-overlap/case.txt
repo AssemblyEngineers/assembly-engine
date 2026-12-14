@@ -1,0 +1,1 @@
+Two manifests whose tiles overlap. In the first the tiles are in key order and no two neighbors share a chunk, but the first and the third share the chunk at 0,1. In the second two different boxes have one key, 0,0, so they are not out of order and share that chunk. Both are refused as an overlap before any tile is read. Verifies R-TILE-21 and R-TILE-25.

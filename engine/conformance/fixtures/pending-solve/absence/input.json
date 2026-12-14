@@ -1,0 +1,11 @@
+{
+  "findings": [
+    {"id":"route","rule":"R-LOWER-28","name":"route","line":1,"code":"AE3003","cause":"refused","message":"route cannot be lowered: refused: missing_solution","standing":"error","reason":"missing_solution","absentSolved":true,"eligible":true},
+    {"id":"tie","rule":"R-LOWER-89","name":"tie","line":7,"code":"AE3003","cause":"dependency","message":"tie cannot be lowered: dependency.","standing":"error","failed":["route"]}
+  ],
+  "geometry": [
+    {"name":"route","lowered":false},
+    {"name":"optional","lowered":true,"currentX":4},
+    {"name":"tie","lowered":false}
+  ]
+}

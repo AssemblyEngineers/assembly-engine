@@ -1,0 +1,4 @@
+mid 0 solid 1 0 2 3 0 2 composed:shell envelope false slab minecraft:stone
+zap 0 solid 2 0 2 2 0 2 composed:body body false slab minecraft:dirt
+ant 0 solid 1 1 2 1 1 2 composed:body body false echo minecraft:stone
+ant 1 solid 3 1 2 3 1 2 composed:body body false echo minecraft:stone

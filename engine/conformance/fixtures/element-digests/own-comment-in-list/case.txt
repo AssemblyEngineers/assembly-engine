@@ -1,0 +1,1 @@
+A comment inside a list of positions changes nothing: the text of the member is the one-line list, not the several lines that canonical form gives a list that holds a comment. Verifies R-DIGEST-4.

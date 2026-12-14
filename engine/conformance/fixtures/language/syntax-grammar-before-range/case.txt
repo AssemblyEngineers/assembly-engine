@@ -1,0 +1,5 @@
+invalid
+A file with an integer out of range and, later, a value the grammar does not allow: a resource
+id with no quotes that starts with an upper case letter, which is neither a string nor a word,
+so the file stops matching at its first character in the grammar with words too. A file that
+does not match the grammar gets only the grammar finding. Verifies `R-LANG-28`.

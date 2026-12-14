@@ -1,0 +1,78 @@
+plugins {
+    id("assembly.java")
+}
+
+dependencies {
+    implementation(project(":authoring"))
+    implementation(project(":canonical-json"))
+    implementation(project(":engine"))
+    implementation(project(":lsp"))
+    implementation(project(":serve"))
+    implementation(libs.picocli)
+    testImplementation(testFixtures(project(":serve")))
+    add("conformanceImplementation", testFixtures(project(":engine")))
+    add("conformanceImplementation", testFixtures(project(":authoring")))
+    add("conformanceImplementation", testFixtures(project(":serve")))
+}
+
+tasks.test {
+    inputs.file(rootProject.file("../bin/ae-java"))
+    dependsOn(tasks.jar, tasks.named("libraryJars"))
+    dependsOn(
+        ":authoring:jar", ":authoring-api:jar", ":lsp:jar", ":serve:jar",
+        ":workspace:jar", ":engine:jar", ":canonical-json:jar", ":extension-api:jar",
+        ":sync-protocol:jar", ":world:jar"
+    )
+}
+
+val replayClasspath = rootProject.layout.projectDirectory.dir("build-logic/build/lsp-replay-classpath")
+val replayFiles = files(replayClasspath, fileTree(replayClasspath) { include("*.jar") })
+val prepareReplay = gradle.includedBuild("build-logic").task(":lspReplayClasspath")
+val cliTestClasses = layout.buildDirectory.dir("classes/java/test")
+
+dependencies {
+    add("conformanceImplementation", replayFiles)
+    add("conformanceImplementation", files(cliTestClasses))
+}
+
+tasks.named("compileConformanceJava") {
+    dependsOn(prepareReplay, tasks.testClasses)
+}
+
+tasks.named<Test>("conformance") {
+    dependsOn(prepareReplay, tasks.jar, tasks.named("libraryJars"), tasks.testClasses)
+    dependsOn(
+        ":authoring:jar", ":authoring-api:jar", ":lsp:jar", ":serve:jar",
+        ":workspace:jar", ":engine:jar", ":canonical-json:jar", ":extension-api:jar",
+        ":sync-protocol:jar", ":world:jar"
+    )
+    systemProperty("assembly.engineDir", rootProject.projectDir.absolutePath)
+    inputs.files(replayFiles).withPropertyName("replayClasspath")
+    inputs.dir(cliTestClasses).withPropertyName("cliTestClasses")
+    inputs.files(rootProject.file("../bin/ae"), rootProject.file("../bin/ae-java"))
+    inputs.files(layout.projectDirectory.file("src/conformance/resources/solve-offer-fields.txt"),
+        rootProject.file("../contracts/schemas/serve-job.schema.json"),
+        rootProject.file("../contracts/schemas/solve-events.schema.json"))
+        .withPropertyName("offerContracts")
+}
+
+// The finding catalog goes into the jar as the contract has it, in the package of the class that
+// reads it, so `ae explain` answers from the catalog the tool was built with.
+tasks.processResources {
+    from(rootDir.resolve("../contracts/findings.json")) {
+        into("org/assemblyengine/cli")
+    }
+}
+
+// The jars of the libraries cli runs on, outside the Gradle cache, for a tool that starts `ae` in
+// its own JVM from the built jars (engine/tools/TimeLoops.java). Not part of check.
+tasks.register<Sync>("libraryJars") {
+    from(
+        configurations.runtimeClasspath.map { classpath ->
+            classpath.incoming
+                .artifactView { componentFilter { it is ModuleComponentIdentifier } }
+                .files
+        }
+    )
+    into(layout.buildDirectory.dir("library-jars"))
+}

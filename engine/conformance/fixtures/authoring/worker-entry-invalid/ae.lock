@@ -1,0 +1,13 @@
+{
+  "components": {
+    "fixture.abstracted": "sha256:4510e914becd60f1f360fe5c44d1f19c0abcebd5f0544da54395a5e1b4fcf332",
+    "fixture.constructed": "sha256:75d07dac2eb8648470788c4b9458d949d842f0a83f5e76370cdc14a71b4574b4",
+    "fixture.hidden_ctor": "sha256:4f4a992eceeeeae568c7570639180d34eb9a75216ca54340882b3fbcb184057d",
+    "fixture.inherited": "sha256:53f6a75fac923c7cd10c0c6e79e3338b29c171f393436a623041f08e8cea0105",
+    "fixture.interfaced": "sha256:451831e9d6f854693d9bca895f990ef761d97abbe6d6d4f9146632c7375c7bf0",
+    "fixture.packaged": "sha256:8a9967de3265aff6f79351c2f0cd25a53c824897c8e40a62e10cfe8e8c8491f6",
+    "fixture.unrelated": "sha256:6c33a327620bd67b0e80f3851add085083040fd1dbcf4d042dc04dd1d183be44",
+    "fixture.via_interface": "sha256:2469bec8f54176def76dd67638b8859fb813e83b411899e6e820a1a00448893e"
+  },
+  "libraries": {}
+}

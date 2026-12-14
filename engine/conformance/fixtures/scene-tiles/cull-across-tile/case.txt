@@ -1,0 +1,1 @@
+A stone at the last column of one tile and a stone at the first column of the next: each tile holds the quads of its own cell and leaves out the face toward the other, which a cell of the other tile occludes. Verifies R-SCENE-9, R-SCENE-25 and R-SCENE-44.

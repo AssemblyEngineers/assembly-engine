@@ -1,0 +1,2 @@
+AE8006 invalid_members .ae/components/4ccc3adb4841bd2a792220c4d9678a6d01da62a2f8175fc08cce6126acbca1ab.jar fixture.loose_studio
+AE8006 invalid_members .ae/components/79189137012d58dccf38c8d21ff79e715461f86779d2ea98d9a40b9831c26516.jar fixture.loose_authoring

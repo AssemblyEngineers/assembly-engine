@@ -1,0 +1,1 @@
+An apply to a sandbox whose live server answers GET /v1/info 500 with a fault refusal: the info cannot be read, so the apply warns AE6015 unreadable, naming live, and goes on (R-APPLY-26), as a finding line before the applied line (R-APPLY-27), with the requests and the receipt of applied-text and exit status 0. The live mod receives the one info request.

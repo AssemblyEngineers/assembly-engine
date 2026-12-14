@@ -1,0 +1,1 @@
+The `chain` case interrupted after the job of `cut`, the last in solve order, ends `done`. No job would start after the interruption, so the run ends as it would without it: the results are saved together, offered as one review set and accepted whole, and no directory of a `done` job is removed. Verifies `R-SOLVE-31`.

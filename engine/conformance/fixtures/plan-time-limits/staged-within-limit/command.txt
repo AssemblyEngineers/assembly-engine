@@ -1,0 +1,9 @@
+plan
+--snapshot
+bda5
+--time-limit
+10m
+--registry
+505d
+--stage
+100

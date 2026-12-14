@@ -1,0 +1,326 @@
+package org.assemblyengine.cli;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Rational;
+import org.assemblyengine.lsp.ToolProjection;
+import org.assemblyengine.serve.ToolBinding;
+import org.junit.jupiter.api.Test;
+
+/// Adapts distinct captured element, file, digest and setting values for a tool.
+class WorkerBindingTest {
+  @Test
+  void selectsAnElementUsingTheCapturedSourceAndClientEncoding() {
+    var start = new Place.Position("road.ae", 1, 2);
+    var element =
+        new EditorResult.Element(
+            "r",
+            "road",
+            "fixture.road",
+            start,
+            start,
+            start,
+            start,
+            Optional.empty(),
+            Optional.empty());
+    var facts =
+        new ToolBinding.Facts(
+            List.of(element), List.of(), Optional.empty(), Optional.empty(), Optional.empty());
+    var binding =
+        new ToolBinding(
+            "snapshot",
+            Optional.of(1),
+            Map.of(),
+            Map.of(
+                "road.ae", new EditorResult.Source("😀road r {}".getBytes(StandardCharsets.UTF_8))),
+            Optional.empty(),
+            facts);
+    var projection =
+        ToolProjection.from(
+                new JsonObject(
+                    Map.of(
+                        "rootUri",
+                        new JsonString("file:///site"),
+                        "capabilities",
+                        new JsonObject(Map.of()))))
+            .orElseThrow();
+    assertEquals(
+        Optional.of(element),
+        WorkerBinding.target(
+            binding, projection, new ToolRequest.Target("road.ae", 0, 2, Optional.empty())));
+    assertTrue(
+        WorkerBinding.target(
+                binding, projection, new ToolRequest.Target("road.ae", 0, 1, Optional.empty()))
+            .isEmpty());
+    assertTrue(
+        WorkerBinding.target(
+                binding, projection, new ToolRequest.Target("other.ae", 0, 2, Optional.empty()))
+            .isEmpty());
+  }
+
+  @Test
+  void incompleteRetainedInputsAreNotPassedToTheTool() {
+    var at = new Place.Position("road.ae", 1, 1);
+    var kind =
+        new EditorResult.Kind(
+            "fixture.road",
+            "road",
+            Map.of("solved", "DATA_FILE", "refs", "ELEMENTS"),
+            List.of(),
+            List.of(new EditorResult.KindRead("refs", EditorResult.ReadKind.DIGEST, "")),
+            Optional.empty(),
+            Set.of(),
+            Map.of(),
+            Map.of());
+    var element =
+        new EditorResult.Element(
+            "r",
+            "road",
+            "fixture.road",
+            at,
+            at,
+            at,
+            at,
+            Optional.empty(),
+            Optional.empty(),
+            Map.of(
+                "solved", new EditorResult.Value(new JsonString("r.bin"), at, at),
+                "refs",
+                    new EditorResult.Value(
+                        new JsonArray(List.of(new JsonString("other"))), at, at)));
+    var metadata = new EditorResult.Metadata(List.of(kind), Map.of(), List.of(), List.of());
+    var load = new EditorResult.RegisteredLoad(Map.of(), List.of(), Optional.empty());
+    var digest = new EditorResult.Source(new byte[32]);
+    var noElement = new EditorResult.AuthoringCapture(Map.of(), Map.of(), Map.of(), Map.of());
+    var noFile =
+        new EditorResult.AuthoringCapture(
+            Map.of(), Map.of("r", Map.of()), Map.of("r", digest), Map.of("r", digest));
+    var noNamed =
+        new EditorResult.AuthoringCapture(
+            Map.of("data/r.bin", new EditorResult.Source(new byte[] {1})),
+            Map.of("r", Map.of("solved", "data/r.bin")),
+            Map.of("r", digest),
+            Map.of("r", digest));
+
+    for (var capture : List.of(noElement, noFile, noNamed)) {
+      var facts =
+          new ToolBinding.Facts(
+              List.of(element),
+              List.of(),
+              Optional.of(List.of()),
+              Optional.of(load),
+              Optional.of(capture));
+      var binding =
+          new ToolBinding(
+              "snapshot", Optional.of(1), Map.of(), Map.of(), Optional.of(metadata), facts);
+      assertTrue(WorkerBinding.element(binding, element).isEmpty());
+    }
+  }
+
+  @Test
+  void honorsThePresenceOfEachDeclaredRecordField() {
+    var at = new Place.Position("road.ae", 1, 1);
+    var kind =
+        new EditorResult.Kind(
+            "fixture.road",
+            "road",
+            Map.of("segments", "RECORDS"),
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            Set.of(),
+            Map.of(),
+            Map.of(
+                "segments",
+                List.of(
+                    new EditorResult.Field("length", "INTEGER", false, List.of()),
+                    new EditorResult.Field("smooth", "INTEGER", true, List.of()))));
+    var row = new JsonObject(Map.of("length", new JsonInteger(3)));
+    var segments = new EditorResult.Value(new JsonArray(List.of(row)), at, at);
+    var element =
+        new EditorResult.Element(
+            "r",
+            "road",
+            "fixture.road",
+            at,
+            at,
+            at,
+            at,
+            Optional.empty(),
+            Optional.empty(),
+            Map.of("segments", segments));
+
+    var metadata = new EditorResult.Metadata(List.of(kind), Map.of(), List.of());
+    var load = new EditorResult.RegisteredLoad(Map.of(), List.of(), Optional.empty());
+    var digests = Map.of("r", new EditorResult.Source(new byte[32]));
+    var capture =
+        new EditorResult.AuthoringCapture(Map.of(), Map.of("r", Map.of()), digests, digests);
+    var facts =
+        new ToolBinding.Facts(
+            List.of(element), List.of(), Optional.empty(), Optional.of(load), Optional.of(capture));
+    var binding =
+        new ToolBinding(
+            "snapshot", Optional.of(1), Map.of(), Map.of(), Optional.of(metadata), facts);
+
+    var value = WorkerBinding.element(binding, element).orElseThrow();
+    var record = value.record(new Name("segments"), 0);
+
+    var smooth = new Name("smooth");
+    var length = new Name("length");
+    assertFalse(record.has(smooth));
+    assertThrows(IllegalStateException.class, () -> record.integer(smooth));
+    assertThrows(IllegalArgumentException.class, () -> record.has(length));
+    assertEquals(3, record.integer(length));
+  }
+
+  @Test
+  void adaptsTheRetainedValuesAndDeclaredDigestOrder() {
+    var at = new Place.Position("road.ae", 1, 1);
+    var kind =
+        new EditorResult.Kind(
+            "fixture.road",
+            "road",
+            Map.of("width", "INTEGER", "solved", "DATA_FILE", "refs", "ELEMENTS"),
+            List.of(),
+            List.of(new EditorResult.KindRead("refs", EditorResult.ReadKind.DIGEST, "")),
+            Optional.empty(),
+            Set.of(),
+            Map.of(),
+            Map.of());
+    var group =
+        new EditorResult.Group(
+            "fixture.road",
+            "road_settings",
+            Map.of("limit", "INTEGER"),
+            Set.of(),
+            Map.of(),
+            Map.of());
+    var metadata = new EditorResult.Metadata(List.of(kind), Map.of(), List.of(), List.of(group));
+    var element =
+        new EditorResult.Element(
+            "r",
+            "road",
+            "fixture.road",
+            at,
+            at,
+            at,
+            at,
+            Optional.empty(),
+            Optional.empty(),
+            Map.of(
+                "width", new EditorResult.Value(new JsonInteger(7), at, at),
+                "solved", new EditorResult.Value(new JsonString("r.bin"), at, at),
+                "refs",
+                    new EditorResult.Value(
+                        new JsonArray(List.of(new JsonString("a"), new JsonString("b"))), at, at)));
+    var setting =
+        new EditorResult.Setting(
+            "road_settings",
+            "fixture.road",
+            at,
+            at,
+            Map.of("limit", new EditorResult.Value(new JsonInteger(11), at, at)));
+    byte[] own = new byte[32];
+    own[0] = 2;
+    byte[] first = new byte[32];
+    first[0] = 3;
+    byte[] second = new byte[32];
+    second[0] = 4;
+    var capture =
+        new EditorResult.AuthoringCapture(
+            Map.of("data/r.bin", new EditorResult.Source(new byte[] {8, 9})),
+            Map.of("r", Map.of("solved", "data/r.bin"), "a", Map.of(), "b", Map.of()),
+            Map.of(
+                "r",
+                new EditorResult.Source(own),
+                "a",
+                new EditorResult.Source(first),
+                "b",
+                new EditorResult.Source(second)),
+            Map.of(
+                "r",
+                new EditorResult.Source(own),
+                "a",
+                new EditorResult.Source(first),
+                "b",
+                new EditorResult.Source(second)));
+    var load =
+        new EditorResult.RegisteredLoad(
+            Map.of("fixture.road", "sha256:" + "a".repeat(64)),
+            List.of("fixture.road"),
+            Optional.empty());
+    var facts =
+        new ToolBinding.Facts(
+            List.of(element),
+            List.of(setting),
+            Optional.of(List.of()),
+            Optional.of(load),
+            Optional.of(capture));
+    var binding =
+        new ToolBinding(
+            "snapshot", Optional.of(1), Map.of(), Map.of(), Optional.of(metadata), facts);
+    var value = WorkerBinding.element(binding, element).orElseThrow();
+    assertEquals(7, value.integer(new Name("width")));
+    assertEquals(ByteBuffer.wrap(new byte[] {8, 9}), value.dataFile(new Name("solved")));
+    assertEquals(2, value.digest().get());
+    assertEquals(3, value.digestOf(new Name("refs"), 0).get());
+    assertEquals(4, value.digestOf(new Name("refs"), 1).get());
+    assertEquals(11, value.setting(new Name("limit")).integer());
+    assertTrue(value.digest().isReadOnly());
+  }
+
+  @Test
+  void restoresExactSettingDefaultsAndPrefersAWrittenValue() {
+    String component = "fixture.road";
+    var limit = new Name("limit");
+    var facts =
+        new EditorResult.MemberPresentation(
+            new JsonObject(Map.of("default", new JsonString("3/2"))), Map.of());
+    var presentation = new EditorResult.Presentation(Map.of("limit", facts), List.of());
+    var group =
+        new EditorResult.Group(
+            component,
+            "road_settings",
+            Map.of("limit", "NUMBER"),
+            Set.of("limit"),
+            Map.of(),
+            Map.of(),
+            presentation);
+    var metadata = new EditorResult.Metadata(List.of(), Map.of(), List.of(), List.of(group));
+    var load =
+        new EditorResult.RegisteredLoad(
+            Map.of(component, "sha256:" + "a".repeat(64)), List.of(component), Optional.empty());
+
+    var unset = WorkerBinding.settings(metadata, load, List.of()).own(component, limit);
+    assertFalse(unset.has());
+    assertEquals(new Rational(3, 2), unset.numberOrDefault());
+
+    var at = new Place.Position("settings.ae", 1, 1);
+    var written =
+        new EditorResult.Setting(
+            "road_settings",
+            component,
+            at,
+            at,
+            Map.of("limit", new EditorResult.Value(new JsonString("2.5"), at, at)));
+    var set = WorkerBinding.settings(metadata, load, List.of(written)).own(component, limit);
+    assertTrue(set.has());
+    assertEquals(new Rational(5, 2), set.numberOrDefault());
+  }
+}

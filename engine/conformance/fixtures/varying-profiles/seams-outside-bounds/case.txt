@@ -1,0 +1,1 @@
+A keyed sweep east from [0, 64, 0] to [4, 64, 0], inside bounds whose least x is 0, whose run c of heights 0 and 1 at station 0 narrows to one cell high (`R-LOWER-405`). Its seam cells at the first station, [-1, 64, 0] and [-1, 65, 0], lie outside the bounds, so they are open, and the one at the last station, [5, 64, 0], lies inside them (`R-LOWER-431`).

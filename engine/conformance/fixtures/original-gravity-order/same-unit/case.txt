@@ -1,0 +1,2 @@
+R-OGRAV-1 R-OGRAV-3
+Synthetic partner traits put both writes in one unit; gravity does not add a self-edge.

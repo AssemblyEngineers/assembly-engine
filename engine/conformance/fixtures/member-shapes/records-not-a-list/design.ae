@@ -1,0 +1,13 @@
+route route3 {
+  class = "transport:freeway_13"
+  points = []
+  mode = surface
+  stretches = {}
+}
+
+route route4 {
+  class = "transport:freeway_13"
+  points = []
+  mode = surface
+  stretches = [1, 2]
+}

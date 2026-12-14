@@ -1,0 +1,7 @@
+cells pillar {
+  box = {
+    min = [7, 1, 7]
+    max = [7, 4, 7]
+  }
+  block = "my-mod.v2:pillars/stone_1"
+}

@@ -1,0 +1,2 @@
+AE5270 unsettled_neighbor at middle.ae:1:7: The post of a wall middle sets cannot be predicted: unsettled_neighbor.
+planned: .ae/plans/p-dc91ae7e98470d44

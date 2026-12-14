@@ -1,0 +1,21 @@
+writes .ae/jobs/serve-1
+job trunk test.chain lay
+outcome trunk done
+job bridge test.chain lay
+capture trunk.solved proposal
+capture data/stores/test.chain/index proposal trunk
+outcome bridge done
+job cut test.chain lay
+capture bridge.solved proposal
+capture trunk.solved proposal
+capture data/stores/test.chain/bridge/span proposal bridge
+capture data/stores/test.chain/index proposal bridge
+outcome cut done
+saves trunk
+saves bridge
+saves cut
+review trunk bridge cut
+accept trunk bridge cut
+commits data/stores/test.chain/bridge/span bridge
+commits data/stores/test.chain/index bridge
+exit 0

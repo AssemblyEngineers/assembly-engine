@@ -1,0 +1,4 @@
+rim|2,1,2|minecraft:stone|minecraft:air|-
+water|2,1,0|minecraft:water[level=0]|minecraft:air|-
+floor|0,0,0|minecraft:stone|minecraft:air|-
+bank|3,1,1|minecraft:stone|minecraft:air|-

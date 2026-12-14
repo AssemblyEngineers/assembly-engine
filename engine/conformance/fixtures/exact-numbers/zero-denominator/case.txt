@@ -1,0 +1,1 @@
+A fraction with a zero denominator has no value and is a finding at the denominator, even with a numerator that is too large, which gets no finding of its own. Canonical form writes it as it was. Verifies R-NUM-10.

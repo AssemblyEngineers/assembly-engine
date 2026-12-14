@@ -1,0 +1,16 @@
+== shows
+--help after other options asks for help whatever else the line holds, here a missing --server (R-QUERY-24, R-HELP-1, R-HELP-2).
+== command
+info
+--servers
+servers.json
+--help
+== exit
+0
+== stdout
+Usage: ae info --servers <file> --server <name> [--help]
+Lists the dimensions of a server, with the game, mod and protocol it reports.
+It sends one request, and writes nothing.
+      --servers <file>   The servers.json, relative to the site.
+      --server <name>    The server of servers.json to ask.
+      --help             Print this help, and run nothing. Not with --json.

@@ -1,0 +1,1284 @@
+package org.assemblyengine.engine.plan;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.core.CapturedWorld;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.DesignCells;
+import org.assemblyengine.engine.core.DigestPrefix;
+import org.assemblyengine.engine.core.EditorCapture;
+import org.assemblyengine.engine.core.EditorInputs;
+import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.EditorResult.SolveState;
+import org.assemblyengine.engine.core.EditorResult.SolvedBinding;
+import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.LazyDesign;
+import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.core.Planned;
+import org.assemblyengine.engine.core.StoredResolution;
+import org.assemblyengine.engine.index.Chunk;
+import org.assemblyengine.engine.index.IndexReader;
+import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.language.Kinds;
+import org.assemblyengine.engine.language.Site;
+import org.assemblyengine.engine.language.SiteCheck;
+import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.language.SolvedFiles;
+import org.assemblyengine.engine.plan.cells.CellPlanner;
+import org.assemblyengine.engine.plan.core.Connection;
+import org.assemblyengine.engine.plan.core.ElementData;
+import org.assemblyengine.engine.plan.core.FamilyDeclarations;
+import org.assemblyengine.engine.plan.core.GroupSettings;
+import org.assemblyengine.engine.plan.core.Lowered;
+import org.assemblyengine.engine.plan.core.Post;
+import org.assemblyengine.engine.plan.core.Reports;
+import org.assemblyengine.engine.plan.core.Rules;
+import org.assemblyengine.engine.plan.core.SolvedData;
+import org.assemblyengine.engine.plan.core.WriteCell;
+import org.assemblyengine.engine.plan.directory.Staging;
+import org.assemblyengine.engine.plan.lower.Lowering;
+import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.receipt.ReceiptStore;
+import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.engine.registry.ComponentRegistry;
+import org.assemblyengine.engine.registry.Family;
+import org.assemblyengine.engine.registry.Loaded;
+import org.assemblyengine.engine.registry.LockedJars;
+import org.assemblyengine.engine.registry.LockedLibraries;
+import org.assemblyengine.engine.store.SnapshotCache;
+import org.assemblyengine.engine.store.SnapshotStore;
+import org.assemblyengine.engine.store.StoreLocks;
+import org.assemblyengine.engine.store.StoredFindings;
+import org.assemblyengine.engine.store.StoredKind;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.Mask;
+import org.assemblyengine.sync.protocol.Registry;
+import org.assemblyengine.world.Coordinates;
+import org.assemblyengine.world.physics.Physics;
+import org.assemblyengine.world.snapshot.SnapshotTiles;
+
+/// Compiles a site against a stored snapshot, or a manifest and its tiles, and a stored registry
+/// dump, and publishes the plan in the site's `.ae/plans/`. It reads the site, the stored files,
+/// the components and block packs the site locks, the receipt store and the ownership index, and
+/// contacts no server. A plan it publishes holds the snapshot store's plan lock from before the
+/// snapshot is selected until the plan is in place, so no prune removes the snapshot it reads
+/// before a plan names it; an editor compile publishes nothing and takes no lock. It writes the
+/// site's protections file beside the plans. The families the load gives carry the default payloads
+/// and the connection rules the cells are planned with.
+///
+/// A compile runs these steps in order: load the components and block packs, compile the site
+/// against their element kinds, lower the extension elements, plan the cells, read the ownership
+/// index for the elements to release and the claims that would clash (planning again when a claim
+/// or a rule needs a second pass), order and stage the write cells, and build the plan files.
+public final class Planner {
+  /// The mask of a block that names nothing the game owns.
+  private static final Mask NO_MASK = new Mask(List.of(), List.of(), List.of());
+
+  private final Path site;
+  private final String engineBuild;
+  private final ComponentRegistry.Session editorComponents;
+  private final SnapshotCache editorSnapshots;
+
+  /// A planner for the site directory, run by the engine build `engineBuild`
+  /// ([EngineBuild#current]).
+  public Planner(Path site, String engineBuild) {
+    this(site, engineBuild, new ComponentRegistry.Session());
+  }
+
+  /// A planner sharing captured component inputs with other editor compiles.
+  Planner(Path site, String engineBuild, ComponentRegistry.Session editorComponents) {
+    this(site, engineBuild, editorComponents, new SnapshotCache());
+  }
+
+  /// A planner sharing captured component inputs and the last loaded snapshot with other editor
+  /// compiles.
+  public Planner(
+      Path site,
+      String engineBuild,
+      ComponentRegistry.Session editorComponents,
+      SnapshotCache editorSnapshots) {
+    this.site = site;
+    this.engineBuild = engineBuild;
+    this.editorComponents = editorComponents;
+    this.editorSnapshots = editorSnapshots;
+  }
+
+  /// Plans the site against the stored snapshot and the stored registry dump the prefixes name,
+  /// with the components and block packs its `ae.lock` locks. A stored file that cannot be used, a
+  /// load with a finding, including a finding of the block pack data, or a finding of the language
+  /// stages, refuses the plan and writes nothing: the first leaves no cell content to plan from,
+  /// the second no element kinds to bind against and no payload, and the third no site, so no model
+  /// hash. A receipt store or a part of the ownership index that its reader refuses refuses the
+  /// plan too, as does a write order that would take support away too early. A finding of a single
+  /// element's cells, an element that cannot be lowered, or a stored snapshot of another dimension
+  /// than the site's, is published with a plan that blocks. Once its elements are lowered, a plan
+  /// in which an element waits for a solve is refused instead, with every finding of its cells, and
+  /// nothing is written, whatever the ownership index or the write order would have refused.
+  ///
+  /// A lowerer that fails in any other way ends the plan by throwing, before anything is written.
+  /// The plan is made without `--stage`, so it has no `stages.json`.
+  public Outcome<Planned> plan(DigestPrefix snapshot, DigestPrefix registry)
+      throws EngineIoException {
+    return plan(snapshot, registry, () -> {});
+  }
+
+  /// Plans the site as [#plan(DigestPrefix, DigestPrefix)] does, and runs `beforeWrite` once, on
+  /// the calling thread, after the compile and before the first file is written. A compile that
+  /// refuses or throws never runs it.
+  public Outcome<Planned> plan(DigestPrefix snapshot, DigestPrefix registry, Runnable beforeWrite)
+      throws EngineIoException {
+    // The lock comes before the snapshot is selected, and a plan that is written stands whatever
+    // its release does.
+    try (StoreLocks.Hold lock = StoreLocks.plan(site)) {
+      return lock.keeping(publish(compile(snapshot, registry), beforeWrite));
+    }
+  }
+
+  /// Plans the site as [#plan(DigestPrefix, DigestPrefix)] does, made with `--stage` and the most
+  /// cells of a stage given by `stage`. Such a plan has a `stages.json`, unless a unit fits in no
+  /// stage, which refuses the plan with `AE5260` and writes nothing. A plan in which an element
+  /// waits for a solve is refused as the plan without `--stage` is, before it is split.
+  public Outcome<Planned> plan(DigestPrefix snapshot, DigestPrefix registry, int stage)
+      throws EngineIoException {
+    return plan(snapshot, registry, stage, () -> {});
+  }
+
+  /// Plans the site as [#plan(DigestPrefix, DigestPrefix, int)] does, and runs `beforeWrite` as
+  /// [#plan(DigestPrefix, DigestPrefix, Runnable)] does.
+  public Outcome<Planned> plan(
+      DigestPrefix snapshot, DigestPrefix registry, int stage, Runnable beforeWrite)
+      throws EngineIoException {
+    try (StoreLocks.Hold lock = StoreLocks.plan(site)) {
+      return lock.keeping(publish(compile(snapshot, registry, stage), beforeWrite));
+    }
+  }
+
+  /// Publishes a successful compile and forwards any refusal.
+  private Outcome<Planned> publish(Outcome<Built> builtOutcome, Runnable beforeWrite)
+      throws EngineIoException {
+    return switch (builtOutcome) {
+      case Outcome.Refused<Built> refused -> refused.refusedAs();
+      case Outcome.Done<Built> done -> {
+        Built built = done.value();
+        byte[] protections = ProtectionsFile.of(built.site());
+        beforeWrite.run();
+        // Apply reads the protections from this file and never from the designs, so it is written
+        // first and a plan is never published without it.
+        ProtectionsFile.write(site, protections);
+        String path = new PlanPublisher(site).publish(built.plan());
+        yield new Outcome.Done<>(new Planned(built.plan().planId(), path, built.plan().findings()));
+      }
+    };
+  }
+
+  /// The plan built before anything is written.
+  ///
+  /// @param site the compiled site, whose protections the plan is published with
+  /// @param plan the plan's files
+  record Built(Site site, PlanFiles.Built plan) {}
+
+  /// The ordinary outcome and the source metadata retained once binding succeeds.
+  record Compilation(
+      Outcome<Built> outcome,
+      Optional<List<SiteCheck.BoundElement>> elements,
+      Map<String, Map<String, SolveState>> solved,
+      List<EditorResult.Setting> settings,
+      Optional<Site> site,
+      Optional<List<Lowered>> lowered,
+      Optional<SiteDirectory.Capture> designs,
+      Optional<StoredInputs.Loaded> stored,
+      Optional<Map<String, byte[]>> data,
+      Optional<Map<String, List<EditorCells.Cell>>> cells,
+      Optional<LazyDesign> design,
+      Optional<List<EditorResult.Input>> inputs,
+      Optional<EditorResult.Metadata> metadata,
+      List<EditorResult.Input> registryInputs,
+      Optional<EditorResult.RegisteredLoad> registeredLoad) {}
+
+  /// Compiles the site as [#plan(DigestPrefix, DigestPrefix)] does, and writes nothing: no plan and
+  /// no protections.
+  Outcome<Built> compile(DigestPrefix snapshot, DigestPrefix registry) throws EngineIoException {
+    return compile(snapshot, registry, Map.of());
+  }
+
+  /// Compiles against effective design bytes, without writing the buffers or the plan.
+  Outcome<Built> compile(DigestPrefix snapshot, DigestPrefix registry, Map<String, byte[]> buffers)
+      throws EngineIoException {
+    return compile(snapshot, registry, buffers, CompileMode.PLAN).outcome();
+  }
+
+  /// Compiles without publishing and retains a successful binding even on a later refusal.
+  Compilation compileForEditor(
+      DigestPrefix snapshot, DigestPrefix registry, Map<String, byte[]> buffers)
+      throws EngineIoException {
+    return compile(snapshot, registry, buffers, CompileMode.EDITOR);
+  }
+
+  /// Compiles without publishing and projects the retained inputs and bound elements for an editor.
+  public EditorResult editor(
+      DigestPrefix snapshot, DigestPrefix registry, Map<String, byte[]> buffers)
+      throws EngineIoException {
+    return editor(new EditorInputs(Optional.of(snapshot), Optional.of(registry)), buffers);
+  }
+
+  /// Compiles for an editor with whichever stored files are selected and usable.
+  ///
+  /// When both stored files are selected and read, the compile is the one `ae plan` makes, and its
+  /// findings are the plan's. Otherwise it runs every check that needs no stored snapshot: the
+  /// components, binding, the reads of the bound elements, and the registry merges when a registry
+  /// dump was read. The findings of a selected file that cannot be read come first, and that file
+  /// counts as unavailable to the checks that need it, rather than being replaced by another.
+  public EditorResult editor(EditorInputs selected, Map<String, byte[]> buffers)
+      throws EngineIoException {
+    var captured = new LinkedHashMap<String, byte[]>();
+    buffers.forEach((path, bytes) -> captured.put(path, bytes.clone()));
+    StoredInputs.Selection selection =
+        StoredInputs.select(new SnapshotStore(site, editorSnapshots), selected);
+
+    Optional<StoredInputs.Loaded> loaded = selection.loaded();
+    if (loaded.isPresent()) {
+      Compilation compilation =
+          components(
+              selected.snapshot().orElseThrow(),
+              loaded.orElseThrow(),
+              captured,
+              CompileMode.EDITOR);
+      return EditorProjection.of(
+          compilation, EditorStatus.planned(selection, compilation), selection);
+    }
+    return EditorProjection.of(sourceOnly(selection, captured), selection);
+  }
+
+  /// Reads what an editor compile of the buffers with the selected stored files would read, without
+  /// loading a component: the designs with the buffers overlaid and their disk bytes, the lock and
+  /// the jars it names, the data files and the selected stored files that can be read. The
+  /// libraries are those the lock names, which is what a load keeps when it reads the same lock.
+  public EditorCapture capture(EditorInputs selected, Map<String, byte[]> buffers)
+      throws EngineIoException {
+    var captured = new LinkedHashMap<String, byte[]>();
+    buffers.forEach((path, bytes) -> captured.put(path, bytes.clone()));
+    List<String> libraries = LockedLibraries.paths(site).orElse(List.of());
+    SiteDirectory.Capture designs = SiteDirectory.captureWithDisk(site, libraries, captured);
+    var data = SiteDirectory.captureData(site, libraries).bytes();
+    List<EditorResult.Input> registryInputs =
+        EditorProjection.registryInputs(LockedJars.read(site));
+    StoredInputs.Selection selection =
+        StoredInputs.select(new SnapshotStore(site, editorSnapshots), selected);
+    List<EditorResult.Input> inputs =
+        EditorProjection.inputs(
+            designs, registryInputs, EditorProjection.stored(selection), data, Set.of());
+    return new EditorCapture(inputs, EditorProjection.parsed(designs, registryInputs, inputs));
+  }
+
+  /// Judges a selector of a stored file of a kind without compiling, by the rules of `ae plan`.
+  public static StoredResolution resolve(Path site, StoredKind kind, DigestPrefix selector)
+      throws EngineIoException {
+    return StoredInputs.resolve(site, kind, selector);
+  }
+
+  /// What the checks that need no stored snapshot found.
+  ///
+  /// @param findings the findings in pipeline order: unreadable stored files, components, merges,
+  ///   binding and reads
+  /// @param components whether the components loaded
+  /// @param merges the merge findings, when a registry dump was read and the components loaded
+  /// @param site the bound site, when binding succeeded
+  /// @param unknownReads the bound extension elements whose reads cannot be read
+  /// @param captured the designs, bound elements, inputs and kinds the checks captured
+  record SourceOnly(
+      List<Finding> findings,
+      boolean components,
+      Optional<List<Finding>> merges,
+      Optional<Site> site,
+      List<Site.Extension> unknownReads,
+      Captured captured) {
+    SourceOnly {
+      findings = List.copyOf(findings);
+      merges = merges.map(List::copyOf);
+      unknownReads = List.copyOf(unknownReads);
+    }
+  }
+
+  /// What a source-only compile captured for the editor.
+  ///
+  /// @param designs the effective design bytes, once the components loaded
+  /// @param elements the bound elements, when binding reached them
+  /// @param inputs the captured input identities, once the components loaded
+  /// @param metadata the kinds and registry block ids, copied while the components were loaded
+  /// @param registryInputs the lock and jars, including a refused load
+  record Captured(
+      Optional<SiteDirectory.Capture> designs,
+      Optional<List<SiteCheck.BoundElement>> elements,
+      Map<String, Map<String, SolveState>> solved,
+      List<EditorResult.Setting> settings,
+      Optional<List<EditorResult.Input>> inputs,
+      Optional<EditorResult.Metadata> metadata,
+      List<EditorResult.Input> registryInputs,
+      Optional<EditorResult.RegisteredLoad> registeredLoad,
+      Optional<Map<String, byte[]>> data) {
+    /// Copies the captured collections.
+    Captured {
+      elements = elements.map(List::copyOf);
+      settings = List.copyOf(settings);
+      inputs = inputs.map(List::copyOf);
+      registryInputs = List.copyOf(registryInputs);
+    }
+  }
+
+  /// Loads the components and runs the checks that need no stored snapshot.
+  private SourceOnly sourceOnly(StoredInputs.Selection selection, Map<String, byte[]> buffers)
+      throws EngineIoException {
+    var registry = selection.registryInput().map(StoredInputs.RegistryInput::registry);
+    try (ComponentRegistry.Inspection inspection = editorComponents.inspect(site)) {
+      List<EditorResult.Input> registryInputs = EditorProjection.registryInputs(inspection);
+      var findings = new ArrayList<Finding>(selection.findings());
+
+      if (inspection.outcome() instanceof Outcome.Refused<Loaded> refused) {
+        findings.addAll(refused.findings());
+        var captured =
+            new Captured(
+                Optional.empty(),
+                Optional.empty(),
+                Map.of(),
+                List.of(),
+                Optional.empty(),
+                Optional.empty(),
+                registryInputs,
+                Optional.empty(),
+                Optional.empty());
+        return new SourceOnly(
+            findings, false, Optional.empty(), Optional.empty(), List.of(), captured);
+      }
+
+      Loaded components = ((Outcome.Done<Loaded>) inspection.outcome()).value();
+      Optional<List<Finding>> merges =
+          registry.map(dump -> ComponentRegistry.checkMerges(components.families(), dump));
+      merges.ifPresent(findings::addAll);
+      List<String> blockIds = registry.map(EditorProjection::blockIds).orElse(List.of());
+      return bind(
+          selection, components, buffers, new Before(registryInputs, findings, merges, blockIds));
+    }
+  }
+
+  /// What the source-only compile found before binding.
+  ///
+  /// @param registryInputs the lock and jars the components were loaded from
+  /// @param findings the findings so far, to which binding and the reads add
+  /// @param merges the merge findings, when a registry dump was read
+  /// @param blockIds the registry dump's block ids, empty without one
+  private record Before(
+      List<EditorResult.Input> registryInputs,
+      List<Finding> findings,
+      Optional<List<Finding>> merges,
+      List<String> blockIds) {
+    /// Copies the lists so binding adds to its own.
+    private Before {
+      registryInputs = List.copyOf(registryInputs);
+      findings = List.copyOf(findings);
+      merges = merges.map(List::copyOf);
+      blockIds = List.copyOf(blockIds);
+    }
+  }
+
+  /// Binds the captured designs and checks the reads of the bound extension elements.
+  private SourceOnly bind(
+      StoredInputs.Selection selection,
+      Loaded components,
+      Map<String, byte[]> buffers,
+      Before before)
+      throws EngineIoException {
+    List<EditorResult.Input> registryInputs = before.registryInputs();
+    var findings = new ArrayList<Finding>(before.findings());
+    Kinds kinds = components.kinds();
+    List<String> libraries = List.copyOf(kinds.libraries().keySet());
+    SiteDirectory.Capture designs = SiteDirectory.captureWithDisk(site, libraries, buffers);
+    var capture = SiteDirectory.captureData(site, libraries);
+    var data = capture.bytes();
+    Set<String> absentData = new TreeSet<>(CodePointOrder.INSTANCE);
+
+    SiteCheck.Inspection inspection =
+        SiteCheck.inspect(
+            designs.effective(),
+            kinds,
+            path -> {
+              boolean present = data.containsKey(path);
+              if (!present && SiteDirectory.recordAbsence(site, libraries, path))
+                absentData.add(path);
+              return present;
+            },
+            capture.solved());
+    List<EditorResult.Input> inputs =
+        EditorProjection.inputs(
+            designs, registryInputs, EditorProjection.stored(selection), data, absentData);
+
+    Optional<Site> bound = Optional.empty();
+    List<Site.Extension> unknownReads = List.of();
+    switch (inspection.outcome()) {
+      case Outcome.Refused<Site> refused -> findings.addAll(refused.findings());
+      case Outcome.Done<Site> done -> {
+        bound = Optional.of(done.value());
+        unknownReads = Lowering.unknownReads(done.value(), components.registrations());
+        unknownReads.forEach(extension ->
+            findings.add(
+                new Finding.Named(
+                    Code.LOWERING, Cause.UNKNOWN_READ, extension.place(), extension.name())));
+      }
+    }
+
+    var metadata = EditorProjection.metadata(components, before.blockIds());
+    CapturedWorld world =
+        selection.snapshot().orElse(null)
+                instanceof StoredInputs.Selected(var _, Outcome.Done(var load))
+            ? CapturedPhysics.planningWorld(load.snapshot())
+            : CapturedPhysics.absentWorld();
+    var captured =
+        new Captured(
+            Optional.of(designs),
+            inspection.elements(),
+            editorFacts(inspection, metadata, data, world),
+            inspection.settings(),
+            Optional.of(inputs),
+            Optional.of(metadata),
+            registryInputs,
+            EditorProjection.registeredLoad(components, inspection),
+            Optional.of(data));
+    return new SourceOnly(findings, true, before.merges(), bound, unknownReads, captured);
+  }
+
+  /// Compiles with the input capture required by the selected consumer.
+  private Compilation compile(
+      DigestPrefix snapshot, DigestPrefix registry, Map<String, byte[]> buffers, CompileMode mode)
+      throws EngineIoException {
+    var captured = new LinkedHashMap<String, byte[]>();
+    buffers.forEach((path, bytes) -> captured.put(path, bytes.clone()));
+    return switch (StoredInputs.load(new SnapshotStore(site), snapshot, registry)) {
+      case Outcome.Refused<StoredInputs.Loaded> refused -> refused(refused.findings());
+      case Outcome.Done<StoredInputs.Loaded> loaded ->
+          components(snapshot, loaded.value(), captured, mode);
+    };
+  }
+
+  /// Compiles with the maximum number of cells in a stage, without writing a plan.
+  Outcome<Built> compile(DigestPrefix snapshot, DigestPrefix registry, int stage)
+      throws EngineIoException {
+    return switch (StoredInputs.load(new SnapshotStore(site), snapshot, registry)) {
+      case Outcome.Refused<StoredInputs.Loaded> refused -> refused.refusedAs();
+      case Outcome.Done<StoredInputs.Loaded> loaded ->
+          components(snapshot, loaded.value(), stage).outcome();
+    };
+  }
+
+  /// Loads the site's components and block packs, checks the families' merges against the registry
+  /// dump, and compiles the site if neither gives a finding.
+  private Compilation components(
+      DigestPrefix name, StoredInputs.Loaded inputs, Map<String, byte[]> buffers, CompileMode mode)
+      throws EngineIoException {
+    if (mode == CompileMode.EDITOR) {
+      try (ComponentRegistry.Inspection inspection = editorComponents.inspect(site)) {
+        return components(
+            name,
+            inputs,
+            buffers,
+            mode,
+            inspection.outcome(),
+            EditorProjection.registryInputs(inspection));
+      }
+    }
+    return components(name, inputs, buffers, mode, ComponentRegistry.load(site), List.of());
+  }
+
+  /// Compiles with this load and retains its captured input evidence on refusal.
+  private Compilation components(
+      DigestPrefix name,
+      StoredInputs.Loaded inputs,
+      Map<String, byte[]> buffers,
+      CompileMode mode,
+      Outcome<Loaded> outcome,
+      List<EditorResult.Input> registryInputs)
+      throws EngineIoException {
+    return switch (outcome) {
+      case Outcome.Refused<Loaded> refused -> refused(refused.findings(), registryInputs);
+      case Outcome.Done<Loaded> done -> {
+        Loaded loaded = done.value();
+        List<Finding> merges = ComponentRegistry.checkMerges(loaded.families(), inputs.registry());
+
+        yield merges.isEmpty()
+            ? compile(
+                new Compiling(
+                    name, inputs, loaded, OptionalInt.empty(), buffers, mode, registryInputs))
+            : refused(merges, registryInputs);
+      }
+    };
+  }
+
+  /// Loads the components and compiles with the given maximum stage size.
+  private Compilation components(DigestPrefix name, StoredInputs.Loaded inputs, int stage)
+      throws EngineIoException {
+    return switch (ComponentRegistry.load(site)) {
+      case Outcome.Refused<Loaded> refused -> refused(refused.findings());
+      case Outcome.Done<Loaded> done -> {
+        Loaded loaded = done.value();
+        List<Finding> merges = ComponentRegistry.checkMerges(loaded.families(), inputs.registry());
+
+        yield merges.isEmpty()
+            ? compile(
+                new Compiling(
+                    name,
+                    inputs,
+                    loaded,
+                    OptionalInt.of(stage),
+                    Map.of(),
+                    CompileMode.PLAN,
+                    List.of()))
+            : refused(merges);
+      }
+    };
+  }
+
+  /// Whether to capture inputs needed only by an editor.
+  enum CompileMode {
+    PLAN,
+    EDITOR
+  }
+
+  /// What a compile holds once it has loaded the stored files and the components.
+  ///
+  /// @param snapshotName the prefix of the stored snapshot's digest that the compile was asked for
+  /// @param stored the stored snapshot and registry dump
+  /// @param components the components and block packs the site locks
+  /// @param stage the most cells of a stage when the plan is made with `--stage`
+  /// @param buffers the captured open design bytes, by path
+  /// @param mode which input capture the consumer needs
+  /// @param registryInputs the lock and jar digests retained for an editor
+  record Compiling(
+      DigestPrefix snapshotName,
+      StoredInputs.Loaded stored,
+      Loaded components,
+      OptionalInt stage,
+      Map<String, byte[]> buffers,
+      CompileMode mode,
+      List<EditorResult.Input> registryInputs) {}
+
+  /// Compiles the site against the element kinds of the components, and plans it if it compiles.
+  private Compilation compile(Compiling compiling) throws EngineIoException {
+    Kinds kinds = compiling.components().kinds();
+    List<String> libraries = List.copyOf(kinds.libraries().keySet());
+    SiteDirectory.Capture designs =
+        SiteDirectory.captureWithDisk(site, libraries, compiling.buffers());
+    SiteDirectory.Data data =
+        compiling.mode() == CompileMode.EDITOR
+            ? SiteDirectory.captureData(site, libraries)
+            : SolvedFiles.capture(site, libraries);
+    return compile(compiling, designs, data);
+  }
+
+  /// Binds and lowers using the captured designs and solved bytes. An editor compile also captures
+  /// ordinary data; a plan reads ordinary files only when a member needs them.
+  Compilation compile(
+      Compiling compiling, SiteDirectory.Capture designs, SiteDirectory.Data capture)
+      throws EngineIoException {
+    boolean editor = compiling.mode() == CompileMode.EDITOR;
+    Map<String, byte[]> capturedData = capture.bytes();
+    Optional<Map<String, byte[]>> data = editor ? Optional.of(capturedData) : Optional.empty();
+    Kinds kinds = compiling.components().kinds();
+    List<String> libraries = List.copyOf(kinds.libraries().keySet());
+    Map<String, byte[]> read = designs.effective();
+    Set<String> absentData = new TreeSet<>(CodePointOrder.INSTANCE);
+    SiteCheck.Inspection inspection =
+        SiteCheck.inspect(
+            read,
+            kinds,
+            path -> {
+              if (!editor && !SolvedFiles.reserved(path))
+                return SiteDirectory.isDataFile(site, libraries, path);
+              boolean present = capturedData.containsKey(path);
+              if (editor && !present && SiteDirectory.recordAbsence(site, libraries, path))
+                absentData.add(path);
+              return present;
+            },
+            capture.solved());
+    Optional<List<EditorResult.Input>> inputs =
+        editor
+            ? Optional.of(
+                EditorProjection.inputs(
+                    designs,
+                    compiling.registryInputs(),
+                    EditorProjection.stored(compiling.stored()),
+                    capturedData,
+                    absentData))
+            : Optional.empty();
+    Optional<EditorResult.Metadata> metadata =
+        Optional.of(
+            EditorProjection.metadata(
+                compiling.components(), EditorProjection.blockIds(compiling.stored().registry())));
+    return switch (inspection.outcome()) {
+      case Outcome.Refused<Site> refused ->
+          new Compilation(
+              refused.refusedAs(),
+              inspection.elements(),
+              editor
+                  ? editorFacts(
+                      inspection,
+                      metadata.orElseThrow(),
+                      capturedData,
+                      CapturedPhysics.planningWorld(compiling.stored().snapshot()))
+                  : Map.of(),
+              inspection.settings(),
+              Optional.empty(),
+              Optional.empty(),
+              Optional.of(designs),
+              Optional.of(compiling.stored()),
+              data,
+              Optional.empty(),
+              Optional.empty(),
+              inputs,
+              metadata,
+              compiling.registryInputs(),
+              EditorProjection.registeredLoad(compiling.components(), inspection));
+      case Outcome.Done<Site> compiled -> {
+        var binding = solvedBinding(inspection, metadata.orElseThrow(), compiled.value());
+        CellsBuilt built = cells(compiling, compiled.value(), capturedData, binding);
+        Optional<Map<String, List<EditorCells.Cell>>> editorCells =
+            compiling.mode() == CompileMode.EDITOR
+                ? built
+                    .lowered()
+                    .map(lowered ->
+                        EditorCells.of(
+                            compiled.value(),
+                            lowered,
+                            compiling.stored().snapshot(),
+                            compiling.stored().registry(),
+                            declarationsOf(compiling.components().families())))
+                : Optional.empty();
+        Optional<LazyDesign> design =
+            editor ? built.lowered().map(_ -> new LazyDesign(built.design())) : Optional.empty();
+        yield new Compilation(
+            built.outcome(),
+            inspection.elements(),
+            built.solved(),
+            inspection.settings(),
+            Optional.of(compiled.value()),
+            built.lowered(),
+            Optional.of(designs),
+            Optional.of(compiling.stored()),
+            data,
+            editorCells,
+            design,
+            inputs,
+            metadata,
+            compiling.registryInputs(),
+            EditorProjection.registeredLoad(compiling.components(), inspection));
+      }
+    };
+  }
+
+  /// A refusal before the language has bound any element.
+  private static Compilation refused(List<Finding> findings) {
+    return refused(findings, List.of());
+  }
+
+  /// A refusal that retains the registry inputs read before it.
+  private static Compilation refused(
+      List<Finding> findings, List<EditorResult.Input> registryInputs) {
+    return new Compilation(
+        new Outcome.Refused<>(findings),
+        Optional.empty(),
+        Map.of(),
+        List.of(),
+        Optional.empty(),
+        Optional.empty(),
+        Optional.empty(),
+        Optional.empty(),
+        Optional.empty(),
+        Optional.empty(),
+        Optional.empty(),
+        Optional.empty(),
+        Optional.empty(),
+        registryInputs,
+        Optional.empty());
+  }
+
+  /// The plan outcome and the extension cells produced by this compile's single lowering pass, and
+  /// the means to work out the design cells of the pass that made the plan.
+  private record CellsBuilt(
+      Outcome<Built> outcome,
+      Optional<List<Lowered>> lowered,
+      Supplier<DesignCells> design,
+      Map<String, Map<String, SolveState>> solved) {}
+
+  /// Copies the named protections and bounds without retaining the site.
+  private static EditorResult.SiteConstraints solvedConstraints(Site site) {
+    var protections = new TreeMap<String, EditorResult.Box>(CodePointOrder.INSTANCE);
+    site.namedProtections().forEach((name, box) -> protections.put(name, solvedBox(box)));
+    return new EditorResult.SiteConstraints(solvedBox(site.bounds()), protections);
+  }
+
+  private static EditorResult.Box solvedBox(Box box) {
+    return new EditorResult.Box(
+        box.min().x(), box.min().y(), box.min().z(), box.max().x(), box.max().y(), box.max().z());
+  }
+
+  /// Judges bound members even when no lowering pass can run.
+  private static Map<String, Map<String, SolveState>> editorFacts(
+      SiteCheck.Inspection inspection,
+      EditorResult.Metadata metadata,
+      Map<String, byte[]> data,
+      CapturedWorld world) {
+    if (inspection.boundSite().isEmpty()
+        || metadata.kinds().stream().noneMatch(kind -> !kind.solved().orElseThrow().isEmpty()))
+      return Map.of();
+    var site = inspection.boundSite().orElseThrow();
+    var binding = solvedBinding(inspection, metadata, site);
+    return solvedData(site, data, binding, world, SolveUse.FACTS).solved();
+  }
+
+  /// The same bound declarations and constraints govern lowering and editor facts.
+  private static SolvedBinding solvedBinding(
+      SiteCheck.Inspection inspection, EditorResult.Metadata metadata, Site site) {
+    return new SolvedBinding(
+        metadata,
+        inspection.uses().orElseThrow(),
+        solvedConstraints(site),
+        inspection.elements().orElseThrow().stream()
+            .map(element -> EditorProjection.element(element, Map.of(), Map.of()))
+            .toList(),
+        inspection.settings());
+  }
+
+  /// A plan consumes payloads, a source-only inspection consumes facts, and a full editor compile
+  /// needs both.
+  private enum SolveUse {
+    LOWER,
+    FACTS,
+    BOTH
+  }
+
+  /// The first refusal for each blocked element and the file views for the rest.
+  record Preflight(
+      Map<String, Cause> failures, ElementData data, Map<String, Map<String, SolveState>> solved) {
+    /// Captures the same element-wide refusal that the cell planner projects as a solved finding.
+    private void recordStaleRefusals(List<Lowered> lowered) {
+      if (solved.isEmpty()) return;
+      for (Lowered result : lowered) {
+        if (result instanceof Lowered.Unresolved refused
+            && refused.causes().contains(Cause.STALE)) {
+          String name = refused.element().name();
+          // A preflight failure skipped the lowerer. Its verdict belongs only to its own member.
+          if (failures.containsKey(name)) continue;
+          var members = Objects.requireNonNull(solved.get(name));
+          members.replaceAll((_, state) -> state == SolveState.CURRENT ? SolveState.STALE : state);
+        }
+      }
+    }
+  }
+
+  /// Validates each present solved file in member order before any lowerer runs.
+  static Preflight solvedData(
+      Site site, Map<String, byte[]> data, SolvedBinding binding, CapturedWorld world) {
+    return solvedData(site, data, binding, world, SolveUse.LOWER);
+  }
+
+  /// Only the first failing member blocks lowering, but the editor needs a fact for every
+  /// declaration.
+  private static Preflight solvedData(
+      Site site,
+      Map<String, byte[]> data,
+      SolvedBinding binding,
+      CapturedWorld world,
+      SolveUse use) {
+    var solved = new LinkedHashMap<String, Map<String, SolveState>>();
+    var failures = new TreeMap<String, Cause>(CodePointOrder.INSTANCE);
+    var envelopes = new TreeMap<String, SolvedData.Envelope>(CodePointOrder.INSTANCE);
+    var invalid = new TreeSet<String>(CodePointOrder.INSTANCE);
+    var payloads = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
+    for (Site.Extension element : site.extensions()) {
+      var kind =
+          binding.metadata().kinds().stream()
+              .filter(
+                  k -> k.component().equals(element.component()) && k.name().equals(element.kind()))
+              .findFirst()
+              .orElseThrow();
+      if (kind.solved().orElseThrow().isEmpty()) continue;
+      Map<String, SolveState> facts = use == SolveUse.LOWER ? Map.of() : new LinkedHashMap<>();
+      if (use != SolveUse.LOWER) solved.put(element.name(), facts);
+      var members = new TreeSet<String>(CodePointOrder.INSTANCE);
+      members.addAll(kind.solved().orElseThrow());
+      for (String member : members) {
+        var value = element.members().get(member);
+        if (value == null) {
+          if (use != SolveUse.LOWER) facts.put(member, SolveState.ABSENT);
+          continue;
+        }
+
+        String path = ((Site.MemberValue.DataFileValue) value).path();
+        var envelope = envelopes.get(path);
+        if (envelope == null && !invalid.contains(path)) {
+          envelope = SolvedData.read(Objects.requireNonNull(data.get(path)), world).orElse(null);
+          if (envelope == null) invalid.add(path);
+          else envelopes.put(path, envelope);
+        }
+        SolveState state =
+            envelope == null
+                ? SolveState.INVALID
+                : SolvedContext.matches(binding, element.name(), member, envelope)
+                    ? SolveState.CURRENT
+                    : SolveState.STALE;
+        if (use != SolveUse.LOWER) facts.put(member, state);
+        if (state == SolveState.INVALID || state == SolveState.STALE) {
+          failures.putIfAbsent(
+              element.name(), state == SolveState.INVALID ? Cause.INVALID : Cause.STALE);
+          if (use == SolveUse.LOWER) break;
+        } else if (use != SolveUse.FACTS && !payloads.containsKey(path)) {
+          payloads.put(path, Objects.requireNonNull(envelope).payload());
+        }
+      }
+    }
+    return new Preflight(
+        failures, new ElementData(use == SolveUse.FACTS ? Map.of() : data, payloads), solved);
+  }
+
+  /// Works out the cells of a compiled site and the plan they make.
+  private CellsBuilt cells(
+      Compiling compiling, Site compiled, Map<String, byte[]> capturedData, SolvedBinding binding)
+      throws EngineIoException {
+    Loaded components = compiling.components();
+    StoredInputs.Loaded stored = compiling.stored();
+
+    // Each data file a member names is read once, here, so the model hash covers the bytes the
+    // lowerers, the rules and the report contributors get whatever happens to the file afterwards.
+    Map<String, byte[]> data =
+        compiling.mode() == CompileMode.EDITOR
+            ? namedData(compiled, capturedData)
+            : readData(compiled, capturedData);
+    List<Site.ModelFile> dataFiles = new ArrayList<>();
+    data.forEach(
+        (path, bytes) -> dataFiles.add(new Site.ModelFile(path, Fingerprint.of(bytes).text())));
+
+    // An element reads the group of its own component, and the site's block for it.
+    var settings = new GroupSettings(components.settings(), compiled.settings());
+    var solveWorld = CapturedPhysics.planningWorld(stored.snapshot());
+    Preflight checked =
+        solvedData(
+            compiled,
+            data,
+            binding,
+            solveWorld,
+            compiling.mode() == CompileMode.EDITOR ? SolveUse.BOTH : SolveUse.LOWER);
+    var declared =
+        new CellPlanner.Declared(
+            components.conditions(),
+            new Rules(components.rules(), checked.data(), settings),
+            new Reports(components.reports(), checked.data(), settings));
+    var source =
+        new PlanFiles.Source(
+            compiled,
+            dataFiles,
+            "sha256:" + stored.snapshotDigest(),
+            stored.registryFile().bytes());
+
+    Placement placement = place(compiling, compiled, declared, checked);
+    // Planning that has found a solve an element waits for publishes nothing, so it is refused with
+    // the findings its plan would have had, even where a later step, the write order, the ownership
+    // index or the stage split, would refuse the plan on its own.
+    Outcome<Built> outcome;
+    if (compiling.mode() == CompileMode.PLAN
+        && placement.found().stream().anyMatch(Finding::pendingSolve)) {
+      outcome = new Outcome.Refused<>(Downgrades.of(compiled, placement.found()).findings());
+    } else {
+      outcome =
+          switch (placement.outcome()) {
+            case Outcome.Refused<Placed> refused -> refused.refusedAs();
+            case Outcome.Done<Placed> placed -> assemble(compiling, source, placed.value());
+          };
+    }
+    return new CellsBuilt(outcome, placement.lowered(), placement.design(), checked.solved());
+  }
+
+  /// The planned cells, ordered units, releases and rule margin.
+  private record Placed(
+      CellPlanner.Planned planned,
+      List<List<WriteCell>> units,
+      Releases releases,
+      OptionalInt ruleMargin) {}
+
+  /// The placement outcome, the findings of the last pass over the elements, the extension cells
+  /// supplied to the cell planner, and the means to work out the design cells of the pass that made
+  /// the plan.
+  private record Placement(
+      Outcome<Placed> outcome,
+      List<Finding> found,
+      Optional<List<Lowered>> lowered,
+      Supplier<DesignCells> design) {}
+
+  /// Plans the cells of the compiled site, lowering its extension elements first and reading the
+  /// ownership index for the releases once the cells are known. The conditions run on both passes
+  /// over the elements, the rules and the report contributors on the final one alone. A snapshot of
+  /// another dimension than the site's gives no content for its cells, so the plan has none and
+  /// blocks, and no lowerer runs.
+  private Placement place(
+      Compiling compiling, Site compiled, CellPlanner.Declared declared, Preflight checked)
+      throws EngineIoException {
+    StoredInputs.Loaded stored = compiling.stored();
+    Loaded components = compiling.components();
+    OptionalInt ruleMargin = declared.rules().margin(declared.conditions());
+
+    if (!stored.snapshot().dimension().equals(compiled.dimension())) {
+      var finding =
+          StoredFindings.otherDimension(stored.snapshotLoad(), compiling.snapshotName().digits());
+      var findings = new ArrayList<Finding>();
+      findings.add(finding);
+      for (Site.Extension element : compiled.extensions()) {
+        Cause cause = checked.failures().get(element.name());
+        if (cause != null) {
+          findings.add(new Finding.Named(Code.SOLVED_DATA, cause, element.place(), element.name()));
+        }
+      }
+      var planned =
+          new CellPlanner.Planned(
+              List.of(),
+              List.of(),
+              List.of(),
+              SiteCheck.orderedByMessage(findings),
+              Collections.emptySortedMap());
+      return new Placement(
+          new Outcome.Done<>(new Placed(planned, List.of(), Releases.NONE, ruleMargin)),
+          planned.findings(),
+          Optional.empty(),
+          () -> DesignCells.NONE);
+    }
+
+    FamilyDeclarations families = declarationsOf(components.families());
+    List<Lowered> lowered =
+        Lowering.lower(
+            components.registrations(),
+            loweringInputs(
+                compiled,
+                stored.snapshot(),
+                stored.registry(),
+                checked.data(),
+                families,
+                declared.rules().settings()),
+            checked.failures());
+    checked.recordStaleRefusals(lowered);
+
+    var world = new CellPlanner.Stored(stored.snapshot(), stored.registry());
+    var firstPass = new CellPlanner.Declared(declared.conditions(), Rules.NONE, Reports.NONE);
+    CellPlanner.Designed first =
+        CellPlanner.planWithDesign(
+            new CellPlanner.SiteInput(compiled, lowered), world, families, firstPass);
+
+    return switch (owned(compiled, first.planned())) {
+      case Outcome.Refused<Cells> refused ->
+          new Placement(
+              refused.refusedAs(),
+              first.planned().findings(),
+              Optional.of(lowered),
+              first.design());
+      case Outcome.Done<Cells> done -> {
+        Cells ownership = done.value();
+        // The rules and the report contributors run on the final pass alone, once the elements
+        // the
+        // index claims are held. They change no cell, so the first pass is the final one only
+        // when
+        // the components registered no rule and no contributor and the index claims nothing.
+        boolean firstPassIsFinal =
+            ownership.claimed().isEmpty()
+                && components.rules().isEmpty()
+                && components.reports().isEmpty();
+        CellPlanner.Designed finalPass =
+            firstPassIsFinal
+                ? first
+                : CellPlanner.planWithDesign(
+                    new CellPlanner.SiteInput(compiled, lowered, ownership.claimed()),
+                    world,
+                    families,
+                    declared);
+
+        Outcome<Placed> ordered = ordered(stored, families, finalPass, ownership, ruleMargin);
+        yield new Placement(
+            ordered, finalPass.planned().findings(), Optional.of(lowered), finalPass.design());
+      }
+    };
+  }
+
+  /// Orders the composed writes or identifies the element that would remove support too early.
+  private static Outcome<Placed> ordered(
+      StoredInputs.Loaded stored,
+      FamilyDeclarations families,
+      CellPlanner.Designed planned,
+      Cells ownership,
+      OptionalInt ruleMargin) {
+    SnapshotTiles snapshot = stored.snapshot();
+    long highest = snapshot.minY() + snapshot.height() - 1;
+    var capture = new WriteOrder.Capture(highest, planned.view()::read);
+    WriteOrder.Result order =
+        WriteOrder.of(
+            planned.planned().cells(),
+            stored.registry(),
+            fallingBlocks(families.physics()),
+            capture);
+
+    return switch (order) {
+      case WriteOrder.Result.Ordered(var units) ->
+          new Outcome.Done<>(
+              new Placed(planned.planned(), units, ownership.releases(), ruleMargin));
+      case WriteOrder.Result.Refused(var cause, var support) -> {
+        CellPlanner.Writer source = planned.writerOf().apply(support);
+        var finding =
+            new Finding.Named(Code.ORIGINAL_GRAVITY_ORDER, cause, source.place(), source.name());
+        yield new Outcome.Refused<>(List.of(finding));
+      }
+    };
+  }
+
+  /// What lowering reads of the site's stored world and of the families: their default payloads,
+  /// merge rules and design sets, which the size bound on a part's payload and the composition
+  /// read.
+  static Lowering.Inputs loweringInputs(
+      Site compiled,
+      SnapshotTiles snapshot,
+      Registry registry,
+      ElementData data,
+      FamilyDeclarations families,
+      GroupSettings settings) {
+    return new Lowering.Inputs(
+        compiled,
+        snapshot,
+        registry,
+        data,
+        families.payloads(),
+        families.merges(),
+        settings,
+        families.designSets());
+  }
+
+  /// What the families declare, one pass over them. It is here rather than on the type so that the
+  /// cell planner, which the check reads a plan through, does not reach the registry.
+  static FamilyDeclarations declarationsOf(List<Family> families) {
+    var payloads = new LinkedHashMap<String, String>();
+    var connections = new LinkedHashMap<String, SortedMap<String, Connection>>();
+    var physics = new LinkedHashMap<String, Physics>();
+    var posts = new LinkedHashMap<String, Post>();
+    var raisers = new LinkedHashSet<String>();
+    var merges = new LinkedHashMap<String, List<String>>();
+    var masks = new LinkedHashMap<String, Mask>();
+    var designSets = new LinkedHashMap<String, List<List<String>>>();
+
+    for (Family family : families) {
+      family.defaultPayload().ifPresent(payload -> payloads.put(family.block(), payload));
+      if (!family.designSet().isEmpty()) {
+        designSets.put(family.block(), family.designSet());
+      }
+      if (!family.connections().isEmpty()) {
+        connections.put(family.block(), family.connections());
+      }
+      family.physics().ifPresent(declared -> physics.put(family.block(), declared));
+      family.post().ifPresent(declared -> posts.put(family.block(), declared));
+      if (family.raisesPost()) {
+        raisers.add(family.block());
+      }
+      if (!family.merge().isEmpty()) {
+        merges.put(family.block(), family.merge());
+      }
+      if (!family.mask().equals(NO_MASK)) {
+        masks.put(family.block(), family.mask());
+      }
+    }
+
+    return new FamilyDeclarations(
+        payloads, connections, physics, posts, raisers, merges, masks, designSets);
+  }
+
+  /// The blocks the gravity rule reads as falling, from the same family declarations. A leaf and a
+  /// log are physics families too but never fall, so only the role `falls` counts: any other role
+  /// would make the order hold a liquid back for a block that stays where it is.
+  static Set<String> fallingBlocks(List<Family> families) {
+    return fallingBlocks(declarationsOf(families).physics());
+  }
+
+  /// The blocks whose declared physics role makes them fall.
+  private static Set<String> fallingBlocks(Map<String, Physics> physics) {
+    return physics.entrySet().stream()
+        .filter(declared -> declared.getValue().role() == Physics.Role.FALLS)
+        .map(Map.Entry::getKey)
+        .collect(Collectors.toCollection(TreeSet::new));
+  }
+
+  /// Stages the ordered units and builds the plan files.
+  private Outcome<Built> assemble(Compiling compiling, PlanFiles.Source source, Placed placed)
+      throws EngineIoException {
+    List<List<WriteCell>> units = placed.units();
+
+    Optional<Staging> staging = Optional.empty();
+    if (compiling.stage().isPresent()) {
+      // A plan that blocks is split all the same, so its split is in its plan id too.
+      int cells = compiling.stage().getAsInt();
+      switch (Staging.split(cells, units)) {
+        case Outcome.Refused<Staging> refused -> {
+          return refused.refusedAs();
+        }
+        case Outcome.Done<Staging> done -> staging = Optional.of(done.value());
+      }
+    }
+
+    var planning =
+        new PlanFiles.Planning(
+            units, staging, placed.planned(), placed.releases(), placed.ruleMargin());
+    PlanFiles.Built plan = PlanFiles.of(source, planning, engineBuild);
+
+    return new Outcome.Done<>(new Built(source.site(), plan));
+  }
+
+  /// The releases and scoped claims held by the ownership index.
+  private record Cells(Releases releases, Set<Position> claimed) {
+    private Cells {
+      claimed = Collections.unmodifiableSet(new LinkedHashSet<>(claimed));
+    }
+  }
+
+  /// Reads the planned chunks and the dimension-wide records needed to find absent elements' live
+  /// ownership, and finds the releases and scoped claims that a second claim would meet. Dimensions
+  /// that cannot be index directories leave their chunks unread. Takes no lock.
+  private Outcome<Cells> owned(Site compiled, CellPlanner.Planned planned)
+      throws EngineIoException {
+    var chunks = new TreeMap<String, Chunk>(CodePointOrder.INSTANCE);
+    var cells = new LinkedHashSet<Position>();
+    planned.cells().forEach(cell -> cells.add(cell.at()));
+    planned.confirms().forEach(cell -> cells.add(cell.at()));
+
+    if (Chunk.directories(compiled.dimension())) {
+      for (Position at : cells) {
+        Chunk chunk = Chunk.of(compiled.dimension(), Coordinates.toSync(at));
+        chunks.putIfAbsent(chunk.path(), chunk);
+      }
+    }
+
+    var names = new LinkedHashSet<String>();
+    compiled.elements().forEach(element -> names.add(element.name()));
+    compiled.extensions().forEach(extension -> names.add(extension.name()));
+    var scope = new IndexReader.PlanScope(chunks.values(), compiled.dimension(), names);
+
+    return switch (new ReceiptStore(site).checked()) {
+      case Outcome.Refused<List<StoredReceipt>> refused -> refused.refusedAs();
+      case Outcome.Done<List<StoredReceipt>> read ->
+          switch (IndexReader.forPlan(site, read.value(), scope)) {
+            case Reading.Refused<IndexView> refused ->
+                new Outcome.Refused<>(List.of(refused.refusal().finding(Code.INDEX)));
+            case Reading.Accepted<IndexView> index -> {
+              // A cell planned that is a scoped claim: the scoped role of its owner, by cell.
+              var claims =
+                  planned.cells().stream()
+                      .filter(
+                          cell -> cell.owner().filter(owner -> owner.role().scoped()).isPresent())
+                      .collect(
+                          Collectors.toMap(
+                              cell -> Coordinates.toSync(cell.at()),
+                              cell -> cell.owner().orElseThrow().role().name(),
+                              (first, second) -> second,
+                              LinkedHashMap::new));
+
+              Set<String> releases = releases(index.value(), names);
+
+              var claimed = new LinkedHashSet<Position>();
+              for (var at : index.value().claimedCells(claims, releases)) {
+                claimed.add(Coordinates.fromSync(at));
+              }
+
+              long through =
+                  index
+                      .value()
+                      .manifest()
+                      .writtenBy()
+                      .map(receipt -> Long.parseLong(receipt.substring("r-".length())))
+                      .orElse(0L);
+              yield new Outcome.Done<>(
+                  new Cells(new Releases(List.copyOf(releases), through), claimed));
+            }
+          };
+    };
+  }
+
+  /// The absent names with live ownership or co-ownership in the captured dimension-wide read.
+  private static Set<String> releases(IndexView index, Set<String> names) {
+    var absent = new LinkedHashMap<Integer, String>();
+    for (var entry : index.manifest().elements().entrySet()) {
+      if (!names.contains(entry.getKey())) {
+        absent.put(entry.getValue(), entry.getKey());
+      }
+    }
+    if (absent.isEmpty()) {
+      return Set.of();
+    }
+
+    var releases = new TreeSet<String>(CodePointOrder.INSTANCE);
+    for (var records : index.chunks().values()) {
+      for (var record : records) {
+        if (!record.isLive()) {
+          continue;
+        }
+        String owner = absent.get(record.element());
+        if (owner != null) {
+          releases.add(owner);
+        }
+
+        for (int id : record.coOwners()) {
+          String coOwner = absent.get(id);
+          if (coOwner != null) {
+            releases.add(coOwner);
+          }
+        }
+      }
+    }
+    return releases;
+  }
+
+  /// The bytes of each data file that a member of the compiled site names, by path relative to the
+  /// site, in code point order. Each file is read once.
+  private Map<String, byte[]> readData(Site compiled, Map<String, byte[]> solved)
+      throws EngineIoException {
+    var data = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
+    for (String path : compiled.dataFiles()) {
+      data.put(
+          path,
+          SolvedFiles.reserved(path)
+              ? java.util.Objects.requireNonNull(solved.get(path))
+              : SiteDirectory.read(site, path));
+    }
+
+    return data;
+  }
+
+  /// Selects named data from the editor's capture, using the same bytes for lowering and identity.
+  private Map<String, byte[]> namedData(Site compiled, Map<String, byte[]> captured)
+      throws EngineIoException {
+    var data = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
+    for (String path : compiled.dataFiles()) {
+      byte[] bytes = captured.get(path);
+      if (bytes == null) {
+        throw new EngineIoException(
+            path, "reading the file", new java.nio.file.NoSuchFileException(path));
+      }
+      data.put(path, bytes);
+    }
+    return data;
+  }
+}

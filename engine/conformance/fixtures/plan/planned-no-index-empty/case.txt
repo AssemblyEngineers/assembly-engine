@@ -1,0 +1,1 @@
+The site has no elements and no ownership index or receipt store. This control has no cells, units, findings or release fields (R-INDEX-190). Its plan p-88fcb066d1ece433 is byte-identical to planned-table-only-empty: historical element table entries do not affect plan identity (R-PLAN-9).

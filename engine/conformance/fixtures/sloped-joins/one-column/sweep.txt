@@ -1,0 +1,7 @@
+segmented
+corner 6 70 -6 0
+corner 4 59 -5 0
+key station 5
+section 0 0 0 p c
+key station 9
+section -2 0 0 p c

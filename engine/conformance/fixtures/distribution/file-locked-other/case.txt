@@ -1,0 +1,1 @@
+A jar given with --file whose id the lock names with another fingerprint is refused as locked: the lock is never changed for a component it names. Verifies R-DIST-25, R-DIST-34.

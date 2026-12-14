@@ -1,0 +1,1 @@
+One session negotiates UTF-32 and exits after shutdown. Verifies `R-LSP-4`, `R-LSP-7`, `R-LSP-69`, `R-LSP-70`, `R-LSP-71`, `R-LSP-133`.

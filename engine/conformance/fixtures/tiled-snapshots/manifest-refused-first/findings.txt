@@ -1,0 +1,4 @@
+AE8017 misnamed cccc .ae/manifests/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.json
+AE8017 not_canonical 91faf3 .ae/manifests/91faf332248a819223a43b875a046eb676151fd5ccfdb98c55a2bcec6f400afa.json
+AE8017 invalid_members 1a55d2 .ae/manifests/1a55d279115f36c702997b5fcb71c72201fa891068d6ac02023baffce7ca3fda.json
+AE8017 unordered 885b37 .ae/manifests/885b37d017df5419b36a718286e21587a86a148e2f73a927f9df8c05a5b76d35.json

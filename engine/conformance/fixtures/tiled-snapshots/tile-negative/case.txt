@@ -1,0 +1,1 @@
+A region from chunk -40 on x and -3 on z is cut by floor division, so the cut on x is at chunk -32 as well as at 0, and the cut on z is at 0. A division that truncates toward zero would put the first cut at -33. The six tiles are listed by cz and then cx, so the tile at cx 0 of the first row comes before the tile at cx -40 of the second. Verifies R-TILE-4 and R-TILE-5.

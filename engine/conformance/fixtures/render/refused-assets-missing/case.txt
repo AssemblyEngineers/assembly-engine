@@ -1,0 +1,1 @@
+An asset archive path with no file is refused with AE7003 missing, naming the path as the command line gave it.

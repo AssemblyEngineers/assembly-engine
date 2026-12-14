@@ -1,0 +1,8 @@
+{
+  "id": "fixture.docks",
+  "api": "0.5.0",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.docks.Entry",
+  "studio": {"api": "1.0.0", "entry": "fixture.docks.studio.Pane"}
+}

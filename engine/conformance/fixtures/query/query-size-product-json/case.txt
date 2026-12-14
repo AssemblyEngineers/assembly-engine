@@ -1,0 +1,18 @@
+== shows
+The count is the product of the three sides: 64 by 64 by 65 is 266,240 cells though no side is large, and counting each side as max minus min would give 254,016, which fits. The refusal is a JSON stream, and the corner written -0,00,0 is named and printed as 0,0,0 (R-QUERY-14, R-QUERY-20).
+== command
+--json
+query
+--snapshot
+a04f
+--min
+-0,00,0
+--max
+63,63,64
+== site
+snapshot a04f
+== exit
+1
+== stdout
+{"command":"query","event":"started","max":[63,63,64],"min":[0,0,0],"snapshot":"a04f"}
+{"event":"refused","findings":[{"cause":"too_large","code":"AE8024","message":"The query 0,0,0..63,63,64 reads too many cells: too_large.","name":"0,0,0..63,63,64"}]}

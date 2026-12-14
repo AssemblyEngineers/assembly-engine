@@ -1,0 +1,4 @@
+bench|3|minecraft:oak_planks|minecraft:oak_planks|-
+floor|16|minecraft:stone|minecraft:stone|-
+lamp|2|minecraft:lantern|minecraft:lantern|-
+post|4|minecraft:oak_log|minecraft:oak_log|-

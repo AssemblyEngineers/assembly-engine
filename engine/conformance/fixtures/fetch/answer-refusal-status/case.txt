@@ -1,0 +1,1 @@
+A valid refusal whose code has another status than the answer's (an unauthorized body on a 500) is not taken as that refusal.

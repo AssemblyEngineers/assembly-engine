@@ -1,0 +1,8 @@
+{
+  "components": {
+    "fixture.earthworks": "sha256:9286cdde3d64bae4cf6081d33b3db3f3b8e83accdbe50e8090852940bfe2a45b",
+    "fixture.infrastructure": "sha256:1d2df8db02d04c8907f12be4b1147f7828452540ff6fa69971d16ee090b58d78",
+    "fixture.transport": "sha256:42fd49a19769abbdcf981851bb0357a7bacc37c6bfa26c2590d1aa6062a95c24"
+  },
+  "libraries": {}
+}

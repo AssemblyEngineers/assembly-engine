@@ -1,0 +1,13 @@
+route r {
+  whole = 3
+  neg_whole = -7
+  dec = 6.25
+  neg_dec = -0.125
+  frac = 2/12
+  half = 1/2
+  half_dec = 0.500
+  half_frac = 2/4
+  zero = 0.0
+  zero_frac = 0/9
+  lanes = 4
+}

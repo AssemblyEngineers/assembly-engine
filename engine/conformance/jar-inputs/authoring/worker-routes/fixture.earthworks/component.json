@@ -1,0 +1,8 @@
+{
+  "id": "fixture.earthworks",
+  "api": "0.5.0",
+  "requires": [],
+  "exports": ["fixture.earthworks.grade"],
+  "entry": "fixture.earthworks.Entry",
+  "authoring": {"api": "0.2.0", "entry": "fixture.earthworks.authoring.Tools", "exports": ["fixture.earthworks.authoring.profile"]}
+}

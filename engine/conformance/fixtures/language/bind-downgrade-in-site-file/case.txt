@@ -1,0 +1,4 @@
+invalid
+A `downgrade` block in `site.ae`, which the block table accepts in design files only. It gets
+`not_accepted` at its type, and the compile checks nothing inside it, so its code that is not
+downgradable and its empty reason raise nothing. Verifies `R-LANG-12`, `R-LANG-30`.

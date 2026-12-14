@@ -1,0 +1,1 @@
+The corner at (33554432, 1) has no radius and turns almost straight back, so its line meets at a point even at an `across` of 0. There `la` rounds to 67108864, `q` is exactly 0, and the meet point is not a number, so the path is unfit at the `across` of 0 that its stations need, and the element gets the finding. Verifies `R-LOWER-389` and `R-LOWER-393`.

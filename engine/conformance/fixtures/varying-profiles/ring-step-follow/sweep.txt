@@ -1,0 +1,11 @@
+walked
+corner 0 64 0 0
+corner 6 64 0 0
+corner 6 64 6 0
+corner 0 64 6 0
+corner 0 64 0 0
+key station 0
+section 2 0 0 alpha rail
+key station 12
+section 2 0 0 zeta rail
+slot post 0 1 3 rail

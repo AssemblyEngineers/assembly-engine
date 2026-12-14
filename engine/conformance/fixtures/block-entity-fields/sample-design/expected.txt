@@ -1,0 +1,10 @@
+cells:
+0,0,0|a_marker|write|CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABXNvbGlkAQAFd2lkdGgDAA==
+masks:
+roadmarks:bare|{"fields":[],"properties":[],"transition":[]}
+roadmarks:marker|{"fields":[["Owner"]],"properties":[],"transition":[]}
+roadmarks:plain_marker|{"fields":[],"properties":[],"transition":[]}
+fidelity:
+roadmarks:marker|ok
+sample:
+roadmarks:marker|differs

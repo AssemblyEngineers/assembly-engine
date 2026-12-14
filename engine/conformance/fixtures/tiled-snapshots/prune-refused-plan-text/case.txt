@@ -1,0 +1,1 @@
+A plan whose manifest.json is JSON with an info.snapshot that is a string and not a digest stops prune with AE8018 plan_unreadable, and nothing is removed. Verifies R-TILE-43.

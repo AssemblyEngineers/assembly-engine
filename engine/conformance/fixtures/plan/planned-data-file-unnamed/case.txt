@@ -1,0 +1,1 @@
+The design, the cells and `data/tablet.txt` of `planned-data-file`, with `data/spare.txt` changed and a new file `data/more.txt`, which no member names. The plan id is the one `planned-data-file` prints: the only bound data file in this site is the named raw file, and the manifest lists only `data/tablet.txt` (`R-LANG-130`, `R-LOWER-372`, `R-LOWER-296`).

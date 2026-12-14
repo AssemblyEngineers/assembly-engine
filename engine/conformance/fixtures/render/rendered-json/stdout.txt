@@ -1,0 +1,2 @@
+{"command":"render","event":"started","image":"change","plan_id":"p-fa33de085ac59a25","view":"iso"}
+{"event":"finished","findings":[],"path":".ae/plans/p-fa33de085ac59a25/renders/iso.change.png"}

@@ -1,0 +1,14 @@
+== shows
+A server name that servers.json does not list is AE8002 unknown, named by the name and placed at the file, and no request is sent (R-QUERY-4).
+== command
+info
+--servers
+servers.json
+--server
+mian
+== servers
+{"main": {"key": "Zml4dHVyZS1rZXk=", "port": {port}, "sandbox": false, "sites": ["{site}"]}}
+== exit
+1
+== stdout
+AE8002 unknown at servers.json: The server mian cannot be used: unknown.

@@ -1,0 +1,1 @@
+{"code":-32602,"data":{"finding":{"cause":"too_many_quads","code":"AE7006","message":"The scene request ae/scene/tiles cannot be answered: too_many_quads.","name":"ae/scene/tiles"}},"message":"Invalid params"}

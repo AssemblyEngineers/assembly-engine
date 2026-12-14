@@ -1,0 +1,46 @@
+walked
+bounds -16 0 -16 47 47 47
+corner 0 20 0 0
+corner 10 20 0 5
+corner 10 20 10 0
+key station 0
+section 0 0 0 deck deck
+section 0 -9 -9 rib rib
+key station 1
+section 0 0 0 deck deck
+section 0 -8 -8 rib rib
+key station 2
+section 0 0 0 deck deck
+section 0 -6 -6 rib rib
+key station 3
+section 0 0 0 deck deck
+section 0 -5 -5 rib rib
+key station 5
+section 0 0 0 deck deck
+section 0 -4 -4 rib rib
+key station 6
+section 0 0 0 deck deck
+section 0 -3 -3 rib rib
+key station 8
+section 0 0 0 deck deck
+section 0 -2 -2 rib rib
+key station 13
+section 0 0 0 deck deck
+section 0 -3 -3 rib rib
+key station 15
+section 0 0 0 deck deck
+section 0 -4 -4 rib rib
+key station 16
+section 0 0 0 deck deck
+section 0 -5 -5 rib rib
+key station 18
+section 0 0 0 deck deck
+section 0 -6 -6 rib rib
+key station 19
+section 0 0 0 deck deck
+section 0 -8 -8 rib rib
+key station 20
+section 0 0 0 deck deck
+section 0 -9 -9 rib rib
+slot parapet 1 1 8 deck
+brace rib 0 0 deck 0 0 0 3 0 spandrel_flat spandrel_gentle spandrel_diagonal spandrel_steep

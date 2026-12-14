@@ -1,0 +1,5 @@
+valid
+A site of two elements, a lever of one cell and a cocoa pod of one cell on the cell south of it.
+The lever's default state is on a wall facing north, so the cocoa pod holds it up, and the cocoa
+pod's default state faces north, so the lever holds it up. Every file is already in canonical
+form, so formatting leaves it unchanged. Verifies `R-LANG-12`, `R-LANG-22`, `R-LANG-24`.

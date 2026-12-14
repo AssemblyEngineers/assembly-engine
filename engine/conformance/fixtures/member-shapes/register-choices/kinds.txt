@@ -1,0 +1,11 @@
+kind a
+member mode CHOICE required
+kind b
+member mode CHOICE required surface surface
+kind c
+member mode CHOICE required Surface
+kind d
+member mode CHOICE required surface tunnel
+kind e
+member rows RECORDS required
+field rows mode CHOICE required

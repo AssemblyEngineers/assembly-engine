@@ -1,0 +1,23 @@
+== shows
+The cells are taken y first, then z: iron at the low layer of the second row comes before gold at the high layer of the first row, which z first would list the other way round (R-QUERY-18).
+== command
+query
+--snapshot
+4d5e
+--min
+0,0,0
+--max
+0,1,1
+== site
+snapshot 4d5e
+== exit
+0
+== stdout
+snapshot: sha256:4d5ecc85995a7f5729229547e171c6b39050b1e2c70fd9c54249a3cffa3c7e49
+dimension: minecraft:overworld
+tick: 4000
+cells: 4, unknown: 0
+x=0..0 y=0 z=0: minecraft:stone
+x=0..0 y=0 z=1: minecraft:iron_block
+x=0..0 y=1 z=0: minecraft:gold_block
+x=0..0 y=1 z=1: minecraft:air

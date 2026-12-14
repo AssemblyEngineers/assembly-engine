@@ -1,0 +1,6 @@
+--json
+plan
+--registry
+sha256:0fd2
+--snapshot
+bda5

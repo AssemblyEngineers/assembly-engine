@@ -1,0 +1,4 @@
+The legacy refusal does not become pending, but solving still proceeds. Verifies `R-PENDSOLVE-10`.
+Upstream: `R-LOWER-28`, `R-FPOS-15`, `R-SOLVEADMIT-2` and `R-SOLVEADMIT-3`, and `R-LSP-121`. The refusal's exact reason is for the solve target and its solved member is present.
+Finding: {"id":"route","rule":"R-LOWER-28","name":"route","line":1,"code":"AE3003","cause":"refused","message":"route cannot be lowered: refused: re-solve route","standing":"error","reason":"re-solve route","eligible":true}
+Geometry: {"name":"route","lowered":false}

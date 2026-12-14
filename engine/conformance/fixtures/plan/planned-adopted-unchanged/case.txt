@@ -1,0 +1,1 @@
+The element of warning-nothing-written with adopt set to in_place, each of whose cells already holds in the stored snapshot what it sets, adopts every one of them and gets no AE5007: the plan holds a confirm cell for each and no write cell, and is written and does not block. Verifies R-PLAN-33 and R-PLAN-54.

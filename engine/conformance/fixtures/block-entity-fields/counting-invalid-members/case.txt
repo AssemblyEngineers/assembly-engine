@@ -1,0 +1,1 @@
+One pack declares a family with a member the schema does not know, so it does not validate (AE8010 invalid_members), and another declares a family with an empty design_set, which would be empty_design_set. The rules of the read count only when no block pack has a finding of R-PACK-2 to R-PACK-4, so the read gives the first finding alone. Verifies R-BEF-7.

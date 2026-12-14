@@ -1,0 +1,4 @@
+slab|0,0,0|minecraft:oak_slab[type=top,waterlogged=true]|minecraft:air|-
+bank|5,0,0|minecraft:stone|minecraft:air|-
+torch|0,2,0|minecraft:torch|minecraft:air|sand
+sand|0,1,0|minecraft:sand|minecraft:air|-

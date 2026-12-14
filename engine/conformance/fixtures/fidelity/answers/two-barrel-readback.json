@@ -1,0 +1,1 @@
+{"box":{"count_x":1,"count_z":1,"cx":-1875,"cz":-1875},"chunks":[{"chunk":[-1875,-1875],"palette":[{"block":"minecraft:barrel","payload":"CgAACQAFSXRlbXMAAAAAAAgABExvY2sAAAA=","properties":{"facing":"north","open":"false"}},{"block":"minecraft:air","properties":{}}],"runs":[0,1,1,98303],"status":"ok"}],"dimension":"minecraft:overworld","height":384,"min_y":-64,"tick":1728025}

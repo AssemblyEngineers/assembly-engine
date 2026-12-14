@@ -1,0 +1,1 @@
+A region whose greatest x is the first column of the next tile: the request has that tile too, which the same region ending a column earlier does not. Verifies R-SCENE-9.

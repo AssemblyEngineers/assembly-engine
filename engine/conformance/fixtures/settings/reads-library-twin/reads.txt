@@ -1,0 +1,3 @@
+route3 lowerer setting(min_radius).integer() | 48
+ramp1 lowerer setting(min_radius).has() | false
+ramp1 lowerer setting(min_radius).integer() | IllegalStateException

@@ -1,0 +1,1 @@
+A list of positions too long for a line takes one position to a line, each position staying on one line, and a short list of the next block stays on one. Comments and blank lines fall as the language contract has them. Verifies R-WRAP-1, R-WRAP-4 and R-WRAP-5.

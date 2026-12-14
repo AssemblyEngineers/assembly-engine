@@ -1,0 +1,11 @@
+{
+  "binds":true,
+  "finding":null,
+  "elements":["defaulted","hill"],
+  "observations":[
+    {"id":"memberFootprint","member":"pad","proposal":{"min":[-2,10,-1],"max":[3,12,4]}},
+    {"id":"recordFootprint","member":"rows","field":"pad","row":0,"proposal":{"min":[0,6,-1],"max":[4,9,3]}},
+    {"id":"ordinaryMember","member":"volume","proposal":{"min":[-2,10,-1],"max":[3,12,4]}},
+    {"id":"ordinaryField","member":"rows","field":"area","row":0,"proposal":{"min":[0,6,-1],"max":[4,9,3]}}
+  ]
+}

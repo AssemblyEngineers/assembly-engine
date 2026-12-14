@@ -1,0 +1,23 @@
+== shows
+A mods folder with no `.jar` file gives no mod, and is no error: the manifest lists the client alone (R-ASSETS-14).
+== exit
+0
+== stdout
+built: out.zip
+== archive
+sha256:930d2bc8c374d3ed11ecf387a5a942f4580a8e2897f18acb650748d82a5684b9
+assembly-assets.json {"game":"1.20.1","sources":[{"kind":"client","name":"client.jar","supplied":3}]}
+assets/minecraft/blockstates/stone.json client blockstate of stone
+assets/minecraft/models/block/stone.json client model of stone
+assets/minecraft/textures/block/stone.png client texture of stone
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--mods
+mods
+--out
+out.zip

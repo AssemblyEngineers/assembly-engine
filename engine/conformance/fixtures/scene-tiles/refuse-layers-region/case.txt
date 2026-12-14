@@ -1,0 +1,1 @@
+No layers and a region whose min is past its max: the layers are checked before the region, so the refusal names the layers. Verifies R-SCENE-12, R-SCENE-16 and R-SCENE-17.

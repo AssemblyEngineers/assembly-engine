@@ -1,0 +1,7 @@
+{"error":{"code":-32002,"message":"Server not initialized"},"id":9,"jsonrpc":"2.0"}
+{"id":1,"jsonrpc":"2.0","result":{"capabilities":{"codeActionProvider":{"codeActionKinds":["quickfix"]},"completionProvider":{},"definitionProvider":true,"documentFormattingProvider":true,"documentSymbolProvider":true,"experimental":{"ae":{"context":true,"diagnosticDetails":true,"protocol":1,"status":true}},"hoverProvider":true,"positionEncoding":"utf-32","referencesProvider":true,"textDocumentSync":{"change":1,"openClose":true,"save":true}}}}
+{"error":{"code":-32600,"message":"Invalid Request"},"id":2,"jsonrpc":"2.0"}
+{"error":{"code":-32601,"message":"Method not found"},"id":3,"jsonrpc":"2.0"}
+{"id":7,"jsonrpc":"2.0","result":{"elements":[],"snapshot":"aeedb7bc280adb5415b427bbb9a6d63c8a05026ad8f604a8495bd0a962ff3d50","stale":false,"versions":{}}}
+{"id":4,"jsonrpc":"2.0","result":null}
+{"error":{"code":-32600,"message":"Invalid Request"},"id":5,"jsonrpc":"2.0"}

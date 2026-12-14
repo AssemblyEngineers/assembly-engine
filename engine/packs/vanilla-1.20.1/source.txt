@@ -1,0 +1,234 @@
+# Block classifications for the vanilla 1.20.1 block pack.
+# Each line is a kind and a block id, in code point order of the kind and then the id. The
+# generator (VanillaPack in engine/build-logic) writes the pack's jar from this file, and
+# vanillaPackCheck fails when the jar differs or when this file disagrees with
+# registry-1.20.1.json. Edit this file and run vanillaPackGenerate; never edit the jar.
+#
+# registry-1.20.1.json is the answer of a 1.20.1 sandbox to GET /v1/registry, whose sha256 is
+# 9e2701fb3b24547c798fd99029c1c7bfe9cc41bef8a224144c86b735acc06d1a. A newer dump replaces it
+# under the same name, and the check then names each block the source has to add or drop.
+#
+# bars         a block of the game's IronBarsBlock class: a glass pane, a stained glass pane or iron bars
+# falls        a block of the game's FallingBlock class that falls when the cell below is free
+# gate         a fence gate, which fences and walls connect to across one axis; its in_wall is masked
+# leaf         a block of the game's LeavesBlock class, which decays far from a log; its distance is masked
+# log          a block the game's logs tag lists, which keeps the leaves near it
+# nether_fence the fence the game connects to no wooden fence
+# raises_post  a block the game's wall post override tag lists, which raises the post of a wall under it
+# wall         a block the game's walls tag lists; its up is planned by the post rule and not masked
+# wooden_fence a fence the game's wooden fences tag lists
+#
+# The dump holds no tags, so the check holds the leaf list complete but only checks that each
+# falling block, log and block that raises a post exists: those three lists are the game's, read
+# from its source.
+bars minecraft:black_stained_glass_pane
+bars minecraft:blue_stained_glass_pane
+bars minecraft:brown_stained_glass_pane
+bars minecraft:cyan_stained_glass_pane
+bars minecraft:glass_pane
+bars minecraft:gray_stained_glass_pane
+bars minecraft:green_stained_glass_pane
+bars minecraft:iron_bars
+bars minecraft:light_blue_stained_glass_pane
+bars minecraft:light_gray_stained_glass_pane
+bars minecraft:lime_stained_glass_pane
+bars minecraft:magenta_stained_glass_pane
+bars minecraft:orange_stained_glass_pane
+bars minecraft:pink_stained_glass_pane
+bars minecraft:purple_stained_glass_pane
+bars minecraft:red_stained_glass_pane
+bars minecraft:white_stained_glass_pane
+bars minecraft:yellow_stained_glass_pane
+falls minecraft:anvil
+falls minecraft:black_concrete_powder
+falls minecraft:blue_concrete_powder
+falls minecraft:brown_concrete_powder
+falls minecraft:chipped_anvil
+falls minecraft:cyan_concrete_powder
+falls minecraft:damaged_anvil
+falls minecraft:dragon_egg
+falls minecraft:gravel
+falls minecraft:gray_concrete_powder
+falls minecraft:green_concrete_powder
+falls minecraft:light_blue_concrete_powder
+falls minecraft:light_gray_concrete_powder
+falls minecraft:lime_concrete_powder
+falls minecraft:magenta_concrete_powder
+falls minecraft:orange_concrete_powder
+falls minecraft:pink_concrete_powder
+falls minecraft:purple_concrete_powder
+falls minecraft:red_concrete_powder
+falls minecraft:red_sand
+falls minecraft:sand
+falls minecraft:suspicious_gravel
+falls minecraft:suspicious_sand
+falls minecraft:white_concrete_powder
+falls minecraft:yellow_concrete_powder
+gate minecraft:acacia_fence_gate
+gate minecraft:bamboo_fence_gate
+gate minecraft:birch_fence_gate
+gate minecraft:cherry_fence_gate
+gate minecraft:crimson_fence_gate
+gate minecraft:dark_oak_fence_gate
+gate minecraft:jungle_fence_gate
+gate minecraft:mangrove_fence_gate
+gate minecraft:oak_fence_gate
+gate minecraft:spruce_fence_gate
+gate minecraft:warped_fence_gate
+leaf minecraft:acacia_leaves
+leaf minecraft:azalea_leaves
+leaf minecraft:birch_leaves
+leaf minecraft:cherry_leaves
+leaf minecraft:dark_oak_leaves
+leaf minecraft:flowering_azalea_leaves
+leaf minecraft:jungle_leaves
+leaf minecraft:mangrove_leaves
+leaf minecraft:oak_leaves
+leaf minecraft:spruce_leaves
+log minecraft:acacia_log
+log minecraft:acacia_wood
+log minecraft:birch_log
+log minecraft:birch_wood
+log minecraft:cherry_log
+log minecraft:cherry_wood
+log minecraft:crimson_hyphae
+log minecraft:crimson_stem
+log minecraft:dark_oak_log
+log minecraft:dark_oak_wood
+log minecraft:jungle_log
+log minecraft:jungle_wood
+log minecraft:mangrove_log
+log minecraft:mangrove_wood
+log minecraft:oak_log
+log minecraft:oak_wood
+log minecraft:spruce_log
+log minecraft:spruce_wood
+log minecraft:stripped_acacia_log
+log minecraft:stripped_acacia_wood
+log minecraft:stripped_birch_log
+log minecraft:stripped_birch_wood
+log minecraft:stripped_cherry_log
+log minecraft:stripped_cherry_wood
+log minecraft:stripped_crimson_hyphae
+log minecraft:stripped_crimson_stem
+log minecraft:stripped_dark_oak_log
+log minecraft:stripped_dark_oak_wood
+log minecraft:stripped_jungle_log
+log minecraft:stripped_jungle_wood
+log minecraft:stripped_mangrove_log
+log minecraft:stripped_mangrove_wood
+log minecraft:stripped_oak_log
+log minecraft:stripped_oak_wood
+log minecraft:stripped_spruce_log
+log minecraft:stripped_spruce_wood
+log minecraft:stripped_warped_hyphae
+log minecraft:stripped_warped_stem
+log minecraft:warped_hyphae
+log minecraft:warped_stem
+nether_fence minecraft:nether_brick_fence
+raises_post minecraft:acacia_pressure_plate
+raises_post minecraft:acacia_sign
+raises_post minecraft:acacia_wall_sign
+raises_post minecraft:bamboo_pressure_plate
+raises_post minecraft:bamboo_sign
+raises_post minecraft:bamboo_wall_sign
+raises_post minecraft:birch_pressure_plate
+raises_post minecraft:birch_sign
+raises_post minecraft:birch_wall_sign
+raises_post minecraft:black_banner
+raises_post minecraft:black_wall_banner
+raises_post minecraft:blue_banner
+raises_post minecraft:blue_wall_banner
+raises_post minecraft:brown_banner
+raises_post minecraft:brown_wall_banner
+raises_post minecraft:cherry_pressure_plate
+raises_post minecraft:cherry_sign
+raises_post minecraft:cherry_wall_sign
+raises_post minecraft:crimson_pressure_plate
+raises_post minecraft:crimson_sign
+raises_post minecraft:crimson_wall_sign
+raises_post minecraft:cyan_banner
+raises_post minecraft:cyan_wall_banner
+raises_post minecraft:dark_oak_pressure_plate
+raises_post minecraft:dark_oak_sign
+raises_post minecraft:dark_oak_wall_sign
+raises_post minecraft:gray_banner
+raises_post minecraft:gray_wall_banner
+raises_post minecraft:green_banner
+raises_post minecraft:green_wall_banner
+raises_post minecraft:heavy_weighted_pressure_plate
+raises_post minecraft:jungle_pressure_plate
+raises_post minecraft:jungle_sign
+raises_post minecraft:jungle_wall_sign
+raises_post minecraft:light_blue_banner
+raises_post minecraft:light_blue_wall_banner
+raises_post minecraft:light_gray_banner
+raises_post minecraft:light_gray_wall_banner
+raises_post minecraft:light_weighted_pressure_plate
+raises_post minecraft:lime_banner
+raises_post minecraft:lime_wall_banner
+raises_post minecraft:magenta_banner
+raises_post minecraft:magenta_wall_banner
+raises_post minecraft:mangrove_pressure_plate
+raises_post minecraft:mangrove_sign
+raises_post minecraft:mangrove_wall_sign
+raises_post minecraft:oak_pressure_plate
+raises_post minecraft:oak_sign
+raises_post minecraft:oak_wall_sign
+raises_post minecraft:orange_banner
+raises_post minecraft:orange_wall_banner
+raises_post minecraft:pink_banner
+raises_post minecraft:pink_wall_banner
+raises_post minecraft:polished_blackstone_pressure_plate
+raises_post minecraft:purple_banner
+raises_post minecraft:purple_wall_banner
+raises_post minecraft:red_banner
+raises_post minecraft:red_wall_banner
+raises_post minecraft:redstone_torch
+raises_post minecraft:soul_torch
+raises_post minecraft:spruce_pressure_plate
+raises_post minecraft:spruce_sign
+raises_post minecraft:spruce_wall_sign
+raises_post minecraft:stone_pressure_plate
+raises_post minecraft:torch
+raises_post minecraft:tripwire
+raises_post minecraft:warped_pressure_plate
+raises_post minecraft:warped_sign
+raises_post minecraft:warped_wall_sign
+raises_post minecraft:white_banner
+raises_post minecraft:white_wall_banner
+raises_post minecraft:yellow_banner
+raises_post minecraft:yellow_wall_banner
+wall minecraft:andesite_wall
+wall minecraft:blackstone_wall
+wall minecraft:brick_wall
+wall minecraft:cobbled_deepslate_wall
+wall minecraft:cobblestone_wall
+wall minecraft:deepslate_brick_wall
+wall minecraft:deepslate_tile_wall
+wall minecraft:diorite_wall
+wall minecraft:end_stone_brick_wall
+wall minecraft:granite_wall
+wall minecraft:mossy_cobblestone_wall
+wall minecraft:mossy_stone_brick_wall
+wall minecraft:mud_brick_wall
+wall minecraft:nether_brick_wall
+wall minecraft:polished_blackstone_brick_wall
+wall minecraft:polished_blackstone_wall
+wall minecraft:polished_deepslate_wall
+wall minecraft:prismarine_wall
+wall minecraft:red_nether_brick_wall
+wall minecraft:red_sandstone_wall
+wall minecraft:sandstone_wall
+wall minecraft:stone_brick_wall
+wooden_fence minecraft:acacia_fence
+wooden_fence minecraft:bamboo_fence
+wooden_fence minecraft:birch_fence
+wooden_fence minecraft:cherry_fence
+wooden_fence minecraft:crimson_fence
+wooden_fence minecraft:dark_oak_fence
+wooden_fence minecraft:jungle_fence
+wooden_fence minecraft:mangrove_fence
+wooden_fence minecraft:oak_fence
+wooden_fence minecraft:spruce_fence
+wooden_fence minecraft:warped_fence

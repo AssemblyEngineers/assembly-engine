@@ -1,0 +1,70 @@
+brace 0 0 diagonal east 0 20 0 4 24 0
+brace 0 8 diagonal east 8 20 0 12 24 0
+brace 1 8 diagonal west 8 20 0 4 24 0
+brace 1 16 diagonal west 16 20 0 12 24 0
+brace 2 0 steep east 0 20 0 0 24 0
+brace 2 4 steep east 4 20 0 4 24 0
+brace 2 8 steep east 8 20 0 8 24 0
+brace 2 12 steep east 12 20 0 12 24 0
+brace 2 16 steep east 16 20 0 16 24 0
+set 0 20 0 web_diagonal east
+set 1 20 0 chord_bottom
+set 2 20 0 chord_bottom
+set 3 20 0 chord_bottom
+set 4 20 0 vertical_steep east
+set 5 20 0 chord_bottom
+set 6 20 0 chord_bottom
+set 7 20 0 chord_bottom
+set 8 20 0 web_diagonal west
+set 9 20 0 chord_bottom
+set 10 20 0 chord_bottom
+set 11 20 0 chord_bottom
+set 12 20 0 vertical_steep east
+set 13 20 0 chord_bottom
+set 14 20 0 chord_bottom
+set 15 20 0 chord_bottom
+set 16 20 0 web_diagonal west
+set 0 21 0 vertical_steep east
+set 1 21 0 web_diagonal east
+set 4 21 0 vertical_steep east
+set 7 21 0 web_diagonal west
+set 8 21 0 vertical_steep east
+set 9 21 0 web_diagonal east
+set 12 21 0 vertical_steep east
+set 15 21 0 web_diagonal west
+set 16 21 0 vertical_steep east
+set 0 22 0 vertical_steep east
+set 2 22 0 web_diagonal east
+set 4 22 0 vertical_steep east
+set 6 22 0 web_diagonal west
+set 8 22 0 vertical_steep east
+set 10 22 0 web_diagonal east
+set 12 22 0 vertical_steep east
+set 14 22 0 web_diagonal west
+set 16 22 0 vertical_steep east
+set 0 23 0 vertical_steep east
+set 3 23 0 web_diagonal east
+set 4 23 0 vertical_steep east
+set 5 23 0 web_diagonal west
+set 8 23 0 vertical_steep east
+set 11 23 0 web_diagonal east
+set 12 23 0 vertical_steep east
+set 13 23 0 web_diagonal west
+set 16 23 0 vertical_steep east
+set 0 24 0 vertical_steep east
+set 1 24 0 chord_top
+set 2 24 0 chord_top
+set 3 24 0 chord_top
+set 4 24 0 web_diagonal west
+set 5 24 0 chord_top
+set 6 24 0 chord_top
+set 7 24 0 chord_top
+set 8 24 0 vertical_steep east
+set 9 24 0 chord_top
+set 10 24 0 chord_top
+set 11 24 0 chord_top
+set 12 24 0 web_diagonal west
+set 13 24 0 chord_top
+set 14 24 0 chord_top
+set 15 24 0 chord_top
+set 16 24 0 vertical_steep east

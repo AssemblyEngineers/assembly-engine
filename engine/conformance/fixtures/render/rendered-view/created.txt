@@ -1,0 +1,2 @@
+.ae/plans/p-baf49be0fd0ef10f/renders/renders.json
+.ae/plans/p-baf49be0fd0ef10f/renders/hall.after.png

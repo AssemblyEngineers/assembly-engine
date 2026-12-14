@@ -1,0 +1,1 @@
+A stale road `trunk`, a carried element `bridge` waiting on it, and a road `x` whose lowerer refuses it, which is an error. The run refuses with every finding of the compile that has `error` or `pending` standing, in the compile's order, starts no job and writes nothing. Verifies `R-SOLVE-23` and `R-SOLVE-25`.

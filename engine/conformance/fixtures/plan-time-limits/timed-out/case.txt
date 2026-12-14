@@ -1,0 +1,1 @@
+A `spin` element, whose lowerer never returns, under a limit of 1s: the process ends with exit status 5, standard output and standard error hold nothing, and the site is as it began, with no plan directory and the `.ae/protections.json` it had, which a published plan would have replaced (R-TLIMIT-4, R-TLIMIT-5, R-TLIMIT-6, R-TLIMIT-9).

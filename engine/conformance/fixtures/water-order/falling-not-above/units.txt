@@ -1,0 +1,4 @@
+beside|1,0,0|minecraft:sand|minecraft:air|-
+stone|2,0,0|minecraft:stone|minecraft:air|-
+high|0,2,0|minecraft:gravel|minecraft:air|-
+slab|0,0,0|minecraft:oak_slab[type=bottom,waterlogged=true]|minecraft:water[level=0]|-

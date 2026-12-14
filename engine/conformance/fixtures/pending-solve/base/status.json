@@ -1,0 +1,15 @@
+{
+  "compile": 2,
+  "context": 0,
+  "versions": {"routes.ae": 2},
+  "snapshot": {"state":"loaded","selector":"a","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","path":".ae/snapshots/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json"},
+  "registry": {"state":"loaded","selector":"b","digest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","path":".ae/registry/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.json"},
+  "checks": [
+    {"name":"components","state":"passed"},
+    {"name":"source","state":"passed"},
+    {"name":"references","state":"passed"},
+    {"name":"registry","state":"passed"},
+    {"name":"world","state":"problems"}
+  ],
+  "unavailable": []
+}

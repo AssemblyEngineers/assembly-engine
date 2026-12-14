@@ -1,0 +1,45 @@
+echo aa {
+  at = {
+    min = [1, 0, 2]
+    max = [2, 0, 2]
+  }
+  on = bb
+}
+
+slab bb {
+  at = {
+    min = [1, 0, 2]
+    max = [2, 0, 2]
+  }
+  block = "minecraft:stone"
+  role = 1
+  sets = 0
+}
+
+echo cc {
+  at = {
+    min = [5, 0, 2]
+    max = [6, 0, 2]
+  }
+  on = dd
+}
+
+slab dd {
+  at = {
+    min = [5, 0, 2]
+    max = [6, 0, 2]
+  }
+  block = "minecraft:dirt"
+  role = 1
+  sets = 0
+}
+
+slab ee {
+  at = {
+    min = [6, 0, 2]
+    max = [6, 0, 2]
+  }
+  block = "minecraft:stone"
+  role = 0
+  sets = 0
+}

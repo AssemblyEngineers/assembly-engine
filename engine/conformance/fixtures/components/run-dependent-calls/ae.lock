@@ -1,0 +1,14 @@
+{
+  "components": {
+    "fixture.array_hash": "sha256:36fb250c50c2715aa2e396f66930ee29135f220404cb47b8b181fc8c7d962dbc",
+    "fixture.array_text": "sha256:0956302d308a383b088553b67a8c9e86b5a830e0ffddee56902cf48192f8b9e5",
+    "fixture.inherited_hash": "sha256:132b1fc18bfc78d669b4d08327e332b574d0670c0c12ce477a0724857611e9b0",
+    "fixture.inherited_text": "sha256:6f3b76ead1126341cb19d3aa5837370ea0db74affbe306165d2efd3590f6f7cd",
+    "fixture.own_text": "sha256:d9bd3efa16efd2acb3b4f8b6850153f88663a96342c1a18664d1f527aabdf99f",
+    "fixture.role_hash": "sha256:d2682ba89fd4efd9ad1c32b571a01a9c9b148b4c89f63c07cc9bbe3e14c093f0",
+    "fixture.role_text": "sha256:39c9c935464c29f66cf200e830fec06d5fed519c69471742ffece9e98feb46de",
+    "fixture.side_hash": "sha256:2e23183497713c6810e0ac58a6e6133bd2915c8483ec6f16285b10d80368fd5f",
+    "fixture.side_text": "sha256:5b069488e754a68e648093c6a386137d4d0902a8354217820d5e046a7d780d15"
+  },
+  "libraries": {}
+}

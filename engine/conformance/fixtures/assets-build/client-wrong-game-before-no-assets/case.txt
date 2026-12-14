@@ -1,0 +1,17 @@
+== shows
+The jar of a server that is also not the version `--game` names is told so before it is told it holds no assets: `wrong_game` (R-ASSETS-12, R-ASSETS-22).
+== exit
+1
+== stdout
+AE7020 wrong_game: The asset input server.jar cannot be used: wrong_game.
+== findings
+AE7020 wrong_game - -
+== command
+assets
+build
+--game
+1.20.2
+--client
+server.jar
+--out
+out.zip

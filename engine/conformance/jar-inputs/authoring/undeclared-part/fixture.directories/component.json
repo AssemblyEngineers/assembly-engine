@@ -1,0 +1,9 @@
+{
+  "id": "fixture.directories",
+  "api": "0.5.0",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.directories.Entry",
+  "authoring": {"api": "0.1.0", "entry": "fixture.directories.authoring.Tools", "exports": []},
+  "studio": {"api": "1.0.0", "entry": "fixture.directories.studio.Panes"}
+}

@@ -1,0 +1,3 @@
+site|minecraft:chest|-|Items|-
+site|minecraft:grass_block|snowy|-|-
+site|minecraft:oak_fence|east,north,south,west|-|-

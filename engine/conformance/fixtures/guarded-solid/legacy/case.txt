@@ -1,0 +1,4 @@
+shows R-GFILL-3
+snapshot minecraft:bricks
+solid 0 0 body fill a minecraft:dirt
+write 0 minecraft:bricks minecraft:dirt fill guard:fill

@@ -1,0 +1,3 @@
+compile 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+element road
+cell 1..2 1 1 road minecraft:stone

@@ -1,0 +1,1 @@
+--stage names an apply receipt of a plan made without --stage, which has no stages to undo in order: AE6009 not_staged, before servers.json is read (R-ROLLBACK-142).

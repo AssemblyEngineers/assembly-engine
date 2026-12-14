@@ -1,0 +1,1 @@
+ae fetch with nothing to fetch is a usage error, and no server is contacted.

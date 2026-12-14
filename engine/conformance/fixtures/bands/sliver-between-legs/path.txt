@@ -1,0 +1,7 @@
+segmented
+corner 0 64 0 0
+corner 12 64 0 0
+corner 12 64 2 0
+corner 2 64 2 0
+corner 2 64 -3 0
+band 0 0

@@ -1,0 +1,8 @@
+downgrade viaduct3 {
+  code = "AE4170"
+  reason = "The old mill wall stays under the third arch."
+}
+
+owns viaduct3 {
+  roles = ["core:base", "infrastructure:deck"]
+}

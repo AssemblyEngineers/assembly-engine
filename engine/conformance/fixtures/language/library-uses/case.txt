@@ -1,0 +1,7 @@
+invalid
+The site uses `fixture.shapes` and `fixture.tools`, and a locked library uses `fixture.shapes` and
+`fixture.stones`, which both register `pillar`. Each file binds against its own used components:
+the site's `pillar a` is not ambiguous and the library's `pillar c` is, the site's `lamp b` is
+accepted and the library's `lamp d` is not, and the role `stones:body` is known to the library's
+`owns e` and unknown to the site's `owns f`. Verifies `R-LANG-12`, `R-LANG-41`, `R-LANG-83`,
+`R-LANG-121`.

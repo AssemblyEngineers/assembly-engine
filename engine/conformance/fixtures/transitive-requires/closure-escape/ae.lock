@@ -1,0 +1,8 @@
+{
+  "components": {
+    "fixture.helper": "sha256:b443823b4b646066721707dd16dafe8d52c8ff140245ab910091790b048e8371",
+    "fixture.relay": "sha256:606312c72df8b4b05db7dfd85bc347a20fc452654cfc9afe77b2f07827f731b3",
+    "fixture.user": "sha256:81b9bb8794b5b5c10ac46193c723499d3cec9a9595d2a815654b4c1e25776e59"
+  },
+  "libraries": {}
+}

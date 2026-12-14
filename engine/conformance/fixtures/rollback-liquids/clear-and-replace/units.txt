@@ -1,0 +1,5 @@
+bank|1,0,0|minecraft:stone|minecraft:air|-
+cleared|2,0,0|minecraft:water[level=0]|minecraft:air|-
+replaced|3,0,0|minecraft:water[level=0]|minecraft:stone|-
+inlet|5,0,0|minecraft:air;minecraft:water[level=0]|minecraft:air;minecraft:air|-
+lava|7,0,0|minecraft:lava[level=0]|minecraft:air|-

@@ -1,0 +1,1 @@
+The host never answers the request for a jar: the same time-out, with nothing written. Verifies R-DIST-40.

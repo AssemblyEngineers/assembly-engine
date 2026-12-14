@@ -1,0 +1,1 @@
+A list in a record that is an item of a list is indented by the braces and by the list around the record, six spaces, so its line is 121 although it would be 119 under the braces alone, and it is wrapped, while the short one in the next record stays on a line. Verifies R-WRAP-7.

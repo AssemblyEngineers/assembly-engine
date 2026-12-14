@@ -1,0 +1,1 @@
+A site with no manifest, no journal and no plan holds three stored snapshots and a file in .ae/snapshots/ whose name is not a digest. No root reaches the three snapshots, whether one is an untiled snapshot or the tile of a manifest that was removed by hand, so prune removes them. The file whose name is not a digest is no stored file, and stays. Verifies R-TILE-41.

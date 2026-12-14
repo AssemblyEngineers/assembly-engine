@@ -1,0 +1,1 @@
+A hover of a member's name gives its type and whether it is optional, a choice's values in the order the kind declares them, and a records member's fields in that order with their types. Verifies R-SHAPE-39.

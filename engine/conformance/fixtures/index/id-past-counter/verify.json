@@ -1,0 +1,2 @@
+{"command":"index verify","event":"started"}
+{"event":"refused","findings":[{"cause":"inconsistent","code":"AE5003","message":"The ownership index is invalid: an id is not less than its counter (inconsistent).","name":"an id is not less than its counter","path":"index/manifest.json"}]}

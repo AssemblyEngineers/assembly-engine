@@ -1,0 +1,4 @@
+invalid
+A `site.ae` with a second `site` block. The second block gets the finding at its type, and the
+compile checks nothing inside it, so its wrong language and missing members raise nothing.
+Verifies `R-LANG-11`, `R-LANG-30`.

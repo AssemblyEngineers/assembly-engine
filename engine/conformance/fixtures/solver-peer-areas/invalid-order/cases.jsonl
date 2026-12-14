@@ -1,0 +1,2 @@
+{"id":"paths-out-of-order","requirements":[3],"saved":[["a","earthwork","areas[2].box",[[0,0,0],[0,0,0]]],["a","earthwork","areas[10].box",[[0,0,0],[0,0,0]]]],"status":"invalid"}
+{"id":"duplicate-path","requirements":[3],"saved":[["a","earthwork","areas[0].box",[[0,0,0],[0,0,0]]],["a","earthwork","areas[0].box",[[1,0,0],[1,0,0]]]],"status":"invalid"}

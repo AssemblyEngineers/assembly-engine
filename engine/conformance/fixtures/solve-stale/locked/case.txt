@@ -1,0 +1,1 @@
+A stale road `trunk` in a locked library and a carried element `bridge` waiting on it, for whose kind no solver is registered. The rows are checked element by element in solve order, so the run refuses with `AE8026` `locked_library` naming `trunk`, before it reaches `bridge`, and writes nothing. Verifies `R-SOLVE-27`.

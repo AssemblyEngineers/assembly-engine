@@ -1,0 +1,3 @@
+invalid
+A string written with single quotes. No valid file has a `'` there, so the finding is at the
+quote with cause `unexpected_character`. Verifies `R-LANG-5`.

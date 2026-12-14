@@ -1,0 +1,3 @@
+crier 0 solid 0 0 0 0 0 0 shapes:body body true herald minecraft:dirt
+crier 1 mark top at(0,0,0)
+crier 2 mark top at(1,1,1)

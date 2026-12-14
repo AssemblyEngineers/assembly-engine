@@ -1,0 +1,5 @@
+alpha 0 removal 4 -1 4 4 -1 4 minecraft:stone
+beta 0 sweep named(gamma,top);named(gamma,top) 0 0 shapes:body body false deck minecraft:dirt
+beta 1 mark top named(gamma,top)
+gamma 0 solid 8 -1 5 8 -1 5 shapes:body body false beacon minecraft:stone
+gamma 1 mark top at(8,0,5)

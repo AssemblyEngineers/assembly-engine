@@ -1,0 +1,1 @@
+A render of the one-box plan writes renders.json and the image of its view and image kind, and prints rendered: and the image's path relative to the site. The bytes of the image are not stated, since they depend on the platform's zlib and on how cells are drawn.

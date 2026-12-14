@@ -1,0 +1,2 @@
+{"command":"index verify","event":"started"}
+{"event":"refused","findings":[{"cause":"fingerprint_mismatch","code":"AE5003","message":"The ownership index is invalid: the manifest's files lists minecraft/the_nether/r.0.0/c.2.0.own, which is absent (fingerprint_mismatch).","name":"the manifest's files lists minecraft/the_nether/r.0.0/c.2.0.own, which is absent","path":"index/manifest.json"}]}

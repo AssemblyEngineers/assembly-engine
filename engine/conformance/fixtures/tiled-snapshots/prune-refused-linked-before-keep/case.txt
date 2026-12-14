@@ -1,0 +1,1 @@
+The --keep 00 names no file and .ae/snapshots is a symbolic link. Prune looks for links before it looks up a selector, so the finding is AE8025 store_is_link and not AE8003 unknown. Verifies R-TILE-54.

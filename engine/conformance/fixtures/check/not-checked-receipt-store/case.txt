@@ -1,0 +1,1 @@
+A receipt store the reader refuses is not checked, with AE6008 named in words by what is wrong with it, before the snapshot is read.

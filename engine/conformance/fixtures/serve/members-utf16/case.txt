@@ -1,0 +1,1 @@
+A session that negotiates UTF-16 and the largest compile limit asks for the members of an abutment written on the line of a downgrade whose reason holds a character outside the basic plane, so the element's start and its value's range count that character as two units, and a start that counts it as one names no element. Verifies `R-SERVE-7`, `R-SERVE-39`, `R-SERVE-43`.

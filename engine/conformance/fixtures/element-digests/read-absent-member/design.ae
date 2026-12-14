@@ -1,0 +1,8 @@
+route q {
+  width = 4
+}
+
+route z {
+  width = 4
+  after = q
+}

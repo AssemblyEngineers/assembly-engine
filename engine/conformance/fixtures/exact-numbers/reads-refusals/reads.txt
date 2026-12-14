@@ -1,0 +1,12 @@
+number(lanes) | IllegalArgumentException
+number(speed) | IllegalArgumentException
+number(class) | IllegalArgumentException
+number(null) | NullPointerException
+integer(grade) | IllegalArgumentException
+resourceId(grade) | IllegalArgumentException
+box(grade) | IllegalArgumentException
+positions(grade) | IllegalArgumentException
+dataFile(grade) | IllegalArgumentException
+integer(lanes) | 4
+number(grade).floor() | 0
+number(lanes).floor() | IllegalArgumentException

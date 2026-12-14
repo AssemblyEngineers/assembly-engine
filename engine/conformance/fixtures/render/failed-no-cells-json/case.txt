@@ -1,0 +1,1 @@
+The same failed view as a JSON event stream, with the options in another order: the finished event holds the finding in findings and no path.

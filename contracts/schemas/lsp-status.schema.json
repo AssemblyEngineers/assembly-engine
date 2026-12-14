@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Language server status",
+  "description": "The result of ae/status and the parameters of the ae/status notification: what one published compile used and did.",
+  "type": "object",
+  "required": ["compile", "context", "versions", "snapshot", "registry", "counts", "checks", "unavailable"],
+  "additionalProperties": false,
+  "properties": {
+    "compile": {"type": "integer", "minimum": 1},
+    "context": {"type": "integer", "minimum": 0},
+    "versions": {"type": "object", "additionalProperties": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}},
+    "snapshot": {"$ref": "#/$defs/storedSnapshot"},
+    "registry": {"$ref": "#/$defs/storedRegistry"},
+    "counts": {
+      "description": "The compile's errors and warnings by effective standing and its distinct pending solve roots.",
+      "type": "object",
+      "required": ["errors", "warnings", "pendingSolves"],
+      "additionalProperties": false,
+      "properties": {
+        "errors": {"type": "integer", "minimum": 0},
+        "warnings": {"type": "integer", "minimum": 0},
+        "pendingSolves": {"type": "integer", "minimum": 0}
+      }
+    },
+    "checks": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": {"$ref": "#/$defs/check"}
+    },
+    "unavailable": {"type": "array", "items": {"$ref": "#/$defs/feature"}}
+  },
+  "$defs": {
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "selector": {"type": "string", "pattern": "^[0-9a-f]{1,64}$"},
+    "cause": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+    "input": {"enum": ["snapshot", "registry"]},
+    "unselected": {
+      "type": "object",
+      "required": ["state"],
+      "additionalProperties": false,
+      "properties": {"state": {"const": "unselected"}}
+    },
+    "unusable": {
+      "type": "object",
+      "required": ["state", "selector", "cause"],
+      "additionalProperties": false,
+      "properties": {
+        "state": {"const": "unusable"},
+        "selector": {"$ref": "#/$defs/selector"},
+        "cause": {"$ref": "#/$defs/cause"}
+      }
+    },
+    "storedSnapshot": {
+      "oneOf": [
+        {"$ref": "#/$defs/unselected"},
+        {
+          "type": "object",
+          "required": ["state", "selector", "digest", "path"],
+          "additionalProperties": false,
+          "properties": {
+            "state": {"const": "loaded"},
+            "selector": {"$ref": "#/$defs/selector"},
+            "digest": {"$ref": "#/$defs/digest"},
+            "path": {"type": "string", "pattern": "^\\.ae/(snapshots|manifests)/[0-9a-f]{64}\\.json$"}
+          }
+        },
+        {"$ref": "#/$defs/unusable"},
+        {
+          "type": "object",
+          "required": ["state", "selector", "digest", "path", "cause"],
+          "additionalProperties": false,
+          "properties": {
+            "state": {"const": "incompatible"},
+            "selector": {"$ref": "#/$defs/selector"},
+            "digest": {"$ref": "#/$defs/digest"},
+            "path": {"type": "string", "pattern": "^\\.ae/(snapshots|manifests)/[0-9a-f]{64}\\.json$"},
+            "cause": {"$ref": "#/$defs/cause"}
+          }
+        }
+      ]
+    },
+    "storedRegistry": {
+      "oneOf": [
+        {"$ref": "#/$defs/unselected"},
+        {
+          "type": "object",
+          "required": ["state", "selector", "digest", "path"],
+          "additionalProperties": false,
+          "properties": {
+            "state": {"const": "loaded"},
+            "selector": {"$ref": "#/$defs/selector"},
+            "digest": {"$ref": "#/$defs/digest"},
+            "path": {"type": "string", "pattern": "^\\.ae/registry/[0-9a-f]{64}\\.json$"}
+          }
+        },
+        {"$ref": "#/$defs/unusable"},
+        {
+          "type": "object",
+          "required": ["state", "selector", "digest", "path", "cause"],
+          "additionalProperties": false,
+          "properties": {
+            "state": {"const": "incompatible"},
+            "selector": {"$ref": "#/$defs/selector"},
+            "digest": {"$ref": "#/$defs/digest"},
+            "path": {"type": "string", "pattern": "^\\.ae/registry/[0-9a-f]{64}\\.json$"},
+            "cause": {"$ref": "#/$defs/cause"}
+          }
+        }
+      ]
+    },
+    "check": {
+      "type": "object",
+      "required": ["name", "state"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"enum": ["components", "source", "references", "registry", "world"]},
+        "state": {"enum": ["passed", "problems", "unavailable", "blocked"]},
+        "missing": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/input"}}
+      },
+      "if": {"properties": {"state": {"const": "unavailable"}}},
+      "then": {"required": ["missing"]},
+      "else": {"not": {"required": ["missing"]}}
+    },
+    "feature": {
+      "type": "object",
+      "required": ["feature", "requires", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "feature": {"enum": ["element_cells", "block_id_completion"]},
+        "requires": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/input"}},
+        "reason": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

@@ -1,0 +1,43 @@
+# A compile runs past a limit of 30 seconds. The same inputs are not compiled again, each request that
+# needs a compile of them is refused while one a tolerant parse answers is not, and a change to other
+# inputs lets the next compile run.
+limit 30
+client notify textDocument/didChange 500 identity=a
+compile takes
+compile starts a
+client request 1 ae/elements 100
+compile past-limit
+= client #1 error -32803 Compile stopped time_limit | ae/compile/stopped time_limit 30
+= blocked a
+= started compile 2
+= scheduled no
+client reads
+client reads
+client request 2 ae/elements 100
+client request 3 ae/tool/begin 100
+client request 6 ae/elementCells 100
+client request 7 ae/status 100
+client request 8 ae/workspace/members 100
+client request 9 ae/workspace/settings 100
+client request 10 ae/workspace/print 100
+client request 11 textDocument/codeAction 100
+client request 12 textDocument/definition 100
+client request 13 textDocument/references 100
+client request 14 textDocument/documentSymbol 100
+client request 15 ae/tool/scratch 100
+client request 16 ae/job/start 100
+= client #2 error -32803 Compile stopped time_limit | #3 error -32803 Compile stopped time_limit | #6 error -32803 Compile stopped time_limit | #7 error -32803 Compile stopped time_limit | #8 error -32803 Compile stopped time_limit | #9 error -32803 Compile stopped time_limit | #10 error -32803 Compile stopped time_limit | #11 error -32803 Compile stopped time_limit | #12 error -32803 Compile stopped time_limit | #13 error -32803 Compile stopped time_limit | #14 error -32803 Compile stopped time_limit | #15 error -32803 Compile stopped time_limit | #16 error -32803 Compile stopped time_limit
+= started worker 0
+= compile -
+client request 4 textDocument/hover 100
+= compile #4 textDocument/hover
+client notify textDocument/didChange 500 identity=a
+= blocked a
+client notify textDocument/didChange 500 identity=b
+= blocked -
+client request 5 ae/elements 100
+= compile #4 textDocument/hover | textDocument/didChange | textDocument/didChange | #5 ae/elements
+compile takes
+compile starts b
+compile status
+= compile-number 1

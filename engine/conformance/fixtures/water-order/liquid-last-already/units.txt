@@ -1,0 +1,3 @@
+pool|2,0,0|minecraft:water|minecraft:air|-
+floor|0,0,0|minecraft:stone|minecraft:air|-
+bank|1,0,0|minecraft:stone|minecraft:air|-

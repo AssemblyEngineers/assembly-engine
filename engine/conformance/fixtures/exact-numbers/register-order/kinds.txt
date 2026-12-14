@@ -1,0 +1,18 @@
+kind a
+feature size NUMBER required
+feature size INTEGER required
+kind b
+feature share NUMBER required
+feature path POSITIONS required
+kind c
+feature share NUMBER required
+feature link ELEMENT required
+kind d
+member grade NUMBER required
+member grade INTEGER required
+feature share NUMBER required
+kind e
+feature share NUMBER required
+kind f
+feature share NUMBER required
+feature level INTEGER optional

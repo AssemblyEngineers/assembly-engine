@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Component",
+  "description": "The component.json at the top of a component's jar: its id, the API level it was built against, what it requires and exports, its entry class, and the authoring and studio parts it declares.",
+  "type": "object",
+  "required": ["id", "api", "requires", "exports", "entry"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "description": "The component id, the one the lock names the component by.",
+      "$ref": "#/$defs/ComponentId"
+    },
+    "api": {
+      "description": "The API level the component was built against, MAJOR.MINOR.PATCH in decimal with no leading zero.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
+    },
+    "requires": {
+      "description": "The ids of the components this one names, whose exports and those of the components they require in turn it reaches.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/ComponentId"
+      }
+    },
+    "exports": {
+      "description": "The packages this component offers to every component that has it in its closure.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/JavaName"
+      }
+    },
+    "entry": {
+      "description": "The binary name of the entry class.",
+      "$ref": "#/$defs/JavaName"
+    },
+    "authoring": {
+      "description": "The authoring part at META-INF/assembly/authoring.jar: the authoring API level it was built against, its entry class and the packages it offers.",
+      "type": "object",
+      "required": ["api", "entry", "exports"],
+      "additionalProperties": false,
+      "properties": {
+        "api": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
+        },
+        "entry": {
+          "$ref": "#/$defs/JavaName"
+        },
+        "exports": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/JavaName"
+          }
+        }
+      }
+    },
+    "studio": {
+      "description": "The studio part at META-INF/assembly/studio.jar: the level of Studio's API it was built against and its entry class, which only Studio reads.",
+      "type": "object",
+      "required": ["api", "entry"],
+      "additionalProperties": false,
+      "properties": {
+        "api": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
+        },
+        "entry": {
+          "$ref": "#/$defs/JavaName"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "ComponentId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+    },
+    "JavaName": {
+      "description": "Java identifiers of ASCII letters, digits, _ and $ joined by dots.",
+      "type": "string",
+      "pattern": "^[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)*$"
+    }
+  }
+}

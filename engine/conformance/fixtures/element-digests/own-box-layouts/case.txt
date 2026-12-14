@@ -1,0 +1,1 @@
+A member that holds a box has the lines canonical form gives a record, with its fields one level in, and a box written on one line or on several has one digest. Verifies R-DIGEST-4.

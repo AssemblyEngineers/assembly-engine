@@ -1,0 +1,2 @@
+-1,0,0|minecraft:stone_bricks
+-1,0,1|minecraft:stone_bricks

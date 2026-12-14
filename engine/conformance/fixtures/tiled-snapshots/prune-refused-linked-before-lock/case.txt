@@ -1,0 +1,1 @@
+A fetch is running and holds the fetch lock, and .ae/snapshots is a symbolic link. Prune looks for links before it tries a lock, so the finding is AE8025 store_is_link and not AE8023 fetch_running. Verifies R-TILE-54.

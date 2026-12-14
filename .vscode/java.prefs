@@ -1,0 +1,14 @@
+# NullAway owns package defaults; Eclipse retains dereference and explicit contract checks.
+org.eclipse.jdt.core.compiler.problem.nullUncheckedConversion=ignore
+org.eclipse.jdt.core.compiler.problem.annotatedTypeArgumentToUnannotated=ignore
+org.eclipse.jdt.core.compiler.problem.nonnullTypeVariableFromLegacyInvocation=ignore
+org.eclipse.jdt.core.compiler.problem.pessimisticNullAnalysisForFreeTypeVariables=ignore
+
+# The Java language server starts a workspace with these settings. The build's Eclipse compiler
+# gate (ecjCheck) has no such defaults of its own, so they are stated here and both read the same.
+org.eclipse.jdt.core.compiler.ignoreUnnamedModuleForSplitPackage=enabled
+org.eclipse.jdt.core.compiler.problem.forbiddenReference=ignore
+org.eclipse.jdt.core.compiler.problem.missingSerialVersion=ignore
+org.eclipse.jdt.core.compiler.problem.redundantSuperinterface=warning
+org.eclipse.jdt.core.compiler.problem.unhandledWarningToken=ignore
+org.eclipse.jdt.core.compiler.problem.unusedLambdaParameter=ignore

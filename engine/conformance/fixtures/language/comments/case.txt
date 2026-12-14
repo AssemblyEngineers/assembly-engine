@@ -1,0 +1,5 @@
+valid
+Comments before a block, after an opening brace, between members, after a member on its own
+line, between blocks, and at the end of a file with no final line feed. Canonical form keeps
+every comment in order, moves each one onto a line of its own, and puts a blank line after
+each top-level block that has an item after it. Verifies `R-LANG-23`.

@@ -1,0 +1,4 @@
+AE1004 number_out_of_range design.ae 2:7
+AE1004 number_out_of_range design.ae 3:7
+AE1004 number_out_of_range design.ae 4:7
+AE1004 zero_denominator design.ae 5:265

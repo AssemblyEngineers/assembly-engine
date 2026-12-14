@@ -1,0 +1,2 @@
+{"command":"component add","event":"started","id":"fixture.bedrock"}
+{"added":[],"event":"finished","unchanged":["fixture.bedrock"]}

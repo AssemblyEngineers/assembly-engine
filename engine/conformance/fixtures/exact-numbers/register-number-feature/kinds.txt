@@ -1,0 +1,8 @@
+kind a
+member grade NUMBER required
+feature grade NUMBER required
+kind b
+member grade NUMBER required
+feature lanes INTEGER required
+kind c
+feature share NUMBER optional

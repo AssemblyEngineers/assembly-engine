@@ -1,0 +1,7 @@
+cells cap {
+  box = {
+    min = [15, 0, 13]
+    max = [15, 0, 13]
+  }
+  block = "minecraft:bedrock"
+}

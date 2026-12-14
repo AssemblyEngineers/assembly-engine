@@ -1,0 +1,1 @@
+A registry dump is requested and stored under its digest.

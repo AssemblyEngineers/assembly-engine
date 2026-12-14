@@ -1,0 +1,4 @@
+cells tuft {
+  box = { min = [7, 1, 1] max = [7, 2, 1] }
+  block = "minecraft:tall_grass"
+}

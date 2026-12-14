@@ -1,0 +1,5 @@
+3:10 | Remove the quotes | Only the quotes go; the word names what the string named. | viaduct
+4:11 | Remove the quotes | Only the quotes go; the word names what the string named. | landing
+5:11 | Remove the quotes | Only the quotes go; the word names what the string named. | west_abut
+9:8 | Remove the quotes | Only the quotes go; the word names what the string named. | crossing
+10:10 | Remove the quotes | Only the quotes go; the word names what the string named. | parapet

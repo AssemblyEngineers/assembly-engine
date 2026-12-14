@@ -1,0 +1,7 @@
+cells east {
+  box = {
+    min = [9, 0, 8]
+    max = [9, 0, 8]
+  }
+  block = "minecraft:oak_leaves"
+}

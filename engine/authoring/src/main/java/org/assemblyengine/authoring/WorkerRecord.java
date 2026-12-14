@@ -1,0 +1,173 @@
+package org.assemblyengine.authoring;
+
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.BiFunction;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Rational;
+import org.assemblyengine.extension.api.RecordValue;
+import org.assemblyengine.extension.api.space.Box;
+import org.jspecify.annotations.Nullable;
+
+/// One record of a member or setting of type `RECORDS`, read field by field as a lowerer reads it.
+final class WorkerRecord implements RecordValue {
+  private final Member member;
+  private final JsonValue record;
+  private final Map<String, JsonObject> presentation;
+  private final @Nullable WorkerElement owner;
+
+  /// A record of the member, as an object with one member for each field.
+  WorkerRecord(Member member, JsonValue record, Map<String, JsonObject> presentation) {
+    this(member, record, presentation, null);
+  }
+
+  /// A record of an element member that may inherit a setting of its component.
+  WorkerRecord(
+      Member member,
+      JsonValue record,
+      Map<String, JsonObject> presentation,
+      @Nullable WorkerElement owner) {
+    this.member = member;
+    this.record = record;
+    this.presentation = presentation;
+    this.owner = owner;
+  }
+
+  @Override
+  public long integerOrDefault(Member field) {
+    return Values.integer(field, withDefault(field, Member.Type.INTEGER));
+  }
+
+  @Override
+  public Rational numberOrDefault(Member field) {
+    return Values.number(field, withDefault(field, Member.Type.NUMBER));
+  }
+
+  @Override
+  public int choiceOrDefault(Member field) {
+    return Values.choice(field, withDefault(field, Member.Type.CHOICE));
+  }
+
+  @Override
+  public long integerOrSetting(Member field) {
+    JsonValue written = written(field, Member.Type.INTEGER);
+    return written == null ? inherited(field).integerOrDefault() : Values.integer(field, written);
+  }
+
+  @Override
+  public Rational numberOrSetting(Member field) {
+    JsonValue written = written(field, Member.Type.NUMBER);
+    return written == null ? inherited(field).numberOrDefault() : Values.number(field, written);
+  }
+
+  @Override
+  public int choiceOrSetting(Member field) {
+    JsonValue written = written(field, Member.Type.CHOICE);
+    return written == null
+        ? field.choices().indexOf(inherited(field).choiceWordOrDefault())
+        : Values.choice(field, written);
+  }
+
+  private WorkerSetting inherited(Member field) {
+    if (owner == null)
+      throw new IllegalArgumentException(field.name().text() + " inherits no setting");
+    return owner.inherited(field, facts(field));
+  }
+
+  /// Selects a written field or a fallback from this records member's presentation.
+  private JsonValue withDefault(Member field, Member.Type type) {
+    JsonValue written = written(field, type);
+    return written == null ? Values.defaultValue(field, facts(field)) : written;
+  }
+
+  private JsonObject facts(Member field) {
+    return presentation.getOrDefault(
+        field.name().text(), EditorResult.MemberPresentation.EMPTY.facts());
+  }
+
+  /// Determines whether a valid field declaration has a value in the record.
+  private @Nullable JsonValue written(Member field, Member.Type type) {
+    Values.checkDeclaration(member.fields(), field, type);
+    String name = field.name().text();
+    if (!(record instanceof JsonObject(var fields))) {
+      throw new IllegalArgumentException(member.name().text() + " does not hold a record");
+    }
+    return fields.get(name);
+  }
+
+  @Override
+  public boolean has(Name field) {
+    Objects.requireNonNull(field, "a field needs a name");
+    boolean declaredOptional =
+        member.fields().stream()
+            .anyMatch(candidate ->
+                candidate.name().equals(field) && candidate.presence() == Member.Presence.OPTIONAL);
+    if (!declaredOptional) {
+      throw new IllegalArgumentException(
+          member.name().text() + " declares no optional field " + field.text());
+    }
+    return record instanceof JsonObject(var fields) && fields.containsKey(field.text());
+  }
+
+  @Override
+  public Rational number(Name field) {
+    return read(field, Member.Type.NUMBER, Values::number);
+  }
+
+  @Override
+  public Name element(Name field) {
+    return read(field, Member.Type.ELEMENT, Values::name);
+  }
+
+  @Override
+  public Box box(Name field) {
+    return read(field, Member.Type.BOX, Values::box);
+  }
+
+  @Override
+  public long integer(Name field) {
+    return read(field, Member.Type.INTEGER, Values::integer);
+  }
+
+  @Override
+  public String resourceId(Name field) {
+    return read(field, Member.Type.RESOURCE_ID, Values::string);
+  }
+
+  @Override
+  public int choice(Name field) {
+    return read(field, Member.Type.CHOICE, Values::choice);
+  }
+
+  /// Reads a field the member declares with the type. A record holds every required field, and an
+  /// optional field it left out has no value.
+  private <T> T read(Name field, Member.Type type, BiFunction<Member, JsonValue, T> reader) {
+    Objects.requireNonNull(field, "a field needs a name");
+    Member declared =
+        member.fields().stream()
+            .filter(candidate -> candidate.name().equals(field) && candidate.type() == type)
+            .findFirst()
+            .orElseThrow(() ->
+                new IllegalArgumentException(
+                    member.name().text() + " declares no field " + field.text() + " of " + type));
+    if (record instanceof JsonObject(var fields)) {
+      JsonValue value = fields.get(field.text());
+      if (value != null) {
+        return reader.apply(declared, value);
+      }
+    }
+    if (declared.presence() == Member.Presence.OPTIONAL) {
+      throw new IllegalStateException(
+          "a record of "
+              + member.name().text()
+              + " has no value for the optional field "
+              + field.text());
+    }
+    throw new IllegalArgumentException(
+        "a record of " + member.name().text() + " holds no field " + field.text());
+  }
+}

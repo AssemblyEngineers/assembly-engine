@@ -1,0 +1,2 @@
+AE2004 wrong_type design.ae 2:10
+AE2004 wrong_type design.ae 6:10

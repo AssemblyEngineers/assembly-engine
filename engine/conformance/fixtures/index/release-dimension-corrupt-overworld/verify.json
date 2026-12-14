@@ -1,0 +1,2 @@
+{"command":"index verify","event":"started"}
+{"event":"refused","findings":[{"cause":"fingerprint_mismatch","code":"AE5003","message":"The ownership index is invalid: the manifest's files gives the chunk file another fingerprint (fingerprint_mismatch).","name":"the manifest's files gives the chunk file another fingerprint","path":"index/minecraft/overworld/r.0.0/c.2.0.own"}]}

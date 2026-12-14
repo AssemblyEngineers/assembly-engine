@@ -1,0 +1,7 @@
+{
+  "id": "fixture.setnamed",
+  "api": "0.5.9",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.setnamed.Entry"
+}

@@ -1,0 +1,5 @@
+AE4360 failed at x.ae:1:6: fixture.rules/east: stone to the east
+AE4360 failed at y.ae:1:6: fixture.rules/east: stone to the east
+AE4360 failed at y.ae:1:6: fixture.rules/far: also: stone three cells east
+AE4360 failed at y.ae:1:6: fixture.rules/far: stone three cells east
+planned: .ae/plans/p-0630be6332d3a2d1

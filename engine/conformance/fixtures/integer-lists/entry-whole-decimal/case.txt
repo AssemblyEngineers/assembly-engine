@@ -1,0 +1,1 @@
+A decimal whose value is whole is refused in a list of integers as any decimal is, at its point. Verifies `R-INTS-4`.

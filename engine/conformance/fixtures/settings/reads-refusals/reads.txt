@@ -1,0 +1,6 @@
+route3 lowerer setting(null) | NullPointerException
+route3 lowerer setting(speed) | IllegalArgumentException
+route3 lowerer setting(min_radius) | ok
+route3 lowerer setting(min_radius).resourceId() | IllegalArgumentException
+route3 lowerer setting(mode).integer() | IllegalArgumentException
+flat1 lowerer setting(min_radius) | IllegalArgumentException

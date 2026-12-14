@@ -1,0 +1,1 @@
+A kept value that is not 64 lowercase hexadecimal digits is a usage error, and no file is removed. Verifies R-SCENE-66.

@@ -1,0 +1,1 @@
+A journal that is not a journal stops prune with AE8018 journal_unreadable, because the tiles it lists cannot be known. Verifies R-TILE-43.

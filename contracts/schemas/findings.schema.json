@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Finding code catalog",
+  "description": "The catalog in `../findings.json`, keyed by finding code.",
+  "type": "object",
+  "propertyNames": {
+    "pattern": "^AE[1-8][0-9]{3}$"
+  },
+  "additionalProperties": {
+    "$ref": "#/$defs/entry"
+  },
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "required": ["name", "owner", "severity", "downgradable", "causes", "message", "remedy", "explanation", "example"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "The stable symbolic name: a stage word, a dot and a snake_case word.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
+        },
+        "owner": {
+          "description": "kernel, or the id of the component that owns the code.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+        },
+        "severity": {
+          "enum": ["error", "warning"]
+        },
+        "downgradable": {
+          "type": "boolean"
+        },
+        "causes": {
+          "description": "The closed vocabulary of cause kinds.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          }
+        },
+        "pending_causes": {
+          "description": "Causes whose standing is pending instead of the code's default severity once their conformance run is on.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}
+        },
+        "message": {
+          "description": "The message template, with each filled-in part written {name}. It never holds a coordinate; the place does.",
+          "type": "string",
+          "minLength": 1
+        },
+        "remedy": {
+          "type": "string",
+          "minLength": 1
+        },
+        "explanation": {
+          "type": "string",
+          "minLength": 1
+        },
+        "example": {
+          "description": "A short design that raises the code.",
+          "type": "string",
+          "minLength": 1
+        },
+        "fixes": {
+          "description": "The fixes of the code's findings that the catalog names: for a cause, the edit, the title an editor shows, whether ae fix applies it, and the effect a code action states.",
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/fix"}
+        }
+      }
+    },
+    "fix": {
+      "type": "object",
+      "required": ["cause", "edit", "title", "mechanical", "effect"],
+      "additionalProperties": false,
+      "properties": {
+        "cause": {
+          "description": "A cause of the entry.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "edit": {
+          "description": "What the fix does to the finding's token: unquote writes a string as its characters, quote writes a word between quotes.",
+          "enum": ["quote", "unquote"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mechanical": {
+          "description": "Whether the edit needs no choice of the author's, so ae fix applies it.",
+          "type": "boolean"
+        },
+        "effect": {
+          "description": "What applying the fix changes, which a diagnostic's fix and a code action carry.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

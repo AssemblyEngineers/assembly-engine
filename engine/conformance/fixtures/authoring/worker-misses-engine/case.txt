@@ -1,0 +1,1 @@
+fixture.transport's authoring part names org.assemblyengine.engine.Engine, a class of the engine outside the two APIs that the worker's own class loader holds. A part's class loader does not find it, so the worker's load ends. Verifies R-AUTHOR-23.

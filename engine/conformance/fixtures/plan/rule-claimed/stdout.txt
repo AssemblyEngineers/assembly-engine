@@ -1,0 +1,4 @@
+AE5001 claimed at shine.ae:1:7: The cells of shine cannot be planned: claimed.
+AE4360 failed at t_a.ae:1:7: fixture.rules/count: call 1
+AE4360 failed at t_b.ae:1:7: fixture.rules/count: call 2
+planned: .ae/plans/p-3d1f62115b57219c

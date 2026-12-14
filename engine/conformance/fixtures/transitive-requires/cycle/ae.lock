@@ -1,0 +1,8 @@
+{
+  "components": {
+    "fixture.north": "sha256:3ff6852bebf82ae340c4b0a0c92329b2827cc7e46552b616f7f805fd65e81538",
+    "fixture.outer": "sha256:8e717e8463f7f1f552616deaaadb2d3b85dd650911e1b7d904310c7527ecc32f",
+    "fixture.south": "sha256:ab2eb948d6d8bf8b647336055218948fd04f62ce89b3ce45fb2fe04ec1cf5c45"
+  },
+  "libraries": {}
+}

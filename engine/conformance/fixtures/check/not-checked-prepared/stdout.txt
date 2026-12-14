@@ -1,0 +1,2 @@
+AE6010 not_done at receipts/r-000000000001: The build of the receipt r-000000000001 was not checked: not_done.
+not checked: r-000000000001

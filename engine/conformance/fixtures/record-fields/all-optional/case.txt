@@ -1,0 +1,1 @@
+A record whose fields are all optional may be empty. It binds with no finding, holds nothing, hashes and prints as an empty record and reaches a form as an empty object. Verifies R-RFLD-2, R-RFLD-5, R-RFLD-6, R-RFLD-7, R-RFLD-9 and R-RFLD-10.

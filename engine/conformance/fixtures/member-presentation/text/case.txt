@@ -1,0 +1,1 @@
+Presentation rejects blank or untrimmed text, forbidden scalar characters and each overflow limit. Plain authored Unicode text remains display text in the editor case. Verifies `R-PRESENT-1`.

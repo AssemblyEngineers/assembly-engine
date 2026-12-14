@@ -1,0 +1,2 @@
+{"command":"plan","event":"started","registry":"505d","snapshot":"aaaa"}
+{"event":"failed","fault":{"kind":"io","message":"reading the file failed: IOException","path":".ae/snapshots/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json"}}

@@ -1,0 +1,7 @@
+corner 0 64 0 0
+corner 8 64 0 0
+section 0 0 0 chord bottom
+section 0 3 3 chord top
+brace bottom 0 0 top 0 0 3 4 0 bf bg bd bs
+brace top 0 0 bottom 0 0 3 4 2 cf cg cd cs
+unturned cd

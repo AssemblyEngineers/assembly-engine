@@ -1,0 +1,23 @@
+count(arms) | IllegalStateException refused
+element(arms, 0) | IllegalStateException refused
+element(arms, 7) | IllegalStateException refused
+element(arms, -1) | IllegalStateException refused
+facet(arms, 0, shapes:frame) | IllegalStateException refused
+facet(arms, 9, shapes:frame) | IllegalStateException refused
+facet(arms, -1, shapes:frame) | IllegalStateException refused
+facet(arms, 0, shapes:other) | IllegalArgumentException
+feature(arms, 0, size) | IllegalStateException refused
+composedFacet(arms, 0, shapes:frame) | IllegalStateException refused
+facet(arms, 0, null) | NullPointerException
+element(via) | IllegalStateException refused
+facet(via, shapes:frame) | IllegalStateException refused
+facet(via, shapes:other) | IllegalArgumentException
+feature(via, size) | IllegalStateException refused
+composedFacet(via, shapes:frame) | IllegalStateException refused
+facet(via, null) | NullPointerException
+element(mode) | IllegalArgumentException
+count(rows) | IllegalStateException
+record(rows, 0) | IllegalStateException
+record(rows, -1) | IllegalStateException
+choice(mode) | IllegalStateException
+integer(weight) | IllegalStateException

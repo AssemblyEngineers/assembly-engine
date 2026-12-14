@@ -1,0 +1,20 @@
+choice(mode) | 2
+choice(class) | IllegalArgumentException
+choice(null) | NullPointerException
+count(stretches) | 2
+count(mode) | IllegalArgumentException
+count(null) | NullPointerException
+record(stretches, 1).integer(from) | 900
+record(stretches, 0).choice(mode) | 1
+record(stretches, 1).choice(mode) | 0
+record(stretches, 2) | IllegalArgumentException
+record(stretches, -1) | IllegalArgumentException
+record(mode, 0) | IllegalArgumentException
+record(null, 0) | NullPointerException
+record(stretches, 0).integer(mode) | IllegalArgumentException
+record(stretches, 0).integer(speed) | IllegalArgumentException
+record(stretches, 0).integer(null) | NullPointerException
+record(stretches, 0).hashCode() | 0
+record(stretches, 0).toString() | record
+record(stretches, 0).equals(self) | true
+record(stretches, 0).equals(record(stretches, 1)) | false

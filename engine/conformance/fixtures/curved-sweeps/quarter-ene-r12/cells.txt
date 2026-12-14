@@ -1,0 +1,195 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 1 64 -1 east
+station 3 2 64 -1 east
+station 4 3 64 -1 east
+station 5 4 64 -1 east
+station 6 4 64 -2 east
+station 7 5 64 -2 east
+station 8 6 64 -2 east
+station 9 7 64 -2 east
+station 10 8 64 -2 east
+station 11 9 64 -2 east
+station 12 10 64 -2 east
+station 13 11 64 -2 east
+station 14 12 64 -2 east
+station 15 13 64 -2 east
+station 16 13 64 -1 east
+station 17 14 64 -1 east
+station 18 15 64 -1 east
+station 19 15 64 0 east
+station 20 16 64 0 east
+station 21 16 64 1 east
+station 22 17 64 1 south
+station 23 17 64 2 south
+station 24 18 64 2 south
+station 25 18 64 3 south
+station 26 19 64 3 south
+station 27 19 64 4 south
+station 28 19 64 5 south
+station 29 20 64 5 south
+station 30 20 64 6 south
+station 31 20 64 7 south
+station 32 20 64 8 south
+station 33 21 64 8 south
+station 34 21 64 9 south
+line -1 0 0 64 -1 east
+line -1 1 1 64 -1 east
+line -1 2 1 64 -2 east
+line -1 3 2 64 -2 east
+line -1 4 3 64 -2 east
+line -1 5 4 64 -2 east
+line -1 6 4 64 -3 east
+line -1 7 5 64 -3 east
+line -1 8 6 64 -3 east
+line -1 9 7 64 -3 east
+line -1 10 8 64 -3 east
+line -1 11 9 64 -3 east
+line -1 12 10 64 -3 east
+line -1 13 11 64 -3 east
+line -1 14 12 64 -3 east
+line -1 15 13 64 -3 east
+line -1 16 13 64 -2 east
+line -1 17 14 64 -2 east
+line -1 18 15 64 -2 east
+line -1 19 15 64 -1 east
+line -1 20 16 64 -1 east
+line -1 21 17 64 -1 east
+line -1 22 17 64 0 east
+line -1 23 18 64 0 south
+line -1 24 18 64 1 south
+line -1 25 18 64 2 south
+line -1 26 19 64 2 south
+line -1 27 19 64 3 south
+line -1 28 20 64 3 south
+line -1 29 20 64 4 south
+line -1 30 20 64 5 south
+line -1 31 21 64 5 south
+line -1 32 21 64 6 south
+line -1 33 21 64 7 south
+line -1 34 21 64 8 south
+line -1 35 22 64 8 south
+line -1 36 22 64 9 south
+line 1 0 0 64 1 east
+line 1 1 1 64 1 east
+line 1 2 1 64 0 east
+line 1 3 2 64 0 east
+line 1 4 3 64 0 east
+line 1 5 4 64 0 east
+line 1 6 4 64 -1 east
+line 1 7 5 64 -1 east
+line 1 8 6 64 -1 east
+line 1 9 7 64 -1 east
+line 1 10 8 64 -1 east
+line 1 11 9 64 -1 east
+line 1 12 10 64 -1 east
+line 1 13 11 64 -1 east
+line 1 14 12 64 -1 east
+line 1 15 13 64 -1 east
+line 1 16 13 64 0 east
+line 1 17 14 64 0 east
+line 1 18 14 64 1 east
+line 1 19 15 64 1 east
+line 1 20 16 64 1 east
+line 1 21 16 64 2 south
+line 1 22 17 64 2 south
+line 1 23 17 64 3 south
+line 1 24 17 64 4 south
+line 1 25 18 64 4 south
+line 1 26 18 64 5 south
+line 1 27 19 64 5 south
+line 1 28 19 64 6 south
+line 1 29 19 64 7 south
+line 1 30 19 64 8 south
+line 1 31 20 64 8 south
+line 1 32 20 64 9 south
+set 4 64 -3 edge
+set 5 64 -3 edge
+set 6 64 -3 edge
+set 7 64 -3 edge
+set 8 64 -3 edge
+set 9 64 -3 edge
+set 10 64 -3 edge
+set 11 64 -3 edge
+set 12 64 -3 edge
+set 13 64 -3 edge
+set 1 64 -2 edge
+set 2 64 -2 edge
+set 3 64 -2 edge
+set 4 64 -2 edge
+set 5 64 -2 deck
+set 6 64 -2 deck
+set 7 64 -2 deck
+set 8 64 -2 deck
+set 9 64 -2 deck
+set 10 64 -2 deck
+set 11 64 -2 deck
+set 12 64 -2 deck
+set 13 64 -2 edge
+set 14 64 -2 edge
+set 15 64 -2 edge
+set 0 64 -1 edge
+set 1 64 -1 edge
+set 2 64 -1 deck
+set 3 64 -1 deck
+set 4 64 -1 kerb
+set 5 64 -1 kerb
+set 6 64 -1 kerb
+set 7 64 -1 kerb
+set 8 64 -1 kerb
+set 9 64 -1 kerb
+set 10 64 -1 kerb
+set 11 64 -1 kerb
+set 12 64 -1 kerb
+set 13 64 -1 kerb
+set 14 64 -1 deck
+set 15 64 -1 edge
+set 16 64 -1 edge
+set 17 64 -1 edge
+set 0 64 0 deck
+set 1 64 0 kerb
+set 2 64 0 kerb
+set 3 64 0 kerb
+set 4 64 0 kerb
+set 13 64 0 kerb
+set 14 64 0 kerb
+set 15 64 0 deck
+set 16 64 0 deck
+set 17 64 0 edge
+set 18 64 0 edge
+set 0 64 1 kerb
+set 1 64 1 kerb
+set 14 64 1 kerb
+set 15 64 1 kerb
+set 16 64 1 kerb
+set 17 64 1 deck
+set 18 64 1 edge
+set 16 64 2 kerb
+set 17 64 2 kerb
+set 18 64 2 edge
+set 19 64 2 edge
+set 17 64 3 kerb
+set 18 64 3 deck
+set 19 64 3 edge
+set 20 64 3 edge
+set 17 64 4 kerb
+set 18 64 4 kerb
+set 19 64 4 deck
+set 20 64 4 edge
+set 18 64 5 kerb
+set 19 64 5 kerb
+set 20 64 5 edge
+set 21 64 5 edge
+set 19 64 6 kerb
+set 20 64 6 deck
+set 21 64 6 edge
+set 19 64 7 kerb
+set 20 64 7 deck
+set 21 64 7 edge
+set 19 64 8 kerb
+set 20 64 8 kerb
+set 21 64 8 edge
+set 22 64 8 edge
+set 20 64 9 kerb
+set 21 64 9 deck
+set 22 64 9 edge

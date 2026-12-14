@@ -1,0 +1,4 @@
+component example.transport
+group transport
+setting grade INTEGER optional
+setting grade NUMBER optional

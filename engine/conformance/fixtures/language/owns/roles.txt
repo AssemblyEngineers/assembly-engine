@@ -1,0 +1,2 @@
+fixture.shapes shapes:body
+fixture.shapes shapes:surface

@@ -1,0 +1,4 @@
+valid
+A `site.ae`, given as hex, whose lines all end with a carriage return and a line feed,
+including the line of a comment. The grammar accepts both line ends, and canonical form ends
+every line with a line feed alone. Verifies `R-LANG-5`, `R-LANG-23`.

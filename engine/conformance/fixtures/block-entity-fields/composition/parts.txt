@@ -1,0 +1,6 @@
+a_envelope|cell|0,0,0|envelope|roadmarks:marker|facing=north|-
+b_envelope|cell|0,0,0|envelope|roadmarks:marker|facing=north|-
+c_envelope|cell|1,0,0|envelope|roadmarks:marker|facing=north|{"style":"dashed"}
+d_envelope|cell|1,0,0|envelope|roadmarks:marker|facing=north|-
+e_body|cell|2,0,0|body|roadmarks:marker|facing=north|-
+f_body|cell|2,0,0|body|roadmarks:marker|facing=north|-

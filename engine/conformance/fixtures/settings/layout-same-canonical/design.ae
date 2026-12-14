@@ -1,0 +1,7 @@
+# The grade limits.
+settings   transport{
+    max_grade_percent=6.250
+  min_radius   =   48 # meters
+
+
+}

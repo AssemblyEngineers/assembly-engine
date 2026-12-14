@@ -1,0 +1,1 @@
+A straight segmented path along x, the band of the one line at 33554432, the bound itself: it is not refused (`R-LOWER-422`), and it is the row at z 33554432, each cell with that offset (`R-LOWER-423`).

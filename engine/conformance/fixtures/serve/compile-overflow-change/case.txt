@@ -1,0 +1,1 @@
+A change overflows the compile queue and is lost. Queued opens and the overflow resynchronization survive another stop, and the latter waits for both buffers. A subsequent restart preserves partial progress without another client notification. Verifies `R-SERVE-18`, `R-SERVE-24`, `R-SERVE-94`.

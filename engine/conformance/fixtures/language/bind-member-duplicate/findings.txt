@@ -1,0 +1,5 @@
+AE2003 duplicate floor.ae 4:5 max
+AE2003 duplicate floor.ae 5:5 max
+AE2003 duplicate floor.ae 7:3 block
+AE2003 duplicate floor.ae 8:3 block
+AE2004 malformed_resource_id floor.ae 8:11

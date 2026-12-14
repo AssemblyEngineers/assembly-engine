@@ -1,0 +1,1 @@
+A prune removed a manifest first, as it does, and was stopped before it removed the four tiles that only that manifest listed. The next prune finds four files that nothing reaches, since no manifest and no journal lists them, and removes them. A plan keeps the other manifest and its tiles. Verifies R-TILE-41.

@@ -1,0 +1,4 @@
+strip beta {
+  at = { min = [2, -2, 2] max = [3, 0, 2] }
+  block = "minecraft:stone"
+}

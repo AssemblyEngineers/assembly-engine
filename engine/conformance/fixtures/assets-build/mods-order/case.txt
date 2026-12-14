@@ -1,0 +1,23 @@
+== shows
+Mods are read in code point order of their file names, `B.jar`, `a-b.jar`, `a.jar`, not in the order a person sorts them, so the last of them, `a.jar`, wins (R-ASSETS-14, R-ASSETS-17).
+== exit
+0
+== stdout
+built: out.zip
+== archive
+sha256:717b782996bd9c4082a978e4ed8f59237065a9a3930aad63b7ff79e517d2a141
+assembly-assets.json {"game":"1.20.1","sources":[{"kind":"client","name":"client.jar","supplied":2},{"kind":"mod","name":"B.jar","supplied":0},{"kind":"mod","name":"a-b.jar","supplied":0},{"kind":"mod","name":"a.jar","supplied":1}]}
+assets/minecraft/blockstates/stone.json client blockstate of stone
+assets/minecraft/models/block/stone.json client model of stone
+assets/minecraft/textures/block/stone.png mod a texture of stone
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--mods
+mods
+--out
+out.zip

@@ -1,0 +1,9 @@
+{
+  "components": {
+    "fixture.apex": "sha256:91570dd07cb313ccae31f3aed7d0a4c3432f01faa3f508377ebf3f1f8a1bbc30",
+    "fixture.base": "sha256:f73566f1bd3143bf0d82d9038b8bd9834bfdd35c3a2df51b87955aaa08713982",
+    "fixture.left": "sha256:741dd45be640e2bc2e486143dc7591907e041d38e70d2d8c7f47fac4a3eeffc1",
+    "fixture.right": "sha256:3bdf300d34087fa1a8a5596d459a7a8dea2c406bc1b7a9060c7daf11a7c84a6a"
+  },
+  "libraries": {}
+}

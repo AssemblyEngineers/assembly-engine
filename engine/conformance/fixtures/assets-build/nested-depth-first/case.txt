@@ -1,0 +1,24 @@
+== shows
+The jars nested in a jar come right after it, each with its own nested jars before the next: the order is `m.jar`, `a.jar`, `a1.jar` nested in it, then `b.jar`, so `b.jar` wins and not `a1.jar`, as it would in an order that reads one level at a time (R-ASSETS-15, R-ASSETS-17).
+== exit
+0
+== stdout
+built: out.zip
+== archive
+sha256:20ee4cad29e09b32308e7c5cc9d456f77ebd601e0eb283181c3c96a56de03f7e
+assembly-assets.json {"game":"1.20.1","sources":[{"kind":"client","name":"client.jar","supplied":3},{"kind":"mod","name":"m.jar","supplied":0},{"kind":"mod","name":"m.jar!/META-INF/jars/a.jar","supplied":0},{"kind":"mod","name":"m.jar!/META-INF/jars/a.jar!/META-INF/jars/a1.jar","supplied":0},{"kind":"mod","name":"m.jar!/META-INF/jars/b.jar","supplied":1}]}
+assets/minecraft/blockstates/stone.json client blockstate of stone
+assets/minecraft/models/block/stone.json client model of stone
+assets/minecraft/textures/block/stone.png client texture of stone
+assets/minecraft/textures/block/x.png b texture x
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--mods
+mods
+--out
+out.zip

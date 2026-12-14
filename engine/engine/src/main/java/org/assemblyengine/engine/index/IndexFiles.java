@@ -1,0 +1,492 @@
+package org.assemblyengine.engine.index;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.channels.OverlappingFileLockException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonNull;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.EngineFault;
+import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.reader.Abort;
+import org.assemblyengine.engine.receipt.ReceiptStore;
+import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.engine.schema.Tree;
+
+/// The index lock and the commit point: a change is staged under `.ae/index/`, made by
+/// `pending.json` reaching its place, and then put in `index/`, recorded in its receipt and
+/// cleared. A stop at any point leaves either the index as it was or a pending change that the next
+/// holder of the lock completes. It also makes the change of an acceptance of drift, which names no
+/// receipt.
+public final class IndexFiles {
+  private static final String DIRECTORY = ".ae/index";
+  private static final String LOCK = DIRECTORY + "/lock";
+  private static final String STAGED = DIRECTORY + "/staged";
+  private static final Pattern FINGERPRINT = Pattern.compile("sha256:[0-9a-f]{64}");
+  private static final Pattern RECEIPT = Pattern.compile("r-[0-9]{12}");
+
+  private IndexFiles() {}
+
+  /// The site's index lock, held until it is closed. Holding one is what the methods that change
+  /// the index ask for.
+  public static final class Lock implements AutoCloseable {
+    private final FileChannel channel;
+    private final FileLock lock;
+
+    private Lock(FileChannel channel, FileLock lock) {
+      this.channel = channel;
+      this.lock = lock;
+    }
+
+    /// Releases the lock. The lock file stays, since removing it would let two writers lock two
+    /// files of one name.
+    @Override
+    public void close() throws EngineIoException {
+      try (channel) {
+        lock.release();
+      } catch (IOException e) {
+        throw new EngineIoException(LOCK, "releasing the index lock", e);
+      }
+    }
+  }
+
+  /// Takes the exclusive lock on `.ae/index/lock`, waiting while another process holds it. One
+  /// process holds it at most once at a time: a second take while the first is held fails with
+  /// `OverlappingFileLockException`, a fault of the caller.
+  public static Lock lock(Path site) throws EngineIoException {
+    Path file = site.resolve(LOCK);
+    try {
+      Files.createDirectories(site.resolve(DIRECTORY));
+      FileChannel channel =
+          FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+      try {
+        return new Lock(channel, channel.lock());
+      } catch (IOException | OverlappingFileLockException e) {
+        channel.close();
+        throw e;
+      }
+    } catch (IOException e) {
+      throw new EngineIoException(LOCK, "taking the index lock", e);
+    }
+  }
+
+  /// What a change does to one path of the index.
+  private sealed interface Entry permits Entry.Put, Entry.Remove {
+    /// The change writes the staged file of this fingerprint at the path.
+    record Put(String fingerprint) implements Entry {}
+
+    /// The change removes the path.
+    record Remove() implements Entry {}
+  }
+
+  /// A change named in `pending.json`, with the receipt it is for, which an acceptance of drift
+  /// does not have.
+  private record Pending(String after, Map<String, Entry> files, Optional<String> receipt) {}
+
+  /// The receipt and additional files that accompany an index change.
+  private record ChangeFiles(Optional<String> receipt, Map<String, byte[]> others) {}
+
+  /// Completes the change that `pending.json` gives, if there is one, and returns the receipts with
+  /// the one it names given its `index`.
+  public static List<StoredReceipt> completePending(
+      Lock held, Path site, ReceiptStore store, List<StoredReceipt> receipts)
+      throws EngineIoException {
+    Path file = site.resolve(IndexReader.PENDING);
+    if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+      return receipts;
+    }
+    return complete(site, store, receipts, pending(read(file, IndexReader.PENDING)));
+  }
+
+  /// Reads the receipt store under the lock and completes a pending change, giving the receipts as
+  /// they are afterward, or the `AE6008` finding when the store breaks a rule. Nothing is completed
+  /// for a store that is refused.
+  public static Outcome<List<StoredReceipt>> settled(Lock held, Path site, ReceiptStore store)
+      throws EngineIoException {
+    return switch (store.checked()) {
+      case Outcome.Refused<List<StoredReceipt>> refused -> refused;
+      case Outcome.Done<List<StoredReceipt>> read ->
+          new Outcome.Done<>(completePending(held, site, store, read.value()));
+    };
+  }
+
+  /// Stages the change, makes it by writing `pending.json`, and completes it. The receipt the
+  /// change's manifest names must be among the receipts. Returns the receipts with that one given
+  /// its `index`.
+  public static List<StoredReceipt> commit(
+      Lock held, Path site, ReceiptStore store, List<StoredReceipt> receipts, IndexChange change)
+      throws EngineIoException {
+    return make(
+        site,
+        store,
+        receipts,
+        change,
+        new ChangeFiles(Optional.of(change.manifest().receipt()), Map.of()));
+  }
+
+  /// Stages the change of an acceptance of drift with its acceptance file at the path relative to
+  /// `index/`, makes it by writing a `pending.json` that names no receipt, and completes it. The
+  /// change keeps the manifest's `receipt`, and the acceptance's `after` is the fingerprint of the
+  /// manifest it writes. No receipt gains `index`.
+  public static void accept(
+      Lock held,
+      Path site,
+      ReceiptStore store,
+      List<StoredReceipt> receipts,
+      IndexChange change,
+      String path,
+      IndexAcceptance acceptance)
+      throws EngineIoException {
+    if (!acceptance.after().equals(Fingerprint.of(change.manifest().bytes()).text())) {
+      throw new EngineFault(
+          "index-acceptance-names-its-manifest", path + " gives another manifest's fingerprint");
+    }
+
+    make(
+        site,
+        store,
+        receipts,
+        change,
+        new ChangeFiles(Optional.empty(), Map.of(path, acceptance.bytes())));
+  }
+
+  /// Stages the manifest, the chunk files and the other files of a change, makes it by writing
+  /// `pending.json`, and completes it.
+  private static List<StoredReceipt> make(
+      Path site,
+      ReceiptStore store,
+      List<StoredReceipt> receipts,
+      IndexChange change,
+      ChangeFiles changeFiles)
+      throws EngineIoException {
+    byte[] manifest = change.manifest().bytes();
+    Path staged = site.resolve(STAGED);
+    try {
+      Files.createDirectories(staged);
+    } catch (IOException e) {
+      throw new EngineIoException(STAGED, "staging the index change", e);
+    }
+
+    var files = new TreeMap<String, Entry>(CodePointOrder.INSTANCE);
+    files.put(IndexManifest.NAME, stage(site, staged, manifest));
+    for (var chunk : change.chunks().entrySet()) {
+      files.put(
+          chunk.getKey(),
+          chunk.getValue().isEmpty()
+              ? new Entry.Remove()
+              : stage(site, staged, ChunkFile.write(chunk.getValue())));
+    }
+
+    for (var other : new TreeMap<>(changeFiles.others()).entrySet()) {
+      files.put(other.getKey(), stage(site, staged, other.getValue()));
+    }
+
+    sync(staged, STAGED);
+    var pending = new Pending(Fingerprint.of(manifest).text(), files, changeFiles.receipt());
+    Path directory = site.resolve(DIRECTORY);
+    place(site, directory, "pending.json", pendingBytes(pending), IndexReader.PENDING);
+    return complete(site, store, receipts, pending);
+  }
+
+  /// Writes the bytes durably as `.ae/index/staged/<digest>`.
+  private static Entry stage(Path site, Path staged, byte[] bytes) throws EngineIoException {
+    String print = Fingerprint.of(bytes).text();
+    place(site, staged, digits(print), bytes, STAGED + "/" + digits(print));
+    return new Entry.Put(print);
+  }
+
+  /// Puts each staged file in place and removes each path given null, gives the receipt its `index`
+  /// when the change names one, then removes `pending.json` and the staged files. Each step is safe
+  /// to repeat, and the order is the durability order: the files and their directories are durable
+  /// before the receipt records the index, and the receipt is recorded before `pending.json` goes,
+  /// so a stop between any two steps is completed by the next holder of the lock.
+  private static List<StoredReceipt> complete(
+      Path site, ReceiptStore store, List<StoredReceipt> receipts, Pending pending)
+      throws EngineIoException {
+    Set<Path> touched = putInPlace(site, pending);
+    for (Path directory : touched) {
+      if (Files.isDirectory(directory)) {
+        sync(directory, SiteDirectory.relative(site, directory));
+      }
+    }
+
+    List<StoredReceipt> updated = markIndexed(store, receipts, pending);
+
+    clear(site, pending);
+    return updated;
+  }
+
+  /// Puts each staged file of the change in place under `index/` and removes each path the change
+  /// removes, with the directories that become empty. Returns the directories whose entries
+  /// changed.
+  private static Set<Path> putInPlace(Path site, Pending pending) throws EngineIoException {
+    Path index = site.resolve(IndexReader.INDEX);
+    Path staged = site.resolve(STAGED);
+    var touched = new TreeSet<Path>();
+
+    for (var file : pending.files().entrySet()) {
+      Path target = index.resolve(file.getKey());
+      Path parent = Objects.requireNonNull(target.getParent(), "a path of the index has a parent");
+      String shown = IndexReader.INDEX + "/" + file.getKey();
+
+      if (file.getValue() instanceof Entry.Put put) {
+        String print = put.fingerprint();
+        byte[] bytes = read(staged.resolve(digits(print)), STAGED + "/" + digits(print));
+        if (!Fingerprint.of(bytes).text().equals(print)) {
+          throw new EngineFault(
+              "index-staged-file-unchanged", STAGED + "/" + digits(print) + " is not its digest");
+        }
+
+        try {
+          Files.createDirectories(parent);
+        } catch (IOException e) {
+          throw new EngineIoException(shown, "writing the index", e);
+        }
+        place(site, parent, String.valueOf(target.getFileName()), bytes, shown);
+      } else {
+        try {
+          Files.deleteIfExists(target);
+        } catch (IOException e) {
+          throw new EngineIoException(shown, "removing a chunk file", e);
+        }
+        removeEmpty(index, parent, touched);
+      }
+      touched.add(parent);
+    }
+    return touched;
+  }
+
+  /// The receipts with the one the change names given its `index`, or the receipts as they are for
+  /// a change that names none.
+  private static List<StoredReceipt> markIndexed(
+      ReceiptStore store, List<StoredReceipt> receipts, Pending pending) throws EngineIoException {
+    var updated = new ArrayList<StoredReceipt>(receipts.size());
+    if (pending.receipt().isPresent()) {
+      String named = pending.receipt().get();
+      boolean found = false;
+
+      for (StoredReceipt receipt : receipts) {
+        if (receipt.id().equals(named)) {
+          updated.add(store.markIndexed(receipt, pending.after()));
+          found = true;
+        } else {
+          updated.add(receipt);
+        }
+      }
+
+      if (!found) {
+        throw new EngineFault(
+            "index-change-names-a-stored-receipt", named + " is not in the store");
+      }
+    } else {
+      updated.addAll(receipts);
+    }
+    return List.copyOf(updated);
+  }
+
+  /// Removes `pending.json`, which ends the change, and then the staged files.
+  private static void clear(Path site, Pending pending) throws EngineIoException {
+    Path directory = site.resolve(DIRECTORY);
+    Path staged = site.resolve(STAGED);
+    delete(site.resolve(IndexReader.PENDING), IndexReader.PENDING);
+    sync(directory, DIRECTORY);
+
+    for (Entry entry : pending.files().values()) {
+      if (entry instanceof Entry.Put put) {
+        delete(staged.resolve(digits(put.fingerprint())), STAGED + "/" + digits(put.fingerprint()));
+      }
+    }
+  }
+
+  /// Removes the directories from `directory` up to, and not including, `index/` while they are
+  /// empty, noting each parent whose entries changed.
+  private static void removeEmpty(Path index, Path directory, Set<Path> touched)
+      throws EngineIoException {
+    Path current = directory;
+    while (current.startsWith(index) && !current.equals(index) && Files.isDirectory(current)) {
+      try (var entries = Files.list(current)) {
+        if (entries.findAny().isPresent()) {
+          return;
+        }
+      } catch (IOException e) {
+        throw new EngineIoException(SiteDirectory.relative(index, current), "listing the index", e);
+      }
+
+      try {
+        Files.delete(current);
+      } catch (IOException e) {
+        throw new EngineIoException(
+            SiteDirectory.relative(index, current), "removing a directory", e);
+      }
+      current =
+          Objects.requireNonNull(current.getParent(), "a directory under index/ has a parent");
+      touched.add(current);
+    }
+  }
+
+  /// The 64 hexadecimal digits of a fingerprint, which name its staged file.
+  private static String digits(String fingerprint) {
+    return fingerprint.substring("sha256:".length());
+  }
+
+  /// The bytes of `pending.json`, canonical JSON.
+  private static byte[] pendingBytes(Pending pending) {
+    var files = new LinkedHashMap<String, JsonValue>();
+    pending
+        .files()
+        .forEach((path, entry) ->
+            files.put(
+                path,
+                switch (entry) {
+                  case Entry.Put put -> new JsonString(put.fingerprint());
+                  case Entry.Remove _ -> JsonNull.NULL;
+                }));
+
+    var members = new LinkedHashMap<String, JsonValue>();
+    members.put("after", new JsonString(pending.after()));
+    members.put("files", new JsonObject(files));
+    pending.receipt().ifPresent(receipt -> members.put("receipt", new JsonString(receipt)));
+    return CanonicalJson.write(new JsonObject(members));
+  }
+
+  /// The change `pending.json` names. One that is not canonical JSON or not of its schema was not
+  /// written by a change, so it is a fault rather than something to complete.
+  private static Pending pending(byte[] bytes) {
+    try {
+      JsonValue value =
+          switch (CanonicalJson.read(bytes)) {
+            case ReadResult.Accepted accepted -> accepted.value();
+            case ReadResult.Refused refused ->
+                throw new EngineFault("index-pending-is-valid", refused.reason());
+          };
+
+      Tree root =
+          Tree.of(value, Cause.INCONSISTENT, IndexReader.PENDING)
+              .object(List.of("after", "files"), List.of("receipt"));
+      String after = root.member("after").string(FINGERPRINT, "must be a fingerprint");
+
+      Map<String, Entry> files = files(root);
+      if (!(files.get(IndexManifest.NAME) instanceof Entry.Put)) {
+        throw root.mismatch("files must write manifest.json");
+      }
+
+      Optional<String> receipt =
+          root.optional("receipt").map(tree -> tree.string(RECEIPT, "must be a receipt id"));
+      return new Pending(after, files, receipt);
+    } catch (Abort abort) {
+      throw new EngineFault("index-pending-is-valid", abort.refusal().reason());
+    }
+  }
+
+  /// Reads the paths and changes in the files of a pending index change.
+  private static Map<String, Entry> files(Tree root) {
+    Map<String, Entry> files =
+        root.member("files").entries().entrySet().stream()
+            .collect(
+                Collectors.toMap(
+                    Map.Entry::getKey,
+                    file -> {
+                      String path = file.getKey();
+                      Tree value = file.getValue();
+                      if (!(path.equals(IndexManifest.NAME)
+                          || Chunk.parse(path).isPresent()
+                          || IndexAcceptance.number(path).isPresent())) {
+                        throw value.mismatch("is not a path of the index");
+                      }
+
+                      return value.value() == JsonNull.NULL
+                          ? new Entry.Remove()
+                          : new Entry.Put(value.string(FINGERPRINT, "must be a fingerprint"));
+                    },
+                    (first, _) -> first,
+                    () -> new TreeMap<>(CodePointOrder.INSTANCE)));
+
+    return files;
+  }
+
+  /// Writes a file as a whole or not at all: to a scratch file in `.ae/index/`, made durable, then
+  /// moved into place by an atomic rename, and the directory's entry made durable.
+  private static void place(Path site, Path directory, String name, byte[] bytes, String shown)
+      throws EngineIoException {
+    Path scratch = site.resolve(DIRECTORY);
+    Path temporary;
+    try {
+      Files.createDirectories(scratch);
+      temporary = SiteDirectory.createScratchFile(scratch, "index");
+    } catch (IOException e) {
+      throw new EngineIoException(shown, "writing the index", e);
+    }
+
+    try {
+      try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
+        ByteBuffer buffer = ByteBuffer.wrap(bytes);
+        while (buffer.hasRemaining()) {
+          channel.write(buffer);
+        }
+        channel.force(true);
+      }
+      Files.move(temporary, directory.resolve(name), StandardCopyOption.ATOMIC_MOVE);
+    } catch (IOException e) {
+      try {
+        Files.deleteIfExists(temporary);
+      } catch (IOException cleanup) {
+        e.addSuppressed(cleanup);
+      }
+      throw new EngineIoException(shown, "writing the index", e);
+    }
+    sync(directory, shown);
+  }
+
+  /// Removes a file of the change if it is there, so a repeated completion can pass over it.
+  private static void delete(Path file, String shown) throws EngineIoException {
+    try {
+      Files.deleteIfExists(file);
+    } catch (IOException e) {
+      throw new EngineIoException(shown, "removing a file of the index change", e);
+    }
+  }
+
+  /// The bytes of a file of the change, with its path in the site for a failure.
+  private static byte[] read(Path file, String shown) throws EngineIoException {
+    try {
+      return Files.readAllBytes(file);
+    } catch (IOException e) {
+      throw new EngineIoException(shown, "reading the index change", e);
+    }
+  }
+
+  /// Makes a directory's entries durable.
+  private static void sync(Path directory, String shown) throws EngineIoException {
+    try (FileChannel channel = FileChannel.open(directory, StandardOpenOption.READ)) {
+      channel.force(true);
+    } catch (IOException e) {
+      throw new EngineIoException(shown, "making the directory durable", e);
+    }
+  }
+}

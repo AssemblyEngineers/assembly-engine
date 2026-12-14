@@ -1,0 +1,9 @@
+valid
+A locked library whose `uses` lists `fixture.shapes`, in a site whose `site` block lists no
+component. The library's `columns.ae` and `plots/east.ae` are design files of the site, read at
+their paths under `.ae/libraries/`, and its `pillar` element binds against the kind of the
+component its own `uses` lists. The site's `hall.ae` has an `owns` block for the library's
+`column`, and the library's `owns porch` lists a role of `fixture.shapes`. The library's
+`data/notes.ae` and `.drafts/old.ae`, and `stray.ae` in a library directory the lock does not
+lock, do not parse and are not read. Verifies `R-LANG-80`, `R-LANG-83`, `R-LANG-120`,
+`R-LANG-121`, `R-LANG-123`.

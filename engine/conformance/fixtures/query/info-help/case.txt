@@ -1,0 +1,14 @@
+== shows
+ae info --help prints the help of the command on standard output and exits 0, reading no file and sending no request (R-QUERY-24, R-HELP-1, R-HELP-2).
+== command
+info
+--help
+== exit
+0
+== stdout
+Usage: ae info --servers <file> --server <name> [--help]
+Lists the dimensions of a server, with the game, mod and protocol it reports.
+It sends one request, and writes nothing.
+      --servers <file>   The servers.json, relative to the site.
+      --server <name>    The server of servers.json to ask.
+      --help             Print this help, and run nothing. Not with --json.

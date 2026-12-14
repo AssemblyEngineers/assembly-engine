@@ -1,0 +1,1 @@
+A block with a texture number of -1000000 and of 1000000 and a rotation origin of 1000000: every number is in range, so the tile is built, with numbers far from the cell. Verifies R-SCENE-70.

@@ -1,0 +1,1 @@
+ae component with no word after it. Verifies R-DIST-11.

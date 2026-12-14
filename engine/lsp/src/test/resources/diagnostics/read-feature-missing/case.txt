@@ -1,0 +1,3 @@
+`statue` reads the feature `level` of the element its `on` names; `lamp` is a `beacon`, which publishes no such feature. Only elements whose kind publishes `level` are offered.
+base: shapes
+inputs: none

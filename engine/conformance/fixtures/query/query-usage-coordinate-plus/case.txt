@@ -1,0 +1,14 @@
+== shows
+A coordinate with a plus sign is not an optional minus and decimal digits: invalid_value (R-QUERY-3, R-QUERY-12, R-QUERY-13).
+== command
+query
+--snapshot
+a04f
+--min
++1,0,0
+--max
+2,1,1
+== exit
+2
+== stderr
+AE1003 invalid_value: The command line is not accepted: invalid_value.

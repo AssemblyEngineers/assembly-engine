@@ -1,0 +1,1 @@
+The sign of a fraction is on its numerator alone: -1/2 is a number and 1/-2 is refused at the minus sign. Verifies R-NUM-3.

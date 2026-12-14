@@ -1,0 +1,1 @@
+The second jar of a walk does not match its fingerprint. The first was fetched, and nothing is stored and no lock is written. Verifies R-DIST-27, R-DIST-30.

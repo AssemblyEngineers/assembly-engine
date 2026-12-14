@@ -1,0 +1,1 @@
+The end frame says complete before the third box has a frame. The fetch ends with AE6017 miscounted, the two tiles stay and no manifest is written, since the stream did not deliver the tiles it was asked for. Verifies R-TILE-12.

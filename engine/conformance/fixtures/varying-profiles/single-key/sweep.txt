@@ -1,0 +1,4 @@
+corner 0 64 0 0
+corner 8 64 0 0
+key fraction 1/2
+section 1 2 3 a s

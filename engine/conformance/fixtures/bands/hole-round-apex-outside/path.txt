@@ -1,0 +1,4 @@
+corner 0 64 0 0
+corner 6 64 6 6
+corner 12 64 0 0
+band -2 3

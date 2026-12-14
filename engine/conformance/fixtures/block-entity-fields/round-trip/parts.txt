@@ -1,0 +1,3 @@
+a_road|cell|0,0,0|body|roadmarks:marker|facing=north|{"lanes":[4],"style":"dashed"}
+a_road|cell|1,0,0|body|roadmarks:marker|facing=north|{"lanes":[4],"style":"dashed"}
+a_road|cell|2,0,0|body|roadmarks:marker|facing=north|{"lanes":[4],"style":"dashed"}

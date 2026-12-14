@@ -1,0 +1,3 @@
+fixture.bay fixture.cove,fixture.dock
+fixture.cove fixture.bay,fixture.dock
+fixture.dock fixture.bay,fixture.cove

@@ -1,0 +1,6 @@
+{
+  "minecraft:sand": {
+    "mask": {"properties": [], "fields": [], "transition": []},
+    "physics": {"role": "falls", "kept": {"persistent": "true"}}
+  }
+}

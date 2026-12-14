@@ -1,0 +1,252 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Stored registry dump",
+  "description": "A file in a site's .ae/registry/. It is the sync protocol's Registry.",
+  "type": "object",
+  "required": ["blocks", "game", "mods"],
+  "additionalProperties": false,
+  "properties": {
+    "game": {
+      "type": "string",
+      "minLength": 1
+    },
+    "mods": {
+      "description": "Every loaded mod, by id, with its version.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "blocks": {
+      "description": "Every block the game registers, by block id.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/ResourceId"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Family"
+      }
+    },
+    "biomes": {
+      "description": "Every biome the game registers, by biome id. A dump stored before biomes were dumped lacks it.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/ResourceId"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Biome"
+      }
+    }
+  },
+  "$defs": {
+    "Color": {
+      "description": "The red, green and blue bytes of a color in that order, as one whole number.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 16777215
+    },
+    "ColormapAxis": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255
+    },
+    "Biome": {
+      "description": "One biome of the registry.",
+      "type": "object",
+      "required": ["colormap", "grass_modifier", "water_color"],
+      "additionalProperties": false,
+      "properties": {
+        "water_color": {
+          "$ref": "#/$defs/Color"
+        },
+        "grass_color": {
+          "description": "Present exactly when the biome sets its grass color itself.",
+          "$ref": "#/$defs/Color"
+        },
+        "foliage_color": {
+          "description": "Present exactly when the biome sets its foliage color itself.",
+          "$ref": "#/$defs/Color"
+        },
+        "grass_modifier": {
+          "$ref": "#/$defs/Name"
+        },
+        "colormap": {
+          "description": "The position at which the game reads both the grass and the foliage colormap.",
+          "type": "object",
+          "required": ["x", "y"],
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/ColormapAxis"
+            },
+            "y": {
+              "$ref": "#/$defs/ColormapAxis"
+            }
+          }
+        }
+      }
+    },
+    "ResourceId": {
+      "description": "A resource location, such as `minecraft:stone` or `minecraft:overworld`.",
+      "type": "string",
+      "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+      "maxLength": 256
+    },
+    "Name": {
+      "description": "A block state property name or value.",
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$",
+      "maxLength": 64
+    },
+    "Family": {
+      "type": "object",
+      "required": ["mod", "states", "traits"],
+      "additionalProperties": false,
+      "properties": {
+        "mod": {
+          "description": "The id of the mod that registers the block.",
+          "type": "string",
+          "minLength": 1
+        },
+        "states": {
+          "type": "object",
+          "required": ["default", "properties"],
+          "additionalProperties": false,
+          "properties": {
+            "properties": {
+              "description": "Each property, by name, with its values.",
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/Name"
+              },
+              "additionalProperties": {
+                "type": "array",
+                "minItems": 2,
+                "uniqueItems": true,
+                "items": {
+                  "$ref": "#/$defs/Name"
+                }
+              }
+            },
+            "default": {
+              "description": "The default state's value of each property.",
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/Name"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/Name"
+              }
+            }
+          }
+        },
+        "traits": {
+          "type": "object",
+          "required": ["block_entity"],
+          "additionalProperties": false,
+          "properties": {
+            "block_entity": {
+              "description": "Whether the block has a block entity.",
+              "type": "boolean"
+            },
+            "connection_exception": {
+              "description": "Present, and true, when the game excepts the block from connection, so that a fence, pane, bars or wall does not connect to it though its face is sturdy.",
+              "const": true
+            },
+            "replaceable": {
+              "description": "Present, and true, when the game marks the block's states replaceable and does not count them as air.",
+              "const": true
+            },
+            "support": {
+              "description": "The support of each state that has one, by rule.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["direction", "when"],
+                "additionalProperties": false,
+                "properties": {
+                  "direction": {
+                    "description": "The direction from the state's cell to its support.",
+                    "enum": ["down", "up", "north", "south", "west", "east"]
+                  },
+                  "when": {
+                    "description": "The value of each property the rule names.",
+                    "type": "object",
+                    "propertyNames": {
+                      "$ref": "#/$defs/Name"
+                    },
+                    "additionalProperties": {
+                      "$ref": "#/$defs/Name"
+                    }
+                  }
+                }
+              }
+            },
+            "partner": {
+              "description": "The partner of each state that has one, by rule.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["direction", "when"],
+                "additionalProperties": false,
+                "properties": {
+                  "direction": {
+                    "description": "The direction from the state's cell to its partner.",
+                    "enum": ["down", "up"]
+                  },
+                  "when": {
+                    "description": "The value of each property the rule names.",
+                    "type": "object",
+                    "propertyNames": {
+                      "$ref": "#/$defs/Name"
+                    },
+                    "additionalProperties": {
+                      "$ref": "#/$defs/Name"
+                    }
+                  }
+                }
+              }
+            },
+            "sturdy": {
+              "description": "The sturdy faces of each state that has any, by rule.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["faces", "when"],
+                "additionalProperties": false,
+                "properties": {
+                  "faces": {
+                    "description": "The sturdy faces of the state's cell, by the direction from the cell to each, in the order down, up, north, south, west, east.",
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "enum": ["down", "up", "north", "south", "west", "east"]
+                    }
+                  },
+                  "when": {
+                    "description": "The value of each property the rule names.",
+                    "type": "object",
+                    "propertyNames": {
+                      "$ref": "#/$defs/Name"
+                    },
+                    "additionalProperties": {
+                      "$ref": "#/$defs/Name"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,21 @@
+== shows
+The same finished info as a JSON stream, with the options in the other order: a started event with the server, and a finished event with the dimensions of the info and without the tick, the settings, the scratch box and the protection version (R-QUERY-1, R-QUERY-5, R-QUERY-7, R-QUERY-8).
+== command
+--json
+info
+--server
+main
+--servers
+servers.json
+== servers
+{"main": {"key": "Zml4dHVyZS1rZXk=", "port": {port}, "sandbox": false, "sites": ["{site}"]}}
+== answer
+{"dimensions":[{"height":384,"id":"minecraft:overworld","min_y":-64},{"height":256,"id":"minecraft:the_end","min_y":0},{"height":256,"id":"minecraft:the_nether","min_y":0},{"height":128,"id":"mymod:cave","min_y":0}],"game":"1.20.1","mod":"0.1.0","protection_version":3,"protocol":"0.2.0","scratch_box":{"dimension":"minecraft:overworld","max":[-29001,319,-29001],"min":[-30000,-64,-30000]},"settings":{"backup_schedule":"daily at 04:00","forceloaded":{"minecraft:overworld":[[0,0],[1,0],[0,1]]},"random_tick_speed":3,"saving":true,"tile_drops":true,"transaction_item_drops":false},"tick":1728000}
+== request
+GET /v1/info
+Authorization: Bearer Zml4dHVyZS1rZXk=
+== exit
+0
+== stdout
+{"command":"info","event":"started","server":"main"}
+{"dimensions":[{"height":384,"id":"minecraft:overworld","min_y":-64},{"height":256,"id":"minecraft:the_end","min_y":0},{"height":256,"id":"minecraft:the_nether","min_y":0},{"height":128,"id":"mymod:cave","min_y":0}],"event":"finished","game":"1.20.1","mod":"0.1.0","protocol":"0.2.0"}

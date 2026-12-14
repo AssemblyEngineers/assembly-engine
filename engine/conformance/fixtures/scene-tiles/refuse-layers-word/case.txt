@@ -1,0 +1,1 @@
+A layer that is neither world nor design is refused, though the other layer is right. Verifies R-SCENE-16.

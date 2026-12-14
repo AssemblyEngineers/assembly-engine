@@ -1,0 +1,14 @@
+== shows
+The same for z alone (R-QUERY-3, R-QUERY-12, R-QUERY-13).
+== command
+query
+--snapshot
+a04f
+--min
+0,0,2
+--max
+1,1,1
+== exit
+2
+== stderr
+AE1003 invalid_value: The command line is not accepted: invalid_value.

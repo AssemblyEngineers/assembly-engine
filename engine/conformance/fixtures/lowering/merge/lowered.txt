@@ -1,0 +1,9 @@
+ant 0 solid 1 -1 2 1 -1 2 merges:overlay overlay false lap minecraft:oak_fence[north=true]
+bee 0 solid 1 -1 2 1 -1 2 merges:overlay overlay false lap minecraft:oak_fence[east=true]
+dab 0 solid 5 -1 2 5 -1 2 merges:overlay overlay false lap minecraft:oak_fence[north=true]
+dib 0 solid 5 -1 2 5 -1 2 merges:overlay overlay false lap minecraft:oak_fence[east=true]
+fin2 0 solid 3 -1 2 3 -1 2 merges:overlay overlay false lap minecraft:oak_fence[north=true]
+fin_a 0 solid 3 -1 2 3 -1 2 merges:overlay overlay false lap minecraft:oak_fence[east=true]
+fina 0 solid 3 -1 2 3 -1 2 merges:overlay overlay false lap minecraft:oak_fence[south=true]
+finz 0 solid 3 -1 2 3 -1 2 merges:overlay overlay false lap minecraft:oak_fence[west=true]
+road 0 solid 5 -1 2 5 -1 2 shapes:surface surface true piece minecraft:stone

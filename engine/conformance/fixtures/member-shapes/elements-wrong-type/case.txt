@@ -1,0 +1,1 @@
+A list of element names that holds an integer is wrong_type at the list's first character, and a single name that is no list is wrong_type too. Verifies R-SHAPE-15.

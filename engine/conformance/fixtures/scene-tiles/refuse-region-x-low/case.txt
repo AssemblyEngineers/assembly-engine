@@ -1,0 +1,1 @@
+A region whose x starts at -30000001: refused as a region, not as too many tiles. Verifies R-SCENE-17.

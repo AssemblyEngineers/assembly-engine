@@ -1,0 +1,1 @@
+An S-curve whose two arcs together take the whole of the leg between them, so the arcs meet at one point of it. Verifies `R-LOWER-379` and `R-LOWER-382`.

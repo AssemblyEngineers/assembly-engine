@@ -1,0 +1,1 @@
+A run that is refused is decided when the compile ends, so a limit of 1h that has not run out no longer applies: the finding, exit status 1 and the absence of a plan are those of `refused-without-limit` (R-TLIMIT-7, R-TLIMIT-8).

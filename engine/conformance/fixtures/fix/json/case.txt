@@ -1,0 +1,1 @@
+With `--json` before `fix`, the run writes `started`, one `progress` for each of the two files it reads, and `finished` with the number of files, the paths written and the number of fixes applied. Verifies `R-FIX-1`, `R-FIX-10`.

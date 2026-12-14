@@ -1,0 +1,17 @@
+== shows
+A client jar with a model twice and no `version.json` gets the first cause that holds, `duplicate_entry`, not `no_version` (R-ASSETS-10, R-ASSETS-22).
+== exit
+1
+== stdout
+AE7020 duplicate_entry: The asset input old.jar cannot be used: duplicate_entry.
+== findings
+AE7020 duplicate_entry - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+old.jar
+--out
+out.zip

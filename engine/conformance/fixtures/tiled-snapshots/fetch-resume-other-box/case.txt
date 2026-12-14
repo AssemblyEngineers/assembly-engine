@@ -1,0 +1,1 @@
+The journal lists a tile under the box at cx 2 with the digest of a file that holds the box at cx 1. The file is a good stored snapshot, but it is not the tile, so a resumed fetch names the box again. The stream ends at once with the mod stopping. Verifies R-TILE-13.

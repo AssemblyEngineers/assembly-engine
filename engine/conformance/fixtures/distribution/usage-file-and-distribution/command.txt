@@ -1,0 +1,6 @@
+component
+add
+--file
+bedrock.jar
+--distribution
+{config}/distribution.json

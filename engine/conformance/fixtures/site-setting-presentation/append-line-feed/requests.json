@@ -1,0 +1,4 @@
+[
+  {"id":"settings-true","method":"ae/workspace/settings","params":{"effective":true}},
+  {"id":"print-append","method":"ae/workspace/print","params":{"target":{"group":"terrain"},"member":"edge","value":"open"}}
+]

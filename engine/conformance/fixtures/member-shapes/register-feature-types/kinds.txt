@@ -1,0 +1,10 @@
+kind a
+feature mode CHOICE required surface tunnel
+kind b
+feature rows RECORDS required
+kind c
+feature arms ELEMENTS required
+kind d
+feature size INTEGER optional
+kind e
+feature size INTEGER required

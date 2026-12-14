@@ -1,0 +1,4 @@
+invalid
+Site bounds whose `min` exceeds `max` on x, and an element box whose `min` exceeds `max` on
+z. Each gets a finding at the name of the member that holds the box. A box whose `min` equals
+its `max` holds one cell and is allowed. Verifies `R-LANG-19`.

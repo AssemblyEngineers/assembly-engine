@@ -1,0 +1,1 @@
+A digest prefix that two stored registry dumps share is refused rather than guessed.

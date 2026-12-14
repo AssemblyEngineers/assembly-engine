@@ -1,0 +1,10 @@
+info
+ask 1
+4,0,1,1
+reused 2
+0,0,1,1
+2,0,1,1
+result complete
+snapshot 65b10ac2d67b8ca3f9c60ef17c158dcdc1fabc40408fb4e5315d979e9845a58f
+manifest 08ce3e6fc5254925f6b6aad98e843da410d6ebeb43bfba56aa64d5b49868827b
+journal removed 6b3427e403f785e26eb3b822839c31817c369936d3bfbd9751ecd9f16b665018

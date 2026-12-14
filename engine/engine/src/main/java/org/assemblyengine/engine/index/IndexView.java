@@ -1,0 +1,186 @@
+package org.assemblyengine.engine.index;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.sync.protocol.Position;
+
+/// What a reader accepted of the index: the manifest, the acceptance files, and the records of the
+/// chunk files it read, which are every chunk file for a whole read and those of a set of chunks
+/// for a partial one. The records of each chunk file keep the invariants listed at [IndexReader].
+///
+/// @param exists whether the site has `index/manifest.json`; a site that never merged has none, and
+///   its manifest is [IndexManifest#empty]
+/// @param manifest the manifest
+/// @param chunks the records of each chunk file read, by its path; a chunk of the set read that has
+///   no file has no entry
+/// @param acceptances every acceptance file, in order of its number, so the first is
+///   `a-000000000001`
+public record IndexView(
+    boolean exists,
+    IndexManifest manifest,
+    SortedMap<String, List<IndexRecord>> chunks,
+    List<IndexAcceptance> acceptances) {
+  /// Copies the chunks into code point order of their paths, and the acceptances.
+  public IndexView {
+    var copy = new TreeMap<String, List<IndexRecord>>(CodePointOrder.INSTANCE);
+    for (var entry : chunks.entrySet()) {
+      copy.put(entry.getKey(), List.copyOf(entry.getValue()));
+    }
+    chunks = Collections.unmodifiableSortedMap(copy);
+    acceptances = List.copyOf(acceptances);
+  }
+
+  /// The records of a chunk, none when it has no file.
+  public List<IndexRecord> records(Chunk chunk) {
+    return chunks.getOrDefault(chunk.path(), List.of());
+  }
+
+  /// The cells of the chunk files read that hold a live record foreign to the element names: one
+  /// whose `element`, or one of whose co-owners, is the id of an element of the manifest whose name
+  /// is not one of them.
+  public Set<Position> foreignCells(Set<String> names) {
+    return foreignCells(names, Map.of());
+  }
+
+  /// The same cells, leaving out a live record that a scoped claim retains: the cell is a claim in
+  /// `claims`, and the record's role is not the claim's.
+  ///
+  /// @param claims the name of the scoped role of each cell that is a scoped claim
+  public Set<Position> foreignCells(Set<String> names, Map<Position, String> claims) {
+    var foreign = new TreeSet<Integer>();
+    manifest
+        .elements()
+        .forEach((name, id) -> {
+          if (!names.contains(name)) {
+            foreign.add(id);
+          }
+        });
+    if (foreign.isEmpty()) {
+      return Set.of();
+    }
+
+    Map<Integer, String> roleNames = roleNames();
+    var cells = new LinkedHashSet<Position>();
+
+    for (List<IndexRecord> records : chunks.values()) {
+      for (IndexRecord record : records) {
+        String claim = claims.get(record.position());
+        boolean retained = claim != null && !claim.equals(roleNames.get(record.role()));
+        if (record.isLive()
+            && !retained
+            && (foreign.contains(record.element())
+                || record.coOwners().stream().anyMatch(foreign::contains))) {
+          cells.add(record.position());
+        }
+      }
+    }
+    return Collections.unmodifiableSet(cells);
+  }
+
+  /// The cells of `claims` that hold a live record of a scoped role other than the claim's: a
+  /// second active scoped claim. A record of an element the plan releases is no claim, since the
+  /// merge retires it first.
+  ///
+  /// @param claims the name of the scoped role of each cell that is a scoped claim
+  /// @param releases the names of the elements the plan releases
+  public Set<Position> claimedCells(Map<Position, String> claims, Collection<String> releases) {
+    if (claims.isEmpty()) {
+      return Set.of();
+    }
+
+    Map<Integer, String> roleNames = roleNames();
+    Set<Integer> scoped = scopedRoles();
+    Set<Integer> released = elementIds(releases);
+    var cells = new LinkedHashSet<Position>();
+
+    for (List<IndexRecord> records : chunks.values()) {
+      for (IndexRecord record : records) {
+        String claim = claims.get(record.position());
+        if (claim != null
+            && record.isLive()
+            && !released.contains(record.element())
+            && scoped.contains(record.role())
+            && !claim.equals(roleNames.get(record.role()))) {
+          cells.add(record.position());
+        }
+      }
+    }
+    return Collections.unmodifiableSet(cells);
+  }
+
+  /// The ids of the members of the manifest's `elements` that the names give; a name the manifest
+  /// does not hold gives none.
+  public Set<Integer> elementIds(Collection<String> names) {
+    var ids = new TreeSet<Integer>();
+    for (String name : names) {
+      Integer id = manifest.elements().get(name);
+      if (id != null) {
+        ids.add(id);
+      }
+    }
+    return Collections.unmodifiableSet(ids);
+  }
+
+  /// The chunks of the files read that hold a live record held by one of the released elements, as
+  /// its `element` or as a co-owner: the chunks the receipt keeps as `release_chunks`, in ascending
+  /// order of `cx` and then `cz`.
+  ///
+  /// @param releases the names of the released elements
+  public List<Chunk> releasedChunks(Collection<String> releases) {
+    Set<Integer> released = elementIds(releases);
+    if (released.isEmpty()) {
+      return List.of();
+    }
+    var found = new ArrayList<Chunk>();
+    chunks.forEach((path, records) -> {
+      if (records.stream().anyMatch(record -> record.isLive() && record.heldBy(released))) {
+        Chunk.parse(path).ifPresent(found::add);
+      }
+    });
+
+    found.sort(Comparator.comparingLong(Chunk::cx).thenComparingLong(Chunk::cz));
+    return List.copyOf(found);
+  }
+
+  /// The ids of the roles of the manifest whose `scoped` is true.
+  public Set<Integer> scopedRoles() {
+    var scoped = new TreeSet<Integer>();
+    manifest
+        .roles()
+        .forEach((name, role) -> {
+          if (role.scoped()) {
+            scoped.add(role.id());
+          }
+        });
+    return Collections.unmodifiableSet(scoped);
+  }
+
+  /// The name of each role of the manifest, by its id.
+  private Map<Integer, String> roleNames() {
+    var names = new TreeMap<Integer, String>();
+    manifest.roles().forEach((name, role) -> names.put(role.id(), name));
+    return names;
+  }
+
+  /// Whether an acceptance file holds a record whose `since` is the receipt.
+  public boolean accepted(String receiptId) {
+    return acceptances.stream()
+        .anyMatch(
+            acceptance -> acceptance.records().stream().anyMatch(r -> r.since().equals(receiptId)));
+  }
+
+  /// The count of records of the chunk files read.
+  public long recordCount() {
+    return chunks.values().stream().mapToLong(List::size).sum();
+  }
+}

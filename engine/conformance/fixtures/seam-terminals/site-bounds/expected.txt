@@ -1,0 +1,4 @@
+blocking: true
+edge|4|AE4170 open_seam|5,0,0;10,0,0
+far|0|-|-
+reach|4|-|-

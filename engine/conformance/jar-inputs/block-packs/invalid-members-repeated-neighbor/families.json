@@ -1,0 +1,16 @@
+{
+  "minecraft:oak_fence": {
+    "mask": {"properties": ["east"], "fields": [], "transition": []},
+    "connections": {
+      "east": {
+        "direction": "east",
+        "connected": "true",
+        "unconnected": "false",
+        "neighbors": [
+          {"block": "minecraft:oak_fence_gate", "when": {"facing": "north"}},
+          {"block": "minecraft:oak_fence_gate", "when": {"facing": "north"}}
+        ]
+      }
+    }
+  }
+}

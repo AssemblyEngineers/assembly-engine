@@ -1,0 +1,8 @@
+{
+  "id": "fixture.o_two_exports",
+  "api": "0.5.0",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.o_two_exports.Entry",
+  "authoring": {"api": "0.2.0", "entry": "fixture.o_two_exports.authoring.Tools", "exports": ["fixture.o_two_exports.authoring", "fixture.o_two_exports.nowhere"]}
+}

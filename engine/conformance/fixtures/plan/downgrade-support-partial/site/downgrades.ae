@@ -1,0 +1,14 @@
+downgrade torch {
+  code = "AE4171"
+  reason = "A lantern hangs here once the beam is in."
+}
+
+downgrade peg {
+  code = "AE4171"
+  reason = "The fence becomes a wall."
+}
+
+downgrade edge {
+  code = "AE4170"
+  reason = "The rim meets the next site."
+}

@@ -1,0 +1,1 @@
+A brace whose end `to` is on a section named `rail`, which no section of the profile has: the sweep gets `AE3003`, `unknown_section`, and sets no cell (`R-LOWER-411`).

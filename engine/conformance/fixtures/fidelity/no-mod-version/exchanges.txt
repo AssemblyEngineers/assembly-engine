@@ -1,0 +1,3 @@
+live GET /v1/info - 200 ../sync-protocol/info/response.json
+sandbox GET /v1/info - 200 ../sync-protocol/info/response.json
+sandbox GET /v1/registry - 200 answers/registry-no-version.json

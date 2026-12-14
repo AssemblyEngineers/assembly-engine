@@ -1,0 +1,235 @@
+package org.assemblyengine.engine.index;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.SortedMap;
+import java.util.TreeMap;
+import java.util.function.Function;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonBoolean;
+import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.schema.Tree;
+import org.assemblyengine.extension.api.SpatialClass;
+
+/// `index/manifest.json`: the element and role tables, the id counters, the fingerprint of every
+/// chunk file and the receipt that last changed the index. Its shape is
+/// `schemas/index-manifest.schema.json`.
+///
+/// @param elements the id of each element, by its name
+/// @param roles the id, class and scoped flag of each role, by its name
+/// @param nextElement the id the next element is given
+/// @param nextRole the id the next role is given
+/// @param files the fingerprint of each chunk file's bytes, by its path
+/// @param writtenBy the receipt whose change wrote the manifest, and empty for the manifest of an
+///   index that no receipt has written
+public record IndexManifest(
+    SortedMap<String, Integer> elements,
+    SortedMap<String, Role> roles,
+    int nextElement,
+    int nextRole,
+    SortedMap<String, String> files,
+    Optional<String> writtenBy) {
+  /// The manifest's path relative to `index/`.
+  public static final String NAME = "manifest.json";
+
+  private static final List<String> MEMBERS =
+      List.of("elements", "files", "next_element", "next_role", "receipt", "roles");
+  private static final Pattern ELEMENT = Pattern.compile("[a-z][a-z0-9_]*");
+  private static final Pattern CHUNK_PATH =
+      Pattern.compile(
+          "[a-z0-9_.-]+/[a-z0-9_./-]+/r\\.(0|-?[1-9][0-9]*)\\.(0|-?[1-9][0-9]*)"
+              + "/c\\.(0|-?[1-9][0-9]*)\\.(0|-?[1-9][0-9]*)\\.own");
+  private static final Pattern FINGERPRINT = Pattern.compile("sha256:[0-9a-f]{64}");
+  private static final Pattern RECEIPT = Pattern.compile("r-[0-9]{12}");
+  private static final long MAX_ID = 2147483646L;
+
+  /// A role's entry in `roles`.
+  ///
+  /// @param spatialClass its spatial class, such as `body`
+  /// @param id the id records name it by
+  /// @param scoped whether it is scoped
+  public record Role(String spatialClass, int id, boolean scoped) {}
+
+  /// A manifest written by a receipt.
+  public IndexManifest(
+      SortedMap<String, Integer> elements,
+      SortedMap<String, Role> roles,
+      int nextElement,
+      int nextRole,
+      SortedMap<String, String> files,
+      String receipt) {
+    this(elements, roles, nextElement, nextRole, files, Optional.of(receipt));
+  }
+
+  /// Copies the tables and the files into code point order.
+  public IndexManifest {
+    elements = sorted(elements);
+    roles = sorted(roles);
+    files = sorted(files);
+  }
+
+  /// The manifest of an index that holds nothing yet, which no file holds: a merge into it writes
+  /// its first manifest.
+  public static IndexManifest empty() {
+    return new IndexManifest(
+        Collections.emptySortedMap(),
+        Collections.emptySortedMap(),
+        1,
+        1,
+        Collections.emptySortedMap(),
+        Optional.empty());
+  }
+
+  /// The receipt of a written manifest.
+  public String receipt() {
+    return writtenBy.orElseThrow(() -> new IllegalStateException("manifest is not written"));
+  }
+
+  /// The same manifest with other files and another receipt.
+  public IndexManifest with(SortedMap<String, String> nextFiles, String nextReceipt) {
+    return new IndexManifest(elements, roles, nextElement, nextRole, nextFiles, nextReceipt);
+  }
+
+  private static <V> SortedMap<String, V> sorted(Map<String, V> map) {
+    var copy = new TreeMap<String, V>(CodePointOrder.INSTANCE);
+    copy.putAll(map);
+    return Collections.unmodifiableSortedMap(copy);
+  }
+
+  /// The manifest's bytes, canonical JSON.
+  public byte[] bytes() {
+    var members = new LinkedHashMap<String, JsonValue>();
+    var elementIds = new LinkedHashMap<String, JsonValue>();
+    elements.forEach((name, id) -> elementIds.put(name, new JsonInteger(id)));
+    members.put("elements", new JsonObject(elementIds));
+
+    var prints = new LinkedHashMap<String, JsonValue>();
+    files.forEach((path, print) -> prints.put(path, new JsonString(print)));
+    members.put("files", new JsonObject(prints));
+
+    members.put("next_element", new JsonInteger(nextElement));
+    members.put("next_role", new JsonInteger(nextRole));
+    members.put("receipt", new JsonString(receipt()));
+
+    var roleEntries = new LinkedHashMap<String, JsonValue>();
+    roles.forEach((name, role) -> {
+      var entry = new LinkedHashMap<String, JsonValue>();
+      entry.put("class", new JsonString(role.spatialClass()));
+      entry.put("id", new JsonInteger(role.id()));
+      entry.put("scoped", role.scoped() ? JsonBoolean.TRUE : JsonBoolean.FALSE);
+
+      roleEntries.put(name, new JsonObject(entry));
+    });
+    members.put("roles", new JsonObject(roleEntries));
+    return CanonicalJson.write(new JsonObject(members));
+  }
+
+  /// Reads the manifest from a tree carrying its reader's context.
+  static IndexManifest parse(Tree tree) {
+    Tree root = tree.object(MEMBERS, List.of());
+
+    // The members are read in this order, and the first that is wrong is the one a refusal names.
+    SortedMap<String, Integer> elements = elements(root.member("elements"));
+    SortedMap<String, Role> roles = roles(root.member("roles"));
+    SortedMap<String, String> files = files(root.member("files"));
+
+    Counters counters = counters(root);
+
+    return new IndexManifest(
+        elements, roles, counters.nextElement(), counters.nextRole(), files, counters.receipt());
+  }
+
+  /// The id counters and receipt read after the tables.
+  private record Counters(int nextElement, int nextRole, String receipt) {}
+
+  /// The next ids and the receipt, read in manifest member order.
+  private static Counters counters(Tree root) {
+    int nextElement = counter(root.member("next_element"));
+    int nextRole = counter(root.member("next_role"));
+    String receipt = root.member("receipt").string(RECEIPT, "must be a receipt id");
+
+    return new Counters(nextElement, nextRole, receipt);
+  }
+
+  /// The id of each element, by its name.
+  private static SortedMap<String, Integer> elements(Tree listed) {
+    return table(listed.entries(), entry -> element(entry.getKey(), entry.getValue()));
+  }
+
+  /// An element's id, after its name is checked.
+  private static Integer element(String name, Tree node) {
+    if (!ELEMENT.matcher(name).matches()) {
+      throw node.mismatch("is not an element name");
+    }
+
+    return id(node);
+  }
+
+  /// The entry of each role, by its name. Every name is checked before any entry is read.
+  private static SortedMap<String, Role> roles(Tree listed) {
+    return table(listed.resourceIdEntries(), entry -> role(entry.getValue()));
+  }
+
+  /// A role's entry: its class, then its id, then whether it is scoped.
+  private static Role role(Tree node) {
+    Tree declared = node.object(List.of("class", "id", "scoped"), List.of());
+    SpatialClass spatialClass = spatialClass(declared.member("class"));
+    int id = id(declared.member("id"));
+    boolean scoped = declared.member("scoped").bool();
+
+    return new Role(spatialClass.text(), id, scoped);
+  }
+
+  /// The spatial class a string names.
+  private static SpatialClass spatialClass(Tree node) {
+    String text = node.string();
+    return Arrays.stream(SpatialClass.values())
+        .filter(spatialClass -> spatialClass.text().equals(text))
+        .findFirst()
+        .orElseThrow(() -> node.mismatch("must be a spatial class"));
+  }
+
+  /// The fingerprint of each chunk file's bytes, by the file's path.
+  private static SortedMap<String, String> files(Tree listed) {
+    return table(listed.entries(), entry -> file(entry.getKey(), entry.getValue()));
+  }
+
+  /// A chunk file's fingerprint, after its path is checked.
+  private static String file(String path, Tree node) {
+    if (!CHUNK_PATH.matcher(path).matches()) {
+      throw node.mismatch("is not a chunk path");
+    }
+
+    return node.string(FINGERPRINT, "must be a fingerprint");
+  }
+
+  /// Reads named entries into a code point-sorted table.
+  private static <V> SortedMap<String, V> table(
+      Map<String, Tree> entries, Function<Map.Entry<String, Tree>, V> read) {
+    return entries.entrySet().stream()
+        .collect(
+            Collectors.toMap(
+                Map.Entry::getKey,
+                read,
+                (left, right) -> left,
+                () -> new TreeMap<>(CodePointOrder.INSTANCE)));
+  }
+
+  private static int id(Tree node) {
+    return (int) node.integerBetween(1, MAX_ID);
+  }
+
+  private static int counter(Tree node) {
+    return (int) node.integerBetween(1, MAX_ID + 1);
+  }
+}

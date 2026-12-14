@@ -1,0 +1,2 @@
+AE7007 unknown_keep: The scene store cannot be pruned: unknown_keep.
+exit 1

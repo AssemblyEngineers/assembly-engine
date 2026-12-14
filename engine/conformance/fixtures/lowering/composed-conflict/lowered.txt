@@ -1,0 +1,3 @@
+pp 0 solid 1 -1 2 1 -1 2 composed:overlay overlay false slab minecraft:oak_fence[north=true]
+qq 0 solid 1 -1 2 1 -1 2 composed:overlay overlay false slab minecraft:stone
+ee 0 solid 1 0 2 1 0 2 composed:body body false empty minecraft:bedrock

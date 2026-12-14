@@ -1,0 +1,17 @@
+== shows
+A `version.json` with a member name twice is not accepted as an asset file is, so it is refused with `no_version` though both `id` members are the game version (R-ASSETS-11).
+== exit
+1
+== stdout
+AE7020 no_version: The asset input client.jar cannot be used: no_version.
+== findings
+AE7020 no_version - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--out
+out.zip

@@ -1,0 +1,29 @@
+# The case of a shared queue: a large tool input arrives while the worker streams previews to a
+# client that reads nothing. Here the previews and the progress coalesce, the pump never waits, the
+# input waits in the worker's own queue, and the reader still takes the cancel and shutdown.
+client request 1 ae/tool/begin 300
+worker takes
+worker answers 1
+= client #1 result session=1
+client notify ae/tool/move 120 session=1 handle=corner index=0
+worker takes
+worker previews 1
+client notify ae/tool/move 120 session=1 handle=corner index=0
+worker takes
+worker previews 1
+worker previews 1
+= client #1 result session=1 | ae/tool/preview 1
+client request 2 ae/tool/insert 50000000 session=1 handle=corner index=1
+client request 3 ae/job/start 200 component=fixture.gate element=crossing snapshot=aaaa solver=profile
+= worker #2 ae/tool/insert | #3 ae/job/start
+client cancel 2 40
+= worker #3 ae/job/start
+= client #1 result session=1 | ae/tool/preview 1 | #2 error -32800 Request cancelled
+worker takes
+worker answers 3
+worker progress 10db0c200ad3
+worker previews 1
+worker progress 10db0c200ad3
+= client #1 result session=1 | #2 error -32800 Request cancelled | #3 result job=10db0c200ad3 | ae/tool/preview 1 | ae/job/progress 10db0c200ad3
+client request 4 shutdown 40
+= client #1 result session=1 | #2 error -32800 Request cancelled | #3 result job=10db0c200ad3 | ae/tool/preview 1 | ae/job/progress 10db0c200ad3 | #4 result

@@ -1,0 +1,8 @@
+own={"name":"rail","width":1}
+named={"length":4,"name":"bridge"}
+own_data="0001ff"
+named_data="10abcd"
+setting=1
+bounds=[[0,0,0],[1,1,1]]
+protections=[["guard",[[0,0,0],[1,1,1]]]]
+world={"block":"minecraft:stone","position":[2,64,-3],"snapshot":"a"}

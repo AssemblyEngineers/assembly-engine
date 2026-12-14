@@ -1,0 +1,1 @@
+The same run as a JSON event stream: started with the id, then finished with the component added and nothing unchanged. Verifies R-DIST-36.

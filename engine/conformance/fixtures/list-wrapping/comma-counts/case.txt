@@ -1,0 +1,1 @@
+The first inner list makes a line of 120 without its comma and 121 with it, so it is wrapped, while the short one after it stays on a line. Verifies R-WRAP-2 and R-WRAP-5.

@@ -1,0 +1,1 @@
+The site of fetch-resume-unreadable, whose journal is not a journal, fetched with --resume from a mod that speaks protocol 0.1.0. The journal is read before the mod's protocol, so the finding is AE8018 journal_unreadable and not AE6018, and the fetch sends no request, not even GET /v1/info. Verifies R-TILE-46 and R-TILE-53.

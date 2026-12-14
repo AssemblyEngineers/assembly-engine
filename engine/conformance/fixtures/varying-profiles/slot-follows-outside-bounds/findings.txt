@@ -1,0 +1,1 @@
+AE5001 outside_bounds slot flags

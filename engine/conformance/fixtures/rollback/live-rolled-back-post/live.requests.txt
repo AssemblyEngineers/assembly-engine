@@ -1,0 +1,4 @@
+GET /v1/snapshot?dimension=minecraft%3Aoverworld&cx=0&cz=0&count_x=1&count_z=1 Bearer live-key
+GET /v1/info Bearer live-key
+POST /v1/transactions Bearer live-key
+GET /v1/transactions/tx-b9c39e323f45244113f2dc464481b45151b465c66eabd13cf37c5d42e9ba6360 Bearer live-key

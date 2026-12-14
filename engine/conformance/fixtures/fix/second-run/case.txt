@@ -1,0 +1,1 @@
+A site in tuned syntax and canonical form, as a run leaves it. The run applies no fix and writes no file. Verifies `R-FIX-9`, `R-FIX-11`.

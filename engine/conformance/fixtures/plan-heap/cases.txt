@@ -1,0 +1,16 @@
+text-default|R-PHEAP-1|plan --snapshot abc --registry def|<unset>|-Xmx6g
+json-default|R-PHEAP-1|--json plan --snapshot abc --registry def|<unset>|-Xmx6g
+empty-default|R-PHEAP-1|--json plan --snapshot abc --registry def||-Xmx6g
+plan-help|R-PHEAP-1|plan --help|<unset>|-Xmx6g
+text-override|R-PHEAP-2|plan --snapshot abc --registry def|8g|-Xmx8g
+json-override|R-PHEAP-2|--json plan --snapshot abc --registry def|7168m|-Xmx7168m
+invalid-is-one-word|R-PHEAP-2|plan --snapshot abc --registry def|8g -XX:+UseSerialGC|-Xmx8g -XX:+UseSerialGC
+solve|R-PHEAP-3|--json solve plan|8g|<none>
+serve|R-PHEAP-3|serve|8g|<none>
+fetch|R-PHEAP-3|--json fetch registry|<unset>|<none>
+root-help|R-PHEAP-3|--help|8g|<none>
+root-help-before-plan|R-PHEAP-3|--help plan|nonsense|<none>
+no-command|R-PHEAP-3||8g|<none>
+json-no-command|R-PHEAP-3|--json|8g|<none>
+json-once|R-PHEAP-3|--json --json plan|8g|<none>
+malformed-size|R-PHEAP-4|plan --help|nonsense|-Xmxnonsense

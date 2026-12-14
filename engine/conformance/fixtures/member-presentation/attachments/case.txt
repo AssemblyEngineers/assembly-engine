@@ -1,0 +1,1 @@
+Presentation rejects unequal and repeated declarations, undeclared groups and fields, misplaced facts, inverted exact bounds, and malformed choice facts. Verifies `R-PRESENT-2`.

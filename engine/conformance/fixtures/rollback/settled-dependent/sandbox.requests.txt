@@ -1,0 +1,2 @@
+GET /v1/info Bearer sandbox-key
+GET /v1/transactions/tx-585fa83941112f89cbf2fdc10c049f5ce369d80acccb7dad95dd6b468de4b0b7 Bearer sandbox-key

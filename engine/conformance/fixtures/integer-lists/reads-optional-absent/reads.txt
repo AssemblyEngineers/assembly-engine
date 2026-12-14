@@ -1,0 +1,6 @@
+a | has(offsets) | false
+a | integers(offsets) | IllegalStateException
+a | has(radius) | IllegalArgumentException
+a | setting(heights).integers() | IllegalStateException
+b | has(offsets) | true
+b | integers(offsets) | [0]

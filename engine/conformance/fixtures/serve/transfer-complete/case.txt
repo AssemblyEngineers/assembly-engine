@@ -1,0 +1,1 @@
+Two bounded pieces, an exact-boundary encoded piece and completion marker, and a validated checkpoint precede publication or seed readiness. Verifies `R-SERVE-101`, `R-SERVE-102`, `R-SERVE-103`, `R-SERVE-105`.

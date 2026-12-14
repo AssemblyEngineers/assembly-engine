@@ -1,0 +1,1 @@
+The sweep requires all corners to share a Y coordinate. Verifies `R-LOWER-379` and `R-LOWER-389`.

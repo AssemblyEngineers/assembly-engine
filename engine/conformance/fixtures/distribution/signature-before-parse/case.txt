@@ -1,0 +1,1 @@
+An index that is not JSON and that no listed key signed: the signature is refused first. Verifies R-DIST-19, R-DIST-13.

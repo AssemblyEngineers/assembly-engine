@@ -1,0 +1,4 @@
+{"command":"fix","event":"started"}
+{"done":1,"event":"progress","total":2}
+{"done":2,"event":"progress","total":2}
+{"event":"refused","findings":[{"cause":"unexpected_character","code":"AE1001","column":20,"line":4,"message":"The file cannot be read as the .ae language: unexpected_character.","path":"decks.ae"}]}

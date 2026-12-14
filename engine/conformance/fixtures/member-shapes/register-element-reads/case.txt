@@ -1,0 +1,1 @@
+A read through a list of element names is accepted, and a read through a records member or a choice is refused as a read through a member that is not an element member. Verifies R-SHAPE-31.

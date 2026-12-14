@@ -1,0 +1,1 @@
+Two stone cells side by side: the face of each toward the other is left out, because the other occludes it, and the ten faces left stay in the order of their cells. Verifies R-SCENE-44.

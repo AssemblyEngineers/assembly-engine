@@ -1,0 +1,11 @@
+route a {
+  points = [[0, 64, 0], [8, 64, 0]]
+  width = 4
+  label = "transport:ramp"
+}
+
+route b {
+  label = "transport:ramp"
+  width = 4
+  points = [[0, 64, 0], [8, 64, 0]]
+}

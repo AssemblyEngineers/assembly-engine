@@ -1,0 +1,24 @@
+element ant
+element bee
+element cat
+element dog
+element elk
+element fox
+element gnu
+element hen
+element ivy
+element jay
+element kit
+element lob
+element mac
+element nan
+element post
+element rim
+element road
+conflict 1 -1 2 ant bee
+conflict 3 -1 2 cat dog
+conflict 5 -1 2 elk fox
+conflict 7 -1 2 gnu hen
+conflict 9 -1 2 ivy jay post
+conflict 11 -1 2 kit lob rim road
+conflict 13 -1 2 mac nan

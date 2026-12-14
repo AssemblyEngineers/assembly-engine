@@ -1,0 +1,16 @@
+deck crossing {
+  span = {
+    min = [3, 5, 1]
+    max = [8, 5, 6]
+  }
+  grade = 6.25
+  lift = 0.5
+  piers = [
+    {
+      at = 4
+      height = 2
+      style = plain
+    }
+  ]
+  arms = [west_abut, east_abut]
+}

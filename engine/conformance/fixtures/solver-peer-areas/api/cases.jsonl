@@ -1,0 +1,4 @@
+{"id":"optional-role","requirements":[1],"operation":"OPTIONAL_ROLE","type":"BOX","expected":{"presence":"OPTIONAL","peerArea":true}}
+{"id":"non-box-role","requirements":[1],"operation":"ROLE","type":"INTEGER","expected":"invalid"}
+{"id":"path-accessors","requirements":[4],"operation":"AREA_PATH","member":"areas","path":"areas[10].box","expected":{"member":"areas","memberPath":"areas[10].box"}}
+{"id":"inconsistent-top-level-name","requirements":[4],"operation":"AREA_PATH","member":"spoils","path":"areas[10].box","expected":"invalid"}

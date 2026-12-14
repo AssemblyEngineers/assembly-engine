@@ -1,0 +1,1 @@
+A digest read of a `cells` element gets `unknown_read`, since the element is not an extension element. Verifies R-DIGEST-13.

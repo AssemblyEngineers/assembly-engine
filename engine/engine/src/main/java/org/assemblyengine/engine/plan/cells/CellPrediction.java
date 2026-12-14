@@ -1,0 +1,465 @@
+package org.assemblyengine.engine.plan.cells;
+
+import static org.assemblyengine.world.Coordinates.BOTTOM_UP;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.Function;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.EngineFault;
+import org.assemblyengine.engine.plan.core.Connection;
+import org.assemblyengine.engine.plan.core.FamilyDeclarations;
+import org.assemblyengine.engine.plan.core.Post;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.sync.protocol.Registry;
+import org.assemblyengine.world.Coordinates;
+import org.assemblyengine.world.physics.Physics;
+import org.assemblyengine.world.physics.PhysicsRules;
+import org.assemblyengine.world.snapshot.SnapshotView;
+
+/// Predicts the content a set cell holds once the plan is written: the properties the connection
+/// rules of its block pack family predict from its neighbors, the post the post rule tells, and the
+/// distance of a leaf that is not kept.
+///
+/// A prediction reads the world as the design will leave it: the content a set cell is set to
+/// before its own prediction where an element sets it, the stored snapshot's content elsewhere, and
+/// no content where the snapshot gives none. A property whose neighbor has no such content is left
+/// as the design sets it.
+final class CellPrediction {
+  /// The property a leaf's distance is in.
+  private static final String LEAF_DISTANCE = "distance";
+
+  /// The four sides of a post, in the order the rule reads them: each and its opposite in turn.
+  private static final List<Registry.Direction> SIDES =
+      List.of(
+          Registry.Direction.NORTH,
+          Registry.Direction.SOUTH,
+          Registry.Direction.WEST,
+          Registry.Direction.EAST);
+
+  /// What the post rule gives a set cell.
+  private sealed interface PostOf {
+    /// The post rule does not apply to the cell.
+    record None() implements PostOf {}
+
+    /// The rule tells the post.
+    ///
+    /// @param post the post of the cell's family
+    /// @param value its `raised` or its `lowered`
+    record Told(Post post, String value) implements PostOf {}
+
+    /// The rule cannot tell the post, for the cause of `AE5270`.
+    record Untold(Cause cause) implements PostOf {}
+  }
+
+  /// The connection rule of a family with a post whose direction is a side.
+  ///
+  /// @param property the property the rule predicts
+  private record SideRule(String property, Connection connection) {}
+
+  private final Registry registry;
+  private final Map<String, SortedMap<String, Connection>> connections;
+  private final Map<String, Physics> physics;
+  private final Map<String, Post> posts;
+  private final Set<String> raisers;
+  private final SnapshotView view;
+  private final Function<Position, Optional<Content>> setting;
+
+  /// A prediction against the snapshot and the registry dump, with the block pack data of the
+  /// families and the cells the elements set.
+  CellPrediction(
+      Registry registry, FamilyDeclarations families, SnapshotView view, SettingElements setting) {
+    this(registry, families, view, setting::contentAt);
+  }
+
+  /// A prediction whose setting lookup is supplied by captured design data.
+  CellPrediction(
+      Registry registry,
+      FamilyDeclarations families,
+      SnapshotView view,
+      Function<Position, Optional<Content>> setting) {
+    this.registry = registry;
+    this.connections = families.connections();
+    this.physics = families.physics();
+    this.posts = families.posts();
+    this.raisers = families.raisers();
+    this.view = view;
+    this.setting = setting;
+  }
+
+  /// The registry dump the prediction reads.
+  Registry registry() {
+    return registry;
+  }
+
+  /// The `physics` of each family that declares one, by block id.
+  Map<String, Physics> physics() {
+    return physics;
+  }
+
+  /// The stored snapshot the prediction reads.
+  SnapshotView view() {
+    return view;
+  }
+
+  /// The planned content of a set cell that the design sets to `set`: each property a rule of the
+  /// block's family that applies to it predicts from the seen content of its neighbor, its post
+  /// when the post rule tells it, and the rest as `set` gives it, and for a leaf that is not kept
+  /// its distance.
+  Content planned(Position at, Content set) {
+    Content predicted = predicted(at, set);
+
+    if (postOf(at, set) instanceof PostOf.Told(Post post, String value)) {
+      SortedMap<String, String> properties = new TreeMap<>(CodePointOrder.INSTANCE);
+      properties.putAll(predicted.properties());
+      properties.put(post.property(), value);
+
+      Content source = predicted;
+      predicted =
+          source
+              .optionalPayload()
+              .<Content>map(payload -> new Content.WithPayload(source.block(), properties, payload))
+              .orElseGet(() -> new Content.Plain(source.block(), properties));
+    }
+
+    return leafDistance(at, predicted);
+  }
+
+  /// What the post rule says about a write cell, for the findings of `AE5270`.
+  ///
+  /// @param untold the cause the rule cannot tell the cell's post for, empty when it can or the
+  ///   rule does not apply to the cell
+  /// @param unsettled whether the rule applies and the game can change the post as the plan writes
+  record PostCheck(Optional<Cause> untold, boolean unsettled) {}
+
+  /// Checks the post rule against a write cell.
+  ///
+  /// @param written the cells the plan writes
+  PostCheck postCheck(Position at, Content set, Set<Position> written) {
+    PostOf told = postOf(at, set);
+    Optional<Cause> untold =
+        told instanceof PostOf.Untold(Cause cause) ? Optional.of(cause) : Optional.empty();
+    boolean unsettled = !(told instanceof PostOf.None) && unsettled(at, set, written);
+
+    return new PostCheck(untold, unsettled);
+  }
+
+  /// Whether a write cell the post rule applies to is unsettled by a side or from above, so that
+  /// the game can change the post the rule tells as the plan writes.
+  private boolean unsettled(Position at, Content set, Set<Position> written) {
+    for (Registry.Direction side : SIDES) {
+      Position next = step(at, side);
+      if (setting.apply(next).isEmpty()
+          && snapshotContent(next).filter(this::facesDepend).isPresent()) {
+        return true;
+      }
+    }
+
+    Position up = step(at, Registry.Direction.UP);
+    if (setting.apply(up).isPresent()
+        || snapshotContent(up).filter(over -> posts.containsKey(over.block())).isEmpty()) {
+      return false;
+    }
+
+    return connecting(at, set).filter(CellPrediction::lined).isPresent()
+        && reaches(up, at, written);
+  }
+
+  /// The content the stored snapshot gives a cell, or none when it gives it none.
+  Optional<Content> snapshotContent(Position at) {
+    return view.knows(new Box(at, at)) ? view.contentAt(at) : Optional.empty();
+  }
+
+  /// The content the snapshot gives a cell it was checked to know.
+  Content known(Position at) {
+    return view.contentAt(at)
+        .orElseThrow(() -> new EngineFault("known-cell-has-content", "no content"));
+  }
+
+  /// The cell next to a cell in a direction.
+  static Position step(Position at, Registry.Direction direction) {
+    return Coordinates.offset(at, direction.dx(), direction.dy(), direction.dz());
+  }
+
+  /// The direction that points back from the cell a direction points to.
+  static Registry.Direction opposite(Registry.Direction direction) {
+    for (Registry.Direction other : Registry.Direction.values()) {
+      if (other.dx() == -direction.dx()
+          && other.dy() == -direction.dy()
+          && other.dz() == -direction.dz()) {
+        return other;
+      }
+    }
+
+    throw new EngineFault("direction-has-an-opposite", direction.name());
+  }
+
+  /// The post the post rule gives a set cell the design sets to `set`, as the game's
+  /// `WallBlock.shouldRaisePost` settles it from the cell's sides and the content above it.
+  private PostOf postOf(Position at, Content set) {
+    Post post = posts.get(set.block());
+    Registry.Family listed = registry.blocks().get(set.block());
+
+    if (post == null || listed == null) {
+      return new PostOf.None();
+    }
+
+    List<String> values = listed.states().properties().get(post.property());
+    if (values == null || !values.contains(post.raised()) || !values.contains(post.lowered())) {
+      return new PostOf.None();
+    }
+
+    Optional<Content> above = above(at);
+    if (above.filter(content -> holdsPost(content, PostHeight.RAISED)).isPresent()) {
+      return new PostOf.Told(post, post.raised());
+    }
+
+    Optional<List<Boolean>> sides = connecting(at, set);
+    if (sides.isEmpty()) {
+      return new PostOf.Untold(Cause.UNKNOWN_NEIGHBOR);
+    }
+
+    List<Boolean> connecting = sides.get();
+    if (!lined(connecting)) {
+      return new PostOf.Told(post, post.raised());
+    }
+
+    if (above.isEmpty()) {
+      return new PostOf.Untold(Cause.UNKNOWN_NEIGHBOR);
+    }
+
+    Content over = above.get();
+    if (holdsPost(over, PostHeight.LOWERED)) {
+      List<Boolean> arms = new ArrayList<>();
+      for (Registry.Direction side : SIDES) {
+        SideRule rule = rule(over.block(), side);
+        String held = over.properties().get(rule.property());
+        arms.add(held != null && !held.equals(rule.connection().unconnected()));
+      }
+
+      boolean tall = false;
+      for (int pair = 0; pair < SIDES.size(); pair += 2) {
+        tall |=
+            connecting.get(pair)
+                && connecting.get(pair + 1)
+                && arms.get(pair)
+                && arms.get(pair + 1);
+      }
+
+      return new PostOf.Told(post, arms.contains(true) && !tall ? post.raised() : post.lowered());
+    }
+
+    if (raisers.contains(over.block())) {
+      return new PostOf.Told(post, post.raised());
+    }
+
+    if (PhysicsRules.free(registry, over) || sturdyDown(over)) {
+      return new PostOf.Told(post, post.lowered());
+    }
+
+    return new PostOf.Untold(Cause.UNKNOWN_SHAPE);
+  }
+
+  /// The content above a set cell: the planned content of the cell above when it is a set cell,
+  /// else its seen content, or none.
+  private Optional<Content> above(Position at) {
+    Position up = step(at, Registry.Direction.UP);
+    return setting.apply(up).map(set -> planned(up, set)).or(() -> snapshotContent(up));
+  }
+
+  /// The post state to check.
+  private enum PostHeight {
+    RAISED,
+    LOWERED
+  }
+
+  /// Whether a content is a post content that holds its family's post at the given height.
+  private boolean holdsPost(Content content, PostHeight height) {
+    Post post = posts.get(content.block());
+    return post != null
+        && (height == PostHeight.RAISED ? post.raised() : post.lowered())
+            .equals(content.properties().get(post.property()));
+  }
+
+  /// Whether each side of a set cell connects, in the order of `SIDES`, or none when a side has no
+  /// seen content. A family with a post has a rule for each side.
+  private Optional<List<Boolean>> connecting(Position at, Content set) {
+    var connecting = new ArrayList<Boolean>();
+
+    for (Registry.Direction side : SIDES) {
+      Optional<Content> neighbor = seen(step(at, side));
+      if (neighbor.isEmpty()) {
+        return Optional.empty();
+      }
+
+      connecting.add(rule(set.block(), side).connection().connects(neighbor.get(), registry));
+    }
+
+    return Optional.of(connecting);
+  }
+
+  /// Whether a cell whose sides connect as given is lined: one connects, the `north` side exactly
+  /// when the `south` side does, and the `west` side exactly when the `east` side does.
+  private static boolean lined(List<Boolean> connecting) {
+    return connecting.contains(true)
+        && connecting.get(0).equals(connecting.get(1))
+        && connecting.get(2).equals(connecting.get(3));
+  }
+
+  /// The connection rule of a family with a post whose direction is the side. A load gives each
+  /// such family one.
+  private SideRule rule(String block, Registry.Direction side) {
+    return connections.getOrDefault(block, new TreeMap<>()).entrySet().stream()
+        .filter(rule -> rule.getValue().direction() == side)
+        .findFirst()
+        .map(rule -> new SideRule(rule.getKey(), rule.getValue()))
+        .orElseThrow(() -> new EngineFault("post-without-side", block));
+  }
+
+  /// Whether a write reaches the unset cell `start` for the set cell `owner`: a written cell other
+  /// than `owner` is next to `start`, or next to a cell of a chain of unset cells that starts at
+  /// it, each next to the one before it and each with a seen content whose shape depends on its
+  /// state.
+  private boolean reaches(Position start, Position owner, Set<Position> written) {
+    var chain = new TreeSet<Position>(BOTTOM_UP);
+    var queue = new ArrayDeque<Position>();
+    chain.add(start);
+    queue.add(start);
+
+    while (!queue.isEmpty()) {
+      Position here = queue.poll();
+      for (Registry.Direction toward : Registry.Direction.values()) {
+        Position next = step(here, toward);
+        if (next.equals(owner)) {
+          continue;
+        }
+
+        if (written.contains(next)) {
+          return true;
+        }
+
+        if (!chain.contains(next)
+            && setting.apply(next).isEmpty()
+            && snapshotContent(next).filter(this::shapeDepends).isPresent()) {
+          chain.add(next);
+          queue.add(next);
+        }
+      }
+    }
+
+    return false;
+  }
+
+  /// Whether the registry dump lists the content's block and a rule of its `sturdy` trait names a
+  /// property, so the faces it shows a neighbor depend on its state.
+  private boolean facesDepend(Content content) {
+    Registry.Family listed = registry.blocks().get(content.block());
+    return listed != null
+        && listed.traits().sturdy().stream().anyMatch(rule -> !rule.when().isEmpty());
+  }
+
+  /// Whether a content is a post content or its faces depend on its state, so the game recomputes
+  /// its shape when a neighbor changes.
+  private boolean shapeDepends(Content content) {
+    return posts.containsKey(content.block()) || facesDepend(content);
+  }
+
+  /// Whether the registry dump lists the content's block and gives its state `down` among its
+  /// sturdy faces, so its bottom face is full.
+  private boolean sturdyDown(Content content) {
+    Registry.Family listed = registry.blocks().get(content.block());
+    return listed != null
+        && listed.traits().sturdyFacesOf(content.properties()).contains(Registry.Direction.DOWN);
+  }
+
+  /// The content with the `distance` of the leaf in the world of seen content, when the cell is a
+  /// leaf that is not kept and the registry dump gives its block that distance. The game never
+  /// works the distance of a placed leaf out itself, so the plan names the distance that the leaf
+  /// rule counts.
+  private Content leafDistance(Position at, Content content) {
+    Physics held = physics.get(content.block());
+    if (held == null || held.role() != Physics.Role.LEAF || held.keeps(content)) {
+      return content;
+    }
+
+    Registry.Family listed = registry.blocks().get(content.block());
+    // The winner of a cell several elements set may be unlisted, as for a prediction.
+    if (listed == null) {
+      return content;
+    }
+
+    String distance = Integer.toString(PhysicsRules.distance(this::seen, physics, at));
+    List<String> values = listed.states().properties().get(LEAF_DISTANCE);
+    if (values == null || !values.contains(distance)) {
+      return content;
+    }
+
+    SortedMap<String, String> properties = new TreeMap<>(CodePointOrder.INSTANCE);
+    properties.putAll(content.properties());
+    properties.put(LEAF_DISTANCE, distance);
+
+    return content
+        .optionalPayload()
+        .<Content>map(payload -> new Content.WithPayload(content.block(), properties, payload))
+        .orElseGet(() -> new Content.Plain(content.block(), properties));
+  }
+
+  /// The content `set` with each property a connection rule of its family predicts from the seen
+  /// content of the neighbor.
+  private Content predicted(Position at, Content set) {
+    SortedMap<String, Connection> rules = connections.get(set.block());
+    if (rules == null || rules.isEmpty()) {
+      return set;
+    }
+
+    Registry.Family listed = registry.blocks().get(set.block());
+    // A block pack is not checked against the registry dump, and the winner of a cell several
+    // elements set is another element's to plan, so its block may be unlisted. That element is
+    // refused with `unlisted_block` and writes nothing, so no property is predicted.
+    if (listed == null) {
+      return set;
+    }
+
+    Registry.States states = listed.states();
+    SortedMap<String, String> properties = new TreeMap<>(CodePointOrder.INSTANCE);
+    properties.putAll(set.properties());
+
+    rules.forEach((property, rule) -> {
+      List<String> values = states.properties().get(property);
+      // A rule whose property or values the registry dump does not give predicts nothing.
+      if (values == null
+          || !values.contains(rule.connected())
+          || !values.contains(rule.unconnected())) {
+        return;
+      }
+
+      Position next = step(at, rule.direction());
+      // A neighbor with no seen content leaves the property as the design sets it.
+      seen(next)
+          .ifPresent(neighbor ->
+              properties.put(
+                  property,
+                  rule.connects(neighbor, registry) ? rule.connected() : rule.unconnected()));
+    });
+
+    return set.optionalPayload()
+        .<Content>map(payload -> new Content.WithPayload(set.block(), properties, payload))
+        .orElseGet(() -> new Content.Plain(set.block(), properties));
+  }
+
+  /// The seen content of a cell: what the design sets it to, before its own prediction, when it is
+  /// a set cell, else what the snapshot gives it, or none when the snapshot gives it none.
+  private Optional<Content> seen(Position at) {
+    return setting.apply(at).or(() -> snapshotContent(at));
+  }
+}

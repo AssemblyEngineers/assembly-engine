@@ -1,0 +1,7 @@
+walked
+corner 0 64 0 0
+corner 8 64 0 0
+corner 8 64 8 0
+section -1 0 a
+section 0 0 b
+section 1 0 c

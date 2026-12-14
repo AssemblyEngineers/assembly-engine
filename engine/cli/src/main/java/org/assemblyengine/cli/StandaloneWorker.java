@@ -1,0 +1,305 @@
+package org.assemblyengine.cli;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.TreeSet;
+import org.assemblyengine.authoring.JobEnd;
+import org.assemblyengine.authoring.SolveJob;
+import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonNull;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.serve.Delivery;
+
+/// Runs one captured standalone job in a child process.
+final class StandaloneWorker {
+  private StandaloneWorker() {}
+
+  /// Reads the captured request, then runs only after the owner registers the job.
+  static int run(InputStream input, OutputStream output, WorkerLog log) throws IOException {
+    var reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
+    var request = read(reader);
+    var checkpoint = (JsonObject) Objects.requireNonNull(request.members().get("checkpoint"));
+    Path site = Path.of(".").toAbsolutePath().normalize();
+    if (request.members().containsKey("list")) return list(output, checkpoint);
+    boolean stale = request.members().containsKey("stale");
+    Map<String, byte[]> staged = staged(site, request);
+    String component = text(request, "component");
+    String element = text(request, "element");
+    var selection =
+        WorkerSolve.select(
+            checkpoint,
+            overlay(site, request),
+            component,
+            new Name(text(request, "solver")),
+            element);
+    if (selection instanceof WorkerSolve.Selection.Refused refused) {
+      send(output, Map.of("refused", new JsonString(refused.cause().text())));
+      return 0;
+    }
+    var selected = ((WorkerSolve.Selection.Ready) selection).solve();
+    send(output, Map.of("ready", new JsonString(selected.binding().id())));
+    String job = text(read(reader), "job");
+    Path directory = site.resolve(".ae/jobs").resolve(job);
+    Files.createDirectory(directory);
+    if (stale) send(output, Map.of("directory", new JsonString(job)));
+
+    var solve =
+        new SolveJob(
+            selected.catalog(),
+            (done, total) -> {
+              try {
+                send(
+                    output,
+                    Map.of(
+                        "done",
+                        new JsonInteger(done),
+                        "total",
+                        total.isPresent() ? new JsonInteger(total.getAsLong()) : JsonNull.NULL));
+              } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+              }
+            });
+    Thread.ofPlatform().daemon().start(() -> cancel(reader, solve));
+    var target =
+        selected.binding().facts().elements().stream()
+            .filter(value -> value.name().equals(element))
+            .findFirst()
+            .orElseThrow();
+    var kind =
+        selected.binding().metadata().orElseThrow().kinds().stream()
+            .filter(value ->
+                value.component().equals(target.component()) && value.name().equals(target.kind()))
+            .findFirst()
+            .orElseThrow();
+    JobEnd end;
+    log.begin(directory);
+    try (log) {
+      end =
+          WorkerJobs.run(
+              site,
+              solve,
+              selected.solver(),
+              selected.problem(),
+              new Name(element),
+              selected.binding(),
+              kind.solved().orElseThrow().stream().sorted().map(Name::new).toList(),
+              staged);
+    }
+    if (end instanceof JobEnd.Ended) {
+      send(output, Map.of("cancelled", JsonNull.NULL));
+      return 0;
+    }
+    JsonObject result;
+    try {
+      result = result(site, job, checkpoint, selected, element, end, staged);
+    } catch (IllegalArgumentException invalid) {
+      String summary = invalid.getClass().getName() + ": " + invalid.getMessage();
+      result = result(site, job, checkpoint, selected, element, new JobEnd.Failed(summary), staged);
+    }
+    // A run that solves every pending element saves the results of its done jobs together, once
+    // every job is done.
+    if (!stale || !new JsonString("done").equals(result.members().get("outcome"))) {
+      byte[] bytes = CanonicalJson.write(result);
+      Files.write(directory.resolve("result.json"), bytes, StandardOpenOption.CREATE_NEW);
+      Files.writeString(
+          directory.resolve("result.json"),
+          "\n",
+          StandardCharsets.UTF_8,
+          StandardOpenOption.APPEND);
+    }
+    send(output, Map.of("result", result));
+    return 0;
+  }
+
+  /// Constructs the retained result and projects the proposed edit against the saved file.
+  private static JsonObject result(
+      Path site,
+      String job,
+      JsonObject checkpoint,
+      WorkerSolve selected,
+      String element,
+      JobEnd end,
+      Map<String, byte[]> staged)
+      throws IOException {
+    String outcome =
+        end instanceof JobEnd.Done ? "done" : end instanceof JobEnd.Stopped ? "stopped" : "failed";
+    var members = new LinkedHashMap<String, JsonValue>();
+    members.put("job", new JsonString(job));
+    members.put("outcome", new JsonString(outcome));
+    members.put("report", JobReport.wire(end));
+    members.put("edit", JsonNull.NULL);
+    members.put("refused", JsonNull.NULL);
+    if (end instanceof JobEnd.Done done) {
+      var acceptance =
+          WorkerResult.done(
+              site, job, selected.binding(), element, selected.problem(), done.solution());
+      var initialization =
+          new JsonObject(
+              Map.of(
+                  "rootUri",
+                  new JsonString(site.toUri().toString()),
+                  "capabilities",
+                  new JsonObject(Map.of())));
+      var load = selected.binding().facts().load().orElseThrow();
+      var retained =
+          new Delivery.Retained(
+              Optional.of(selected.binding().id()),
+              false,
+              Optional.of(
+                  new Delivery.Load(
+                      load.fingerprints(),
+                      load.uses(),
+                      selected.binding().metadata().orElseThrow().kinds().stream()
+                          .map(Delivery.Kind::of)
+                          .toList(),
+                      Optional.of(checkpoint),
+                      0,
+                      new Delivery.Current(initialization, List.of()))));
+      var base = new LinkedHashMap<>(members);
+      base.put("acceptance", acceptance);
+      var projected =
+          WorkerResult.response(site, new JsonObject(base), retained, selected.binding(), staged);
+      members.put("edit", projected.members().get("edit"));
+      if (projected.members().get("refused") instanceof JsonObject refusal) {
+        members.put("refused", refusal.members().get("reason"));
+      }
+    }
+    members.put("files", WorkerResult.files(site, job, WorkerResult.Retention.SAVED));
+    return new JsonObject(members);
+  }
+
+  /// Answers a request for the solvers of the captured generation, which a run that solves every
+  /// pending element selects from before any job starts.
+  private static int list(OutputStream output, JsonObject checkpoint) throws IOException {
+    var captured = WorkerSolve.capture(checkpoint);
+    if (captured.isEmpty()) {
+      send(output, Map.of("refused", new JsonString(Cause.INCOMPLETE_CAPTURE.text())));
+      return 0;
+    }
+    var capture = captured.orElseThrow();
+    var uses = capture.binding().facts().load().orElseThrow().uses();
+    var solvers = new ArrayList<JsonValue>();
+    capture
+        .catalog()
+        .ifPresent(catalog ->
+            catalog.solvers().stream()
+                .filter(solver -> uses.contains(solver.component()))
+                .forEach(solver ->
+                    solvers.add(
+                        new JsonObject(
+                            Map.of(
+                                "component",
+                                new JsonString(solver.component()),
+                                "name",
+                                new JsonString(solver.declaration().name().text()),
+                                "kinds",
+                                new JsonArray(
+                                    solver.declaration().kinds().stream()
+                                        .<JsonValue>map(kind -> new JsonString(kind.text()))
+                                        .toList()))))));
+    var libraries = capture.binding().metadata().orElseThrow().libraries().keySet();
+    var locked = new TreeSet<>(CodePointOrder.INSTANCE);
+    capture.binding().facts().elements().stream()
+        .filter(element ->
+            libraries.stream().anyMatch(root -> element.start().path().startsWith(root + "/")))
+        .forEach(element -> locked.add(element.name()));
+    send(
+        output,
+        Map.of(
+            "solvers",
+            new JsonArray(solvers),
+            "locked",
+            new JsonArray(locked.stream().<JsonValue>map(JsonString::new).toList())));
+    return 0;
+  }
+
+  /// The solved files that earlier jobs of a run proposed, and the member texts their digests are
+  /// worked out again from.
+  private static StaleOverlay overlay(Path site, JsonObject request) throws IOException {
+    var proposed = new LinkedHashMap<String, Map<String, byte[]>>();
+    if (request.members().get("solved") instanceof JsonObject solved) {
+      for (var element : solved.members().entrySet()) {
+        var members = new LinkedHashMap<String, byte[]>();
+        for (var member : ((JsonObject) element.getValue()).members().entrySet()) {
+          members.put(
+              member.getKey(),
+              Files.readAllBytes(site.resolve(((JsonString) member.getValue()).value())));
+        }
+        proposed.put(element.getKey(), members);
+      }
+    }
+    var texts = new LinkedHashMap<String, byte[]>();
+    if (request.members().get("texts") instanceof JsonObject held) {
+      held.members()
+          .forEach((element, text) ->
+              texts.put(element, ((JsonString) text).value().getBytes(StandardCharsets.UTF_8)));
+    }
+    return new StaleOverlay(proposed, texts);
+  }
+
+  /// The store files that earlier jobs of a run staged, which this job's store stands on.
+  private static Map<String, byte[]> staged(Path site, JsonObject request) throws IOException {
+    var staged = new LinkedHashMap<String, byte[]>();
+    if (request.members().get("store") instanceof JsonObject files) {
+      for (var file : files.members().entrySet()) {
+        staged.put(
+            file.getKey(),
+            Files.readAllBytes(site.resolve(((JsonString) file.getValue()).value())));
+      }
+    }
+    return staged;
+  }
+
+  /// Gives the solver the owner's cancellation request while it runs.
+  private static void cancel(BufferedReader reader, SolveJob solve) {
+    try {
+      if (reader.readLine() != null) solve.cancel();
+    } catch (IOException _) {
+      solve.cancel();
+    }
+  }
+
+  /// Reads one canonical message from the owner.
+  private static JsonObject read(BufferedReader reader) throws IOException {
+    String line = reader.readLine();
+    if (line == null) throw new IOException("standalone worker input ended");
+    var parsed = CanonicalJson.read(line.getBytes(StandardCharsets.UTF_8));
+    if (parsed instanceof ReadResult.Accepted accepted
+        && accepted.value() instanceof JsonObject object) return object;
+    throw new IOException("invalid standalone worker input");
+  }
+
+  private static String text(JsonObject value, String member) {
+    return ((JsonString) Objects.requireNonNull(value.members().get(member))).value();
+  }
+
+  /// Writes one whole canonical message even when progress arrives on another thread.
+  private static synchronized void send(OutputStream output, Map<String, JsonValue> members)
+      throws IOException {
+    output.write(CanonicalJson.write(new JsonObject(members)));
+    output.write('\n');
+    output.flush();
+  }
+}

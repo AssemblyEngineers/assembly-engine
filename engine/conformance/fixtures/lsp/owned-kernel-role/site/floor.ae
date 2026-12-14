@@ -1,0 +1,10 @@
+cells floor {
+  box = {
+    min = [0, -1, 2]
+    max = [0, -1, 2]
+  }
+  block = "minecraft:stone"
+}
+owns floor {
+  roles = ["shapes:surface"]
+}

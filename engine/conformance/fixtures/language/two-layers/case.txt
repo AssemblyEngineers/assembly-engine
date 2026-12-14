@@ -1,0 +1,4 @@
+valid
+A site whose one element fills a box two cells tall with a block whose default state has a
+property. Every file is already in canonical form, so formatting leaves it unchanged. Verifies
+`R-LANG-12`, `R-LANG-22`, `R-LANG-24`.

@@ -1,0 +1,122 @@
+package org.assemblyengine.engine.plan.cells;
+
+import static org.assemblyengine.world.Coordinates.BOTTOM_UP;
+
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.core.DesignCells;
+import org.assemblyengine.engine.core.DesignRecipe;
+import org.assemblyengine.engine.plan.core.Composition;
+import org.assemblyengine.engine.plan.core.Connection;
+import org.assemblyengine.engine.plan.core.FamilyDeclarations;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.sync.protocol.Registry;
+import org.assemblyengine.world.snapshot.SnapshotTiles;
+
+/// The data needed to reconstruct the design cells of a completed planning pass.
+record RecipeData(
+    List<BoxElement> boxes,
+    List<SparseElement> sparse,
+    SortedMap<Position, Shared> shared,
+    List<String> settingBoxes,
+    List<String> settingSparse,
+    Set<String> held,
+    SnapshotTiles snapshot,
+    Registry registry,
+    FamilyDeclarations families)
+    implements DesignRecipe {
+  /// Copies the collections and nested mutable prediction declarations.
+  RecipeData {
+    boxes = List.copyOf(boxes);
+    sparse = List.copyOf(sparse);
+    var ordered = new TreeMap<Position, Shared>(BOTTOM_UP);
+    ordered.putAll(shared);
+    shared = Collections.unmodifiableSortedMap(ordered);
+
+    settingBoxes = List.copyOf(settingBoxes);
+    settingSparse = List.copyOf(settingSparse);
+    held = Set.copyOf(held);
+
+    var connections = new TreeMap<String, SortedMap<String, Connection>>(CodePointOrder.INSTANCE);
+    families
+        .connections()
+        .forEach((block, rules) -> {
+          var copied = new TreeMap<String, Connection>(CodePointOrder.INSTANCE);
+          rules.forEach((property, rule) -> copied.put(property, copy(rule)));
+          connections.put(block, Collections.unmodifiableSortedMap(copied));
+        });
+
+    families =
+        new FamilyDeclarations(
+            Map.of(),
+            connections,
+            families.physics(),
+            families.posts(),
+            families.raisers(),
+            Map.of(),
+            families.masks());
+  }
+
+  @Override
+  public DesignCells get() {
+    return RecipeDesign.of(this);
+  }
+
+  /// Copies the neighbor property maps as well as the rule's list.
+  private static Connection copy(Connection rule) {
+    List<Connection.Neighbor> neighbors =
+        rule.neighbors().stream()
+            .<Connection.Neighbor>map(neighbor ->
+                switch (neighbor) {
+                  case Connection.Neighbor.Block block ->
+                      new Connection.Neighbor.Block(block.block(), Map.copyOf(block.when()));
+                  case Connection.Neighbor.Sturdy sturdy -> sturdy;
+                })
+            .toList();
+    return new Connection(rule.direction(), rule.connected(), rule.unconnected(), neighbors);
+  }
+
+  /// A box stays compact until design cells are requested.
+  record BoxElement(String name, Box box, Composition.Block block) {
+    /// Copies the partner state as well as the default state.
+    BoxElement {
+      block =
+          new Composition.Block(
+              block.id(),
+              block.payload(),
+              block.defaults(),
+              block.partner(),
+              block.other().map(Map::copyOf));
+    }
+  }
+
+  /// A lowered element's already composed sparse cells.
+  record SparseElement(String name, SortedMap<Position, Content> cells) {
+    SparseElement {
+      var ordered = new TreeMap<Position, Content>(BOTTOM_UP);
+      ordered.putAll(cells);
+      cells = Collections.unmodifiableSortedMap(ordered);
+    }
+  }
+
+  /// The outcome at a cell set by several elements.
+  sealed interface Shared {
+    /// The source and its composed content.
+    record Won(String source, Content content) implements Shared {}
+
+    /// The names whose contents conflict.
+    record Conflict(List<String> contenders) implements Shared {
+      /// Copies the contenders.
+      public Conflict {
+        contenders = List.copyOf(contenders);
+      }
+    }
+  }
+}

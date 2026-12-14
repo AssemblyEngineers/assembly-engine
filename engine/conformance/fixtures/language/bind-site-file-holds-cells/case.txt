@@ -1,0 +1,4 @@
+invalid
+A `site.ae` whose only block is a `cells` element. `site.ae` has no `site` block, and a
+`cells` block is not accepted there. Both findings are at line 1, column 1, so they are listed
+by code. Verifies `R-LANG-2`, `R-LANG-10`, `R-LANG-12`.

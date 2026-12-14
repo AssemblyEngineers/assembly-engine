@@ -1,0 +1,12 @@
+== shows
+An unknown option before a bad game version is `unknown_option`: the first place a row holds decides (R-ASSETS-4, R-ASSETS-6).
+== command
+assets
+build
+--frob
+--game
+!!
+== exit
+2
+== stderr
+AE1003 unknown_option: The command line is not accepted: unknown_option.

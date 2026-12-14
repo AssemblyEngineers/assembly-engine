@@ -1,0 +1,1 @@
+{"base":["plan-determinism/site"],"inputs":{"registry":false,"snapshot":false},"turns":[{"client":5,"server":5},{"client":2,"server":1}]}

@@ -1,0 +1,353 @@
+package org.assemblyengine.authoring.api;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.RecordComponent;
+import java.lang.reflect.Type;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.rule.WorldView;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+import org.junit.jupiter.api.Test;
+
+/// Holds the authoring API to its type table: the same public types, each of the kind the table
+/// gives, with exactly the members it lists, so a change to either is a change to both.
+class AuthoringApiTest {
+  private static final Path API_TYPES = Path.of("src", "test", "resources", "authoring-types.txt");
+  private static final Path SOURCES =
+      Path.of("src", "main", "java", "org", "assemblyengine", "authoring", "api");
+  private static final Path MODULE = Path.of("src", "main", "java", "module-info.java");
+  private static final String PACKAGE = "org.assemblyengine.authoring.api.";
+  private static final Pattern SPAN = Pattern.compile("`([^`]+)`");
+  private static final Pattern ROW =
+      Pattern.compile("^\\| `([A-Za-z]+)` \\| ([a-z ]+) \\| (.+) \\|$", Pattern.MULTILINE);
+
+  /// One row of the table: a type's kind and its members as written.
+  private record Row(String kind, String members) {}
+
+  private static Map<String, Row> table() throws IOException {
+    String text = Files.readString(API_TYPES, StandardCharsets.UTF_8);
+    var rows = rows(section(text, "### Types"));
+    rows.putAll(rows(section(text, "### Tool gestures")));
+    addSolverInputs(rows, section(text, "### Solver inputs"));
+    addPrivateStore(rows, section(text, "### Solver private store"));
+    addPeerAreas(rows, section(text, "### Peer areas"));
+    rows.putAll(rows(section(text, "### Stop subjects")));
+    return rows;
+  }
+
+  private static void addPeerAreas(Map<String, Row> base, String contract) {
+    var additions = rows(contract);
+    var problem = base.get("Problem");
+    String existing = "`List<ElementArea> otherAreas()`";
+    String reads = existing + ", " + additions.get("Problem").members();
+    base.put("Problem", new Row(problem.kind(), problem.members().replace(existing, reads)));
+    base.put("ElementAreaPath", additions.get("ElementAreaPath"));
+  }
+
+  private static String section(String text, String heading) {
+    int start = text.indexOf(heading);
+    Matcher nextHeading = Pattern.compile("(?m)^#{2,3} ").matcher(text);
+    int end = start >= 0 && nextHeading.find(start + 1) ? nextHeading.start() : text.length();
+    assertTrue(start >= 0 && end > start, "the contract has " + heading);
+    return text.substring(start, end);
+  }
+
+  private static Map<String, Row> rows(String section) {
+    var rows = new TreeMap<String, Row>();
+    Matcher row = ROW.matcher(section);
+    while (row.find()) {
+      rows.put(row.group(1), new Row(row.group(2), row.group(3)));
+    }
+    return rows;
+  }
+
+  /// Folds the additions into the base table and checks the snapshot view's parent.
+  private static void addSolverInputs(Map<String, Row> base, String section) {
+    var inputs = rows(section);
+    var problem = base.get("Problem");
+    String members =
+        problem.members().replace("`WorldView world()`", inputs.get("Problem").members());
+    base.put("Problem", new Row(problem.kind(), members));
+    base.put("ElementArea", inputs.get("ElementArea"));
+
+    var snapshot = inputs.get("SnapshotWorld");
+    var declaration = Pattern.compile("extends `([^`]+)`; (.+)").matcher(snapshot.members());
+    assertTrue(declaration.matches(), "the snapshot world specifies its parent and added reads");
+    assertEquals(
+        List.of(declaration.group(1)),
+        Arrays.stream(SnapshotWorld.class.getInterfaces()).map(Class::getName).toList());
+    var biome = Pattern.compile("(?m)^biome (`[^`]+`)$").matcher(section);
+    assertTrue(biome.find(), "the contract specifies the biome read");
+
+    String reads = "`String block(int x, int y, int z)`, " + declaration.group(2);
+    base.put("SnapshotWorld", new Row(snapshot.kind(), reads + ", " + biome.group(1)));
+  }
+
+  private static void addPrivateStore(Map<String, Row> base, String section) {
+    var store = rows(section);
+    base.put("StoreName", store.get("StoreName"));
+    base.put("StoreFile", store.get("StoreFile"));
+    var original = base.get("Problem");
+    base.put(
+        "Problem",
+        new Row(original.kind(), original.members() + ", " + store.get("Problem").members()));
+  }
+
+  @Test
+  void thePublicTypesAreTheTables() throws IOException {
+    var types = new TreeSet<String>();
+    try (Stream<Path> files = Files.list(SOURCES)) {
+      for (Path file : files.toList()) {
+        String name = file.getFileName().toString().replace(".java", "");
+        if (Modifier.isPublic(type(name).getModifiers())) {
+          types.add(name);
+        }
+      }
+    }
+
+    assertEquals(table().keySet(), types);
+  }
+
+  @Test
+  void eachTypeIsOfItsKindWithItsMembers() throws IOException {
+    for (var entry : table().entrySet()) {
+      Class<?> type = type(entry.getKey());
+      Row row = entry.getValue();
+      assertEquals(row.kind(), kind(type), "the kind of " + entry.getKey());
+      var expected = spans(row.members());
+      if (type == Stop.class || type == StopSubject.class) {
+        String prefix = type.getSimpleName() + "(";
+        assertEquals(
+            expected.stream().filter(value -> value.startsWith(prefix)).sorted().toList(),
+            overloads(type),
+            "the overloads of " + entry.getKey());
+        expected = expected.stream().filter(value -> !value.startsWith(prefix)).toList();
+      }
+      // Only a record whose row lists factories is checked for them, as the others' helpers are
+      // no part of the surface.
+      boolean factories = expected.stream().anyMatch(value -> value.startsWith("static "));
+      var actual =
+          members(type).stream()
+              .filter(value -> factories || !value.startsWith("static "))
+              .toList();
+      assertEquals(expected, actual, "the members of " + entry.getKey());
+    }
+  }
+
+  @Test
+  void worldKeepsItsEarlierJvmDescriptor() {
+    assertTrue(
+        Arrays.stream(Problem.class.getDeclaredMethods())
+            .anyMatch(method ->
+                method.getName().equals("world")
+                    && method.getParameterCount() == 0
+                    && method.getReturnType() == WorldView.class));
+  }
+
+  @Test
+  void solutionWithoutCompanionsCannotSupplyAPathOrSourceEdit() {
+    var solution = new Solution(new Name("answer"), ByteBuffer.allocate(0), "", List.of());
+    assertEquals(List.of(), solution.storeFiles());
+    assertEquals(
+        List.of("member", "data", "summary", "stops", "storeFiles"),
+        Arrays.stream(Solution.class.getRecordComponents())
+            .map(component -> component.getName())
+            .toList());
+  }
+
+  @Test
+  void anAreaKeepsItsRecordPatternAndItsIndexedViewValidatesPaths() {
+    var origin = new Position(0, 0, 0);
+    var box = new Box(origin, origin);
+    var element = new Name("peer");
+    var kind = new Name("earthwork");
+    var member = new Name("areas");
+    var area = new ElementArea(element, kind, member, box);
+
+    var nested = new ElementAreaPath(area, "areas[2147483647].box");
+    assertEquals("areas[2147483647].box", nested.memberPath());
+    assertEquals(member, legacyAreaMember(nested.area()));
+    for (String malformed :
+        List.of(
+            "areas[00].box",
+            "areas[-1].box",
+            "areas[2147483648].box",
+            "areas[0]",
+            "areas.box",
+            "spoils[0].box")) {
+      assertThrows(IllegalArgumentException.class, () -> new ElementAreaPath(area, malformed));
+    }
+  }
+
+  /// Compiles the four-component pattern used by existing clients.
+  private static Name legacyAreaMember(Object area) {
+    return switch (area) {
+      case ElementArea(_, _, Name member, _) -> member;
+      default -> throw new AssertionError("not an element area");
+    };
+  }
+
+  @Test
+  void theModuleExportsOnePackageAndGivesTheExtensionApi() throws IOException {
+    String module = Files.readString(MODULE, StandardCharsets.UTF_8);
+
+    assertTrue(module.contains("requires transitive org.assemblyengine.extension.api;"), module);
+    Matcher exports = Pattern.compile("exports ([a-z.]+);").matcher(module);
+    var exported = new ArrayList<String>();
+    while (exports.find()) {
+      exported.add(exports.group(1));
+    }
+    assertEquals(List.of("org.assemblyengine.authoring.api"), exported);
+  }
+
+  private static Class<?> type(String name) {
+    try {
+      return Class.forName(PACKAGE + name);
+    } catch (ClassNotFoundException e) {
+      throw new AssertionError(name + " is no type of the API", e);
+    }
+  }
+
+  private static String kind(Class<?> type) {
+    if (type.isEnum()) {
+      return "enum";
+    }
+    if (type.isRecord()) {
+      return "record";
+    }
+    if (!type.isInterface()) {
+      return "final class";
+    }
+    return type.isSealed() ? "sealed interface" : "interface";
+  }
+
+  /// The members as the table writes them, each code span its own item, with the names of an
+  /// interface method's parameters left out, since a class file need not keep them.
+  private static List<String> spans(String members) {
+    var spans = new ArrayList<String>();
+    Matcher span = SPAN.matcher(members);
+    while (span.find()) {
+      spans.add(span.group(1).replaceAll(" [a-z][A-Za-z]*(?=[,)])", ""));
+    }
+    return spans;
+  }
+
+  /// The members of a type as the table would write them.
+  private static List<String> members(Class<?> type) {
+    if (type.isEnum()) {
+      return Arrays.stream(type.getEnumConstants()).map(Object::toString).toList();
+    }
+    if (type.isRecord()) {
+      var members = new ArrayList<String>();
+      Arrays.stream(type.getInterfaces()).map(Class::getSimpleName).forEach(members::add);
+      for (RecordComponent component : type.getRecordComponents()) {
+        members.add(simple(component.getGenericType()) + " " + component.getName());
+      }
+      // A record's factories are part of its surface, as the table lists them after the components.
+      Arrays.stream(type.getDeclaredMethods())
+          .filter(method -> Modifier.isPublic(method.getModifiers()))
+          .filter(method -> Modifier.isStatic(method.getModifiers()))
+          .filter(method -> !method.isSynthetic())
+          .sorted((a, b) -> order(type, a) - order(type, b))
+          .map(method -> "static " + signature(method))
+          .forEach(members::add);
+      return members;
+    }
+    if (type.isSealed()) {
+      return Arrays.stream(type.getPermittedSubclasses()).map(Class::getSimpleName).toList();
+    }
+    if (!type.isInterface()) {
+      return Arrays.stream(type.getConstructors())
+          .map(constructor ->
+              type.getSimpleName()
+                  + "("
+                  + Arrays.stream(constructor.getGenericParameterTypes())
+                      .map(AuthoringApiTest::simple)
+                      .collect(Collectors.joining(", "))
+                  + ")")
+          .toList();
+    }
+    return Arrays.stream(type.getDeclaredMethods())
+        .filter(method -> Modifier.isPublic(method.getModifiers()))
+        .filter(method -> !method.isSynthetic())
+        .sorted((a, b) -> order(type, a) - order(type, b))
+        .map(AuthoringApiTest::signature)
+        .toList();
+  }
+
+  /// Reads a record's additional constructor descriptors, independent of reflection order.
+  private static List<String> overloads(Class<?> type) {
+    Class<?>[] canonical =
+        Arrays.stream(type.getRecordComponents())
+            .map(RecordComponent::getType)
+            .toArray(Class<?>[]::new);
+    return Arrays.stream(type.getConstructors())
+        .filter(constructor -> !Arrays.equals(constructor.getParameterTypes(), canonical))
+        .map(constructor ->
+            type.getSimpleName()
+                + "("
+                + Arrays.stream(constructor.getGenericParameterTypes())
+                    .map(AuthoringApiTest::simple)
+                    .collect(Collectors.joining(", "))
+                + ")")
+        .sorted()
+        .toList();
+  }
+
+  // An interface's methods in the order its source declares them, which reflection does not keep:
+  // where its signature, with the parameters' names left out, first stands in the source.
+  private static int order(Class<?> type, Method method) {
+    try {
+      String source =
+          Files.readString(SOURCES.resolve(type.getSimpleName() + ".java"), StandardCharsets.UTF_8)
+              .replaceAll(" [a-z][A-Za-z]*(?=[,)])", "");
+      int at = source.indexOf(signature(method));
+      assertTrue(at >= 0, "the source of " + type.getSimpleName() + " declares " + method);
+      return at;
+    } catch (IOException e) {
+      throw new AssertionError(e);
+    }
+  }
+
+  private static String signature(Method method) {
+    return simple(method.getGenericReturnType())
+        + " "
+        + method.getName()
+        + "("
+        + Arrays.stream(method.getGenericParameterTypes())
+            .map(AuthoringApiTest::simple)
+            .collect(Collectors.joining(", "))
+        + ")";
+  }
+
+  private static String simple(Type type) {
+    if (type instanceof ParameterizedType parameterized) {
+      return simple(parameterized.getRawType())
+          + Arrays.stream(parameterized.getActualTypeArguments())
+              .map(AuthoringApiTest::simple)
+              .collect(Collectors.joining(", ", "<", ">"));
+    }
+    return ((Class<?>) type).getSimpleName();
+  }
+}

@@ -1,0 +1,15 @@
+AE2341 not_accepted grade
+AE2342 not_accepted data/solved/previous.grade
+AE2342 not_accepted data/solved/deleted.grade
+AE2342 not_accepted data/solved/typed.raw
+AE2342 not_accepted data/solved/not-a-slot
+AE2342 not_accepted data/solved/linked.mesh
+AE2342 not_accepted data/solved/wrong.mesh
+AE2342 not_accepted .ae/libraries/locked/data/solved/stray.grade
+AE2342 not_accepted data/solved
+AE2342 not_accepted .ae/libraries/locked/data
+AE2343 not_accepted Data must be spelled data
+AE2343 not_accepted Data must be spelled data
+AE2343 not_accepted data/Solved must be spelled data/solved
+AE2343 not_accepted data/Stores must be spelled data/stores
+AE2343 not_accepted .ae/libraries/locked/data/SOLVED must be spelled .ae/libraries/locked/data/solved

@@ -1,0 +1,6 @@
+route r {
+  lanes = 4
+  grade = 6
+  share = 1/6
+  offset = -0.25
+}

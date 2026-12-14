@@ -1,0 +1,1 @@
+A region of one cell at -30000000 on each axis, the least coordinate: it is answered, with the tile (-468750, -468750). Verifies R-SCENE-17 and R-SCENE-26.

@@ -1,0 +1,8 @@
+{
+  "id": "fixture.pair_missing",
+  "api": "0.5.0",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.pair_missing.Entry",
+  "authoring": {"api": "0.1.0", "entry": "fixture.pair_missing.authoring.Tools", "exports": []}
+}

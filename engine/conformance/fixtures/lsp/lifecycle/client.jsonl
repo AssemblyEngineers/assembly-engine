@@ -1,0 +1,4 @@
+{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-32","utf-16"]}},"processId":null,"rootUri":"file:///site","workspaceFolders":[{"name":"site","uri":"file:///site"}]}}
+{"jsonrpc":"2.0","method":"initialized","params":{}}
+{"id":2,"jsonrpc":"2.0","method":"shutdown"}
+{"jsonrpc":"2.0","method":"exit"}

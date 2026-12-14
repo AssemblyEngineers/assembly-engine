@@ -1,0 +1,23 @@
+arrow 0 solid 6 -1 5 6 -1 5 shapes:overlay overlay false piece minecraft:dirt
+crate 0 solid 9 -1 8 9 -1 8 shapes:body body false piece minecraft:chest
+dot 0 solid 2 -1 8 2 -1 8 shapes:overlay overlay false piece minecraft:dirt
+duct 0 solid 5 -1 2 6 -1 2 shapes:envelope envelope false piece minecraft:air
+gap 0 solid 2 -1 5 2 -1 5 shapes:overlay overlay false piece minecraft:air
+hill 0 solid 9 -1 2 10 -1 2 shapes:earth earth false piece minecraft:dirt firm
+kerb 0 solid 3 -1 8 3 -1 8 shapes:body body false piece minecraft:stone
+knoll 0 solid 10 -1 2 11 -1 2 shapes:earth earth false piece minecraft:grass_block firm
+lane 0 solid 5 -1 5 6 -1 5 shapes:surface surface true piece minecraft:grass_block
+ledge 0 solid 12 -1 8 12 0 8 shapes:body body false piece minecraft:stone
+left 0 solid 1 -1 2 2 -1 2 shapes:body body false piece minecraft:dirt
+loose 0 solid 2 -1 2 2 -1 3 shapes:earth earth false piece minecraft:grass_block yielding
+mark 0 solid 9 -1 5 9 -1 5 shapes:overlay overlay false piece minecraft:dirt
+moss 0 solid 12 -1 8 12 -1 8 shapes:earth earth false piece minecraft:dirt yielding
+path 0 solid 1 -1 8 3 -1 8 shapes:surface surface true piece minecraft:grass_block
+pit 0 solid 6 -1 11 6 -1 11 shapes:body body false piece minecraft:dirt
+right 0 solid 2 -1 2 3 -1 2 shapes:body body false piece minecraft:dirt
+road 0 solid 1 -1 5 2 -1 5 shapes:surface surface true piece minecraft:grass_block
+soil 0 solid 9 -1 8 10 -1 8 shapes:earth earth false piece minecraft:dirt yielding
+spot 0 solid 5 -1 8 5 -1 8 shapes:overlay overlay false piece minecraft:dirt
+tube 0 solid 6 -1 2 7 -1 2 shapes:envelope envelope false piece minecraft:dirt
+walk 0 solid 5 -1 8 6 -1 8 shapes:surface surface true piece minecraft:grass_block
+zebra 0 solid 6 -1 5 6 -1 5 shapes:overlay overlay false piece minecraft:bedrock

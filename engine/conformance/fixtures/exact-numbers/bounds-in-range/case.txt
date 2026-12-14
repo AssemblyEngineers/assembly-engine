@@ -1,0 +1,1 @@
+The bound is on the reduced value. Numbers at both ends of the range are accepted, and so are numbers that are only in range once reduced: 18446744073709551614/2, 5.000000000000000000000 and 0.0000000000000000005 (which is 1/2000000000000000000). Verifies R-NUM-9.

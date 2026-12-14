@@ -1,0 +1,9 @@
+bounds -2 60 -4 10 70 4
+corner 0 64 0 0
+corner 8 64 0 0
+key station 0
+section 0 0 0 deck deck
+section 0 -2 -2 rib rib
+key station 8
+section 0 0 0 deck deck
+section 0 -6 -6 rib rib

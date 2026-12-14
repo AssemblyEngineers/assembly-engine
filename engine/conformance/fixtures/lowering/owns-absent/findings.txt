@@ -1,0 +1,4 @@
+AE3004 structure owns.ae 1:8 alpha
+AE3004 structure owns.ae 8:7 beta
+AE3004 structure owns.ae 17:7 wall
+AE3004 structure owns.ae 25:7 post

@@ -1,0 +1,1 @@
+fixture.north and fixture.south require each other, and fixture.outer requires fixture.north only. Each member of the cycle reaches the other's export, neither is in its own closure, and fixture.outer reaches the export of fixture.south through fixture.north. The load finishes. Verifies R-REQUIRES-1, R-REQUIRES-2 and R-REQUIRES-5.

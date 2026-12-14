@@ -1,0 +1,3 @@
+a_marker|cell|0,0,0|body|roadmarks:marker|facing=north|-
+b_planks|cell|1,0,0|body|minecraft:oak_planks|-|-
+c_raw|cell|2,0,0|body|roadmarks:raw|-|-

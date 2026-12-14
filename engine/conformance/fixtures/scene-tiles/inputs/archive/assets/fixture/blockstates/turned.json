@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "facing=north": {"model": "fixture:block/turned"},
+    "facing=east": {"model": "fixture:block/turned", "x": 90, "y": 90, "uvlock": true}
+  }
+}

@@ -1,0 +1,10 @@
+compile 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+element a
+element h held
+element e
+cell 5 70 5 h minecraft:air
+cell 7 70 5 e minecraft:air
+cell 9 70 5 e minecraft:air
+cell 11 70 5 a minecraft:stone
+world 7 70 5 minecraft:air
+world 9 70 5 minecraft:stone

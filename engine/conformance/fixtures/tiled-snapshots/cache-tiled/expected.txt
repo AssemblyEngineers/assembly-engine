@@ -1,0 +1,6 @@
+compile ab: load manifest ab01
+compile ab: reuse
+compile ab: load manifest ab01
+compile ab: reuse
+compile ab: load manifest ab01
+compile ab: reuse

@@ -1,0 +1,1 @@
+Case 10 of the design's comparison, a downgrade and an ownership block, which tuned syntax leaves as they are: a finding code, a reason and role ids are strings. The run applies no fix and writes no file. Verifies `R-FIX-9`.

@@ -1,0 +1,1 @@
+A walked path whose sharp corner turns so nearly straight back, its second leg running 2 to the 26 cells back and 1 cell aside, that `q` rounds to 0. The records hold it, since its `cross` is not 0 and no tangent check applies at radius 0, but its meet point is not a number even at an `across` of 0, so the path is unfit. Verifies `R-LOWER-389` and `R-LOWER-393`.

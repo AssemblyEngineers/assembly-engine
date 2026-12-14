@@ -1,0 +1,18 @@
+route a {
+  width = 4
+  after = b
+}
+
+route b {
+  width = 4
+  after = a
+}
+
+route d {
+  width = 4
+  after = a
+}
+
+route e {
+  width = 4
+}

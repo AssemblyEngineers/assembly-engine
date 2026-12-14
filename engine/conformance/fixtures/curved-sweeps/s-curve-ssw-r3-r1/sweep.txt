@@ -1,0 +1,6 @@
+corner 0 64 0 0
+corner -4 64 10 3
+corner -14 64 6 1
+corner -18 64 16 0
+section 0 0 deck
+slot lamps 2 0 5

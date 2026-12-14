@@ -1,0 +1,6 @@
+{
+  "roadmarks:marker": {
+    "bogus": true,
+    "mask": {"fields": [], "properties": [], "transition": []}
+  }
+}

@@ -1,0 +1,1 @@
+A library's uses selects a different locked kind than the site's uses. The replacement compile answers from the retained checkpoint with the same selected kind and presentation. Verifies `R-SERVE-156`.

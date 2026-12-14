@@ -1,0 +1,1 @@
+A selector that is the prefix of several stored snapshots is refused as ambiguous. Verifies R-SCENE-19.

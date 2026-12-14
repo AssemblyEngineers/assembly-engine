@@ -1,0 +1,1 @@
+The mod accepts the submission with a state that holds no request. A state without request cannot be told from another sender's state under the same key, so it is not the receipt's answer (R-RCPT-22): the receipt stays prepared, as the receipt fixture prepared has it, no lookup follows, and the command is refused with a finding placed at the receipt.

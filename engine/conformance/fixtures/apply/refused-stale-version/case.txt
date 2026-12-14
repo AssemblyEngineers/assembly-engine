@@ -1,0 +1,1 @@
+Another client publishes a protection list between the sandbox's info and this apply's list, so the sandbox refuses the list with 409 stale_version: the apply publishes the site's empty list one version past the info's protection_version, is refused with AE6001 stale_version, and prepares no receipt and sends no transaction.

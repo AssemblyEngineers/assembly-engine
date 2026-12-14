@@ -1,0 +1,1 @@
+Two corners of radius 1, a left turn and a right one. The midway point of the corner step lies inside the arc, so the walk keeps the outside corner cell, as at a sharp corner. Verifies `R-LOWER-383` and `R-LOWER-385`.

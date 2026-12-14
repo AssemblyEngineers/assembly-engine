@@ -1,0 +1,21 @@
+bridge alpha {}
+
+bridge beta {
+  over = j
+}
+
+deck c {
+  on = d
+}
+
+deck d {
+  on = alpha
+}
+
+deck f {
+  on = beta
+}
+
+junction j {}
+
+road zed {}

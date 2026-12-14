@@ -1,0 +1,1 @@
+Two arcs of radius 3 on a leg of length 5 need 6 of it, so the curve cannot be laid. Verifies `R-LOWER-379` and `R-LOWER-389`.

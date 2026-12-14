@@ -1,0 +1,1 @@
+A required feature of type NUMBER is refused as number_feature, an optional one is refused as optional_feature of AE8014 first, and a number member is not a feature. Verifies R-NUM-21.

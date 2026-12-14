@@ -1,0 +1,4 @@
+built-in-place|R-DATAKIND-6|undeclared|in_place|AE5007 nothing_written
+built-written|R-DATAKIND-6|undeclared|written|-
+data-only|R-DATAKIND-5|data_only|none|-
+undeclared-empty|R-DATAKIND-6|undeclared|none|AE5007 sets_no_cells

@@ -1,0 +1,1 @@
+The corners of `hole-sharp-apex`, made segmented, the band from -1 to 1. Each segment's line is the diagonal of section 6.2 moved whole cells to its right, and at the apex the line at -1 of each leg runs on to (6, 5): no column is closed in, so the band is the union of its lines (`R-LOWER-423`).

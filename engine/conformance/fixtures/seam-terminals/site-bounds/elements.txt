@@ -1,0 +1,3 @@
+edge|deck|bridge/minecraft:stone|-|edge.ae:1:6
+far|deck|bridge/minecraft:stone|AE5001|far.ae:1:6
+reach|deck|bridge/minecraft:stone|AE5001|reach.ae:1:6

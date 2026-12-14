@@ -1,0 +1,16 @@
+== shows
+The whole range of every axis, the lowest and highest coordinates the command line accepts, is 2 to the 96 cells: a count kept in 64 bits would wrap to zero and let it through (R-QUERY-13, R-QUERY-14).
+== command
+query
+--snapshot
+a04f
+--min
+-2147483648,-2147483648,-2147483648
+--max
+2147483647,2147483647,2147483647
+== site
+snapshot a04f
+== exit
+1
+== stdout
+AE8024 too_large: The query -2147483648,-2147483648,-2147483648..2147483647,2147483647,2147483647 reads too many cells: too_large.

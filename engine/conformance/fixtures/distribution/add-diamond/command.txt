@@ -1,0 +1,5 @@
+component
+add
+fixture.apex
+--distribution
+{config}/distribution.json

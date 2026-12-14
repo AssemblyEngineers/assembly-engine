@@ -1,0 +1,1 @@
+A refused lock and a distribution file that cannot be read: the lock is refused first. Verifies R-DIST-13, R-DIST-14.

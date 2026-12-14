@@ -1,0 +1,1 @@
+A group gets the finding of the first rule it breaks: a repeated member before a data file member, a data file member before an empty choice of the member shapes, and a second group before everything else it breaks. Two members that break one rule give one finding. Verifies R-SET-25.

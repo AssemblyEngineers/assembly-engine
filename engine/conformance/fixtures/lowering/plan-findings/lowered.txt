@@ -1,0 +1,10 @@
+clean 0 solid 9 0 5 9 0 5 shapes:body body false pillar minecraft:dirt
+entity 0 solid 1 0 5 1 0 5 shapes:body body false pillar minecraft:chest
+many 0 solid 15 0 7 16 0 7 shapes:body body false pillar minecraft:chest
+odd_property 0 solid 12 0 5 12 0 5 shapes:body body false stated minecraft:grass_block[colour=red]
+odd_value 0 solid 2 0 5 3 0 5 shapes:body body false stated minecraft:grass_block[snowy=maybe]
+outside 0 solid 40 16 5 40 16 5 shapes:body body false pillar minecraft:glass
+overlap 0 solid 4 0 5 4 0 5 shapes:body body false pillar minecraft:dirt
+shielded 0 solid 6 0 5 6 0 5 shapes:body body false pillar minecraft:dirt
+unknown 0 solid 20 0 5 20 0 5 shapes:body body false pillar minecraft:dirt
+unlisted 0 solid 8 0 5 8 0 5 shapes:body body false pillar minecraft:glass

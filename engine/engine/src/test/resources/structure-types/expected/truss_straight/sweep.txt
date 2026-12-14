@@ -1,0 +1,9 @@
+segmented
+bounds -16 0 -16 47 47 47
+corner 0 20 0 0
+corner 16 20 0 0
+section 0 0 0 chord_bottom bottom
+section 0 4 4 chord_top top
+brace bottom 0 0 top 0 0 4 8 0 web_flat web_gentle web_diagonal web_steep
+brace bottom 0 0 top 0 0 -4 8 8 web_flat web_gentle web_diagonal web_steep
+brace bottom 0 0 top 0 0 0 4 0 vertical_flat vertical_gentle vertical_diagonal vertical_steep

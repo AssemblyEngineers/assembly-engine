@@ -1,0 +1,1 @@
+A kind that breaks a rule of the component contract and rules of this contract gets the finding of the rule of the component contract, and a kind that breaks two rules of this contract gets the one whose cause is listed first. Verifies R-SHAPE-35.

@@ -1,0 +1,19 @@
+arrow 0 solid 2 -1 6 2 -1 6 shapes:overlay overlay false piece minecraft:dirt
+bank 0 solid 12 -1 2 13 -1 2 shapes:earth earth false piece minecraft:dirt yielding
+beam 0 solid 4 -1 2 4 -1 2 shapes:body body false piece minecraft:grass_block
+bed 0 solid 1 -1 4 2 -1 4 shapes:earth earth false piece minecraft:grass_block yielding
+bog 0 solid 2 -1 4 3 -1 4 shapes:earth earth false piece minecraft:dirt yielding
+cut 0 solid 10 -1 2 11 -1 2 shapes:earth earth false piece minecraft:air firm
+duct 0 solid 6 -1 2 7 -1 2 shapes:envelope envelope false piece minecraft:dirt
+dune 0 solid 12 -1 4 13 -1 4 shapes:earth earth false piece minecraft:dirt firm
+heap 0 solid 13 -1 4 14 -1 4 shapes:earth earth false piece minecraft:dirt firm
+hill 0 solid 1 -1 2 2 -1 2 shapes:earth earth false piece minecraft:dirt firm
+knoll 0 solid 7 -1 2 8 -1 2 shapes:earth earth false piece minecraft:grass_block firm
+lane 0 solid 5 -1 6 7 -1 6 shapes:surface surface true piece minecraft:grass_block
+mound 0 solid 9 -1 2 10 -1 2 shapes:earth earth false piece minecraft:dirt firm
+pipe 0 solid 9 -1 4 10 -1 4 shapes:envelope envelope false piece minecraft:air
+pit 0 solid 11 -1 2 12 -1 2 shapes:earth earth false piece minecraft:air yielding
+road 0 solid 1 -1 6 3 -1 6 shapes:surface surface true piece minecraft:grass_block
+tube 0 solid 10 -1 4 11 -1 4 shapes:envelope envelope false piece minecraft:air
+tunnel 0 solid 3 -1 2 4 -1 2 shapes:envelope envelope false piece minecraft:air
+zebra 0 solid 6 -1 6 6 -1 6 shapes:overlay overlay false piece minecraft:bedrock

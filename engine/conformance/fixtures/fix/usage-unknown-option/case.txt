@@ -1,0 +1,1 @@
+`ae fix` has no `--check`, unlike `ae fmt`: an argument after `fix` that starts with `-` is a usage error with cause `unknown_option`, printed as a finding line on standard error with `--json` too, and no event. Verifies `R-FIX-2`.

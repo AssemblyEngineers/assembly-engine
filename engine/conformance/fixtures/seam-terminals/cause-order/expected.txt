@@ -1,0 +1,4 @@
+blocking: true
+a_deck|0|AE3003 terminal_inward|-
+b_deck|0|AE3003 terminal_outside|-
+c_deck|0|AE3003 terminal_outside|-

@@ -1,0 +1,68 @@
+{
+  "legacy": {"reason":"collision","box":{"min":[0,-61,0],"max":[1,-59,2]}},
+  "member_constructor": {"reason":"collision","box":{"min":[0,-61,0],"max":[1,-59,2]},"subject":{"element":"pad","member":"level"}},
+  "row_constructor": {"reason":"collision","box":{"min":[0,-61,0],"max":[1,-59,2]},"subject":{"element":"pad","member":"rows","row":0}},
+  "field_constructor": {"reason":"collision","box":{"min":[0,-61,0],"max":[1,-59,2]},"subject":{"element":"pad","member":"rows","row":0,"field":"level"}},
+  "null_stop_part": {"reason":"collision","box":null},
+  "null_subject": {"reason":"collision","box":{"min":[0,-61,0],"max":[1,-59,2]},"subject":null},
+  "null_subject_part": {"reason":"collision","box":{"min":[0,-61,0],"max":[1,-59,2]},"subject":{"element":"pad","member":null}},
+  "negative_row": {"reason":"collision","box":{"min":[0,-61,0],"max":[1,-59,2]},"subject":{"element":"pad","member":"rows","row":-1}},
+  "field_without_row": {"reason":"collision","box":{"min":[0,-61,0],"max":[1,-59,2]},"subject":{"element":"pad","member":"rows","field":"level"}},
+  "absent_member_value": {"element":"pad","member":"level"},
+  "unknown_element": {"element":"bridge","member":"level"},
+  "unknown_member": {"element":"spur","member":"level"},
+  "peer_member": {"element":"spur","member":"clearance"},
+  "unreferenced_member": {
+    "returned":"STOPPED","target":"pad","summary":"no route","diagnostics":[],
+    "stops":[{"reason":"viaduct clearance","box":{"min":[4,-60,1],"max":[5,-59,2]},"subject":{"element":"viaduct","member":"clearance"}}]
+  },
+  "row_zero": {"element":"pad","member":"rows","row":0},
+  "last_row": {"element":"pad","member":"rows","row":1},
+  "row_past_end": {"element":"pad","member":"rows","row":2},
+  "row_on_scalar": {"element":"spur","member":"clearance","row":0},
+  "row_on_absent": {"element":"pad","member":"unset_rows","row":0},
+  "row_on_empty": {"element":"pad","member":"empty_rows","row":0},
+  "position_row": {"element":"pad","member":"corners","row":0},
+  "element_row": {"element":"pad","member":"peers","row":0},
+  "absent_field_value": {"element":"pad","member":"rows","row":0,"field":"level"},
+  "unknown_field": {"element":"pad","member":"rows","row":0,"field":"width"},
+  "field_on_nonrecord": {"element":"pad","member":"corners","row":0,"field":"level"},
+  "bad_solution": {
+    "returned":"SOLUTION","target":"pad","summary":"partial",
+    "diagnostics":["debug.json"],"stage":["solution","stores/profiles.json"],
+    "stops":[
+      {"reason":"first valid","box":{"min":[0,-61,0],"max":[1,-59,2]}},
+      {"reason":"first invalid","box":{"min":[0,-61,0],"max":[1,-59,2]},"subject":{"element":"pad","member":"rows","row":0,"field":"width"}},
+      {"reason":"second invalid","box":{"min":[0,-61,0],"max":[1,-59,2]},"subject":{"element":"bridge","member":"level"}}
+    ]
+  },
+  "bad_stopped": {
+    "returned":"STOPPED","target":"pad","summary":"no route","diagnostics":[],
+    "stops":[{"reason":"collision","box":{"min":[0,-61,0],"max":[1,-59,2]},"subject":{"element":"spur","member":"rows"}}]
+  },
+  "done_wire": {
+    "returned":"SOLUTION","target":"pad","summary":"partial","diagnostics":[],"stage":["solution"],
+    "stops":[
+      {"reason":"collision","box":{"min":[0,-61,0],"max":[1,-59,2]},"subject":{"element":"pad","member":"rows","row":0,"field":"level"}},
+      {"reason":"unsupported","box":{"min":[-2,0,6],"max":[-2,0,6]}},
+      {"reason":"blocked corner","box":{"min":[0,-61,0],"max":[0,-61,0]},"subject":{"element":"pad","member":"corners","row":0}}
+    ]
+  },
+  "stopped_wire": {
+    "returned":"STOPPED","target":"pad","summary":"no route","diagnostics":[],
+    "stops":[
+      {"reason":"blocked spur","box":{"min":[0,-61,0],"max":[1,-59,2]},"subject":{"element":"spur","member":"clearance"}},
+      {"reason":"unsupported","box":{"min":[-2,0,6],"max":[-2,0,6]}}
+    ]
+  },
+  "editor_report": {
+    "bindings":{"pad":{"kind":"platform","members":{"rows":[{"base":-61}]}},"spur":{"kind":"crossing","members":{"clearance":4}}},
+    "stops":[
+      {"reason":"blocked spur","box":{"min":[0,-61,0],"max":[1,-59,2]},"subject":{"element":"spur","member":"clearance"}},
+      {"reason":"collision","box":{"min":[0,-61,0],"max":[1,-59,2]},"subject":{"element":"pad","member":"rows","row":0,"field":"level"}},
+      {"reason":"missing row","box":{"min":[2,-61,0],"max":[3,-59,2]},"subject":{"element":"pad","member":"rows","row":1,"field":"level"}},
+      {"reason":"row alignment","box":{"min":[0,-61,0],"max":[1,-61,2]},"subject":{"element":"pad","member":"rows","row":0}},
+      {"reason":"unsupported","box":{"min":[-2,0,6],"max":[-2,0,6]}}
+    ]
+  }
+}

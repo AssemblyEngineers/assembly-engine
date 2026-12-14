@@ -1,0 +1,1 @@
+A rollback receipt of the apply receipt of receipt-apply, with rollback_order [1, 0, 2] copied from it. A rollback receipt must not have the member, and without it the receipt is valid, so the schema refuses it for the member alone. Verifies R-RESTORE-5.

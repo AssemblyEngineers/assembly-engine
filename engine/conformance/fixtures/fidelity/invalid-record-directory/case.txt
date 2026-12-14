@@ -1,0 +1,1 @@
+The chest's record path names a directory, which is not a regular file and so not a record of the family (R-FIDELITY-11): AE6013 invalid_record, placed at the record path, before any request of step 7, and the directory is left as it was (R-FIDELITY-7).

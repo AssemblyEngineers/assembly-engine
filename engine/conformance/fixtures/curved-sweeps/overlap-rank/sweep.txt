@@ -1,0 +1,7 @@
+corner 0 64 0 0
+corner 6 64 0 1
+corner 6 64 6 0
+section 0 0 zeta
+section 0 0 alpha
+section 1 0 beta
+section 2 0 beta

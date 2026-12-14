@@ -1,0 +1,5 @@
+junction a {
+  arms = []
+}
+
+junction b {}

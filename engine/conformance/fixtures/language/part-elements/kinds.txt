@@ -1,0 +1,2 @@
+fixture.shapes stud part block:resource_id
+fixture.shapes track start:box

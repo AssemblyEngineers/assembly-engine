@@ -1,0 +1,1 @@
+The help of ae component lists add. Verifies R-DIST-12.

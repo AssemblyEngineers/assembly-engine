@@ -1,0 +1,7 @@
+{
+  "components": {
+    "fixture.mislabeled": "sha256:b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8",
+    "fixture.storage": "sha256:0859507b969bc6177bc14d22466a6f8aac8470de21a3a6b51b3a635e4a41a6e9"
+  },
+  "libraries": {}
+}

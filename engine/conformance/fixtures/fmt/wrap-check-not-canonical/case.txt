@@ -1,0 +1,3 @@
+`ae fmt --check` refuses a file whose list is on one line past 120 code points, with one `AE1002`
+finding placed at the whole file and exit status 1. It writes nothing, and the file that holds a
+list wrapped one item to a line, as canonical form has it, gets no finding.

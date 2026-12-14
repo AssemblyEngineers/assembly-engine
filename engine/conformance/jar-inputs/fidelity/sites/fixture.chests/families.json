@@ -1,0 +1,14 @@
+{
+  "minecraft:chest": {
+    "mask": {"properties": ["type"], "fields": [["Items"]], "transition": []},
+    "default_payload": "CgAACQAFSXRlbXMAAAAAAAA=",
+    "connections": {
+      "type": {
+        "direction": "east",
+        "connected": "left",
+        "unconnected": "single",
+        "neighbors": [{"block": "minecraft:chest"}]
+      }
+    }
+  }
+}

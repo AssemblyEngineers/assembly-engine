@@ -1,0 +1,21 @@
+== shows
+Cells of a chunk that is not ok are unknown, never air, and a box that lies partly outside what is known is no refusal (R-QUERY-17).
+== command
+query
+--snapshot
+c807
+--min
+14,0,0
+--max
+17,0,0
+== site
+snapshot c807
+== exit
+0
+== stdout
+snapshot: sha256:c8070866ecb5ac685df79f3ead19230352b7aa6d3d644de14abef7620076fd41
+dimension: minecraft:overworld
+tick: 3000
+cells: 4, unknown: 2
+x=14..15 y=0 z=0: minecraft:stone
+x=16..17 y=0 z=0: unknown

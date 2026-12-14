@@ -1,0 +1,21 @@
+component example.transport
+kind deck
+member span BOX required
+member grade NUMBER optional
+member lanes INTEGER optional
+member mode CHOICE optional surface tunnel viaduct
+member owner RESOURCE_ID optional
+member after ELEMENT optional
+member arms ELEMENTS optional
+member piers RECORDS optional
+field piers at INTEGER required
+field piers style CHOICE optional plain ribbed
+field piers next ELEMENT optional
+field piers footing BOX optional
+member plan SOLVED optional
+kind lamp part
+member every INTEGER optional
+group transport
+member pace CHOICE optional slow fast
+member lighting CHOICE optional none lamps
+member paving RESOURCE_ID optional

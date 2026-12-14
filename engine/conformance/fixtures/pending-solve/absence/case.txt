@@ -1,0 +1,7 @@
+A winning refusal requires the absent solve. A dependent waits solely for that result, while an independent element places cells. Both findings are informational; only the root counts. Planning refuses but the first solve is admitted. Verifies `R-PENDSOLVE-2`, `R-PENDSOLVE-4`, `R-PENDSOLVE-5`, `R-PENDSOLVE-6`, `R-PENDSOLVE-7`, `R-PENDSOLVE-8`, `R-PENDSOLVE-9`, `R-PENDSOLVE-10`.
+Upstream: `R-LOWER-28` and `R-LOWER-89`, `R-FPOS-15`, `R-JOB-16` and `R-SOLVEADMIT-3`, and `R-LSP-121`. The route has an absent solved member and is the solve target. The tie's only failed prerequisite is that route.
+Finding: {"id":"route","rule":"R-LOWER-28","name":"route","line":1,"code":"AE3003","cause":"refused","message":"route cannot be lowered: refused: missing_solution","standing":"error","reason":"missing_solution","absentSolved":true,"eligible":true}
+Finding: {"id":"tie","rule":"R-LOWER-89","name":"tie","line":7,"code":"AE3003","cause":"dependency","message":"tie cannot be lowered: dependency.","standing":"error","failed":["route"]}
+Geometry: {"name":"route","lowered":false}
+Geometry: {"name":"optional","lowered":true,"currentX":4}
+Geometry: {"name":"tie","lowered":false}

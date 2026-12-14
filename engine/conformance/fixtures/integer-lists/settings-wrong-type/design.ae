@@ -1,0 +1,3 @@
+settings terrain {
+  heights = 2
+}

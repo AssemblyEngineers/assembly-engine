@@ -1,0 +1,1 @@
+The digest of a named element covers the bytes of each of its data files and not their paths. Three tracks hold the same members and differ only in the file they name: the one whose file holds other bytes has another digest, and the one whose file has another path and the same bytes has the same digest. Verifies R-DIGEST-19, R-DIGEST-9, R-DIGEST-10.

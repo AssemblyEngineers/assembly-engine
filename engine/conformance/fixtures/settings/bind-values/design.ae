@@ -1,0 +1,9 @@
+settings transport {
+  lanes = 2.0
+  share = "half"
+  class = "Transport Freeway"
+  mode = bridge
+  bounds = [1, 2]
+  points = 3/4
+  slope = 3/1
+}

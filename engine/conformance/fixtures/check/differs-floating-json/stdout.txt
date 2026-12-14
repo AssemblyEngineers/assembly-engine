@@ -1,0 +1,2 @@
+{"command":"check","event":"started","receipt_id":"r-000000000001","snapshot":"e81be7fdc44c3c292360a5a8f411d744a921a2b284a10c047e216138e26f7236"}
+{"event":"finished","physical_findings":1,"plan_id":"p-fa33de085ac59a25","receipt_id":"r-000000000001","verdict":"differs"}

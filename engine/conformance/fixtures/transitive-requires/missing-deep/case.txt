@@ -1,0 +1,1 @@
+fixture.transport requires fixture.infrastructure, which requires fixture.earthworks, which requires fixture.ghost, an id the lock does not name. The one finding is the earthworks jar's, where the id is written, and the components that reach it get none. Verifies R-REQUIRES-7.

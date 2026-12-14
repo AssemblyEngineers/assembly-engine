@@ -1,0 +1,1 @@
+The readback's payload is the sample's empty Items list with a byte left over after the root compound, which is not in the form of R-SYNC-52, so it equals no payload and the readback is not the sample content: AE6013 differs (R-FIDELITY-26), after the cleanup.

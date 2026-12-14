@@ -1,0 +1,4 @@
+kind route
+member width INTEGER required
+kind post part
+member height INTEGER required

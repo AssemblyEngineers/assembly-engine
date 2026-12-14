@@ -1,0 +1,2 @@
+road7 lowerer setting(min_radius).integer() | 48
+road7 lowerer setting(width).has() | false

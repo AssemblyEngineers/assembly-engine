@@ -1,0 +1,1 @@
+A design cells request with the retained compile, in a site whose .ae/scene is a symbolic link: it is refused with store_is_link and writes no file through the link. Verifies R-SCENE-54 and R-SCENE-74.

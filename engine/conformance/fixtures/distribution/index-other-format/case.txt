@@ -1,0 +1,1 @@
+A signed index of another format number does not match the schema. Verifies R-DIST-4.

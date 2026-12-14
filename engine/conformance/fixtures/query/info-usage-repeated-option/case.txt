@@ -1,0 +1,11 @@
+== shows
+A second --servers with no value is unexpected_argument, not missing_option (R-QUERY-2, R-QUERY-3).
+== command
+info
+--servers
+servers.json
+--servers
+== exit
+2
+== stderr
+AE1003 unexpected_argument: The command line is not accepted: unexpected_argument.

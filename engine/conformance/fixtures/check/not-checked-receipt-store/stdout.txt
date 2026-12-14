@@ -1,0 +1,2 @@
+AE6008 invalid_members at receipts: The receipt store is invalid: receipts/r-000000000001: receipt.json /note is not a member of its object (invalid_members).
+not checked: r-000000000001

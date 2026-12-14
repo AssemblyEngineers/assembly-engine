@@ -1,0 +1,6 @@
+invalid
+A `site` block without `language` and with a box that lacks `max`, and an empty `cells`
+element. A block missing a member gets the finding at its type, once for each missing member,
+and a box missing one gets it at the name of the member that holds the box. The element's two
+findings share a place, code and cause, so they are listed by the names of the members they
+name. Verifies `R-LANG-2`, `R-LANG-14`.

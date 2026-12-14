@@ -1,0 +1,32 @@
+compile 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+element lamp
+element road
+element floor
+element wall held
+element rope
+element pier
+element deck
+mask minecraft:oak_stairs facing
+cell 0 3 0 lamp minecraft:stone
+cell 0..3 1 1 road minecraft:stone
+cell 4 1 1 floor minecraft:stone
+cell 5 1 1 floor minecraft:stone
+cell 6 1 1 wall minecraft:stone
+cell 7 1 1 floor minecraft:stone
+cell 8 1 1 floor minecraft:air
+cell 9 1 1 floor minecraft:cave_air
+cell 10 1 1 floor minecraft:oak_stairs[facing=east]
+cell 11 1 1 floor minecraft:oak_stairs[facing=north]
+cell 12 1 1 floor minecraft:oak_stairs[facing=east]
+cell 13 1 1 floor minecraft:stone
+cell 15 1 1 floor minecraft:stone
+cell 16 1 1 rope minecraft:stone
+conflict 0..1 1 2 rope pier
+conflict 2 1 2 pier deck
+conflict 3 1 2 rope wall
+conflict 4 1 2 wall rope pier
+world 5 1 1 minecraft:stone
+world 6 1 1 minecraft:stone
+world 8 1 1 minecraft:air
+world 12 1 1 minecraft:oak_stairs[facing=north]
+world 13 1 1 minecraft:dirt

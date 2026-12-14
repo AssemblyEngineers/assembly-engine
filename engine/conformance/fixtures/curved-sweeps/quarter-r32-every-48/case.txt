@@ -1,0 +1,1 @@
+A quarter turn of radius 32, whose slot of every 48 has points at the cells of index 0 and 48 counted along the curve, one of them on the arc. Verifies `R-LOWER-384`, `R-LOWER-390` and `R-LOWER-391`.

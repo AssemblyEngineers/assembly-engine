@@ -1,0 +1,36 @@
+element route3
+member path POSITIONS
+member solved DATA_FILE
+member preview DATA_FILE
+start
+progress 0 100 sent
+progress 40 100 sent
+progress 41 - sent
+progress -1 - IllegalArgumentException
+progress 50 49 IllegalArgumentException
+progress 100 100 sent
+returns solution solved 2
+gives done 2
+start
+progress 1 4 sent
+returns stopped 3
+gives stopped 3
+start
+throws java.lang.IllegalStateException no ground under route3
+gives failed java.lang.IllegalStateException: no ground under route3
+start
+throws java.lang.OutOfMemoryError
+gives failed java.lang.OutOfMemoryError
+start
+returns solution path 0
+gives failed java.lang.IllegalArgumentException: path is not a data file member of route3
+start
+returns solution grade 1
+gives failed java.lang.IllegalArgumentException: grade is not a data file member of route3
+start
+returns solution preview 0
+gives done 0
+start
+returns null
+gives failed solve returned no outcome
+progress 5 5 dropped

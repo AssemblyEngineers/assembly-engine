@@ -1,0 +1,27 @@
+== shows
+A nested jar name twice in a pack, and `version.json` twice in a mod, are names the run does not read there, so neither is refused: a pack has no nested jar and only the client jar has a `version.json` that counts (R-ASSETS-10).
+== exit
+0
+== stdout
+built: out.zip
+== archive
+sha256:d1feec062821a31f84df327f2cab91300aa44609dd8e50a2cafb3f945bc7b06e
+assembly-assets.json {"game":"1.20.1","sources":[{"kind":"client","name":"client.jar","supplied":3},{"kind":"mod","name":"m.jar","supplied":1},{"kind":"pack","name":"p.zip","supplied":1}]}
+assets/minecraft/blockstates/stone.json client blockstate of stone
+assets/minecraft/models/block/stone.json client model of stone
+assets/minecraft/textures/block/m.png mod texture
+assets/minecraft/textures/block/p.png pack texture
+assets/minecraft/textures/block/stone.png client texture of stone
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--mods
+mods
+--pack
+p.zip
+--out
+out.zip

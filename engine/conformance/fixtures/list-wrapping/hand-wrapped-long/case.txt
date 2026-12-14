@@ -1,0 +1,1 @@
+A list the author wrapped by hand, five to a line, is too long for a line once joined, so it takes one item to a line, and the same tokens written on one line have the same canonical form. Verifies R-WRAP-4 and R-WRAP-8.

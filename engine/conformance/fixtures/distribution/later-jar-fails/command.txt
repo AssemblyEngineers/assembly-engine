@@ -1,0 +1,5 @@
+component
+add
+fixture.transport
+--distribution
+{config}/distribution.json

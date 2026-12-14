@@ -1,0 +1,193 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 2 64 0 east
+station 3 3 64 0 east
+station 4 4 64 0 east
+station 5 5 64 0 east
+station 6 6 64 0 east
+station 7 6 64 1 east
+station 8 7 64 1 east
+station 9 7 64 2 south
+station 10 8 64 2 south
+station 11 8 64 3 south
+station 12 8 64 4 south
+station 13 8 64 5 south
+station 14 8 64 6 south
+station 15 8 64 7 south
+station 16 8 64 8 south
+brace 0 0 gentle south 0 66 -3 0 67 0
+brace 0 3 gentle south 3 66 -3 3 67 0
+brace 0 6 diagonal south 7 66 -2 6 67 0
+brace 0 9 diagonal west 9 66 0 7 67 2
+brace 0 12 gentle west 11 66 4 8 67 4
+brace 0 15 gentle west 11 66 7 8 67 7
+set 0 64 -3 pier
+set 1 64 -3 pier
+set 2 64 -3 pier
+set 3 64 -3 pier
+set 4 64 -3 pier
+set 5 64 -3 pier
+set 6 64 -3 pier
+set 7 64 -3 pier
+set 7 64 -2 pier
+set 8 64 -2 pier
+set 8 64 -1 pier
+set 9 64 -1 pier
+set 0 64 0 wall
+set 1 64 0 wall
+set 2 64 0 wall
+set 3 64 0 wall
+set 4 64 0 wall
+set 5 64 0 wall
+set 6 64 0 wall
+set 9 64 0 pier
+set 10 64 0 pier
+set 6 64 1 wall
+set 7 64 1 wall
+set 10 64 1 pier
+set 11 64 1 pier
+set 7 64 2 wall
+set 8 64 2 wall
+set 11 64 2 pier
+set 8 64 3 wall
+set 11 64 3 pier
+set 8 64 4 wall
+set 11 64 4 pier
+set 8 64 5 wall
+set 11 64 5 pier
+set 8 64 6 wall
+set 11 64 6 pier
+set 8 64 7 wall
+set 11 64 7 pier
+set 8 64 8 wall
+set 11 64 8 pier
+set 0 65 -3 pier
+set 1 65 -3 pier
+set 2 65 -3 pier
+set 3 65 -3 pier
+set 4 65 -3 pier
+set 5 65 -3 pier
+set 6 65 -3 pier
+set 7 65 -3 pier
+set 7 65 -2 pier
+set 8 65 -2 pier
+set 8 65 -1 pier
+set 9 65 -1 pier
+set 0 65 0 wall
+set 1 65 0 wall
+set 2 65 0 wall
+set 3 65 0 wall
+set 4 65 0 wall
+set 5 65 0 wall
+set 6 65 0 wall
+set 9 65 0 pier
+set 10 65 0 pier
+set 6 65 1 wall
+set 7 65 1 wall
+set 10 65 1 pier
+set 11 65 1 pier
+set 7 65 2 wall
+set 8 65 2 wall
+set 11 65 2 pier
+set 8 65 3 wall
+set 11 65 3 pier
+set 8 65 4 wall
+set 11 65 4 pier
+set 8 65 5 wall
+set 11 65 5 pier
+set 8 65 6 wall
+set 11 65 6 pier
+set 8 65 7 wall
+set 11 65 7 pier
+set 8 65 8 wall
+set 11 65 8 pier
+set 0 66 -3 pier
+set 1 66 -3 pier
+set 2 66 -3 pier
+set 3 66 -3 pier
+set 4 66 -3 pier
+set 5 66 -3 pier
+set 6 66 -3 pier
+set 7 66 -3 pier
+set 0 66 -2 bg south
+set 3 66 -2 bg south
+set 7 66 -2 pier
+set 8 66 -2 pier
+set 8 66 -1 pier
+set 9 66 -1 pier
+set 0 66 0 wall
+set 1 66 0 wall
+set 2 66 0 wall
+set 3 66 0 wall
+set 4 66 0 wall
+set 5 66 0 wall
+set 6 66 0 wall
+set 9 66 0 pier
+set 10 66 0 pier
+set 6 66 1 wall
+set 7 66 1 wall
+set 10 66 1 pier
+set 11 66 1 pier
+set 7 66 2 wall
+set 8 66 2 wall
+set 11 66 2 pier
+set 8 66 3 wall
+set 11 66 3 pier
+set 8 66 4 wall
+set 10 66 4 bg west
+set 11 66 4 pier
+set 8 66 5 wall
+set 11 66 5 pier
+set 8 66 6 wall
+set 11 66 6 pier
+set 8 66 7 wall
+set 10 66 7 bg west
+set 11 66 7 pier
+set 8 66 8 wall
+set 11 66 8 pier
+set 0 67 -1 bg south
+set 3 67 -1 bg south
+set 7 67 -1 bd south
+set 0 67 0 wall
+set 1 67 0 wall
+set 2 67 0 wall
+set 3 67 0 wall
+set 4 67 0 wall
+set 5 67 0 wall
+set 6 67 0 wall
+set 6 67 1 wall
+set 7 67 1 wall
+set 8 67 1 bd west
+set 7 67 2 wall
+set 8 67 2 wall
+set 8 67 3 wall
+set 8 67 4 wall
+set 9 67 4 bg west
+set 8 67 5 wall
+set 8 67 6 wall
+set 8 67 7 wall
+set 9 67 7 bg west
+set 8 67 8 wall
+set 0 68 0 wall
+set 1 68 0 wall
+set 2 68 0 wall
+set 3 68 0 wall
+set 4 68 0 wall
+set 5 68 0 wall
+set 6 68 0 wall
+set 6 68 1 wall
+set 7 68 1 wall
+set 7 68 2 wall
+set 8 68 2 wall
+set 8 68 3 wall
+set 8 68 4 wall
+set 8 68 5 wall
+set 8 68 6 wall
+set 8 68 7 wall
+set 8 68 8 wall
+point pinnacle 0 0 67 -3 east
+point pinnacle 3 3 67 -3 east
+point pinnacle 6 7 67 -2 east
+point pinnacle 9 9 67 0 south
+point pinnacle 12 11 67 4 south
+point pinnacle 15 11 67 7 south

@@ -1,0 +1,15 @@
+== shows
+An empty `--out` is `invalid_value`: a run that took it for a path would write to the working directory (R-ASSETS-4, R-ASSETS-5, R-ASSETS-6).
+== command
+assets
+build
+--game
+1.20.1
+--client
+c.jar
+--out
+
+== exit
+2
+== stderr
+AE1003 invalid_value: The command line is not accepted: invalid_value.

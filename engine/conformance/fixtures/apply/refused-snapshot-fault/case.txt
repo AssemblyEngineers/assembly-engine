@@ -1,0 +1,1 @@
+A sandbox that refuses the read of the plan's confirm cells with a 500 fault, the refusal of the sync protocol fixture snapshot-fault, whose status is its code's status, is refused with one AE6001 whose cause is the refusal's code (R-RCPT-59), with no receipt written and no transaction sent (R-RCPT-64).

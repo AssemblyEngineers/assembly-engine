@@ -1,0 +1,3 @@
+`ae --json fmt` writes the event stream as canonical JSON lines on standard output: started,
+one progress event per file read, and finished. The site needs no `site.ae`, because canonical
+form reads no schema.

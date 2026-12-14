@@ -1,0 +1,1 @@
+A distribution file that cannot be read is an I/O failure at its path, with exit status 4. Verifies R-DIST-35, R-DIST-38.

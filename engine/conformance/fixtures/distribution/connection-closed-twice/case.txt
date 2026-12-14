@@ -1,0 +1,1 @@
+The host reads the request for index.json and closes the connection with no status line, both times: the same GET is sent once more and not a third time, and the run ends as an I/O failure. Verifies R-DIST-15, R-DIST-17.

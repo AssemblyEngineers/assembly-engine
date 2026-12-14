@@ -1,0 +1,2 @@
+{"command":"component add","event":"started","id":"fixture.bedrock"}
+{"event":"refused","findings":[{"cause":"bad_signature","code":"AE8019","message":"The distribution http://127.0.0.1:{port}/ cannot be used: bad_signature.","name":"http://127.0.0.1:{port}/"}]}

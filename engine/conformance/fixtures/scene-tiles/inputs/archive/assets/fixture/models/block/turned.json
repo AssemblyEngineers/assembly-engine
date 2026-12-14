@@ -1,0 +1,17 @@
+{
+  "elements": [
+    {
+      "from": [0, 0, 0],
+      "to": [16, 16, 16],
+      "faces": {
+        "down": {"texture": "#all", "cullface": "down"},
+        "up": {"texture": "#all", "cullface": "up", "rotation": 90},
+        "north": {"texture": "#all", "cullface": "north", "rotation": 180},
+        "south": {"texture": "#all", "cullface": "south", "rotation": 270},
+        "west": {"texture": "#all", "cullface": "west", "uv": [4, 4, 12, 12], "rotation": 90, "tintindex": 0},
+        "east": {"texture": "#all", "cullface": "east", "uv": [12, 12, 4, 4]}
+      }
+    }
+  ],
+  "textures": {"all": "fixture:block/turned"}
+}

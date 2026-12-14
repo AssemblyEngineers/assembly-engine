@@ -1,0 +1,5 @@
+{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{"textDocument":{"hover":{"contentFormat":["markdown"]}}},"processId":null,"rootUri":"file:///site"}}
+{"jsonrpc":"2.0","method":"initialized","params":{}}
+{"id":2,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":2,"line":5},"textDocument":{"uri":"file:///site/hall.ae"}}}
+{"id":3,"jsonrpc":"2.0","method":"shutdown"}
+{"jsonrpc":"2.0","method":"exit"}

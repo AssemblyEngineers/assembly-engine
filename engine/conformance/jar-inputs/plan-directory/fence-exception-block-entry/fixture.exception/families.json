@@ -1,0 +1,31 @@
+{
+  "minecraft:oak_fence": {
+    "mask": {"properties": ["east", "north", "south", "west"], "fields": [], "transition": []},
+    "connections": {
+      "east": {
+        "direction": "east",
+        "connected": "true",
+        "unconnected": "false",
+        "neighbors": [{"block": "minecraft:oak_fence"}, {"block": "minecraft:pumpkin"}, {"sturdy": "west"}]
+      },
+      "north": {
+        "direction": "north",
+        "connected": "true",
+        "unconnected": "false",
+        "neighbors": [{"block": "minecraft:oak_fence"}, {"block": "minecraft:oak_leaves"}, {"sturdy": "south"}]
+      },
+      "south": {
+        "direction": "south",
+        "connected": "true",
+        "unconnected": "false",
+        "neighbors": [{"block": "minecraft:oak_fence"}, {"sturdy": "north"}]
+      },
+      "west": {
+        "direction": "west",
+        "connected": "true",
+        "unconnected": "false",
+        "neighbors": [{"block": "minecraft:oak_fence"}, {"sturdy": "east"}]
+      }
+    }
+  }
+}

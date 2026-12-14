@@ -1,0 +1,1 @@
+The done receipt of a live apply holds its inspection record as review.json. A rollback on a sandbox would mark the receipt rolled back while the live world keeps the build, so naming it on the sandbox is AE6009 live_apply (R-ROLLBACK-200), decided once servers.json has told the rollback the server is a sandbox, and the sandbox receives no request.

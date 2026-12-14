@@ -1,0 +1,4 @@
+route r {
+  lanes = 2.0
+  stops = 2/1
+}

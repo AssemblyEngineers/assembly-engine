@@ -1,0 +1,1 @@
+An apply to the live server that also gives --live, in a site with a record the gate would pass: apply takes no --live (R-APPLY-11), so at --live, where an option is due, the command line is a usage error, AE1003 unknown_option (R-APPLY-12). It reads no record, runs no gate and sends no request to either mod.

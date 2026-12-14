@@ -1,0 +1,1 @@
+The corner at (33554432, 1) has no radius and turns almost straight back, so its line meets at a point even at an `across` of 0. The profile has no section at 0 and its one section, 3 cells to the left, can be laid, but the stations need an `across` of 0, so the path is unfit there and the element gets the finding. Verifies `R-LOWER-389` and `R-LOWER-393`.

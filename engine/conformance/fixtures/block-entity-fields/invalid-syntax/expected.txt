@@ -1,0 +1,11 @@
+findings:
+AE3003 invalid_payload a_missing_value
+AE3003 invalid_payload b_trailing
+AE3003 invalid_payload c_leading_zero
+AE3003 invalid_payload d_negative_zero
+AE3003 invalid_payload e_other_digit
+AE3003 invalid_payload f_raw_tab
+AE3003 invalid_payload g_bad_escape
+AE3003 invalid_payload h_point
+AE3003 invalid_payload i_space
+AE3003 invalid_payload j_array_suffix

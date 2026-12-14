@@ -1,0 +1,1 @@
+The same run with `--json`: not even the started event is printed, so standard output is empty, and the exit status is 5 and the site is as it began (R-TLIMIT-4, R-TLIMIT-5, R-TLIMIT-6, R-TLIMIT-9).

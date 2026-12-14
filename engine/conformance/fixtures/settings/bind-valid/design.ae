@@ -1,0 +1,8 @@
+settings transport {
+  max_grade_percent = 6.25
+  ramp_max_grade_percent = 8
+  share = 1/12
+  min_radius = 48
+  mode = tunnel
+  class = "transport:freeway_13"
+}

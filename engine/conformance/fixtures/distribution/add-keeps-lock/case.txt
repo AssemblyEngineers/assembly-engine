@@ -1,0 +1,1 @@
+The lock the run reads is kept: every component and library it names stays, a component sorting before the new one and one sorting after it, and the file is written in canonical layout whatever layout it had. Verifies R-DIST-32.

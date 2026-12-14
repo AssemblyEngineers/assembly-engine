@@ -1,0 +1,1 @@
+The applied receipt is rolled back on the sandbox from the receipt store alone, with no plan in the site: the sandbox's info, then the rollback receipt is prepared, the transaction is sent once and followed to its end, and the store is the receipt fixture rolled-back.

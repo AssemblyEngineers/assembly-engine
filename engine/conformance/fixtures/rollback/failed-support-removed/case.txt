@@ -1,0 +1,1 @@
+A block no receipt placed stands on a floor cell the rollback clears, so the mod fails the transaction with support_removed before it writes anything: the rollback receipt is failed, the applied receipt stays done, the store is the receipt fixture rollback-failed-support-removed, and the finding AE6007 is placed at the rollback receipt.

@@ -1,0 +1,10 @@
+Usage: ae serve [--snapshot <hash>] [--registry <hash>] [--help]
+Serves editor features, tools and jobs on standard input and output.
+      --snapshot <hash>   The stored snapshot to start with: its digest or a
+                            prefix of it. Without one, the checks that need a
+                            world wait until a client selects a snapshot.
+      --registry <hash>   The stored registry dump to start with: its digest or
+                            a prefix of it. Without one, the checks that need a
+                            registry wait until a client selects a registry
+                            dump.
+      --help              Print this help, and run nothing. Not with --json.

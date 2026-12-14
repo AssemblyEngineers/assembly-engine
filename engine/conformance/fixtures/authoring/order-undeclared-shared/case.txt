@@ -1,0 +1,1 @@
+fixture.left holds an undeclared authoring part and a class in fixture.shared, where fixture.right holds a class too. The part rules come after the shared package rule, so fixture.left still counts for it: both get AE8006 shadows_component, and fixture.left's undeclared part gives no finding. Verifies R-AUTHOR-6.

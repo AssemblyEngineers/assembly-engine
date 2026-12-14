@@ -1,0 +1,5 @@
+element tablet
+role shapes:body body false
+data data/tablet.txt
+write 2 0 2 minecraft:stone minecraft:air tablet shapes:body
+write 3 0 2 minecraft:stone minecraft:air tablet shapes:body

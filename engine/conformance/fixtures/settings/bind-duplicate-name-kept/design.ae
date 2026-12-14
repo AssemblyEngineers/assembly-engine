@@ -1,0 +1,10 @@
+cells transport {
+  box = { min = [0, 64, 0] max = [15, 64, 15] }
+  block = "minecraft:stone"
+}
+
+route transport {}
+
+settings transport {
+  min_radius = 48
+}

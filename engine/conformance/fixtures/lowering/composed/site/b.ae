@@ -1,0 +1,6 @@
+ranked alpha {
+  at = {
+    min = [0, -1, 1]
+    max = [0, -1, 1]
+  }
+}

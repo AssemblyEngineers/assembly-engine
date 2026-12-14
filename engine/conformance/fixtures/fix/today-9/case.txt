@@ -1,0 +1,1 @@
+Case 9 of the design's comparison, a comment among the records of a list, wrapped in a `bridge_type` block. The list stays one item to a line with its comment between the records, and each record is joined on one line. No fix applies. Verifies `R-FIX-8`.

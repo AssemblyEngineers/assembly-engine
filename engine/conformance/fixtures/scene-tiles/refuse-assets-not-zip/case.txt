@@ -1,0 +1,1 @@
+An archive that is a text file and not a zip file is refused with the cause not_a_zip. Verifies R-SCENE-20.

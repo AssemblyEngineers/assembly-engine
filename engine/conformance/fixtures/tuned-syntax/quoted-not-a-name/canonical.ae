@@ -1,0 +1,6 @@
+deck crossing {
+  span = { min = [0, 64, 0] max = [8, 64, 2] }
+  mode = "Tunnel"
+  after = "west abut"
+  arms = ["east\"abut", "", "2nd"]
+}

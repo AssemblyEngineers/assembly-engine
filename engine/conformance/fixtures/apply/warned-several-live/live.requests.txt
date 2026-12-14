@@ -1,0 +1,2 @@
+GET /v1/info Bearer creative-key
+GET /v1/info Bearer live-key

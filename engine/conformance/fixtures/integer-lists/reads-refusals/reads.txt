@@ -1,0 +1,14 @@
+a | integers(width) | IllegalArgumentException
+a | integers(unknown) | IllegalArgumentException
+a | integers(null) | NullPointerException
+a | integer(radius) | IllegalArgumentException
+a | box(radius) | IllegalArgumentException
+a | resourceId(radius) | IllegalArgumentException
+a | positions(radius) | IllegalArgumentException
+a | number(radius) | IllegalArgumentException
+a | dataFile(radius) | IllegalArgumentException
+a | choice(radius) | IllegalArgumentException
+a | count(radius) | IllegalArgumentException
+a | record(radius, 0) | IllegalArgumentException
+a | element(radius) | IllegalArgumentException
+a | element(radius, 0) | IllegalArgumentException

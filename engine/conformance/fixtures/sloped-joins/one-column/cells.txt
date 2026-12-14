@@ -1,0 +1,43 @@
+station 0 6 70 -6 west
+station 1 6 69 -6 west
+station 2 6 68 -6 west
+station 3 5 67 -6 west
+station 4 5 66 -6 west
+station 5 5 65 -6 west
+station 6 5 64 -5 west
+station 7 5 63 -5 west
+station 8 5 62 -5 west
+station 9 4 61 -5 west
+station 10 4 60 -5 west
+station 11 4 59 -5 west
+place 0 0 0 0 0 p c 6 70 -6
+place 1 0 0 0 0 p c 6 70 -6
+place 2 0 0 0 0 p c 6 70 -6
+place 3 0 0 0 0 p c 5 67 -6
+place 4 0 0 0 0 p c 5 67 -6
+place 5 0 0 0 0 p c 5 67 -6
+place 6 0 0 0 0 p c 5 64 -5
+place 7 0 -1 0 0 p c 5 67 -5
+place 8 0 -1 0 0 p c 5 67 -5
+place 9 0 -2 0 0 p c 5 67 -4
+place 10 0 -2 0 0 p c 5 67 -4
+place 11 0 -2 0 0 p c 5 67 -4
+set 4 59 -3 p
+set 4 60 -3 p
+set 4 61 -3 p
+set 5 62 -3 p
+set 5 63 -3 p
+set 5 64 -5 p
+set 5 64 -3 p
+set 5 65 -6 p
+set 5 65 -5 p
+set 5 65 -4 p
+set 5 66 -6 p
+set 5 66 -5 p
+set 5 66 -4 p
+set 5 67 -6 p
+set 5 67 -5 p
+set 5 67 -4 p
+set 6 68 -6 p
+set 6 69 -6 p
+set 6 70 -6 p

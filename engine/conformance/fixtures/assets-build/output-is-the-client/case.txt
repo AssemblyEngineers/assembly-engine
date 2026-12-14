@@ -1,0 +1,17 @@
+== shows
+`--out` that is the client jar is refused with `output_is_input`, so the run does not replace an input (R-ASSETS-21).
+== exit
+1
+== stdout
+AE7020 output_is_input: The asset input client.jar cannot be used: output_is_input.
+== findings
+AE7020 output_is_input - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--out
+client.jar

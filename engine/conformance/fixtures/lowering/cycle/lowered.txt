@@ -1,0 +1,15 @@
+alpha 0 sweep named(alpha,top);named(alpha,top) 0 0 shapes:body body false deck minecraft:dirt
+alpha 1 mark top named(alpha,top)
+beta 0 sweep named(gamma,top);named(gamma,top) 0 0 shapes:body body false deck minecraft:dirt
+beta 1 mark top named(gamma,top)
+clean 0 solid 2 0 2 2 0 2 shapes:body body false beacon minecraft:stone
+clean 1 mark top at(2,1,2)
+delta 0 sweep named(beta,top);named(nobody,top) 0 0 shapes:body body false deck minecraft:dirt
+delta 1 mark top named(beta,top)
+gamma 0 sweep named(beta,top);named(beta,top) 0 0 shapes:body body false deck minecraft:dirt
+gamma 1 mark top named(beta,top)
+post 0 sweep named(stub,top);named(stub,top) 0 0 shapes:body body false deck minecraft:dirt
+post 1 mark top named(stub,top)
+stub refused
+zeta 0 sweep named(delta,top);named(delta,top) 0 0 shapes:body body false deck minecraft:dirt
+zeta 1 mark top named(delta,top)

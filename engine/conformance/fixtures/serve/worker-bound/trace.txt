@@ -1,0 +1,14 @@
+# The bound of the worker queue counts the queue after a coalesced move is removed, and counts a
+# cancel put at the front.
+client request 1 ae/tool/begin 100
+worker takes
+worker answers 1
+client request 2 ae/tool/insert 100 session=1 handle=corner index=1
+worker takes
+client notify ae/tool/move 67108764 session=1 handle=corner index=0
+client notify ae/tool/move 67108864 session=1 handle=corner index=0
+= worker ae/tool/move 1/corner/0
+= started worker 1
+client cancel 2 1
+= worker -
+= client #1 result session=1 | #2 error -32803 Worker stopped overflow | ae/worker/stopped overflow sessions=1 jobs=-

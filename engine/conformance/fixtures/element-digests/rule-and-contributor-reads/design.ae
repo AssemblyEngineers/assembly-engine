@@ -1,0 +1,8 @@
+route r1 {
+  width = 4
+}
+
+route r2 {
+  width = 6
+  after = r1
+}

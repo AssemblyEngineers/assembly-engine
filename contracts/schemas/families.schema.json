@@ -1,0 +1,271 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Families",
+  "description": "A block pack's families.json: each block family the pack declares, keyed by its exact block id.",
+  "type": "object",
+  "propertyNames": {
+    "$ref": "#/$defs/ResourceId"
+  },
+  "additionalProperties": {
+    "$ref": "#/$defs/Declaration"
+  },
+  "$defs": {
+    "ResourceId": {
+      "description": "A resource location, such as `minecraft:stone` or `minecraft:overworld`.",
+      "type": "string",
+      "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+      "maxLength": 256
+    },
+    "Name": {
+      "description": "A block state property name or value.",
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$",
+      "maxLength": 64
+    },
+    "Declaration": {
+      "description": "The declaration of one block family, which its declaration fingerprint covers.",
+      "type": "object",
+      "required": ["mask"],
+      "additionalProperties": false,
+      "dependentRequired": {
+        "design_set": ["default_payload"]
+      },
+      "properties": {
+        "mask": {
+          "description": "What equality ignores for the block.",
+          "$ref": "#/$defs/Mask"
+        },
+        "default_payload": {
+          "description": "The payload a cells element sets with the block's state, the payload an extension element's part has when it gives no payload text, and the base the design-set tags are replaced in.",
+          "$ref": "#/$defs/Payload"
+        },
+        "design_set": {
+          "description": "Payload tag paths, each the names from the root compound down, that a design sets. An empty list, duplicate paths and overlapping paths can pass schema validation. The engine checks those constraints separately.",
+          "type": "array",
+          "items": {
+            "description": "The first name is never `id`, `x`, `y` or `z`, which a payload does not hold.",
+            "type": "array",
+            "minItems": 1,
+            "prefixItems": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "not": {
+                  "enum": ["id", "x", "y", "z"]
+                }
+              }
+            ],
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "connections": {
+          "description": "The connection rules of the block's properties, each keyed by the property it predicts.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Connection"
+          }
+        },
+        "physics": {
+          "description": "The block's role in the gravity and leaf rules.",
+          "$ref": "#/$defs/Physics"
+        },
+        "post": {
+          "description": "The property that holds the block's post, which the post rule predicts from its sides and the cell above it.",
+          "$ref": "#/$defs/Post"
+        },
+        "raises_post": {
+          "description": "The block raises the post of a block with a post below it, as the game's wall post override tag does.",
+          "const": true
+        },
+        "merge": {
+          "description": "The boolean properties of the block that merge when several elements' overlays meet in one cell. An empty list or duplicate names can pass schema validation. The engine checks those constraints separately.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Name"
+          }
+        }
+      }
+    },
+    "Post": {
+      "description": "The property that holds a post and its two values.",
+      "type": "object",
+      "required": ["lowered", "property", "raised"],
+      "additionalProperties": false,
+      "properties": {
+        "property": {
+          "description": "The property the post rule predicts.",
+          "$ref": "#/$defs/Name"
+        },
+        "raised": {
+          "description": "The property's value when the post is raised.",
+          "$ref": "#/$defs/Name"
+        },
+        "lowered": {
+          "description": "The property's value when the post is lowered.",
+          "$ref": "#/$defs/Name"
+        }
+      }
+    },
+    "Physics": {
+      "description": "A role of `falls` or `log` alone, or a role of `leaf` with an optional `kept`.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["role"],
+          "additionalProperties": false,
+          "properties": {
+            "role": {
+              "enum": ["falls", "log"]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["role"],
+          "additionalProperties": false,
+          "properties": {
+            "role": {
+              "const": "leaf"
+            },
+            "kept": {
+              "description": "Each property a state of the leaf holds at the value given, when that state never decays.",
+              "type": "object",
+              "minProperties": 1,
+              "propertyNames": {
+                "$ref": "#/$defs/Name"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/Name"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Connection": {
+      "description": "How one property follows the cell next to the block in one direction.",
+      "type": "object",
+      "required": ["connected", "direction", "neighbors", "unconnected"],
+      "additionalProperties": false,
+      "properties": {
+        "direction": {
+          "description": "The neighbor the property follows, as the registry dump's support trait names a direction.",
+          "enum": ["down", "up", "north", "south", "west", "east"]
+        },
+        "connected": {
+          "description": "The property's value when the neighbor matches one of `neighbors`.",
+          "$ref": "#/$defs/Name"
+        },
+        "unconnected": {
+          "description": "The property's value when the neighbor matches none of `neighbors`.",
+          "$ref": "#/$defs/Name"
+        },
+        "neighbors": {
+          "description": "What the block connects to.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/Neighbor"
+          }
+        }
+      }
+    },
+    "Neighbor": {
+      "description": "A content the block connects to: one block and optionally properties it holds, or any content with a sturdy face.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["block"],
+          "additionalProperties": false,
+          "properties": {
+            "block": {
+              "$ref": "#/$defs/ResourceId"
+            },
+            "when": {
+              "description": "Each property the neighbor holds at the value given.",
+              "type": "object",
+              "minProperties": 1,
+              "propertyNames": {
+                "$ref": "#/$defs/Name"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/Name"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["sturdy"],
+          "additionalProperties": false,
+          "properties": {
+            "sturdy": {
+              "description": "The face of the neighbor, by the direction from its cell to the face, that its registry dump state must list among its sturdy faces.",
+              "enum": ["down", "up", "north", "south", "west", "east"]
+            }
+          }
+        }
+      ]
+    },
+    "Payload": {
+      "description": "A block entity's data encoded as padded base64.",
+      "type": "string",
+      "pattern": "^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$",
+      "minLength": 4
+    },
+    "Mask": {
+      "description": "What equality ignores for a block.",
+      "type": "object",
+      "required": ["fields", "properties", "transition"],
+      "additionalProperties": false,
+      "properties": {
+        "properties": {
+          "description": "Game-owned properties.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/Name"
+          }
+        },
+        "fields": {
+          "description": "Payload tag paths, each the names from the root compound down.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "description": "The first name is never `id`, `x`, `y` or `z`, which a payload does not hold.",
+            "type": "array",
+            "minItems": 1,
+            "prefixItems": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "not": {
+                  "enum": ["id", "x", "y", "z"]
+                }
+              }
+            ],
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "transition": {
+          "description": "The blocks this block may become without a write, such as dirt and grass.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/ResourceId"
+          }
+        }
+      }
+    }
+  }
+}

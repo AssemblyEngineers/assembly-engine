@@ -1,0 +1,11 @@
+deck crossing {
+  span = { min = [0, 64, 0] max = [8, 64, 2] }
+  mode = "viaduct"
+  after = "landing"
+  arms = ["west_abut", east_abut]
+}
+
+lamp crossing_lamps {
+  on = "crossing"
+  slot = "parapet"
+}

@@ -1,0 +1,7 @@
+# Solver biome fixtures
+
+Each line of `cases.jsonl` is one case. The integers in `requirements` identify the `R-SOLVEBIOME` rules exercised. `context` is the exact UTF-8 text of the saved context. The fixture binding has bounds from `[-128,-128,-128]` to `[128,128,128]`, no groups or protections, and a member named `solved`.
+
+- For a solve and replay case, `before` and optional `after` describe selected snapshots. Omit `after` to reuse `before`. `null` means no selection. Otherwise each array entry is a single-chunk tile `[cx,cz,block,biomes]`. All tiles start at y = -64 and have height 16. A null block means an unavailable chunk. A non-null block fills the chunk, has no properties and carries no block entity. `biomes` is null for absent biome data or `[palette,runs]` using the stored snapshot format. All available tiles in a selection either have biomes or lack them.
+- `queries` lists `[read,position]` world calls in solver order. Unknown reads are caught. A case with `kinds` also reads peer areas. Its `elements` lists `[element,kind,boxesByMember]` rows for the same binding at solve and planning. The solved element is named `current`. Without `kinds`, `areas` is `null`. `context` must match the canonical expanded context from the binding and the captured queries. `status` is `fresh` or `stale` after those observations are replayed.
+- An `invalid` case supplies malformed context bytes and may supply an `after` snapshot that would change a recorded result. The reader must reject the bytes before comparing against any world.

@@ -1,0 +1,1 @@
+One settings block for a group in each of two design files of the site is several at the name of both, since a site holds at most one block per group in all its files together. Verifies R-SET-4.

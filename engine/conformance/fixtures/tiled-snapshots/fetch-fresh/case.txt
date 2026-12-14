@@ -1,0 +1,1 @@
+A fetch made again without --resume names every box even though a journal lists two tiles and holds their files. The old tiles stay in the store, where nothing lists them, and the new manifest lists the new tiles. Verifies R-TILE-14 and R-TILE-15.

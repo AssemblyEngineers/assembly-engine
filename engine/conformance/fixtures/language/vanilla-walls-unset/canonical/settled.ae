@@ -1,0 +1,4 @@
+cells settled {
+  box = { min = [2, 0, 2] max = [2, 0, 2] }
+  block = "minecraft:cobblestone_wall"
+}

@@ -1,0 +1,4 @@
+a | setting(heights).integers() | [9223372036854775807, -9223372036854775808, 2]
+a | setting(heights).integer() | IllegalArgumentException
+a | setting(depth).integers() | IllegalArgumentException
+a | setting(null).integers() | NullPointerException

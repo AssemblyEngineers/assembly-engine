@@ -1,0 +1,21 @@
+brink 0 sweep at(2,0,12);at(4,0,12);at(4,0,10) 0 0 shapes:body body false rail minecraft:dirt
+brink 0 slot at(2,0,12);at(4,0,12);at(4,0,10) posts -5 0 100
+ghost part 0 0 0 shapes:body body false bollard minecraft:stone
+ghost part 1 0 0 shapes:body body false bollard minecraft:oak_stairs[facing=east]
+hull part 0 0 0 shapes:body body false bollard minecraft:stone
+hull part 1 0 0 shapes:body body false bollard minecraft:oak_stairs[facing=east]
+husk none
+loop part 0 0 0 shapes:body body false bollard minecraft:stone
+loop part 1 0 0 shapes:body body false bollard minecraft:oak_stairs[facing=east]
+nail part 0 0 0 shapes:body body false bollard minecraft:stone
+nail part 1 0 0 shapes:body body false bollard minecraft:oak_stairs[facing=east]
+peg part 0 0 0 shapes:body body false bollard minecraft:stone
+peg part 1 0 0 shapes:body body false bollard minecraft:oak_stairs[facing=east]
+rivet part 0 0 0 shapes:body body false bollard minecraft:stone
+rivet part 1 0 0 shapes:body body false bollard minecraft:oak_stairs[facing=east]
+scrap refused
+spine 0 sweep at(2,0,3);at(5,0,3);at(5,0,5) 0 0 shapes:body body false rail minecraft:dirt
+spine 0 slot at(2,0,3);at(5,0,3);at(5,0,5) posts 0 1 1
+tack part 0 0 0 shapes:body body false bollard minecraft:stone
+tack part 1 0 0 shapes:body body false bollard minecraft:oak_stairs[facing=east]
+wreck refused

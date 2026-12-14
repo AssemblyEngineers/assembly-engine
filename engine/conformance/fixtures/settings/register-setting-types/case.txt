@@ -1,0 +1,1 @@
+A group with a member that names a data file is data_file_setting, and a group with a member that names an element or a list of elements is element_setting. Verifies R-SET-23.

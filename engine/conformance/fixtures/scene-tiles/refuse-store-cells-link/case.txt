@@ -1,0 +1,1 @@
+A site whose .ae/scene is a folder and whose .ae/scene/cells is a symbolic link to another folder, which holds the design cells file the request would name: a design cells request with the retained compile is refused with store_is_link, and nothing is read or written through the link. Verifies R-SCENE-54 and R-SCENE-74.

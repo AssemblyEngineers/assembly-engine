@@ -1,0 +1,1 @@
+A denominator is 0 or starts with a digit from 1 to 9, as an integer does: 1/02 is refused at the 2. Verifies R-NUM-3.

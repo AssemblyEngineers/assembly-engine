@@ -1,0 +1,1 @@
+An entry one past each end of the range of a long gets integer_out_of_range at its first character, once for each such entry, and the file gets no binding. Verifies `R-INTS-5`.

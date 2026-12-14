@@ -1,0 +1,1 @@
+The inlet is one unit of two cells at [0, 0, 0] and [0, 1, 0] that replaces an oak door with water in its lower cell and air in its upper cell. One of its cells plans a liquid, so the whole unit is a liquid unit, since its cells are written in one tick, and it goes behind the stone at [3, 0, 0]. Verifies R-WATER-1, R-WATER-3, R-WATER-4, R-WATER-5 and R-WATER-7.

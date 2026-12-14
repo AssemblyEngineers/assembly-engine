@@ -1,0 +1,7 @@
+junction hub {
+  arms = [east_road, north_road]
+}
+
+road north_road {}
+
+road east_road {}

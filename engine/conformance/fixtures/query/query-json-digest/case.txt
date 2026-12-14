@@ -1,0 +1,18 @@
+== shows
+The same box as a JSON stream, with the options in another order and the snapshot named by its whole digest: the palette holds the contents with their payloads and the runs point into it (R-QUERY-11, R-QUERY-15, R-QUERY-16, R-QUERY-20).
+== command
+--json
+query
+--min
+0,1,0
+--max
+15,1,2
+--snapshot
+a04f1e2ea40b89eef30c09c1913b3af41678df6b17abe3fd25c228c1606cc242
+== site
+snapshot a04f
+== exit
+0
+== stdout
+{"command":"query","event":"started","max":[15,1,2],"min":[0,1,0],"snapshot":"a04f1e2ea40b89eef30c09c1913b3af41678df6b17abe3fd25c228c1606cc242"}
+{"cells":48,"dimension":"minecraft:overworld","event":"finished","palette":[{"block":"minecraft:oak_stairs","properties":{"facing":"north","half":"bottom","shape":"straight","waterlogged":"false"}},{"block":"minecraft:air","properties":{}},{"block":"minecraft:chest","payload":"CgAA","properties":{"facing":"north","type":"single","waterlogged":"false"}},{"block":"minecraft:chest","payload":"CgAB","properties":{"facing":"north","type":"single","waterlogged":"false"}}],"runs":[{"content":0,"from":[0,1,0],"to":[2,1,0]},{"content":1,"from":[3,1,0],"to":[15,1,0]},{"content":1,"from":[0,1,1],"to":[15,1,1]},{"content":1,"from":[0,1,2],"to":[4,1,2]},{"content":2,"from":[5,1,2],"to":[5,1,2]},{"content":3,"from":[6,1,2],"to":[6,1,2]},{"content":1,"from":[7,1,2],"to":[15,1,2]}],"snapshot":"sha256:a04f1e2ea40b89eef30c09c1913b3af41678df6b17abe3fd25c228c1606cc242","tick":1000,"unknown":0}

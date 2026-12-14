@@ -1,0 +1,5 @@
+annex|extension|no|yes|yes|AE5001|annex.ae:1:8
+cellar|extension|no|no|no|AE3003|cellar.ae:1:7
+floor|cells|no|no|no|-|floor.ae:1:7
+gallery|extension|no|no|no|AE3004|gallery.ae:1:9
+loft|cells|no|no|no|AE5001|loft.ae:1:6

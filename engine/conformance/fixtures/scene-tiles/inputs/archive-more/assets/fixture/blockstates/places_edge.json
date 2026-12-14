@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "fixture:block/places_edge"
+    }
+  }
+}

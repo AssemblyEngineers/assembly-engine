@@ -1,0 +1,59 @@
+cells floor {
+  box = {
+    min = [0, 0, 0]
+    max = [15, 0, 15]
+  }
+  block = "minecraft:stone"
+}
+
+pillar column {
+  base = "minecraft:stone_bricks"
+  body = {
+    min = [2, 1, 2]
+    max = [2, 9, 2]
+  }
+  height = 8
+}
+
+protection door {
+  box = {
+    min = [7, 1, 0]
+    max = [8, 2, 0]
+  }
+}
+
+cells wall {
+  box = {
+    min = [0, 1, 0]
+    max = [15, 1, 0]
+  }
+  block = "minecraft:stone_bricks"
+}
+
+owns nobody {
+  roles = ["core:base"]
+}
+
+owns door {
+  roles = ["core:base"]
+}
+
+owns column {
+  roles = ["shapes:body"]
+}
+
+owns column {
+  roles = []
+}
+
+owns wall {
+  roles = ["core:base", "shapes:nothing", "core:base", "unused:ledge"]
+}
+
+owns ghost {
+  roles = ["core:base"]
+}
+
+owns ghost {
+  roles = ["core:base"]
+}

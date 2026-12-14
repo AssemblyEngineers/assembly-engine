@@ -1,0 +1,6 @@
+example:set minecraft:oak_leaves 0 77AB2F
+example:unset minecraft:oak_leaves 0 77AB2F
+example:set minecraft:vine 0 77AB2F
+example:set minecraft:grass_block 0 336699
+example:unset minecraft:grass_block 0 336699
+example:set minecraft:water 0 2DC6C0

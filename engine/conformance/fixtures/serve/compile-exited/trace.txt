@@ -1,0 +1,30 @@
+# The compile process ends by itself. Its requests are answered, no process starts until a request
+# needs one and then a compile is scheduled at once, and a response the ended process wrote before it
+# ended is dropped.
+client request 1 ae/elements 100
+compile takes
+client request 2 ae/elements 100
+compile exits
+= client #1 error -32803 Compile stopped exited | #2 error -32803 Compile stopped exited | ae/compile/stopped exited 120
+= started compile 1
+= scheduled no
+client notify textDocument/didChange 300
+= started compile 1
+old compile answers 1
+= client #1 error -32803 Compile stopped exited | #2 error -32803 Compile stopped exited | ae/compile/stopped exited 120
+client request 3 textDocument/hover 100
+= started compile 2
+= compile textDocument/didChange | #3 textDocument/hover
+= scheduled yes
+compile takes
+compile takes
+client notify textDocument/didOpen 1 uri=a
+compile takes
+client garbage 1
+compile takes
+client notify textDocument/didSave 1 uri=a
+compile exits
+client request 4 textDocument/hover 1
+= seed-open a
+= seed-waiting a
+= compile textDocument/didSave | #4 textDocument/hover

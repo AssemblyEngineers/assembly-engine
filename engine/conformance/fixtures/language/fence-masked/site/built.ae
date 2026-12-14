@@ -1,0 +1,7 @@
+cells built {
+  box = {
+    min = [6, 0, 6]
+    max = [6, 0, 6]
+  }
+  block = "minecraft:oak_fence"
+}

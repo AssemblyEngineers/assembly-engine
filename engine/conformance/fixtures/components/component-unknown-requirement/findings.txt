@@ -1,0 +1,2 @@
+AE8006 unknown_requirement .ae/components/d6a1fa4fe89ae09ff3303f736b4a09948b63cb101aaf12926109add345a923cf.jar fixture.selfish
+AE8006 unknown_requirement .ae/components/e56ad950386d6d0119c4271506672d9b49cd8d264469a08419a0f4c05df9182c.jar fixture.needy

@@ -1,0 +1,23 @@
+== shows
+`output_is_input` is decided before any source is read or any folder is listed: with an unlistable `--mods` folder and an unreadable pack, the run ends with `started` and `refused` and exit status 1, not with a failed read and exit status 4 (R-ASSETS-21, R-ASSETS-34).
+== needs
+not running as root
+== exit
+1
+== stdout
+{"command":"assets build","event":"started","game":"1.20.1","out":"client.jar"}
+{"event":"refused","findings":[{"cause":"output_is_input","code":"AE7020","message":"The asset input client.jar cannot be used: output_is_input.","name":"client.jar"}]}
+== command
+--json
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--mods
+mods
+--pack
+locked.zip
+--out
+client.jar

@@ -1,0 +1,1 @@
+A tile whose min_y is -16 listed by a manifest that says -16 reads as the stored snapshot of that tile does: cells from -16 to -1 have the content of their chunk, and a cell at y 0 or at -17 is outside the height and has none. The manifest and the tile give one view. Verifies R-TILE-33.

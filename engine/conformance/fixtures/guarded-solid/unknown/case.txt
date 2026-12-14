@@ -1,0 +1,4 @@
+shows R-GFILL-5 R-GFILL-9 R-GFILL-11
+snapshot minecraft:air minecraft:bricks ?
+guard 0 2 body fill a minecraft:dirt minecraft:air
+terminal 2 WEST

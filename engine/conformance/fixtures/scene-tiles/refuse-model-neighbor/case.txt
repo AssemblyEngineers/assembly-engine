@@ -1,0 +1,1 @@
+A block with a number out of range in the first column of the next tile, beside a cube of this tile whose faces have no cullface: the tile reads the cell though it hides no face of it, so the request is refused though the tile does not draw the block. Verifies R-SCENE-14 and R-SCENE-73.

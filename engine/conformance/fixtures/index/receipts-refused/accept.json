@@ -1,0 +1,2 @@
+{"command":"index accept-drift","event":"started","snapshot":"34901d16"}
+{"event":"refused","findings":[{"cause":"invalid_members","code":"AE6008","message":"The receipt store is invalid: receipts/r-000000000001: receipt.json /note is not a member of its object (invalid_members).","name":"receipts/r-000000000001: receipt.json /note is not a member of its object","path":"receipts"}]}

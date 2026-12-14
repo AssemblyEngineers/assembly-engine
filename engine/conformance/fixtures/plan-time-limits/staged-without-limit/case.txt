@@ -1,0 +1,1 @@
+A plan made with `--stage 100` and no time limit: the one slab fits one stage of the 100 cells allowed, and the plan id names the `stages.json` that records it. `staged-within-limit` is held to this run (R-TLIMIT-8).

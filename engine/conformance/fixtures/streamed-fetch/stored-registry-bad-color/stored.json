@@ -1,0 +1,1 @@
+{"biomes":{"minecraft:plains":{"colormap":{"x":50,"y":173},"grass_modifier":"none","water_color":16777216}},"blocks":{"minecraft:air":{"mod":"minecraft","states":{"default":{},"properties":{}},"traits":{"block_entity":false}}},"game":"1.20.1","mods":{"assembly_sync":"0.2.0","minecraft":"1.20.1"}}

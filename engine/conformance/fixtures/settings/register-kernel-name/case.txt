@@ -1,0 +1,1 @@
+An element kind named settings is refused with kernel_name of AE8008, as the other six names of the kernel's block types are, so a component that registered such a kind stops loading. Verifies R-SET-20.

@@ -1,0 +1,207 @@
+package org.assemblyengine.engine.core;
+
+import java.util.Locale;
+import java.util.Set;
+
+/// A coded diagnostic about a design, placed in a file. The catalog gives the code, cause and
+/// default message. A grammar failure can instead name a missing delimiter.
+///
+/// A finding is only built with a cause its code takes, and with a name exactly when the code's
+/// template has a place for one, so every finding's message is complete. A pairing that breaks this
+/// is a bug in the engine and throws [EngineFault].
+///
+/// A finding may also be about cells of the world, which it keeps beside its message because a
+/// message holds no coordinate. A refused element may show the reason its lowerer gave, and a
+/// refused class scan shows examples of the rules the jar breaks.
+public sealed interface Finding {
+  /// The finding's code.
+  Code code();
+
+  /// The cause kind, one the code takes.
+  Cause cause();
+
+  /// Where the finding is.
+  Place place();
+
+  /// The cells of the world the finding is about, none for most findings.
+  default FindingCells cells() {
+    return FindingCells.NONE;
+  }
+
+  /// Whether the finding is a solve its element waits for: a cause the catalog gives the standing
+  /// `pending`, rather than a finding propagated from one.
+  default boolean pendingSolve() {
+    return code().pendingCauses().contains(cause());
+  }
+
+  /// Whether the finding waits for a solver result rather than for a change to the design: a
+  /// pending solve, or a lowering dependency propagated from pending solves alone.
+  default boolean pending() {
+    return pendingSolve()
+        || (this instanceof Named named && named.propagation() == Propagation.PENDING_SOLVE);
+  }
+
+  /// What a reader has to do about a finding: an error blocks, a warning informs, and a pending
+  /// finding waits for a solver result.
+  enum Standing {
+    ERROR,
+    WARNING,
+    PENDING;
+
+    /// The standing of a finding: pending when it waits for a solve, a warning when its code is one
+    /// or the plan downgraded it, and an error otherwise.
+    ///
+    /// @param downgraded the findings a `downgrade` block made warnings
+    public static Standing of(Finding finding, Set<Finding> downgraded) {
+      if (finding.pending()) return PENDING;
+      return finding.code().warning() || downgraded.contains(finding) ? WARNING : ERROR;
+    }
+
+    /// The standing as the protocols write it.
+    public String text() {
+      return name().toLowerCase(Locale.ROOT);
+    }
+  }
+
+  /// What gave a lowering finding the cause `dependency`.
+  enum Propagation {
+    /// No failed prerequisite: the finding is not a dependency, or the lowerer read through a
+    /// member the design left out.
+    NONE,
+    /// Failed prerequisites, at least one of which, or a read of the element's own lowerer, waits
+    /// for something other than a solve.
+    FAILED,
+    /// Failed prerequisites that each wait for a solve alone.
+    PENDING_SOLVE
+  }
+
+  /// The finding's message: a specific grammar expectation or the filled catalog template.
+  default String message() {
+    return switch (this) {
+      case Plain plain -> plain.expectation().isEmpty() ? messageWithCause() : plain.expectation();
+      case Named named -> {
+        String message =
+            messageWithCause()
+                .replace("{member}", named.name())
+                .replace("{type}", named.name())
+                .replace("{name}", named.name());
+        yield named.reason().isEmpty()
+            ? message
+            : message.substring(0, message.length() - 1) + ": " + named.reason();
+      }
+    };
+  }
+
+  private String messageWithCause() {
+    return code().template().replace("{cause}", cause().text());
+  }
+
+  /// A finding that does not name a catalog part, and may specify a grammar expectation.
+  record Plain(Code code, Cause cause, Place place, String expectation) implements Finding {
+    /// Checks that the code takes the cause and only a grammar failure has an expectation.
+    public Plain {
+      if (code.named() || !code.causes().contains(cause)) {
+        throw new EngineFault(
+            "finding-matches-catalog",
+            code.text() + " with cause " + cause.text() + " and no name");
+      }
+      if (!expectation.isEmpty()
+          && !(code == Code.SYNTAX
+              && (cause == Cause.UNEXPECTED_CHARACTER || cause == Cause.UNEXPECTED_END))) {
+        throw new EngineFault(
+            "finding-expectation-matches-grammar", code.text() + " with cause " + cause.text());
+      }
+    }
+
+    /// A finding with the default catalog message.
+    public Plain(Code code, Cause cause, Place place) {
+      this(code, cause, place, "");
+    }
+  }
+
+  /// A finding whose message names a member, a block type or an element.
+  ///
+  /// @param cells the cells the finding is about, none unless the code is one that has cells
+  /// @param reason the detail of a refused lowerer or class scan, empty for other findings
+  /// @param propagation what gave a lowering dependency finding its cause, [Propagation#NONE] for
+  ///   every other finding
+  record Named(
+      Code code,
+      Cause cause,
+      Place place,
+      String name,
+      FindingCells cells,
+      String reason,
+      Propagation propagation)
+      implements Finding {
+    private static final Set<Cause> CLASS_SCAN_CAUSES =
+        Set.of(
+            Cause.NOT_A_CLASS,
+            Cause.UNLISTED_CLASS,
+            Cause.UNLISTED_SUPERTYPE,
+            Cause.UNLISTED_MEMBER,
+            Cause.RUN_DEPENDENT);
+
+    /// Checks that the code takes the cause and names a part, that only a code with cells has any,
+    /// that only a refused element or class scan has a reason, and that only a lowering dependency
+    /// was propagated.
+    public Named {
+      if (!code.named() || !code.causes().contains(cause)) {
+        throw new EngineFault(
+            "finding-matches-catalog", code.text() + " with cause " + cause.text() + " and a name");
+      }
+
+      if (cells.any() && !FindingCells.takenBy(code)) {
+        throw new EngineFault(
+            "finding-cells-match-code", code.text() + " is about no cell of the world");
+      }
+
+      if (!reason.isEmpty()
+          && !(code == Code.LOWERING && cause == Cause.REFUSED)
+          && !(code == Code.LOCK_COMPONENT && CLASS_SCAN_CAUSES.contains(cause))) {
+        throw new EngineFault(
+            "finding-reason-matches-refusal",
+            code.text() + " with cause " + cause.text() + " has no refusal");
+      }
+
+      if (propagation != Propagation.NONE
+          && !(code == Code.LOWERING && cause == Cause.DEPENDENCY)) {
+        throw new EngineFault(
+            "finding-propagation-matches-dependency",
+            code.text() + " with cause " + cause.text() + " was not propagated");
+      }
+    }
+
+    /// A named finding with no lowering dependency provenance.
+    public Named(
+        Code code, Cause cause, Place place, String name, FindingCells cells, String reason) {
+      this(code, cause, place, name, cells, reason, Propagation.NONE);
+    }
+
+    /// A finding about no cell and with no reason.
+    public Named(Code code, Cause cause, Place place, String name) {
+      this(code, cause, place, name, FindingCells.NONE, "");
+    }
+
+    /// A finding about cells of the world.
+    public Named(Code code, Cause cause, Place place, String name, FindingCells cells) {
+      this(code, cause, place, name, cells, "");
+    }
+
+    /// The finding carried forward from one or more failed lowering prerequisites.
+    ///
+    /// @param propagation whether the prerequisites wait for a solve alone, never
+    ///   [Propagation#NONE]
+    public static Named dependency(Place place, String name, Propagation propagation) {
+      return new Named(
+          Code.LOWERING, Cause.DEPENDENCY, place, name, FindingCells.NONE, "", propagation);
+    }
+
+    /// The finding of an element whose lowerer refused it.
+    ///
+    /// @param reason the lowerer's message, empty for none
+    public static Named refused(Place place, String name, String reason) {
+      return new Named(Code.LOWERING, Cause.REFUSED, place, name, FindingCells.NONE, reason);
+    }
+  }
+}

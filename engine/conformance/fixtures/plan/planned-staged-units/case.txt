@@ -1,0 +1,1 @@
+The units of the door and the stone under it, 2 and 1 cells, and of a pillar that replaces tall grass, 2 cells, with `--stage 4`: the first stage holds the door and the stone, 3 cells, and the pillar goes whole to the second, since its two cells would make the stage 5. A split by cell position at 4 would cut the pillar's unit in two (`R-PLAN-284`, `R-PLAN-286`).

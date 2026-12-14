@@ -1,0 +1,18 @@
+== shows
+A refused selector written after sha256: is named by its digits alone, as ae plan names it, while the started event gives the selector as written (R-QUERY-15, R-QUERY-20).
+== command
+--json
+query
+--snapshot
+sha256:d0
+--min
+0,0,0
+--max
+1,1,1
+== site
+snapshot a04f
+== exit
+1
+== stdout
+{"command":"query","event":"started","max":[1,1,1],"min":[0,0,0],"snapshot":"sha256:d0"}
+{"event":"refused","findings":[{"cause":"unknown","code":"AE8003","message":"The stored file d0 cannot be used: unknown.","name":"d0"}]}

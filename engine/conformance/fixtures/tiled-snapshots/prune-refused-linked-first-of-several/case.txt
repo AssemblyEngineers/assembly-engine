@@ -1,0 +1,1 @@
+Both .ae/manifests and .ae/fetches are symbolic links. Prune checks .ae/snapshots, then .ae/manifests, then .ae/fetches, so the one finding is AE8025 store_is_link placed at .ae/manifests, the first link, and nothing is removed. Verifies R-TILE-54.

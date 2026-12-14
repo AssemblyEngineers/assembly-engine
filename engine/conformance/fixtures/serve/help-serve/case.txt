@@ -1,0 +1,1 @@
+`ae serve --help` prints the help of `ae serve` on standard output, its usage with the two selectors of `ae lsp`, its description and its options, and exits with status 0. Verifies `R-SERVE-2`.

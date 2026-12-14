@@ -1,0 +1,6 @@
+chests|2|minecraft:chest[facing=north]{Items=a}|minecraft:chest[facing=north]{Items=a}|-
+chests|3|minecraft:chest[facing=north]{Items=a}|minecraft:chest[facing=north]{Items=b}|-
+fence|3|minecraft:oak_fence[east=false,north=false,south=false,west=false]|minecraft:oak_fence[east=false,north=false,south=false,west=false]|-
+fence|3|minecraft:oak_fence[east=true,north=false,south=false,west=false]|minecraft:oak_fence[east=false,north=false,south=false,west=false]|-
+verge|3|minecraft:grass_block[snowy=false]|minecraft:grass_block[snowy=false]|-
+verge|5|minecraft:grass_block[snowy=false]|minecraft:grass_block[snowy=true]|-

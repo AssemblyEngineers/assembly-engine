@@ -1,0 +1,1 @@
+The sandbox refuses the rollback with fault, a refusal outside R-SYNC-31 after which the key may be reserved, so the rollback receipt stays prepared, the store is the receipt fixture rollback-prepared, the applied receipt stays done, and the finding is AE6006.

@@ -1,0 +1,7 @@
+top 79
+cell 96,61,87 minecraft:sandstone - -
+cell 96,62,87 minecraft:sandstone minecraft:sand floor
+cell 96,63,87 minecraft:sand minecraft:water lower
+cell 96,64,87 minecraft:sand minecraft:water upper
+cell 96,65,87 minecraft:sand minecraft:air cap
+cell 97,66,87 minecraft:air minecraft:stone bank

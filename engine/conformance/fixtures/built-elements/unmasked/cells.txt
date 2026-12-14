@@ -1,0 +1,7 @@
+crates|2|minecraft:chest[facing=north]{Items=a}|minecraft:chest[facing=north]{Items=a,CustomName=x}|-
+crates|1|minecraft:chest[facing=north]{Items=a}|minecraft:chest[facing=north]|-
+crates|1|minecraft:chest[facing=north]{}|minecraft:chest[facing=north]|-
+plinth|2|minecraft:stone|minecraft:andesite|-
+stairs|2|minecraft:oak_stairs[facing=north]|minecraft:oak_stairs[facing=south]|-
+wall|6|minecraft:cobblestone_wall[east=low,north=none,south=none,up=true,west=none]|minecraft:cobblestone_wall[east=low,north=none,south=none,up=false,west=none]|-
+wall|2|minecraft:cobblestone_wall[east=low,north=none,south=none,up=true,west=none]|minecraft:cobblestone_wall[east=none,north=none,south=none,up=true,west=none]|-

@@ -1,0 +1,7 @@
+cells bend {
+  box = {
+    min = [2, 0, 5]
+    max = [3, 0, 5]
+  }
+  block = "minecraft:cobblestone_wall"
+}

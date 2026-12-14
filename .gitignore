@@ -1,0 +1,14 @@
+# Gradle output directories only: build-logic has a Java package named build.
+/engine/build/
+/engine/*/build/
+# The game's logger writes here when the version module's tests bootstrap the game.
+/engine/*/logs/
+.gradle/
+.idea/
+*.iml
+.DS_Store
+.kotlin/
+# Machine-specific agent setup: forge accounts, token paths, local tools.
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/agent-memory-local/

@@ -1,0 +1,78 @@
+cells ash {
+  box = {
+    min = [8, 4, 8]
+    max = [8, 4, 8]
+  }
+  block = "minecraft:stone"
+}
+
+beacon cinder {
+  at = {
+    min = [8, 2, 8]
+    max = [8, 2, 8]
+  }
+}
+
+lamp pyre {
+  at = {
+    min = [8, 5, 8]
+    max = [8, 5, 8]
+  }
+  pass = "minecraft:dirt"
+}
+
+beacon slab {
+  at = {
+    min = [4, 2, 4]
+    max = [4, 2, 4]
+  }
+}
+
+shadow smoke {
+  mode = 0
+  on = pyre
+}
+
+lamp torch {
+  at = {
+    min = [4, 5, 4]
+    max = [4, 5, 4]
+  }
+  pass = "minecraft:dirt"
+}
+
+shadow veil {
+  mode = 0
+  on = torch
+}
+
+shadow wisp {
+  mode = 1
+  on = torch
+}
+
+shadow mist {
+  mode = 1
+  on = pyre
+}
+
+cells ember {
+  box = {
+    min = [12, 3, 12]
+    max = [12, 3, 12]
+  }
+  block = "minecraft:stone"
+}
+
+lamp scout {
+  at = {
+    min = [12, 5, 12]
+    max = [12, 5, 12]
+  }
+  pass = "minecraft:dirt"
+}
+
+shadow rook {
+  mode = 1
+  on = scout
+}

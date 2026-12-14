@@ -1,0 +1,1 @@
+A distribution file refused, as a JSON stream: the finding carries its place. Verifies R-DIST-36, R-DIST-39.

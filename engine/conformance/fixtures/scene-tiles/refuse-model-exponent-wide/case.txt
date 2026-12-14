@@ -1,0 +1,1 @@
+A block whose face has a texture number of 1e99999999999, whose exponent does not fit in 32 bits: the request is refused from the text, as for any number past the bound, with no exponent worked out. Verifies R-SCENE-14, R-SCENE-70 and R-SCENE-73.

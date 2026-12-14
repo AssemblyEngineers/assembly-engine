@@ -1,0 +1,10 @@
+fixture.transport fixture.earthworks.authoring.profile.Profile fixture.earthworks/authoring
+fixture.transport fixture.earthworks.grade.Slope fixture.earthworks/engine
+fixture.transport fixture.infrastructure.authoring.network.Link fixture.infrastructure/authoring
+fixture.transport fixture.transport.authoring.Planner fixture.transport/authoring
+fixture.transport fixture.transport.geometry.Curve fixture.transport/engine
+fixture.transport java.sql.Timestamp platform
+fixture.transport java.util.HashMap platform
+fixture.transport org.assemblyengine.authoring.api.AuthoringRegistry api
+fixture.transport org.assemblyengine.extension.api.space.Position api
+fixture.transport org.w3c.dom.Node platform

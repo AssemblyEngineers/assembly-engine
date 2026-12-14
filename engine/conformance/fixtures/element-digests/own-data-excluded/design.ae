@@ -1,0 +1,13 @@
+route x1 {
+  width = 4
+  solved = "first.bin"
+}
+
+route x2 {
+  width = 4
+  solved = "second/layer.bin"
+}
+
+route x3 {
+  width = 4
+}

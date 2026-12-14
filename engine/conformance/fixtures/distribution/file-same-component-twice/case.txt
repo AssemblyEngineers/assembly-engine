@@ -1,0 +1,1 @@
+Two files of the same bytes: the second adds nothing and is unchanged. Verifies R-DIST-34.

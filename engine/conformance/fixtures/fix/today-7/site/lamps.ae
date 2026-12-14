@@ -1,0 +1,6 @@
+lamp_post viaduct3_lamps {
+  on = "viaduct3"
+  slot = "parapet"
+  every = 48
+  part = "lamp"
+}

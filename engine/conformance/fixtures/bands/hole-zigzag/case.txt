@@ -1,0 +1,1 @@
+A walked zigzag of three diagonal legs with sharp turns at (12, 12) and (24, 0), turning one way and then the other, the band from -1 to 1. Each turn leaves a hole on its inside: (12, 11) below the first apex and (24, 0) above the second (`R-LOWER-423`). Each takes 0, the offset of least size beside it (`R-LOWER-426`).

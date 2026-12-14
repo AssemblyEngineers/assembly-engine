@@ -1,0 +1,7 @@
+{
+  "id": "fixture.math_root",
+  "api": "0.5.1",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.math_root.Entry"
+}

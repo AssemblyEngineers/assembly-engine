@@ -1,0 +1,3 @@
+valid
+Block types are not reserved words. The site is named `cells`, and its two elements are
+named `site` and `cells`. Verifies `R-LANG-25`.

@@ -1,0 +1,5 @@
+a | radius | 0 | valid
+a | radius | 2 | valid
+a | radius | 3 | refused
+a | radius | -1 | refused
+a | offsets | 0 | refused

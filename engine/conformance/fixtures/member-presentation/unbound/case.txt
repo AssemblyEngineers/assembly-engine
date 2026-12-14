@@ -1,0 +1,2 @@
+Assumes AE2003 unknown (R-LANG-13).
+An undeclared member prevents the first binding. Neither the cells element nor the otherwise valid part has a retained checkpoint. Both members requests receive Content modified, not stale results. Verifies `R-SERVE-35`.

@@ -1,0 +1,13 @@
+twice alpha {}
+
+bridge beta {
+  from = 0
+  to = 0
+}
+
+beacon zeta {
+  at = {
+    min = [2, 0, 2]
+    max = [2, 0, 2]
+  }
+}

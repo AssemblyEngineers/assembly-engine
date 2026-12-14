@@ -1,0 +1,6 @@
+component example.transport
+group transport
+setting min_radius INTEGER optional
+component example.roads
+group transport
+setting max_grade INTEGER optional

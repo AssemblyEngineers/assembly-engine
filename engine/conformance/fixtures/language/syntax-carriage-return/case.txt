@@ -1,0 +1,8 @@
+invalid
+A design file, given as hex, whose lines end with a carriage return and a line feed, except
+that the `max` line ends with two carriage returns and a line feed. A carriage return and a
+line feed is a line end, so the first carriage return could start one, but no line end starts
+with two, so the finding is at the second. Only a line feed ends a line, so each carriage
+return is a column of its own: the second is column 23. A reader that turned each carriage
+return and line feed into a line feed, or ended a line at a carriage return, would accept the
+file. Verifies `R-LANG-5`, `R-LANG-34`.

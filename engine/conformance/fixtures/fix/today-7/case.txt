@@ -1,0 +1,1 @@
+Case 7 of the design's comparison, a part element. The quotes of its `on`, its `slot` and its choice are removed. Verifies `R-FIX-5`, `R-FIX-8`.

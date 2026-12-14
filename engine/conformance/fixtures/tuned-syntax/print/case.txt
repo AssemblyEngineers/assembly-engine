@@ -1,0 +1,1 @@
+Values printed into the first block, each line a member, the value as `ae/workspace/print` takes it in JSON, and the `text` of its result. A choice, an element name, the items of an element list and the choice and element name of a record field are written as words, a resource id as a string, and a box and a record of a list on one line. Verifies `R-WORD-21`.

@@ -1,0 +1,1 @@
+start|uninitialized|missing|server_not_initialized

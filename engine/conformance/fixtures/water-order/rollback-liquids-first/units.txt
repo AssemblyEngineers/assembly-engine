@@ -1,0 +1,5 @@
+column|3,0,0|minecraft:bubble_column[drag=true]|minecraft:air|-
+wall|4,1,0|minecraft:stone|minecraft:air|-
+lava|1,0,0|minecraft:lava[level=0]|minecraft:air|-
+floor|0,0,0|minecraft:stone|minecraft:air|-
+bank|2,0,0|minecraft:stone|minecraft:air|-

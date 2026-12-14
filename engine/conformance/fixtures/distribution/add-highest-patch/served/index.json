@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "components": {
+    "fixture.earthworks": {
+      "1.10.2": {"fingerprint": "sha256:552d77fbd882f235f0564e07d20aa4e9c85e51b82e02d0b92238447e5f0b7403", "size": 1382},
+      "1.10.10": {"fingerprint": "sha256:d89185f7da94b4f0ec67d56e8dc55d51b1390fc8485ad4341a914dc511a06950", "size": 1174}
+    }
+  }
+}

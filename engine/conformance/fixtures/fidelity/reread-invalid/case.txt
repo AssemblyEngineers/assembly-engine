@@ -1,0 +1,1 @@
+The chest's sample passes and its record is written before any other request (R-FIDELITY-12), and then the info asked for again before step 8 is not an info: it is refused as step 2 refuses one, AE6005 invalid_members, and no protection list is sent (R-FIDELITY-35). The record stays, since the sample passed.

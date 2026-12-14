@@ -1,0 +1,1 @@
+A file under data/ that the applied plan does not list in data_files, added after the apply.

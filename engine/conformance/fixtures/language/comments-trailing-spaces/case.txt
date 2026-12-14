@@ -1,0 +1,5 @@
+valid
+A design file, given as hex, whose comments end in spaces, in a space and a tab, and in spaces
+at the end of the file with no line feed, and whose members end in a tab and in spaces.
+Canonical form keeps each comment's text and drops the spaces and tabs that end it, and drops
+the layout after each member. Verifies `R-LANG-23`.

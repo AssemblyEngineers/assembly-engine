@@ -1,0 +1,1 @@
+The `on` and `slot` of a part element are members of its block, so two part elements that differ only in one of them have two digests. Verifies R-DIGEST-6.

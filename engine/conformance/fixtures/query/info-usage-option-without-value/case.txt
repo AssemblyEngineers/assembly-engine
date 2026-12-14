@@ -1,0 +1,11 @@
+== shows
+An option at the end of the line with no value is missing_option, though --server is also not given (R-QUERY-2, R-QUERY-3).
+== command
+info
+--servers
+servers.json
+--server
+== exit
+2
+== stderr
+AE1003 missing_option: The command line is not accepted: missing_option.

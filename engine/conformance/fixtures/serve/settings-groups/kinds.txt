@@ -1,0 +1,49 @@
+component fixture.gate
+group corridor
+member clearance INTEGER required
+member slope NUMBER optional
+member style CHOICE optional plain ribbed
+member trim RESOURCE_ID optional
+member bands RECORDS optional
+field from INTEGER
+field to INTEGER
+field mode CHOICE surface tunnel viaduct
+kind abutment
+member at BOX required
+kind deck
+member span BOX required
+member waypoints POSITIONS optional
+member grade NUMBER required
+member lift NUMBER optional
+member mode CHOICE optional surface tunnel viaduct
+member owner RESOURCE_ID optional
+member piers RECORDS required
+field at INTEGER
+field height INTEGER
+field style CHOICE plain ribbed
+member arms ELEMENTS optional
+member profile DATA_FILE optional
+member after ELEMENT optional
+kind pool
+member at BOX required
+kind tail
+member arms ELEMENTS optional
+component fixture.settings
+group transport
+member min_radius INTEGER required
+member max_grade_percent NUMBER optional
+member mode CHOICE optional surface tunnel viaduct
+member class RESOURCE_ID optional
+kind route
+member x INTEGER required
+kind lazy
+member x INTEGER required
+kind ruled
+member x INTEGER required
+kind reported
+member x INTEGER required
+kind aborting
+member x INTEGER required
+kind dependent
+member x INTEGER required
+member on ELEMENT required

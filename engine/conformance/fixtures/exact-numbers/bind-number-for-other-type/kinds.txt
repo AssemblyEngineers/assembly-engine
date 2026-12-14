@@ -1,0 +1,4 @@
+kind route
+member lanes INTEGER required
+member class RESOURCE_ID required
+member points POSITIONS required

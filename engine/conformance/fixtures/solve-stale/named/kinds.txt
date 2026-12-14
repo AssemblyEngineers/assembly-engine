@@ -1,0 +1,6 @@
+kind road
+member width INTEGER required
+solved solved
+kind tag
+member near ELEMENT required
+solved solved

@@ -1,0 +1,1 @@
+--snapshot with no value after it is missing_option.

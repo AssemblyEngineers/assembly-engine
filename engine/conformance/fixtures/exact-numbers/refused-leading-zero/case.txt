@@ -1,0 +1,1 @@
+The whole part of a decimal has no leading zero, as an integer has none: 01.5 is refused at the 1. Verifies R-NUM-3.

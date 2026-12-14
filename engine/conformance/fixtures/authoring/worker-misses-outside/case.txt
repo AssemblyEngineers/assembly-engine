@@ -1,0 +1,1 @@
+fixture.transport requires nothing. Its authoring part names Gauge, which the authoring part of fixture.outsider exports, but fixture.outsider is outside fixture.transport's closure though the lock names both, so the name does not resolve and the worker's load ends. Verifies R-AUTHOR-23.

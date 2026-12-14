@@ -1,0 +1,8 @@
+corner 0 64 0 0
+corner 12 64 12 4
+corner 24 64 0 0
+section -2 0 a
+section -1 0 b
+section 0 0 d
+section 1 0 e
+section 2 0 f

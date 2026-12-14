@@ -1,0 +1,3 @@
+--json
+check
+--help

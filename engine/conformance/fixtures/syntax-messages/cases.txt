@@ -1,0 +1,13 @@
+R-SYNMSG-1 R-SYNMSG-2	{	cells terrace\n  ^areas = 1\n}\n	AE1001 unexpected_character grade.ae 2:3	Expected `{` after `terrace`.	-
+R-SYNMSG-1 R-SYNMSG-2	}	cells grade {\n  area = 1\n^	AE1001 unexpected_end grade.ae 3:1	Expected `}` to close `grade`.	-
+R-SYNMSG-1 R-SYNMSG-2	=	cells grade {\n  area ^1\n}\n	AE1001 unexpected_character grade.ae 2:8	Expected `=` after `area`.	-
+R-SYNMSG-1 R-SYNMSG-2	=	cells grade {\n  area ^-1\n}\n	AE1001 unexpected_character grade.ae 2:8	Expected `=` after `area`.	-
+R-SYNMSG-1 R-SYNMSG-2	=	cells grade {\n  area ^"grass"\n}\n	AE1001 unexpected_character grade.ae 2:8	Expected `=` after `area`.	-
+R-SYNMSG-1 R-SYNMSG-2	=	cells grade {\n  area ^[1]\n}\n	AE1001 unexpected_character grade.ae 2:8	Expected `=` after `area`.	-
+R-SYNMSG-1 R-SYNMSG-2	=	cells grade {\n  area ^{}\n}\n	AE1001 unexpected_character grade.ae 2:8	Expected `=` after `area`.	-
+R-SYNMSG-1 R-SYNMSG-2	]	cells grade {\n  area = [1, 2\n^}\n	AE1001 unexpected_character grade.ae 3:1	Expected `]` to close the list.	-
+R-SYNMSG-1 R-SYNMSG-2	]	cells grade { area = [1^	AE1001 unexpected_end grade.ae 1:24	Expected `]` to close the list.	}
+R-SYNMSG-1 R-SYNMSG-2	]	cells grade { area = [[1^}	AE1001 unexpected_character grade.ae 1:25	Expected `]` to close the list.	]
+R-SYNMSG-1 R-SYNMSG-2	empty-record	cells grade {^	AE1001 unexpected_end grade.ae 1:14	The file cannot be read as the .ae language: unexpected_end.	-
+R-SYNMSG-1 R-SYNMSG-2	bare-member	cells grade { area^	AE1001 unexpected_end grade.ae 1:19	The file cannot be read as the .ae language: unexpected_end.	}
+R-SYNMSG-1 R-SYNMSG-2	after-comma	cells grade { area = [1,^	AE1001 unexpected_end grade.ae 1:25	The file cannot be read as the .ae language: unexpected_end.	]}

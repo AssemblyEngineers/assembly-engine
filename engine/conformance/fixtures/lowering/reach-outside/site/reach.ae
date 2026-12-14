@@ -1,0 +1,47 @@
+swept alpha {
+  start = {
+    min = [3, 0, 2]
+    max = [3, 0, 2]
+  }
+  bend = {
+    min = [3, 0, 5]
+    max = [3, 0, 5]
+  }
+  end = {
+    min = [3, 0, 100]
+    max = [3, 0, 100]
+  }
+}
+
+fill beta {
+  at = {
+    min = [3, 0, 2]
+    max = [3, 0, 100]
+  }
+  block = "minecraft:dirt"
+  pass = "minecraft:dirt"
+}
+
+stamp delta {
+  at = {
+    min = [9223372036854775807, 1, 3]
+    max = [9223372036854775807, 1, 3]
+  }
+  turns = 0
+}
+
+strip gamma {
+  at = {
+    min = [4, 0, -5]
+    max = [4, 0, 2]
+  }
+  block = "minecraft:air"
+}
+
+cells road {
+  box = {
+    min = [2, 0, 2]
+    max = [4, 0, 2]
+  }
+  block = "minecraft:stone"
+}

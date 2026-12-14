@@ -1,0 +1,1 @@
+A change to other inputs arrives while a compile of the old ones is stuck: when the limit ends it, the blocked identity is that of the stuck compile, the queued change goes to the replacement, and a compile of the current inputs is scheduled. Verifies `R-SERVE-26`, `R-SERVE-27`, `R-SERVE-94`.

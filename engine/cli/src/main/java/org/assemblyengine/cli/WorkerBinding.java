@@ -1,0 +1,252 @@
+package org.assemblyengine.cli;
+
+import java.nio.ByteBuffer;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import org.assemblyengine.authoring.ElementValues;
+import org.assemblyengine.authoring.SiteSettings;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonBoolean;
+import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonNull;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.MemberPresentation;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Rational;
+import org.assemblyengine.extension.api.SettingsDeclaration;
+import org.assemblyengine.lsp.ToolProjection;
+import org.assemblyengine.serve.ToolBinding;
+
+/// Adapts one retained binding into the immutable values an authoring part reads.
+final class WorkerBinding {
+  private WorkerBinding() {}
+
+  /// Finds the element whose captured start matches the client's encoded position.
+  static Optional<EditorResult.Element> target(
+      ToolBinding binding, ToolProjection projection, ToolRequest.Target target) {
+    EditorResult.Source source = binding.sources().get(target.path());
+    if (source == null) {
+      return Optional.empty();
+    }
+    var position =
+        new JsonObject(
+            Map.of(
+                "line",
+                new JsonInteger(target.line()),
+                "character",
+                new JsonInteger(target.character())));
+    return binding.facts().elements().stream()
+        .filter(element -> element.start().path().equals(target.path()))
+        .filter(element ->
+            projection
+                .position(source.bytes(), element.start())
+                .filter(position::equals)
+                .isPresent())
+        .findFirst();
+  }
+
+  /// Gives an element when the checkpoint retained all data needed by an authoring call.
+  static Optional<Element> element(ToolBinding binding, EditorResult.Element element) {
+    var facts = binding.facts();
+    if (binding.metadata().isEmpty() || facts.load().isEmpty() || facts.authoring().isEmpty()) {
+      return Optional.empty();
+    }
+    EditorResult.Metadata metadata = binding.metadata().orElseThrow();
+    EditorResult.RegisteredLoad load = facts.load().orElseThrow();
+    EditorResult.AuthoringCapture capture = facts.authoring().orElseThrow();
+    Optional<EditorResult.Kind> declared =
+        metadata.kinds().stream()
+            .filter(candidate ->
+                candidate.component().equals(element.component())
+                    && candidate.name().equals(element.kind()))
+            .findFirst();
+    if (declared.isEmpty() || !complete(declared.orElseThrow(), element, capture)) {
+      return Optional.empty();
+    }
+    EditorResult.Kind kind = declared.orElseThrow();
+    var values = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
+    element.members().forEach((name, value) -> values.put(name, value.value()));
+    var files = new TreeMap<String, ByteBuffer>(CodePointOrder.INSTANCE);
+    Objects.requireNonNull(capture.files().get(element.name()))
+        .forEach((member, path) -> {
+          files.put(member, bytes(Objects.requireNonNull(capture.data().get(path))));
+          if (kind.solved().orElse(Set.of()).contains(member))
+            values.put(member, new JsonString(path));
+        });
+    var digests = new TreeMap<String, List<ByteBuffer>>(CodePointOrder.INSTANCE);
+    kind.reads().stream()
+        .filter(read -> read.read() == EditorResult.ReadKind.DIGEST)
+        .forEach(read -> {
+          JsonValue value = values.get(read.member());
+          digests.put(read.member(), value == null ? List.of() : named(value, capture));
+        });
+    var supplied =
+        new ElementValues(
+            element.component(),
+            new Name(element.name()),
+            members(
+                kind.members(),
+                kind.optional(),
+                kind.choices(),
+                kind.fields(),
+                kind.solved().orElse(Set.of())),
+            values,
+            bytes(Objects.requireNonNull(capture.own().get(element.name()))),
+            files,
+            digests,
+            kind.presentation());
+    return Optional.of(supplied.element(settings(metadata, load, facts.settings())));
+  }
+
+  /// An authoring call must have every value its element may expose, even after a restart.
+  private static boolean complete(
+      EditorResult.Kind kind, EditorResult.Element element, EditorResult.AuthoringCapture capture) {
+    Map<String, String> files = capture.files().get(element.name());
+    if (files == null || !capture.own().containsKey(element.name())) {
+      return false;
+    }
+    var heldFiles =
+        kind.members().entrySet().stream()
+            .filter(entry -> entry.getValue().equals("DATA_FILE"))
+            .map(Map.Entry::getKey)
+            .filter(member ->
+                kind.solved().orElse(Set.of()).contains(member)
+                    ? files.containsKey(member)
+                    : element.members().containsKey(member))
+            .toList();
+    if (files.size() != heldFiles.size()
+        || !files.keySet().containsAll(heldFiles)
+        || files.values().stream().anyMatch(path -> !capture.data().containsKey(path))) {
+      return false;
+    }
+    return kind.reads().stream()
+        .filter(read -> read.read() == EditorResult.ReadKind.DIGEST)
+        .allMatch(read ->
+            !element.members().containsKey(read.member())
+                || namedAvailable(
+                    Objects.requireNonNull(element.members().get(read.member())), capture));
+  }
+
+  /// A held digest-read member needs a captured digest for every name it holds.
+  private static boolean namedAvailable(
+      EditorResult.Value value, EditorResult.AuthoringCapture capture) {
+    JsonValue held = value.value();
+    List<JsonValue> names = held instanceof JsonArray array ? array.elements() : List.of(held);
+    return names.stream()
+        .allMatch(
+            item -> item instanceof JsonString(String name) && capture.named().containsKey(name));
+  }
+
+  /// The named digests of an element member, in the order it names them.
+  private static List<ByteBuffer> named(JsonValue value, EditorResult.AuthoringCapture capture) {
+    List<JsonValue> names = value instanceof JsonArray array ? array.elements() : List.of(value);
+    return names.stream()
+        .map(item -> ((JsonString) item).value())
+        .map(name -> bytes(Objects.requireNonNull(capture.named().get(name))))
+        .toList();
+  }
+
+  /// Rebuilds declarations without losing their declared order.
+  private static List<Member> members(
+      Map<String, String> types,
+      Set<String> optional,
+      Map<String, List<String>> choices,
+      Map<String, List<EditorResult.Field>> fields,
+      Set<String> solved) {
+    return types.entrySet().stream()
+        .map(entry ->
+            new Member(
+                new Name(entry.getKey()),
+                Member.Type.valueOf(entry.getValue()),
+                optional.contains(entry.getKey())
+                    ? Member.Presence.OPTIONAL
+                    : Member.Presence.REQUIRED,
+                choices.getOrDefault(entry.getKey(), List.of()),
+                fields.getOrDefault(entry.getKey(), List.of()).stream()
+                    .map(field ->
+                        new Member(
+                            new Name(field.name()),
+                            Member.Type.valueOf(field.type()),
+                            field.optional() ? Member.Presence.OPTIONAL : Member.Presence.REQUIRED,
+                            field.choices(),
+                            List.of()))
+                    .toList(),
+                solved.contains(entry.getKey())
+                    ? Member.DataFileKind.SOLVED
+                    : Member.DataFileKind.RAW))
+        .toList();
+  }
+
+  /// Rebuilds settings declarations and the blocks the binding captured.
+  static SiteSettings settings(
+      EditorResult.Metadata metadata,
+      EditorResult.RegisteredLoad load,
+      List<EditorResult.Setting> settings) {
+    var components =
+        load.fingerprints().keySet().stream()
+            .map(id -> {
+              var group =
+                  metadata.groups().stream()
+                      .filter(candidate -> candidate.component().equals(id))
+                      .findFirst()
+                      .map(WorkerBinding::settingsDeclaration);
+              return new SiteSettings.Component(id, load.uses().contains(id), group);
+            })
+            .toList();
+    var blocks = new TreeMap<String, Map<String, JsonValue>>(CodePointOrder.INSTANCE);
+    settings.forEach(setting -> {
+      var values = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
+      setting.members().forEach((name, value) -> values.put(name, value.value()));
+      blocks.put(setting.group(), values);
+    });
+    return new SiteSettings(components, blocks);
+  }
+
+  /// Restores the typed settings and their defaults for the authoring reader.
+  private static SettingsDeclaration settingsDeclaration(EditorResult.Group group) {
+    var declared =
+        members(group.members(), group.optional(), group.choices(), group.fields(), Set.of());
+    var defaults =
+        declared.stream()
+            .flatMap(member -> {
+              var facts = group.presentation().member(member.name().text()).facts();
+              return Optional.ofNullable(facts.members().get("default")).stream()
+                  .map(value -> settingDefault(member, value));
+            })
+            .toList();
+    return new SettingsDeclaration(
+        new Name(group.name()), declared, new MemberPresentation.Kind(defaults, List.of()));
+  }
+
+  /// Converts the captured default using the setting's declaration to distinguish strings.
+  private static MemberPresentation.Declaration settingDefault(Member member, JsonValue value) {
+    var facts = MemberPresentation.builder();
+    switch (value) {
+      case JsonInteger(long number) -> facts.defaultValue(number);
+      case JsonString(String text) when member.type() == Member.Type.NUMBER -> {
+        int slash = text.indexOf('/');
+        long numerator = Long.parseLong(slash < 0 ? text : text.substring(0, slash));
+        long denominator = slash < 0 ? 1 : Long.parseLong(text.substring(slash + 1));
+        facts.defaultValue(new Rational(numerator, denominator));
+      }
+      case JsonString(String word) -> facts.defaultValue(word);
+      case JsonArray _, JsonBoolean _, JsonNull _, JsonObject _ ->
+          throw new IllegalStateException("invalid captured setting default");
+    }
+    return new MemberPresentation.Declaration(member, facts.build(), List.of());
+  }
+
+  private static ByteBuffer bytes(EditorResult.Source source) {
+    return ByteBuffer.wrap(source.bytes());
+  }
+}

@@ -1,0 +1,10 @@
+checked fixture.checked
+doubled fixture.doubled
+garbled fixture.garbled
+manifested fixture.manifested
+pathed fixture.pathed
+renamed fixture.renamed
+repeated fixture.repeated
+sound fixture.sound
+swollen fixture.swollen
+versioned fixture.versioned

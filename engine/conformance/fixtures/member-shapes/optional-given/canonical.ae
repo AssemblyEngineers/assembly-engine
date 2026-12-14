@@ -1,0 +1,9 @@
+route route3 {
+  class = "transport:freeway_13"
+  points = [[-1021, 64, -3130]]
+  solved = "routes/route3.txt"
+  mode = viaduct
+  stretches = [
+    { from = 600 to = 840 mode = tunnel }
+  ]
+}

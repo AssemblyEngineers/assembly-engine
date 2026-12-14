@@ -1,0 +1,1 @@
+A jar that requires a component the lock does not name: the registry's check of the new lock refuses it, and the second form does not look for the requirement. Verifies R-DIST-29, R-DIST-33.

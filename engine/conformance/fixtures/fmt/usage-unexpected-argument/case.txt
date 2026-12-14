@@ -1,0 +1,1 @@
+`fmt` works on the current directory and takes no path, so a path is a usage error with exit status 2.

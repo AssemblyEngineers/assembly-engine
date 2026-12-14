@@ -1,0 +1,1 @@
+An empty list has no item to put on a line of its own, so it stays `[]` on a line of 121 code points. Verifies R-WRAP-6.

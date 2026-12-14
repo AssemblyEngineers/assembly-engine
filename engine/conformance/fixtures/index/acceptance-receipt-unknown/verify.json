@@ -1,0 +1,2 @@
+{"command":"index verify","event":"started"}
+{"event":"refused","findings":[{"cause":"inconsistent","code":"AE5003","message":"The ownership index is invalid: the receipt the acceptance file names has no index (inconsistent).","name":"the receipt the acceptance file names has no index","path":"index/accepted/a-000000000001.json"}]}

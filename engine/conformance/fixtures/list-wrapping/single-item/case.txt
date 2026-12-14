@@ -1,0 +1,1 @@
+A list of one string too long for a line is wrapped to three lines, and the string stays whole on a line that is still past 120, since a string is never broken. Verifies R-WRAP-1 and R-WRAP-4.

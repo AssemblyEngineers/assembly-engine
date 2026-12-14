@@ -1,0 +1,4 @@
+settings section {
+  floor = -64
+  ceiling = 319
+}

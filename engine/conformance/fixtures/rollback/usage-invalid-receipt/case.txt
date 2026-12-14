@@ -1,0 +1,1 @@
+A receipt that is not a receipt id (r- and 12 decimal digits) is a usage error.

@@ -1,0 +1,7 @@
+corner 0 64 0 0
+corner 8 64 0 4
+corner 8 64 8 0
+section 0 0 4 wall wall
+section -3 0 2 pier pier
+slot pinnacle 0 1 3 pier
+brace pier 0 0 wall 0 -1 0 3 0 bf bg bd bs

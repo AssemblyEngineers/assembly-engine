@@ -1,0 +1,4 @@
+invalid
+A `site` block in a design file, a block of a type no table lists, and a `cells` block in
+`site.ae`. Each gets the finding at its type, and the compile checks nothing inside them.
+Verifies `R-LANG-12`, `R-LANG-30`.

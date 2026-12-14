@@ -1,0 +1,1 @@
+The units of bank-beside-water, applied by a version that wrote no rollback_order, so the named receipt has none. A rollback of it keeps plain reverse order, which sends the water before the bank. Verifies R-RESTORE-9.

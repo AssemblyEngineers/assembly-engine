@@ -1,0 +1,4 @@
+corner 0 64 0 0
+corner 8 64 0 3
+corner 8 65 8 0
+section 0 0 deck

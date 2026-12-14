@@ -1,0 +1,5 @@
+site floor {
+  language = 1
+}
+
+road main {}

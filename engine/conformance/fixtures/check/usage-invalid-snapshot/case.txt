@@ -1,0 +1,1 @@
+A snapshot hash with uppercase digits is invalid_value, found once every option is read.

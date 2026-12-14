@@ -1,0 +1,4 @@
+AE2500 unsupported_choice design.ae 3:10
+AE2500 unsupported_choice design.ae 5:22
+AE2004 unsupported_adoption design.ae 12:11
+AE2004 unsupported_look design.ae 16:10

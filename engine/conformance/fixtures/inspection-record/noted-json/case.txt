@@ -1,0 +1,1 @@
+One render noted by site-lead as a JSON event stream: started, then finished with the record's path, and the record of that one render.

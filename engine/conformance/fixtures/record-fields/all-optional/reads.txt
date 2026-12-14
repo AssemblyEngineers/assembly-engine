@@ -1,0 +1,9 @@
+empty | record(rows, 0).has(width) | false
+empty | record(rows, 0).has(face) | false
+empty | record(rows, 0).number(width) | IllegalStateException
+empty | record(rows, 0).element(face) | IllegalStateException
+some | record(rows, 0).has(width) | true
+some | record(rows, 0).number(width) | 1/2
+some | record(rows, 1).has(width) | false
+some | record(rows, 1).number(width) | IllegalStateException
+some | record(rows, 2).has(width) | IllegalArgumentException

@@ -1,0 +1,1 @@
+Completion offers the members a block does not hold with the name of their type, NUMBER among them, and a hover of a member's name gives NUMBER with whether it is required. Verifies R-NUM-23.

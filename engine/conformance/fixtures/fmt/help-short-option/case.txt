@@ -1,0 +1,2 @@
+`-h` does not ask for help: where the command word is due it is an option `ae` does not take, a
+usage error `AE1003 unknown_option` with exit status 2 (R-HELP-5).

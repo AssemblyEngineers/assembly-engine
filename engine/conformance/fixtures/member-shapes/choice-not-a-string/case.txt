@@ -1,0 +1,1 @@
+A value that is no string gets wrong_type alone and no AE2500. Verifies R-SHAPE-11.

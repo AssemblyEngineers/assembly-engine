@@ -1,0 +1,493 @@
+package org.assemblyengine.engine.language;
+
+import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.language.syntax.Utf8;
+
+/// A site directory on disk: which of its files the language reads, and reading and writing them.
+/// Symbolic links are not followed, so a linked file or directory is not read, except that a
+/// library's own directory is followed when it is a link.
+///
+/// The scratch-file helpers and [#relative(Path, Path)] are not about sites. They live here because
+/// the stores that write beside a site share them.
+public final class SiteDirectory {
+  private static final String ROOT = ".";
+
+  private SiteDirectory() {}
+
+  /// The files the language reads in a site directory, as paths relative to it with `/` separators,
+  /// in code point order: `site.ae` and the design files.
+  public static List<String> list(Path site) throws EngineIoException {
+    return list(site, List.of());
+  }
+
+  /// The files the language reads in a site directory as [#list(Path)] gives them, with the design
+  /// files of each library whose directory, relative to the site, `libraries` lists. A library's
+  /// own directory is followed when it is a link, as the registry follows it, and nothing inside it
+  /// is.
+  public static List<String> list(Path site, List<String> libraries) throws EngineIoException {
+    var found = new ArrayList<String>();
+    try {
+      Path root = site.toRealPath();
+      walk(root, "", found);
+
+      for (String library : libraries) {
+        walk(root.resolve(library).toRealPath(), library + "/", found);
+      }
+    } catch (EngineIoException e) {
+      throw e;
+    } catch (IOException e) {
+      throw new EngineIoException(ROOT, "listing the site", e);
+    }
+
+    return Language.files(found, libraries);
+  }
+
+  /// Resolves an absolute editor document path to the identity used by capture, or refuses it.
+  public static Optional<String> editorDocumentPath(Path site, List<String> libraries, Path path)
+      throws EngineIoException {
+    Optional<String> candidate = eligiblePath(site, libraries, path);
+    if (candidate.isEmpty()) {
+      return Optional.empty();
+    }
+    String identity = candidate.get();
+    if (Language.files(List.of(identity), libraries).isEmpty()) {
+      return Optional.empty();
+    }
+    return list(site, libraries).contains(identity) || safeNewPath(site, libraries, identity)
+        ? Optional.of(identity)
+        : Optional.empty();
+  }
+
+  /// Resolves a data file path using the same roots and link rules as data capture.
+  public static Optional<String> editorDataPath(Path site, List<String> libraries, Path path) {
+    Optional<String> reserved = watchedSolved(site, libraries, path);
+    if (reserved.isPresent()) return reserved;
+    Optional<String> candidate = eligiblePath(site, libraries, path);
+    if (candidate.isEmpty()) {
+      return Optional.empty();
+    }
+    String identity = candidate.get();
+    if (privateStore(identity)) return Optional.empty();
+    boolean data =
+        identity.startsWith("data/")
+            || libraries.stream().anyMatch(library -> identity.startsWith(library + "/data/"));
+    Path file = site.resolve(identity);
+    return data
+            && (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
+                || safeNewPath(site, libraries, identity))
+        ? candidate
+        : Optional.empty();
+  }
+
+  /// The entry itself can invalidate binding, even if it is a directory or a dangling link.
+  private static Optional<String> watchedSolved(Path site, List<String> libraries, Path path) {
+    if (!path.isAbsolute() || !path.normalize().equals(path) || path.getParent() == null)
+      return Optional.empty();
+    Path root = site.toAbsolutePath().normalize();
+    if (!path.startsWith(root) || path.equals(root)) return Optional.empty();
+    Path owner = ownerRoot(root, libraries, path);
+    Path below = owner.relativize(path);
+    if (below.toString().isEmpty() || !below.getName(0).toString().equals("data"))
+      return Optional.empty();
+    if (below.getNameCount() > 1 && !below.getName(1).toString().equals("solved"))
+      return Optional.empty();
+    if (!path.getParent().equals(root) && eligiblePath(site, libraries, path.getParent()).isEmpty())
+      return Optional.empty();
+    return Optional.of(relative(root, path));
+  }
+
+  /// Only the site root and locked library roots own reserved data directories.
+  private static Path ownerRoot(Path site, List<String> libraries, Path path) {
+    for (String library : libraries) {
+      Path owner = site.resolve(library);
+      if (path.startsWith(owner)) return owner;
+    }
+    return site;
+  }
+
+  /// Rejects escapes and forbidden links before normalizing a path beneath the site.
+  private static Optional<String> eligiblePath(Path site, List<String> libraries, Path path) {
+    Path root = site.toAbsolutePath().normalize();
+    if (!path.isAbsolute()
+        || !path.startsWith(root)
+        || path.getNameCount() <= root.getNameCount()) {
+      return Optional.empty();
+    }
+
+    Path relative = Path.of("");
+    for (Path name : path.subpath(root.getNameCount(), path.getNameCount())) {
+      if (name.toString().equals("..")) {
+        if (relative.getNameCount() == 0
+            || relative.toString().isEmpty()
+            || libraries.contains(relative.toString())) {
+          return Optional.empty();
+        }
+        relative = relative.getParent();
+        if (relative == null) {
+          relative = Path.of("");
+        }
+      } else if (!name.toString().equals(".")) {
+        relative = relative.resolve(name);
+        String candidate = relative(root, root.resolve(relative));
+        if (Files.isSymbolicLink(root.resolve(relative)) && !libraries.contains(candidate)) {
+          return Optional.empty();
+        }
+      }
+    }
+
+    Path absolute = root.resolve(relative);
+    Path owner = ownerRoot(root, libraries, absolute);
+    return ReservedPaths.correction(relative(owner, absolute), owner, root).isEmpty()
+        ? Optional.of(relative(root, absolute))
+        : Optional.empty();
+  }
+
+  /// The effective designs and the disk bytes, or absence, of each accepted open design.
+  public static final class Capture {
+    private final Map<String, byte[]> effective;
+    private final Map<String, byte[]> disk;
+    private final Set<String> absent;
+
+    private Capture(Map<String, byte[]> effective, Map<String, byte[]> disk, Set<String> absent) {
+      this.effective = copyBytes(effective);
+      this.disk = copyBytes(disk);
+      this.absent = Set.copyOf(absent);
+    }
+
+    /// The effective design bytes.
+    public Map<String, byte[]> effective() {
+      return copyBytes(effective);
+    }
+
+    /// The disk bytes of open designs that exist.
+    public Map<String, byte[]> disk() {
+      return copyBytes(disk);
+    }
+
+    /// The paths of open designs absent from disk.
+    public Set<String> absent() {
+      return absent;
+    }
+  }
+
+  private static Map<String, byte[]> copyBytes(Map<String, byte[]> source) {
+    var copy = new LinkedHashMap<String, byte[]>();
+    source.forEach((path, bytes) -> copy.put(path, bytes.clone()));
+    return java.util.Collections.unmodifiableMap(copy);
+  }
+
+  /// Captures the design files with open buffers overlaid, preserving invalid disk UTF-8, and the
+  /// disk view beside it, in one read, so a later disk change cannot alter the open-file record. An
+  /// open design that is not yet on disk participates when no symbolic link leads to its path.
+  public static Capture captureWithDisk(
+      Path site, List<String> libraries, Map<String, byte[]> buffers) throws EngineIoException {
+    List<String> disk = list(site, libraries);
+    Set<String> diskPaths = Set.copyOf(disk);
+    var paths = new ArrayList<>(disk);
+    for (String buffer : buffers.keySet()) {
+      Path absolute = site.resolve(buffer);
+      Path owner = ownerRoot(site, libraries, absolute);
+      if (ReservedPaths.correction(relative(owner, absolute), owner, site).isEmpty())
+        paths.add(buffer);
+    }
+    var captured = new LinkedHashMap<String, byte[]>();
+    var diskBytes = new LinkedHashMap<String, byte[]>();
+    var absent = new java.util.LinkedHashSet<String>();
+
+    for (String path : Language.files(paths.stream().distinct().toList(), libraries)) {
+      if (diskPaths.contains(path)) {
+        byte[] bytes = read(site, path);
+        byte[] buffer = buffers.get(path);
+        if (buffer != null) {
+          diskBytes.put(path, bytes);
+        }
+        captured.put(
+            path,
+            buffer != null && Utf8.decode(path, bytes) instanceof Utf8.Decoded.Valid
+                ? buffer.clone()
+                : bytes);
+      } else if (buffers.containsKey(path) && safeNewPath(site, libraries, path)) {
+        captured.put(path, buffers.get(path).clone());
+        absent.add(path);
+      }
+    }
+
+    return new Capture(captured, diskBytes, absent);
+  }
+
+  /// Whether an absent design path stays beneath its site or locked library without a link.
+  private static boolean safeNewPath(Path site, Collection<String> libraries, String path) {
+    Path relative = Path.of(path);
+    if (relative.isAbsolute()
+        || relative.startsWith("..")
+        || !relative.normalize().equals(relative)) {
+      return false;
+    }
+
+    Path current = site;
+    String below = path;
+    for (String library : libraries) {
+      if (path.startsWith(library + "/")) {
+        current = site.resolve(library);
+        below = path.substring(library.length() + 1);
+        break;
+      }
+    }
+    for (Path name : Path.of(below)) {
+      current = current.resolve(name);
+      if (Files.isSymbolicLink(current)) {
+        return false;
+      }
+    }
+    return !Files.exists(current, LinkOption.NOFOLLOW_LINKS);
+  }
+
+  /// Regular file contents and all reserved entries from the same inspection.
+  public record Data(Map<String, byte[]> bytes, List<SolvedFiles.Entry> solved) {
+    public Data {
+      bytes = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(bytes));
+      solved = List.copyOf(solved);
+    }
+  }
+
+  /// Captures regular data files other than private stores under the site and locked libraries,
+  /// without following links below either root. A library directory itself may be a link.
+  public static Data captureData(Path site, List<String> libraries) throws EngineIoException {
+    var paths = new ArrayList<String>();
+    collectData(site, "", paths);
+    for (String library : libraries) {
+      collectData(site.resolve(library), library + "/", paths);
+    }
+
+    var bytes = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
+    for (String path : paths) {
+      bytes.put(path, read(site, path));
+    }
+    var solved = SolvedFiles.capture(site, libraries);
+    bytes.putAll(solved.bytes());
+    return new Data(bytes, solved.solved());
+  }
+
+  /// Adds paths of regular files below one root's data directory.
+  private static void collectData(Path root, String prefix, List<String> paths)
+      throws EngineIoException {
+    Path data = root.resolve(Language.DATA_DIRECTORY);
+    try {
+      if (!ReservedPaths.listed(root, "data")
+          || !Files.isDirectory(data, LinkOption.NOFOLLOW_LINKS)) return;
+      Files.walkFileTree(
+          data,
+          new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(
+                Path directory, BasicFileAttributes attributes) {
+              return reservedChild(data, directory, prefix)
+                  ? FileVisitResult.SKIP_SUBTREE
+                  : FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+              if (attributes.isRegularFile() && !reservedChild(data, file, prefix)) {
+                paths.add(prefix + Language.DATA_DIRECTORY + "/" + relative(data, file));
+              }
+              return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFileFailed(Path file, IOException failure)
+                throws IOException {
+              if (reservedChild(data, file, prefix)) return FileVisitResult.CONTINUE;
+              throw new EngineIoException(
+                  prefix + Language.DATA_DIRECTORY + "/" + relative(data, file),
+                  "listing the site",
+                  failure);
+            }
+          });
+    } catch (EngineIoException e) {
+      throw e;
+    } catch (IOException e) {
+      throw new EngineIoException(prefix + Language.DATA_DIRECTORY, "listing the site", e);
+    }
+  }
+
+  /// Adds the regular files under a directory to `found`, each as `prefix` and its path relative to
+  /// the directory, skipping each directory `Language.skipsDirectory` skips.
+  private static void walk(Path start, String prefix, List<String> found) throws IOException {
+    Files.walkFileTree(
+        start,
+        new SimpleFileVisitor<>() {
+          @Override
+          public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) {
+            String relative = relative(start, directory);
+            boolean skipped =
+                !relative.isEmpty()
+                    && (Language.skipsDirectory(relative)
+                        || ReservedPaths.spelling(relative, "data"));
+            return skipped ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
+          }
+
+          @Override
+          public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+            if (attributes.isRegularFile()) {
+              found.add(prefix + relative(start, file));
+            }
+            return FileVisitResult.CONTINUE;
+          }
+
+          @Override
+          public FileVisitResult visitFileFailed(Path file, IOException failure)
+              throws IOException {
+            String relative = prefix + relative(start, file);
+            String path = relative.isEmpty() ? ROOT : relative;
+            throw new EngineIoException(path, "listing the site", failure);
+          }
+        });
+  }
+
+  /// A site-relative path in the component store namespace, never a member's data file.
+  static boolean privateStore(String path) {
+    return path.equals("data/stores") || path.startsWith("data/stores/");
+  }
+
+  /// Whether a missing data member belongs in the editor input manifest.
+  public static boolean recordAbsence(Path site, List<String> libraries, String path) {
+    if (privateStore(path)) return false;
+    Path absolute = site.resolve(path);
+    Path owner = ownerRoot(site, libraries, absolute);
+    return ReservedPaths.correction(relative(owner, absolute), owner, site).isEmpty();
+  }
+
+  /// Excludes both reserved namespaces and misspellings from ordinary data capture.
+  private static boolean reservedChild(Path data, Path entry, String prefix) {
+    if (!data.equals(entry.getParent())) return false;
+    String name = entry.getFileName().toString();
+    return ReservedPaths.spelling(name, "solved")
+        || (prefix.isEmpty() && ReservedPaths.spelling(name, "stores"));
+  }
+
+  /// Whether a path relative to the site, with `/` separators, is a regular file of the site that
+  /// no symbolic link leads to or is. A path in a library's directory, which `libraries` lists as
+  /// [#list(Path, List)] takes it, is counted from that directory, which is followed when it is a
+  /// link: only a link below it refuses the path. It reads no byte of the file.
+  public static boolean isDataFile(Path site, List<String> libraries, String path) {
+    if (privateStore(path)) return false;
+    Path current = site;
+    String below = path;
+    for (String library : libraries) {
+      if (path.startsWith(library + "/")) {
+        current = site.resolve(library);
+        below = path.substring(library.length() + 1);
+        break;
+      }
+    }
+    if (!ReservedPaths.correction(below, current, site).isEmpty()) return false;
+    if (below.equals("data") || below.startsWith("data/")) {
+      boolean listed;
+      try {
+        listed =
+            ReservedPaths.listed(current, "data")
+                && (!(below.equals("data/solved") || below.startsWith("data/solved/"))
+                    || ReservedPaths.listed(current.resolve("data"), "solved"));
+      } catch (IOException unavailable) {
+        // Existence is a predicate; an unlistable directory authorizes no data path.
+        listed = false;
+      }
+      if (!listed) return false;
+    }
+
+    for (Path name : Path.of(below)) {
+      current = current.resolve(name);
+      if (Files.isSymbolicLink(current)) {
+        return false;
+      }
+    }
+
+    return Files.isRegularFile(current, LinkOption.NOFOLLOW_LINKS);
+  }
+
+  /// The bytes of a file of the site, given as `list` gives it.
+  public static byte[] read(Path site, String file) throws EngineIoException {
+    try {
+      return Files.readAllBytes(site.resolve(file));
+    } catch (IOException e) {
+      throw new EngineIoException(file, "reading the file", e);
+    }
+  }
+
+  /// Replaces a file of the site with new bytes.
+  public static void write(Path site, String file, byte[] bytes) throws EngineIoException {
+    try {
+      Files.write(site.resolve(file), bytes);
+    } catch (IOException e) {
+      throw new EngineIoException(file, "writing the file", e);
+    }
+  }
+
+  /// A new empty file under an unused name that starts with the prefix, for a store to fill and
+  /// move into place. The file gets the permissions that creating a file plainly gets, which follow
+  /// the process umask; `Files.createTempFile` would fix them at owner-only.
+  public static Path createScratchFile(Path directory, String prefix) throws IOException {
+    return createUnused(directory, prefix, Files::createFile);
+  }
+
+  /// A new empty directory under an unused name that starts with the prefix, with the permissions
+  /// that creating a directory plainly gets, which follow the process umask.
+  public static Path createScratchDirectory(Path directory, String prefix) throws IOException {
+    return createUnused(directory, prefix, Files::createDirectory);
+  }
+
+  /// The names are counted up from zero, never drawn at random, and the exclusive creation settles
+  /// a race with another process for a name.
+  private static Path createUnused(Path directory, String prefix, Creation creation)
+      throws IOException {
+    for (long count = 0; ; count++) {
+      Optional<Path> created = createIfUnused(directory.resolve(prefix + count + ".tmp"), creation);
+      if (created.isPresent()) {
+        return created.get();
+      }
+    }
+  }
+
+  /// The created path, or empty when the name is in use, so the next one is tried.
+  private static Optional<Path> createIfUnused(Path path, Creation creation) throws IOException {
+    try {
+      return Optional.of(creation.create(path));
+    } catch (FileAlreadyExistsException _) {
+      return Optional.empty();
+    }
+  }
+
+  /// How a scratch file or directory is created at a path: plainly, with no mode given.
+  @FunctionalInterface
+  private interface Creation {
+    /// Creates the file or directory at the path, and fails when something is already there.
+    Path create(Path path) throws IOException;
+  }
+
+  /// A path under a root, relative to it. The root's own path is empty, and a path in it uses `/`
+  /// whatever the platform's separator.
+  public static String relative(Path root, Path path) {
+    List<String> names = new ArrayList<>();
+    root.relativize(path).forEach(name -> names.add(name.toString()));
+
+    return String.join("/", names);
+  }
+}

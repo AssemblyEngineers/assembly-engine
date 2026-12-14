@@ -1,0 +1,23 @@
+strip alpha {
+  at = {
+    min = [2, -2, 2]
+    max = [3, 0, 2]
+  }
+  block = "minecraft:stone"
+}
+
+strip beta {
+  at = {
+    min = [16, 0, 2]
+    max = [17, 0, 2]
+  }
+  block = "minecraft:stone"
+}
+
+strip gamma {
+  at = {
+    min = [5, -2, 2]
+    max = [5, -1, 2]
+  }
+  block = "minecraft:dirt"
+}

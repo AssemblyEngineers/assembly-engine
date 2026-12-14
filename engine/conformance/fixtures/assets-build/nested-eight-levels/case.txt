@@ -1,0 +1,24 @@
+== shows
+The eighth level is the last that is read: the jar at level 8 supplies a texture (R-ASSETS-16).
+== exit
+0
+== stdout
+built: out.zip
+== archive
+sha256:17b963433fa54641a75fcf7c3eea6cadc080bfa19e38c840d0a6400c2124a51d
+assembly-assets.json {"game":"1.20.1","sources":[{"kind":"client","name":"client.jar","supplied":3},{"kind":"mod","name":"m.jar","supplied":0},{"kind":"mod","name":"m.jar!/META-INF/jars/l2.jar","supplied":0},{"kind":"mod","name":"m.jar!/META-INF/jars/l2.jar!/META-INF/jars/l3.jar","supplied":0},{"kind":"mod","name":"m.jar!/META-INF/jars/l2.jar!/META-INF/jars/l3.jar!/META-INF/jars/l4.jar","supplied":0},{"kind":"mod","name":"m.jar!/META-INF/jars/l2.jar!/META-INF/jars/l3.jar!/META-INF/jars/l4.jar!/META-INF/jars/l5.jar","supplied":0},{"kind":"mod","name":"m.jar!/META-INF/jars/l2.jar!/META-INF/jars/l3.jar!/META-INF/jars/l4.jar!/META-INF/jars/l5.jar!/META-INF/jars/l6.jar","supplied":0},{"kind":"mod","name":"m.jar!/META-INF/jars/l2.jar!/META-INF/jars/l3.jar!/META-INF/jars/l4.jar!/META-INF/jars/l5.jar!/META-INF/jars/l6.jar!/META-INF/jars/l7.jar","supplied":0},{"kind":"mod","name":"m.jar!/META-INF/jars/l2.jar!/META-INF/jars/l3.jar!/META-INF/jars/l4.jar!/META-INF/jars/l5.jar!/META-INF/jars/l6.jar!/META-INF/jars/l7.jar!/META-INF/jars/l8.jar","supplied":1}]}
+assets/minecraft/blockstates/stone.json client blockstate of stone
+assets/minecraft/models/block/stone.json client model of stone
+assets/minecraft/textures/block/deep.png level 8 texture
+assets/minecraft/textures/block/stone.png client texture of stone
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--mods
+mods
+--out
+out.zip

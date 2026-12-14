@@ -1,0 +1,11 @@
+shadow echo {
+  mode = 0
+  on = lantren
+}
+
+beacon lantern {
+  at = {
+    min = [10, 0, 10]
+    max = [10, 0, 10]
+  }
+}

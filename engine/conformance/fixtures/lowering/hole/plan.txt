@@ -1,0 +1,4 @@
+element alpha
+element beta
+element zeta
+conflict 12 -1 12 alpha zeta

@@ -1,0 +1,1 @@
+The deck sets four cells in a row and puts a Terminal at the third, facing east. The position is a cell the deck sets, but the seam cell is the fourth, which the deck also sets, so the condition would be met by the deck itself if the deck's own kind were listed. The deck gets AE3003 with cause terminal_inward, sets no cell and blocks the plan. Verifies R-SEAM-8.

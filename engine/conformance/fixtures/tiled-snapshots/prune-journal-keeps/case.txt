@@ -1,0 +1,1 @@
+The two tiles of an interrupted fetch are in the store with the journal that lists them, and no manifest. Prune removes nothing, so the fetch can be resumed. Verifies R-TILE-39.

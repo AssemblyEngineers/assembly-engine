@@ -1,0 +1,1 @@
+The deck of `deck-fixed`, keyed at its first and its last station with the same three sections, so it never varies. Its runs at every station are those of the fixed profile, and the hole (6, 5) takes `deck` as there (`R-LOWER-428`), ranked as there (`R-LOWER-429`): it sets exactly the cells, with the parts, that `deck-fixed` sets, so `R-LOWER-419` still holds with the fill.

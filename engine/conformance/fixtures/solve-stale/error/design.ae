@@ -1,0 +1,11 @@
+carried bridge {
+  on = trunk
+}
+
+road trunk {
+  width = 5
+}
+
+road x {
+  width = -1
+}

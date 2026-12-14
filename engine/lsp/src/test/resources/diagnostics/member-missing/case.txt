@@ -1,0 +1,3 @@
+A required member left out, which needs a value only the author can choose.
+base: one-box
+inputs: none

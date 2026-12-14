@@ -1,0 +1,4 @@
+Usage: ae fix [--help]
+Applies the fixes the finding catalog marks mechanical, then writes every file
+of the site in canonical form.
+      --help   Print this help, and run nothing. Not with --json.

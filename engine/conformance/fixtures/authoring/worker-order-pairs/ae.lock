@@ -1,0 +1,17 @@
+{
+  "components": {
+    "fixture.o_api_export": "sha256:49af992c4a49c2d7114a5ff61abec1aab8fc49928ea3d8bae92b04a89c7d6350",
+    "fixture.o_component_entry": "sha256:73f02f6c8e95dd7576e8a430ec4505b2d12216d441b14cbb30b42567f3cd90ea",
+    "fixture.o_counted": "sha256:0334ee6a0e890d77313d277f6ddf15dba5cc888d8d360760ef7e8177ddd482e8",
+    "fixture.o_entry_shadow": "sha256:4c6372582cdd805f0ff2ff84d28c78ef8d371da5145e3c110b1b3a8d68799a8e",
+    "fixture.o_export_entry": "sha256:c0766e89dfd786155fd27fef68c314dc779c49e75e75f71812be697069d878d4",
+    "fixture.o_jar_api": "sha256:6a7c5379780b873755ef21f30759b622573dcb55654bd182f99f03c0067671b2",
+    "fixture.o_major": "sha256:e7a14c286570b588f6754b0ce2aff7c00fb9cf30075ce7f9adb97b23a149c89e",
+    "fixture.o_shadow_component": "sha256:d7a1b0dda4868b73e9534feab23c2e84e7bd655d9386c9702073e5ce11f19fad",
+    "fixture.o_two_exports": "sha256:ae577813a0cdfc8b343988ae4663827d95f4422bbf20fcc44570e160eda54f40",
+    "fixture.o_uncounted": "sha256:1df4d62458db2278c173831d12b5a9538f4f4160444cbde36fa119828d5f03ee",
+    "fixture.twin_a": "sha256:645e18977cc5889d0d837483098e68cc34ac859d08bf1a3d3952f8c80ea36b0c",
+    "fixture.twin_b": "sha256:e3593ae807727ac2045376113eb874806cde13c3154e40c93c129227b8af611a"
+  },
+  "libraries": {}
+}

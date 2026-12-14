@@ -1,0 +1,26 @@
+# Each row lists the only modules a module may depend on. Review changes to this graph
+# with a maintainer. moduleTableCheck enforces it in Gradle and module-info.java.
+#
+# The sync mod and the Engine client share canonical JSON and protocol types on Java 17.
+# Only version modules may depend on Minecraft or Fabric. sync-core defines the game
+# interface, which keeps the other modules independent of any game version.
+#
+# Extensions see the dependency-free extension API. The CLI enters the engine through
+# its exported package. The world module lets readers use the same snapshot and ground
+# rules as the engine without depending on the compiler.
+#
+# The language server and the serve process share workspace scheduling, open buffers,
+# snapshot identity and cell runs. The CLI supplies the language server to serve.
+canonical-json:
+extension-api:
+authoring-api: extension-api
+authoring: engine authoring-api extension-api canonical-json
+world: extension-api sync-protocol canonical-json
+engine: extension-api sync-protocol canonical-json world
+workspace: engine canonical-json
+lsp: workspace engine canonical-json
+serve: workspace engine canonical-json
+cli: engine canonical-json lsp serve authoring
+sync-protocol: canonical-json
+sync-core: sync-protocol canonical-json
+sync-mod-1.20.1: sync-core sync-protocol canonical-json

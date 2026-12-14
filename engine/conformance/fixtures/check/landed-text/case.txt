@@ -1,0 +1,1 @@
+A snapshot read after the apply in which every cell of the floor holds stone: every write cell of the applied plan holds its to and the designs are those applied, and the floor stands on stone, so no component newly floats and the build landed.

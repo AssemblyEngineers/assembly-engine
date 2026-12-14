@@ -1,0 +1,1 @@
+fixture.apex requires fixture.left and fixture.right, which both require fixture.base. The walk is breadth first, so fixture.base comes after both, and it is fetched once. Verifies R-DIST-22.

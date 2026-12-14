@@ -1,0 +1,1 @@
+{"code":-32602,"data":{"finding":{"cause":"not_a_zip","code":"AE7003","message":"The asset archive not-a-zip.zip cannot be read: not_a_zip.","name":"not-a-zip.zip"}},"message":"Invalid params"}

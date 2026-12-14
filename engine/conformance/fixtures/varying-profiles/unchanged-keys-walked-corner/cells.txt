@@ -1,0 +1,85 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 2 64 0 east
+station 3 3 64 0 east
+station 4 4 64 0 east
+station 5 5 64 0 east
+station 6 6 64 0 east
+station 7 7 64 0 east
+station 8 8 64 0 east
+station 9 8 64 1 south
+station 10 8 64 2 south
+station 11 8 64 3 south
+station 12 8 64 4 south
+station 13 8 64 5 south
+station 14 8 64 6 south
+station 15 8 64 7 south
+station 16 8 64 8 south
+place 0 0 -2 0 0 wall+out out 0 64 -2
+place 0 1 2 0 0 wall+in in 0 64 2
+place 1 0 -2 0 0 wall+out out 1 64 -2
+place 1 1 2 0 0 wall+in in 1 64 2
+place 2 0 -2 0 0 wall+out out 2 64 -2
+place 2 1 2 0 0 wall+in in 2 64 2
+place 3 0 -2 0 0 wall+out out 3 64 -2
+place 3 1 2 0 0 wall+in in 3 64 2
+place 4 0 -2 0 0 wall+out out 4 64 -2
+place 4 1 2 0 0 wall+in in 4 64 2
+place 5 0 -2 0 0 wall+out out 5 64 -2
+place 5 1 2 0 0 wall+in in 5 64 2
+place 6 0 -2 0 0 wall+out out 6 64 -2
+place 6 1 2 0 0 wall+in in 6 64 2
+place 7 0 -2 0 0 wall+out out 7 64 -2
+place 7 1 2 0 0 wall+in in 6 64 2
+place 8 0 -2 0 0 wall+out out 9 64 -1
+place 8 1 2 0 0 wall+in in 6 64 2
+place 9 0 -2 0 0 wall+out out 10 64 1
+place 9 1 2 0 0 wall+in in 6 64 2
+place 10 0 -2 0 0 wall+out out 10 64 2
+place 10 1 2 0 0 wall+in in 6 64 2
+place 11 0 -2 0 0 wall+out out 10 64 3
+place 11 1 2 0 0 wall+in in 6 64 3
+place 12 0 -2 0 0 wall+out out 10 64 4
+place 12 1 2 0 0 wall+in in 6 64 4
+place 13 0 -2 0 0 wall+out out 10 64 5
+place 13 1 2 0 0 wall+in in 6 64 5
+place 14 0 -2 0 0 wall+out out 10 64 6
+place 14 1 2 0 0 wall+in in 6 64 6
+place 15 0 -2 0 0 wall+out out 10 64 7
+place 15 1 2 0 0 wall+in in 6 64 7
+place 16 0 -2 0 0 wall+out out 10 64 8
+place 16 1 2 0 0 wall+in in 6 64 8
+set 0 64 -2 wall+out
+set 1 64 -2 wall+out
+set 2 64 -2 wall+out
+set 3 64 -2 wall+out
+set 4 64 -2 wall+out
+set 5 64 -2 wall+out
+set 6 64 -2 wall+out
+set 7 64 -2 wall+out
+set 8 64 -2 wall+out
+set 9 64 -2 wall+out
+set 9 64 -1 wall+out
+set 10 64 -1 wall+out
+set 10 64 0 wall+out
+set 10 64 1 wall+out
+set 0 64 2 wall+in
+set 1 64 2 wall+in
+set 2 64 2 wall+in
+set 3 64 2 wall+in
+set 4 64 2 wall+in
+set 5 64 2 wall+in
+set 6 64 2 wall+in
+set 10 64 2 wall+out
+set 6 64 3 wall+in
+set 10 64 3 wall+out
+set 6 64 4 wall+in
+set 10 64 4 wall+out
+set 6 64 5 wall+in
+set 10 64 5 wall+out
+set 6 64 6 wall+in
+set 10 64 6 wall+out
+set 6 64 7 wall+in
+set 10 64 7 wall+out
+set 6 64 8 wall+in
+set 10 64 8 wall+out

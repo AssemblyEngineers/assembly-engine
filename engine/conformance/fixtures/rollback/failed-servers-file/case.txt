@@ -1,0 +1,1 @@
+A servers file that cannot be read is an I/O failure at its path, with exit status 4, and no server is contacted.

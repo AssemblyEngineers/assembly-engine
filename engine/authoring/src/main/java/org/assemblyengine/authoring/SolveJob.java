@@ -1,0 +1,139 @@
+package org.assemblyengine.authoring;
+
+import java.util.List;
+import java.util.OptionalLong;
+import org.assemblyengine.authoring.api.Job;
+import org.assemblyengine.authoring.api.Outcome;
+import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.extension.api.Name;
+
+/// One job of the worker: one call of a solver, its progress on the way and the cancel it sees.
+///
+/// The solve runs on the thread that calls [#run], and [#cancel] comes from the thread that takes
+/// `ae serve`'s requests, so the worker reads its input while a solve runs. A progress reaches `ae
+/// serve` in the order of the calls, only while the solve runs and only until the cancel is taken.
+/// Once it is taken, nothing of what the solve gives reaches `ae serve` but that the job ended.
+public final class SolveJob {
+  private static final String NO_OUTCOME = "solve returned no outcome";
+
+  private final Catalog catalog;
+  private final ProgressSink sink;
+  private final Job job = new Channel();
+  // Guarded by this job's monitor, which every progress, cancel and end takes.
+  private boolean started;
+  private boolean running;
+  private boolean cancelled;
+
+  /// Where a job's progress goes.
+  @FunctionalInterface
+  public interface ProgressSink {
+    /// Gives `ae serve` one progress of the job.
+    ///
+    /// @param done the work done, at least 0
+    /// @param total the work in all, at least `done`, or empty for a solve that cannot tell
+    void progress(long done, OptionalLong total);
+  }
+
+  /// A job of the worker's loaded parts that has not started.
+  public SolveJob(Catalog catalog, ProgressSink sink) {
+    this.catalog = catalog;
+    this.sink = sink;
+  }
+
+  /// Takes `ae serve`'s cancel of the job: the solve sees it from now on, and gives nothing more.
+  public synchronized void cancel() {
+    cancelled = true;
+  }
+
+  /// Runs the solve and gives what the worker gives `ae serve` when it returns or throws.
+  ///
+  /// @param element the name of the solved element
+  /// @param dataFiles the members of type `DATA_FILE` that the solved element's kind declares
+  /// @throws IllegalStateException when the job has run before
+  public JobEnd run(OfferedSolver solver, Problem problem, Name element, List<Name> dataFiles) {
+    synchronized (this) {
+      if (started) {
+        throw new IllegalStateException("a job runs one solve");
+      }
+      started = true;
+      running = true;
+    }
+    Calls.Called<Outcome> called =
+        catalog
+            .calls()
+            .call(
+                catalog.loader(solver.component()),
+                () -> solver.declaration().solver().solve(problem, job));
+    synchronized (this) {
+      running = false;
+      if (cancelled) {
+        return new JobEnd.Ended();
+      }
+    }
+
+    return switch (called) {
+      case Calls.Called.Threw<Outcome>(Throwable thrown) -> new JobEnd.Failed(summary(thrown));
+      case Calls.Called.GaveNull<Outcome> _ -> new JobEnd.Failed(NO_OUTCOME);
+      case Calls.Called.Gave<Outcome>(Outcome outcome) -> checked(outcome, element, dataFiles);
+    };
+  }
+
+  /// The end of an outcome, failing a solution whose member is no data file member of the kind as a
+  /// solve that throws an [IllegalArgumentException] would.
+  private static JobEnd checked(Outcome outcome, Name element, List<Name> dataFiles) {
+    if (outcome instanceof Solution solution && !dataFiles.contains(solution.member())) {
+      return new JobEnd.Failed(
+          IllegalArgumentException.class.getName()
+              + ": "
+              + solution.member().text()
+              + " is not a data file member of "
+              + element.text());
+    }
+    return JobEnd.of(outcome);
+  }
+
+  /// The binary class name of a throwable, followed by `: ` and its message when it has one.
+  static String summary(Throwable thrown) {
+    String message = thrown.getMessage();
+    return message == null
+        ? thrown.getClass().getName()
+        : thrown.getClass().getName() + ": " + message;
+  }
+
+  /// Gives a progress while the solve runs and before the cancel is taken.
+  private synchronized void report(long done, OptionalLong total) {
+    if (running && !cancelled) {
+      sink.progress(done, total);
+    }
+  }
+
+  private synchronized boolean isCancelled() {
+    return cancelled;
+  }
+
+  /// The job's channel a solver is given.
+  private final class Channel implements Job {
+    @Override
+    public void progress(long done, long total) {
+      if (done < 0 || total < done) {
+        throw new IllegalArgumentException(
+            "a progress of " + done + " of " + total + " is below 0 or past its total");
+      }
+      report(done, OptionalLong.of(total));
+    }
+
+    @Override
+    public void progress(long done) {
+      if (done < 0) {
+        throw new IllegalArgumentException("a progress of " + done + " is below 0");
+      }
+      report(done, OptionalLong.empty());
+    }
+
+    @Override
+    public boolean cancelled() {
+      return isCancelled();
+    }
+  }
+}

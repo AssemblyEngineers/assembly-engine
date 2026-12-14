@@ -1,0 +1,1 @@
+AE8027 not_accepted: Move .ae/stores/test.chain/ to data/stores/test.chain/ by hand.

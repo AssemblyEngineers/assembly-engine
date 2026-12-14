@@ -1,0 +1,4 @@
+AE8016 duplicate_group g_second
+AE8016 duplicate_group ramps
+AE8016 duplicate_group roads
+AE8016 duplicate_member g_first

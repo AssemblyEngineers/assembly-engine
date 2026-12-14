@@ -1,0 +1,7 @@
+{
+  "id": "fixture.strict_random",
+  "api": "0.5.1",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.strict_random.Entry"
+}

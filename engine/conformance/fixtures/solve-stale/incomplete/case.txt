@@ -1,0 +1,1 @@
+The `locked` case with a capture that lacks required material. The incomplete capture comes before every other row, so the run refuses with `AE8026` `incomplete_capture` naming `trunk`, the first element in solve order, and writes nothing. Verifies `R-SOLVE-27`.

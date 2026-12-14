@@ -1,0 +1,1 @@
+A segmented path of three legs whose last climbs from (3, 64, -1) to (3, 72, -9), the band from -2 to -1. Its corners have more than one y, and its holes are found in plan all the same: the column (5, 3) is on neither line and closed in at the turn at (6, 4), a hole (`R-LOWER-423`). It takes -1 and the y 64 of the line cells beside it (`R-LOWER-426`).

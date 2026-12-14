@@ -1,0 +1,6 @@
+element echo
+element ghost
+element idol
+element lantern
+role shapes:body body false
+write 10 0 10 minecraft:stone minecraft:air lantern shapes:body

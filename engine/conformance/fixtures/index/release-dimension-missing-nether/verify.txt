@@ -1,0 +1,1 @@
+AE5003 fingerprint_mismatch at index/manifest.json: The ownership index is invalid: the manifest's files lists minecraft/the_nether/r.0.0/c.2.0.own, which is absent (fingerprint_mismatch).

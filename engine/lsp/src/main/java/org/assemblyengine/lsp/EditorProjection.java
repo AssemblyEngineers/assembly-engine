@@ -1,0 +1,156 @@
+package org.assemblyengine.lsp;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonBoolean;
+import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.core.EditorQuery;
+import org.assemblyengine.engine.core.EditorResult.Source;
+import org.assemblyengine.lsp.SourcePositions.Encoding;
+import org.assemblyengine.lsp.SourcePositions.Position;
+
+/// Projects the Engine's captured editor query results into the selected LSP encoding.
+final class EditorProjection {
+  private final Map<String, Source> sources;
+  private final Function<String, String> uri;
+  private final Encoding encoding;
+
+  EditorProjection(Map<String, Source> sources, Function<String, String> uri, Encoding encoding) {
+    this.sources = Map.copyOf(sources);
+    this.uri = uri;
+    this.encoding = encoding;
+  }
+
+  /// Projects sorted, unique completions into the fixed completion-list shape.
+  JsonObject completion(List<EditorQuery.Completion> completions) {
+    List<JsonValue> items =
+        completions.stream()
+            .distinct()
+            .sorted(Comparator.comparing(EditorQuery.Completion::label, CodePointOrder.INSTANCE))
+            .map(EditorProjection::completionItem)
+            .toList();
+    return new JsonObject(Map.of("isIncomplete", JsonBoolean.FALSE, "items", new JsonArray(items)));
+  }
+
+  /// Projects hover content in the markup the client prefers, and its token range.
+  JsonObject hover(EditorQuery.Hover hover, Initialize.Markup markup) {
+    String kind = markup == Initialize.Markup.MARKDOWN ? "markdown" : "plaintext";
+    var contents =
+        new JsonObject(
+            Map.of(
+                "kind",
+                new JsonString(kind),
+                "value",
+                new JsonString(HoverMarkup.render(hover.doc(), markup))));
+    return new JsonObject(Map.of("contents", contents, "range", range(hover.range())));
+  }
+
+  /// Projects unique locations in URI and position order.
+  JsonArray locations(List<EditorQuery.Range> ranges) {
+    List<JsonValue> locations =
+        ranges.stream().distinct().sorted(locationOrder()).map(this::location).toList();
+    return new JsonArray(locations);
+  }
+
+  /// Projects named top-level symbols in source order.
+  JsonArray symbols(List<EditorQuery.Symbol> symbols) {
+    List<JsonValue> values = symbols.stream().map(this::symbol).toList();
+    return new JsonArray(values);
+  }
+
+  /// Projects one whole-document canonical formatting edit.
+  JsonArray format(String path, String canonical) {
+    String source = source(path);
+    var positions = new SourcePositions(source, encoding);
+    Position end = positions.atOffset(source.length()).orElseThrow();
+    var range = new JsonObject(Map.of("start", position(new Position(0, 0)), "end", position(end)));
+    var edit = new JsonObject(Map.of("range", range, "newText", new JsonString(canonical)));
+    return new JsonArray(List.of(edit));
+  }
+
+  /// Projects a completion's fixed category and detail.
+  private static JsonValue completionItem(EditorQuery.Completion item) {
+    int kind =
+        switch (item.kind()) {
+          case BLOCK -> 7;
+          case MEMBER -> 10;
+          case ELEMENT -> 18;
+          case RESOURCE_ID -> 12;
+          case CHOICE -> 20;
+        };
+    return new JsonObject(
+        Map.of(
+            "label",
+            new JsonString(item.label()),
+            "kind",
+            new JsonInteger(kind),
+            "detail",
+            new JsonString(item.detail())));
+  }
+
+  /// Orders locations by URI and by the source offsets that preserve position order.
+  private Comparator<EditorQuery.Range> locationOrder() {
+    return Comparator.comparing(
+            (EditorQuery.Range range) -> uri.apply(range.path()), CodePointOrder.INSTANCE)
+        .thenComparingInt(EditorQuery.Range::start)
+        .thenComparingInt(EditorQuery.Range::end);
+  }
+
+  private JsonValue location(EditorQuery.Range range) {
+    return new JsonObject(
+        Map.of("uri", new JsonString(uri.apply(range.path())), "range", range(range)));
+  }
+
+  /// Projects one named element with its complete location.
+  private JsonValue symbol(EditorQuery.Symbol symbol) {
+    return new JsonObject(
+        Map.of(
+            "name",
+            new JsonString(symbol.name()),
+            "kind",
+            new JsonInteger(19),
+            "location",
+            location(symbol.range())));
+  }
+
+  /// Converts code-point offsets through the retained text to LSP positions.
+  JsonObject range(EditorQuery.Range range) {
+    String source = source(range.path());
+    var positions = new SourcePositions(source, encoding);
+    int start = source.offsetByCodePoints(0, range.start());
+    int end = source.offsetByCodePoints(0, range.end());
+    return new JsonObject(
+        Map.of(
+            "start",
+            position(positions.atOffset(start).orElseThrow()),
+            "end",
+            position(positions.atOffset(end).orElseThrow())));
+  }
+
+  /// Projects a zero-based line and character pair.
+  private static JsonObject position(Position position) {
+    return new JsonObject(
+        Map.of(
+            "line",
+            new JsonInteger(position.line()),
+            "character",
+            new JsonInteger(position.character())));
+  }
+
+  /// Reads the source captured by the compile that produced these query results.
+  private String source(String path) {
+    Source source = sources.get(path);
+    if (source == null) {
+      throw new IllegalStateException("editor result has no captured source: " + path);
+    }
+    return new String(source.bytes(), StandardCharsets.UTF_8);
+  }
+}

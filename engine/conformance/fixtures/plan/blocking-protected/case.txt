@@ -1,0 +1,1 @@
+An element whose box shares cells with a protection gets no cells, the plan is written and blocks, and the protections file lists the protection.

@@ -1,0 +1,1 @@
+A missing archive and a request for the design layer with no compile: the archive is checked before the compile, so the refusal names the archive. Verifies R-SCENE-12 and R-SCENE-20.

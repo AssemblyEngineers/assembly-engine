@@ -1,0 +1,5 @@
+route3 lowerer setting(min_radius).integer() | 48
+route3 rule setting(min_radius).integer() | 48
+route3 report setting(min_radius).integer() | 48
+route3 rule setting(width).has() | false
+route3 report setting(width).integer() | IllegalStateException

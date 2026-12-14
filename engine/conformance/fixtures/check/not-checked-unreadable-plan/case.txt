@@ -1,0 +1,1 @@
+The applied plan's manifest is the empty object, so the plan reader refuses the applied plan at its schema and the check answers AE5006 invalid_members, named by the plan and placed at its directory, and the damaged directory is left as it is.

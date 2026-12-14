@@ -1,0 +1,14 @@
+[
+  {"id":"blankGroup","groups":[{"id":"empty","label":"   "}]},
+  {"id":"newline","members":[{"name":"height","facts":{"label":"Two\nlines"}}]},
+  {"id":"lineSeparator","members":[{"name":"height","facts":{"description":"Invisible\u2028separator"}}]},
+  {"id":"paragraphSeparator","members":[{"name":"height","facts":{"label":"Invisible\u2029separator"}}]},
+  {"id":"longLabel","members":[{"name":"height","facts":{"label":"12345678901234567890123456789012345678901234567890123456789012345678901234567890🧱"}}]},
+  {"id":"longSingular","members":[{"name":"rows","facts":{"singular":"12345678901234567890123456789012345678901234567890123456789012345678901234567890x"}}]},
+  {"id":"longDescription","members":[{"name":"height","facts":{"description":"123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890x"}}]},
+  {"id":"longUnit","members":[{"name":"height","facts":{"unit":"123456789012345678901234x"}}]},
+  {"id":"controlInChoice","members":[{"name":"mode","facts":{"choices":[{"word":"change","label":"\u0001"}]}}]},
+  {"id":"controlInField","members":[{"name":"rows","fields":[{"name":"rise","facts":{"label":"\t"}}]}]},
+  {"id":"leadingSpace","members":[{"name":"height","facts":{"label":" Height"}}]},
+  {"id":"trailingUnicodeSpace","members":[{"name":"rows","fields":[{"name":"rise","facts":{"description":"Rise\u00a0"}}]}]}
+]

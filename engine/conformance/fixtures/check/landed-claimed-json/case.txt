@@ -1,0 +1,1 @@
+The same check as a JSON event stream: the finished event holds cells_claimed and cells_judged beside the members of a landed verdict, and holds them only because a written cell is claimed (R-CHECK-93).

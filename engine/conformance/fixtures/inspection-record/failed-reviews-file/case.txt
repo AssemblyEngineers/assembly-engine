@@ -1,0 +1,1 @@
+A site where .ae/reviews is a file rather than a directory: the record cannot be moved into place, so the note fails with an I/O fault at the record's path and exit status 4, and the site keeps its files as they were.

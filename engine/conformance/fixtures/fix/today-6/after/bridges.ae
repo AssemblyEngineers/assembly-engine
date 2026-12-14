@@ -1,0 +1,7 @@
+bridge viaduct3 {
+  carries = route3
+  from = 120
+  to = 410
+  type = stacked_aqueduct
+  kit = "kits/limestone.aekit"
+}

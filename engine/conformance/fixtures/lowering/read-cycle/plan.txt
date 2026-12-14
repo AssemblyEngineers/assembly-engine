@@ -1,0 +1,6 @@
+element mirror
+element narcissus
+element obelisk
+element pane
+role shapes:body body false
+write 12 0 12 minecraft:stone minecraft:air obelisk shapes:body

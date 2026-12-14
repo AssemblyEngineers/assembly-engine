@@ -1,0 +1,1 @@
+A quarter turn that can be laid, with a section 33554433 cells to its left, on the outside of the turn, one past the bound of an `across`. Nothing else stops its line, so the bound alone makes the path unfit at that offset, and the element gets the finding. Verifies `R-LOWER-389` and `R-LOWER-393`.

@@ -1,0 +1,9 @@
+kind route
+member class RESOURCE_ID required
+member points POSITIONS required
+member solved DATA_FILE optional
+member mode CHOICE required surface tunnel viaduct
+member stretches RECORDS optional
+field stretches from INTEGER required
+field stretches to INTEGER required
+field stretches mode CHOICE required surface tunnel viaduct

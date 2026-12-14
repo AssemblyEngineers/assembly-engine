@@ -1,0 +1,3 @@
+With `--json`, no line asks for help, so `--help` where the receipt id of `ae check` is due is an
+option `check` does not take: a usage error, `AE1003 unknown_option`, with nothing on standard
+output and exit status 2 (R-HELP-3, R-CHECK-27).

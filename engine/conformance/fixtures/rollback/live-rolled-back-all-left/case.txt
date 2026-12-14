@@ -1,0 +1,1 @@
+A player changed every cell, so the rollback leaves them all and prints each after the rolled back line (R-ROLLBACK-213): its receipt has no request, names the dimension, and is done with no result, and no submission is sent, yet the apply receipt is rolled back and unmerged (R-ROLLBACK-209, R-RCPT-191, R-RCPT-202).

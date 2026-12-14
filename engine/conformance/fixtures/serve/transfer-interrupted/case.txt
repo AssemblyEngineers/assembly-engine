@@ -1,0 +1,1 @@
+Interruption, absent completion and an attempted premature binding publication preserve the prior checkpoint, buffers, context, paths and resynchronization state. Incomplete data produces an internal fault, with no resource outcome. Verifies `R-SERVE-102`, `R-SERVE-103`, `R-SERVE-104`, `R-SERVE-105`, `R-SERVE-110`.

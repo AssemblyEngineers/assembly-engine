@@ -1,0 +1,1 @@
+A list inside a list holds scalars alone, so a record in an inner list is refused at the record, as it was before this contract. Verifies R-SHAPE-4 and R-SHAPE-5.

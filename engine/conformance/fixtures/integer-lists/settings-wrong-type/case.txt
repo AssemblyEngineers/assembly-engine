@@ -1,0 +1,1 @@
+An integer alone is no list of integers for a setting either, and gets wrong_type at its first character. Verifies `R-INTS-3`.

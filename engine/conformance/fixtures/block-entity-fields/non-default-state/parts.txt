@@ -1,0 +1,5 @@
+a_east|cell|0,0,0|body|roadmarks:marker|facing=east|{"style":"arrow"}
+b_lamp|cell|1,0,0|body|roadmarks:lamp|lit=true|-
+c_turn1|stamp|10,0,0|1|1,0,0|body|roadmarks:marker|facing=north|-
+d_turn2|stamp|20,0,0|2|1,0,0|body|roadmarks:marker|facing=north|-
+e_turn3|stamp|30,0,0|3|1,0,0|body|roadmarks:marker|facing=north|-

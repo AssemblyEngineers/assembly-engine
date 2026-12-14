@@ -1,0 +1,1 @@
+A string that is none of the values a choice declares gets AE2500 at its opening quote. Verifies R-SHAPE-11.

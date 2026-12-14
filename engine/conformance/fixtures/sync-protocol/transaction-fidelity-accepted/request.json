@@ -1,0 +1,1 @@
+{"dimension":"minecraft:overworld","key":"site-a:sample:0001","masks":{},"not_after_tick":1728600,"purpose":"fidelity","units":[[{"at":[-29500,64,-29500],"expect":{"block":"minecraft:air","properties":{}},"write":{"block":"minecraft:chest","payload":"CgAACQAFSXRlbXMAAAAAAAA=","properties":{"facing":"north","type":"single","waterlogged":"false"}}}]]}

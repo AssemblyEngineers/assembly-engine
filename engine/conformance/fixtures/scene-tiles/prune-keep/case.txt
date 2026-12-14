@@ -1,0 +1,1 @@
+A store with two tiles, two design cells files and a scratch file that a stopped request left, pruned with one tile and one cells file kept: the other three files and the scratch file go, in ascending code point order of path, each with its remove line. Verifies R-SCENE-67 and R-SCENE-76.

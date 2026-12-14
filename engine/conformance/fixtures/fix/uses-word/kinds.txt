@@ -1,0 +1,4 @@
+component transport
+kind deck
+member span BOX required
+member mode CHOICE optional surface tunnel viaduct

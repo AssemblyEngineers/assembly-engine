@@ -1,0 +1,1 @@
+`--stage` given twice is a usage error, so a plan never has two splits (`R-PLAN-287`).

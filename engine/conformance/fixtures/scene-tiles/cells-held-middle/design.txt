@@ -1,0 +1,6 @@
+compile 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+element ash
+element elm
+element yew
+cell 0 1 0 elm minecraft:stone
+conflict 2 1 0 yew elm ash

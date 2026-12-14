@@ -1,0 +1,1 @@
+A site with no ae.lock gets one that names the added component alone, with no library. Verifies R-DIST-32.

@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "components": {
+    "fixture.apex": {
+      "1.0.0": {"fingerprint": "sha256:0465597201ce9e610d08060b10db5faaad96e982b35e1fd24e4f33992f88039b", "size": 1808}
+    },
+    "fixture.left": {
+      "1.0.0": {"fingerprint": "sha256:7d2d8994dafc80483d333127de5a7c33d43d0e130c27ef9b4443200e4de907e0", "size": 2003}
+    }
+  }
+}

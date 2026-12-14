@@ -1,0 +1,1 @@
+fixture.transport requires fixture.earthworks. Its authoring part names Cut, which fixture.earthworks' authoring part holds in a package it does not export, so the name does not resolve and the worker's load ends. Verifies R-AUTHOR-23.

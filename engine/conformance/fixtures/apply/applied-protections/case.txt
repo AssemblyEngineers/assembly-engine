@@ -1,0 +1,1 @@
+A site with two protections above its floor, which no cell of the plan lies in, is applied as applied-text is: after both infos the sandbox is sent the complete list of the site's .ae/protections.json in its order, with the version one past the info's protection_version of 3, the sandbox answers 200 with that list, and only then is the receipt prepared and the transaction sent.

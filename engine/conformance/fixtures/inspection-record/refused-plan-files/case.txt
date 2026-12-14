@@ -1,0 +1,1 @@
+A plan directory that holds a file the plan does not list, outside renders/ and ir/, is one the plan reader refuses at its first stage, so the note is AE5006 wrong_files, placed at the plan directory, and no record is written.

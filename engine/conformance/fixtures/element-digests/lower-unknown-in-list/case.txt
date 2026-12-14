@@ -1,0 +1,1 @@
+One name in a list that is no extension element stops the lowerer of the element, whatever the other names are. Verifies R-DIGEST-13.

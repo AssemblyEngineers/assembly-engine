@@ -1,0 +1,1 @@
+The lock already has a finding of the registry (fixture.mislabeled names a jar of another id). The block pack checks run only once the lock and its components have none, so the colliding pack adds no finding and the run goes on. Verifies R-DIST-29.

@@ -1,0 +1,3 @@
+junction hub {
+  arms = [north_road, "East Road"]
+}

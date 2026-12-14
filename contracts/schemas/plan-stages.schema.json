@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Plan stages",
+  "description": "The content of stages.json in a plan directory made with ae plan --stage: how many consecutive units of order.json each stage holds.",
+  "type": "object",
+  "required": ["max_cells", "stages"],
+  "additionalProperties": false,
+  "properties": {
+    "max_cells": {
+      "description": "The number --stage gave: the most cells a stage holds. A transaction holds at most 2,000,000 cells.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2000000
+    },
+    "stages": {
+      "description": "The count of units of each stage, in stage order. Each stage takes the units that follow the stage before it.",
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      }
+    }
+  }
+}

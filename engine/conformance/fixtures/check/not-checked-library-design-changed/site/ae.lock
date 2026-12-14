@@ -1,0 +1,6 @@
+{
+  "components": {},
+  "libraries": {
+    "fixture.walls": "sha256:8e3ef788f9016e3b9fabaac2e4b9d85fa1ca89119ccfe9895f3f20ffe2eeb4e9"
+  }
+}

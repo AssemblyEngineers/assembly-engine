@@ -1,0 +1,11 @@
+== shows
+A game version of 65 characters is one too many, so it is `invalid_value` (R-ASSETS-4, R-ASSETS-5, R-ASSETS-6).
+== command
+assets
+build
+--game
+11111111111111111111111111111111111111111111111111111111111111111
+== exit
+2
+== stderr
+AE1003 invalid_value: The command line is not accepted: invalid_value.

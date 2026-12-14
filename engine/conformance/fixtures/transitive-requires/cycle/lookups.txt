@@ -1,0 +1,3 @@
+fixture.north fixture.south.api.Lane fixture.south north_lane
+fixture.outer fixture.south.api.Lane fixture.south outer_lane
+fixture.south fixture.north.api.Rail fixture.north south_rail

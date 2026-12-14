@@ -1,0 +1,1 @@
+{"code":-32602,"data":{"finding":{"cause":"no_design","code":"AE7006","message":"The scene request ae/scene/designCells cannot be answered: no_design.","name":"ae/scene/designCells"}},"message":"Invalid params"}

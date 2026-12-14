@@ -1,0 +1,6 @@
+kind junction
+member arms ELEMENTS required
+member via ELEMENT optional
+read arms facet shapes:frame
+read arms feature size
+read via composed shapes:frame

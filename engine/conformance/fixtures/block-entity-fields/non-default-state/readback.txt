@@ -1,0 +1,2 @@
+roadmarks:lamp|lit=false|CgAAAQAEZ2xvdwEA
+roadmarks:marker|facing=north|CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABXNvbGlkAQAFd2lkdGgDAA==

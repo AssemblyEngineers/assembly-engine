@@ -1,0 +1,5 @@
+minecraft:dark_forest minecraft:grass_block 0 8C927D
+example:dark-odd minecraft:grass_block 0 5C7831
+example:dark-set minecraft:grass_block 0 507A32
+minecraft:dark_forest minecraft:dark_oak_leaves 0 91BD59
+example:dark-odd minecraft:oak_leaves 0 F0F0F0

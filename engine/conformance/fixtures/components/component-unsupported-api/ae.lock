@@ -1,0 +1,10 @@
+{
+  "components": {
+    "fixture.current": "sha256:b5f0fbbf00864cf65408f89ac08898804726e70ad37c8c404ea325fdb8c0380a",
+    "fixture.lower": "sha256:e2b6f7b72a8fe863771c874b95820475f6b8f8a9ff7d4defebd9e0113cae524b",
+    "fixture.major": "sha256:a779677e1d115f7a0081fbf58bd27518d11f879f2b9f523d0fe466eca2495b23",
+    "fixture.minor": "sha256:2bf4844a9d6d6b07e9acf092cdcc5a731aafa4c275e1655dc66df7873d188355",
+    "fixture.patch": "sha256:bf80b4c722c912edec755ae7f2d19b8a916ef3a793e7b8c5a1f0c726157519ff"
+  },
+  "libraries": {}
+}

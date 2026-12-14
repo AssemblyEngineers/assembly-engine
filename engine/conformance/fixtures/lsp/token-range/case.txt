@@ -1,0 +1,1 @@
+An unknown member produces a token-wide diagnostic, explained, and a hover of that explanation. Verifies `R-LSP-128`, `R-LSP-130`, `R-LSP-14`, `R-LSP-57`, `R-LSP-58`, `R-LSP-61`, `R-LSP-136`, `R-LSP-137`, `R-LSP-117`, `R-LSP-157`, `R-LSP-158`, `R-LSP-159`, `R-LSP-160`.

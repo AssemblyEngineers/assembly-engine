@@ -1,0 +1,1 @@
+The chunk of the receipt's cells is unsafe, so the read gives them no content, and rollback refuses with AE6009 unknown_content rather than leaving them: nothing shows what they hold, and unknown terrain is never read as air. No receipt is written and no submission sent (R-ROLLBACK-206).

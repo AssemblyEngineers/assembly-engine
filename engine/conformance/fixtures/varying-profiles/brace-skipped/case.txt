@@ -1,0 +1,1 @@
+Keys whose section counts differ, so each holds until the next, a step (`R-LOWER-403`): the section `cap` is at stations 3 to 5 only. A brace from the deck at a station to the cap at the next, at every station, has instances only where both ends' sections are there, from stations 2, 3 and 4, and none from station 8, whose next station is past the path (`R-LOWER-413`).

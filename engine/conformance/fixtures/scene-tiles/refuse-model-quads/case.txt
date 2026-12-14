@@ -1,0 +1,1 @@
+A tile that has more quads than the bound and a block with a number out of range: the number is what the request is refused for. Verifies R-SCENE-22 and R-SCENE-73.

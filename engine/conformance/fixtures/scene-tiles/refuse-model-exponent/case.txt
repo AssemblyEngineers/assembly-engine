@@ -1,0 +1,1 @@
+A block whose face has a texture number of 1e999999999: the request is refused, without working the number out. Verifies R-SCENE-14, R-SCENE-70 and R-SCENE-73.

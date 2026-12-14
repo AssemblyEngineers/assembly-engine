@@ -1,0 +1,5 @@
+alpha 0 columns 2 -3 2 2 2 2 minecraft:dirt shapes:body body false fill minecraft:dirt
+beta 0 columns 4 -3 2 4 1 2 minecraft:stone shapes:body body false fill minecraft:dirt
+delta 0 solid 6 0 6 6 0 6 shapes:body body false pillar minecraft:stone
+gamma 0 columns 20 0 2 20 1 2 minecraft:dirt shapes:body body false fill minecraft:dirt
+zeta 0 columns 6 -2 6 6 3 6 minecraft:dirt shapes:body body false fill minecraft:dirt

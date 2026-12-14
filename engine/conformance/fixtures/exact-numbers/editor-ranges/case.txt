@@ -1,0 +1,1 @@
+A decimal and a fraction are each one token. A diagnostic runs from the finding's place to the end of the number, so the zero denominator of 1/0 is covered by its last character alone and the whole of the too large decimal is covered. Verifies R-NUM-24.

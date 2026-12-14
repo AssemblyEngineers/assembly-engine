@@ -1,0 +1,46 @@
+{
+  "format": 1,
+  "components": {
+    "fixture.apex": {
+      "1.0.0": {"fingerprint": "sha256:0465597201ce9e610d08060b10db5faaad96e982b35e1fd24e4f33992f88039b", "size": 1808}
+    },
+    "fixture.base": {
+      "1.0.0": {"fingerprint": "sha256:7bd564657783feb5db3f555e92992df3910897b5e4c7f8c5313218f5a22da145", "size": 1026}
+    },
+    "fixture.bedrock": {
+      "1.0.0": {"fingerprint": "sha256:b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8", "size": 134217729}
+    },
+    "fixture.broken": {
+      "1.0.0": {"fingerprint": "sha256:49b135c2671c7b82c7f5fe5faa38676dc18c53a768bacdf920adef4f7c6c67ee", "size": 63}
+    },
+    "fixture.chests": {
+      "1.0.0": {"fingerprint": "sha256:d1d49751b18e379d900ba09db37e88b852129c8b0ef7a233a5d77e00eaff391d", "size": 1116}
+    },
+    "fixture.earthworks": {
+      "1.9.0": {"fingerprint": "sha256:552d77fbd882f235f0564e07d20aa4e9c85e51b82e02d0b92238447e5f0b7403", "size": 1382},
+      "1.10.0": {"fingerprint": "sha256:d89185f7da94b4f0ec67d56e8dc55d51b1390fc8485ad4341a914dc511a06950", "size": 1174},
+      "1.2.0": {"fingerprint": "sha256:b5a87b7a90f538e29cdca87ea7be4df08db9dc5e66c1db15a4611752a1195167", "size": 1151}
+    },
+    "fixture.infrastructure": {
+      "1.0.0": {"fingerprint": "sha256:e20393b5b9f9554403f2bd076deb563e015317df63fc80d0e5f5d8e7e81601ef", "size": 2312}
+    },
+    "fixture.left": {
+      "1.0.0": {"fingerprint": "sha256:7d2d8994dafc80483d333127de5a7c33d43d0e130c27ef9b4443200e4de907e0", "size": 2003}
+    },
+    "fixture.mislabeled": {
+      "1.0.0": {"fingerprint": "sha256:b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8", "size": 1115}
+    },
+    "fixture.north": {
+      "1.0.0": {"fingerprint": "sha256:a873b987786dddc3e29ef283aaf119f643093f326cb5a652afbd1bc7ffb29773", "size": 1900}
+    },
+    "fixture.right": {
+      "1.0.0": {"fingerprint": "sha256:ca767e5ed512fadbf0a6fb987932405b672c38233109be9cb79874c6f3a62796", "size": 2013}
+    },
+    "fixture.south": {
+      "1.0.0": {"fingerprint": "sha256:000fa0691fb93eee70bce5c5b3f4521a636e89845403864ee2ed3d6b2402d040", "size": 1900}
+    },
+    "fixture.transport": {
+      "1.0.0": {"fingerprint": "sha256:f3e9198d92a77585e1c2b071673b96c45c527482cbf7e87eb3be3fb4c7cc25f0", "size": 1652}
+    }
+  }
+}

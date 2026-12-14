@@ -1,0 +1,42 @@
+station 0 0 60 0 east
+station 1 1 61 0 east
+station 2 2 62 0 east
+station 3 3 63 0 east
+station 4 4 64 0 east
+station 5 5 65 0 east
+station 6 6 66 0 east
+place 0 0 0 0 0 p c 0 60 0
+place 0 1 0 1 1 q - 0 61 0
+place 1 0 0 0 0 p c 1 61 0
+place 1 1 0 1 1 q - 1 62 0
+place 2 0 0 0 0 p c 2 62 0
+place 2 1 0 1 1 q - 2 63 0
+place 3 0 3 0 0 p c 3 63 3
+place 3 1 0 1 1 r - 3 64 0
+place 4 0 3 0 0 p c 4 64 3
+place 4 1 0 1 1 r - 4 65 0
+place 5 0 3 0 0 p c 5 65 3
+place 5 1 0 1 1 r - 5 66 0
+place 6 0 3 0 0 p c 6 66 3
+place 6 1 0 1 1 r - 6 67 0
+set 0 60 0 p
+set 0 61 0 q
+set 1 61 0 p
+set 1 62 0 q
+set 2 62 0 p
+set 2 62 1 p
+set 2 62 2 p
+set 3 62 2 p
+set 3 62 3 p
+set 2 63 0 q
+set 2 63 1 p
+set 2 63 2 p
+set 3 63 2 p
+set 3 63 3 p
+set 3 64 0 r
+set 4 64 3 p
+set 4 65 0 r
+set 5 65 3 p
+set 5 66 0 r
+set 6 66 3 p
+set 6 67 0 r

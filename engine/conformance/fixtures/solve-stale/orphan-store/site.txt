@@ -1,0 +1,6 @@
+solver test.chain lay carried road
+accepted bridge
+accepted trunk
+owner test.chain trunk
+owner test.chain old
+owner test.chain gone

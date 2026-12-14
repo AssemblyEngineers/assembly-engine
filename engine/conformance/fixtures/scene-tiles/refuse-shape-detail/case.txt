@@ -1,0 +1,1 @@
+Layers given as a string and a detail of 5: the shape of the parameters is checked first, so the request is refused as invalid parameters with no finding, though the detail is wrong too. Verifies R-SCENE-8, R-SCENE-12 and R-SCENE-13.

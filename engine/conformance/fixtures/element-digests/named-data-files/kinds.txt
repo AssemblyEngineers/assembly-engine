@@ -1,0 +1,7 @@
+kind track
+member width INTEGER required
+member solved DATA_FILE required
+kind reader
+member arms ELEMENTS required
+read arms digest
+lowerer arms reads

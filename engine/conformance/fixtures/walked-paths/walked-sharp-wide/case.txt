@@ -1,0 +1,1 @@
+The corners of `walked-sharp-right` with sections 2 cells either side. On the outside the line follows an arc of radius 2 around the corner, so it rounds the corner and leaves (10, -2) out, where a mitre would take it; on the inside the offset legs meet at (6, 2). Verifies `R-LOWER-382`, `R-LOWER-390` and `R-LOWER-396`.

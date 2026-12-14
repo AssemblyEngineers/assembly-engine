@@ -1,0 +1,7 @@
+cells floor {
+  box = {
+    min = [0, 8, 0]
+    max = [15, 8, 15]
+  }
+  block = "minecraft:dirt"
+}

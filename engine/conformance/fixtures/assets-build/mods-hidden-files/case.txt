@@ -1,0 +1,24 @@
+== shows
+A file of the mods folder whose name starts with `.` is not a mod: neither the `._a.jar` that macOS writes beside `a.jar` when it copies a folder to a share (which a read would refuse as no zip file), nor a `.b.jar` that is a sound jar with a texture, which is left out of the archive (R-ASSETS-14).
+== exit
+0
+== stdout
+built: out.zip
+== archive
+sha256:fc30dc5835a3ceb55eaaaa70aa073fdcc5564d05ce50c1d26685a20e544da935
+assembly-assets.json {"game":"1.20.1","sources":[{"kind":"client","name":"client.jar","supplied":3},{"kind":"mod","name":"a.jar","supplied":1}]}
+assets/minecraft/blockstates/stone.json client blockstate of stone
+assets/minecraft/models/block/stone.json client model of stone
+assets/minecraft/textures/block/mod.png mod a texture
+assets/minecraft/textures/block/stone.png client texture of stone
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--mods
+mods
+--out
+out.zip

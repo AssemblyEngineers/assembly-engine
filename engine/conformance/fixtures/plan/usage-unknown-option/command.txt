@@ -1,0 +1,7 @@
+plan
+--snapshot
+bda5
+--server
+main
+--registry
+0fd2

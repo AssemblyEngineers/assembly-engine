@@ -1,0 +1,1 @@
+A store that holds the tile of format 2 for the same inputs, drawn with water as a fallback cube: the request builds the tile of format 3 at its own name and leaves the older file as it is. Verifies R-SCENE-98.

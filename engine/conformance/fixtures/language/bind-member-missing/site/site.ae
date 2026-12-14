@@ -1,0 +1,6 @@
+site hall {
+  dimension = "minecraft:overworld"
+  bounds = {
+    min = [0, 0, 0]
+  }
+}

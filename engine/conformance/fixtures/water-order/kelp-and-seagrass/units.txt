@@ -1,0 +1,5 @@
+wall|4,0,0|minecraft:stone|minecraft:air|-
+tall|3,0,0|minecraft:tall_seagrass[half=upper];minecraft:tall_seagrass[half=lower]|minecraft:water;minecraft:water|-
+grass|2,0,0|minecraft:seagrass|minecraft:water|-
+stem|1,0,0|minecraft:kelp_plant|minecraft:water|-
+kelp|0,0,0|minecraft:kelp[age=0]|minecraft:water|-

@@ -1,0 +1,8 @@
+{
+  "id": "fixture.manifested",
+  "api": "0.5.0",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.manifested.Entry",
+  "authoring": {"api": "0.2.0", "entry": "fixture.manifested.authoring.Tools", "exports": []}
+}

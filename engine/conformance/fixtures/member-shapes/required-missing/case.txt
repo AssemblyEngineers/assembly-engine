@@ -1,0 +1,1 @@
+A design that leaves out two required members gets one missing finding for each at the block's type, in the order of the members' names, and none for the optional members it also leaves out. Verifies R-SHAPE-10.

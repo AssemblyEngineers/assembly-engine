@@ -1,0 +1,9 @@
+invalid
+Values of the wrong kind: a string for `language`, lists of the wrong length or holding a
+string where three integers belong, a list where a string or a box belongs, and an integer
+where a string belongs. Each gets a finding at the value's first character. The string for
+`language` is not an integer, so it gets `wrong_type` alone and no `unsupported_language`.
+Nothing inside a value of the wrong kind is checked, so the `box` written as a list raises
+nothing for the `min` and `max` it lacks, and a box whose `min` and `max` are not lists of
+three integers is not checked for inversion. Verifies `R-LANG-2`, `R-LANG-16`, `R-LANG-17`,
+`R-LANG-31`, `R-LANG-33`.

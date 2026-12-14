@@ -1,0 +1,1 @@
+The marker's mask also names the property lit, which the game sets. A cell that holds the planned payload and differs in the property facing is a cell to write, since no mask names facing, a cell that differs in lit alone is in place, and a cell that equals the plan is in place. A payload that is equal does not make the cell in place when its properties differ. Verifies R-BEF-28.

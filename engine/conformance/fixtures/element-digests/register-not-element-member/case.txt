@@ -1,0 +1,1 @@
+A digest read through a member of another type, or through a member the kind does not declare, is refused as `not_element_member`, once for each kind. Verifies R-DIGEST-16.

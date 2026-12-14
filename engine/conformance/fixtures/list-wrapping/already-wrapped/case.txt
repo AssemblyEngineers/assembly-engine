@@ -1,0 +1,1 @@
+A file in canonical form with a wrapped list is its own canonical form, so formatting it again changes nothing. Verifies R-WRAP-8.

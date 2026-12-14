@@ -1,0 +1,1 @@
+Three elements contend for one cell, named out of order, and the middle one by code point, elm, also sets a stone and contends nowhere else: elm's run is held, as every contender's is, and not only the least, the greatest or a contender of two. Verifies R-SCENE-62.

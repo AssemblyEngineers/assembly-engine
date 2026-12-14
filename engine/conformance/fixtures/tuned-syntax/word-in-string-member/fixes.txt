@@ -1,0 +1,2 @@
+3:11 | Add quotes | Only the quotes are added; the string holds the characters of the word. | "town_hall"
+10:11 | Add quotes | Only the quotes are added; the string holds the characters of the word. | "stone"

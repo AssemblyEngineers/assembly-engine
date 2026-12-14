@@ -1,0 +1,7 @@
+road z {
+  width = 4
+}
+
+tag b {
+  near = z
+}

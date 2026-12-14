@@ -1,0 +1,1 @@
+A kept digest that names no file of the store ends the prune with a finding, printed as its line, and removes nothing, so a mistyped digest never removes the file meant to be kept. Verifies R-SCENE-68 and R-SCENE-76.

@@ -1,0 +1,3 @@
+AE5007 nothing_written chests.ae 1:7
+AE5007 nothing_written fence.ae 1:7
+AE5007 nothing_written verge.ae 1:7

@@ -1,0 +1,1 @@
+A spandrel as a keyed run under the deck, its top fixed at -1 and its bottom rising from -6 to -1 at the crown and falling again, interpolated with halves rounding up (`R-LOWER-405`): at each station it fills the cells from its bottom to its top, one at the crown (`R-LOWER-406`).

@@ -1,0 +1,61 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 1 64 1 east
+station 3 2 64 1 east
+station 4 3 64 1 east
+station 5 3 64 2 east
+station 6 4 64 2 east
+station 7 5 64 2 east
+station 8 5 64 3 east
+station 9 6 64 3 east
+station 10 7 64 3 east
+station 11 7 64 4 east
+station 12 8 64 4 east
+brace 0 0 diagonal east 0 64 0 3 68 1
+brace 0 4 diagonal east 3 64 1 5 68 3
+brace 0 8 diagonal east 5 64 3 8 68 4
+brace 1 2 steep east 1 64 1 1 68 1
+brace 1 6 steep east 4 64 2 4 68 2
+brace 1 10 steep east 7 64 3 7 68 3
+set 0 64 0 chord
+set 1 64 0 chord
+set 1 64 1 chord
+set 2 64 1 chord
+set 3 64 1 chord
+set 3 64 2 chord
+set 4 64 2 chord
+set 5 64 2 chord
+set 5 64 3 chord
+set 6 64 3 chord
+set 7 64 3 chord
+set 7 64 4 chord
+set 8 64 4 chord
+set 1 65 0 bd east
+set 1 65 1 bs east
+set 4 65 2 bs east
+set 6 65 3 bd east
+set 7 65 3 bs east
+set 1 66 1 bs east
+set 2 66 1 bd east
+set 4 66 2 bs east
+set 7 66 3 bs east
+set 7 66 4 bd east
+set 1 67 1 bs east
+set 2 67 1 bd east
+set 4 67 2 bs east
+set 5 67 3 bd east
+set 7 67 3 bs east
+set 7 67 4 bd east
+set 0 68 0 chord
+set 1 68 0 chord
+set 1 68 1 chord
+set 2 68 1 chord
+set 3 68 1 chord
+set 3 68 2 chord
+set 4 68 2 chord
+set 5 68 2 chord
+set 5 68 3 chord
+set 6 68 3 chord
+set 7 68 3 chord
+set 7 68 4 chord
+set 8 68 4 chord

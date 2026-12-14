@@ -1,0 +1,8 @@
+site hall {
+  language = 1
+  dimension = "minecraft:the_nether"
+  bounds = {
+    min = [0, -64, 0]
+    max = [63, 15, 15]
+  }
+}

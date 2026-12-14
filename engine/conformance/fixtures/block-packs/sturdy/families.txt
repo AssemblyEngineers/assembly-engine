@@ -1,0 +1,1 @@
+minecraft:oak_fence fixture.sturdy sha256:76aac73bd7e0f51dc35c064c3efd159d2e4371a592e5e5b6a2d94c1eab4ef9ae

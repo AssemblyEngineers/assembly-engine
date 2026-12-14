@@ -1,0 +1,6 @@
+# A route.
+route   r   {
+    class = "transport:freeway_13"
+  lanes = 4
+  points = [ [1,2,3] , [4, 5, 6] ]
+}

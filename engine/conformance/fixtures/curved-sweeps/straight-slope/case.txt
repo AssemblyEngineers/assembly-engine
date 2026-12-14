@@ -1,0 +1,1 @@
+A path whose radii are all 0 climbs as it goes, and its cells and the lines of its sections keep the rule of straight segments in y as well. Verifies `R-LOWER-380` and `R-LOWER-381`.

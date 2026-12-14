@@ -1,0 +1,1 @@
+A marker with no text and a marker with the style dashed are planned. The block pack at apply no longer declares style as design-set, so the second plan write differs from the default payload in a tag at no design-set path and apply refuses the family as stale_family, although the first write is the default payload and alone would pass. Verifies R-BEF-30.

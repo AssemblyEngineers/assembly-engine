@@ -1,0 +1,2 @@
+{"command":"plan","event":"started","registry":"505d","snapshot":"bda5"}
+{"event":"failed","fault":{"invariant":"IllegalStateException","kind":"engine","message":"the rule boom failed"}}

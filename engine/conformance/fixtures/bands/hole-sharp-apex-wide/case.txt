@@ -1,0 +1,1 @@
+The path of `hole-sharp-apex`, the band from -3 to 3, of width 7. Two cells below the apex are on no line and closed in: (6, 5), as in the narrower band, and (6, 2), further inside the turn (`R-LOWER-423`). Each takes the offset of least size among the cells beside it, 0 and -2 (`R-LOWER-426`).

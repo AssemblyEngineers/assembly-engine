@@ -1,0 +1,2 @@
+empty_deck|deck|bridge/-|-|empty_deck.ae:1:6
+inert|data|-|-|inert.ae:1:6

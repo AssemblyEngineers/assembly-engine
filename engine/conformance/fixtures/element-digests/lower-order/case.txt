@@ -1,0 +1,1 @@
+An element that reads the digest of another is lowered after it although its name comes first in code point order, and an element that reads nothing keeps its place. Verifies R-DIGEST-13.

@@ -1,0 +1,5 @@
+writes .ae/jobs/serve-1
+job trunk test.chain lay
+outcome trunk done
+removes trunk
+exit 1

@@ -1,0 +1,1 @@
+A stone cell with a cleared cell above it and a conflict beside it: the cleared cube and the conflict cube hide nothing, so the stone keeps its up face and its east face, while each flat cube loses the face against the stone. Verifies R-SCENE-42, R-SCENE-44, R-SCENE-46 and R-SCENE-47.

@@ -1,0 +1,12 @@
+corner 0 64 0 0
+corner 16 64 0 0
+key fraction 0/1
+section 0 0 0 deck deck
+section 0 8 8 cable cable
+key fraction 1/2
+section 0 0 0 deck deck
+section 0 2 2 cable cable
+key fraction 1/1
+section 0 0 0 deck deck
+section 0 8 8 cable cable
+brace cable 0 0 deck 0 0 0 2 0 bf bg bd bs

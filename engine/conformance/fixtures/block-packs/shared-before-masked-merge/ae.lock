@@ -1,0 +1,8 @@
+{
+  "components": {
+    "fixture.chests": "sha256:8061350c817d96082a70b4a1ced2a7916d3fb8181e2772fbd393bb2dfac11d2d",
+    "fixture.storage": "sha256:730da89ccc8a49e6ee0fd31e4e23f297e9ceef8c7c997caa87b28ce1aae64a95",
+    "fixture.walls": "sha256:1f6ba790421db8d684ca2cdacc819bea9102b15a829dc0df8fd54ffd06d79ef5"
+  },
+  "libraries": {}
+}

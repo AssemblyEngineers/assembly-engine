@@ -1,0 +1,1 @@
+The second stage's receipt, receipt 2 of the store `applied-staged`, against the snapshot the plan was made from, as a JSON event stream: the floor cell differs, and the two door cells, which belong to the first stage and also differ from air, are not counted, so `cells_differing` is 1 and not 3 (R-CHECK-101, R-CHECK-39, R-CHECK-17).

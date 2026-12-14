@@ -1,0 +1,23 @@
+== shows
+A pack's block state, model and texture each replace the client's whole, and nothing of the client's file is combined with the pack's. The pack's own `pack.mcmeta` is not taken (R-ASSETS-18).
+== exit
+0
+== stdout
+built: out.zip
+== archive
+sha256:f1096087c421353cb6576f8935aeb7904c3c040ebdc1e5ba7f29e16e8fbd9d75
+assembly-assets.json {"game":"1.20.1","sources":[{"kind":"client","name":"client.jar","supplied":0},{"kind":"pack","name":"pack.zip","supplied":3}]}
+assets/minecraft/blockstates/stone.json pack blockstate of stone
+assets/minecraft/models/block/stone.json pack model of stone
+assets/minecraft/textures/block/stone.png pack texture of stone
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--pack
+pack.zip
+--out
+out.zip

@@ -1,0 +1,1 @@
+A receipt id the store holds no receipt for is AE6009 unknown, placed at the directory that receipt would have, before any request.

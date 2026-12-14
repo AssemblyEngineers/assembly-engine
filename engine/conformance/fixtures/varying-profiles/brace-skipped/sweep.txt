@@ -1,0 +1,10 @@
+corner 0 64 0 0
+corner 8 64 0 0
+key station 0
+section 0 0 0 deck deck
+key station 3
+section 0 0 0 deck deck
+section 0 3 3 cap cap
+key station 6
+section 0 0 0 deck deck
+brace deck 0 1 cap 0 0 1 1 0 bf bg bd bs

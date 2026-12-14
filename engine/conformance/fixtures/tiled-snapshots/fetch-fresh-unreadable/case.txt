@@ -1,0 +1,1 @@
+A fetch made without --resume does not read the journal at its request digest, so a journal that is not a journal does not stop it. The fetch names every box, stores the tiles, writes the manifest and removes the file. Verifies R-TILE-14 and R-TILE-15.

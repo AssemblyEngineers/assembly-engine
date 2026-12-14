@@ -1,0 +1,20 @@
+kind a
+member rows RECORDS required
+kind b
+member rows RECORDS required
+field rows file DATA_FILE required
+kind c
+member rows RECORDS required
+field rows from INTEGER optional
+kind d
+member rows RECORDS required
+field rows from INTEGER required
+field rows from INTEGER required
+kind e
+member rows RECORDS required
+field rows from INTEGER required
+field rows area BOX required
+field rows owner RESOURCE_ID required
+field rows mode CHOICE required surface tunnel
+field rows step NUMBER required
+field rows face ELEMENT optional

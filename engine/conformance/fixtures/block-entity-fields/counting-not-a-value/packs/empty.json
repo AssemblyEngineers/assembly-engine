@@ -1,0 +1,7 @@
+{
+  "roadmarks:empty": {
+    "default_payload": "CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABXNvbGlkAQAFd2lkdGgDAA==",
+    "design_set": [],
+    "mask": {"fields": [["Owner"]], "properties": [], "transition": []}
+  }
+}

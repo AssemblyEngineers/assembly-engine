@@ -1,0 +1,7 @@
+begin|ok|none|start;call:begin,state;check:state,proposal;result:session=1
+scratch|ok|none|error:Session open
+move|ok|none|call:move;check:state,proposal;preview:1
+insert|ok|none|call:insert;check:state,proposal;result:handles
+remove|ok|none|call:remove;check:state,proposal;result:handles
+commit|ok|none|call:commit;check:proposal;result:edit
+cancel|ok|none|error:Unknown session

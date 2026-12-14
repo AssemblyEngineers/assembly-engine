@@ -1,0 +1,2 @@
+{"command":"index verify","event":"started"}
+{"event":"refused","findings":[{"cause":"invalid_records","code":"AE5003","message":"The ownership index is invalid: the chunk file holds no record (invalid_records).","name":"the chunk file holds no record","path":"index/minecraft/overworld/r.0.0/c.1.0.own"}]}

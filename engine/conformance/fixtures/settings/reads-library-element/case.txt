@@ -1,0 +1,1 @@
+An element in a design file of a locked library reads the settings of the site, since the library has no settings block of its own. library.ae stands for a design file under the library's directory. Verifies R-SET-18.

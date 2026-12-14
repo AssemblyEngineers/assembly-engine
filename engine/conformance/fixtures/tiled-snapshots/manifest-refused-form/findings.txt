@@ -1,0 +1,3 @@
+AE8017 misnamed bbbb .ae/manifests/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.json
+AE8017 not_canonical 92bf4f .ae/manifests/92bf4f26d8078aca616fe2a4ff1986bc77f7f44fde0d36d055994b6aa490d050.json
+AE8017 invalid_members a07557 .ae/manifests/a07557053c5f3994de0db515207b70aa9dc7a98a1b1c990ad8e96fa3f662f40e.json

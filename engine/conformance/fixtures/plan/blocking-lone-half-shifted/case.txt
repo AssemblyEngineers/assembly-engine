@@ -1,0 +1,1 @@
+An element that sets tall grass over the upper half of the snapshot's tall grass and the air above it would put a lower half above the old lower half, which stays, so it gets no cells, and the plan is written and blocks (`R-PLAN-70`, `R-PLAN-71`).

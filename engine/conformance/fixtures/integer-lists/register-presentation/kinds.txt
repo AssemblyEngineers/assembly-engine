@@ -1,0 +1,14 @@
+kind a
+member radius INTEGERS required minimum 1/2
+kind b
+member radius INTEGERS required minimum 5 maximum 1
+kind c
+member radius INTEGERS optional default 3
+kind d
+member radius INTEGERS required coordinate y
+kind e
+member radius INTEGERS optional inherits depth
+kind f
+member radius INTEGERS optional default 3 minimum 5 maximum 1
+group g
+member heights INTEGERS optional minimum 0 maximum 9 unit blocks singular row

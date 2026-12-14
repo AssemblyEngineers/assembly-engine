@@ -1,0 +1,1 @@
+An option the command does not take is a usage error. Nothing sets the image size, the field of view or the time of day.

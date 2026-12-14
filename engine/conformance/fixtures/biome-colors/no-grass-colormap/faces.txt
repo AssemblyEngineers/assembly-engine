@@ -1,0 +1,6 @@
+example:set minecraft:grass_block 0 91BD59
+minecraft:swamp minecraft:grass_block 0 91BD59
+minecraft:dark_forest minecraft:grass_block 0 91BD59
+example:set minecraft:oak_leaves 0 4488AA
+minecraft:swamp minecraft:oak_leaves 0 6A7039
+minecraft:dark_forest minecraft:water 0 2DC6C0

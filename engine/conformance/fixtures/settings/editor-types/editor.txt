@@ -1,0 +1,4 @@
+completion type set | settings/7/kernel
+completion type s | settings/7/kernel site/7/kernel
+completion type r | route/7/example.transport
+completion type d | downgrade/7/kernel

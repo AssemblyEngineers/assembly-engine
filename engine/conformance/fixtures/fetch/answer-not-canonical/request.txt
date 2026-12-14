@@ -1,0 +1,4 @@
+GET /v1/info
+Authorization: Bearer Zml4dHVyZS1rZXk=
+GET /v1/registry
+Authorization: Bearer Zml4dHVyZS1rZXk=

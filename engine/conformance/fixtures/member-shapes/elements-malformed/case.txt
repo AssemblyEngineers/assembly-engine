@@ -1,0 +1,1 @@
+A string of an element list that is no name gets malformed_element_name at its opening quote, and the others are not affected. Verifies R-SHAPE-15.

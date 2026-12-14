@@ -1,0 +1,8 @@
+component
+add
+--file
+transport.jar
+--file
+earthworks.jar
+--file
+infrastructure.jar

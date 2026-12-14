@@ -1,0 +1,1 @@
+A wall torch style block turned by the variant: an element turned 45 degrees about z and one turned 22.5 degrees about x with rescale, under no turn, under y 90 and under x 90 with y 90, so the element's turn is made first and the variant's turn about the middle of the cell after it. Verifies R-SCENE-32 and R-SCENE-33.

@@ -1,0 +1,12 @@
+corner 0 64 0 0
+corner 8 64 0 0
+key station 0
+section 0 0 0 a up
+section 0 4 4 b down
+section 0 -1 -1 c neg
+section 0 0 0 d wide
+key station 8
+section 0 4 4 a up
+section 0 0 0 b down
+section 0 -5 -5 c neg
+section 3 0 0 d wide

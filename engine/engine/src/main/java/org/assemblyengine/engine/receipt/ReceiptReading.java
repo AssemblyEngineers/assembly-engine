@@ -1,0 +1,38 @@
+package org.assemblyengine.engine.receipt;
+
+import java.util.Optional;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.reader.Abort;
+import org.assemblyengine.engine.reader.Refusal;
+import org.assemblyengine.engine.schema.Tree;
+
+/// Receipt refusal context: every refusal of the receipt store is placed at the store's directory.
+final class ReceiptReading {
+  private ReceiptReading() {}
+
+  /// A refusal of the receipt store for the cause, placed at the store's directory.
+  static Refusal refusal(Cause cause, String reason) {
+    return new Refusal(cause, reason, Optional.of(ReceiptStore.RECEIPTS));
+  }
+
+  /// A refusal of a store whose receipts disagree, which starts with the receipt the disagreement
+  /// is found at so that the reason stands alone in a store of many receipts. The disagreement
+  /// involves other receipts, which the reason names itself.
+  static Refusal disagreement(String receipt, String reason) {
+    return refusal(Cause.INCONSISTENT, ReceiptStore.RECEIPTS + "/" + receipt + ": " + reason);
+  }
+
+  /// The immutable directory prefix carried to every place that can refuse receipt files.
+  record Context(String prefix) {
+    Abort abort(Cause cause, String reason) {
+      return new Abort(refusal(cause, prefix + reason));
+    }
+
+    /// A schema tree whose failures already carry this receipt's directory prefix.
+    Tree tree(JsonValue value) {
+      return Tree.of(
+          value, Cause.INVALID_MEMBERS, prefix + ReceiptFiles.RECEIPT, ReceiptStore.RECEIPTS);
+    }
+  }
+}

@@ -1,0 +1,8 @@
+kind route
+member width INTEGER required
+member after ELEMENT optional
+member arms ELEMENTS optional
+read after digest
+read arms digest
+lowerer after reads
+lowerer arms reads

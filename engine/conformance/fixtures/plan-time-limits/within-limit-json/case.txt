@@ -1,0 +1,1 @@
+With `--json` and a limit of 5m the stream is that of `without-limit-json` byte for byte: the started event is printed once, first, and holds no member for the limit, though the run held it back while the timer was armed (R-TLIMIT-8).

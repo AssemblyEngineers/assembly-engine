@@ -1,0 +1,1 @@
+The plan is applied a second time to a site whose index merged the first apply (the index fixture merged, with the receipt fixture applied): the receipt r-000000000002 ends as the receipt fixture applied-twice has it, and the merge retires each record of the first apply and adds its own (R-INDEX-27), leaving the index fixture merged-twice and an empty lock file.

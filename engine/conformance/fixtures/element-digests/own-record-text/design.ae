@@ -1,0 +1,53 @@
+route e {
+  width = 4
+  stretches = [
+    {
+      from = 600
+      to = 840
+      mode = tunnel
+    },
+    {
+      from = 900
+      to = 960
+      mode = surface
+    }
+  ]
+}
+
+route f {
+  width = 4
+  stretches = [ # the two stretches
+    { from = 600 to = 840 # up to the cutting
+      mode = tunnel },
+
+    # The second one.
+    {from=900   to=960
+     mode=surface}
+  ]
+}
+
+route h {
+  width = 4
+  stretches = [
+    { from = 600 to = 840
+      mode = tunnel },
+    {from=900   to=960
+     mode=surface}
+  ]
+}
+
+route g {
+  width = 4
+  stretches = [
+    {
+      mode = tunnel
+      from = 600
+      to = 840
+    },
+    {
+      from = 900
+      to = 960
+      mode = surface
+    }
+  ]
+}

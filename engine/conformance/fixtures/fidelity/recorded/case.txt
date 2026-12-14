@@ -1,0 +1,1 @@
+The site holds the record that sampled writes, a record of the chest (R-FIDELITY-11), so the chest is not sampled (R-FIDELITY-9): no request of step 7 is sent, the info is not asked for again, and the protection list takes the version of step 2's info, 4 (R-FIDELITY-35). The record is left as it was.

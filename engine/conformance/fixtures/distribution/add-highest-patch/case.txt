@@ -1,0 +1,1 @@
+Two versions that differ only in the patch number: 1.10.10 is higher than 1.10.2, though not as text. Verifies R-DIST-20.

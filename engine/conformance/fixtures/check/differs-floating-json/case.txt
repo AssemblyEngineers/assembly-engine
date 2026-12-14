@@ -1,0 +1,1 @@
+The check of differs-floating as a JSON event stream: the verdict differs has `physical_findings` and no `cells_differing`. Verifies R-CHECK-401.

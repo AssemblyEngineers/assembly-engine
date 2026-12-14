@@ -1,0 +1,1 @@
+A group that one used component and one locked component both register is the used component's alone, so a settings block for it binds without ambiguous_group. Verifies R-SET-3.

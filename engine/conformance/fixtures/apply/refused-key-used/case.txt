@@ -1,0 +1,1 @@
+The mod refuses the submission with key_used. This client never sent the key, so another site sent it first: the receipt is failed with no result (R-RCPT-26), as the receipt fixture refused has it, and the command is refused with a finding placed at the receipt.

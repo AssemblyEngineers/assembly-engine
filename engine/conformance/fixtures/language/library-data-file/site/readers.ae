@@ -1,0 +1,2 @@
+reader r03 { at = { min = [0, 0, 0] max = [0, 0, 0] } data = "hall.txt" }
+reader r04 { at = { min = [0, 0, 0] max = [0, 0, 0] } data = "beams.txt" }

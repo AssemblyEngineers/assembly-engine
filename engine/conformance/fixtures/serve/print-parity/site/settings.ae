@@ -1,0 +1,4 @@
+settings corridor {
+  clearance = 3
+  slope = 2.5
+}

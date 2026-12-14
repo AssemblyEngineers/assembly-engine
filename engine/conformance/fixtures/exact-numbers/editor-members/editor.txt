@@ -1,0 +1,4 @@
+completion members | share/NUMBER
+hover grade | type=NUMBER presence=required
+hover share | type=NUMBER presence=optional
+hover lanes | type=INTEGER presence=required

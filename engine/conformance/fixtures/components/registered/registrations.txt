@@ -1,0 +1,4 @@
+arch fixture.alpha
+arch fixture.beta
+beam fixture.alpha
+column fixture.beta

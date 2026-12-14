@@ -1,0 +1,2 @@
+{"command":"index verify","event":"started"}
+{"event":"refused","findings":[{"cause":"not_canonical","code":"AE5003","message":"The ownership index is invalid: the acceptance file is not canonical JSON (not_canonical).","name":"the acceptance file is not canonical JSON","path":"index/accepted/a-000000000001.json"}]}

@@ -1,0 +1,1 @@
+The same refusal as a JSON stream under a limit of 1h that has not run out: the run held the started event back while the timer was armed and prints it before the refused event, so the stream is that of `refused-json-without-limit` byte for byte (R-TLIMIT-7, R-TLIMIT-8).

@@ -1,0 +1,7 @@
+cells canopy {
+  box = {
+    min = [2, 2, 12]
+    max = [2, 3, 12]
+  }
+  block = "minecraft:oak_leaves"
+}

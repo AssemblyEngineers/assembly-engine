@@ -1,0 +1,1 @@
+The answer to the run's POST /v1/transactions is lost. Apply has read no state of the run, so it sends no restore and no other request, and the apply ends in an I/O failure with no finding and no record (R-FIDELITY-38).

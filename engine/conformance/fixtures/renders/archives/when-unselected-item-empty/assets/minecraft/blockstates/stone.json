@@ -1,0 +1,1 @@
+{"multipart":[{"apply":{"model":"minecraft:block/stone"}},{"apply":{"model":"minecraft:block/stone"},"when":{"AND":[{"OR":[]},{}]}}]}

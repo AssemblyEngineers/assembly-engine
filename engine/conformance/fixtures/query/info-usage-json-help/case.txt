@@ -1,0 +1,10 @@
+== shows
+With --json no line asks for help, so --help is an option info does not take: unknown_option, and the usage error is on standard error in either mode (R-QUERY-2, R-QUERY-3, R-HELP-3).
+== command
+--json
+info
+--help
+== exit
+2
+== stderr
+AE1003 unknown_option: The command line is not accepted: unknown_option.

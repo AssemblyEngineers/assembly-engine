@@ -1,0 +1,2 @@
+R-OGRAV-1 R-OGRAV-3
+Waterlogged content is liquid for priority but need not be free for gravity.

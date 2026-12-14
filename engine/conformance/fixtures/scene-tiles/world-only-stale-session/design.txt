@@ -1,0 +1,5 @@
+compile 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+stale
+version road.ae 3
+element a
+cell 1 1 1 a minecraft:stone

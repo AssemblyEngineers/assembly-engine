@@ -1,0 +1,1 @@
+{"kind":"rollback","plan_id":"p-fa33de085ac59a25","receipt_id":"r-000000000002","request":"sha256:55d0b118f8291bdd520f90b9db50acad4178e51abdc13759eeb40b744fe5be0f","rolls_back":"r-000000000001","server":"sandbox","state":"prepared"}

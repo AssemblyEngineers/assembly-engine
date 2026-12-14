@@ -1,0 +1,192 @@
+package org.assemblyengine.cli;
+
+import java.io.IOException;
+import java.util.Objects;
+import java.util.Optional;
+import org.assemblyengine.authoring.AuthoringParts;
+import org.assemblyengine.authoring.Catalog;
+import org.assemblyengine.authoring.OfferedSolver;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.core.CapturedSolverInputs;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.serve.ToolBinding;
+
+/// One solver and its problem pinned to the same retained binding and generation.
+record WorkerSolve(
+    ToolBinding binding, Catalog catalog, OfferedSolver solver, WorkerProblem problem) {
+  WorkerSolve {
+    problem.forSolver(solver.declaration());
+  }
+
+  /// The common captured generation, before resolving a requested target or solver.
+  record Capture(ToolBinding binding, CapturedSolverInputs inputs, Optional<Catalog> catalog) {}
+
+  /// The selected solver or the first refusal before a job may be allocated.
+  sealed interface Selection {
+    /// A complete problem and registered solver.
+    record Ready(WorkerSolve solve) implements Selection {}
+
+    /// The first condition that prevents starting the job.
+    record Refused(Cause cause) implements Selection {}
+  }
+
+  /// Resolves a standalone request against one retained checkpoint.
+  static Selection select(JsonObject checkpoint, String component, Name solver, String target)
+      throws IOException {
+    return select(checkpoint, StaleOverlay.NONE, component, solver, target);
+  }
+
+  /// Resolves a request of a run that solves every pending element, against the checkpoint with the
+  /// proposals of the run's earlier jobs standing in place of the accepted solved files.
+  static Selection select(
+      JsonObject checkpoint, StaleOverlay overlay, String component, Name solver, String target)
+      throws IOException {
+    var captured = validate(checkpoint).map(value -> overlaid(value, overlay));
+    if (captured.isEmpty()) return new Selection.Refused(Cause.INCOMPLETE_CAPTURE);
+    var capture = captured.orElseThrow();
+    var binding = capture.binding();
+    var element =
+        binding.facts().elements().stream()
+            .filter(value -> value.name().equals(target) && !value.component().equals("kernel"))
+            .findFirst();
+    var problem = element.flatMap(value -> problem(capture, value));
+    var kind =
+        element.flatMap(value ->
+            binding.metadata().orElseThrow().kinds().stream()
+                .filter(candidate -> candidate.component().equals(value.component()))
+                .filter(candidate -> candidate.name().equals(value.kind()))
+                .findFirst());
+    if (element.isPresent()
+        && (problem.isEmpty() || kind.isEmpty() || kind.orElseThrow().solved().isEmpty())) {
+      return new Selection.Refused(Cause.INCOMPLETE_CAPTURE);
+    }
+
+    var registered = loadCatalog(capture);
+    var offered =
+        registered
+            .catalog()
+            .flatMap(catalog -> catalog.solver(component, solver))
+            .filter(_ -> binding.facts().load().orElseThrow().uses().contains(component));
+    if (offered.isEmpty()) return new Selection.Refused(Cause.UNKNOWN_SOLVER);
+    if (element.isEmpty()) return new Selection.Refused(Cause.UNKNOWN_ELEMENT);
+    var selected = element.orElseThrow();
+    if (!offered.orElseThrow().declaration().kinds().contains(new Name(selected.kind()))) {
+      return new Selection.Refused(Cause.WRONG_KIND);
+    }
+    if (binding.metadata().orElseThrow().libraries().keySet().stream()
+        .anyMatch(root -> selected.start().path().startsWith(root + "/"))) {
+      return new Selection.Refused(Cause.LOCKED_LIBRARY);
+    }
+    return new Selection.Ready(
+        new WorkerSolve(
+            binding,
+            registered.catalog().orElseThrow(),
+            offered.orElseThrow(),
+            problem.orElseThrow()));
+  }
+
+  private static Capture overlaid(Capture capture, StaleOverlay overlay) {
+    return new Capture(overlay.apply(capture.binding()), capture.inputs(), capture.catalog());
+  }
+
+  /// Validates and loads the common captured generation before resolving a target.
+  static Optional<Capture> capture(JsonObject checkpoint) throws IOException {
+    var validated = validate(checkpoint);
+    return validated.isEmpty()
+        ? Optional.empty()
+        : Optional.of(loadCatalog(validated.orElseThrow()));
+  }
+
+  /// Validates retained material without registering its authoring parts.
+  static Optional<Capture> validate(JsonObject checkpoint) throws IOException {
+    // The recipe, the world check and the solver's world all read the captured snapshot, and a
+    // large one costs gigabytes for each decode.
+    return Engine.sharingDecodedSnapshots(() -> validateShared(checkpoint));
+  }
+
+  /// Validates retained material while the reads of its snapshot share one decode.
+  private static Optional<Capture> validateShared(JsonObject checkpoint) throws IOException {
+    ToolBinding binding;
+    try {
+      binding = ToolBinding.read(checkpoint);
+    } catch (IllegalArgumentException | IllegalStateException invalid) {
+      return Optional.empty();
+    }
+    if (!binding.capturedSourcesValid()
+        || binding.metadata().isEmpty()
+        || binding.facts().load().isEmpty()
+        || binding.facts().authoring().isEmpty()) return Optional.empty();
+    var constraints = binding.facts().authoring().orElseThrow().constraints();
+    if (constraints.isEmpty() || constraints.orElseThrow().world().isEmpty()) {
+      return Optional.empty();
+    }
+    var inputs =
+        Engine.capturedSolverInputs(
+            binding.facts().load().orElseThrow(),
+            binding.metadata().orElseThrow(),
+            constraints.orElseThrow());
+    if (inputs.isEmpty()) return Optional.empty();
+    return Optional.of(new Capture(binding, inputs.orElseThrow(), Optional.empty()));
+  }
+
+  /// Registers the parts of a validated capture.
+  static Capture loadCatalog(Capture capture) {
+    var catalog =
+        WorkerLists.captured(
+            AuthoringParts.load(
+                capture.inputs().parts(), capture.binding().metadata().orElseThrow().kinds()));
+    return new Capture(capture.binding(), capture.inputs(), catalog);
+  }
+
+  /// Prepares a solve without reading the site's current files.
+  static Optional<WorkerSolve> prepare(JsonObject checkpoint, String targetName, Name solverName)
+      throws IOException {
+    var captured = capture(checkpoint);
+    if (captured.isEmpty()) return Optional.empty();
+    Capture capture = captured.orElseThrow();
+    ToolBinding binding = capture.binding();
+    var selected =
+        binding.facts().elements().stream()
+            .filter(element -> element.name().equals(targetName))
+            .toList();
+    if (selected.size() != 1) return Optional.empty();
+    EditorResult.Element target = selected.getFirst();
+    var load = binding.facts().load().orElseThrow();
+    if (!load.uses().contains(target.component())) return Optional.empty();
+    var problem = problem(capture, target);
+    var solver =
+        capture.catalog().flatMap(catalog -> catalog.solver(target.component(), solverName));
+    if (problem.isEmpty()
+        || solver.isEmpty()
+        || !solver.orElseThrow().declaration().kinds().contains(new Name(target.kind()))) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        new WorkerSolve(
+            binding, capture.catalog().orElseThrow(), solver.orElseThrow(), problem.orElseThrow()));
+  }
+
+  /// Adapts the selected element and its directly named elements from this capture.
+  static Optional<WorkerProblem> problem(Capture capture, EditorResult.Element target) {
+    var inputs = capture.inputs();
+    return WorkerProblem.create(
+        capture.binding(),
+        target,
+        inputs.world(),
+        removed -> {
+          Objects.requireNonNull(removed).forEach(Objects::requireNonNull);
+          var cells =
+              removed.stream()
+                  .map(position ->
+                      new CapturedSolverInputs.Cell(position.x(), position.y(), position.z()))
+                  .toList();
+          return inputs.stranded().apply(cells).stream()
+              .map(cell -> new Position(cell.x(), cell.y(), cell.z()))
+              .toList();
+        });
+  }
+}

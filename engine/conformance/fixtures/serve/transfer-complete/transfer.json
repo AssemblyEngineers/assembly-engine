@@ -1,0 +1,12 @@
+{
+  "prior": {"version":1,"checkpoint":"old","binding":"old-binding","scene":{"version":1,"cells":[[0,0,0,"stone"]]},"accepted":{"buffers":[{"uri":"file:///site.ae","version":5,"text":"accepted"}],"context":"overworld","published":["file:///site.ae"],"resync":["file:///pending.ae"]}},
+  "candidate": {"version":1,"checkpoint":"new","binding":"new-binding","scene":{"version":1,"cells":[[1,0,0,"dirt"]]},"accepted":{"buffers":[{"uri":"file:///site.ae","version":5,"text":"accepted"}],"context":"overworld","published":["file:///site.ae"],"resync":["file:///pending.ae"]}},
+  "scenarios": [
+    {"name":"complete-boundary","direction":"checkpoint","identity":"new","seconds":37,"requests":[],"carried":[],"pending":[],"fresh":[],
+      "steps":[{"kind":"piece","identity":"new","ordinal":0,"bodyBytes":1048512,"metadataBytes":64},{"kind":"piece","identity":"new","ordinal":1,"bodyBytes":128,"metadataBytes":64},{"kind":"complete","identity":"new","count":2,"encodedBytes":1048576},{"kind":"publish"}],
+      "expected":{"retained":"candidate","ready":false,"attempts":1,"events":[{"event":"published","checkpoint":"new"}]}},
+    {"name":"complete-seed","direction":"seed","identity":"new","seconds":37,"requests":[],"carried":[],"pending":[],"fresh":[],
+      "steps":[{"kind":"piece","identity":"new","ordinal":0,"bodyBytes":512,"metadataBytes":64},{"kind":"complete","identity":"new","count":1,"encodedBytes":64},{"kind":"publish"}],
+      "expected":{"retained":"candidate","ready":true,"attempts":1,"events":[{"event":"restored","checkpoint":"new"},{"event":"ready"}]}}
+  ]
+}

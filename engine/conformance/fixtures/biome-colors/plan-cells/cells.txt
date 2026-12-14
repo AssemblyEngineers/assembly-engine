@@ -1,0 +1,7 @@
+plan 32 0 -48 minecraft:desert
+plan 40 7 -40 minecraft:desert
+plan 40 8 -40 minecraft:swamp
+plan 47 15 -33 minecraft:swamp
+plan 40 16 -40 -
+plan 48 0 -48 -
+32 0 -48 minecraft:desert

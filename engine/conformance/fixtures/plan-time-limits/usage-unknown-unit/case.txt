@@ -1,0 +1,1 @@
+`--time-limit 500ms` is a usage error: the units are s, m and h, so a limit shorter than a second cannot be written (R-TLIMIT-2, R-TLIMIT-3).

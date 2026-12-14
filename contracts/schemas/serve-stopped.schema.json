@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ae serve stopped notifications",
+  "description": "The params of ae/compile/stopped and of ae/worker/stopped, which say why ae serve ended a compile process or a worker and what it ended.",
+  "oneOf": [
+    {"$ref": "#/$defs/compile"},
+    {"$ref": "#/$defs/worker"}
+  ],
+  "$defs": {
+    "compile": {
+      "type": "object",
+      "required": ["reason", "seconds", "versions"],
+      "additionalProperties": false,
+      "properties": {
+        "reason": {"enum": ["time_limit", "overflow", "exited", "resource"]},
+        "seconds": {"type": "integer", "minimum": 1, "maximum": 86400},
+        "versions": {
+          "type": "object",
+          "additionalProperties": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}
+        }
+      }
+    },
+    "worker": {
+      "type": "object",
+      "required": ["reason", "sessions", "jobs"],
+      "additionalProperties": false,
+      "properties": {
+        "reason": {"enum": ["overflow", "exited", "unresponsive", "cancel_timeout"]},
+        "sessions": {"type": "array", "items": {"type": "string", "pattern": "^[1-9][0-9]*$"}},
+        "jobs": {"type": "array", "items": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
+      }
+    }
+  }
+}

@@ -1,0 +1,1 @@
+An apply to the live server, an entry servers.json does not mark as a sandbox, in a site that holds no inspection record of the plan is AE6011 no_record, placed at the record's path (R-APPLY-4): neither mod receives a request and the site keeps its files as they were (R-APPLY-6). This is QS-5.

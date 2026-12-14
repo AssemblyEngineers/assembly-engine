@@ -1,0 +1,1 @@
+A walked path whose only turn, a sharp one of radius 0, goes almost straight back. At an `across` of 0 the line out of the corner toward (0, 3) runs back over the cells of the first leg, a fold deeper than the bound of `0 + 0 + 1`, so the path is unfit. The same corners segmented would be laid. Verifies `R-LOWER-389` and `R-LOWER-394`.

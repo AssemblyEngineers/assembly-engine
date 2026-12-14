@@ -1,0 +1,17 @@
+== shows
+A selector that no file of the site starts with is AE8003 unknown, named by the selector as given (R-QUERY-15, R-QUERY-22).
+== command
+query
+--snapshot
+d0
+--min
+0,0,0
+--max
+1,1,1
+== site
+snapshot a04f
+snapshot ab36
+== exit
+1
+== stdout
+AE8003 unknown: The stored file d0 cannot be used: unknown.

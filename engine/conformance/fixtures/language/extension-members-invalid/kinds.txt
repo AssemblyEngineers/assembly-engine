@@ -1,0 +1,1 @@
+fixture.shapes pillar base:resource_id body:box height:integer

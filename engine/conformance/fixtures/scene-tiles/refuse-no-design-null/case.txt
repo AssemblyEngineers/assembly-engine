@@ -1,0 +1,1 @@
+A request for the design layer with a null compile, in a session that has a compile that bound: it is refused with no_design. Verifies R-SCENE-21.

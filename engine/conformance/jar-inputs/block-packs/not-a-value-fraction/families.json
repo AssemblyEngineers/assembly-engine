@@ -1,0 +1,6 @@
+{
+  "minecraft:chest": {
+    "mask": {"properties": [], "fields": [["Items"]], "transition": []},
+    "default_payload": 1.5
+  }
+}

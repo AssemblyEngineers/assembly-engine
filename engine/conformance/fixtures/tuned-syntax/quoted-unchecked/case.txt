@@ -1,0 +1,1 @@
+A quoted choice, `adopt` and `look` whose characters are no word the member takes. Each gets `quoted_word` alone, with no `unsupported_choice`, `unsupported_adoption` or `unsupported_look`, since nothing else is checked in the string. Each fix removes its own finding, and the next binding would raise the finding of the word. Verifies `R-WORD-10`, `R-WORD-11`, `R-WORD-19`.

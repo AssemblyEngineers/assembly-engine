@@ -1,0 +1,1781 @@
+openapi: 3.1.1
+info:
+  title: Assembly sync protocol
+  version: 0.2.0
+  summary: The HTTP protocol between Assembly Engine and the sync mod.
+  description: |
+    The sync mod serves this protocol on a Minecraft server. The engine fetches registry dumps
+    and live snapshots, publishes protection lists, and submits and tracks transactions.
+    Fidelity runs write to the server's scratch box and restore the cells they changed.
+
+    ## Out of scope
+
+    The client sends each stage as an ordinary transaction. The protocol has no stage field.
+
+    ## Conventions
+
+    - Requirements carry ids `R-SYNC-n`, defined in square brackets in this document's
+      descriptions.
+    - Every schema an operation uses is a `$ref` to `#/components/schemas`.
+    - A position is `[x, y, z]` and a chunk is `[cx, cz]`, in block and chunk coordinates. A tick
+      is the server's game time, the count of ticks the world has run.
+    - A block id and a dimension id are resource locations, such as `minecraft:stone`.
+
+    ## Transport
+
+    - The mod MUST listen on a loopback address only. [R-SYNC-1]
+    - A client MUST send `Authorization: Bearer <key>`, with the server's configured key, on
+      every request. [R-SYNC-2]
+    - The mod MUST answer a request that does not carry the configured key with 401
+      `unauthorized`. [R-SYNC-3]
+    - A client MUST send every request body as canonical JSON. [R-SYNC-4]
+    - The mod MUST write every response body as canonical JSON. [R-SYNC-5]
+    - The mod MUST answer a request body that is not canonical JSON with 400 `invalid_json`.
+      [R-SYNC-6]
+    - The mod MUST answer a request whose body or parameters do not match the operation's
+      schemas with 400 `invalid_members`. A missing or unknown member, a value of the wrong type
+      or outside its range, and a missing, unknown or repeated parameter each fail to match.
+      [R-SYNC-7]
+    - An `invalid_members` refusal MUST name a member the body lacks by the pointer of the
+      object that lacks it, so every member it lists is in the request. [R-SYNC-74]
+
+    ## Refusals
+
+    - Every answer other than a 2xx MUST have a `Refusal` body, with a code the response lists.
+      [R-SYNC-8]
+    - A refused request MUST change nothing: no cell, no transaction, no key and no protection.
+      [R-SYNC-9]
+    - A refusal's `message` MUST NOT contain a coordinate. A position, a chunk or a member goes in
+      `places`, so that findings aggregate. [R-SYNC-10]
+    - `places` MUST hold the first 64 places in the order the request names them, and `unlisted`
+      MUST count the rest. [R-SYNC-11]
+    - The mod MUST answer a broken invariant of its own with 500 `fault`, whose message names the
+      invariant. [R-SYNC-12]
+
+    A refusal code is a cause kind. The finding the engine raises for a refusal carries it under
+    its own finding code.
+servers:
+  - url: http://127.0.0.1:28741
+    description: The default address.
+security:
+  - bearerKey: []
+paths:
+  /v1/info:
+    get:
+      operationId: getInfo
+      summary: Report the server's versions, dimensions and settings.
+      description: |
+        `ae apply` reads it before any lock, to compare a sandbox's settings with the live
+        server's. `ae info` lists the dimensions in the order specified by `R-SYNC-16`.
+
+        - `tick` MUST be the game time when the mod answered. [R-SYNC-13]
+        - `settings` MUST hold exactly the six fields defined by the `Settings` schema. [R-SYNC-14]
+        - A client comparing a sandbox with the live server MUST compare every member of
+          `settings` except `saving`, which is a moment's state during a backup. [R-SYNC-15]
+        - `dimensions` MUST list every dimension of the server, ascending by id. [R-SYNC-16]
+        - `protection_version` MUST be the greatest version among the protection lists the server
+          holds (`R-SYNC-106`), or 0 while no site has published. A version greater than it is
+          greater than the version held for every site. [R-SYNC-104]
+        - `scratch_box` MUST be the scratch box (`createTransaction`), as the mod's configuration
+          names it, or null when the configuration names none. [R-SYNC-105]
+      responses:
+        '200':
+          description: The server's info.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Info'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/Fault'
+  /v1/registry:
+    get:
+      operationId: getRegistry
+      summary: Dump the block registry.
+      description: |
+        `ae plan` takes the dump as `--registry`, and apply checks a plan's family table against
+        the current one.
+
+        - `blocks` MUST hold one entry for every block the game registers. [R-SYNC-17]
+        - A property's values MUST be listed in the order the game declares them. [R-SYNC-18]
+        - A family's states fingerprint MUST be the fingerprint of its entry's `states`. [R-SYNC-19]
+        - A family's traits fingerprint MUST be the fingerprint of its entry's `traits`.
+          [R-SYNC-20]
+
+        A state's support is the one neighboring cell other than its partner, which the next
+        paragraphs define, that the game keeps the state in place by: the block it hangs from, is
+        attached to or stands on, without which the game removes it. A state that the game keeps
+        by no neighbor other than its partner, or by more than one, has no support: a vine on a
+        wall, which a vine above it also keeps, glow lichen on two faces, or the upper half of a
+        door or a tall plant, which stands only on its lower half, its partner. The lower half
+        has the block below it as its support, though its upper half keeps it too. Each rule of
+        `traits.support` names states by the values its `when` gives and their support by its
+        `direction`, the direction from the state's cell to the support.
+
+        - A family's `traits.support` MUST hold a rule that the properties of a state match exactly
+          when the state has support, with the direction to that support, and MUST be left out
+          when no state of the block has support. [R-SYNC-137]
+        - Every `when` of a family's `traits.support` MUST name the same properties, with one of
+          each one's values: exactly the properties for which two states that differ in that
+          property alone differ in their support or in having one. [R-SYNC-95]
+        - The rules of `traits.support` MUST be in strictly ascending product order: by the
+          position of each `when` value in its property's values, the properties taken in code
+          point order of name. [R-SYNC-96]
+
+        A state's partner is the cell of the other half of a block two cells tall, such as a door
+        or a tall plant: the cell above a lower half, or below an upper half, without which the
+        game turns the state to air in the same tick. A state that is the whole of its block has
+        no partner, as a pitcher crop has none before it grows its upper half, and neither has a
+        state of a block that spans more than two cells, such as a nether portal. Each rule of
+        `traits.partner` names states by the values its `when` gives and their partner by its
+        `direction`, the direction from the state's cell to the partner.
+
+        - A family's `traits.partner` MUST hold a rule that the properties of a state match exactly
+          when the state has a partner, with the direction to that partner, and MUST be left out
+          when no state of the block has a partner. [R-SYNC-134]
+        - Every `when` of a family's `traits.partner` MUST name the same properties, with one of
+          each one's values: exactly the properties for which two states that differ in that
+          property alone differ in their partner or in having one. [R-SYNC-135]
+        - The rules of `traits.partner` MUST be in the order `R-SYNC-96` gives the rules of
+          `traits.support`. [R-SYNC-136]
+
+        A face of a state is sturdy when the game reports it sturdy in the full sense: the state's
+        support shape fills the whole face, so that a fence, a pane, bars or a wall beside it
+        connects to it (`isFaceSturdy` with `SupportType.FULL` in the game's block classes). The
+        mod asks the game of the state alone, in no world and at no position. Stone and glass have
+        six sturdy faces, a slab set to the top only its top, a slab set to the bottom only its
+        bottom, and a fence and air none. A face is named by the direction from the state's cell
+        to it. Each rule of `traits.sturdy` names states by the values its `when` gives and their
+        sturdy faces by its `faces`.
+
+        - A family's `traits.sturdy` MUST hold a rule that the properties of a state match exactly
+          when the state has a sturdy face, and MUST be left out when no state of the block has
+          one. [R-SYNC-220]
+        - The `faces` of a rule MUST list exactly the faces that the game reports sturdy for the
+          states it matches, each once, in the order down, up, north, south, west, east.
+          [R-SYNC-221]
+        - Every `when` of a family's `traits.sturdy` MUST name the same properties, with one of
+          each one's values: exactly the properties for which two states that differ in that
+          property alone differ in their sturdy faces or in having any. [R-SYNC-222]
+        - The rules of `traits.sturdy` MUST be in the order `R-SYNC-96` gives the rules of
+          `traits.support`. [R-SYNC-223]
+        - Two dumps of the same game and the same mods MUST be the same bytes. [R-SYNC-224]
+
+        A block is replaceable when the game marks its states replaceable, so that a block placed
+        in the cell takes the cell and does not wait for the block there to be removed
+        (`BlockState.canBeReplaced()`, the form with no argument): short grass, tall grass, a vine,
+        snow, water, lava and fire are. The game counts air replaceable too, and so does the kernel
+        before it reads the dump, so the trait leaves out a block whose states the game counts as
+        air (`BlockState.isAir()`), as `R-SYNC-75` does. A block is replaceable only when every one
+        of its states is, so a block whose states differ is not.
+
+        - A family's `traits.replaceable` MUST be `true` exactly when the game marks every state of
+          the block replaceable and counts none as air, and MUST be left out otherwise.
+          [R-SYNC-280]
+
+        The game connects a fence, a pane, bars or a wall to a neighbor whose face toward it is
+        sturdy, except to a few blocks it excepts from connection though their faces are sturdy
+        (`Block.isExceptionForConnection(BlockState)`): leaves, the barrier, pumpkins, carved
+        pumpkins, jack o'lanterns, melons and the shulker boxes. The mod asks the game of each state
+        of a block, in no world and at no position, and reports the answer, so no list of those
+        blocks is kept outside the game. The game's answer depends on the block alone, and a block
+        is an exception only when the game says so of every one of its states.
+
+        - A family's `traits.connection_exception` MUST be `true` exactly when
+          `Block.isExceptionForConnection` is true of every state of the block, and MUST be left out
+          otherwise. [R-SYNC-300]
+      responses:
+        '200':
+          description: The registry dump.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Registry'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/Fault'
+  /v1/snapshot:
+    get:
+      operationId: getSnapshot
+      summary: Read a box of chunks.
+      description: |
+        The box is `count_x` by `count_z` chunks, from chunk `[cx, cz]` toward positive x and z,
+        at the dimension's full height. The snapshot store keeps the answer in the site by
+        content hash, and `ae plan` reads only that stored copy.
+
+        - The mod MUST answer a box of more than 2,112 chunks with 422 `too_many_chunks`.
+          [R-SYNC-21]
+        - The mod MUST answer a dimension the server does not have with 422 `unknown_dimension`.
+          [R-SYNC-22]
+        - The mod MUST answer a box that is over the limit of `R-SYNC-21` in a dimension the
+          server does not have with 422 `too_many_chunks` instead of `unknown_dimension`
+          (`R-SYNC-22`), since the count needs no server state. [R-SYNC-73]
+        - `chunks` MUST list every chunk of the box once, ascending by cz and then by cx.
+          [R-SYNC-23]
+        - The mod MUST NOT cause the game to generate terrain. [R-SYNC-24]
+        - The mod MUST NOT forceload a chunk. [R-SYNC-25]
+        - A chunk MUST be `ok` exactly when its saved record decodes, is at full status itself,
+          and its eight neighbors are already at full status. A chunk whose own record is below
+          full status is `unsafe`. For a non-held chunk with a complete region header, the mod MUST
+          consult storage for its saved record, regardless of the header entry. A record returned
+          by storage, including a queued record, MUST be used for this rule. If storage returns no
+          record, a zero entry MUST make the chunk `ungenerated` and a nonzero entry MUST make it
+          `unreadable`. Otherwise a record that does not decode makes the chunk `unreadable`, and
+          a neighbor that is not ready makes it `unsafe`. [R-SYNC-26]
+        - For a non-held chunk whose region file has a complete header, a nonzero header entry
+          for which storage has no record MUST make the chunk `unreadable`, not `ungenerated`.
+          [R-SYNC-302]
+        - An operational failure while reading snapshot storage, such as permission denial or
+          device I/O failure, MUST fail the snapshot request with 500 `fault`. [R-SYNC-303]
+        - The mod MUST retain the underlying cause of an operational snapshot storage failure
+          internally. [R-SYNC-304]
+        - A chunk is held when the game keeps in memory a copy of it that the game has finished
+          loading as a full chunk, from then until it unloads the chunk, whether or not it still
+          reports the chunk as loaded. A copy the game read from a record and has not finished
+          loading, such as a chunk in the ring around the loaded area, does not make the chunk
+          held. A held chunk MUST count for `R-SYNC-26` as one whose saved record decodes,
+          whatever its region file holds. The snapshot MUST give the cells of the game's copy,
+          since that copy is the one it saves. So a snapshot read after a `done` transaction gives
+          each cell the transaction wrote as the game now holds it, in every chunk that is `ok`.
+          [R-SYNC-83]
+        - Every chunk that is not held, of a region whose file holds 1 to 4,095 bytes so that it
+          ends inside its 4,096-byte header, MUST be `unreadable`, whether or not the chunk has a
+          saved record, since the header that would say so is lost. The mod MUST NOT consult
+          storage for such a chunk. [R-SYNC-80]
+        - Every chunk that is not held, of a region whose file is empty, MUST be `ungenerated`,
+          as the game reads such a file as a fresh region with an all-zero header. [R-SYNC-81]
+        - `tick` MUST be the game time of the tick in which the mod read the first chunk.
+          [R-SYNC-27]
+      parameters:
+        - name: dimension
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/ResourceId'
+        - name: cx
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/ChunkCoordinate'
+        - name: cz
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/ChunkCoordinate'
+        - name: count_x
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/ChunkCount'
+        - name: count_z
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/ChunkCount'
+      responses:
+        '200':
+          description: The snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Snapshot'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: The box cannot be read.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnapshotRefusal'
+        '500':
+          $ref: '#/components/responses/Fault'
+  /v1/protections:
+    put:
+      operationId: putProtections
+      summary: Replace a site's protection list.
+      description: |
+        A protection is a box of cells no transaction may write. `ae apply`
+        publishes the complete list of the site it applies before it sends a transaction. Each site that shares a server has a list and a version of its
+        own, named by the body's `site`, so one site's request never replaces another's list.
+
+        - The server MUST hold one protection list and its version for each site. Until a
+          site's first request, its list MUST be empty and its version 0. [R-SYNC-106]
+        - The mod MUST answer 200 by holding the body's list and version in place of the ones it
+          held for the body's `site`, and its answer MUST be the list and version it now holds
+          for that site. [R-SYNC-107]
+        - The mod MUST make the list and version durable before it answers 200, and MUST hold
+          the list and version of every site across a restart of the server. [R-SYNC-108]
+        - The mod MUST answer a body of more than 67,108,864 bytes (64 MiB) with 413
+          `body_too_large`. [R-SYNC-109]
+        - The mod MUST answer with 400 `invalid_members` when a box's `min` exceeds its `max` on
+          any axis, naming each such box by its member `/protections/i`. [R-SYNC-110]
+        - The mod MUST answer with 422 `unknown_dimension` when a box is in a dimension the
+          server does not have, naming each such box's member `/protections/i/dimension`.
+          [R-SYNC-111]
+        - The mod MUST answer with 409 `transaction_active` while a transaction is `queued`,
+          `running` or `restoring`. [R-SYNC-112]
+        - The mod MUST answer with 409 `stale_version`, naming the member `/version`, when the
+          body's version is not greater than the version the server holds for the body's `site`.
+          [R-SYNC-113]
+        - The mod MUST check the refusals of this operation in this order and answer the first
+          that applies: `R-SYNC-109`, `R-SYNC-6`, `R-SYNC-7`, `R-SYNC-110`, `R-SYNC-111`,
+          `R-SYNC-112` and `R-SYNC-113`. [R-SYNC-114]
+        - A client MUST send the complete list it publishes, with a version greater than the
+          `protection_version` of the last `GET /v1/info` answer it read. [R-SYNC-115]
+        - The mod MUST treat a cell as protected (`R-SYNC-40`) when it lies in a box of the list
+          of any site, so the lists of all the sites together bind every transaction.
+          [R-SYNC-140]
+        - A site MUST send one `site` in every request for as long as the server holds a list
+          for it, and the sites that share a server MUST have different `site` names. The mod
+          cannot tell two sites with one name apart: the later publication replaces the other's
+          list, and the cells that list protected are then writable with no refusal.
+          [R-SYNC-141]
+        - `ae apply` MUST send as `site` the `site` of the site's `.ae/protections.json`, which is
+          the name of the site's `site` block, and never a path. [R-SYNC-142]
+
+        The mod does not check that the boxes are disjoint, or that a box lies within its
+        dimension's height. A cell outside the height cannot be written anyway (`R-SYNC-39`).
+        The mod keeps the list of a site for as long as the world exists, because it cannot tell
+        a site that is gone from one that has not published lately. A site that no longer wants
+        protections publishes an empty list, which `ae apply` does for a plan of the site that
+        writes a cell or releases an element, once the site's `protection` blocks are removed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProtectionList'
+      responses:
+        '200':
+          description: The list is held.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProtectionList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: A transaction is active, or the version is not newer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProtectionConflictRefusal'
+        '413':
+          description: The body is too large.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TooLargeRefusal'
+        '422':
+          description: A box is in a dimension the server does not have.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProtectionRefusal'
+        '500':
+          $ref: '#/components/responses/Fault'
+  /v1/transactions:
+    post:
+      operationId: createTransaction
+      summary: Submit a transaction.
+      description: |
+        A transaction writes cells in one dimension. The mod validates the whole request, answers
+        202 with the transaction queued, and then writes it in batches.
+
+        Keys:
+
+        - A transaction's id MUST be `tx-` followed by the SHA-256 digest of its key's UTF-8
+          bytes as 64 lowercase hexadecimal digits. [R-SYNC-28]
+        - The mod MUST reserve a key when, and only when, it answers 202 with it. [R-SYNC-29]
+        - The mod MUST answer a reserved key with 409 `key_used`. [R-SYNC-30]
+        - A client MUST NOT send a key again after any answer except these refusals, which
+          reserve no key: 422 `request_expired`, `invalid_cells`, `protected`, `scratch_region`,
+          `no_scratch_box`, `outside_scratch_box` and `chunk_unavailable`; 409
+          `transaction_active`; 400 `invalid_members`. [R-SYNC-31]
+        - A client MUST NOT retry a submission. It reconciles one whose answer it lost by
+          reading the transaction by id. [R-SYNC-32]
+        - The mod MUST check `not_after_tick` against the game time of the tick in which it
+          accepts the transaction, and from that tick on MUST answer a lookup of the
+          transaction's id with its state, before and whether or not its 202 reaches the client.
+          [R-SYNC-72]
+        - A client MUST treat a transaction as failed only when a lookup of its id is answered
+          404 `transaction_unknown` and the client sent that lookup after it received a
+          `GET /v1/info` answer whose `tick` is past the transaction's `not_after_tick`. By `R-SYNC-72` the mod can no longer accept it then, so the 404 is final.
+          [R-SYNC-33]
+
+        A key is unique only within one site, which never sends it twice. Two sites on one server can send the same key,
+        so `key_used` can answer a client that never sent the key before, and a lookup of its id
+        can find another sender's transaction. A client tells its own transaction from another's
+        by the state's `request` (`R-SYNC-86`).
+
+        Fidelity runs:
+
+        The scratch box is the box the mod's configuration names for fidelity sampling, or none
+        when the configuration names none. A fidelity run is a transaction whose
+        request has `purpose` `fidelity`, and a plan transaction is one whose request has no
+        `purpose`. A fidelity run is pending cleanup from the tick in which it reaches `done`
+        until its cleanup is `restored` (`restoreTransaction`), so while its cleanup is
+        `awaiting` or `restoring`. A fidelity run that fails is restored by `R-SYNC-69` like any
+        other transaction, and has no cleanup. A write at the edge of the
+        scratch box can make the game change a collateral cell (`TransactionRequest`) outside the
+        box, and restoring the run puts that cell back (`R-SYNC-99`).
+
+        Validation:
+
+        - The mod MUST check every refusal condition below before it answers 202. [R-SYNC-34]
+        - The mod MUST answer a body of more than 67,108,864 bytes (64 MiB) with 413
+          `body_too_large`. [R-SYNC-35]
+        - The mod MUST answer a request of more than 2,000,000 cells with 422 `too_many_cells`.
+          [R-SYNC-36]
+        - The mod MUST answer a request with a unit whose reach (`TransactionRequest`) holds more
+          than 1,024 chunks, the most a transaction retains at once by `R-SYNC-65`, with 422
+          `too_many_chunks`, whose places name each such unit by its member `/units/i`.
+          [R-SYNC-89]
+        - The mod MUST answer with 422 `request_expired` when the game time is past
+          `not_after_tick`. [R-SYNC-37]
+        - The mod MUST answer a dimension the server does not have with 422 `unknown_dimension`.
+          [R-SYNC-38]
+        - The mod MUST answer with 422 `invalid_cells` when a position is outside the dimension's
+          height, lies in a chunk whose cx or cz is outside the range of `ChunkCoordinate`, or
+          appears twice, or a content does not hold for the registry by `R-SYNC-50` to
+          `R-SYNC-52`. [R-SYNC-39]
+        - The mod MUST answer with 422 `protected` when a cell lies in a box of a protection
+          list the server holds in the tick in which it accepts the transaction (`R-SYNC-106`,
+          `R-SYNC-140`). [R-SYNC-40]
+        - The mod MUST answer a plan transaction with 422 `scratch_region` when a cell lies in the
+          scratch box, naming each such cell. [R-SYNC-133]
+        - The mod MUST answer a fidelity run with 422 `no_scratch_box`, naming the member
+          `/purpose`, when the server has no scratch box. [R-SYNC-118]
+        - The mod MUST answer a fidelity run with 422 `outside_scratch_box` when a cell does not
+          lie in the scratch box, naming each such cell. A cell lies outside the box when the
+          request's dimension is not the box's. [R-SYNC-119]
+        - The mod MUST answer with 422 `chunk_unavailable` when a cell's chunk would not be `ok`
+          by `R-SYNC-26`. [R-SYNC-42]
+        - The mod MUST answer with 409 `transaction_active` while another transaction is
+          `queued`, `running` or `restoring`. [R-SYNC-43]
+        - The mod MUST answer with 409 `transaction_active` while a fidelity run is pending
+          cleanup. [R-SYNC-120]
+        - The mod MUST answer with 409 `transaction_active`, without waiting for the disk, when a
+          request for `putProtections` is still making a list durable in the tick in which the
+          mod would accept the transaction. [R-SYNC-143]
+        - The mod MUST answer with 400 `invalid_members` when a mask lists a transition to a
+          block whose mask does not list a transition back. [R-SYNC-44]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransactionRequest'
+      responses:
+        '202':
+          description: The transaction is accepted and queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransactionState'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: The key or the server is busy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConflictRefusal'
+        '413':
+          description: The body is too large.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TooLargeRefusal'
+        '422':
+          description: The transaction cannot be applied.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransactionRefusal'
+        '500':
+          $ref: '#/components/responses/Fault'
+  /v1/transactions/{id}:
+    get:
+      operationId: getTransaction
+      summary: Read a transaction's state.
+      description: |
+        The apply client polls it until the transaction ends, and reconciliation reads it for a
+        receipt with no `index.after`.
+
+        - A transaction's state MUST move only from `queued` to `running` to `done`, or from
+          `queued` or `running` to `restoring` to `failed`. Two cases leave a transaction outside
+          this rule across the restart after a stop, and only that transaction: the write of one
+          of its journal lines, or a truncation that cuts one off, had returned
+          neither with success nor with an error at the stop; or its `done` line was given up on
+          as stalled (`R-SYNC-68`) or failed its flush, and the truncation that cuts that line back
+          off then failed, whichever thread of the mod ran it. The restart then reads the state
+          the journal files hold for it, which can be `done` although a lookup answered `failed`
+          before the stop. [R-SYNC-45]
+        - `finished_tick` MUST be the game time of the tick in which the transaction reached
+          `done` or `failed`. [R-SYNC-46]
+        - The mod MUST keep the state of every transaction it accepted for as long as the world
+          exists, so a lookup never mistakes a finished transaction for an unknown one.
+          [R-SYNC-47]
+        - The mod MUST answer an id it never accepted with 404 `transaction_unknown`.
+          [R-SYNC-48]
+        - `cells` MUST be the count of cells in the transaction's units. [R-SYNC-49]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/TransactionId'
+      responses:
+        '200':
+          description: The transaction's state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransactionState'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: The mod has no transaction with this id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnknownTransactionRefusal'
+        '500':
+          $ref: '#/components/responses/Fault'
+  /v1/transactions/{id}/restore:
+    post:
+      operationId: restoreTransaction
+      summary: Clean up a fidelity run.
+      description: |
+        Fidelity sampling reads a run's cells back once it is `done`, and then cleans it up here. Cleanup puts back every cell the run changed, which is each cell its units
+        changed and each collateral cell of its batches (`TransactionRequest`), and reads each one
+        afterward to verify that it holds what it held before the run (`Cleanup`).
+
+        - The mod MUST answer a fidelity run that is `done` with cleanup `awaiting` with 202 and
+          the run's state, its cleanup `restoring`. [R-SYNC-125]
+        - Once it has answered 202, the mod MUST restore the run as it restores a failed
+          transaction, by `R-SYNC-69` and `R-SYNC-99` to `R-SYNC-102`, leaving as it is each
+          cell `R-SYNC-70` would skip. [R-SYNC-126]
+        - The mod MUST make a run's cleanup `restored` durable before a lookup of the run's id
+          answers it. [R-SYNC-127]
+        - When the journal line that records a run's cleanup `restored` cannot be written or
+          flushed, or its flush stalls for 30 seconds, or restoring the run breaks an invariant
+          of the mod, the mod MUST shut the server down without accepting another transaction.
+          [R-SYNC-128]
+        - At startup, before it accepts any request, the mod MUST restore every fidelity run
+          whose cleanup was `awaiting` or `restoring` when the mod stopped, by `R-SYNC-126`, and
+          set its cleanup `restored` with its `differing` (`R-SYNC-124`). [R-SYNC-129]
+        - The mod MUST answer an id it never accepted with 404 `transaction_unknown`, naming the
+          parameter `id`. [R-SYNC-130]
+        - The mod MUST answer with 422 `not_fidelity`, naming the parameter `id`, when the
+          transaction is a plan transaction. [R-SYNC-131]
+        - The mod MUST answer with 409 `not_awaiting_cleanup`, naming the parameter `id`, when the
+          transaction is a fidelity run whose cleanup is not `awaiting`, or that has no cleanup
+          because it is not `done`. [R-SYNC-132]
+
+        A restoration of a fidelity run runs while the run is pending cleanup, so no other
+        transaction is `queued`, `running` or `restoring` then (`R-SYNC-120`). Verification
+        reads the cells the run changed and no other cell of the scratch box. A change the game
+        makes in a later tick, or in turn while the mod restores a cell, is not a change the run
+        made, so restoring does not put it back, though the readback can find it.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/TransactionId'
+      responses:
+        '202':
+          description: The cleanup has begun.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransactionState'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: The mod has no transaction with this id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnknownTransactionRefusal'
+        '409':
+          description: The fidelity run's cleanup is not `awaiting`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RestoreConflictRefusal'
+        '422':
+          description: The transaction is not a fidelity run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFidelityRefusal'
+        '500':
+          $ref: '#/components/responses/Fault'
+components:
+  securitySchemes:
+    bearerKey:
+      type: http
+      scheme: bearer
+      description: The server's configured key. Only the apply process holds it.
+  responses:
+    BadRequest:
+      description: The request is not canonical JSON or does not match its schemas.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BadRequestRefusal'
+    Unauthorized:
+      description: The request does not carry the configured key.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/UnauthorizedRefusal'
+    Fault:
+      description: The mod broke an invariant of its own or snapshot storage failed operationally.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/FaultRefusal'
+  schemas:
+    ResourceId:
+      description: A resource location, such as `minecraft:stone` or `minecraft:overworld`.
+      type: string
+      pattern: '^[a-z0-9_.-]+:[a-z0-9_./-]+$'
+      maxLength: 256
+    Name:
+      description: A block state property name or value.
+      type: string
+      pattern: '^[a-z0-9_]+$'
+      maxLength: 64
+    ChunkCoordinate:
+      type: integer
+      minimum: -1875000
+      maximum: 1875000
+    ChunkCount:
+      type: integer
+      minimum: 1
+      maximum: 2112
+    Tick:
+      description: A game time in ticks.
+      type: integer
+      minimum: 0
+    Fingerprint:
+      description: '`sha256:` and the SHA-256 digest of some bytes.'
+      type: string
+      pattern: '^sha256:[0-9a-f]{64}$'
+    Position:
+      description: A cell, `[x, y, z]`.
+      type: array
+      items:
+        type: integer
+      minItems: 3
+      maxItems: 3
+    Chunk:
+      description: A chunk, `[cx, cz]`.
+      type: array
+      items:
+        $ref: '#/components/schemas/ChunkCoordinate'
+      minItems: 2
+      maxItems: 2
+    Box:
+      description: A box of cells in one dimension, from `min` to `max` inclusive.
+      type: object
+      required: [dimension, max, min]
+      additionalProperties: false
+      properties:
+        dimension:
+          $ref: '#/components/schemas/ResourceId'
+        min:
+          $ref: '#/components/schemas/Position'
+        max:
+          $ref: '#/components/schemas/Position'
+    ProtectionList:
+      description: The boxes of one site that no transaction may write, and the version of the list.
+      type: object
+      required: [protections, site, version]
+      additionalProperties: false
+      properties:
+        protections:
+          type: array
+          items:
+            $ref: '#/components/schemas/Box'
+        site:
+          description: The site whose list this is (`R-SYNC-141`), as its client names it.
+          type: string
+          minLength: 1
+          maxLength: 4096
+        version:
+          description: The list's version, greater than that of every list the server held before for the site.
+          type: integer
+          minimum: 1
+    Content:
+      description: |
+        What a cell holds: a block state and, for a block entity, its payload.
+
+        - `properties` MUST hold every property of the block, each with one of the values the
+          registry lists for it. [R-SYNC-50]
+        - `payload` MUST be present exactly when the block has a block entity. [R-SYNC-51]
+        - `payload` MUST be the base64 form (RFC 4648 section 4, with padding) of the block
+          entity's data as one uncompressed binary NBT compound with an empty root name, without
+          its `id`, `x`, `y` and `z` tags, and with each compound's entries in ascending code
+          point order of their names. [R-SYNC-52]
+      type: object
+      required: [block, properties]
+      additionalProperties: false
+      properties:
+        block:
+          $ref: '#/components/schemas/ResourceId'
+        properties:
+          type: object
+          propertyNames:
+            $ref: '#/components/schemas/Name'
+          additionalProperties:
+            $ref: '#/components/schemas/Name'
+        payload:
+          type: string
+          pattern: '^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$'
+          minLength: 4
+    Info:
+      type: object
+      required: [dimensions, game, mod, protection_version, protocol, scratch_box, settings, tick]
+      additionalProperties: false
+      properties:
+        protocol:
+          description: The version of this document the mod serves.
+          const: 0.2.0
+        protection_version:
+          description: The greatest version among the protection lists the server holds, 0 before any is published.
+          type: integer
+          minimum: 0
+        mod:
+          description: The sync mod's version.
+          type: string
+          minLength: 1
+        game:
+          description: The game version, such as `1.20.1`.
+          type: string
+          minLength: 1
+        tick:
+          $ref: '#/components/schemas/Tick'
+        dimensions:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Dimension'
+        scratch_box:
+          description: The box fidelity runs write, or null when the server has none.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/Box'
+        settings:
+          $ref: '#/components/schemas/Settings'
+    Dimension:
+      type: object
+      required: [height, id, min_y]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/ResourceId'
+        min_y:
+          description: The lowest y a cell can have.
+          type: integer
+        height:
+          description: The count of y layers, a multiple of 16.
+          type: integer
+          minimum: 16
+          multipleOf: 16
+    Settings:
+      description: The server settings reported by `GET /v1/info`.
+      type: object
+      required: [backup_schedule, forceloaded, random_tick_speed, saving, tile_drops, transaction_item_drops]
+      additionalProperties: false
+      properties:
+        random_tick_speed:
+          description: The `randomTickSpeed` game rule.
+          type: integer
+          minimum: 0
+        backup_schedule:
+          description: The backup schedule declared in the mod's configuration. The mod refuses to start without one.
+          type: string
+          minLength: 1
+        forceloaded:
+          description: Each dimension with a forceloaded chunk, by id, with those chunks ascending by cz and then by cx.
+          type: object
+          propertyNames:
+            $ref: '#/components/schemas/ResourceId'
+          additionalProperties:
+            type: array
+            minItems: 1
+            items:
+              $ref: '#/components/schemas/Chunk'
+        tile_drops:
+          description: The `doTileDrops` game rule.
+          type: boolean
+        transaction_item_drops:
+          description: Whether a block a transaction removes drops its items, a block the game removes in turn while the mod writes among them (`R-SYNC-98`, `R-SYNC-138`).
+          type: boolean
+        saving:
+          description: Whether the server writes chunks to disk, false after `save-off`.
+          type: boolean
+    Registry:
+      type: object
+      required: [blocks, game, mods]
+      additionalProperties: false
+      properties:
+        game:
+          type: string
+          minLength: 1
+        mods:
+          description: Every loaded mod, by id, with its version.
+          type: object
+          minProperties: 1
+          additionalProperties:
+            type: string
+            minLength: 1
+        blocks:
+          description: Every block the game registers, by block id.
+          type: object
+          minProperties: 1
+          propertyNames:
+            $ref: '#/components/schemas/ResourceId'
+          additionalProperties:
+            $ref: '#/components/schemas/Family'
+        biomes:
+          description: |
+            Every biome the game registers, a mod's and a data pack's among them, by biome id. A server of protocol 0.2.0 always sends
+            it, with at least one biome; a dump stored before biomes were dumped lacks it.
+          type: object
+          minProperties: 1
+          propertyNames:
+            $ref: '#/components/schemas/ResourceId'
+          additionalProperties:
+            $ref: '#/components/schemas/Biome'
+    Color:
+      description: The red, green and blue bytes of a color in that order, as one whole number.
+      type: integer
+      minimum: 0
+      maximum: 16777215
+    ColormapAxis:
+      type: integer
+      minimum: 0
+      maximum: 255
+    Biome:
+      description: One biome of the registry.
+      type: object
+      required: [colormap, grass_modifier, water_color]
+      additionalProperties: false
+      properties:
+        water_color:
+          $ref: '#/components/schemas/Color'
+        grass_color:
+          description: Present exactly when the biome sets its grass color itself.
+          $ref: '#/components/schemas/Color'
+        foliage_color:
+          description: Present exactly when the biome sets its foliage color itself.
+          $ref: '#/components/schemas/Color'
+        grass_modifier:
+          $ref: '#/components/schemas/Name'
+        colormap:
+          description: The position at which the game reads both the grass and the foliage colormap.
+          type: object
+          required: [x, y]
+          additionalProperties: false
+          properties:
+            x:
+              $ref: '#/components/schemas/ColormapAxis'
+            y:
+              $ref: '#/components/schemas/ColormapAxis'
+    Family:
+      type: object
+      required: [mod, states, traits]
+      additionalProperties: false
+      properties:
+        mod:
+          description: The id of the mod that registers the block.
+          type: string
+          minLength: 1
+        states:
+          type: object
+          required: [default, properties]
+          additionalProperties: false
+          properties:
+            properties:
+              description: Each property, by name, with its values.
+              type: object
+              propertyNames:
+                $ref: '#/components/schemas/Name'
+              additionalProperties:
+                type: array
+                minItems: 2
+                uniqueItems: true
+                items:
+                  $ref: '#/components/schemas/Name'
+            default:
+              description: The default state's value of each property.
+              type: object
+              propertyNames:
+                $ref: '#/components/schemas/Name'
+              additionalProperties:
+                $ref: '#/components/schemas/Name'
+        traits:
+          type: object
+          required: [block_entity]
+          additionalProperties: false
+          properties:
+            block_entity:
+              description: Whether the block has a block entity.
+              type: boolean
+            connection_exception:
+              description: Present, and true, when the game excepts the block from connection, so that a fence, pane, bars or wall does not connect to it though its face is sturdy.
+              const: true
+            replaceable:
+              description: Present, and true, when the game marks the block's states replaceable and does not count them as air.
+              const: true
+            support:
+              description: The support of each state that has one, by rule.
+              type: array
+              minItems: 1
+              items:
+                type: object
+                required: [direction, when]
+                additionalProperties: false
+                properties:
+                  direction:
+                    description: The direction from the state's cell to its support.
+                    enum: [down, up, north, south, west, east]
+                  when:
+                    description: The value of each property the rule names.
+                    type: object
+                    propertyNames:
+                      $ref: '#/components/schemas/Name'
+                    additionalProperties:
+                      $ref: '#/components/schemas/Name'
+            partner:
+              description: The partner of each state that has one, by rule.
+              type: array
+              minItems: 1
+              items:
+                type: object
+                required: [direction, when]
+                additionalProperties: false
+                properties:
+                  direction:
+                    description: The direction from the state's cell to its partner.
+                    enum: [down, up]
+                  when:
+                    description: The value of each property the rule names.
+                    type: object
+                    propertyNames:
+                      $ref: '#/components/schemas/Name'
+                    additionalProperties:
+                      $ref: '#/components/schemas/Name'
+            sturdy:
+              description: The sturdy faces of each state that has any, by rule.
+              type: array
+              minItems: 1
+              items:
+                type: object
+                required: [faces, when]
+                additionalProperties: false
+                properties:
+                  faces:
+                    description: The sturdy faces of the state's cell, by the direction from the cell to each, in the order down, up, north, south, west, east.
+                    type: array
+                    minItems: 1
+                    uniqueItems: true
+                    items:
+                      enum: [down, up, north, south, west, east]
+                  when:
+                    description: The value of each property the rule names.
+                    type: object
+                    propertyNames:
+                      $ref: '#/components/schemas/Name'
+                    additionalProperties:
+                      $ref: '#/components/schemas/Name'
+    Snapshot:
+      type: object
+      required: [box, chunks, dimension, height, min_y, tick]
+      additionalProperties: false
+      properties:
+        dimension:
+          $ref: '#/components/schemas/ResourceId'
+        tick:
+          $ref: '#/components/schemas/Tick'
+        min_y:
+          type: integer
+        height:
+          type: integer
+          minimum: 16
+          multipleOf: 16
+        box:
+          description: The box as the request named it.
+          type: object
+          required: [count_x, count_z, cx, cz]
+          additionalProperties: false
+          properties:
+            cx:
+              $ref: '#/components/schemas/ChunkCoordinate'
+            cz:
+              $ref: '#/components/schemas/ChunkCoordinate'
+            count_x:
+              $ref: '#/components/schemas/ChunkCount'
+            count_z:
+              $ref: '#/components/schemas/ChunkCount'
+        chunks:
+          type: array
+          minItems: 1
+          maxItems: 2112
+          items:
+            $ref: '#/components/schemas/SnapshotChunk'
+    SnapshotChunk:
+      description: |
+        One chunk of a snapshot. A chunk that is not `ok` holds no cells, and its cells are
+        unknown, never air.
+
+        - `palette` MUST list each content the chunk holds once, in the order its cells first
+          hold them. [R-SYNC-53]
+        - `runs` MUST be pairs of a palette index and a count of at least 1 that cover the chunk's
+          cells in order: y from `min_y` up, and in each layer z and then x ascending. [R-SYNC-54]
+        - Two adjacent runs MUST NOT have the same palette index. [R-SYNC-55]
+      oneOf:
+        - type: object
+          required: [chunk, palette, runs, status]
+          additionalProperties: false
+          properties:
+            chunk:
+              $ref: '#/components/schemas/Chunk'
+            status:
+              const: ok
+            palette:
+              type: array
+              minItems: 1
+              items:
+                $ref: '#/components/schemas/Content'
+            runs:
+              type: array
+              minItems: 2
+              items:
+                type: integer
+                minimum: 0
+            biomes:
+              $ref: '#/components/schemas/Biomes'
+        - type: object
+          required: [chunk, status]
+          additionalProperties: false
+          properties:
+            chunk:
+              $ref: '#/components/schemas/Chunk'
+            status:
+              enum: [ungenerated, unreadable, unsafe]
+    Biomes:
+      description: |
+        The biomes of an `ok` chunk at 4 by 4 by 4 cells, in the encoding of its cells. A snapshot of protocol 0.2.0 holds them on
+        every `ok` chunk, and a snapshot stored before biomes were dumped holds none.
+      type: object
+      required: [palette, runs]
+      additionalProperties: false
+      properties:
+        palette:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ResourceId'
+        runs:
+          type: array
+          minItems: 2
+          items:
+            type: integer
+            minimum: 0
+    TransactionKey:
+      description: The client's key for a transaction, never sent twice from one site.
+      type: string
+      pattern: '^[A-Za-z0-9._:-]{1,128}$'
+    TransactionId:
+      description: '`tx-` and the SHA-256 digest of the key, by `R-SYNC-28`.'
+      type: string
+      pattern: '^tx-[0-9a-f]{64}$'
+    TransactionRequest:
+      description: |
+        The cells come as units: cells that change together in one tick, in write order. The
+        engine puts the two halves of a door or a tall plant in one unit. It orders units
+        using support holds and any active original-gravity precedence, preferring available
+        units that are not late to late liquid units. The mod
+        keeps the order it is given.
+
+        - The mod MUST judge two contents equal exactly when all three of these hold, where the
+          mask is both blocks' masks together (the union of their `properties` and of their
+          `fields`): their blocks are the same or each block's mask lists the other under
+          `transition`; their properties are equal once the properties the mask names are
+          removed; and neither has a payload, or both do and the payloads are equal once the
+          tags the mask's `fields` name are removed. So `minecraft:dirt` with no properties
+          equals `minecraft:grass_block` with `snowy` false when grass_block's mask names
+          `snowy` and each lists the other under `transition`. [R-SYNC-56]
+        - The mod MUST NOT change a cell whose content already equals its `write`. [R-SYNC-57]
+        - Writing a cell that holds the same block, the mod MUST keep the cell's values of the
+          properties and payload fields that block's mask names. [R-SYNC-58]
+        - The mod MUST NOT suppress shape updates. [R-SYNC-59]
+        - The mod MUST check every cell against its `expect` before the first write, and fail
+          the transaction with `expectation_failed` when one does not equal it. [R-SYNC-60]
+        - The mod MUST check each batch's cells against their `expect` again in the tick it
+          writes the batch, and fail the transaction with `expectation_failed` when one does not
+          equal it. [R-SYNC-61]
+        - A batch MUST hold at most 4,096 cells and whole units only, so all of a unit's cells
+          are written in one tick. [R-SYNC-62]
+        - The mod MUST write units in the order the request lists them, and a unit's cells in
+          the order the unit lists them, but for the air `R-SYNC-139` has it write first.
+          [R-SYNC-63]
+        - Writing a unit of more than one cell, the mod MUST first write the block
+          `minecraft:air` to each cell of the unit that does not hold its `write` (`R-SYNC-57`),
+          holds a block other than `minecraft:air` and has a `write` whose block is not the
+          block the cell holds, a `write` of `minecraft:air` included, in the order `R-SYNC-240`
+          gives, leaving as it is a cell that holds `minecraft:air` by then, and only then write
+          each cell of the unit its `write`, in the order the unit lists them, but for a cell
+          whose `write` is `minecraft:air`, which the first step wrote. The game keeps an upper
+          half of a door or a tall plant only over a lower half of its own block, so writing one new half
+          beside an old half of another block turns the old half to air, and that turns the new
+          half to air in turn, whichever half goes first. With the old halves gone first, the new
+          ones are placed over air. The air is no change of its own: the batch's change of the
+          cell, and so what `written`, the journal and a restoration hold for it, is from what the
+          cell held before the unit to its `write` (`R-SYNC-117`). A unit of one cell is written as
+          `R-SYNC-63` says. Restoring a batch (`R-SYNC-69`), in the run that wrote it and at
+          startup (`R-SYNC-71`) alike, the mod MUST do the same before it puts any cell back: it
+          writes `minecraft:air` to each cell of its units that a unit of more than one cell
+          changed from a block other than `minecraft:air` to a different block or to
+          `minecraft:air` and that holds what the transaction wrote (`R-SYNC-70`), leaving as it
+          is a cell that holds `minecraft:air` by then, and then puts each of those cells back to
+          the content it held before the batch without the check of `R-SYNC-70`, since the air
+          is the mod's own. The game would otherwise turn a restored half to air beside a half of
+          the block it replaced, and the half beside it with it. [R-SYNC-139]
+        - The mod MUST write the `minecraft:air` of `R-SYNC-139` to the cells of a unit lowest
+          cell first, by ascending y, then z, then x, whatever order the unit lists them in, in
+          writing a unit and in restoring a batch alike. Every cell of the unit that holds a block
+          other than `minecraft:air` and goes to a different block or to `minecraft:air` is one of
+          those cells, a cell that goes to `minecraft:air` as much as one that goes to another
+          block. The game turns an upper half of a door or a tall plant to air when the lower half
+          goes and drops nothing for it, but turns the lower half to air when the upper half goes
+          and drops the block as an item, so clearing an upper half while the lower half beside it
+          still holds a block adds an item the apply did not. A rollback's request lists each
+          unit's cells in the reverse of the apply's order, and so must not decide which half is
+          cleared first. [R-SYNC-240]
+        - The mod MUST yield to the next tick, between units, once 20 ms of the transaction's
+          work has been spent in the current tick. [R-SYNC-64]
+        - The mod MUST retain at most 1,024 chunks at once for a transaction, the neighbor chunks
+          of `R-SYNC-87` among them. [R-SYNC-65]
+        - The mod MUST move each entity whose box is at most 16 cells wide out of cells that
+          become solid, or fail the transaction with `no_safe_position`. 16 is the widest size an
+          entity type declares in 1.20.1, that of `minecraft:ender_dragon`
+          (`EntityType.Builder.sized(16.0F, 8.0F)`). An entity whose box is wider MAY stay in a
+          cell that becomes solid: saved data can make a slime or a magma cube 66.07 wide, an area
+          effect cloud 64 and an interaction any width, and a mod can declare any size for its own
+          entity types. [R-SYNC-66]
+        - The mod MUST take an entity to be in a cell it writes that becomes solid (`R-SYNC-66`)
+          exactly when the entity's box overlaps the cell's collision shape for that entity; a
+          box that only touches the shape does not overlap it. The shape is that of the block
+          state the cell holds once its unit is written, taken where the entity stands when the
+          mod checks the cell, before any shift out of it (`CollisionContext.of(entity)`, which
+          captures `entity.getY()`). So a cell changed to powder snow moves a falling block in it
+          whose fall distance (`Entity.fallDistance`) is at most 2.5, to which powder snow is a
+          whole block. To an entity whose fall distance is over 2.5 powder snow is a block 0.9
+          high, so a falling block with its feet above that height stays. A cell changed to grass,
+          fire or glow lichen, which has no collision shape, moves no entity, though it blocks a
+          shift into it (`R-SYNC-75`). [R-SYNC-93]
+        - Moving an entity, the mod MUST put it at the first shift of its box, in the order of
+          `R-SYNC-76`, that fits, among the shifts by whole cells of at most 3 along x, at most 3
+          along z, at most 2 down and at most 8 up. A shift fits when the moved box lies only in
+          chunks the game holds at full status with their entities loaded, and meets no block,
+          no entity that blocks it and no edge of the world. The box meets a cell wherever it
+          overlaps the cell when the game marks the cell's block state replaceable
+          (`BlockState.canBeReplaced()`, the form with no argument, is true), as it does grass,
+          fire, glow lichen and any mod block built replaceable, unless the state holds a fluid
+          (a waterlogged block included) or the game counts it as air (`BlockState.isAir()`) or
+          its block is `minecraft:snow`, `minecraft:light` or `minecraft:structure_void`. The box
+          meets any other cell, a fluid among them, only where it overlaps the cell's collision
+          shape for that entity, taken where the entity stands before the shift
+          (`CollisionContext.of(entity)`, which captures `entity.getY()`). When no shift fits, the
+          entity has nowhere to go (`R-SYNC-66`). [R-SYNC-75]
+        - The mod MUST try the shifts nearest first, by the length of the shift. Among shifts of
+          the same length it MUST try the higher one first, then the one with the lower x, then
+          the one with the lower z, so the place an entity lands does not depend on the search.
+          [R-SYNC-76]
+
+        A unit's reach is the set of chunks, within the range of `ChunkCoordinate`, that hold a
+        column whose x and whose z each differ by at most 8 from those of a cell the unit lists.
+        An entity whose box is at most 16 wide and overlaps a cell of the unit has its position
+        in one of them, whichever chunk holds the cell. A neighbor chunk of the unit is a chunk of
+        its reach that holds none of its cells. Each neighbor chunk is one of the eight around a
+        chunk of the unit's cells. Those chunks are `ok` when the mod writes the unit
+        (`R-SYNC-91`), so each neighbor chunk is at full status, and no chunk of the reach is
+        `ungenerated` (`R-SYNC-26`, `R-SYNC-83`).
+
+        - Before it writes a unit, the mod MUST retain every chunk of the unit's reach, and MUST
+          wait until the entities of each are loaded. [R-SYNC-87]
+        - The mod MUST NOT retain a neighbor chunk of a unit to check the unit's cells before the
+          first write (`R-SYNC-60`), other than a chunk that holds a side neighbor of a changed
+          cell of the unit (`R-SYNC-180`), and MUST NOT retain one to restore the unit's cells
+          (`R-SYNC-69`), since no entity moves then. [R-SYNC-184]
+        - The mod MUST fail the transaction with `neighbor_unavailable` when a neighbor chunk of
+          a unit would be `unreadable` or `unsafe` by `R-SYNC-26` as the mod is about to write the
+          unit, since retaining it could load a broken record or generate terrain. Its places MUST
+          name each such chunk, ascending by cz and then by cx, as the request does not name them
+          (`R-SYNC-11`). [R-SYNC-90]
+        - The mod MUST fail the transaction with `chunk_unavailable` when a chunk that holds a
+          cell of a unit would not be `ok` by `R-SYNC-26` as the mod checks or writes the unit.
+          Its places MUST name each such chunk of the unit, in the order the unit first names
+          them. [R-SYNC-91]
+        - When more than one failure holds for a unit the mod is about to write, the mod MUST
+          fail the transaction with the first of `chunk_unavailable` (`R-SYNC-91`),
+          `neighbor_unavailable` (`R-SYNC-90`), `expectation_failed` (`R-SYNC-61`) and
+          `no_safe_position` (`R-SYNC-66`). [R-SYNC-92]
+
+        A changed cell is a cell of the request that does not hold its `write` when the mod
+        checks it before the first write (`R-SYNC-57`, `R-SYNC-60`). A side neighbor of a cell is
+        a cell next to it in x or in z, at the same y, within the range of `ChunkCoordinate`,
+        that no cell of the request names. A vertical neighbor of a cell is the cell directly
+        above it or directly below it, within the height of the request's dimension (`Info`), that
+        no cell of the request names. A neighbor of a cell is a side neighbor or a vertical
+        neighbor of it, and a cell the request names is never a neighbor, whichever unit lists it,
+        so the other half of a unit that `R-SYNC-139` writes through air is no neighbor of the
+        cell above or below it. A neighbor depends on a changed cell when the block state it holds has
+        that cell as its support by `traits.support` (`R-SYNC-137`), as a torch does on the floor
+        or the wall it stands on or hangs from, or a lantern on the ceiling it hangs from. A
+        changed cell keeps a neighbor that depends on it when the game keeps the neighbor's
+        block state in place, by the rule the game removes it by (`BlockState.canSurvive` in
+        1.20.1), with the changed cell holding the content the mod writes to it (`R-SYNC-58`) and
+        every other cell holding what it holds then, and, for a cell `R-SYNC-139` has the mod
+        write `minecraft:air` to first, with the changed cell holding `minecraft:air` too. The
+        cells above and below a cell lie in its column, which a snapshot reads whole, but a
+        block there can have arrived after the snapshot was taken, or be a block no plan and no
+        receipt placed, such as one built by hand on a floor a rollback removes. A side neighbor
+        of a cell at the edge of a chunk lies in the next chunk, which the snapshot a plan was
+        made from may not have read, and no `expect` names it. A torch there on a wall the plan
+        removes would be removed by the game in the same call as a collateral cell, a change no
+        plan shows, so the mod checks each neighbor before it writes anything. A transaction
+        that undoes an apply is checked as any other is, since the mod does not tell them apart.
+
+        - The mod MUST fail the transaction with `support_removed` before the first write when a
+          changed cell does not keep a side neighbor that depends on it. [R-SYNC-180]
+        - The places of a `support_removed` failure MUST name each side neighbor that
+          `R-SYNC-180` finds its changed cell does not keep and each vertical neighbor that
+          `R-SYNC-260` finds its changed cell does not keep, together ascending by y, then by z
+          and then by x, as the request does not name them (`R-SYNC-11`). [R-SYNC-181]
+        - The mod MUST fail the transaction with `support_removed` before the first write when a
+          changed cell does not keep a vertical neighbor that depends on it. The chunk that holds
+          a vertical neighbor holds the changed cell, so the check retains no other chunk for it,
+          and an unavailable chunk of the changed cell is `chunk_unavailable` (`R-SYNC-91`) first.
+          [R-SYNC-260]
+        - When more than one failure holds before the first write, the mod MUST fail the
+          transaction with `chunk_unavailable` (`R-SYNC-91`) or `neighbor_unavailable`
+          (`R-SYNC-183`) for the first unit in the request's order for which one of them holds,
+          with `chunk_unavailable` when both hold for that unit; when neither holds for any unit,
+          with `expectation_failed` (`R-SYNC-60`) when it holds; and only then with
+          `support_removed` (`R-SYNC-180`, `R-SYNC-260`). [R-SYNC-182]
+        - The mod MUST fail the transaction with `neighbor_unavailable` when a chunk that holds a
+          side neighbor of a changed cell of a unit, and none of the unit's cells, would be
+          `unreadable` or `unsafe` by `R-SYNC-26` as the mod checks the unit before the first
+          write, since retaining it could load a broken record or generate terrain. Its places
+          MUST name each such chunk of the unit, ascending by cz and then by cx (`R-SYNC-11`).
+          [R-SYNC-183]
+
+        While the mod writes a cell, the game can change other cells in the same call: the shape
+        update of a neighbor can remove a block that lost its support, such as a lever, a torch
+        or a rail, and that removal updates its own neighbors in turn. A collateral cell of a
+        batch is a cell for which all four of these hold: the game changes it while the mod
+        writes a cell of the batch; it lies in a chunk of the reach of the unit that lists that
+        cell; no unit of the batch changes it (`R-SYNC-57`); and once the mod has written the
+        batch's last cell, its content does not equal (`R-SYNC-56`) the content it held before
+        the batch's first write. A change the game makes in a later tick, by a scheduled tick, a
+        random tick or a falling block, is not made while the mod writes a cell, so it makes no
+        cell collateral. Restoring a collateral cell retains its chunk, which can be a neighbor
+        chunk of the unit; `R-SYNC-184` bars only retaining one to restore the unit's own cells.
+
+        - The mod MUST NOT let the game save a chunk that holds a collateral cell of a batch
+          before the journal flush of the batch is confirmed, unless the batch has been restored.
+          [R-SYNC-97]
+        - When `transaction_item_drops` is false, the mod MUST NOT let the game add an item
+          entity while it writes a cell of a unit, whether the game would drop it for the block
+          the write replaces, for that block's contents or for a block the game removes in turn.
+          [R-SYNC-98]
+        - When `transaction_item_drops` is true, the mod MUST NOT let the game add an item entity
+          while it writes a cell of a unit. It MUST hold each entity the game would have added,
+          in the order the game would have added them, and MUST add the held entities once the
+          transaction's `done` state is durable and before any lookup answers `done`. When the
+          transaction ends `failed` it MUST add none of them, whichever batch the game would
+          have added them in. A stop before the mod adds the held entities loses them.
+          [R-SYNC-138]
+        - When the game throws from inside the mod's write of a cell of a batch, the mod MUST
+          use, in the definition above and in `R-SYNC-101`, the content a cell holds once the game
+          has thrown in place of its content once the mod has written the batch's last cell. So
+          each cell the game changed before the throw, in that write or an earlier one of the
+          batch, is a collateral cell of the batch when the other three conditions hold for it,
+          and `R-SYNC-97` and `R-SYNC-99` apply to it as to any other. [R-SYNC-116]
+      type: object
+      required: [dimension, key, masks, not_after_tick, units]
+      additionalProperties: false
+      properties:
+        key:
+          $ref: '#/components/schemas/TransactionKey'
+        dimension:
+          $ref: '#/components/schemas/ResourceId'
+        not_after_tick:
+          description: The last game time at which the mod may accept the transaction.
+          allOf:
+            - $ref: '#/components/schemas/Tick'
+        purpose:
+          description: '`fidelity` for a fidelity run (`createTransaction`). A plan transaction leaves it out.'
+          const: fidelity
+        masks:
+          description: The mask of each block that has one, by block id, from locked block pack data. A block with no entry has an empty mask.
+          type: object
+          propertyNames:
+            $ref: '#/components/schemas/ResourceId'
+          additionalProperties:
+            $ref: '#/components/schemas/Mask'
+        units:
+          type: array
+          minItems: 1
+          items:
+            type: array
+            minItems: 1
+            maxItems: 4096
+            items:
+              $ref: '#/components/schemas/Cell'
+    Mask:
+      description: What equality ignores for a block.
+      type: object
+      required: [fields, properties, transition]
+      additionalProperties: false
+      properties:
+        properties:
+          description: Game-owned properties.
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Name'
+        fields:
+          description: Payload tag paths, each the names from the root compound down.
+          type: array
+          uniqueItems: true
+          items:
+            description: The first name is never `id`, `x`, `y` or `z`, which a payload does not hold.
+            type: array
+            minItems: 1
+            prefixItems:
+              - type: string
+                minLength: 1
+                not:
+                  enum: [id, x, y, z]
+            items:
+              type: string
+              minLength: 1
+        transition:
+          description: The blocks this block may become without a write, such as dirt and grass.
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ResourceId'
+    Cell:
+      type: object
+      required: [at, expect, write]
+      additionalProperties: false
+      properties:
+        at:
+          $ref: '#/components/schemas/Position'
+        expect:
+          description: The content the cell must hold, the plan's `from`.
+          allOf:
+            - $ref: '#/components/schemas/Content'
+        write:
+          description: The content to write.
+          allOf:
+            - $ref: '#/components/schemas/Content'
+    TransactionState:
+      description: |
+        A transaction's progress.
+
+        - In the run of the mod that accepted the transaction, `written` MUST count only cells
+          whose journal flush is confirmed. [R-SYNC-67]
+        - The mod MUST confirm the first line of a journal file, `transactions.jsonl` included,
+          only after the flush of the file's directory has returned as well as the flush of the
+          line, so that a crash after the confirmation cannot lose the file's directory entry
+          and with it the line. [R-SYNC-301]
+        - When a durable update has stalled for 30 seconds, the mod MUST fail the transaction
+          with `durability_stalled`, restore it, and shut the server down. [R-SYNC-68]
+        - When the state that ends a transaction `failed` cannot be made durable, the mod MUST
+          shut the server down without accepting another transaction. [R-SYNC-77]
+        - When the write or the flush of a transaction's `done` state fails, the mod MUST fail
+          the transaction with `fault` instead of ending it `done`. With a stalled flush, which
+          fails it with `durability_stalled` by `R-SYNC-68`, this means a `done` state that cannot
+          be made durable never ends a transaction: it is restored by `R-SYNC-69` and ends
+          `failed`. A transaction that `R-SYNC-45` leaves out across a restart is outside this
+          rule across that restart too. [R-SYNC-84]
+        - When the journal cannot cut a line it failed to write back off its file, the mod MUST
+          shut the server down without accepting another transaction, since the journal no longer
+          knows where its file ends. [R-SYNC-78]
+        - Until a server shut down by `R-SYNC-68`, `R-SYNC-77` or `R-SYNC-78` stops, a lookup MAY
+          answer a `failed` state that is not durable. After the restart that follows a clean stop
+          or a killed process, the transaction MUST read `failed`, never `done`
+          (`R-SYNC-45`): with the `failure` and `finished_tick` the lookup answered when the
+          journal holds that state, and otherwise with failure `stopped` and, by `R-SYNC-46`, the
+          `finished_tick` of the startup that fails it by `R-SYNC-71`. So its `failure`, its
+          `finished_tick` and, by `R-SYNC-85`, its `written` can change across the restart while
+          its state does not. A transaction that `R-SYNC-45` leaves out across a restart is
+          outside this rule across that restart too. [R-SYNC-79]
+        - When a transaction fails, the mod MUST restore the cells it wrote, newest batch first.
+          [R-SYNC-69]
+        - Restoring, the mod MUST skip each cell someone else changed since the transaction
+          wrote it, and list it in `skipped`, ascending by y, then z, then x. [R-SYNC-70]
+        - Restoring a batch, the mod MUST put each collateral cell of the batch (defined under
+          `TransactionRequest`) back to the content it held before the batch's first write, in the
+          run that wrote the batch and at startup (`R-SYNC-71`) alike, except a cell `R-SYNC-70`
+          skips. [R-SYNC-99]
+        - Restoring a batch, the mod MUST restore its collateral cells after the cells its units
+          changed, in the order in which the game first changed them, so that a block goes back
+          after the support it lost. [R-SYNC-100]
+        - For `R-SYNC-70`, a collateral cell MUST count as a cell the transaction wrote, with the
+          content it held once the mod had written the batch's last cell as what the transaction
+          wrote. [R-SYNC-101]
+
+        Restoration covers direct writes and recorded collateral cells. It does not promise to
+        undo game updates outside the write call that records collateral cells. For example, a
+        block that falls between units can leave its original position and settle elsewhere, even
+        at a position named by a unit the transaction did not reach. An empty `skipped` list
+        describes the recorded restoration, not whether the whole world matches its earlier state.
+
+        - For `R-SYNC-70`, a cell a unit of the batch changed MUST count with the content it held
+          once the mod had written the batch's last cell as what the transaction wrote, when that
+          content does not equal (`R-SYNC-56`) the content the cell held before the batch's first
+          write and one of these holds: the game set the cell again inside the mod's write of it,
+          after that write had set it, as the game turns lava the mod writes beside water to
+          obsidian; the game changed the cell as it loaded the payload the mod wrote to it, as a
+          chest drops the stack of an item that does not exist; the game changed the cell while
+          the mod wrote a later cell of the batch; or the game threw from inside the mod's write
+          of the cell. When the game throws from
+          inside the mod's write of a cell of the batch, the content each cell holds once the game
+          has thrown stands in place of its content once the mod had written the batch's last
+          cell, as it does in `R-SYNC-116`. [R-SYNC-117]
+        - Restoring, the mod MUST NOT let the game add an item entity while it writes a cell,
+          whatever `transaction_item_drops` holds. [R-SYNC-102]
+        - At startup, before it accepts any request, the mod MUST restore every transaction that
+          was `queued`, `running` or `restoring`, and fail it with `stopped`. [R-SYNC-71]
+        - For a transaction failed with `stopped` at startup, `written` MUST count the cells its
+          units changed in every batch whose journal line is complete, whether or not the flush
+          of that line was confirmed before the stop. [R-SYNC-85]
+        - `written` MUST NOT count a collateral cell, in the run that wrote its batch or after a
+          restart. [R-SYNC-103]
+        - Every state the mod answers MUST hold `request`, the fingerprint of the body of the
+          request the mod accepted for the transaction. [R-SYNC-86]
+        - `purpose` MUST be present, with the value `fidelity`, exactly when the transaction is a
+          fidelity run (`createTransaction`). [R-SYNC-121]
+        - `cleanup` MUST be present exactly when the transaction is a fidelity run in state
+          `done`. [R-SYNC-122]
+
+        `request` is not in `required`, because a state recorded before the mod answered it, such
+        as a result kept in a receipt, lacks it. A client never takes a state without `request` for
+        the state of a request it sent.
+      type: object
+      required: [cells, id, key, state, written]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/TransactionId'
+        key:
+          $ref: '#/components/schemas/TransactionKey'
+        request:
+          description: The fingerprint of the accepted request's body, by `R-SYNC-86`.
+          allOf:
+            - $ref: '#/components/schemas/Fingerprint'
+        state:
+          enum: [queued, running, restoring, done, failed]
+        cells:
+          description: The count of cells in the request.
+          type: integer
+          minimum: 1
+          maximum: 2000000
+        written:
+          description: The count of the request's cells changed so far. A cell whose content already equaled its `write` is not changed (`R-SYNC-57`), so it is not counted, and neither is a collateral cell (`R-SYNC-103`).
+          type: integer
+          minimum: 0
+          maximum: 2000000
+        finished_tick:
+          $ref: '#/components/schemas/Tick'
+        failure:
+          $ref: '#/components/schemas/Failure'
+        skipped:
+          type: array
+          items:
+            $ref: '#/components/schemas/Position'
+        purpose:
+          description: '`fidelity` for a fidelity run, by `R-SYNC-121`.'
+          const: fidelity
+        cleanup:
+          $ref: '#/components/schemas/Cleanup'
+      allOf:
+        - if:
+            required: [purpose]
+            properties:
+              state:
+                const: done
+          then:
+            required: [cleanup]
+          else:
+            properties:
+              cleanup: false
+        - if:
+            properties:
+              state:
+                enum: [queued, running]
+          then:
+            properties:
+              finished_tick: false
+              failure: false
+              skipped: false
+        - if:
+            properties:
+              state:
+                const: restoring
+          then:
+            required: [failure]
+            properties:
+              finished_tick: false
+              skipped: false
+        - if:
+            properties:
+              state:
+                const: done
+          then:
+            required: [finished_tick]
+            properties:
+              failure: false
+              skipped: false
+        - if:
+            properties:
+              state:
+                const: failed
+          then:
+            required: [failure, finished_tick, skipped]
+    Cleanup:
+      description: |
+        The cleanup of a fidelity run that reached `done` (`restoreTransaction`).
+
+        - A run's cleanup MUST be `awaiting` from the tick in which the run reaches `done`, and
+          MUST move only from `awaiting` to `restoring` to `restored`, or from `awaiting` or
+          `restoring` to `restored` at startup (`R-SYNC-129`). [R-SYNC-123]
+        - `differing` MUST list each cell the run changed whose content, read in one tick once the
+          mod has restored every batch of the run, does not equal (`R-SYNC-56`, with the masks of
+          the run's request) the content it held before the first batch that changed it, ascending
+          by y, then z, then x. [R-SYNC-124]
+
+        The cells the run changed are those its units changed and the collateral cells of its
+        batches. A cell restoring skipped (`R-SYNC-70`) is listed unless it holds that content
+        again by the readback.
+      type: object
+      required: [state]
+      additionalProperties: false
+      properties:
+        state:
+          enum: [awaiting, restoring, restored]
+        differing:
+          type: array
+          items:
+            $ref: '#/components/schemas/Position'
+      if:
+        properties:
+          state:
+            const: restored
+      then:
+        required: [differing]
+      else:
+        properties:
+          differing: false
+    Place:
+      description: Where a refusal or failure arose.
+      oneOf:
+        - type: object
+          required: [cell]
+          additionalProperties: false
+          properties:
+            cell:
+              $ref: '#/components/schemas/Position'
+        - type: object
+          required: [chunk]
+          additionalProperties: false
+          properties:
+            chunk:
+              $ref: '#/components/schemas/Chunk'
+        - type: object
+          required: [member]
+          additionalProperties: false
+          properties:
+            member:
+              description: A JSON Pointer (RFC 6901) into the request body.
+              type: string
+        - type: object
+          required: [parameter]
+          additionalProperties: false
+          properties:
+            parameter:
+              description: The name of a request parameter.
+              type: string
+              minLength: 1
+    RefusalCode:
+      enum:
+        - unauthorized
+        - invalid_json
+        - invalid_members
+        - transaction_unknown
+        - transaction_active
+        - key_used
+        - body_too_large
+        - too_many_cells
+        - too_many_chunks
+        - unknown_dimension
+        - request_expired
+        - invalid_cells
+        - protected
+        - scratch_region
+        - chunk_unavailable
+        - stale_version
+        - no_scratch_box
+        - outside_scratch_box
+        - not_fidelity
+        - not_awaiting_cleanup
+        - fault
+    FailureCode:
+      description: Why an accepted transaction failed.
+      enum:
+        - expectation_failed
+        - no_safe_position
+        - chunk_unavailable
+        - neighbor_unavailable
+        - support_removed
+        - durability_stalled
+        - stopped
+        - fault
+    Refusal:
+      type: object
+      required: [code, message, places, unlisted]
+      additionalProperties: false
+      properties:
+        code:
+          $ref: '#/components/schemas/RefusalCode'
+        message:
+          type: string
+          minLength: 1
+        places:
+          type: array
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/Place'
+        unlisted:
+          type: integer
+          minimum: 0
+    Failure:
+      description: Why a transaction failed, with the places as a refusal gives them.
+      type: object
+      required: [code, message, places, unlisted]
+      additionalProperties: false
+      properties:
+        code:
+          $ref: '#/components/schemas/FailureCode'
+        message:
+          type: string
+          minLength: 1
+        places:
+          type: array
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/Place'
+        unlisted:
+          type: integer
+          minimum: 0
+    BadRequestRefusal:
+      allOf:
+        - $ref: '#/components/schemas/Refusal'
+        - properties:
+            code:
+              enum: [invalid_json, invalid_members]
+    UnauthorizedRefusal:
+      allOf:
+        - $ref: '#/components/schemas/Refusal'
+        - properties:
+            code:
+              const: unauthorized
+    UnknownTransactionRefusal:
+      allOf:
+        - $ref: '#/components/schemas/Refusal'
+        - properties:
+            code:
+              const: transaction_unknown
+    ConflictRefusal:
+      allOf:
+        - $ref: '#/components/schemas/Refusal'
+        - properties:
+            code:
+              enum: [transaction_active, key_used]
+    ProtectionConflictRefusal:
+      allOf:
+        - $ref: '#/components/schemas/Refusal'
+        - properties:
+            code:
+              enum: [transaction_active, stale_version]
+    ProtectionRefusal:
+      allOf:
+        - $ref: '#/components/schemas/Refusal'
+        - properties:
+            code:
+              const: unknown_dimension
+    TooLargeRefusal:
+      allOf:
+        - $ref: '#/components/schemas/Refusal'
+        - properties:
+            code:
+              const: body_too_large
+    SnapshotRefusal:
+      allOf:
+        - $ref: '#/components/schemas/Refusal'
+        - properties:
+            code:
+              enum: [too_many_chunks, unknown_dimension]
+    TransactionRefusal:
+      allOf:
+        - $ref: '#/components/schemas/Refusal'
+        - properties:
+            code:
+              enum: [too_many_cells, too_many_chunks, request_expired, unknown_dimension, invalid_cells, protected, scratch_region, no_scratch_box, outside_scratch_box, chunk_unavailable]
+    NotFidelityRefusal:
+      allOf:
+        - $ref: '#/components/schemas/Refusal'
+        - properties:
+            code:
+              const: not_fidelity
+    RestoreConflictRefusal:
+      allOf:
+        - $ref: '#/components/schemas/Refusal'
+        - properties:
+            code:
+              const: not_awaiting_cleanup
+    FaultRefusal:
+      allOf:
+        - $ref: '#/components/schemas/Refusal'
+        - properties:
+            code:
+              const: fault

@@ -1,0 +1,5 @@
+valid
+A comment inside a list. A comment may sit among the items of a list, so the file parses and its
+box binds, and canonical form puts each item of the list on a line of its own with the comment on
+a line of its own after the comma of the item before it. Verifies `R-LANG-5`, `R-LANG-23` and
+`R-LANG-125`.

@@ -1,0 +1,12 @@
+# A worker whose process ends by itself, with a job's start still in its queue. The stop answers the
+# start, so no job runs and the next tool request goes to a new worker.
+client request 1 ae/tool/begin 100
+worker takes
+client request 2 ae/tool/list 100
+client request 3 ae/job/start 100 component=fixture.gate element=crossing snapshot=aaaa solver=profile
+worker exits
+= client #1 error -32803 Worker stopped exited | #2 error -32803 Worker stopped exited | #3 error -32803 Worker stopped exited | ae/worker/stopped exited sessions=- jobs=-
+= started worker 1
+client request 4 ae/tool/list 100
+= started worker 2
+= worker #4 ae/tool/list

@@ -1,0 +1,2 @@
+{"command":"component add","event":"started","id":"fixture.bedrock"}
+{"event":"failed","fault":{"kind":"io","message":"requesting the server failed: ConnectException","path":"http://127.0.0.1:{closed}/index.json"}}

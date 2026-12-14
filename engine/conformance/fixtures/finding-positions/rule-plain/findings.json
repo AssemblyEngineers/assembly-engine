@@ -1,0 +1,1 @@
+[{"cause":"failed","code":"AE4360","column":6,"line":1,"message":"fixture.rules/far: also: stone three cells east","name":"fixture.rules/far: also: stone three cells east","path":"near.ae"},{"cause":"failed","code":"AE4360","column":6,"line":1,"message":"fixture.rules/far: stone three cells east","name":"fixture.rules/far: stone three cells east","path":"near.ae"}]

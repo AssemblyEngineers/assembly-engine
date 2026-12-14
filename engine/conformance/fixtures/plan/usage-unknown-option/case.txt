@@ -1,0 +1,1 @@
+An option the command does not take is a usage error: a plan has no server to name, since it contacts none.

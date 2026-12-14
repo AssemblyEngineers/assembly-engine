@@ -1,0 +1,17 @@
+pillar first {
+  base = "Stone"
+  base = 4
+  body = {
+    min = [0, 0, 0]
+  }
+  colour = "red"
+}
+
+pillar second {
+  base = "minecraft:stone"
+  body = {
+    min = [3, 0, 0]
+    max = [0, 0, 0]
+  }
+  height = "8"
+}

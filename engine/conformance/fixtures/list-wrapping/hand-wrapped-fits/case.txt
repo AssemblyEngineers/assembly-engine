@@ -1,0 +1,1 @@
+Lists the author broke over lines by hand, though they fit a line, come back onto one line, and a second layout of the same tokens has the same canonical form, so a layout never changes a model hash. Verifies R-WRAP-8.

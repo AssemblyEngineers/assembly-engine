@@ -1,0 +1,46 @@
+# The compile queue fills to its bound and the next message overflows it: the compile process ends
+# and another starts, a compile is scheduled, the compile number goes on, and the bound one stays.
+client request 1 textDocument/hover 100
+compile takes
+client notify textDocument/didOpen 1 uri=a
+compile takes
+client notify textDocument/didOpen 1 uri=b
+compile takes
+compile starts a
+compile status bound
+= compile-number 1
+client notify textDocument/didChange 67108000
+client request 2 textDocument/completion 864
+= compile textDocument/didChange | #2 textDocument/completion
+client request 3 textDocument/hover 1
+= compile textDocument/didChange | overflow-resynchronize
+= client ae/status | #1 error -32803 Compile stopped overflow | #2 error -32803 Compile stopped overflow | #3 error -32803 Compile stopped overflow | ae/compile/stopped overflow 120 | ae/resync
+= started compile 2
+= scheduled yes
+= blocked -
+client request 4 ae/tool/list 1
+= worker -
+compile takes
+compile takes
+= waiting a,b
+client request 5 ae/tool/list 1
+= worker -
+client notify textDocument/didChange 1 uri=a full=yes
+compile takes
+= waiting b
+compile exits
+client request 6 textDocument/hover 1
+= seed-waiting b
+client request 7 ae/tool/list 1
+= worker -
+client notify textDocument/didChange 1 uri=b full=yes
+compile takes
+compile takes
+= waiting -
+client request 8 ae/tool/list 1
+= worker #8 ae/tool/list
+compile starts b
+= scheduled no
+compile status
+= compile-number 2
+= retained 1

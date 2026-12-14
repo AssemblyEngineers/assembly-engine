@@ -1,0 +1,1 @@
+The design and the cells of `planned-data-file`, with a `data/tablet.txt` that has more bytes after the same first byte, so the lowerer gives the same forms and the plan has the same cells. The plan id is another: the model hash covers the bytes of a file that a member names, and nothing else in the plan differs (`R-LANG-130`, `R-LOWER-296`).

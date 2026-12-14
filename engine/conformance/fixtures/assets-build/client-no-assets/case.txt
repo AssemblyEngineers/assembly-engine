@@ -1,0 +1,17 @@
+== shows
+The jar of a server has the right `version.json` and no block state, model or texture, so it is refused with `no_assets` (R-ASSETS-13).
+== exit
+1
+== stdout
+AE7020 no_assets: The asset input server.jar cannot be used: no_assets.
+== findings
+AE7020 no_assets - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+server.jar
+--out
+out.zip

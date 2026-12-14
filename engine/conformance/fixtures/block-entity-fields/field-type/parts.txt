@@ -1,0 +1,8 @@
+a_string_for_int|cell|0,0,0|body|roadmarks:marker|facing=north|{"meta":{"tint":"red"}}
+b_int_for_string|cell|1,0,0|body|roadmarks:marker|facing=north|{"style":3}
+c_list_of_strings|cell|2,0,0|body|roadmarks:marker|facing=north|{"lanes":["a"]}
+d_compound_for_string|cell|3,0,0|body|roadmarks:marker|facing=north|{"style":{}}
+e_byte_for_int|cell|4,0,0|body|roadmarks:marker|facing=north|{"meta":{"tint":1b}}
+f_empty_list|cell|5,0,0|body|roadmarks:marker|facing=north|{"lanes":[]}
+g_list_of_bytes|cell|6,0,0|body|roadmarks:marker|facing=north|{"lanes":[1b,2b]}
+h_list_of_ints|cell|7,0,0|body|roadmarks:marker|facing=north|{"lanes":[7]}

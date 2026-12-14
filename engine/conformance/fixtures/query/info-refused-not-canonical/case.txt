@@ -1,0 +1,19 @@
+== shows
+A valid Info of protocol 0.2.0 that is JSON but not canonical, with a space after the colon of its game, is AE6005 invalid_members: the body is read as canonical JSON, and nothing is read from it otherwise (R-QUERY-5, R-QUERY-9).
+== command
+info
+--servers
+servers.json
+--server
+main
+== servers
+{"main": {"key": "Zml4dHVyZS1rZXk=", "port": {port}, "sandbox": false, "sites": ["{site}"]}}
+== answer
+{"dimensions":[{"height":384,"id":"minecraft:overworld","min_y":-64}],"game": "1.20.1","mod":"0.1.0","protection_version":3,"protocol":"0.2.0","scratch_box":null,"settings":{"backup_schedule":"daily at 04:00","forceloaded":{},"random_tick_speed":3,"saving":true,"tile_drops":true,"transaction_item_drops":false},"tick":1728000}
+== request
+GET /v1/info
+Authorization: Bearer Zml4dHVyZS1rZXk=
+== exit
+1
+== stdout
+AE6005 invalid_members: The answer of the server is not accepted: invalid_members.

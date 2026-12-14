@@ -1,0 +1,1 @@
+A lowerer that tests `has` before a digest read through an optional member the block leaves out reads nothing, so its element is lowered and plans as any element, and the member adds no dependency. Verifies R-DIGEST-15.

@@ -1,0 +1,45 @@
+scratch|ready|bad.kind|valid|known|present|error:Invalid params
+scratch|ready|valid|bad name|known|present|error:Invalid params
+text|buffer|ok
+begin|ready|valid|valid|known|unknown|error:Content modified
+scratch|ready|valid|valid|known|present|error:Content modified
+compile|ok
+begin|ready|valid|valid|known|present|call:begin;session
+cancel|call:cancel
+scratch|ready|valid|valid|known|present|call:scratch;session
+cancel|call:cancel
+text|disk|ok
+begin|ready|valid|valid|known|present|error:Content modified
+scratch|ready|valid|valid|known|present|error:Content modified
+text|missing|ok
+begin|ready|valid|valid|known|unknown|error:Content modified
+scratch|ready|bad.kind|valid|known|present|error:Invalid params
+begin|ready|valid|valid|unknown|unknown|error:Unknown element
+scratch|ready|valid|valid|unknown|present|error:Unknown file
+begin|not-ready|valid|valid|known|unknown|error:Not ready
+text|disk|ok
+compile|ok
+begin|ready|valid|valid|known|present|call:begin;session
+point|move|ready|valid|session|unknown|-1|drop:move;session
+point|remove|ready|valid|session|unknown|0|error:Invalid params;session
+point|insert|ready|valid|session|empty|0|call:insert;session
+point|remove|ready|valid|session|empty|-1|error:Invalid params;session
+point|move|ready|valid|session|empty|1|drop:move;session
+point|remove|ready|valid|session|empty|1|error:Invalid params;session
+point|insert|ready|valid|session|empty|1|call:insert;session
+point|insert|ready|valid|session|empty|-1|error:Invalid params;session
+point|insert|ready|valid|session|empty|3|error:Invalid params;session
+text|changed|ok
+point|insert|not-ready|invalid|unknown|unknown|-1|error:Not ready;session
+point|insert|ready|invalid|unknown|unknown|-1|error:Invalid params;session
+point|insert|ready|valid|unknown|unknown|-1|error:Unknown session;session
+point|insert|ready|valid|session|unknown|-1|error:Invalid params;session
+point|move|ready|valid|session|empty|0|drop:move;session
+point|insert|ready|valid|session|empty|0|error:Content modified;session
+point|remove|ready|valid|session|empty|0|error:Content modified;session
+text|disk|ok
+point|move|ready|valid|session|empty|0|call:move;session
+point|remove|ready|valid|session|empty|0|call:remove;session
+text|changed|ok
+commit|error:Content modified;ended
+point|insert|ready|valid|session|empty|0|error:Unknown session;no-session

@@ -1,0 +1,1 @@
+A member that holds a list of records has the text canonical form gives it, on several lines. A comment inside the list or inside a record, and an odd layout with or without one, change nothing, and the order of the fields of a record is part of the text. Verifies R-DIGEST-4.

@@ -1,0 +1,5 @@
+cairn 0 solid 6 0 6 6 0 6 shapes:body body false beacon minecraft:stone
+cairn 1 mark top at(6,1,6)
+podium 0 solid 2 0 2 2 1 2 shapes:body body false plinth minecraft:grass_block
+podium 1 feature level integer 2
+bust 0 cell 2 3 2 shapes:body body false statue minecraft:grass_block[snowy=false]

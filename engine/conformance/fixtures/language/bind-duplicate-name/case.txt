@@ -1,0 +1,4 @@
+invalid
+Two `cells` elements named `floor`, in different design files. Each gets a finding at its
+name. The `site` block is also named `floor`, which is allowed because only the blocks of
+design files must not share a name. Verifies `R-LANG-2`, `R-LANG-20`.

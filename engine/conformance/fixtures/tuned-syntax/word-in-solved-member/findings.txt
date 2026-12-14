@@ -1,0 +1,2 @@
+AE2341 not_accepted design.ae 3:3
+AE2004 wrong_type design.ae 3:10

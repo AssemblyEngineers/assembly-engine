@@ -1,0 +1,11 @@
+# R-STRAND-1 R-STRAND-4 R-STRAND-5 R-STRAND-12
+box 0 0 -16 15 31 15
+box 16 0 -16 31 31 15
+floor 0
+cell 15 0 0 stone
+cell 15 1 0 stone
+cell 15 2 0 stone
+cell 16 2 0 stone
+remove 15 1 0
+expect 15 2 0
+expect 16 2 0

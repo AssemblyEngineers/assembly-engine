@@ -1,0 +1,1 @@
+AE6009 rolled_back at receipts/r-000000000003: The receipt r-000000000003 cannot be rolled back: rolled_back.

@@ -1,0 +1,1 @@
+The `chain` case interrupted during the compile. The compile and the checks before any job finish, and the run then starts no job: it allocates no ownership file, writes nothing, and refuses with `AE8026` `cancelled` naming `trunk`, whose job would have started first. Verifies `R-SOLVE-31`.

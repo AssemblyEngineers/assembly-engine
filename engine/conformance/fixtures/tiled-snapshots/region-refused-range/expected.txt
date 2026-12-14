@@ -1,0 +1,13 @@
+refused
+---
+refused
+---
+refused
+---
+refused
+---
+tiles 1
+1875000,1875000,1,1
+chunks 1
+largest 1
+request 514366e5dece1e260f5fcd05b512e01c8f8ccb51d46fdce36625f1cc3f9438a6

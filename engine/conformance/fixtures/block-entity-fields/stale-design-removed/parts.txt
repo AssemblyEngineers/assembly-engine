@@ -1,0 +1,2 @@
+a_first|cell|0,0,0|body|roadmarks:marker|facing=north|-
+b_second|cell|1,0,0|body|roadmarks:marker|facing=north|{"style":"dashed"}

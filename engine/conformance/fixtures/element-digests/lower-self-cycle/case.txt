@@ -1,0 +1,1 @@
+An element whose digest read names itself gets `cycle`: a digest of its own members is `digest`, and a read through a member is a dependency like any other. Verifies R-DIGEST-14.

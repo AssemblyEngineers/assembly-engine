@@ -1,0 +1,11 @@
+{
+  "components": {
+    "fixture.pair_entry": "sha256:1212eb87cda67dcc5bf00abf171f39a5b40db055010a71ce61d743adf26d115a",
+    "fixture.pair_hash": "sha256:47e32681ff6711465bf8c794b956db2da6565a444d98affbe118bb8ede387b87",
+    "fixture.pair_missing": "sha256:a2c03984e7c85ba3098cbccb4d0d74190b63c57911d0520197a94e5300815c5e",
+    "fixture.pair_scan": "sha256:3276ca1465881661a04721db25c2fd46b950315286c14e8e677974c13cba705c",
+    "fixture.pair_schema": "sha256:41d8e840aa4b571e6142ca8b1f08c09329eeab076b31e66ca188e7924e03ed41",
+    "fixture.pair_undeclared": "sha256:cf50f6208deaf297853d50b04b7d71a33577e615d8891214bd6b1883e9aea5bd"
+  },
+  "libraries": {}
+}

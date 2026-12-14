@@ -1,0 +1,3 @@
+The selected snapshot names no stored file. The input problem is reported once, the world checks are unavailable, and the source checks still run and pass.
+base: one-box
+inputs: unknown-snapshot

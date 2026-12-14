@@ -1,0 +1,1 @@
+A request for the world layer in a session whose retained compile is stale and has versions: the result says stale false, no compile and no versions, since it reads no design. Verifies R-SCENE-10.

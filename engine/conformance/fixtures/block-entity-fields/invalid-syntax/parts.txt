@@ -1,0 +1,10 @@
+a_missing_value|cell|0,0,0|body|roadmarks:marker|facing=north|{"style":}
+b_trailing|cell|1,0,0|body|roadmarks:marker|facing=north|{"style":"x"}x
+c_leading_zero|cell|2,0,0|body|roadmarks:marker|facing=north|{"lanes":[01]}
+d_negative_zero|cell|3,0,0|body|roadmarks:marker|facing=north|{"lanes":[-0]}
+e_other_digit|cell|4,0,0|body|roadmarks:marker|facing=north|{"lanes":[٣]}
+f_raw_tab|cell|5,0,0|body|roadmarks:marker|facing=north|{"style":"	"}
+g_bad_escape|cell|6,0,0|body|roadmarks:marker|facing=north|{"style":"\n"}
+h_point|cell|7,0,0|body|roadmarks:marker|facing=north|{"width":1.5}
+i_space|cell|8,0,0|body|roadmarks:marker|facing=north|{"style": "x"}
+j_array_suffix|cell|9,0,0|body|roadmarks:marker|facing=north|{"width":[B;1]}

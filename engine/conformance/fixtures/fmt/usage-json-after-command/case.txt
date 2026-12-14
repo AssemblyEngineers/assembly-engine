@@ -1,0 +1,2 @@
+`--json` is a global option written before the command word, so after `fmt` it is an unknown
+option.

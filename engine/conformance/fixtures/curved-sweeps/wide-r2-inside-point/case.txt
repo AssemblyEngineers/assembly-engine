@@ -1,0 +1,1 @@
+A profile nine cells wide on a quarter turn of radius 2. On the inside, the lines whose across reaches the radius or passes it meet at the point where their legs cross, a sharp corner, while the outside lines follow arcs. Verifies `R-LOWER-382` and `R-LOWER-390`.

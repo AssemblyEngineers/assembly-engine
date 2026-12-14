@@ -1,0 +1,30 @@
+select 5dec65
+selected manifest 5dec65fe96e26e9308ec2adc008dc7d0fc880b33418b7ae3f5c0e2725130971e
+tick 1000
+tiles 4
+chunks 4
+view sha256:d21efad7bf5589961c98652288ea490d857a0a22e164a82994dbc86b76ed8083
+cell -1,0,-1 minecraft:dirt
+cell 0,0,-1 minecraft:stone
+cell -1,0,0 minecraft:gold_block
+cell 0,0,0 minecraft:sand
+select 8b5148
+selected manifest 8b51485a112a2888f086e05a006fc9a8d658809efd3af942f22b7ade0ace4281
+tick 1100
+tiles 2
+chunks 4
+view sha256:d21efad7bf5589961c98652288ea490d857a0a22e164a82994dbc86b76ed8083
+cell -1,0,-1 minecraft:dirt
+cell 0,0,-1 minecraft:stone
+cell -1,0,0 minecraft:gold_block
+cell 0,0,0 minecraft:sand
+select 4c3c58
+selected snapshot 4c3c582c31ddd8eeb58d32e26e09d9151478c98a83e5f7f1b69e8be1dac251ae
+tick 1200
+chunks 4
+view sha256:d21efad7bf5589961c98652288ea490d857a0a22e164a82994dbc86b76ed8083
+cell -1,0,-1 minecraft:dirt
+cell 0,0,-1 minecraft:stone
+cell -1,0,0 minecraft:gold_block
+cell 0,0,0 minecraft:sand
+views agree

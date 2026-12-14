@@ -1,0 +1,10 @@
+== shows
+`--help` asks for the help of the command the words reached, and `frob` is none, so the line is `unknown_command` and prints no help (R-ASSETS-4, R-ASSETS-6, R-HELP-1).
+== command
+assets
+frob
+--help
+== exit
+2
+== stderr
+AE1003 unknown_command: The command line is not accepted: unknown_command.

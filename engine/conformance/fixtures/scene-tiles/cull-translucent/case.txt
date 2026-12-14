@@ -1,0 +1,1 @@
+Stone beside leaves, and stone beside a block whose texture has an alpha of 128 and one with an alpha of 127: the leaves and the 127 hide nothing, so stone keeps its face toward them, while stone hides the face of the leaves and the alpha 128 hides the face of stone. Verifies R-SCENE-44 and R-SCENE-46.

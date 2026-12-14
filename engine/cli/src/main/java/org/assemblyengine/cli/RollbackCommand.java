@@ -1,0 +1,138 @@
+package org.assemblyengine.cli;
+
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.Stack;
+import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.core.RollbackOutcome;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.IParameterPreprocessor;
+import picocli.CommandLine.Model.ArgSpec;
+import picocli.CommandLine.Model.CommandSpec;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.Parameters;
+
+/// `ae rollback`: rolls back one done apply receipt of the site, on a sandbox server or on the live
+/// server it was applied to, and keeps a receipt of the rollback in the site. The transaction is
+/// built from the receipt store alone, so the rollback's own request reads no plan and loads no
+/// extension code. Under the index lock it first settles the receipts that have no `index`, which
+/// may read a plan to merge a done apply. A server `servers.json` does not mark as a sandbox runs
+/// the live gate first, and the cells someone changed there since the apply stay as they are and
+/// are reported. A refusal before the rollback receipt is prepared leaves only the lock file and
+/// what that settling changed in the site. With `--stage` it rolls back every done stage of the
+/// receipt's plan on the receipt's server, last first, and emits an event for each rollback receipt
+/// that ends done before the one that ends the run.
+@Command(
+    name = "rollback",
+    description = "Rolls back a done apply receipt.",
+    // `--stage` is not a picocli option, so the synopsis picocli would write leaves it out.
+    customSynopsis = "ae rollback [--stage] <receipt> --servers <file> --server <name> [--help]",
+    preprocessor = RollbackCommand.StageFirst.class)
+final class RollbackCommand implements SiteCommand {
+  // Written before the receipt id, and nowhere else.
+  private static final String STAGE = "--stage";
+
+  // Whether `--stage` led the arguments. StageFirst reads it rather than picocli, which would take
+  // an option anywhere on the line.
+  boolean stages;
+
+  @Parameters(
+      index = "0",
+      paramLabel = "<receipt>",
+      converter = Form.ReceiptId.class,
+      description =
+          "The apply receipt: r- and 12 digits. With --stage before it, every done stage"
+              + " of its plan on its server is rolled back, last first.")
+  String receipt;
+
+  @Option(
+      names = "--servers",
+      required = true,
+      paramLabel = "<file>",
+      description = "The servers.json, relative to the site.")
+  String servers;
+
+  @Option(
+      names = "--server",
+      required = true,
+      paramLabel = "<name>",
+      description = "The server of servers.json to roll back on.")
+  String server;
+
+  /// Takes `--stage` when it is the first argument after `rollback`, and checks the arguments after
+  /// it as [ArgumentOrder] does, so `--stage` anywhere else is an option `rollback` does not take.
+  static final class StageFirst implements IParameterPreprocessor {
+    @Override
+    public boolean preprocess(
+        Stack<String> arguments, CommandSpec command, ArgSpec argument, Map<String, Object> info) {
+      if (!arguments.isEmpty()
+          && arguments.peek().equals(STAGE)
+          && command.userObject() instanceof RollbackCommand rollback) {
+        arguments.pop();
+        rollback.stages = true;
+      }
+      return ArgumentOrder.check(arguments, command, info);
+    }
+  }
+
+  /// Runs the command for the receipt, or for every `done` stage of its plan with `--stage`, and
+  /// returns how it ended, after emitting the event that says so.
+  @Override
+  public ExitCode run(Path site, EventSink events) {
+    events.emit(new Event.RollbackStarted(receipt, server));
+    return SiteCommand.reportingFailure(
+        events,
+        () -> {
+          var engine = new Engine(site);
+          RollbackOutcome outcome =
+              stages
+                  ? engine.rollBackStages(
+                      receipt, servers, server, rolledBack -> stageRolledBack(events, rolledBack))
+                  : engine.rollBack(receipt, servers, server);
+          return switch (outcome) {
+            case RollbackOutcome.RolledBack rolledBack -> {
+              events.emit(
+                  new Event.RolledBack(
+                      rolledBack.receiptId(),
+                      rolledBack.rolledBack(),
+                      rolledBack.path(),
+                      rolledBack.cells(),
+                      rolledBack.left()));
+              yield ExitCode.FINISHED;
+            }
+            case RollbackOutcome.StagesRolledBack staged -> {
+              // The events of the stages went out as each ended.
+              if (!staged.findings().isEmpty()) {
+                events.emit(new Event.Refused(staged.findings()));
+                yield ExitCode.REFUSED;
+              }
+              events.emit(
+                  new Event.StagesRolledBack(
+                      receipt,
+                      staged.rolledBack().stream()
+                          .mapToLong(RollbackOutcome.StageRolledBack::cells)
+                          .sum()));
+              yield ExitCode.FINISHED;
+            }
+            case RollbackOutcome.Stopped stopped -> {
+              events.emit(new Event.Refused(stopped.findings()));
+              yield ExitCode.REFUSED;
+            }
+          };
+        });
+  }
+
+  /// Emits the event of a stage as soon as its rollback is done and unmerged, so that a fault at a
+  /// later stage still reports the stages that were rolled back.
+  private static void stageRolledBack(
+      EventSink events, RollbackOutcome.StageRolledBack rolledBack) {
+    events.emit(
+        new Event.StageRolledBack(
+            rolledBack.stage(),
+            rolledBack.receiptId(),
+            rolledBack.rolledBack(),
+            rolledBack.path(),
+            rolledBack.cells(),
+            rolledBack.left()));
+  }
+}

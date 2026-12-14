@@ -1,0 +1,1 @@
+The run's 202 is a transaction state for the run's key that has no purpose, as the state of a plan transaction, so not a state of the run: AE6005 invalid_members (R-FIDELITY-30), and apply sends no lookup of the id (R-FIDELITY-20).

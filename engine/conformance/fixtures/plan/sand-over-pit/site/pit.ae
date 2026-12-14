@@ -1,0 +1,7 @@
+cells pit {
+  box = {
+    min = [4, -1, 12]
+    max = [4, -1, 12]
+  }
+  block = "minecraft:air"
+}

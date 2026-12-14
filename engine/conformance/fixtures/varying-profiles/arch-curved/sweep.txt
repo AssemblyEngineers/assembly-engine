@@ -1,0 +1,17 @@
+corner 0 64 0 0
+corner 10 64 0 4
+corner 10 64 10 0
+key fraction 0/1
+section 0 0 0 deck deck
+section 0 -6 -6 rib rib
+section 3 0 3 wall batter
+key fraction 1/2
+section 0 0 0 deck deck
+section 0 -1 -1 rib rib
+section 1 0 3 wall batter
+key fraction 1/1
+section 0 0 0 deck deck
+section 0 -6 -6 rib rib
+section 3 0 3 wall batter
+slot lamps 2 0 5
+slot posts 0 1 3 rib

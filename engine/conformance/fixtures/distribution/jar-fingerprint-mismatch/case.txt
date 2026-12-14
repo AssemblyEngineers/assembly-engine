@@ -1,0 +1,1 @@
+A jar of the right length with one byte changed. Verifies R-DIST-27.

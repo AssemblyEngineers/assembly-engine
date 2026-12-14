@@ -1,0 +1,14 @@
+== shows
+An option at the end of the line with no value after it is `missing_option` (R-ASSETS-4, R-ASSETS-6).
+== command
+assets
+build
+--game
+1.20.1
+--client
+c.jar
+--out
+== exit
+2
+== stderr
+AE1003 missing_option: The command line is not accepted: missing_option.

@@ -1,0 +1,3 @@
+AE3003 dependency unknown.ae 1:8 echo
+AE3003 unknown_read unknown.ae 6:8 ghost
+AE3003 unknown_read unknown.ae 10:8 idol

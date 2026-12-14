@@ -1,0 +1,3 @@
+compile aa01: load snapshot aa01
+compile bb01: refused missing_tile
+compile aa01: reuse

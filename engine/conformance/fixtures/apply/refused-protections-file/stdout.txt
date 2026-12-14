@@ -1,0 +1,2 @@
+{"command":"apply","event":"started","plan_id":"p-fa33de085ac59a25","server":"sandbox"}
+{"event":"refused","findings":[{"cause":"not_canonical","code":"AE6012","message":"The site's protections file cannot be used: not_canonical.","path":".ae/protections.json"}]}

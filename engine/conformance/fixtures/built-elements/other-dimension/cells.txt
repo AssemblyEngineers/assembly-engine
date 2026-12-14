@@ -1,0 +1,2 @@
+floor|16|minecraft:stone|minecraft:stone|-
+yard|4|minecraft:gravel|minecraft:air|-

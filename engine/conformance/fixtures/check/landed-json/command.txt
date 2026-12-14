@@ -1,0 +1,5 @@
+--json
+check
+r-000000000001
+--snapshot
+sha256:34901d16ee6dd056eeeaa47764ae875a81f9ee006afcc9a3f560ccc6bfa6cd90

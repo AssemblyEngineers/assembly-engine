@@ -1,0 +1,11 @@
+== shows
+With `--json` no line asks for help, so `--help` is an option the command does not take and the line is `unknown_option` (R-ASSETS-4, R-ASSETS-6, R-HELP-3).
+== command
+--json
+assets
+build
+--help
+== exit
+2
+== stderr
+AE1003 unknown_option: The command line is not accepted: unknown_option.

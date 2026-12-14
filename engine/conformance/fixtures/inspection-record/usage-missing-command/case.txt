@@ -1,0 +1,1 @@
+receipt with nothing after it names no command.

@@ -1,0 +1,1 @@
+{"kind":"apply","plan_id":"p-afb5a18c7f5487a7","receipt_id":"r-000000000001","request":"sha256:e2d12a27249076ee0e8c15da1a13bada1bf8ad83f8fa6c32582bc0f97c4efe59","rollback_order":[0],"server":"sandbox","state":"prepared","supports":[[7,0,1]]}

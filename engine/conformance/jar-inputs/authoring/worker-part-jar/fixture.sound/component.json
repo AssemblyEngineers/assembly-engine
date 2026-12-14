@@ -1,0 +1,8 @@
+{
+  "id": "fixture.sound",
+  "api": "0.5.0",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.sound.Entry",
+  "authoring": {"api": "0.2.0", "entry": "fixture.sound.authoring.Tools", "exports": []}
+}

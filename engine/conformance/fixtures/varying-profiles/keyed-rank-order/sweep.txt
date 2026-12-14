@@ -1,0 +1,9 @@
+corner 0 64 0 0
+corner 4 64 0 0
+corner 4 64 4 0
+key station 0
+section 0 0 0 k+zero s
+section 1 0 0 k+one t
+key station 5
+section 1 0 0 k+late s
+section 0 0 0 k+other t

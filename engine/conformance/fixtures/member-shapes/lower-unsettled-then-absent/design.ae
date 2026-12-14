@@ -1,0 +1,5 @@
+junction hub {
+  first = north_road
+}
+
+road north_road {}

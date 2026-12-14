@@ -1,0 +1,2 @@
+{"box":{"count_x":1,"count_z":1,"cx":0,"cz":0},"chunks":[{"biomes":{"palette":["minecraft:the_end"],"runs":[0,1024]},"chunk":[0,0],"palette":[{"block":"minecraft:stone","properties":{}}],"runs":[0,65536],"status":"ok"}],"dimension":"minecraft:the_end","height":256,"min_y":0,"tick":1728000}
+{"end":{"frames":1,"outcome":"complete"}}

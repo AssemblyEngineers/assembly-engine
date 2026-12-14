@@ -1,0 +1,4 @@
+{"id":"leading-zero","requirements":[3],"saved":[["a","earthwork","areas[01].box",[[0,0,0],[0,0,0]]]],"status":"invalid"}
+{"id":"negative-index","requirements":[3],"saved":[["a","earthwork","areas[-1].box",[[0,0,0],[0,0,0]]]],"status":"invalid"}
+{"id":"overflow-index","requirements":[3],"saved":[["a","earthwork","areas[2147483648].box",[[0,0,0],[0,0,0]]]],"status":"invalid"}
+{"id":"missing-field","requirements":[3],"saved":[["a","earthwork","areas[0]",[[0,0,0],[0,0,0]]]],"status":"invalid"}

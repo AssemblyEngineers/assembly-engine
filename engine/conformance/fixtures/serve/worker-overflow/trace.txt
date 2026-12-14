@@ -1,0 +1,35 @@
+# A worker that stops taking its input while a large one arrives: the queue fills to its bound,
+# the next message overflows it, the worker ends with every session and running job, and the next
+# request starts another, whose first session gets the next id. While the job runs, the requests
+# are of jobs, since a tool request would be refused at once.
+client request 1 ae/tool/begin 100
+worker takes
+worker answers 1
+client request 2 ae/job/start 100 component=fixture.gate element=crossing snapshot=aaaa solver=profile
+worker takes
+worker answers 2
+= sessions 1
+= jobs 10db0c200ad3:running
+= directories 10db0c200ad3
+client request 3 ae/job/result 100 job=10db0c200ad3
+worker takes
+client request 4 ae/job/list 67108764
+client request 5 ae/job/list 100
+= worker #4 ae/job/list | #5 ae/job/list
+client request 6 ae/job/list 1
+= worker -
+= taken worker -
+= client #1 result session=1 | #2 result job=10db0c200ad3 | #3 error -32803 Worker stopped overflow | #4 error -32803 Worker stopped overflow | #5 error -32803 Worker stopped overflow | #6 error -32803 Worker stopped overflow | ae/worker/stopped overflow sessions=1 jobs=10db0c200ad3
+= sessions -
+= jobs 10db0c200ad3:stopped
+= directories -
+= started worker 1
+client request 7 ae/tool/list 60
+= started worker 2
+= worker #7 ae/tool/list
+worker takes
+worker answers 7
+client request 8 ae/tool/begin 100
+worker takes
+worker answers 8
+= sessions 2

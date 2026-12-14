@@ -1,0 +1,2 @@
+{"command":"index verify","event":"started"}
+{"event":"refused","findings":[{"cause":"wrong_files","code":"AE5003","message":"The ownership index is invalid: the path is not a chunk file's path (wrong_files).","name":"the path is not a chunk file's path","path":"index/minecraft/overworld/r.1.0/c.0.0.own"}]}

@@ -1,0 +1,26 @@
+{
+  "elements": [
+    {
+      "from": [0, 0, 0],
+      "to": [16, 16, 16],
+      "faces": {
+        "down": {"texture": "minecraft:block/cube"},
+        "up": {"texture": "minecraft:block/cube"},
+        "north": {"texture": "minecraft:block/cube"},
+        "south": {"texture": "minecraft:block/cube"},
+        "west": {"texture": "minecraft:block/cube"},
+        "east": {"texture": "minecraft:block/cube"}
+      }
+    },
+    {
+      "from": [0, 0, 0],
+      "to": [16, 16, 16],
+      "faces": {
+        "north": {"texture": "minecraft:block/overlay"},
+        "south": {"texture": "minecraft:block/overlay"},
+        "west": {"texture": "minecraft:block/overlay"},
+        "east": {"texture": "minecraft:block/overlay"}
+      }
+    }
+  ]
+}

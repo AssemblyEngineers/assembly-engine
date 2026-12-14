@@ -1,0 +1,50 @@
+bridge alpha {
+  from = 6
+  to = 7
+}
+
+bridge beta {
+  from = 5
+  to = 5
+}
+
+beacon clean {
+  at = {
+    min = [24, 0, 6]
+    max = [24, 0, 6]
+  }
+}
+
+lamp delta {
+  at = {
+    min = [6, 5, 6]
+    max = [6, 5, 6]
+  }
+  pass = "minecraft:stone"
+}
+
+lamp gamma {
+  at = {
+    min = [20, 5, 6]
+    max = [20, 5, 6]
+  }
+  pass = "minecraft:dirt"
+}
+
+cells road {
+  box = {
+    min = [2, 0, 10]
+    max = [2, 0, 10]
+  }
+  block = "minecraft:stone"
+}
+
+marker stub {}
+
+lamp zeta {
+  at = {
+    min = [24, 1, 6]
+    max = [24, 1, 6]
+  }
+  pass = "minecraft:dirt"
+}

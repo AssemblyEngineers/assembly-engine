@@ -1,0 +1,1 @@
+A site whose .ae/scene is a symbolic link, pruned with --json and a digest to keep that names no file: the link is found before any digest is looked up, so the events are started and refused with store_is_link, and the command ends with exit status 1. Verifies R-SCENE-72 and R-SCENE-75.

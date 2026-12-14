@@ -1,0 +1,20 @@
+kind null_return
+member via ELEMENT optional
+read via facet shapes:frame
+lowerer via nulls
+kind checked_throw
+member via ELEMENT optional
+read via facet shapes:frame
+lowerer via checked
+kind error_throw
+member via ELEMENT optional
+read via facet shapes:frame
+lowerer via errors
+kind foreign_part
+member via ELEMENT optional
+read via facet shapes:frame
+lowerer via foreign
+kind junction
+member via ELEMENT optional
+read via facet shapes:frame
+kind road

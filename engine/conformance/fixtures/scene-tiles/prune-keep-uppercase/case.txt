@@ -1,0 +1,1 @@
+A digest to keep in capital letters: not a digest, so the command ends with exit status 2 and removes nothing. Verifies R-SCENE-66.

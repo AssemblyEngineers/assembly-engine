@@ -1,0 +1,1 @@
+Water at the east edge of one tile and the west edge of the next: a lower neighbor in the next tile gives a strip, a higher one gives none, and a neighbor in the next tile with water above it is a whole cell, so the first tile draws no strip toward it and the second draws one toward the first. Verifies R-SCENE-85 and R-SCENE-86.

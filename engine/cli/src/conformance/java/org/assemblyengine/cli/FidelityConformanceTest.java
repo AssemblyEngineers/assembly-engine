@@ -1,0 +1,393 @@
+package org.assemblyengine.cli;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.DynamicTest.dynamicTest;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
+
+/// Runs every case of `engine/conformance/fixtures/fidelity` through `ae apply` against two sync
+/// mods, a sandbox and a live server, that share one script: each request must be the next exchange
+/// of the case's `exchanges.txt`, on that server, with that method, path, query and body and that
+/// server's key, and gets that exchange's answer, or loses its connection. Then it checks the exit
+/// status, standard error, the standard output, the findings it prints against `findings.txt`, and
+/// the files the site holds, the records under `.ae/fidelity/` byte for byte. It enumerates the
+/// directory, so a new case is run without being listed, and it fails when the directory holds
+/// none.
+class FidelityConformanceTest {
+  private static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"));
+  private static final Path CASES = FIXTURES.resolve("fidelity");
+  // The site a case starts from unless its `site.base` names another.
+  private static final String SITE = "plan-directory/chest-payload";
+  private static final String SERVERS =
+      """
+      {"live":{"key":"live-key","port":{live},"sandbox":false,"sites":["{site}"]},\
+      "sandbox":{"key":"sandbox-key","port":{sandbox},"sandbox":true,"sites":["{site}"]}}
+      """;
+  private static final String RECORDS = ".ae/fidelity/";
+  private static final String NONE = "-";
+  private static final String LOST = "lost";
+  private static final String COMMAND = "command.txt";
+  private static final String LOCK = ".ae/index/lock";
+  private static final String DRY_RUN = "--dry-run";
+  private static final int PASSED = 0;
+  private static final int REFUSED = 1;
+  private static final int IO_FAILURE = 4;
+  private static final Pattern FINDING =
+      Pattern.compile("(AE\\d{4}) ([a-z_]+)(?: at ([^:]+))?: .*");
+  // The one line an I/O failure prints to standard error (`Lines`).
+  private static final Pattern FAILURE_LINE = Pattern.compile("io failure .+: .+\n");
+
+  @TestFactory
+  Stream<DynamicTest> everyCase() throws IOException {
+    List<Path> cases;
+    try (Stream<Path> entries = Files.list(CASES)) {
+      cases =
+          entries
+              .filter(Files::isDirectory)
+              .filter(path -> !List.of("answers", "sites").contains(path.getFileName().toString()))
+              .sorted()
+              .toList();
+    }
+
+    assertFalse(cases.isEmpty(), "the fidelity fixtures hold no case");
+    return cases.stream()
+        .map(directory -> dynamicTest(directory.getFileName().toString(), () -> run(directory)));
+  }
+
+  @Test
+  void restoresTheRunWhenTheWaitForALookupIsInterrupted() throws IOException {
+    interruptedInsteadOfLost("follow-lost");
+  }
+
+  @Test
+  void restoresADoneRunWhenTheWaitForTheReadbackIsInterrupted() throws IOException {
+    interruptedInsteadOfLost("readback-lost");
+  }
+
+  @Test
+  void sendsNothingMoreWhenTheWaitForACleanupLookupIsInterrupted() throws IOException {
+    interruptedInsteadOfLost("cleanup-lost");
+  }
+
+  // A case with one lost answer, run without that exchange, with the apply interrupted instead in
+  // the wait that comes before the request. `exchanges.txt` scripts only answers, so this is the
+  // other I/O failure of a sample: the apply must send the rest of the case's
+  // requests and nothing else, fail as for the lost answer, leave the interrupt set, and write no
+  // record.
+  private void interruptedInsteadOfLost(String name) throws IOException {
+    Path directory = CASES.resolve(name);
+    List<Exchange> all = exchanges(directory);
+    List<Integer> lost =
+        IntStream.range(0, all.size()).filter(i -> all.get(i).lost()).boxed().toList();
+    assertEquals(1, lost.size(), "the lost exchanges of " + name);
+    int at = lost.getFirst();
+    assertTrue(at > 0, "an exchange comes before the lost one");
+    var script = new ArrayList<>(all);
+    script.remove(at);
+    Path work = Files.createTempDirectory("fidelity-case");
+    try (var mods = new Mods(script, at - 1, Thread.currentThread())) {
+      start(directory, work, mods);
+      CaseFiles.Run run = apply(directory, work);
+      boolean interrupted = Thread.interrupted();
+
+      String printed = run.out();
+      String errors = run.err();
+      assertEquals(List.of(), mods.unexpected(), "requests the case does not script: " + errors);
+      assertEquals(script.size(), mods.answered(), "exchanges answered: " + errors);
+      assertEquals(IO_FAILURE, run.status(), "exit status of an I/O failure: " + printed);
+      assertTrue(FAILURE_LINE.matcher(errors).matches(), "stderr: " + errors);
+      assertEquals("", printed, "stdout");
+      assertTrue(interrupted, "the interrupt is left set");
+      assertFalse(Files.exists(work.resolve(RECORDS)), "no record of a sample that did not pass");
+    } finally {
+      CaseFiles.delete(work);
+    }
+  }
+
+  private void run(Path directory) throws IOException {
+    List<Exchange> exchanges = exchanges(directory);
+    boolean lost = exchanges.stream().anyMatch(Exchange::lost);
+    Path work = Files.createTempDirectory("fidelity-case");
+    try (var mods = new Mods(exchanges, -1, null)) {
+      Map<String, byte[]> expected = start(directory, work, mods);
+      boolean dryRun = command(directory, work).contains(DRY_RUN);
+      CaseFiles.Run run = apply(directory, work);
+
+      String printed = run.out();
+      String errors = run.err();
+      assertEquals(List.of(), mods.unexpected(), "requests the case does not script: " + printed);
+      assertEquals(exchanges.size(), mods.answered(), "exchanges answered: " + printed);
+      if (lost) {
+        assertEquals(IO_FAILURE, run.status(), "exit status of an I/O failure: " + errors);
+        assertTrue(FAILURE_LINE.matcher(errors).matches(), "stderr: " + errors);
+      } else {
+        // A dry run that skips step 7 passes, and any other case refuses.
+        assertEquals(dryRun ? PASSED : REFUSED, run.status(), "exit status: " + errors);
+        assertEquals("", errors, "stderr");
+      }
+      assertEquals(CaseFiles.text(directory.resolve("stdout.txt")), printed, "stdout");
+      // A dry run that passes prints no finding, only the line that it passed.
+      assertEquals(
+          CaseFiles.lines(directory.resolve("findings.txt")),
+          dryRun ? List.of() : findings(printed),
+          "findings");
+      Path records = directory.resolve("fidelity");
+      if (Files.isDirectory(records)) {
+        for (Map.Entry<String, byte[]> file : CaseFiles.read(records).entrySet()) {
+          expected.put(RECORDS + file.getKey(), file.getValue());
+        }
+      }
+      if (!dryRun) {
+        // Step 3 takes the index lock, which leaves its empty file; a dry run takes none.
+        expected.put(LOCK, new byte[0]);
+      }
+      CaseFiles.assertSameFiles(expected, CaseFiles.read(work));
+    } finally {
+      CaseFiles.delete(work);
+    }
+  }
+
+  // Runs `ae apply` of the site's plan to the sandbox, whose live server `servers.json` gives by
+  // the site both serve, with the command the case's `command.txt` gives when it has one.
+  private static CaseFiles.Run apply(Path directory, Path work) throws IOException {
+    return CaseFiles.run(command(directory, work), work);
+  }
+
+  // The arguments after `ae`: the case's own, or the apply of the site's plan to the sandbox.
+  private static List<String> command(Path directory, Path work) throws IOException {
+    Path file = directory.resolve(COMMAND);
+    if (Files.exists(file)) {
+      return CaseFiles.lines(file);
+    }
+    return List.of("apply", plan(work), "--servers", "servers.json", "--server", "sandbox");
+  }
+
+  // Lays the site out in the working directory and returns the files it holds, without its
+  // records: the base, `servers.json` with the two mods' ports, and the case's `site/`.
+  private Map<String, byte[]> start(Path directory, Path work, Mods mods) throws IOException {
+    Path base = directory.resolve("site.base");
+    String site = Files.exists(base) ? CaseFiles.text(base).strip() : SITE;
+    CaseFiles.copy(FIXTURES.resolve(site), work);
+    String servers =
+        SERVERS
+            .replace("{site}", work.toString())
+            .replace("{sandbox}", Integer.toString(mods.port("sandbox")))
+            .replace("{live}", Integer.toString(mods.port("live")));
+    Files.writeString(work.resolve("servers.json"), servers, StandardCharsets.UTF_8);
+    if (Files.isDirectory(directory.resolve("site"))) {
+      CaseFiles.copy(directory.resolve("site"), work);
+    }
+    var files = new TreeMap<>(CaseFiles.read(work));
+    files.keySet().removeIf(name -> name.startsWith(RECORDS));
+    return files;
+  }
+
+  // The printed finding lines as `findings.txt` lists them: code, cause, path or `-`, and `-`,
+  // since no finding of an apply has a line and column.
+  private static List<String> findings(String printed) {
+    var findings = new ArrayList<String>();
+    for (String line : printed.lines().toList()) {
+      Matcher finding = FINDING.matcher(line);
+      assertTrue(finding.matches(), "a finding line: " + line);
+      String place = finding.group(3) == null ? NONE : finding.group(3);
+      findings.add(finding.group(1) + " " + finding.group(2) + " " + place + " " + NONE);
+    }
+    return findings;
+  }
+
+  // The one plan of the site.
+  private static String plan(Path work) throws IOException {
+    try (Stream<Path> plans = Files.list(work.resolve(".ae/plans"))) {
+      List<String> names = plans.map(path -> path.getFileName().toString()).toList();
+      assertEquals(1, names.size(), "plans of the site");
+      return names.getFirst();
+    }
+  }
+
+  /// One line of `exchanges.txt`: the request a server must receive next and its answer.
+  ///
+  /// @param server `sandbox` or `live`
+  /// @param request the method and the path with its query
+  /// @param body the text the request must carry
+  /// @param lost whether the connection loses the answer, which then has no status or body
+  /// @param status the answer's status
+  /// @param answer the answer's body
+  private record Exchange(
+      String server, String request, String body, boolean lost, int status, String answer) {}
+
+  private static List<Exchange> exchanges(Path directory) throws IOException {
+    var exchanges = new ArrayList<Exchange>();
+    for (String line : CaseFiles.lines(directory.resolve("exchanges.txt"))) {
+      String[] parts = line.split(" ", -1);
+      assertEquals(6, parts.length, "an exchange line: " + line);
+      boolean lost = parts[4].equals(LOST);
+      exchanges.add(
+          new Exchange(
+              parts[0],
+              parts[1] + " " + parts[2],
+              file(parts[3]),
+              lost,
+              lost ? 0 : Integer.parseInt(parts[4]),
+              file(parts[5])));
+    }
+    return exchanges;
+  }
+
+  // A body named relative to the fixtures directory, or none.
+  private static String file(String name) throws IOException {
+    return name.equals(NONE) ? "" : Files.readString(CASES.resolve(name), StandardCharsets.UTF_8);
+  }
+
+  /// The two mods on free ports of 127.0.0.1, which answer the exchanges of one case in order
+  /// across both, and answer 404 to any request that is not the next one, which they record.
+  private static final class Mods implements AutoCloseable {
+    private static final Duration WAIT = Duration.ofSeconds(10);
+
+    private final List<Exchange> exchanges;
+    private final Map<String, HttpServer> servers = new TreeMap<>();
+    private final List<String> unexpected = new ArrayList<>();
+    private final int interruptAfter;
+    private final Thread apply;
+    private int next;
+    // The server and request of a GET whose answer was lost. Java's HTTP client sends an
+    // idempotent request whose answer was cut short once more on its own, so the mods lose that
+    // one copy too. A POST is never sent again, so its copy would be unexpected.
+    private String resent;
+
+    /// Mods that answer `exchanges`. After answering the exchange at index `interruptAfter`, they
+    /// interrupt the `apply` thread once it waits before its next request; -1 interrupts nothing.
+    Mods(List<Exchange> exchanges, int interruptAfter, Thread apply) throws IOException {
+      this.exchanges = List.copyOf(exchanges);
+      this.interruptAfter = interruptAfter;
+      this.apply = apply;
+      for (String name : List.of("live", "sandbox")) {
+        HttpServer server =
+            HttpServer.create(
+                new InetSocketAddress(InetAddress.getByAddress(new byte[] {127, 0, 0, 1}), 0), 0);
+        server.createContext("/", exchange -> answer(name, exchange));
+        server.start();
+        servers.put(name, server);
+      }
+    }
+
+    private void answer(String name, HttpExchange exchange) throws IOException {
+      String query = exchange.getRequestURI().getRawQuery();
+      String request =
+          exchange.getRequestMethod()
+              + " "
+              + exchange.getRequestURI().getRawPath()
+              + (query == null ? "" : "?" + query);
+      String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+      String key = exchange.getRequestHeaders().getFirst("Authorization");
+      int status = 404;
+      String answer = "";
+      boolean lost = false;
+      boolean interrupt = false;
+      synchronized (this) {
+        Exchange expected = next < exchanges.size() ? exchanges.get(next) : null;
+        boolean matches =
+            unexpected.isEmpty()
+                && expected != null
+                && expected.server().equals(name)
+                && expected.request().equals(request)
+                && expected.body().equals(body)
+                && ("Bearer " + name + "-key").equals(key);
+        String sent = name + " " + request;
+        if (sent.equals(resent)) {
+          resent = null;
+          lost = true;
+        } else if (matches && expected != null) {
+          lost = expected.lost();
+          status = expected.status();
+          answer = expected.answer();
+          interrupt = next == interruptAfter;
+          next++;
+          if (lost && request.startsWith("GET ")) {
+            resent = sent;
+          }
+        } else {
+          unexpected.add(
+              "exchange " + (next + 1) + ": " + name + " " + request + " " + key + " " + body);
+        }
+      }
+      if (lost) {
+        // Promises a body of one byte that never comes, so the client reads a connection that
+        // ended before the whole answer.
+        exchange.sendResponseHeaders(HttpURLConnection.HTTP_OK, 1);
+        exchange.close();
+        return;
+      }
+      byte[] bytes = answer.getBytes(StandardCharsets.UTF_8);
+      exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
+      try (OutputStream out = exchange.getResponseBody()) {
+        out.write(bytes);
+      }
+      if (interrupt) {
+        interruptWhenWaiting();
+      }
+    }
+
+    // Interrupts the apply thread once it is in the pause between two requests, so that the
+    // interrupt never lands in a request.
+    private void interruptWhenWaiting() throws IOException {
+      long deadline = System.nanoTime() + WAIT.toNanos();
+      try {
+        while (!waiting()) {
+          if (System.nanoTime() > deadline) {
+            throw new IOException("the apply never waited");
+          }
+          Thread.sleep(5);
+        }
+      } catch (InterruptedException e) {
+        throw new IOException(e);
+      }
+      apply.interrupt();
+    }
+
+    private boolean waiting() {
+      return Stream.of(apply.getStackTrace())
+          .anyMatch(frame ->
+              frame.getClassName().endsWith("Submission") && frame.getMethodName().equals("pause"));
+    }
+
+    int port(String name) {
+      return servers.get(name).getAddress().getPort();
+    }
+
+    synchronized int answered() {
+      return next;
+    }
+
+    synchronized List<String> unexpected() {
+      return List.copyOf(unexpected);
+    }
+
+    @Override
+    public void close() {
+      servers.values().forEach(server -> server.stop(0));
+    }
+  }
+}

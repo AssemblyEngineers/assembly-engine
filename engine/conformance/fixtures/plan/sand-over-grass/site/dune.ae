@@ -1,0 +1,7 @@
+cells dune {
+  box = {
+    min = [4, 0, 12]
+    max = [4, 0, 12]
+  }
+  block = "minecraft:sand"
+}

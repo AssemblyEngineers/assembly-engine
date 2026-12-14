@@ -1,0 +1,2 @@
+{"command":"index diff","event":"started","snapshot":"4dcfc7f2"}
+{"event":"finished","findings":[{"cause":"early_snapshot","code":"AE5005","message":"Drift in the index cannot be judged for r-000000000003: early_snapshot.","name":"r-000000000003","path":"receipts/r-000000000003"}],"verdict":"not_checked"}

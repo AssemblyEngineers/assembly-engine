@@ -1,0 +1,10 @@
+fetch
+snapshot
+--servers
+servers.json
+--server
+main
+--dimension
+minecraft:overworld
+--region
+0,0,1,1

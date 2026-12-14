@@ -1,0 +1,21 @@
+== shows
+On a file system that ignores the case of names, `--out mods/A.JAR` names the file `mods/a.jar`, a mod, though the text of `--out` is no mod's name as written. The file is judged by the name it has, so the run is refused and the mod is not replaced (R-ASSETS-21).
+== needs
+case-insensitive file system
+== exit
+1
+== stdout
+AE7020 output_is_input: The asset input mods/A.JAR cannot be used: output_is_input.
+== findings
+AE7020 output_is_input - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--mods
+mods
+--out
+mods/A.JAR

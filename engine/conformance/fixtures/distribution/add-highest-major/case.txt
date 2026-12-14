@@ -1,0 +1,1 @@
+Two versions that differ in the major number: 2.0.0 is higher than 1.9.0, whatever their minor numbers are. Verifies R-DIST-20.

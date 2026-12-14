@@ -1,0 +1,5 @@
+route route3 {
+  class = "transport:freeway_13"
+  points = [[-1021, 64, -3130], [-940, 71, -2900]]
+  mode = surface
+}

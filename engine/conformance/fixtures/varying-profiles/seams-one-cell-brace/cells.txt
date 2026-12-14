@@ -1,0 +1,32 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 2 64 0 east
+station 3 3 64 0 east
+station 4 4 64 0 east
+station 5 4 64 1 south
+station 6 4 64 2 south
+station 7 4 64 3 south
+station 8 4 64 4 south
+brace 0 0 diagonal south 0 64 0 0 65 1
+brace 0 2 diagonal south 2 64 0 2 65 1
+brace 0 4 diagonal south 4 64 0 4 65 1
+brace 0 6 diagonal north 4 64 2 4 65 1
+brace 0 8 diagonal west 4 64 4 3 65 4
+set 0 64 0 r south
+set 1 64 0 p
+set 2 64 0 r south
+set 3 64 0 p
+set 4 64 0 r south
+set 4 64 1 p
+set 4 64 2 r north
+set 4 64 3 p
+set 4 64 4 r west
+set 3 65 0 q
+set 0 65 1 r south
+set 1 65 1 q
+set 2 65 1 r south
+set 3 65 1 q
+set 4 65 1 r north
+set 3 65 2 q
+set 3 65 3 q
+set 3 65 4 r west

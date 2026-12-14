@@ -1,0 +1,108 @@
+track brink {
+  start = {
+    min = [2, 0, 12]
+    max = [2, 0, 12]
+  }
+  bend = {
+    min = [4, 0, 12]
+    max = [4, 0, 12]
+  }
+  end = {
+    min = [4, 0, 10]
+    max = [4, 0, 10]
+  }
+  across = -5
+  up = 0
+  every = 100
+}
+
+cells ditch {
+  box = {
+    min = [10, 0, 10]
+    max = [10, 0, 10]
+  }
+  block = "minecraft:dirt"
+}
+
+bollard ghost {
+  block = "minecraft:stone"
+  mode = 0
+  on = nobody
+  slot = posts
+}
+
+bollard hull {
+  block = "minecraft:stone"
+  mode = 0
+  on = ditch
+  slot = posts
+}
+
+bollard husk {
+  block = "minecraft:stone"
+  mode = 4
+  on = spine
+  slot = posts
+}
+
+bollard loop {
+  block = "minecraft:stone"
+  mode = 0
+  on = loop
+  slot = posts
+}
+
+bollard nail {
+  block = "minecraft:stone"
+  mode = 0
+  on = brink
+  slot = posts
+}
+
+bollard peg {
+  block = "minecraft:stone"
+  mode = 0
+  on = husk
+  slot = posts
+}
+
+bollard rivet {
+  block = "minecraft:stone"
+  mode = 0
+  on = spine
+  slot = rungs
+}
+
+bollard scrap {
+  block = "minecraft:stone"
+  mode = 3
+  on = spine
+  slot = posts
+}
+
+track spine {
+  start = {
+    min = [2, 0, 3]
+    max = [2, 0, 3]
+  }
+  bend = {
+    min = [5, 0, 3]
+    max = [5, 0, 3]
+  }
+  end = {
+    min = [5, 0, 5]
+    max = [5, 0, 5]
+  }
+  across = 0
+  up = 1
+  every = 1
+}
+
+bollard tack {
+  block = "minecraft:stone"
+  mode = 0
+  on = wreck
+  slot = posts
+}
+
+refusing wreck {}

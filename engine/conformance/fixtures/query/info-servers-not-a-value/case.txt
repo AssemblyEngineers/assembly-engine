@@ -1,0 +1,14 @@
+== shows
+A servers.json that is not a JSON value is AE8001 not_a_value, placed at the file, and no request is sent (R-QUERY-4).
+== command
+info
+--servers
+servers.json
+--server
+main
+== servers
+not a value
+== exit
+1
+== stdout
+AE8001 not_a_value at servers.json: servers.json is not accepted: not_a_value.

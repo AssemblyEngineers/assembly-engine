@@ -1,0 +1,1 @@
+A path laid twice gives the same cells and facings: `again.txt` is a second run, byte for byte the first. Verifies `R-LOWER-387`.

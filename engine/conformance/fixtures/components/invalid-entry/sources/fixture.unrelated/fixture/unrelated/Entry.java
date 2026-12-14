@@ -1,0 +1,12 @@
+package fixture.unrelated;
+
+import org.assemblyengine.extension.api.Component;
+import org.assemblyengine.extension.api.ElementKind;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Registry;
+
+public final class Entry {
+  public void register(Registry registry) {
+    registry.elementKind(new ElementKind(new Name("unrelated")));
+  }
+}

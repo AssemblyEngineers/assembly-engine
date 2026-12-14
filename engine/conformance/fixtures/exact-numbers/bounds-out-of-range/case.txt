@@ -1,0 +1,1 @@
+A decimal or a fraction whose reduced numerator or denominator does not fit 64 bits is a finding at the number's first character, one for each. Canonical form is written for the file all the same. Verifies R-NUM-9.

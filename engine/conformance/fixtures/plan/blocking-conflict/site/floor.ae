@@ -1,0 +1,15 @@
+cells ceiling {
+  box = {
+    min = [0, 0, 8]
+    max = [15, 0, 15]
+  }
+  block = "minecraft:stone"
+}
+
+cells floor {
+  box = {
+    min = [0, 0, 0]
+    max = [15, 0, 15]
+  }
+  block = "minecraft:dirt"
+}

@@ -1,0 +1,1 @@
+A sharp corner that turns back more than a quarter turn. The walk steps into the corner cell and straight back out of it, and that step is undone, so the corner cell is left out and the cells either side of it share a face. Verifies `R-LOWER-385` and `R-LOWER-388`.

@@ -1,0 +1,2 @@
+{"command":"index diff","event":"started","snapshot":"0000"}
+{"event":"finished","findings":[{"cause":"unknown","code":"AE8003","message":"The stored file 0000 cannot be used: unknown.","name":"0000"}],"verdict":"not_checked"}

@@ -1,0 +1,1 @@
+A settings block for the group of a used component binds without a finding: a number setting takes a decimal, an integer and a fraction, and the block holds an integer, a word of a choice and a resource id and leaves out an optional setting. Verifies R-SET-6 and R-SET-7.

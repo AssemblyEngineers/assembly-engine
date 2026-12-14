@@ -1,0 +1,7 @@
+cells leaves {
+  box = {
+    min = [4, 0, 3]
+    max = [4, 0, 3]
+  }
+  block = "minecraft:oak_leaves"
+}

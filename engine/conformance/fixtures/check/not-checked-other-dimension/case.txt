@@ -1,0 +1,1 @@
+A snapshot of the nether, whose cells match the build at the same coordinates: AE6010 unread_cells, since a snapshot of another dimension than the applied plan's reads none of its cells, then AE6010 other_dimension.

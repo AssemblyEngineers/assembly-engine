@@ -1,0 +1,1 @@
+A design that gives the optional members of its kind has them checked as any member is, and binds without a finding. Verifies R-SHAPE-10.

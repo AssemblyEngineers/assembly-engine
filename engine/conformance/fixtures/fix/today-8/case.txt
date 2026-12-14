@@ -1,0 +1,1 @@
+Case 8 of the design's comparison, an earthwork. The quotes of the three items of its element lists and of its choice are removed, and each record of its lists is joined on one line with the box inside it. Verifies `R-FIX-5`, `R-FIX-8`.

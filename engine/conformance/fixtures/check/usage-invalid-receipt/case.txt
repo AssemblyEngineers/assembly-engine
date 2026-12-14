@@ -1,0 +1,1 @@
+A receipt id that is not r- and 12 digits is invalid_value.

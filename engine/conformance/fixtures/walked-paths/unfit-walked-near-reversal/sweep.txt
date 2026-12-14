@@ -1,0 +1,4 @@
+walked
+corner -33554432 64 0 0
+corner 33554432 64 0 0
+corner -33554432 64 1 0

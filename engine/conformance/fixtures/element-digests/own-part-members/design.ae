@@ -1,0 +1,21 @@
+route r1 {
+  width = 4
+}
+
+post lamp {
+  on = r1
+  slot = edge
+  height = 3
+}
+
+post sign {
+  on = r1
+  slot = shoulder
+  height = 3
+}
+
+post mast {
+  on = r2
+  slot = edge
+  height = 3
+}

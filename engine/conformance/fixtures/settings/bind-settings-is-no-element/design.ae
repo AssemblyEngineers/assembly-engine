@@ -1,0 +1,12 @@
+settings transport {
+  min_radius = 48
+}
+
+owns transport {
+  roles = ["core:base"]
+}
+
+downgrade transport {
+  code = "AE4170"
+  reason = "The grade is as the road means it to be."
+}

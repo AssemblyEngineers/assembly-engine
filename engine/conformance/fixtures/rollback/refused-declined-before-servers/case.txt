@@ -1,0 +1,1 @@
+A receipt already rolled back is AE6009 rolled_back before servers.json is read, so the servers file that cannot be read is not reached, and no server is contacted.

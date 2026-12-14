@@ -1,0 +1,287 @@
+brace 0 0 diagonal south 0 23 -2 0 25 0
+brace 0 2 diagonal south 2 23 -2 2 25 0
+brace 0 4 diagonal south 4 23 -2 4 25 0
+brace 0 6 diagonal south 6 23 -2 6 25 0
+brace 0 8 diagonal south 8 23 -1 7 25 1
+brace 0 10 diagonal south 9 23 0 9 25 1
+brace 0 12 diagonal south 10 23 1 9 25 3
+brace 0 14 diagonal west 12 23 4 10 25 4
+brace 0 16 diagonal west 12 23 6 10 25 6
+brace 0 18 diagonal west 12 23 8 10 25 8
+brace 0 20 diagonal west 12 23 10 10 25 10
+brace 1 0 diagonal north 0 23 2 0 25 0
+brace 1 2 diagonal north 2 23 2 2 25 0
+brace 1 4 diagonal north 4 23 2 4 25 0
+brace 1 6 diagonal north 6 23 2 6 25 0
+brace 1 8 diagonal north 7 23 2 7 25 1
+brace 1 10 diagonal east 7 23 2 9 25 1
+brace 1 12 diagonal east 8 23 3 9 25 3
+brace 1 14 diagonal east 8 23 4 10 25 4
+brace 1 16 diagonal east 8 23 6 10 25 6
+brace 1 18 diagonal east 8 23 8 10 25 8
+brace 1 20 diagonal east 8 23 10 10 25 10
+set 0 20 -2 deck
+set 1 20 -2 deck
+set 2 20 -2 deck
+set 3 20 -2 deck
+set 4 20 -2 deck
+set 5 20 -2 deck
+set 6 20 -2 deck
+set 7 20 -2 deck
+set 8 20 -2 deck
+set 0 20 -1 deck
+set 1 20 -1 deck
+set 2 20 -1 deck
+set 3 20 -1 deck
+set 4 20 -1 deck
+set 5 20 -1 deck
+set 6 20 -1 deck
+set 7 20 -1 deck
+set 8 20 -1 deck
+set 9 20 -1 deck
+set 0 20 0 deck
+set 1 20 0 deck
+set 2 20 0 deck
+set 3 20 0 deck
+set 4 20 0 deck
+set 5 20 0 deck
+set 6 20 0 deck
+set 7 20 0 deck
+set 8 20 0 deck
+set 9 20 0 deck
+set 10 20 0 deck
+set 0 20 1 deck
+set 1 20 1 deck
+set 2 20 1 deck
+set 3 20 1 deck
+set 4 20 1 deck
+set 5 20 1 deck
+set 6 20 1 deck
+set 7 20 1 deck
+set 8 20 1 deck
+set 9 20 1 deck
+set 10 20 1 deck
+set 11 20 1 deck
+set 0 20 2 deck
+set 1 20 2 deck
+set 2 20 2 deck
+set 3 20 2 deck
+set 4 20 2 deck
+set 5 20 2 deck
+set 6 20 2 deck
+set 7 20 2 deck
+set 8 20 2 deck
+set 9 20 2 deck
+set 10 20 2 deck
+set 11 20 2 deck
+set 12 20 2 deck
+set 7 20 3 deck
+set 8 20 3 deck
+set 9 20 3 deck
+set 10 20 3 deck
+set 11 20 3 deck
+set 12 20 3 deck
+set 8 20 4 deck
+set 9 20 4 deck
+set 10 20 4 deck
+set 11 20 4 deck
+set 12 20 4 deck
+set 8 20 5 deck
+set 9 20 5 deck
+set 10 20 5 deck
+set 11 20 5 deck
+set 12 20 5 deck
+set 8 20 6 deck
+set 9 20 6 deck
+set 10 20 6 deck
+set 11 20 6 deck
+set 12 20 6 deck
+set 8 20 7 deck
+set 9 20 7 deck
+set 10 20 7 deck
+set 11 20 7 deck
+set 12 20 7 deck
+set 8 20 8 deck
+set 9 20 8 deck
+set 10 20 8 deck
+set 11 20 8 deck
+set 12 20 8 deck
+set 8 20 9 deck
+set 9 20 9 deck
+set 10 20 9 deck
+set 11 20 9 deck
+set 12 20 9 deck
+set 8 20 10 deck
+set 9 20 10 deck
+set 10 20 10 deck
+set 11 20 10 deck
+set 12 20 10 deck
+set 0 21 -2 wall_left
+set 1 21 -2 wall_left
+set 2 21 -2 wall_left
+set 3 21 -2 wall_left
+set 4 21 -2 wall_left
+set 5 21 -2 wall_left
+set 6 21 -2 wall_left
+set 7 21 -2 wall_left
+set 8 21 -2 wall_left
+set 8 21 -1 wall_left
+set 9 21 -1 wall_left
+set 9 21 0 wall_left
+set 10 21 0 wall_left
+set 10 21 1 wall_left
+set 11 21 1 wall_left
+set 0 21 2 wall_right
+set 1 21 2 wall_right
+set 2 21 2 wall_right
+set 3 21 2 wall_right
+set 4 21 2 wall_right
+set 5 21 2 wall_right
+set 6 21 2 wall_right
+set 7 21 2 wall_right
+set 11 21 2 wall_left
+set 12 21 2 wall_left
+set 7 21 3 wall_right
+set 8 21 3 wall_right
+set 12 21 3 wall_left
+set 8 21 4 wall_right
+set 12 21 4 wall_left
+set 8 21 5 wall_right
+set 12 21 5 wall_left
+set 8 21 6 wall_right
+set 12 21 6 wall_left
+set 8 21 7 wall_right
+set 12 21 7 wall_left
+set 8 21 8 wall_right
+set 12 21 8 wall_left
+set 8 21 9 wall_right
+set 12 21 9 wall_left
+set 8 21 10 wall_right
+set 12 21 10 wall_left
+set 0 22 -2 wall_left
+set 1 22 -2 wall_left
+set 2 22 -2 wall_left
+set 3 22 -2 wall_left
+set 4 22 -2 wall_left
+set 5 22 -2 wall_left
+set 6 22 -2 wall_left
+set 7 22 -2 wall_left
+set 8 22 -2 wall_left
+set 8 22 -1 wall_left
+set 9 22 -1 wall_left
+set 9 22 0 wall_left
+set 10 22 0 wall_left
+set 10 22 1 wall_left
+set 11 22 1 wall_left
+set 0 22 2 wall_right
+set 1 22 2 wall_right
+set 2 22 2 wall_right
+set 3 22 2 wall_right
+set 4 22 2 wall_right
+set 5 22 2 wall_right
+set 6 22 2 wall_right
+set 7 22 2 wall_right
+set 11 22 2 wall_left
+set 12 22 2 wall_left
+set 7 22 3 wall_right
+set 8 22 3 wall_right
+set 12 22 3 wall_left
+set 8 22 4 wall_right
+set 12 22 4 wall_left
+set 8 22 5 wall_right
+set 12 22 5 wall_left
+set 8 22 6 wall_right
+set 12 22 6 wall_left
+set 8 22 7 wall_right
+set 12 22 7 wall_left
+set 8 22 8 wall_right
+set 12 22 8 wall_left
+set 8 22 9 wall_right
+set 12 22 9 wall_left
+set 8 22 10 wall_right
+set 12 22 10 wall_left
+set 0 23 -2 wall_left
+set 1 23 -2 wall_left
+set 2 23 -2 wall_left
+set 3 23 -2 wall_left
+set 4 23 -2 wall_left
+set 5 23 -2 wall_left
+set 6 23 -2 wall_left
+set 7 23 -2 wall_left
+set 8 23 -2 wall_left
+set 8 23 -1 wall_left
+set 9 23 -1 wall_left
+set 9 23 0 wall_left
+set 10 23 0 wall_left
+set 10 23 1 wall_left
+set 11 23 1 wall_left
+set 0 23 2 wall_right
+set 1 23 2 wall_right
+set 2 23 2 wall_right
+set 3 23 2 wall_right
+set 4 23 2 wall_right
+set 5 23 2 wall_right
+set 6 23 2 wall_right
+set 7 23 2 wall_right
+set 11 23 2 wall_left
+set 12 23 2 wall_left
+set 7 23 3 wall_right
+set 8 23 3 wall_right
+set 12 23 3 wall_left
+set 8 23 4 wall_right
+set 12 23 4 wall_left
+set 8 23 5 wall_right
+set 12 23 5 wall_left
+set 8 23 6 wall_right
+set 12 23 6 wall_left
+set 8 23 7 wall_right
+set 12 23 7 wall_left
+set 8 23 8 wall_right
+set 12 23 8 wall_left
+set 8 23 9 wall_right
+set 12 23 9 wall_left
+set 8 23 10 wall_right
+set 12 23 10 wall_left
+set 0 24 -1 rafter_diagonal south
+set 2 24 -1 rafter_diagonal south
+set 4 24 -1 rafter_diagonal south
+set 6 24 -1 rafter_diagonal south
+set 8 24 0 rafter_diagonal south
+set 0 24 1 rafter_diagonal north
+set 2 24 1 rafter_diagonal north
+set 4 24 1 rafter_diagonal north
+set 6 24 1 rafter_diagonal north
+set 9 24 1 rafter_diagonal south
+set 7 24 2 rafter_diagonal north
+set 8 24 2 rafter_diagonal east
+set 10 24 2 rafter_diagonal south
+set 9 24 3 rafter_diagonal east
+set 9 24 4 rafter_diagonal east
+set 11 24 4 rafter_diagonal west
+set 9 24 6 rafter_diagonal east
+set 11 24 6 rafter_diagonal west
+set 9 24 8 rafter_diagonal east
+set 11 24 8 rafter_diagonal west
+set 9 24 10 rafter_diagonal east
+set 11 24 10 rafter_diagonal west
+set 0 25 0 ridge
+set 1 25 0 ridge
+set 2 25 0 ridge
+set 3 25 0 ridge
+set 4 25 0 ridge
+set 5 25 0 ridge
+set 6 25 0 ridge
+set 7 25 0 ridge
+set 7 25 1 ridge
+set 8 25 1 ridge
+set 9 25 1 ridge
+set 9 25 2 ridge
+set 9 25 3 ridge
+set 10 25 3 ridge
+set 10 25 4 ridge
+set 10 25 5 ridge
+set 10 25 6 ridge
+set 10 25 7 ridge
+set 10 25 8 ridge
+set 10 25 9 ridge
+set 10 25 10 ridge

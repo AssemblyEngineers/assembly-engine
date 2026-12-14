@@ -1,0 +1,14 @@
+{
+  "roadmarks:bare": {
+    "mask": {"fields": [], "properties": [], "transition": []}
+  },
+  "roadmarks:marker": {
+    "default_payload": "CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABXNvbGlkAQAFd2lkdGgDAA==",
+    "design_set": [["lanes"], ["meta", "tint"]],
+    "mask": {"fields": [["Owner"]], "properties": [], "transition": []}
+  },
+  "roadmarks:plain_marker": {
+    "default_payload": "CgAACAAFbGFiZWwAAXgA",
+    "mask": {"fields": [], "properties": [], "transition": []}
+  }
+}

@@ -1,0 +1,19 @@
+== shows
+A `--mods` path with nothing at it is refused with `missing`, naming the path (R-ASSETS-8).
+== exit
+1
+== stdout
+AE7020 missing: The asset input nowhere cannot be used: missing.
+== findings
+AE7020 missing - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--mods
+nowhere
+--out
+out.zip

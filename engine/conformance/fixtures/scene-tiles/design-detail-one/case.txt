@@ -1,0 +1,1 @@
+A design tile at detail 1 in the tile (1, -1): a stone cell, a cleared cell beside it and a stair, where the stair has no element that spans its cell and so has no quad, and the flat cube is kept. Verifies R-SCENE-24 and R-SCENE-48.

@@ -1,0 +1,4 @@
+fixture.apex fixture.base,fixture.left,fixture.right
+fixture.base -
+fixture.left fixture.base
+fixture.right fixture.base

@@ -1,0 +1,557 @@
+package org.assemblyengine.engine.language.syntax;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import org.assemblyengine.engine.language.syntax.Syntax.Block;
+import org.assemblyengine.engine.language.syntax.Syntax.Comment;
+import org.assemblyengine.engine.language.syntax.Syntax.DecimalValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Entry;
+import org.assemblyengine.engine.language.syntax.Syntax.FileItem;
+import org.assemblyengine.engine.language.syntax.Syntax.FileTree;
+import org.assemblyengine.engine.language.syntax.Syntax.FractionValue;
+import org.assemblyengine.engine.language.syntax.Syntax.IntegerValue;
+import org.assemblyengine.engine.language.syntax.Syntax.ListEntry;
+import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Member;
+import org.assemblyengine.engine.language.syntax.Syntax.Name;
+import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Scalar;
+import org.assemblyengine.engine.language.syntax.Syntax.StringValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Value;
+import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
+
+/// The grammar step of the syntax stage: matches a file against the symbol `file` of the language
+/// grammar, written out one method to a production. The grammar needs one code point of lookahead,
+/// so a descent that fails at the first code point no continuation accepts fails exactly where a
+/// syntax finding belongs: at the first code point at which the file stops being the start of a
+/// sentence of the grammar.
+///
+/// A list holds scalars and lists of scalars, or records, and a comment may stand among the items
+/// of an outer list.
+///
+/// Every parse method returns empty once the parser has failed, and the failure is the offset it
+/// recorded first, so the parser never reports a later offset for the same file.
+public final class Parser {
+  private static final int END = -1;
+
+  /// Whether a list may contain another list.
+  private enum ListDepth {
+    OUTER,
+    INNER
+  }
+
+  /// What the items of a list are: scalars and lists of scalars, or records.
+  private enum Items {
+    SCALARS,
+    RECORDS
+  }
+
+  private final SourceText source;
+  private int pos;
+  private int failure = -1;
+  private String expectation = "";
+
+  private Parser(SourceText source) {
+    this.source = source;
+  }
+
+  /// The outcome of parsing: a tree, or the offset of the first code point no sentence continues
+  /// with. That offset is the file's length when the file ends too soon.
+  public sealed interface Result {
+    /// The file matches the grammar.
+    record Matched(FileTree tree) implements Result {}
+
+    /// The first grammar failure, with precise wording when a delimiter is missing.
+    record Failed(int offset, String expectation) implements Result {}
+  }
+
+  /// Parses a whole file against the language grammar.
+  public static Result parse(SourceText source) {
+    var parser = new Parser(source);
+    FileTree tree = parser.file();
+    return parser.failed()
+        ? new Result.Failed(parser.failure, parser.expectation)
+        : new Result.Matched(tree);
+  }
+
+  /// Whether the complete spelling is one numeric token without surrounding layout.
+  public static boolean numberSpelling(String spelling) {
+    var source = new SourceText("", spelling.codePoints().toArray());
+    var parser = new Parser(source);
+    return parser.number().isPresent() && !parser.failed() && parser.pos == source.length();
+  }
+
+  private boolean failed() {
+    return failure >= 0;
+  }
+
+  private void fail() {
+    fail("");
+  }
+
+  /// Records the first grammar failure and its optional wording.
+  private void fail(String message) {
+    if (!failed()) {
+      failure = pos;
+      expectation = message;
+    }
+  }
+
+  private int peek() {
+    return source.at(pos);
+  }
+
+  /// Matches `file ::= Gap? ( block ( Gap block )* Gap? )? Comment?`.
+  ///
+  /// A comment that runs to the end of the file is taken by the gap, as the file's last `Comment`.
+  /// Inside a record it leaves the end of the file where a member or a brace must be, so it fails
+  /// there, at the same offset.
+  private FileTree file() {
+    var items = new ArrayList<FileItem>();
+    skipGap(items);
+
+    while (!failed() && peek() != END) {
+      block().ifPresent(items::add);
+      if (failed()) {
+        break;
+      }
+      int gap = skipGap(items);
+      if (!failed() && gap == 0 && peek() != END) {
+        fail();
+      }
+    }
+
+    return new FileTree(items);
+  }
+
+  /// Matches `block ::= Name S Name S? record`.
+  private Optional<Block> block() {
+    Optional<Name> type = name();
+    if (type.isEmpty() || !requireSpace()) {
+      return Optional.empty();
+    }
+
+    Optional<Name> name = name();
+    if (name.isEmpty()) {
+      return Optional.empty();
+    }
+    skipSpace();
+    if (failed()) {
+      return Optional.empty();
+    }
+    if (isNameStart(peek())) {
+      fail("Expected `{` after `" + name.get().text() + "`.");
+      return Optional.empty();
+    }
+
+    return recordValue(name.get().text()).map(body -> new Block(type.get(), name.get(), body, pos));
+  }
+
+  /// Matches `record ::= '{' Gap? ( member ( Gap member )* Gap? )? '}'`.
+  private Optional<RecordValue> recordValue(String owner) {
+    int start = pos;
+    if (peek() != '{') {
+      fail();
+      return Optional.empty();
+    }
+    pos++;
+
+    var entries = new ArrayList<Entry>();
+    skipGap(entries);
+    while (!failed() && peek() != '}') {
+      Optional<Member> member = member();
+      if (member.isEmpty()) {
+        return Optional.empty();
+      }
+      entries.add(member.get());
+      int gap = skipGap(entries);
+      if (!failed() && peek() != '}') {
+        if (peek() == END) {
+          fail(
+              owner.isEmpty()
+                  ? "Expected `}` to close the record."
+                  : "Expected `}` to close `" + owner + "`.");
+        } else if (gap == 0) {
+          fail();
+        }
+      }
+    }
+
+    if (failed()) {
+      return Optional.empty();
+    }
+    pos++;
+    return Optional.of(new RecordValue(start, entries));
+  }
+
+  /// Matches `member ::= Name S? '=' S? value`.
+  private Optional<Member> member() {
+    Optional<Name> name = name();
+    if (name.isEmpty()) {
+      return Optional.empty();
+    }
+
+    skipSpace();
+    if (failed() || !assignment(name.get())) {
+      return Optional.empty();
+    }
+    skipSpace();
+    if (failed()) {
+      return Optional.empty();
+    }
+    return value(name.get()).map(value -> new Member(name.get(), value));
+  }
+
+  /// Reads the member's separator, distinguishing a missing separator from unexpected punctuation.
+  private boolean assignment(Name member) {
+    int next = peek();
+    if (next == '=') {
+      pos++;
+      return true;
+    }
+    if ((next >= '0' && next <= '9') || next == '-' || next == '"' || next == '[' || next == '{') {
+      fail("Expected `=` after `" + member.text() + "`.");
+    } else {
+      fail();
+    }
+    return false;
+  }
+
+  /// Matches `value ::= Integer | Decimal | Fraction | String | Word | list | record`. A word is
+  /// one token, so the code point after it tells the next member from the rest of the value.
+  private Optional<Value> value(Name member) {
+    if (isNameStart(peek())) {
+      return word().map(value -> value);
+    }
+    return switch (peek()) {
+      case '{' -> recordValue(member.text()).map(value -> value);
+      case '[' -> list(ListDepth.OUTER).map(value -> value);
+      case '"' -> string().map(value -> value);
+      default -> number();
+    };
+  }
+
+  /// Matches `Word ::= Name`.
+  private Optional<WordValue> word() {
+    return name().map(name -> new WordValue(name.offset(), name.text()));
+  }
+
+  /// Matches `Integer | Decimal | Fraction`. The sign belongs to the first digits, and the minus
+  /// sign of a zero is allowed only before the point of a decimal that is not zero.
+  private Optional<Value> number() {
+    int start = pos;
+    boolean negative = peek() == '-';
+    if (negative) {
+      pos++;
+    }
+    if (negative && peek() == '0') {
+      return negativeZeroDecimal(start);
+    }
+
+    if (peek() == '0') {
+      pos++;
+    } else if (peek() >= '1' && peek() <= '9') {
+      digits();
+    } else {
+      fail();
+      return Optional.empty();
+    }
+
+    return switch (peek()) {
+      case '.' -> decimalPoint(start);
+      case '/' -> denominator(start);
+      default -> Optional.of(new IntegerValue(start, source.spelling(start, pos)));
+    };
+  }
+
+  /// Matches the rest of `Decimal` after its whole part: a point and one or more digits.
+  private Optional<Value> decimalPoint(int start) {
+    pos++;
+    if (peek() < '0' || peek() > '9') {
+      fail();
+      return Optional.empty();
+    }
+    digits();
+    return Optional.of(new DecimalValue(start, source.spelling(start, pos)));
+  }
+
+  /// Matches `'-0.' [0-9]* [1-9] [0-9]*`, the one decimal whose whole part has a sign and is zero,
+  /// from the minus sign's offset. The digits after the point must hold one that is not zero, since
+  /// a zero has no sign.
+  private Optional<Value> negativeZeroDecimal(int start) {
+    pos++;
+    if (!expect('.')) {
+      return Optional.empty();
+    }
+
+    boolean nonZero = false;
+    while (peek() >= '0' && peek() <= '9') {
+      nonZero |= peek() != '0';
+      pos++;
+    }
+    if (!nonZero) {
+      fail();
+      return Optional.empty();
+    }
+    return Optional.of(new DecimalValue(start, source.spelling(start, pos)));
+  }
+
+  /// Matches the rest of `Fraction` after its numerator: a slash and an unsigned integer.
+  private Optional<Value> denominator(int start) {
+    pos++;
+    if (peek() == '0') {
+      pos++;
+    } else if (peek() >= '1' && peek() <= '9') {
+      digits();
+    } else {
+      fail();
+      return Optional.empty();
+    }
+    return Optional.of(new FractionValue(start, source.spelling(start, pos)));
+  }
+
+  /// Takes the digits that are next, which may be none.
+  private void digits() {
+    while (peek() >= '0' && peek() <= '9') {
+      pos++;
+    }
+  }
+
+  /// Matches a list, allowing scalar lists as items only at the outer level. An outer list is of
+  /// records when its first item is one, and may hold comments wherever layout may stand.
+  private Optional<ListValue> list(ListDepth depth) {
+    int start = pos;
+    pos++;
+    var entries = new ArrayList<ListEntry>();
+
+    layout(depth, entries);
+    Items items = depth == ListDepth.OUTER && peek() == '{' ? Items.RECORDS : Items.SCALARS;
+    boolean more = !failed() && peek() != ']';
+    while (more) {
+      Optional<? extends Value> item = item(depth, items);
+      if (item.isEmpty()) {
+        return Optional.empty();
+      }
+      entries.add(item.get());
+      layout(depth, entries);
+      more = !failed() && peek() == ',';
+      if (more) {
+        pos++;
+        layout(depth, entries);
+      }
+    }
+
+    if (failed()) {
+      return Optional.empty();
+    }
+    if (peek() == '}' || peek() == END) {
+      fail("Expected `]` to close the list.");
+      return Optional.empty();
+    }
+    if (!expect(']')) {
+      return Optional.empty();
+    }
+    return Optional.of(new ListValue(start, entries));
+  }
+
+  /// Matches one item of a list, which fails at its first code point when the item is not of the
+  /// kind the list's first item set.
+  private Optional<? extends Value> item(ListDepth depth, Items items) {
+    if (items == Items.RECORDS) {
+      return recordValue("");
+    }
+    return depth == ListDepth.OUTER && peek() == '[' ? list(ListDepth.INNER) : scalar();
+  }
+
+  /// Matches the layout between the parts of a list: a gap, which can hold comments, in an outer
+  /// list, and a space in an inner one.
+  private void layout(ListDepth depth, List<ListEntry> entries) {
+    if (depth == ListDepth.OUTER) {
+      skipGap(entries);
+    } else {
+      skipSpace();
+    }
+  }
+
+  /// Matches `scalar ::= Integer | String | Word`.
+  private Optional<Scalar> scalar() {
+    if (peek() == '"') {
+      return string().map(string -> string);
+    }
+    if (isNameStart(peek())) {
+      return word().map(word -> word);
+    }
+    return integer().map(integer -> integer);
+  }
+
+  /// Matches `Integer ::= '0' | '-'? [1-9] [0-9]*`.
+  private Optional<IntegerValue> integer() {
+    int start = pos;
+    if (peek() == '0') {
+      pos++;
+    } else {
+      if (peek() == '-') {
+        pos++;
+      }
+      if (peek() < '1' || peek() > '9') {
+        fail();
+        return Optional.empty();
+      }
+      while (peek() >= '0' && peek() <= '9') {
+        pos++;
+      }
+    }
+
+    return Optional.of(new IntegerValue(start, source.spelling(start, pos)));
+  }
+
+  /// Matches `String ::= '"' ( StringChar | '\' '"' | '\' '\' )* '"'`.
+  private Optional<StringValue> string() {
+    int start = pos;
+    pos++;
+    while (peek() != '"') {
+      if (peek() == '\\') {
+        pos++;
+        if (peek() != '"' && peek() != '\\') {
+          fail();
+          return Optional.empty();
+        }
+      } else if (!isStringChar(peek())) {
+        fail();
+        return Optional.empty();
+      }
+      pos++;
+    }
+    pos++;
+    return Optional.of(new StringValue(start, source.spelling(start, pos)));
+  }
+
+  /// Matches `Name ::= [a-z] [a-z0-9_]*`.
+  private Optional<Name> name() {
+    int start = pos;
+    if (!isNameStart(peek())) {
+      fail();
+      return Optional.empty();
+    }
+    pos++;
+    while (isNameChar(peek())) {
+      pos++;
+    }
+
+    return Optional.of(new Name(start, source.spelling(start, pos)));
+  }
+
+  /// Takes the code point if it is next, and fails at it if it is not.
+  private boolean expect(int codePoint) {
+    if (peek() != codePoint) {
+      fail();
+      return false;
+    }
+    pos++;
+    return true;
+  }
+
+  /// Matches `S?`, where `S ::= ( #x20 | #x9 | Newline )+`, and returns how many code points it
+  /// took. A newline is a line feed or a carriage return and a line feed. A carriage return that no
+  /// line feed follows is a prefix of a line end, so the failure is at the code point after it.
+  private int skipSpace() {
+    int start = pos;
+    while (!failed()) {
+      int c = peek();
+      if (c == ' ' || c == '\t' || c == '\n') {
+        pos++;
+      } else if (c == '\r') {
+        pos++;
+        if (!expect('\n')) {
+          break;
+        }
+      } else {
+        break;
+      }
+    }
+
+    return pos - start;
+  }
+
+  /// Matches `S`, failing when no layout is there.
+  private boolean requireSpace() {
+    if (skipSpace() == 0) {
+      fail();
+    }
+    return !failed();
+  }
+
+  /// Matches `Gap?`, where `Gap ::= ( #x20 | #x9 | Newline | Comment Newline )+`, adding each
+  /// comment to `into`, and returns how many code points it took.
+  private int skipGap(List<? super Comment> into) {
+    int start = pos;
+    while (!failed()) {
+      if (peek() == '#') {
+        comment(into);
+      } else if (skipSpace() == 0) {
+        break;
+      }
+    }
+
+    return pos - start;
+  }
+
+  /// Matches a `Comment` and the newline that ends it, which is the end of the file for the file's
+  /// last comment, and adds the comment to `into` without its trailing spaces and tabs.
+  private void comment(List<? super Comment> into) {
+    int start = pos;
+    pos++;
+    while (isCommentChar(peek())) {
+      pos++;
+    }
+    int end = pos;
+
+    if (peek() == '\r') {
+      pos++;
+      expect('\n');
+    } else if (peek() == '\n') {
+      pos++;
+    } else if (peek() != END) {
+      fail();
+    }
+    if (failed()) {
+      return;
+    }
+
+    int last = end;
+    while (last > start && (source.at(last - 1) == ' ' || source.at(last - 1) == '\t')) {
+      last--;
+    }
+    into.add(new Comment(start, source.spelling(start, last)));
+  }
+
+  private static boolean isNameStart(int c) {
+    return c >= 'a' && c <= 'z';
+  }
+
+  static boolean isNameChar(int c) {
+    return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+  }
+
+  /// Whether a code point matches `StringChar`.
+  static boolean isStringChar(int c) {
+    return (c >= 0x20 && c <= 0x21)
+        || (c >= 0x23 && c <= 0x5B)
+        || (c >= 0x5D && c <= 0x7E)
+        || isAboveAscii(c);
+  }
+
+  /// Whether a code point is one a `Comment` holds.
+  static boolean isCommentChar(int c) {
+    return c == '\t' || (c >= 0x20 && c <= 0x7E) || isAboveAscii(c);
+  }
+
+  /// Whether a code point is one that `StringChar` and `Comment` both take above ASCII: everything
+  /// from U+00A0 except surrogates, U+FFFE and U+FFFF.
+  private static boolean isAboveAscii(int c) {
+    return (c >= 0xA0 && c <= 0xD7FF)
+        || (c >= 0xE000 && c <= 0xFFFD)
+        || (c >= 0x10000 && c <= 0x10FFFF);
+  }
+}

@@ -1,0 +1,1 @@
+The apex of `hole-sharp-apex` rounded with a radius of 3, the band from -3 to 3, of width 7. The curve closes the gap of the sharp apex at the middle, and one hole is left inside the turn, (6, 2) (`R-LOWER-423`). It takes -2, the offset of least size beside it (`R-LOWER-426`).

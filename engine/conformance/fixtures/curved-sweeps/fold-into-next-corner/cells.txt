@@ -1,0 +1,25 @@
+station 0 0 64 0 north
+station 1 0 64 -1 north
+station 2 1 64 -1 north
+station 3 1 64 -2 north
+station 4 1 64 -3 north
+station 5 0 64 -3 north
+station 6 0 64 -4 west
+station 7 -1 64 -4 west
+station 8 -1 64 -3 south
+station 9 -1 64 -2 south
+station 10 -1 64 -1 south
+line -1 0 -1 64 -1 north
+line -1 1 0 64 -1 north
+set -1 64 -4 deck
+set 0 64 -4 deck
+set -1 64 -3 deck
+set 0 64 -3 deck
+set 1 64 -3 deck
+set -1 64 -2 deck
+set 0 64 -2 deck
+set 1 64 -2 deck
+set -1 64 -1 kerb
+set 0 64 -1 kerb
+set 1 64 -1 deck
+set 0 64 0 deck

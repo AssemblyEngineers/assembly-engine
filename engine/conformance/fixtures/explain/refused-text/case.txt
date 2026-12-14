@@ -1,0 +1,1 @@
+A code of the right form that the catalog has no entry for is refused with `AE8013` `unknown`, as a finding line on standard output.

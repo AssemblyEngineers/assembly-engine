@@ -1,0 +1,7 @@
+cells slab {
+  box = {
+    min = [3, 1, 14]
+    max = [3, 1, 14]
+  }
+  block = "minecraft:stone_slab"
+}

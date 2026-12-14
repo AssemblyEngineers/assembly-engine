@@ -1,0 +1,1 @@
+A usage error with a lock the registry refuses: the usage error comes first. Verifies R-DIST-10, R-DIST-13.

@@ -1,0 +1,3 @@
+completion group t | transport/7/example.alt
+completion group r | roads/7/example.roads
+completion group l | -

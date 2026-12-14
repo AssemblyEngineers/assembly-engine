@@ -1,0 +1,5 @@
+walked
+corner 0 64 0 0
+corner 12 64 4 0
+corner 0 64 9 0
+band -1 1

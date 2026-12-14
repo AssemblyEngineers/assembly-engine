@@ -1,0 +1,11 @@
+invalid
+Each way an `owns` block is refused. `owns nobody` names no block, and `owns door` names a
+protection, which is no element, so each gets `unknown_element` at its name. The two blocks of
+`owns column` each get `several` at their names, and the second also lists no role, which gets
+`no_roles` at the start of its value. `owns wall` lists `core:base` twice, which gets
+`duplicate_role` at each string of that text, a role no component registered and one that a locked
+component the site does not use registered, which each get `unknown_role` at the string's opening
+quote. Two `owns ghost` blocks name no block, so each gets `unknown_element` and neither gets
+`several`. Two blocks of one name are not `duplicate_name` here, since an `owns` block has the name
+of its element. Verifies `R-LANG-2`, `R-LANG-20`, `R-LANG-80`, `R-LANG-81`, `R-LANG-82`,
+`R-LANG-83`, `R-LANG-84`.

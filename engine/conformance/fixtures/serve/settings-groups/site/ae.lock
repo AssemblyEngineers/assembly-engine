@@ -1,0 +1,10 @@
+{
+  "components": {
+    "fixture.gate": "sha256:064016393c6d600596fa3723d3c8f69b950a820ecafc2617dd43ebbcd40b078f",
+    "fixture.gate_ground": "sha256:62b9ac9473299f5bfe67793bb05a2f67b77fc42e8cb4861ad3fa426acec4c491",
+    "fixture.gate_link": "sha256:ea357044c869ac7b48cd940eb4bb7b5b5cabfa436c98f666328441c12c76e2db",
+    "fixture.settings": "sha256:76b4ed6fda7d28262bf842c7e66f21d8d8cb8e04fbe2c982aa4a95bdc4d1753a",
+    "vanilla_1_20_1": "sha256:37f589be6a36bf9a830c1b22ca6dca55a1d969bfaa035eeb3bdf24754b9b6bd6"
+  },
+  "libraries": {}
+}

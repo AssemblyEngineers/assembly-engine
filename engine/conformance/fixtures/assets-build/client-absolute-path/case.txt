@@ -1,0 +1,17 @@
+== shows
+An absolute path names the file it names and not one in the working directory, so `/client.jar` is missing though `client.jar` is there, and the finding names the path as written (R-ASSETS-8).
+== exit
+1
+== stdout
+AE7020 missing: The asset input /client.jar cannot be used: missing.
+== findings
+AE7020 missing - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+/client.jar
+--out
+out.zip

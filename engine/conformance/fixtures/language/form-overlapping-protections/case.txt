@@ -1,0 +1,5 @@
+invalid
+Three protections. `vault` and `tower`, in different files, share the cells from
+`[2, 2, 2]` to `[3, 4, 3]`, so each gets a finding at its `box` member's name. `annex` meets
+`tower` at a face without sharing a cell and gets none, though it lies outside the site's
+bounds. Verifies `R-LANG-2`, `R-LANG-35`.

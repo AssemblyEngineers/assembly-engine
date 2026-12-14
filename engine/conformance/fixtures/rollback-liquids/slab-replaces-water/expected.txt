@@ -1,0 +1,3 @@
+rollback_order: 2,0,1
+late undos: slab
+rollback: pool,stone,slab

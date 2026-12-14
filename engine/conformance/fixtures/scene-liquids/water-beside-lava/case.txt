@@ -1,0 +1,1 @@
+A water source beside a lava source: neither holds the liquid of the other, so each draws its wall toward the other, and the lava quads are textured, untinted and not translucent. Verifies R-SCENE-77, R-SCENE-87, R-SCENE-93 and R-SCENE-95.

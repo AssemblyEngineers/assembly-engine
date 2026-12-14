@@ -1,0 +1,1 @@
+Two blocks of two kinds, under two names, that hold the same members have one digest. Verifies R-DIGEST-5.

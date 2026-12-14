@@ -1,0 +1,1 @@
+One combining mark after a letter makes a line of 121 code points, 120 characters as a reader sees them, so the list is wrapped: every code point counts, marks included. Verifies R-WRAP-3.

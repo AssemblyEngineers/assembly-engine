@@ -1,0 +1,27 @@
+terrain defaulted {
+  floor = 7
+  points = [[0, 1, 0], [1, 1, 0], [0, 1, 1]]
+  trail = [[0, 1, 0], [1, 1, 0]]
+  pad = { min = [0, 2, 0] max = [2, 8, 2] }
+  volume = { min = [0, 2, 0] max = [2, 8, 2] }
+  rows = [
+    { area = { min = [0, 0, 0] max = [1, 0, 1] } pad = { min = [0, -1, 0] max = [1, 5, 1] } rise = 1 edge = closed },
+    { area = { min = [0, 0, 0] max = [1, 0, 1] } rise = 2 edge = open },
+    { area = { min = [0, 0, 0] max = [1, 0, 1] } rise = 3 }
+  ]
+}
+
+terrain hill {
+  profile = hill
+  flag = yes
+  floor = 9
+  points = [[0, 1, 0], [1, 1, 0], [0, 1, 1]]
+  rows = [{ area = { min = [0, 0, 0] max = [1, 0, 1] } rise = 4 edge = open }]
+}
+
+terrain ridge {
+  profile = ridge
+  floor = 11
+  points = [[0, 1, 0], [1, 1, 0], [0, 1, 1]]
+  rows = []
+}

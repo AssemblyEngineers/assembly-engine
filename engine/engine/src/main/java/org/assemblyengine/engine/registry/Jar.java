@@ -1,0 +1,519 @@
+package org.assemblyengine.engine.registry;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.SortedSet;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.jar.Attributes;
+import java.util.jar.Manifest;
+import java.util.regex.Pattern;
+import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.reader.Abort;
+import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.reader.Refusal;
+import org.assemblyengine.engine.registry.isolation.Api;
+import org.assemblyengine.engine.schema.Tree;
+
+/// A component's jar, read whole into memory and checked in the step of the component load that
+/// precedes any class loading, stopping at the first rule it breaks. The rules, in the order they
+/// are checked: the jar is the file its fingerprint names and reads as a zip file, no two entries
+/// or classes share a name, the manifest reads and has no `Class-Path`, nothing is versioned, and
+/// `component.json` is a valid descriptor for this component whose requirements, exports and entry
+/// the lock and the jar satisfy. The file is read once and every entry's data is read from those
+/// bytes ([Zip]), so a jar the load accepts is never read again and an entry whose data cannot be
+/// read refuses the jar.
+///
+/// The authoring and studio parts are nested jars that `component.json` declares. They are entries
+/// like any other, so the rules above cover their bytes, and nothing here reads inside one. Whether
+/// the parts are as declared is judged by [#partRefusal], which the registry applies after the scan
+/// of the jar's classes.
+final class Jar {
+  private static final String DIRECTORY = ".ae/components/";
+  private static final String MANIFEST = "META-INF/MANIFEST.MF";
+  private static final String META_INF = "META-INF/";
+  private static final String VERSIONS = "META-INF/versions/";
+  private static final String PARTS = "META-INF/assembly/";
+  private static final String AUTHORING_PART = PARTS + "authoring.jar";
+  private static final String STUDIO_PART = PARTS + "studio.jar";
+  private static final String COMPONENT_FILE = "component.json";
+  // A block pack's data, read from no other entry.
+  private static final String FAMILIES_FILE = "families.json";
+  private static final String CLASS = ".class";
+  private static final List<String> MEMBERS = List.of("id", "api", "requires", "exports", "entry");
+  private static final List<String> OPTIONAL_MEMBERS = List.of("authoring", "studio");
+  private static final Pattern LEVEL =
+      Pattern.compile("(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})");
+  private static final Pattern JAVA_NAME =
+      Pattern.compile("[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)*");
+
+  private Jar() {}
+
+  /// A checked jar and the exact bytes from which its entries were read.
+  static final class Captured {
+    private final Held held;
+    private final byte[] bytes;
+    private final String inputPath;
+
+    /// Takes ownership of the bytes, which nothing changes afterwards.
+    Captured(Held held, byte[] bytes, String inputPath) {
+      this.held = held;
+      this.bytes = bytes;
+      this.inputPath = inputPath;
+    }
+
+    Held held() {
+      return held;
+    }
+
+    byte[] bytes() {
+      return bytes.clone();
+    }
+
+    String inputPath() {
+      return inputPath;
+    }
+  }
+
+  /// A jar check and the actual bytes, including a refused or absent jar.
+  record Inspection(Reading<Captured> result, String inputPath, Optional<byte[]> bytes) {
+    @Override
+    public Optional<byte[]> bytes() {
+      return bytes.map(byte[]::clone);
+    }
+  }
+
+  /// The jar keeps the rules of a jar and of its `component.json`.
+  ///
+  /// @param path the jar's path, relative to the site directory
+  /// @param descriptor what its `component.json` says
+  /// @param classes the bytes of each class it holds, by binary name
+  /// @param packages the package of each class it holds, where the unnamed package is empty
+  /// @param families the bytes of its entry `families.json`, when it is a block pack
+  /// @param parts the names of its entries under `META-INF/assembly/` that are not directories;
+  ///   only the names are kept, since nothing in the registry reads a part
+  record Held(
+      String path,
+      Descriptor descriptor,
+      SortedMap<String, byte[]> classes,
+      SortedSet<String> packages,
+      Optional<byte[]> families,
+      SortedSet<String> parts) {}
+
+  /// A component's `component.json`. The API level is checked and not kept.
+  ///
+  /// @param requires the ids of the components it requires
+  /// @param exports the packages it exports
+  /// @param entry the binary name of its entry class
+  /// @param authoring the authoring part it declares
+  /// @param studio the studio part it declares
+  record Descriptor(
+      List<String> requires,
+      List<String> exports,
+      String entry,
+      Optional<Authoring> authoring,
+      Optional<Studio> studio) {}
+
+  /// The `authoring` member of `component.json`. Its API level is the worker's to judge, so the
+  /// text is kept as written.
+  ///
+  /// @param api the authoring API level the part was built against
+  /// @param entry the binary name of the part's entry class
+  /// @param exports the packages it offers to the authoring parts of other components
+  record Authoring(String api, String entry, List<String> exports) {}
+
+  /// The `studio` member of `component.json`, which only Studio reads.
+  ///
+  /// @param api the level of Studio's API the part was built against
+  /// @param entry the binary name of the part's entry class
+  record Studio(String api, String entry) {}
+
+  /// The entry names and their bytes, plus the lock context for one component jar.
+  private record EntryInputs(
+      String path,
+      String id,
+      List<String> names,
+      SortedMap<String, byte[]> data,
+      Set<String> locked) {}
+
+  /// The descriptor value and archive contents used to check one component declaration.
+  private record DescriptorInputs(
+      String path,
+      String id,
+      Tree root,
+      SortedMap<String, byte[]> classes,
+      SortedSet<String> packages,
+      SortedSet<String> parts,
+      Map<String, byte[]> data,
+      Set<String> locked) {}
+
+  /// The path of a component's jar, relative to the site directory: `.ae/components/` and the
+  /// digest of its locked fingerprint, then `.jar`.
+  static String path(Fingerprint fingerprint) {
+    return DIRECTORY + fingerprint.digits() + ".jar";
+  }
+
+  /// Checks the jar of the component a lock names by an id. The jar is read once, and its bytes are
+  /// kept even when the check refuses it.
+  ///
+  /// @param locked the ids of every component the lock names
+  /// @throws EngineIoException when reading the jar fails other than by its bytes
+  static Inspection inspect(Path site, String id, Fingerprint fingerprint, Set<String> locked)
+      throws EngineIoException {
+    String path = path(fingerprint);
+    Path file = site.resolve(path);
+    if (!Files.isRegularFile(file)) {
+      return new Inspection(
+          new Reading.Refused<>(new Refusal(Cause.MISSING)),
+          inputPath(site, file, path),
+          Optional.empty());
+    }
+
+    byte[] bytes;
+    String inputPath;
+    try {
+      Path resolved = file.toRealPath();
+      inputPath = inputPath(site, file, path);
+      bytes = Files.readAllBytes(resolved);
+    } catch (IOException e) {
+      throw new EngineIoException(path, "reading the jar", e);
+    }
+    return inspected(id, fingerprint, locked, inputPath, bytes);
+  }
+
+  /// Checks jar bytes that are not in the site yet, as the jar of the component a lock names by an
+  /// id would be checked once read from its place.
+  static Inspection inspect(byte[] bytes, String id, Fingerprint fingerprint, Set<String> locked) {
+    return inspected(id, fingerprint, locked, path(fingerprint), bytes);
+  }
+
+  /// Checks jar bytes against the component the lock names, and keeps them whatever the check says.
+  private static Inspection inspected(
+      String id, Fingerprint fingerprint, Set<String> locked, String inputPath, byte[] bytes) {
+    try {
+      Captured result = checked(id, fingerprint, locked, path(fingerprint), inputPath, bytes);
+      return new Inspection(new Reading.Accepted<>(result), inputPath, Optional.of(bytes));
+    } catch (Abort abort) {
+      return new Inspection(new Reading.Refused<>(abort.refusal()), inputPath, Optional.of(bytes));
+    }
+  }
+
+  /// Names an absent linked jar by its external target when that target can be resolved.
+  static String inputPath(Path site, Path file, String path) throws EngineIoException {
+    try {
+      Path root = site.toRealPath();
+      Optional<Path> resolved = resolvedPath(file, path);
+      return resolved
+          .filter(candidate -> !candidate.startsWith(root))
+          .map(candidate -> candidate.toUri().toString())
+          .orElse(path);
+    } catch (IOException failure) {
+      throw new EngineIoException(path, "resolving the jar", failure);
+    }
+  }
+
+  /// Resolves links and parents in filesystem order, including absent targets.
+  static Optional<Path> resolvedPath(Path file, String path) throws EngineIoException {
+    try {
+      Path absolute = file.toAbsolutePath();
+      Path candidate = absolute.getRoot();
+      var pending = new ArrayDeque<Path>();
+      absolute.forEach(pending::addLast);
+      int followed = 0;
+      while (!pending.isEmpty()) {
+        Path part = pending.removeFirst();
+        if (part.toString().equals("..")) {
+          if (candidate.getParent() != null) candidate = candidate.getParent();
+        } else if (!part.toString().equals(".")) {
+          Path next = candidate.resolve(part);
+          if (!Files.isSymbolicLink(next)) {
+            candidate = next;
+          } else {
+            // Bound expansion even when a cycle grows the remaining path on every traversal.
+            if (++followed > 40) return Optional.empty();
+            Path target = Files.readSymbolicLink(next);
+            if (target.isAbsolute()) candidate = target.getRoot();
+            for (int i = target.getNameCount() - 1; i >= 0; i--) {
+              pending.addFirst(target.getName(i));
+            }
+          }
+        }
+      }
+      return Optional.of(candidate);
+    } catch (IOException failure) {
+      throw new EngineIoException(path, "resolving the jar", failure);
+    }
+  }
+
+  /// Checks the same captured archive for another component id without rereading its path.
+  static Inspection recheck(
+      Inspection captured, String id, Fingerprint fingerprint, Set<String> locked) {
+    if (captured.bytes().isEmpty()) {
+      return captured;
+    }
+    byte[] bytes = captured.bytes().orElseThrow();
+    try {
+      Captured result =
+          checked(id, fingerprint, locked, path(fingerprint), captured.inputPath(), bytes);
+      return new Inspection(
+          new Reading.Accepted<>(result), captured.inputPath(), Optional.of(bytes));
+    } catch (Abort abort) {
+      return new Inspection(
+          new Reading.Refused<>(abort.refusal()), captured.inputPath(), Optional.of(bytes));
+    }
+  }
+
+  /// Checks captured bytes in the ordinary jar rule order.
+  private static Captured checked(
+      String id,
+      Fingerprint fingerprint,
+      Set<String> locked,
+      String path,
+      String inputPath,
+      byte[] bytes) {
+    if (!Fingerprint.of(bytes).equals(fingerprint)) {
+      throw Abort.because(Cause.FINGERPRINT_MISMATCH);
+    }
+    return switch (Zip.read(bytes)) {
+      case Reading.Refused<Zip.Entries> unread -> throw new Abort(unread.refusal());
+      case Reading.Accepted<Zip.Entries> accepted -> {
+        Zip.Entries entries = accepted.value();
+        Held held = entries(new EntryInputs(path, id, entries.names(), entries.data(), locked));
+        yield new Captured(held, bytes, inputPath);
+      }
+    };
+  }
+
+  /// Reads the classes of an authoring part by the archive rules.
+  static Reading<SortedMap<String, byte[]>> part(byte[] data) {
+    return switch (Zip.read(data)) {
+      case Reading.Refused<Zip.Entries> unread -> new Reading.Refused<>(unread.refusal());
+      case Reading.Accepted<Zip.Entries> accepted -> {
+        try {
+          Zip.Entries entries = accepted.value();
+          yield new Reading.Accepted<>(archive(entries.names(), entries.data()).classes());
+        } catch (Abort abort) {
+          yield new Reading.Refused<>(abort.refusal());
+        }
+      }
+    };
+  }
+
+  /// The authoring part's bytes from a jar that passed its checks.
+  static Optional<byte[]> authoringData(Captured jar) {
+    return switch (Zip.read(jar.bytes())) {
+      case Reading.Accepted<Zip.Entries> accepted ->
+          Optional.ofNullable(accepted.value().data().get(AUTHORING_PART));
+      case Reading.Refused<Zip.Entries> _ ->
+          throw new IllegalStateException("a jar the load accepted no longer reads as a zip file");
+    };
+  }
+
+  /// The classes, packages and part names established by the archive rules.
+  private record Archive(
+      SortedMap<String, byte[]> classes, SortedSet<String> packages, SortedSet<String> parts) {}
+
+  /// Checks the entries of a jar that reads as a zip file.
+  private static Held entries(EntryInputs inputs) {
+    String path = inputs.path();
+    String id = inputs.id();
+    SortedMap<String, byte[]> data = inputs.data();
+    Set<String> locked = inputs.locked();
+
+    Archive archive = archive(inputs.names(), data);
+    byte[] component = data.get(COMPONENT_FILE);
+    if (component == null) {
+      throw Abort.because(Cause.NO_COMPONENT_FILE);
+    }
+
+    return switch (CanonicalJson.readValue(component)) {
+      case ReadResult.Refused _ -> throw Abort.because(Cause.NOT_A_VALUE);
+      case ReadResult.Accepted accepted -> {
+        Tree root = Tree.of(accepted.value(), Cause.INVALID_MEMBERS, path);
+        yield described(
+            new DescriptorInputs(
+                path,
+                id,
+                root,
+                archive.classes(),
+                archive.packages(),
+                archive.parts(),
+                data,
+                locked));
+      }
+    };
+  }
+
+  /// Checks the archive rules before the component descriptor.
+  private static Archive archive(List<String> names, SortedMap<String, byte[]> data) {
+
+    if (data.size() != names.size()) {
+      throw Abort.because(Cause.DUPLICATE_ENTRY);
+    }
+
+    var classes = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
+    var packages = new TreeSet<String>(CodePointOrder.INSTANCE);
+    var parts = new TreeSet<String>(CodePointOrder.INSTANCE);
+    for (Map.Entry<String, byte[]> entry : data.entrySet()) {
+      String name = entry.getKey();
+      // A directory entry is no part, since a standard jar tool writes one for each directory.
+      if (name.startsWith(PARTS) && !name.endsWith("/")) {
+        parts.add(name);
+      }
+      if (name.endsWith(CLASS) && !name.startsWith(META_INF)) {
+        String binary = name.substring(0, name.length() - CLASS.length()).replace('/', '.');
+        // Entries such as `a/B.class` and `a.B.class` name one class, so neither is chosen over
+        // the other.
+        if (classes.put(binary, entry.getValue()) != null) {
+          throw Abort.because(Cause.DUPLICATE_CLASS);
+        }
+        packages.add(Api.packageOf(binary));
+      }
+    }
+
+    byte[] manifest = data.get(MANIFEST);
+    if (manifest != null) {
+      Attributes main;
+      try {
+        main = new Manifest(new ByteArrayInputStream(manifest)).getMainAttributes();
+      } catch (IOException _) {
+        throw Abort.because(Cause.INVALID_MANIFEST);
+      }
+      // Attributes.Name compares without regard to ASCII case, which is how a `Class-Path`
+      // attribute is recognized whatever its spelling.
+      if (main.containsKey(Attributes.Name.CLASS_PATH)) {
+        throw Abort.because(Cause.CLASS_PATH);
+      }
+    }
+
+    if (names.stream().anyMatch(name -> name.startsWith(VERSIONS))) {
+      throw Abort.because(Cause.VERSIONED_CLASSES);
+    }
+
+    return new Archive(classes, packages, parts);
+  }
+
+  /// Checks `component.json` against its schema, then that it names this component, an API level
+  /// the engine accepts, requirements the lock locks, exports the jar holds a class of, and an
+  /// entry class the jar holds.
+  private static Held described(DescriptorInputs inputs) {
+    String path = inputs.path();
+    String id = inputs.id();
+    Tree root = inputs.root();
+    SortedMap<String, byte[]> classes = inputs.classes();
+    SortedSet<String> packages = inputs.packages();
+    Map<String, byte[]> data = inputs.data();
+    Set<String> locked = inputs.locked();
+
+    String named;
+    Level level;
+    Descriptor descriptor;
+    root.object(MEMBERS, OPTIONAL_MEMBERS);
+    named = root.member("id").string(Lock.ID, "must be a component id");
+    level = new Level(root.member("api").string(LEVEL, "must be an API level"));
+    descriptor =
+        new Descriptor(
+            unique(root.member("requires"), Lock.ID, "must be a component id"),
+            unique(root.member("exports"), JAVA_NAME, "must be a package name"),
+            root.member("entry").string(JAVA_NAME, "must be a binary name"),
+            root.optional("authoring").map(Jar::authoring),
+            root.optional("studio").map(Jar::studio));
+
+    if (!named.equals(id)) {
+      throw Abort.because(Cause.WRONG_ID);
+    }
+    if (!level.accepted()) {
+      throw Abort.because(Cause.UNSUPPORTED_API);
+    }
+    if (descriptor.requires().stream()
+        .anyMatch(required -> required.equals(id) || !locked.contains(required))) {
+      throw Abort.because(Cause.UNKNOWN_REQUIREMENT);
+    }
+
+    if (!packages.containsAll(descriptor.exports())) {
+      throw Abort.because(Cause.UNKNOWN_EXPORT);
+    }
+    if (!classes.containsKey(descriptor.entry())) {
+      throw Abort.because(Cause.UNKNOWN_ENTRY);
+    }
+    return new Held(
+        path,
+        descriptor,
+        classes,
+        packages,
+        Optional.ofNullable(data.get(FAMILIES_FILE)),
+        inputs.parts());
+  }
+
+  /// The `authoring` member: the API level and entry class it names and the packages it offers,
+  /// whose meaning the worker judges and the schema does not.
+  private static Authoring authoring(Tree member) {
+    member.object(List.of("api", "entry", "exports"), List.of());
+    return new Authoring(
+        member.member("api").string(LEVEL, "must be an API level"),
+        member.member("entry").string(JAVA_NAME, "must be a binary name"),
+        unique(member.member("exports"), JAVA_NAME, "must be a package name"));
+  }
+
+  /// The `studio` member. The level is Studio's and the class is in a jar no process of the engine
+  /// reads, so the schema is all the engine judges of either.
+  private static Studio studio(Tree member) {
+    member.object(List.of("api", "entry"), List.of());
+    return new Studio(
+        member.member("api").string(LEVEL, "must be an API level"),
+        member.member("entry").string(JAVA_NAME, "must be a binary name"));
+  }
+
+  /// The cause of the first part rule the jar breaks, which the registry applies after every other
+  /// rule of the component: a part its `component.json` declares and the jar does not hold, and
+  /// then an entry under `META-INF/assembly/` that no member declares.
+  static Optional<Cause> partRefusal(Held jar) {
+    Descriptor descriptor = jar.descriptor();
+    var declared = new TreeSet<String>(CodePointOrder.INSTANCE);
+    if (descriptor.authoring().isPresent()) declared.add(AUTHORING_PART);
+    if (descriptor.studio().isPresent()) declared.add(STUDIO_PART);
+
+    if (!jar.parts().containsAll(declared)) {
+      return Optional.of(Cause.MISSING_PART);
+    }
+    if (!declared.containsAll(jar.parts())) {
+      return Optional.of(Cause.UNDECLARED_PART);
+    }
+    return Optional.empty();
+  }
+
+  /// The strings of an array, each matching a pattern and none twice.
+  private static List<String> unique(Tree array, Pattern pattern, String rule) {
+    var strings = new LinkedHashSet<String>();
+    for (Tree element : array.array()) {
+      if (!strings.add(element.string(pattern, rule))) {
+        throw element.mismatch("must not repeat an item");
+      }
+    }
+    return List.copyOf(strings);
+  }
+
+  /// An API level that matched its pattern, read as its three numbers.
+  private record Level(String text) {
+    /// Whether the engine accepts the level.
+    boolean accepted() {
+      String[] parts = text.split("\\.", -1);
+      return Api.accepts(
+          Long.parseLong(parts[0]), Long.parseLong(parts[1]), Long.parseLong(parts[2]));
+    }
+  }
+}

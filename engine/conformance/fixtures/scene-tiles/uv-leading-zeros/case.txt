@@ -1,0 +1,1 @@
+A face whose u0 is written 0.0000001e7, which is 1 and in range: its first digit that is not zero is at the place of units once the exponent is applied, where the 0 written before the point would be at the place of ten millions, so the tile is built and the coordinate is 64. Verifies R-SCENE-70.

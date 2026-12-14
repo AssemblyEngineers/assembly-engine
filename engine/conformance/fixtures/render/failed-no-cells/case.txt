@@ -1,0 +1,1 @@
+A plan with no cells has no frame, so its view fails: the run finishes with exit status 0, prints the AE7001 finding, writes no image, and records the failed entry whole in renders.json.

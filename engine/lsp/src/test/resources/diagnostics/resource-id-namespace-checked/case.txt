@@ -1,0 +1,3 @@
+A block id without its namespace, with a registry selected, so the editor can check which block exists.
+base: one-box
+inputs: registry

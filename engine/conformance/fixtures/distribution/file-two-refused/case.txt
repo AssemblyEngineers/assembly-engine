@@ -1,0 +1,1 @@
+Two jars that each require a component the lock lacks: both findings are given, in the order of the registry, placed at their jars. Verifies R-DIST-29.

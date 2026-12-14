@@ -1,0 +1,19 @@
+component fixture.gate
+kind abutment
+member at BOX required
+kind deck
+member span BOX required
+member waypoints POSITIONS optional
+member grade NUMBER required
+member lift NUMBER optional
+member mode CHOICE optional surface tunnel viaduct
+member owner RESOURCE_ID optional
+member piers RECORDS required
+field at INTEGER
+field height INTEGER
+field style CHOICE plain ribbed
+member arms ELEMENTS optional
+member profile DATA_FILE optional
+member after ELEMENT optional
+kind tail
+member arms ELEMENTS optional

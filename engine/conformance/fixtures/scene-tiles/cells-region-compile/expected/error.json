@@ -1,0 +1,1 @@
+{"code":-32602,"data":{"finding":{"cause":"region","code":"AE7006","message":"The scene request ae/scene/designCells cannot be answered: region.","name":"ae/scene/designCells"}},"message":"Invalid params"}

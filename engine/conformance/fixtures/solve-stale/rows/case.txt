@@ -1,0 +1,1 @@
+A stale road `a` in a locked library, for whose kind no component the site uses registers a solver. Both rows apply to the one element, and they are checked for it in the order of the rows, so the run refuses before any job with `AE8029` `no_solver` naming `a`, not `AE8026` `locked_library`, and writes nothing. Verifies `R-SOLVE-27`.

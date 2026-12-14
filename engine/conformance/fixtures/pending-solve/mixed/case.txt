@@ -1,0 +1,11 @@
+The damaged element has both a dependency finding and an invalid solve finding at one location. The first is pending, the second is an error; neither disappears from any projection. Other dependencies have error reasons. Planning refuses and standalone solve cannot ignore the errors. Verifies `R-PENDSOLVE-3`, `R-PENDSOLVE-4`, `R-PENDSOLVE-5`, `R-PENDSOLVE-6`, `R-PENDSOLVE-7`, `R-PENDSOLVE-9`, `R-PENDSOLVE-10`.
+Upstream: `R-JOB-10` and `R-SOLVEADMIT-3`, `R-LOWER-89`, `R-SHAPE-41`, and `R-LSP-121`. The stale route is the solve target. The damaged element's preflight invalidity and dependency each give a finding. The gap's absent-reference refusal has no failed prerequisite.
+Finding: {"id":"route","rule":"R-JOB-10","name":"route","line":1,"code":"AE3005","cause":"stale","message":"The solved data for route is stale.","standing":"error","eligible":true}
+Finding: {"id":"damaged-dependency","rule":"R-JOB-10","name":"damaged","line":4,"code":"AE3003","cause":"dependency","message":"damaged cannot be lowered: dependency.","standing":"error","failed":["route"]}
+Finding: {"id":"damaged-preflight","rule":"R-JOB-10","name":"damaged","line":4,"code":"AE3005","cause":"invalid","message":"The solved data for damaged is invalid.","standing":"error"}
+Finding: {"id":"tie","rule":"R-LOWER-89","name":"tie","line":7,"code":"AE3003","cause":"dependency","message":"tie cannot be lowered: dependency.","standing":"error","failed":["damaged-preflight","route"]}
+Finding: {"id":"gap","rule":"R-SHAPE-41","name":"gap","line":10,"code":"AE3003","cause":"dependency","message":"gap cannot be lowered: dependency.","standing":"error","otherFailure":true}
+Geometry: {"name":"route","lowered":false}
+Geometry: {"name":"damaged","lowered":false}
+Geometry: {"name":"tie","lowered":false}
+Geometry: {"name":"gap","lowered":false}

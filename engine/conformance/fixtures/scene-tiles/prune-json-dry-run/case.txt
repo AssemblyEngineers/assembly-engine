@@ -1,0 +1,1 @@
+A dry run with --json: started, then finished with dry_run true and the file it would remove, and the file stays. Verifies R-SCENE-69 and R-SCENE-72.

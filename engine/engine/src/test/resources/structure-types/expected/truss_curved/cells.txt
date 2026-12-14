@@ -1,0 +1,85 @@
+brace 0 0 diagonal east 0 20 0 4 24 0
+brace 0 8 diagonal east 7 20 1 9 24 3
+brace 0 16 diagonal south 10 20 6 10 24 10
+brace 1 8 diagonal west 7 20 1 4 24 0
+brace 1 16 diagonal north 10 20 6 9 24 3
+brace 2 0 steep east 0 20 0 0 24 0
+brace 2 4 steep east 4 20 0 4 24 0
+brace 2 8 steep east 7 20 1 7 24 1
+brace 2 12 steep south 9 20 3 9 24 3
+brace 2 16 steep south 10 20 6 10 24 6
+brace 2 20 steep south 10 20 10 10 24 10
+set 0 20 0 web_diagonal east
+set 1 20 0 chord_bottom
+set 2 20 0 chord_bottom
+set 3 20 0 chord_bottom
+set 4 20 0 vertical_steep east
+set 5 20 0 chord_bottom
+set 6 20 0 chord_bottom
+set 7 20 0 chord_bottom
+set 7 20 1 web_diagonal west
+set 8 20 1 chord_bottom
+set 9 20 1 chord_bottom
+set 9 20 2 chord_bottom
+set 9 20 3 vertical_steep south
+set 10 20 3 chord_bottom
+set 10 20 4 chord_bottom
+set 10 20 5 chord_bottom
+set 10 20 6 web_diagonal north
+set 10 20 7 chord_bottom
+set 10 20 8 chord_bottom
+set 10 20 9 chord_bottom
+set 10 20 10 vertical_steep south
+set 0 21 0 vertical_steep east
+set 1 21 0 web_diagonal east
+set 4 21 0 vertical_steep east
+set 6 21 1 web_diagonal west
+set 7 21 1 vertical_steep east
+set 8 21 2 web_diagonal east
+set 9 21 3 vertical_steep south
+set 10 21 5 web_diagonal north
+set 10 21 6 vertical_steep south
+set 10 21 7 web_diagonal south
+set 10 21 10 vertical_steep south
+set 0 22 0 vertical_steep east
+set 2 22 0 web_diagonal east
+set 4 22 0 vertical_steep east
+set 6 22 1 web_diagonal west
+set 7 22 1 vertical_steep east
+set 8 22 2 web_diagonal east
+set 9 22 3 vertical_steep south
+set 10 22 5 web_diagonal north
+set 10 22 6 vertical_steep south
+set 10 22 8 web_diagonal south
+set 10 22 10 vertical_steep south
+set 0 23 0 vertical_steep east
+set 3 23 0 web_diagonal east
+set 4 23 0 vertical_steep east
+set 5 23 0 web_diagonal west
+set 7 23 1 vertical_steep east
+set 9 23 3 web_diagonal east
+set 9 23 4 web_diagonal north
+set 10 23 6 vertical_steep south
+set 10 23 9 web_diagonal south
+set 10 23 10 vertical_steep south
+set 0 24 0 vertical_steep east
+set 1 24 0 chord_top
+set 2 24 0 chord_top
+set 3 24 0 chord_top
+set 4 24 0 web_diagonal west
+set 5 24 0 chord_top
+set 6 24 0 chord_top
+set 7 24 0 chord_top
+set 7 24 1 vertical_steep east
+set 8 24 1 chord_top
+set 9 24 1 chord_top
+set 9 24 2 chord_top
+set 9 24 3 web_diagonal north
+set 10 24 3 chord_top
+set 10 24 4 chord_top
+set 10 24 5 chord_top
+set 10 24 6 vertical_steep south
+set 10 24 7 chord_top
+set 10 24 8 chord_top
+set 10 24 9 chord_top
+set 10 24 10 web_diagonal south

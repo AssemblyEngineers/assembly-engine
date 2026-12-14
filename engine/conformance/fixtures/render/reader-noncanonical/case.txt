@@ -1,0 +1,1 @@
+The same plan with reports/reports.summary.json replaced by an object that is not in canonical form, with spaces and a final line feed (R-PLAN-361). The reader refuses the plan at its reports stage, so the render is AE5006 invalid_reports, not wrong_files (R-PLAN-370). A reader that took any bytes for a report would draw the plan.

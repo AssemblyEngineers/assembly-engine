@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "facing=down": {
+      "model": "fixture:block/torch",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east": {
+      "model": "fixture:block/torch",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "fixture:block/torch"
+    }
+  }
+}

@@ -1,0 +1,8 @@
+Usage: ae solve (<element> --component <id> --solver <name> | --stale) [--snapshot <hash>] [--registry <hash>] [--help]
+Runs one solver and saves its result for review.
+      --component <id>   The component that registers the solver.
+      --solver <name>    The solver to run.
+      --stale            Solve every pending element instead, as one review set.
+      --snapshot <hash>  The stored snapshot or manifest, by a hash prefix.
+      --registry <hash>  The stored registry dump, by a hash prefix.
+      --help             Print this help, and run nothing. Not with --json.

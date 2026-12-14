@@ -1,0 +1,6 @@
+{
+  "minecraft:oak_leaves": {
+    "mask": {"properties": ["distance"], "fields": [], "transition": []},
+    "physics": {"role": "leaf", "kept": {}}
+  }
+}

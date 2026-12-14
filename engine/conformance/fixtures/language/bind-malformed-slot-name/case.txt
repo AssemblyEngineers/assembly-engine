@@ -1,0 +1,7 @@
+invalid
+Part elements of `stud`, a part kind that declares no member of its own, so each element holds
+exactly an `on` and a `slot`. A `slot` string with an uppercase letter, an empty one and one with
+a space each get a finding at the opening quote, and an `on` string that is not a `Name` gets
+`malformed_element_name`. Integers in either get only `wrong_type`. `bare` holds neither member,
+so it gets a missing finding for each at its type, listed by the members they name. Verifies
+`R-LANG-14`, `R-LANG-16`, `R-LANG-60`, `R-LANG-61`.

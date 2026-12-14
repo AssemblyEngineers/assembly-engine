@@ -1,0 +1,14 @@
+bounds -2 60 -4 10 72 4
+corner 0 64 0 0
+corner 8 64 0 0
+key station 0
+section 0 0 0 deck deck
+section 0 1 1 rail rail
+key station 6
+section 0 0 0 deck deck
+section 0 7 7 rail rail
+key station 8
+section 0 0 0 deck deck
+section 0 1 1 rail rail
+slot lamps 0 1 4
+slot flags 0 2 4 rail

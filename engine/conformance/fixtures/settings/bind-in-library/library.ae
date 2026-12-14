@@ -1,0 +1,9 @@
+settings transport {
+  speed = 1
+}
+
+settings nothing {
+  anything = 1
+}
+
+settings shared {}

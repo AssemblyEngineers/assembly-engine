@@ -1,0 +1,6 @@
+kind a
+member rows RECORDS required
+member rows RECORDS required
+kind b
+member mode CHOICE required
+member rows RECORDS required

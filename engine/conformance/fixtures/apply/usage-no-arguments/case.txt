@@ -1,0 +1,1 @@
+apply with no argument after it gives no plan, no --servers and no --server: the first row of the table holds at the end of the arguments, so the command line is a usage error, AE1003 missing_option (R-APPLY-10, R-APPLY-12).

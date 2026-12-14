@@ -1,0 +1,34 @@
+Usage: ae [--json] [--help] COMMAND
+Compiles .ae design files into exact world edits, applies them through the sync
+mod and rolls them back. Works on the site in the current directory.
+      --json   Write the events as canonical JSON lines on standard output.
+                 Given before the command word.
+      --help   Print this help, and run nothing. Not with --json.
+Commands:
+  fmt        Writes every file of the site in canonical form.
+  fix        Applies the mechanical fixes of the site's findings, then writes
+               every file of the site in canonical form.
+  fetch      Fetches a file from a server and stores it in the site, named by
+               its hash.
+  info       Lists the dimensions of a server.
+  prune      Removes stored files that nothing in the site needs.
+  plan       Compiles the site against a stored snapshot and registry dump into
+               a plan.
+  apply      Applies a plan of the site to a server and keeps a receipt of the
+               transaction in the site.
+  rollback   Rolls back a done apply receipt.
+  check      Answers whether the build an apply receipt applied landed, against
+               a snapshot fetched after the apply.
+  render     Draws one view of a plan as one image kind into the plan's renders.
+  query      Prints the cells of a box from a stored snapshot.
+  assets     Builds the files that renders and scene tiles read.
+  receipt    Records what was looked at before a live apply or rollback.
+  index      Verifies the site's ownership index, or finds and accepts its
+               drift.
+  component  Adds components to the site's lock from a signed index or from
+               disk.
+  explain    Prints what a finding code means and how to fix it.
+  solve      Runs one solver and saves its result for review.
+  lsp        Serves editor features on standard input and output.
+  serve      Serves editor features, tools and jobs on standard input and
+               output.

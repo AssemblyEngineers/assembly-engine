@@ -1,0 +1,9 @@
+{
+  "components": {
+    "fixture.bedrock": "sha256:88d3d5973f429f960c69715920d6bc5230e75c328d0399c367e6174eabb28627",
+    "fixture.earthworks": "sha256:c124fb1a3df116e69bb6f7f2ae36f71c1a1a3a88ad3f8dbb89f95ca299713233",
+    "fixture.infrastructure": "sha256:9c3b7c6301fb3265e1660b8f05088ae43c13bfbefde78677b98b2007c1ac125d",
+    "fixture.transport": "sha256:41379b29f4bd8f9f93725f186f491d5bb41cadff50c756f5ae0ade9e36caf0fb"
+  },
+  "libraries": {}
+}

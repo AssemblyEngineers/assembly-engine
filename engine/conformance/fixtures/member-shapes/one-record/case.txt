@@ -1,0 +1,1 @@
+The design writes the contract's example as it was written before words: a record over several lines and a choice as a string. Its canonical form writes the record on one line and keeps the string, since canonical form reads no schema and never changes a value. Verifies R-SHAPE-4 and R-SHAPE-8.

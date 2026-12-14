@@ -1,0 +1,1 @@
+Refuse a footprint on a non-BOX member or field and locate the affected declaration. `R-PRESENT-12`

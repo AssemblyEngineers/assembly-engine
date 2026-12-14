@@ -1,0 +1,5 @@
+begin|ok|none|start;call:begin,state;check:state,proposal;result:session=1
+insert|throw|none|call:insert;error:Worker stopped:tool_failure;stopped:tool_failure:sessions=1
+cancel|ok|none|start;error:Unknown session
+begin|ok|none|call:begin,state;check:state,proposal;result:session=2
+remove|throw|none|call:remove;error:Worker stopped:tool_failure;stopped:tool_failure:sessions=2

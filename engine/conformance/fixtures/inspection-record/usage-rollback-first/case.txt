@@ -1,0 +1,1 @@
+--rollback where the plan id is due is missing_option, as --by there is (R-REVIEW-12).

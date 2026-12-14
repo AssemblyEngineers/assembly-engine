@@ -1,0 +1,20 @@
+protection vault {
+  box = {
+    min = [2, 1, 2]
+    max = [3, 4, 3]
+  }
+}
+
+protection gate {
+  box = {
+    min = [8, 1, 0]
+    max = [9, 2, 0]
+  }
+}
+
+protection gate {
+  box = {
+    min = [8, 3, 0]
+    max = [9, 4, 0]
+  }
+}

@@ -1,0 +1,2 @@
+AE5001 lone_half at doorway.ae:1:7: The cells of doorway cannot be planned: lone_half.
+planned: .ae/plans/p-e29333802f763153

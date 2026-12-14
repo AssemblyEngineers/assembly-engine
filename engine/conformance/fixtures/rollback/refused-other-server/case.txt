@@ -1,0 +1,1 @@
+A receipt the apply sent to the sandbox, rolled back on a server that servers.json does not mark as a sandbox, is refused before any request and before the gate, since that rollback would read and write a world the apply never wrote: AE6009 other_server (R-ROLLBACK-202, R-ROLLBACK-26).

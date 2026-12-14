@@ -1,0 +1,18 @@
+site|north|-|data/solved/north.grade,data/solved/north.mesh|grade=data/solved/north.grade,mesh=data/solved/north.mesh
+site|south|-|-|-
+library|west|-|.ae/libraries/locked/data/solved/west.mesh|mesh=.ae/libraries/locked/data/solved/west.mesh
+site|east|grade = 42|data/solved/east.grade|refused
+site|renamed|-|data/solved/previous.grade|refused
+site|-|-|data/solved/deleted.grade|refused
+site|typed|raw = "solved/typed.raw"|data/solved/typed.raw|refused
+site|bad|-|data/solved/not-a-slot|refused
+site|linked|-|link:data/solved/linked.mesh|refused
+library|wrong|-|data/solved/wrong.mesh|refused
+site|stray|-|.ae/libraries/locked/data/solved/stray.grade|refused
+site|concealed|-|link:data/solved|refused
+library|hidden|-|link:.ae/libraries/locked/data|refused
+site|case_data_solved|-|Data/solved/case_data_solved.grade|refused
+site|case_data_stores|-|Data/stores/org.test/file|refused
+site|case_solved|-|data/Solved/case_solved.grade|refused
+site|case_stores|-|data/Stores/org.test/file|refused
+library|case_library|-|.ae/libraries/locked/data/SOLVED/case_library.grade|refused

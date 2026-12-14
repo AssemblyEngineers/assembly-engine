@@ -1,0 +1,186 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 2 64 0 east
+station 3 3 64 0 east
+station 4 4 64 0 east
+station 5 5 64 0 east
+station 6 6 64 0 east
+station 7 7 64 0 east
+station 8 8 64 0 east
+station 9 9 64 0 east
+station 10 10 64 0 east
+station 11 10 64 1 south
+station 12 10 64 2 south
+station 13 10 64 3 south
+station 14 10 64 4 south
+station 15 10 64 5 south
+station 16 10 64 6 south
+station 17 10 64 7 south
+station 18 10 64 8 south
+station 19 10 64 9 south
+station 20 9 64 9 west
+station 21 9 64 10 west
+station 22 8 64 10 west
+station 23 7 64 10 west
+station 24 6 64 10 west
+station 25 5 64 10 west
+station 26 4 64 10 west
+station 27 3 64 10 west
+station 28 2 64 10 west
+station 29 1 64 10 west
+station 30 0 64 10 west
+line -2 0 0 64 -2 east
+line -2 1 1 64 -2 east
+line -2 2 2 64 -2 east
+line -2 3 3 64 -2 east
+line -2 4 4 64 -2 east
+line -2 5 5 64 -2 east
+line -2 6 6 64 -2 east
+line -2 7 7 64 -2 east
+line -2 8 8 64 -2 east
+line -2 9 9 64 -2 east
+line -2 10 10 64 -2 east
+line -2 11 11 64 -2 east
+line -2 12 11 64 -1 east
+line -2 13 12 64 -1 south
+line -2 14 12 64 0 south
+line -2 15 12 64 1 south
+line -2 16 12 64 2 south
+line -2 17 12 64 3 south
+line -2 18 12 64 4 south
+line -2 19 12 64 5 south
+line -2 20 12 64 6 south
+line -2 21 12 64 7 south
+line -2 22 12 64 8 south
+line -2 23 12 64 9 south
+line -2 24 11 64 9 south
+line -2 25 11 64 10 south
+line -2 26 11 64 11 west
+line -2 27 10 64 11 west
+line -2 28 9 64 11 west
+line -2 29 9 64 12 west
+line -2 30 8 64 12 west
+line -2 31 7 64 12 west
+line -2 32 6 64 12 west
+line -2 33 5 64 12 west
+line -2 34 4 64 12 west
+line -2 35 3 64 12 west
+line -2 36 2 64 12 west
+line -2 37 1 64 12 west
+line -2 38 0 64 12 west
+line 2 0 0 64 2 east
+line 2 1 1 64 2 east
+line 2 2 2 64 2 east
+line 2 3 3 64 2 east
+line 2 4 4 64 2 east
+line 2 5 5 64 2 east
+line 2 6 6 64 2 east
+line 2 7 7 64 2 east
+line 2 8 8 64 2 east
+line 2 9 8 64 3 south
+line 2 10 8 64 4 south
+line 2 11 8 64 5 south
+line 2 12 8 64 6 south
+line 2 13 8 64 7 south
+line 2 14 8 64 8 west
+line 2 15 7 64 8 west
+line 2 16 6 64 8 west
+line 2 17 5 64 8 west
+line 2 18 4 64 8 west
+line 2 19 3 64 8 west
+line 2 20 2 64 8 west
+line 2 21 1 64 8 west
+line 2 22 0 64 8 west
+set 0 64 -2 a
+set 1 64 -2 a
+set 2 64 -2 a
+set 3 64 -2 a
+set 4 64 -2 a
+set 5 64 -2 a
+set 6 64 -2 a
+set 7 64 -2 a
+set 8 64 -2 a
+set 9 64 -2 a
+set 10 64 -2 a
+set 11 64 -2 a
+set 11 64 -1 a
+set 12 64 -1 a
+set 0 64 0 d
+set 1 64 0 d
+set 2 64 0 d
+set 3 64 0 d
+set 4 64 0 d
+set 5 64 0 d
+set 6 64 0 d
+set 7 64 0 d
+set 8 64 0 d
+set 9 64 0 d
+set 10 64 0 d
+set 12 64 0 a
+set 10 64 1 d
+set 12 64 1 a
+set 0 64 2 h
+set 1 64 2 h
+set 2 64 2 h
+set 3 64 2 h
+set 4 64 2 h
+set 5 64 2 h
+set 6 64 2 h
+set 7 64 2 h
+set 8 64 2 h
+set 10 64 2 d
+set 12 64 2 a
+set 8 64 3 h
+set 10 64 3 d
+set 12 64 3 a
+set 8 64 4 h
+set 10 64 4 d
+set 12 64 4 a
+set 8 64 5 h
+set 10 64 5 d
+set 12 64 5 a
+set 8 64 6 h
+set 10 64 6 d
+set 12 64 6 a
+set 8 64 7 h
+set 10 64 7 d
+set 12 64 7 a
+set 0 64 8 h
+set 1 64 8 h
+set 2 64 8 h
+set 3 64 8 h
+set 4 64 8 h
+set 5 64 8 h
+set 6 64 8 h
+set 7 64 8 h
+set 8 64 8 h
+set 10 64 8 d
+set 12 64 8 a
+set 9 64 9 d
+set 10 64 9 d
+set 11 64 9 a
+set 12 64 9 a
+set 0 64 10 d
+set 1 64 10 d
+set 2 64 10 d
+set 3 64 10 d
+set 4 64 10 d
+set 5 64 10 d
+set 6 64 10 d
+set 7 64 10 d
+set 8 64 10 d
+set 9 64 10 d
+set 11 64 10 a
+set 9 64 11 a
+set 10 64 11 a
+set 11 64 11 a
+set 0 64 12 a
+set 1 64 12 a
+set 2 64 12 a
+set 3 64 12 a
+set 4 64 12 a
+set 5 64 12 a
+set 6 64 12 a
+set 7 64 12 a
+set 8 64 12 a
+set 9 64 12 a

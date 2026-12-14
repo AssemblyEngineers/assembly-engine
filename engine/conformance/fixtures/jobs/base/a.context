@@ -1,0 +1,1 @@
+{"bounds":[[0,0,0],[1,1,1]],"groups":[["fixture.transport","route",true,[["speed","INTEGER","OPTIONAL",[],[],["present",1]]]]],"member":"route","protections":[]}

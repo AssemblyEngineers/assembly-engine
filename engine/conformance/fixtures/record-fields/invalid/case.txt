@@ -1,0 +1,1 @@
+Required fields still must appear. Duplicate and undeclared fields still get findings. A number must be unquoted, and an element name must be a language name. Verifies R-RFLD-2, R-RFLD-3 and R-RFLD-4.

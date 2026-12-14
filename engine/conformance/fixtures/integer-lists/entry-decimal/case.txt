@@ -1,0 +1,1 @@
+A decimal in a list of integers is refused by the grammar at its point, and the file gets no binding. Verifies `R-INTS-4`.

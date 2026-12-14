@@ -1,0 +1,6 @@
+compile 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+element a
+element b
+cell 70 70 -10 a minecraft:stone
+cell 71 70 -10 b minecraft:air
+cell 73 70 -10 a minecraft:oak_stairs[facing=east]

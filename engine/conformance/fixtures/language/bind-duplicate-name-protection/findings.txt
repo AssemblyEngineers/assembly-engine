@@ -1,0 +1,4 @@
+AE2005 duplicate_name floor.ae 1:7
+AE2005 duplicate_name guarded.ae 1:12
+AE2005 duplicate_name guarded.ae 8:12
+AE2005 duplicate_name guarded.ae 15:12

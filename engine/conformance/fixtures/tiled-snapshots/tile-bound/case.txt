@@ -1,0 +1,1 @@
+One region of 2,048 by 2,048 chunks is 64 by 64 cells of the grid, 4,096 tiles, which is the bound and is allowed. The expected file leaves the tiles out, since the case is a summary, and holds the totals and the digest of the request. Verifies R-TILE-45.

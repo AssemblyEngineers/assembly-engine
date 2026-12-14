@@ -1,0 +1,1 @@
+The same command after the floor's stage was rolled back already, naming the floor's receipt, which is rolled_back: the receipt only names the plan, so the door's stage, the one that is still done, is rolled back alone, and the store is the receipt fixture staged-rolled-back (R-ROLLBACK-143).

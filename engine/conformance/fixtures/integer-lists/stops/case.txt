@@ -1,0 +1,1 @@
+A stop subject's row names an entry of an integers member, counted from zero. A row past the last entry, a negative row, and any row of an absent member are refused. Verifies `R-INTS-25`.

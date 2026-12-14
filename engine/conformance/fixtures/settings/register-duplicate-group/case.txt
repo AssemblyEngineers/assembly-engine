@@ -1,0 +1,1 @@
+A component that makes a second settings call is refused with duplicate_group, naming the group of that call, and a later call that repeats the group of a refused one adds no second finding. The first group of the component and the group of another component are not refused. A second call after a first group that was itself refused is still duplicate_group. Verifies R-SET-21.

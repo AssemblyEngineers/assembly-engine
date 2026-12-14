@@ -1,0 +1,1 @@
+A store with a symbolic link to the folder of stored snapshots: prune removes the link as it removes a file, follows it nowhere, and leaves the snapshot behind it where it is. Verifies R-SCENE-71.

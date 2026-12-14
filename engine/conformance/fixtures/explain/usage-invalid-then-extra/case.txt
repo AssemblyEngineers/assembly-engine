@@ -1,0 +1,1 @@
+A first argument that is not a code, followed by a second, is `invalid_value`: the first argument is judged before there is a second.

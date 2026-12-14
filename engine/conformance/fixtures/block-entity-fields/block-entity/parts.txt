@@ -1,0 +1,4 @@
+a_planks|cell|0,0,0|body|minecraft:oak_planks|-|{}
+b_bare|cell|1,0,0|body|roadmarks:bare|-|-
+c_orphan_text|cell|2,0,0|body|roadmarks:orphan|-|{}
+d_orphan_plain|cell|3,0,0|body|roadmarks:orphan|-|-

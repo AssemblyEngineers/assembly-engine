@@ -1,0 +1,1 @@
+A receipt already rolled back is AE6009 rolled_back before the server is compared with the other entries of servers.json, so live-copy, a sandbox on the live server's port, is not refused as same_server, and no server is contacted.

@@ -1,0 +1,1 @@
+A settings block is no element, so an owns block and a downgrade block named for a group that no element has are unknown_element, and the settings block itself gets no finding. Verifies R-SET-10.

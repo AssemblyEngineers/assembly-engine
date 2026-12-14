@@ -1,0 +1,1 @@
+The plan fixture sand-over-pit: the element dune sets sand at [4, 0, 12] and the element pit sets air in the stone under it, so the sand has nothing under it. AE4160 lists the one cell of the sand. Its line is the one the plan prints. Verifies R-FPOS-5, R-FPOS-8, R-FPOS-9 and R-FPOS-10.

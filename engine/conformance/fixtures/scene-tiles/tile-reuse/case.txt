@@ -1,0 +1,1 @@
+A request for two tiles when the store already holds the first, built by an earlier request with the same key: the first is kept and says built false, the second is built, and the bytes the store holds are those the request would write. Verifies R-SCENE-6, R-SCENE-7 and R-SCENE-11.

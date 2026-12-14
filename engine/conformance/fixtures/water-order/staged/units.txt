@@ -1,0 +1,4 @@
+wall|3,0,0|minecraft:stone;minecraft:stone|minecraft:air;minecraft:air|-
+water|0,0,0|minecraft:water|minecraft:air|-
+bank|2,0,0|minecraft:stone;minecraft:stone|minecraft:air;minecraft:air|-
+floor|1,0,0|minecraft:stone;minecraft:stone|minecraft:air;minecraft:air|-

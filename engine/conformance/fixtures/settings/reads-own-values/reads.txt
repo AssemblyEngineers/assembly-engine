@@ -1,0 +1,8 @@
+route3 lowerer setting(max_grade_percent).number() | 25/4
+route3 lowerer setting(ramp_max_grade_percent).number() | 8/1
+route3 lowerer setting(min_radius).integer() | 48
+route3 lowerer setting(mode).choice() | 1
+route3 lowerer setting(class).resourceId() | transport:freeway_13
+route3 lowerer setting(width).integer() | 4
+route3 lowerer setting(width).has() | IllegalArgumentException
+route3 lowerer setting(min_radius).has() | true

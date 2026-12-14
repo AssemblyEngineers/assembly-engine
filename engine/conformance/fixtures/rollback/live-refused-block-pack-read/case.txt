@@ -1,0 +1,1 @@
+A site whose ae.lock locks a component the site holds no file of: the gate passes, and the read of the block pack data, after the server is chosen, gives AE8006 missing, so no request reaches the live server (R-ROLLBACK-161).

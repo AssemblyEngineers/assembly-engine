@@ -1,0 +1,8 @@
+{
+  "id": "fixture.renamed",
+  "api": "0.5.0",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.renamed.Entry",
+  "authoring": {"api": "0.2.0", "entry": "fixture.renamed.authoring.Tools", "exports": []}
+}

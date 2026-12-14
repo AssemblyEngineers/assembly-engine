@@ -1,0 +1,5 @@
+route route3 {}
+
+settings transport {
+  min_radius = 48
+}

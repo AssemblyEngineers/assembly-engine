@@ -1,0 +1,7 @@
+valid
+Two `owns` blocks that bind. `owns floor` lists the kernel's `core:base` for a `cells` element and
+is written before the element it names, and `owns column` lists two roles of the used component
+and `core:base` for an extension element. Each has the name of the element it describes, which
+`R-LANG-20` does not count as a second block of that name, so the site raises nothing. Every file
+is already in canonical form. Verifies `R-LANG-20`, `R-LANG-24`, `R-LANG-80`, `R-LANG-81`,
+`R-LANG-83`.

@@ -1,0 +1,7 @@
+invalid
+`reader` elements, whose `data` member is a data file, in the site's `readers.ae` and in a locked
+library's. The site has `data/hall.txt` and the library has `data/beams.txt`. A path in the
+library's file names a file under the library's `data/`, so `r01` finds `beams.txt` and `r02`
+gets `missing` for `hall.txt`. A path in the site's file names a file under the site's `data/`,
+so `r03` finds `hall.txt` and `r04` gets `missing` for `beams.txt`. Verifies `R-LANG-129`,
+`R-LANG-121`, `R-LANG-122`.

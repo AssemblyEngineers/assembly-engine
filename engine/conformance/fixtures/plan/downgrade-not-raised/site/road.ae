@@ -1,0 +1,15 @@
+lane road {
+  from = {
+    min = [3, 0, 12]
+    max = [3, 0, 12]
+  }
+  to = {
+    min = [8, 0, 12]
+    max = [8, 0, 12]
+  }
+}
+
+downgrade road {
+  code = "AE4170"
+  reason = "Kept from before the inlet and the cap were built."
+}

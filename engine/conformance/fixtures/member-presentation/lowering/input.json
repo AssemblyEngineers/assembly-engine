@@ -1,0 +1,32 @@
+{
+  "reads":[
+    {"id":"unsetInteger","element":"unset","member":"height","type":"INTEGER"},
+    {"id":"unsetNumber","element":"unset","member":"grade","type":"NUMBER"},
+    {"id":"unsetChoice","element":"unset","member":"mode","type":"CHOICE"},
+    {"id":"unsetFieldInteger","element":"unset","member":"rows.rise","type":"INTEGER"},
+    {"id":"unsetFieldNumber","element":"unset","member":"rows.slope","type":"NUMBER"},
+    {"id":"unsetFieldChoice","element":"unset","member":"rows.edge","type":"CHOICE"},
+    {"id":"writtenInteger","element":"written","member":"height","type":"INTEGER"},
+    {"id":"writtenNumber","element":"written","member":"grade","type":"NUMBER"},
+    {"id":"writtenChoice","element":"written","member":"mode","type":"CHOICE"},
+    {"id":"writtenFieldInteger","element":"written","member":"rows.rise","type":"INTEGER"},
+    {"id":"writtenFieldNumber","element":"written","member":"rows.slope","type":"NUMBER"},
+    {"id":"writtenFieldChoice","element":"written","member":"rows.edge","type":"CHOICE"},
+    {"id":"wrongType","element":"written","member":"height","type":"NUMBER"},
+    {"id":"differentDeclaration","element":"written","member":"mode","type":"CHOICE","declaration":{"name":"mode","type":"CHOICE","optional":true,"words":["hold","change","match"]}},
+    {"id":"differentFieldDeclaration","element":"written","member":"rows.rise","type":"INTEGER","declaration":{"name":"rise","type":"INTEGER"}},
+    {"id":"noDefault","element":"unset","member":"width","type":"INTEGER"}
+  ],
+  "ordinary":[
+    {"id":"unsetMember","element":"unset","member":"height"},
+    {"id":"unsetField","element":"unset","member":"rows.rise"},
+    {"id":"writtenAboveMaximum","element":"written","member":"height"},
+    {"id":"writtenField","element":"written","member":"rows.rise"}
+  ],
+  "lowering":{"binds":true,"elements":["unset","written"],"observations":[
+    {"box":{"min":[0,0,0],"max":[0,0,0]},"height":null,
+     "forms":[{"form":"Clear","box":{"min":[0,0,0],"max":[0,0,0]}}],"cells":[[0,0,0]]},
+    {"box":{"min":[1,0,0],"max":[1,0,0]},"height":12,
+     "forms":[{"form":"Clear","box":{"min":[1,12,0],"max":[1,12,0]}}],"cells":[[1,12,0]]}
+  ]}
+}

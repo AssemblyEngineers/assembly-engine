@@ -1,0 +1,1 @@
+A prune of a store that holds only the file it keeps: it prints nothing and ends with exit status 0. Verifies R-SCENE-76.

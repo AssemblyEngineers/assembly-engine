@@ -1,0 +1,9 @@
+element alpha
+element beta
+element delta
+element gamma
+element road
+role core:base body false
+role shapes:body body false
+write 2 0 2 minecraft:stone minecraft:air road core:base
+write 4 0 2 minecraft:rail[shape=north_south,waterlogged=false] minecraft:air beta shapes:body

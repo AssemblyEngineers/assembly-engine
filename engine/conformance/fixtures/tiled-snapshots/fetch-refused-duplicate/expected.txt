@@ -1,0 +1,8 @@
+info
+ask 2
+0,0,1,1
+6,0,1,1
+reused 0
+result failed
+snapshot 96f6a6ced65df5d41cf2eaf1d0dfb5c2eae556c5ef15e4cd4ff933fa258df046
+journal d9cb410a297374e5d6bad07dffebd0f382262a0c8dda714a27bab505f6e87c0f

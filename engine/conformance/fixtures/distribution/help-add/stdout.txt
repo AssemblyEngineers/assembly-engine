@@ -1,0 +1,11 @@
+Usage: ae component add <id> --distribution <file> [--version <version>]
+                        [--help]
+       ae component add --file <jar> [--file <jar> ...] [--help]
+Adds a component, and the components it requires, to the site's lock.
+      --distribution <file>   The distribution file: where the index is hosted
+                                and the public keys that sign it.
+      --version <version>     The version to add: MAJOR.MINOR.PATCH. The
+                                highest the index lists when left out.
+      --file <jar>            Add this jar from disk, with no index and no
+                                signature. Given once for each jar.
+      --help                  Print this help, and run nothing. Not with --json.

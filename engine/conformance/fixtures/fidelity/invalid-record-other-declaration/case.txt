@@ -1,0 +1,1 @@
+The chest's record path holds a canonical record that the schema accepts but whose declaration is not the declaration fingerprint of the chest's family, so it is not a record of the family (R-FIDELITY-11): AE6013 invalid_record, placed at the record path, before any request of step 7 (R-FIDELITY-7).

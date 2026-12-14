@@ -1,0 +1,11 @@
+tiles 4
+-2,-2,1,1
+-1,-1,1,1
+0,0,1,1
+1,1,1,1
+chunks 4
+largest 1
+request 4929c9a9491a46696ec8cc46924adc9cf2348859879a4202dae07eebe31a483a
+design 5
+unknown 0
+margin gaps 5

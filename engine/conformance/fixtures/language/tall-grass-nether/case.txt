@@ -1,0 +1,5 @@
+valid
+A site of one element in the Nether that sets tall grass in two cells, one above the other, as
+tall-grass-stacked does in the overworld. Tall grass is two cells tall, so the element sets its
+lower half in the lower cell and its upper half in the upper. Every file is already in canonical
+form, so formatting leaves it unchanged. Verifies `R-LANG-12`, `R-LANG-22`, `R-LANG-24`.

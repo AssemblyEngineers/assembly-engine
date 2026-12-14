@@ -1,0 +1,31 @@
+== shows
+Entries that together hold exactly 536,870,912 bytes are kept: seven of 67,108,864 bytes, one of 67,108,794 and the 70 bytes of the client's three. The manifest is not counted (R-ASSETS-20).
+== exit
+0
+== stdout
+built: out.zip
+== archive
+sha256:2f11336e1aff844f2f516d7097bce69f1c644de632786931f133944c3ca90a4e
+assembly-assets.json {"game":"1.20.1","sources":[{"kind":"client","name":"client.jar","supplied":3},{"kind":"pack","name":"p.zip","supplied":8}]}
+assets/minecraft/blockstates/stone.json client blockstate of stone
+assets/minecraft/models/block/stone.json client model of stone
+assets/minecraft/textures/block/a.png zeros:67108864
+assets/minecraft/textures/block/b.png zeros:67108864
+assets/minecraft/textures/block/c.png zeros:67108864
+assets/minecraft/textures/block/d.png zeros:67108864
+assets/minecraft/textures/block/e.png zeros:67108864
+assets/minecraft/textures/block/f.png zeros:67108864
+assets/minecraft/textures/block/g.png zeros:67108864
+assets/minecraft/textures/block/h.png zeros:67108794
+assets/minecraft/textures/block/stone.png client texture of stone
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--pack
+p.zip
+--out
+out.zip

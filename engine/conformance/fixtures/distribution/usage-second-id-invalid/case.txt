@@ -1,0 +1,1 @@
+A second id that is not a component id is still an unexpected argument, not an invalid value. Verifies R-DIST-7, R-DIST-10.

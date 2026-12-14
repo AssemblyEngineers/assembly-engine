@@ -1,0 +1,6 @@
+valid
+A site of four elements, each of one cell of oak fence or stone: a fence that adopts its cell in
+place, a fence that does not, a second fence, and a stone cell. The language gives a block no
+meaning, and whether a cell is in place is the planner's to say, so the site compiles with no
+finding. Every file is already in canonical form, so formatting leaves it unchanged. Verifies
+`R-LANG-12`, `R-LANG-22`, `R-LANG-24`.

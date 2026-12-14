@@ -1,0 +1,19 @@
+# A handle holds three points and the worker is busy. The client moves point 1, removes point 0,
+# then drags the point now at index 1. The remove stands between the two moves, so the first move is
+# kept; a third move after the remove takes the place of the second. A request of no session, a job
+# list, between two moves of point 2 is no barrier, so the later move takes the place of the earlier.
+client request 1 ae/tool/begin 100
+worker takes
+worker answers 1
+client request 2 ae/tool/insert 100 session=1 handle=corner index=2
+worker takes
+client notify ae/tool/move 100 session=1 handle=corner index=1
+client request 3 ae/tool/remove 100 session=1 handle=corner index=0
+client notify ae/tool/move 100 session=1 handle=corner index=1
+= worker ae/tool/move 1/corner/1 | #3 ae/tool/remove | ae/tool/move 1/corner/1
+client notify ae/tool/move 100 session=1 handle=corner index=1
+= worker ae/tool/move 1/corner/1 | #3 ae/tool/remove | ae/tool/move 1/corner/1
+client notify ae/tool/move 100 session=1 handle=corner index=2
+client request 4 ae/job/list 50
+client notify ae/tool/move 100 session=1 handle=corner index=2
+= worker ae/tool/move 1/corner/1 | #3 ae/tool/remove | ae/tool/move 1/corner/1 | #4 ae/job/list | ae/tool/move 1/corner/2

@@ -1,0 +1,21 @@
+station 0 0 64 0 south
+station 1 0 64 1 south
+station 2 0 64 2 south
+station 3 0 64 3 south
+station 4 0 64 4 south
+place 0 0 0 0 0 p c 0 64 0
+place 0 1 1 0 0 q d -1 64 0
+place 1 0 0 0 0 p c 0 64 1
+place 1 1 1 0 0 q d -1 64 1
+place 2 0 0 0 0 p c 0 64 2
+place 3 0 -1 0 1 r e 1 65 3
+place 4 0 -1 0 1 r e 1 65 4
+set -1 64 0 q
+set 0 64 0 p
+set -1 64 1 q
+set 0 64 1 p
+set 0 64 2 p
+set 1 64 3 r
+set 1 64 4 r
+set 1 65 3 r
+set 1 65 4 r

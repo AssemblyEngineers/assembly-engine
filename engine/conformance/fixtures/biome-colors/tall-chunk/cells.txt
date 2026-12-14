@@ -1,0 +1,5 @@
+0 -64 0 minecraft:plains
+0 35 0 minecraft:plains
+15 35 15 minecraft:plains
+0 36 0 minecraft:swamp
+15 319 15 minecraft:swamp

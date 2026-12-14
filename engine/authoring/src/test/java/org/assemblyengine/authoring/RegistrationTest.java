@@ -1,0 +1,233 @@
+package org.assemblyengine.authoring;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.TreeMap;
+import org.assemblyengine.authoring.api.Authoring;
+import org.assemblyengine.authoring.api.AuthoringRegistry;
+import org.assemblyengine.authoring.api.Session;
+import org.assemblyengine.authoring.api.SolverDeclaration;
+import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.authoring.api.Tool;
+import org.assemblyengine.authoring.api.ToolDeclaration;
+import org.assemblyengine.engine.core.LockedComponent;
+import org.assemblyengine.engine.core.PartClasses;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Name;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/// A part registers once, and its declarations are held in component and name order.
+class RegistrationTest {
+  static final List<String> CALLS = new ArrayList<>();
+  static AuthoringRegistry kept;
+  private static final Tool TOOL =
+      new Tool() {
+        @Override
+        public Session begin(Element element) {
+          throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Session scratch(Name kind, Name element) {
+          throw new UnsupportedOperationException();
+        }
+      };
+
+  @BeforeEach
+  void forget() {
+    CALLS.clear();
+    kept = null;
+  }
+
+  /// Declares entries in an order different from their sorted order.
+  public static final class Roads implements Authoring {
+    public Roads() {
+      CALLS.add("construct roads");
+    }
+
+    @Override
+    public void register(AuthoringRegistry registry) {
+      CALLS.add("register roads");
+      registry.tool(tool("z"));
+      registry.tool(tool("a"));
+      registry.tool(tool("m"));
+      registry.solver(solver("z"));
+      registry.solver(solver("a"));
+      registry.solver(solver("m"));
+      kept = registry;
+    }
+  }
+
+  /// Declares entries under names another part also uses.
+  public static final class Canals implements Authoring {
+    public Canals() {
+      CALLS.add("construct canals");
+    }
+
+    @Override
+    public void register(AuthoringRegistry registry) {
+      CALLS.add("register canals");
+      registry.tool(tool("m"));
+      registry.solver(solver("m"));
+    }
+  }
+
+  /// Repeats a tool name.
+  public static final class Twice implements Authoring {
+    @Override
+    public void register(AuthoringRegistry registry) {
+      registry.tool(tool("a"));
+      registry.tool(tool("a"));
+    }
+  }
+
+  /// Refuses construction before registration.
+  public static final class Throwing implements Authoring {
+    public Throwing() {
+      CALLS.add("construct throwing");
+      throw new IllegalStateException("construction failed");
+    }
+
+    @Override
+    public void register(AuthoringRegistry registry) {
+      CALLS.add("register throwing");
+    }
+  }
+
+  @Test
+  void entriesRegisterInComponentOrderAndDeclarationsInNameOrder() {
+    var loaded =
+        assertInstanceOf(
+            PartsLoad.Loaded.class,
+            register(part("fixture.roads", Roads.class), part("fixture.canals", Canals.class)));
+
+    assertEquals(
+        List.of("construct canals", "register canals", "construct roads", "register roads"), CALLS);
+    assertEquals(
+        List.of("fixture.canals m", "fixture.roads a", "fixture.roads m", "fixture.roads z"),
+        loaded.catalog().tools().stream()
+            .map(tool -> tool.component() + " " + tool.declaration().name().text())
+            .toList());
+    assertEquals(
+        List.of("fixture.canals m", "fixture.roads a", "fixture.roads m", "fixture.roads z"),
+        loaded.catalog().solvers().stream()
+            .map(solver -> solver.component() + " " + solver.declaration().name().text())
+            .toList());
+    assertThrows(IllegalStateException.class, () -> kept.tool(tool("late")));
+    assertThrows(IllegalStateException.class, () -> kept.solver(solver("late")));
+    Catalog catalog = loaded.catalog();
+    assertEquals(List.of("fixture.canals", "fixture.roads"), catalog.parts());
+    assertEquals(
+        "fixture.roads", catalog.tool("fixture.roads", new Name("a")).orElseThrow().component());
+    assertEquals(
+        "fixture.canals",
+        catalog.solver("fixture.canals", new Name("m")).orElseThrow().component());
+    assertTrue(catalog.tool("fixture.canals", new Name("a")).isEmpty());
+    assertTrue(catalog.solver("fixture.canals", new Name("a")).isEmpty());
+    assertThrows(IllegalArgumentException.class, () -> catalog.loader("fixture.missing"));
+    assertSame(catalog.loader("fixture.roads"), catalog.loader("fixture.roads"));
+  }
+
+  @Test
+  void aRepeatedToolEndsTheLoad() {
+    var failed =
+        assertInstanceOf(PartsLoad.Threw.class, register(part("fixture.twice", Twice.class)));
+    assertInstanceOf(IllegalArgumentException.class, failed.thrown());
+  }
+
+  @Test
+  void aThrowingConstructorStopsRegistrationOfLaterParts() {
+    var failed =
+        assertInstanceOf(
+            PartsLoad.Threw.class,
+            register(
+                part("fixture.a_throwing", Throwing.class), part("fixture.roads", Roads.class)));
+    assertInstanceOf(IllegalStateException.class, failed.thrown());
+    assertEquals("construction failed", failed.thrown().getMessage());
+    assertEquals(List.of("construct throwing"), CALLS);
+  }
+
+  @Test
+  void aRepeatedSolverIsRejectedIndependentlyOfToolNames() {
+    var registrar = new Registrar("fixture.roads", List.of());
+    registrar.tool(tool("a"));
+    registrar.solver(solver("a"));
+    assertThrows(IllegalArgumentException.class, () -> registrar.solver(solver("a")));
+    assertEquals(1, registrar.tools().size());
+    assertEquals(1, registrar.solvers().size());
+  }
+
+  @Test
+  void aBrokenLaterPartPreventsTheEarlierPartFromRegistering() throws IOException {
+    byte[] bytes;
+    try (InputStream input = Roads.class.getResourceAsStream("RegistrationTest$Roads.class")) {
+      bytes = input.readAllBytes();
+    }
+    var classes = new TreeMap<String, byte[]>();
+    classes.put(Roads.class.getName(), bytes);
+    var sound =
+        new LockedComponent(
+            "fixture.a_roads",
+            "a.jar",
+            List.of(),
+            List.of(),
+            Optional.of(
+                new LockedComponent.AuthoringPart(
+                    "0.2.0", Roads.class.getName(), List.of(), new PartClasses.Read(classes))),
+            RegistrationTest.class.getClassLoader());
+    var broken =
+        new LockedComponent(
+            "fixture.z_bad",
+            "z.jar",
+            List.of(),
+            List.of(),
+            Optional.of(
+                new LockedComponent.AuthoringPart(
+                    "1.0.0", Roads.class.getName(), List.of(), new PartClasses.Read(classes))),
+            RegistrationTest.class.getClassLoader());
+
+    assertInstanceOf(
+        PartsLoad.Refused.class, AuthoringParts.load(List.of(sound, broken), List.of()));
+    assertEquals(List.of(), CALLS);
+  }
+
+  private static LockedComponent part(String id, Class<?> entry) {
+    return new LockedComponent(
+        id,
+        ".ae/components/" + id + ".jar",
+        List.of(),
+        List.of(),
+        Optional.of(
+            new LockedComponent.AuthoringPart(
+                "0.2.0", entry.getName(), List.of(), new PartClasses.Read(new TreeMap<>()))),
+        RegistrationTest.class.getClassLoader());
+  }
+
+  private static PartsLoad register(LockedComponent... components) {
+    List<LockedComponent> sorted =
+        java.util.Arrays.stream(components)
+            .sorted(Comparator.comparing(LockedComponent::id))
+            .toList();
+    return AuthoringParts.register(sorted, PartLoaders.of(sorted), List.of());
+  }
+
+  private static ToolDeclaration tool(String name) {
+    return new ToolDeclaration(new Name(name), List.of(new Name("road")), List.of(), TOOL);
+  }
+
+  private static SolverDeclaration solver(String name) {
+    return new SolverDeclaration(
+        new Name(name), List.of(new Name("road")), (problem, job) -> new Stopped("", List.of()));
+  }
+}

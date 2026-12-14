@@ -1,0 +1,1 @@
+The command lines with `--stale` that parse and those that are usage errors, read left to right, and the command help once the run is on. Each line of `usage.txt` is the arguments after `solve`, separated by commas, then `|` and either `accepted` or the cause of the one `AE1003` finding. Verifies `R-SOLVE-20`, `R-SOLVE-21` and `R-SOLVE-22`.

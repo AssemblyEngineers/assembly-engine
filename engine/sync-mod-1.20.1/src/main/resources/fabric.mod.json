@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "assembly_sync",
+  "version": "0.1.0",
+  "name": "Assembly sync",
+  "description": "Serves the Assembly Engine sync protocol on a loopback address.",
+  "environment": "server",
+  "entrypoints": {
+    "server": ["org.assemblyengine.sync.mod.v1_20_1.SyncMod"]
+  },
+  "mixins": ["assembly-sync.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.10",
+    "minecraft": "1.20.1",
+    "java": ">=17"
+  }
+}

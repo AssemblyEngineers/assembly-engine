@@ -1,0 +1,2 @@
+`ae --json fmt --check` on a file with a syntax finding ends its stream with a refused event that
+holds the finding, with its line and column, and exits with status 1.

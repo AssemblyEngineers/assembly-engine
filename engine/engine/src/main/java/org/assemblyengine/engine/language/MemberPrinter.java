@@ -1,0 +1,223 @@
+package org.assemblyengine.engine.language;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.assemblyengine.canonical.json.JsonNull;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.MemberEdit;
+import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.language.syntax.BlockEdit;
+import org.assemblyengine.engine.language.syntax.Canonical;
+import org.assemblyengine.engine.language.syntax.Syntax;
+
+/// Builds canonical edits from retained editor inputs and declarations.
+public final class MemberPrinter {
+  private MemberPrinter() {}
+
+  /// Validates a proposal's values before producing one canonical replacement for its block.
+  public static MemberEdit proposal(
+      String path,
+      byte[] source,
+      Place.Position start,
+      Map<String, MemberEdit.Declaration> members,
+      Map<String, String> edits,
+      List<EditorResult.Input> inputs,
+      Map<String, List<String>> libraries) {
+    var parsed = SourceReader.read(path, source);
+    if (!(parsed instanceof Outcome.Done<Parsed> done)) return new MemberEdit.UnknownBlock();
+    Parsed file = done.value();
+    var found =
+        file.blocks().stream()
+            .filter(block -> Positions.at(file.source(), block.type().offset()).equals(start))
+            .findFirst();
+    if (found.isEmpty()) return new MemberEdit.UnknownBlock();
+    Syntax.Block original = found.orElseThrow();
+    Place.Position end = Positions.at(file.source(), original.end());
+    var kinds = new Kinds(Map.of(), Map.of(), libraries);
+    List<String> data =
+        inputs.stream()
+            .filter(input -> input.kind().equals("data"))
+            .filter(input -> input.digest().isPresent())
+            .map(EditorResult.Input::path)
+            .toList();
+    var values =
+        new java.util.TreeMap<String, Syntax.Value>(
+            org.assemblyengine.canonical.json.CodePointOrder.INSTANCE);
+    for (var edit : edits.entrySet()) {
+      MemberEdit.Declaration declaration = members.get(edit.getKey());
+      if (declaration == null) return new MemberEdit.UnknownMember();
+      String text = "block name { member = " + edit.getValue() + " }";
+      var value = SourceReader.read(path, text.getBytes(StandardCharsets.UTF_8));
+      if (!(value instanceof Outcome.Done<Parsed> accepted)) return new MemberEdit.InvalidValue();
+      Parsed fragment = accepted.value();
+      if (fragment.blocks().size() != 1) return new MemberEdit.InvalidValue();
+      List<Syntax.Member> fields = Shapes.members(fragment.blocks().getFirst().body());
+      if (fields.size() != 1
+          || !fields.getFirst().name().text().equals("member")
+          || !PrintValues.accepts(
+              declared(declaration), fragment, fields.getFirst(), kinds, data::contains)) {
+        return new MemberEdit.InvalidValue();
+      }
+      values.put(edit.getKey(), fields.getFirst().value());
+    }
+    String block = Canonical.of(new Syntax.FileTree(List.of(original)));
+    block = block.substring(0, block.length() - 1);
+    for (var edit : values.entrySet()) {
+      var current = SourceReader.read(path, block.getBytes(StandardCharsets.UTF_8));
+      Syntax.Block target = ((Outcome.Done<Parsed>) current).value().blocks().getFirst();
+      block = BlockEdit.edit(target, edit.getKey(), List.of(edit.getValue())).block();
+    }
+    return new MemberEdit.Edited(start, end, block, Optional.empty());
+  }
+
+  /// Validates a proposal for a new block and inserts its canonical form at the file's end.
+  public static MemberEdit scratch(
+      String path,
+      byte[] source,
+      String kind,
+      String name,
+      Map<String, MemberEdit.Declaration> members,
+      Map<String, String> edits,
+      List<EditorResult.Input> inputs,
+      Map<String, List<String>> libraries) {
+    var parsed = SourceReader.read(path, source);
+    if (!(parsed instanceof Outcome.Done<Parsed> done)) return new MemberEdit.UnknownBlock();
+    String initial = kind + " " + name + " {}";
+    byte[] block = initial.getBytes(StandardCharsets.UTF_8);
+    var checked = SourceReader.read(path, block);
+    if (!(checked instanceof Outcome.Done<Parsed> candidate)
+        || candidate.value().blocks().size() != 1
+        || !candidate.value().blocks().getFirst().type().text().equals(kind)
+        || !candidate.value().blocks().getFirst().name().text().equals(name)) {
+      return new MemberEdit.InvalidValue();
+    }
+    MemberEdit written =
+        proposal(path, block, new Place.Position(path, 1, 1), members, edits, inputs, libraries);
+    if (!(written instanceof MemberEdit.Edited edited)) return written;
+    return append(done.value(), source, edited);
+  }
+
+  /// Validates the proposed settings together and appends their block in declaration order.
+  public static MemberEdit firstSettings(
+      String path, byte[] source, MemberEdit.FirstSettings settings) {
+    var parsed = SourceReader.read(path, source);
+    if (!(parsed instanceof Outcome.Done<Parsed> done)) return new MemberEdit.UnknownBlock();
+
+    var block = new StringBuilder("settings ").append(settings.group()).append(" {\n");
+    var kinds = new Kinds(Map.of(), Map.of(), Map.of());
+    for (var setting : settings.members()) {
+      var text =
+          PrintValues.spelling(
+              declared(setting.declaration()), setting.value(), path, kinds, _ -> false);
+      if (text.isEmpty()) return new MemberEdit.InvalidSettingValue(setting.name());
+      block
+          .append("  ")
+          .append(setting.name())
+          .append(" = ")
+          .append(text.orElseThrow())
+          .append('\n');
+    }
+    block.append('}');
+    var fragment = SourceReader.read(path, block.toString().getBytes(StandardCharsets.UTF_8));
+    if (!(fragment instanceof Outcome.Done<Parsed> valid)) {
+      throw new IllegalStateException("a validated settings block is not printable");
+    }
+
+    Parsed file = valid.value();
+    var target = file.blocks().getFirst();
+    var written = Canonical.of(new Syntax.FileTree(List.of(target)));
+    Optional<String> text =
+        settings.form() == MemberEdit.SettingsForm.SINGLE
+            ? Optional.of(Canonical.valueText(Shapes.members(target.body()).getFirst()))
+            : Optional.empty();
+    var start = new Place.Position(path, 1, 1);
+    var edited =
+        new MemberEdit.Edited(start, start, written.substring(0, written.length() - 1), text);
+    return append(done.value(), source, edited);
+  }
+
+  /// Keeps existing text untouched and inserts the new canonical block at the end.
+  private static MemberEdit.Edited append(Parsed file, byte[] source, MemberEdit.Edited edited) {
+    Place.Position end = Positions.at(file.source(), file.source().length());
+    String prefix = source.length == 0 ? "" : source[source.length - 1] == '\n' ? "\n" : "\n\n";
+    return new MemberEdit.Edited(end, end, prefix + edited.block() + "\n", edited.text());
+  }
+
+  /// Validates and rewrites one member in the block at the given position.
+  public static MemberEdit edit(
+      String path,
+      byte[] source,
+      Place.Position start,
+      Map<String, MemberEdit.Declaration> members,
+      String name,
+      JsonValue value,
+      List<EditorResult.Input> inputs,
+      Map<String, List<String>> libraries) {
+    var parsed = SourceReader.read(path, source);
+    if (!(parsed instanceof Outcome.Done<Parsed> done)) {
+      return new MemberEdit.UnknownBlock();
+    }
+    Parsed file = done.value();
+    var block =
+        file.blocks().stream()
+            .filter(
+                candidate -> Positions.at(file.source(), candidate.type().offset()).equals(start))
+            .findFirst();
+    if (block.isEmpty()) {
+      return new MemberEdit.UnknownBlock();
+    }
+    MemberEdit.Declaration declaration = members.get(name);
+    if (declaration == null) {
+      return new MemberEdit.UnknownMember();
+    }
+    if (value instanceof JsonNull && !declaration.optional()) {
+      return new MemberEdit.RequiredMember();
+    }
+    Optional<Syntax.Value> replacement = Optional.empty();
+    if (!(value instanceof JsonNull)) {
+      var kinds = new Kinds(Map.of(), Map.of(), libraries);
+      List<String> files =
+          inputs.stream()
+              .filter(input -> input.kind().equals("data"))
+              .filter(input -> input.digest().isPresent())
+              .map(EditorResult.Input::path)
+              .toList();
+      var text = PrintValues.spelling(declared(declaration), value, path, kinds, files::contains);
+      if (text.isEmpty()) {
+        return new MemberEdit.InvalidValue();
+      }
+      String fragment = "block name { member = " + text.orElseThrow() + " }";
+      var checked = SourceReader.read(path, fragment.getBytes(StandardCharsets.UTF_8));
+      Parsed fragmentFile = ((Outcome.Done<Parsed>) checked).value();
+      replacement =
+          Optional.of(Shapes.members(fragmentFile.blocks().getFirst().body()).getFirst().value());
+    }
+    Syntax.Block target = block.orElseThrow();
+    var result = BlockEdit.edit(target, name, replacement.stream().toList());
+    return new MemberEdit.Edited(
+        start, Positions.at(file.source(), target.end()), result.block(), result.value());
+  }
+
+  /// Converts retained metadata to the binder's declaration.
+  private static Kinds.Declared declared(MemberEdit.Declaration declaration) {
+    var fields =
+        declaration.fields().stream()
+            .map(field ->
+                new Kinds.Field(
+                    field.name(),
+                    Kinds.Type.valueOf(field.type()),
+                    field.optional(),
+                    field.choices()))
+            .toList();
+    return new Kinds.Declared(
+        Kinds.Type.valueOf(declaration.type()),
+        declaration.optional(),
+        declaration.choices(),
+        fields,
+        false);
+  }
+}

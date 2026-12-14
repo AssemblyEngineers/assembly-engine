@@ -1,0 +1,4 @@
+route r {
+  class = "transport:freeway_13"
+  mode = tunnel
+}

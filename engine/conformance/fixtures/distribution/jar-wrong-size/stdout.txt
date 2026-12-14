@@ -1,0 +1,1 @@
+AE8020 wrong_size: The component fixture.bedrock cannot be added: wrong_size.

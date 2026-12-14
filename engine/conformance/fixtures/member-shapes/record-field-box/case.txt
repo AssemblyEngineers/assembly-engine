@@ -1,0 +1,1 @@
+A field that holds a box is checked as a box: an inverted box is placed at the field's name, and a string that is no resource id is placed at its opening quote. Verifies R-SHAPE-14.

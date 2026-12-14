@@ -1,0 +1,7 @@
+a_deck|solid|0,0,0|1,0,0
+a_deck|terminal|0,0,0|west
+b_deck|solid|0,0,5|1,0,5
+b_deck|terminal|1,0,5|east
+bad|solid|-1,0,0|-1,0,0
+bad|terminal|9,0,0|east
+held|solid|2,0,5|2,0,5

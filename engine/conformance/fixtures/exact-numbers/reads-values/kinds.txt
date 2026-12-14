@@ -1,0 +1,12 @@
+kind route
+member whole NUMBER required
+member neg_whole NUMBER required
+member dec NUMBER required
+member neg_dec NUMBER required
+member frac NUMBER required
+member half NUMBER required
+member half_dec NUMBER required
+member half_frac NUMBER required
+member zero NUMBER required
+member zero_frac NUMBER required
+member lanes INTEGER required

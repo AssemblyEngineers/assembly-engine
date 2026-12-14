@@ -1,0 +1,10 @@
+-|missing_option
+route3,--component,example.transport,--solver,route|accepted
+route3,--component,example.transport,--solver,route,--snapshot,sha256:ab|accepted
+route3,--component,--bad|unknown_option
+route3,--component,--solver,route|missing_option
+route3,--component,x,--component,y,--solver,route|unexpected_argument
+route3,--component,X,--bad|invalid_value
+route3,--component,x,--solver,route,extra|unexpected_argument
+route3,--component,x,--solver,route,--snapshot,AB|invalid_value
+--component,x,route3,--solver,route|unexpected_argument

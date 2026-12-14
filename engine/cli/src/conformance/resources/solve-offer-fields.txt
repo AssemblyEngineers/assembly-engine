@@ -1,0 +1,25 @@
+| result | `job` | string | Job: exactly 64 lowercase hexadecimal digits | Both |
+| result | `edit` | object | Edit with an offer; null is not an offer | Both |
+| result | `outcome` | string | `done` for an offer | Transport schema only |
+| result | `files` | array | Transport artifact list | Transport schema only |
+| result | `report` | object | Transport report | Transport schema only |
+| result | `refused` | object on serve, string or null on standalone | Absent on serve and null on standalone for an offer | Transport schema only |
+| edit | `documentChanges` | array | Operations: one solved operation, optionally followed by one store operation | Both |
+| solved | `kind` | string | Literal `solvedFile` | Both |
+| solved | `oldUri` | string | File URI; decoded suffix `.ae/jobs/<Job>/solution` | Both |
+| solved | `newUri` | string | File URI; decoded suffix `data/solved/<Name>.<Name>` | Both |
+| solved | `designUri` | string | File URI | Both |
+| solved | `version` | integer or null | Version: signed integer from -2147483648 to 2147483647 inclusive; null for closed, always null on standalone | Both |
+| solved | `designFingerprint` | string | Fingerprint of the effective design | Both |
+| solved | `previousFingerprint` | string or null | Fingerprint of the prior solved file; null for absent | Both |
+| solved | `solutionFingerprint` | string | Fingerprint of the staged solved envelope | Both |
+| store | `kind` | string | Literal `solverStore` | Both |
+| store | `directory` | string | Directory: `data/stores/<Name>` with zero or more additional `.<Name>` components; no trailing slash | Both |
+| store | `fingerprint` | string | Fingerprint of the captured store | Both |
+| store | `designFingerprint` | string | Fingerprint of the effective design | Both |
+| store | `solutionFingerprint` | string | Fingerprint of the staged solved envelope | Both |
+| store | `files` | array | Moves: zero to 1024 move objects, no identical wire objects, in nondecreasing code point order of `path` | Both |
+| move | `path` | string | Store name: optional `<Name>/` then one filename of 1 to 128 ASCII bytes | Both |
+| move | `oldUri` | string | File URI | Both |
+| move | `newUri` | string | File URI | Both |
+| move | `fingerprint` | string | Fingerprint of the staged companion bytes | Both |

@@ -1,0 +1,19 @@
+== shows
+One byte more in the last entry puts the entries together past the bound, and the run is refused with `entries_too_large`, naming `--out` (R-ASSETS-20).
+== exit
+1
+== stdout
+AE7020 entries_too_large: The asset input out.zip cannot be used: entries_too_large.
+== findings
+AE7020 entries_too_large - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--pack
+p.zip
+--out
+out.zip

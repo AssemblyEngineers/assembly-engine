@@ -1,0 +1,3 @@
+A member ended with a semicolon, as in C or Java.
+base: one-box
+inputs: none

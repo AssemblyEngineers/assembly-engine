@@ -1,0 +1,1 @@
+The host answers index.json.sig with its bytes and then goes on without end: the run reads 130 bytes at most and refuses the signature. Verifies R-DIST-5.

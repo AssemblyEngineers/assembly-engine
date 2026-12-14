@@ -1,0 +1,1 @@
+Fractions of an integer, a slash and a positive integer are accepted, with a minus sign on the numerator. Each is already in canonical form. Verifies R-NUM-3.

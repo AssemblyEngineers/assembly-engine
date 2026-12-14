@@ -1,0 +1,4 @@
+marks|cell|0,0,0|body|roadmarks:marker|facing=north|-
+marks|cell|1,0,0|body|roadmarks:marker|facing=north|-
+marks|cell|2,0,0|body|roadmarks:marker|facing=north|-
+marks|cell|3,0,0|body|roadmarks:marker|facing=north|-

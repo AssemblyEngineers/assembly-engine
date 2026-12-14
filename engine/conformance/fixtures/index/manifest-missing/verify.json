@@ -1,0 +1,2 @@
+{"command":"index verify","event":"started"}
+{"event":"refused","findings":[{"cause":"inconsistent","code":"AE5003","message":"The ownership index is invalid: a receipt has an index but there is no manifest (inconsistent).","name":"a receipt has an index but there is no manifest","path":"index"}]}

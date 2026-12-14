@@ -1,0 +1,1 @@
+A read at an index of a list gives the digest of the name there, and a name the list holds twice gives one digest at both indexes. Verifies R-DIGEST-10.

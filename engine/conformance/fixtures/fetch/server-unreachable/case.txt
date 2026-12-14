@@ -1,0 +1,1 @@
+A server that is not listening is an I/O failure at its address, without the query, with exit status 4. The address is that of the info, which a fetch asks for first.

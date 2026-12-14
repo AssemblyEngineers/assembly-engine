@@ -1,0 +1,1 @@
+A brace whose `start` is -1: the record refuses it (`R-LOWER-399`).

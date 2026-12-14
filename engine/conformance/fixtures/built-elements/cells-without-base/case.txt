@@ -1,0 +1,1 @@
+The shelf is a cells element whose owns block does not list core:base, so it sets no cell. Unlike an extension element that sets none, it stays silent: it gets no AE5007, and the plan has no finding at all. The plan has no unit and releases nothing, so apply refuses it as AE5002 empty. Verifies R-BUILT-3.

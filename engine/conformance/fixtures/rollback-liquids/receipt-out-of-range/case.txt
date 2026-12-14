@@ -1,0 +1,1 @@
+The apply receipt of receipt-apply with rollback_order [1, 0, 3], where 3 is not below the request's three units and 2 is missing. Its shape is valid, so the schema accepts it and a reader refuses it as not a permutation. Verifies R-RESTORE-6.

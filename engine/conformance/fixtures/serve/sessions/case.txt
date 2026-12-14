@@ -1,0 +1,1 @@
+A begin gets the session 1, and a scratch while it is open gets `Session open`; a commit ends it, the next scratch gets 2 and a second commit of 1 gets `Unknown session`; a cancel ends 2, and the next begin gets 3, since the count goes on. Verifies `R-SERVE-62`, `R-SERVE-63`, `R-SERVE-64`, `R-SERVE-86`.

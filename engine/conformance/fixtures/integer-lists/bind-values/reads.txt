@@ -1,0 +1,5 @@
+a | integers(radius) | [3, 0, 5, 0]
+a | integers(offsets) | []
+a | mutate(radius) | UnsupportedOperationException
+b | integers(radius) | [9223372036854775807, -9223372036854775808]
+b | integer(width) | 2

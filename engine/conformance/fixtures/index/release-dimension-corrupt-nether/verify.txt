@@ -1,0 +1,1 @@
+AE5003 fingerprint_mismatch at index/minecraft/the_nether/r.0.0/c.2.0.own: The ownership index is invalid: the manifest's files gives the chunk file another fingerprint (fingerprint_mismatch).

@@ -1,0 +1,2 @@
+alpha 0 solid 2 0 2 2 0 2 shapes:body body false pillar minecraft:dirt
+beta null

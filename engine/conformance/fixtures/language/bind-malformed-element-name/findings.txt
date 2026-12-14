@@ -1,0 +1,4 @@
+AE2004 quoted_word statues.ae 6:8
+AE2004 quoted_word statues.ae 10:8
+AE2004 wrong_type statues.ae 14:8
+AE2004 quoted_word statues.ae 18:8

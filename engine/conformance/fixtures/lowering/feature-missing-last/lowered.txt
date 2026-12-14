@@ -1,0 +1,2 @@
+crier 0 mark top at(0,0,0)
+crier 1 mark top at(1,1,1)

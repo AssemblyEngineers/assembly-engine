@@ -1,0 +1,530 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Receipt",
+  "description": "The receipt.json of a receipt directory: the durable record of one transaction, its state, and the mod's answer once it ended.",
+  "type": "object",
+  "required": ["kind", "plan_id", "receipt_id", "server", "state"],
+  "additionalProperties": false,
+  "properties": {
+    "dimension": {
+      "description": "The dimension of the chunks of a receipt that sends no transaction, which a request would have named. A receipt with a request has none.",
+      "$ref": "#/$defs/ResourceId"
+    },
+    "receipt_id": {
+      "description": "The receipt id, which names the receipt's directory.",
+      "$ref": "#/$defs/ReceiptId"
+    },
+    "kind": {
+      "description": "Whether the receipt applies a plan or rolls back another receipt.",
+      "enum": ["apply", "rollback"]
+    },
+    "plan_id": {
+      "description": "The plan the receipt applies, or the plan of the receipt it rolls back.",
+      "type": "string",
+      "pattern": "^p-[0-9a-f]{16}$"
+    },
+    "rolls_back": {
+      "description": "The receipt a rollback receipt rolls back.",
+      "$ref": "#/$defs/ReceiptId"
+    },
+    "request": {
+      "description": "The fingerprint of request.json. An index-only receipt has none.",
+      "$ref": "#/$defs/Fingerprint"
+    },
+    "server": {
+      "description": "The name in servers.json of the server the receipt's request is sent to.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+    },
+    "state": {
+      "description": "Where the receipt is in its life.",
+      "enum": ["prepared", "done", "failed", "rolled_back"]
+    },
+    "result": {
+      "description": "The mod's answer that gave the transaction's end.",
+      "$ref": "#/$defs/TransactionState"
+    },
+    "confirm_chunks": {
+      "description": "The chunks of the confirm cells of the plan an apply receipt applies, once each, ascending by cx and then cz.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Chunk"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "release_chunks": {
+      "description": "The chunks that held the live records the plan's releases retire, once each, ascending by cx and then cz.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Chunk"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "stage": {
+      "description": "Which stage of its plan's stages.json an apply receipt applies, an index from 0.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "supports": {
+      "description": "The cells outside the request of an apply receipt that a block it writes stands on, hangs from or is attached to, once each, ascending by y, then z, then x.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Position"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "rollback_order": {
+      "description": "Every position in the request's units, counted from 0, once each, in the order a rollback sends their undos. A receipt written before that rule has none.",
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "uniqueItems": true
+    },
+    "left": {
+      "description": "The cells of the named receipt's request that a rollback receipt does not write back, once each, ascending by y, then z, then x.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["at", "cause"],
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "$ref": "#/$defs/Position"
+          },
+          "cause": {
+            "description": "Why the cell stayed: it changed since the apply, a block someone placed needs it, or a cell of its unit stayed.",
+            "enum": ["changed", "support", "unit"]
+          }
+        }
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "index": {
+      "description": "What the receipt's change to the ownership index left, once an apply receipt is merged or a rollback receipt unmerged.",
+      "type": "object",
+      "required": ["after"],
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "description": "The fingerprint of the bytes of the index/manifest.json the change wrote.",
+          "$ref": "#/$defs/Fingerprint"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": ["request"]
+      },
+      "then": {
+        "properties": {
+          "dimension": false
+        }
+      },
+      "else": {
+        "required": ["dimension"],
+        "properties": {
+          "result": false,
+          "stage": false,
+          "supports": false,
+          "rollback_order": false,
+          "state": {
+            "enum": ["prepared", "done", "rolled_back"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "rollback"
+          }
+        }
+      },
+      "then": {
+        "required": ["rolls_back"],
+        "properties": {
+          "confirm_chunks": false,
+          "release_chunks": false,
+          "stage": false,
+          "supports": false,
+          "rollback_order": false
+        }
+      },
+      "else": {
+        "properties": {
+          "left": false,
+          "rolls_back": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "prepared"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "result": false,
+          "index": false
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["request"],
+        "properties": {
+          "state": {
+            "enum": ["done", "rolled_back"]
+          }
+        }
+      },
+      "then": {
+        "required": ["result"],
+        "properties": {
+          "result": {
+            "properties": {
+              "state": {
+                "const": "done"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "failed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "index": false,
+          "result": {
+            "properties": {
+              "state": {
+                "const": "failed"
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "ResourceId": {
+      "description": "A resource location, such as `minecraft:stone` or `minecraft:overworld`.",
+      "type": "string",
+      "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+      "maxLength": 256
+    },
+    "ReceiptId": {
+      "description": "`r-` and a 12-digit sequence number of the site's receipt store.",
+      "type": "string",
+      "pattern": "^r-[0-9]{12}$"
+    },
+    "Fingerprint": {
+      "description": "A SHA-256 fingerprint written as `sha256:` followed by 64 lowercase hexadecimal digits.",
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "TransactionId": {
+      "description": "`tx-` and the SHA-256 digest of the key.",
+      "type": "string",
+      "pattern": "^tx-[0-9a-f]{64}$"
+    },
+    "TransactionKey": {
+      "description": "The client's key for a transaction, never sent twice from one site.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+    },
+    "Tick": {
+      "description": "A game time in ticks.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "Position": {
+      "description": "A cell, `[x, y, z]`.",
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "ChunkCoordinate": {
+      "type": "integer",
+      "minimum": -1875000,
+      "maximum": 1875000
+    },
+    "Chunk": {
+      "description": "A chunk, `[cx, cz]`.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ChunkCoordinate"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "Place": {
+      "description": "Where a failure arose.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["cell"],
+          "additionalProperties": false,
+          "properties": {
+            "cell": {
+              "$ref": "#/$defs/Position"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["chunk"],
+          "additionalProperties": false,
+          "properties": {
+            "chunk": {
+              "$ref": "#/$defs/Chunk"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["member"],
+          "additionalProperties": false,
+          "properties": {
+            "member": {
+              "description": "A JSON Pointer (RFC 6901) into the request body.",
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["parameter"],
+          "additionalProperties": false,
+          "properties": {
+            "parameter": {
+              "description": "The name of a request parameter.",
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    },
+    "FailureCode": {
+      "description": "Why an accepted transaction failed.",
+      "enum": ["expectation_failed", "no_safe_position", "chunk_unavailable", "neighbor_unavailable", "support_removed", "durability_stalled", "stopped", "fault"]
+    },
+    "Failure": {
+      "description": "Why a transaction failed, with the places as a refusal gives them.",
+      "type": "object",
+      "required": ["code", "message", "places", "unlisted"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/FailureCode"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "places": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/Place"
+          }
+        },
+        "unlisted": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "TransactionState": {
+      "description": "A transaction's progress, as the mod answers a lookup of it.",
+      "type": "object",
+      "required": ["cells", "id", "key", "state", "written"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/TransactionId"
+        },
+        "key": {
+          "$ref": "#/$defs/TransactionKey"
+        },
+        "request": {
+          "description": "The fingerprint of the accepted request's body, which a result stored before the mod answered it lacks.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/Fingerprint"
+            }
+          ]
+        },
+        "state": {
+          "enum": ["queued", "running", "restoring", "done", "failed"]
+        },
+        "cells": {
+          "description": "The count of cells in the request.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2000000
+        },
+        "written": {
+          "description": "The count of cells changed so far. A cell whose content already equaled its `write` is not changed, so it is not counted.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2000000
+        },
+        "finished_tick": {
+          "$ref": "#/$defs/Tick"
+        },
+        "failure": {
+          "$ref": "#/$defs/Failure"
+        },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Position"
+          }
+        },
+        "purpose": {
+          "description": "`fidelity` for a fidelity run of the sync protocol.",
+          "const": "fidelity"
+        },
+        "cleanup": {
+          "$ref": "#/$defs/Cleanup"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["purpose"],
+            "properties": {
+              "state": {
+                "const": "done"
+              }
+            }
+          },
+          "then": {
+            "required": ["cleanup"]
+          },
+          "else": {
+            "properties": {
+              "cleanup": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "enum": ["queued", "running"]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "finished_tick": false,
+              "failure": false,
+              "skipped": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "restoring"
+              }
+            }
+          },
+          "then": {
+            "required": ["failure"],
+            "properties": {
+              "finished_tick": false,
+              "skipped": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "done"
+              }
+            }
+          },
+          "then": {
+            "required": ["finished_tick"],
+            "properties": {
+              "failure": false,
+              "skipped": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "failed"
+              }
+            }
+          },
+          "then": {
+            "required": ["failure", "finished_tick", "skipped"]
+          }
+        }
+      ]
+    },
+    "Cleanup": {
+      "description": "The cleanup of a fidelity run that reached `done`.",
+      "type": "object",
+      "required": ["state"],
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "enum": ["awaiting", "restoring", "restored"]
+        },
+        "differing": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Position"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "state": {
+            "const": "restored"
+          }
+        }
+      },
+      "then": {
+        "required": ["differing"]
+      },
+      "else": {
+        "properties": {
+          "differing": false
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,1 @@
+One pack is cut off in the middle of its text, so it is not a value (AE8010 not_a_value), and another declares a family with an empty design_set, which would be empty_design_set. The rules of the read count only when no block pack has a finding of R-PACK-2 to R-PACK-4, so the read gives the first finding alone. Verifies R-BEF-7.

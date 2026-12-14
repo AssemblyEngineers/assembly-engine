@@ -1,0 +1,20 @@
+== shows
+A manifest whose bytes are not the digest it is named by is AE8017 misnamed, named by the digits of the selector and placed at the manifest's file: the finding of a manifest is not the AE8003 of a stored snapshot (R-QUERY-15, R-QUERY-20).
+== command
+--json
+query
+--snapshot
+sha256:cc
+--min
+0,0,0
+--max
+0,0,0
+== site
+manifest cccc
+snapshot a04f
+snapshot ab36
+== exit
+1
+== stdout
+{"command":"query","event":"started","max":[0,0,0],"min":[0,0,0],"snapshot":"sha256:cc"}
+{"event":"refused","findings":[{"cause":"misnamed","code":"AE8017","message":"The manifest cc cannot be used: misnamed.","name":"cc","path":".ae/manifests/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.json"}]}

@@ -1,0 +1,8 @@
+AE8014 duplicate_choice b_duplicate_choice
+AE8014 duplicate_field g_duplicate_field
+AE8014 empty_choice a_empty_choice
+AE8014 empty_choice h_field_choice
+AE8014 empty_record d_empty_record
+AE8014 field_type e_field_type
+AE8014 malformed_choice c_malformed_choice
+AE8014 optional_field f_optional_field

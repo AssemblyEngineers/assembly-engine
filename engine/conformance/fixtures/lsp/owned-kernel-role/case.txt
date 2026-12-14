@@ -1,0 +1,1 @@
+This case verifies `R-LSP-25`, `R-LSP-26`, `R-LSP-27`, `R-LSP-120` and `R-LSP-121`.

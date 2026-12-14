@@ -1,0 +1,1 @@
+A file that is not a zip file is refused with AE7003 not_a_zip.

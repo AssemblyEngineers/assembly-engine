@@ -1,0 +1,1 @@
+The site of fetch-resume-unreadable, whose journal is not a journal, fetched with --resume from a server whose entry does not list the site. The server is checked first, so the finding is AE8002 site_not_listed and not AE8018, and no request is sent. Verifies R-TILE-53.

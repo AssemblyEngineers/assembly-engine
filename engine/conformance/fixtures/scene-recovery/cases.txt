@@ -1,0 +1,12 @@
+# case | path | kind | owner | outcome | requirements
+dead | scratch-123-0-0.tmp | file | dead | remove | R-SCREC-1
+live | scratch-123-0-0.tmp | file | live | keep | R-SCREC-2
+unknown | scratch-123-0-0.tmp | file | unknown | keep | R-SCREC-2
+unrelated | notes.tmp | file | dead | keep | R-SCREC-3
+link | scratch-123-0-0.tmp | link | dead | keep | R-SCREC-3,R-SCREC-4
+directory | scratch-123-0-0.tmp | directory | dead | keep | R-SCREC-3
+tile | tiles/abc.json | file | dead | keep | R-SCREC-6
+cells | cells/abc.json | file | dead | keep | R-SCREC-6
+remove-error | scratch-123-0-0.tmp | remove-error | dead | error | R-SCREC-5
+list-error | .ae/scene | list-error | unknown | error | R-SCREC-5
+scene-link | .ae/scene | scene-link | unknown | keep | R-SCREC-4

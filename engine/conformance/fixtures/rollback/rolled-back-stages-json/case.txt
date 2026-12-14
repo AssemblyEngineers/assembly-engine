@@ -1,0 +1,1 @@
+The same rollback as a JSON event stream, naming the floor's receipt: started, a stage_finished for each rollback receipt in the order they were sent, and finished with the count of cells sent and the id the command line names (R-ROLLBACK-147 to R-ROLLBACK-149).

@@ -1,0 +1,1 @@
+A begin whose State has a point of a handle the tool does not declare, an insert whose State leaves a gap in a handle's indexes and a remove whose State names an undeclared handle each end their session as a throw does: the move, the commit and the cancel after them are refused. A session begun after each opens as usual. Verifies R-AUTHOR-39.

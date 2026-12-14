@@ -1,0 +1,1 @@
+Every cell holds what the apply wrote, and the snapshot was read at tick 1728003, the tick the apply finished in: a snapshot is early only before that tick, so the build landed.

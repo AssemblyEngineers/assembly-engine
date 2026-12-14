@@ -1,0 +1,1 @@
+Case 2 of the design's comparison, the kernel's `cells` and `view` blocks. The quotes of `adopt` and `look` are removed, each box is joined on one line, and the resource id keeps its quotes. Verifies `R-FIX-5`, `R-FIX-8`.

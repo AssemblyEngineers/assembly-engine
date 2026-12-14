@@ -1,0 +1,1 @@
+A settings block named for a group that no used component registers is unknown_group at its name, whether no component registers the group at all or only a component that the lock holds and the site's uses leaves out. Nothing inside such a block is checked, and two such blocks of one name are two unknown_group findings and no several. Verifies R-SET-2, R-SET-4 and R-SET-8.

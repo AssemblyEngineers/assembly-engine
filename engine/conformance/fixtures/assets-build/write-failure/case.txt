@@ -1,0 +1,18 @@
+== shows
+An archive that cannot be written, because the folder of `--out` does not exist, ends in `failed` with an I/O failure that names the path, and exit status 4. The events before it are printed (R-ASSETS-27, R-ASSETS-30).
+== exit
+4
+== stdout
+{"command":"assets build","event":"started","game":"1.20.1","out":"nowhere/out.zip"}
+{"done":1,"event":"progress","total":1}
+{"event":"failed","fault":{"kind":"io","message":"writing the file failed: NoSuchFileException","path":"nowhere/out.zip"}}
+== command
+--json
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--out
+nowhere/out.zip

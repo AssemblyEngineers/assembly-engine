@@ -1,0 +1,49 @@
+track quay {
+  start = {
+    min = [2, 0, 16]
+    max = [2, 0, 16]
+  }
+  bend = {
+    min = [8, 0, 16]
+    max = [8, 0, 16]
+  }
+  end = {
+    min = [8, 0, 10]
+    max = [8, 0, 10]
+  }
+  across = -1
+  up = 0
+  every = 1
+}
+
+bollard stake {
+  block = "minecraft:stone"
+  mode = 0
+  on = quay
+  slot = posts
+}
+
+track causeway {
+  start = {
+    min = [2, 0, 5]
+    max = [2, 0, 5]
+  }
+  bend = {
+    min = [5, 0, 5]
+    max = [5, 0, 5]
+  }
+  end = {
+    min = [5, 0, 5]
+    max = [5, 0, 5]
+  }
+  across = 1
+  up = 0
+  every = 2
+}
+
+bollard cleat {
+  block = "minecraft:stone"
+  mode = 0
+  on = causeway
+  slot = posts
+}

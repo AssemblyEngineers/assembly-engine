@@ -1,0 +1,1 @@
+A site whose only design file has a syntax error from the start never binds, so after the first compile's diagnostics a members, a settings, a print and a job start request each get `Content modified`, while a begin that lacks its tool and its target's start gets `Invalid params`, the first row of the refusals, before the row of nothing bound. Verifies `R-SERVE-35`, `R-SERVE-87`.

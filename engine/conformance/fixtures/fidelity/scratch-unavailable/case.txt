@@ -1,0 +1,1 @@
+The snapshot of the scratch cell's chunk gives it the status unsafe: AE6013 scratch_unavailable (R-FIDELITY-18). It is a finding of the run, so no run is sent and the sample ends (R-FIDELITY-32).

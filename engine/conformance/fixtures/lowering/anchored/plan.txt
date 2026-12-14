@@ -1,0 +1,20 @@
+element alpha
+element beta
+element delta
+element gamma
+element zeta
+role shapes:body body false
+write 2 0 5 minecraft:stone minecraft:air alpha shapes:body
+write 8 0 5 minecraft:stone minecraft:air gamma shapes:body
+write 12 0 5 minecraft:oak_fence[east=false,north=false,south=false,waterlogged=false,west=false] minecraft:air zeta shapes:body
+write 2 1 5 minecraft:stone minecraft:air alpha shapes:body
+write 8 1 5 minecraft:stone minecraft:air gamma shapes:body
+write 2 2 5 minecraft:dirt minecraft:air beta shapes:body
+write 3 2 5 minecraft:dirt minecraft:air beta shapes:body
+write 4 2 5 minecraft:dirt minecraft:air beta shapes:body
+write 8 2 5 minecraft:stone minecraft:air gamma shapes:body
+write 5 3 5 minecraft:dirt minecraft:air beta shapes:body
+write 6 3 5 minecraft:dirt minecraft:air beta shapes:body
+write 7 3 5 minecraft:dirt minecraft:air beta shapes:body
+write 8 3 5 minecraft:dirt minecraft:air beta shapes:body
+write 5 4 5 minecraft:oak_fence[east=false,north=false,south=false,waterlogged=false,west=false] minecraft:air delta shapes:body

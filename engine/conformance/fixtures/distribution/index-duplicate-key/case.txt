@@ -1,0 +1,1 @@
+A signed index that is a JSON text but not a value, because it repeats a key. Verifies R-DIST-3.

@@ -1,0 +1,11 @@
+{
+  "findings": [
+    {"id":"other","rule":"R-LOWER-28","name":"other","line":4,"code":"AE3003","cause":"refused","message":"other cannot be lowered: refused: missing_solution","standing":"error","reason":"missing_solution","absentSolved":false},
+    {"id":"caught","rule":"R-SHAPE-41","name":"caught","line":7,"code":"AE3003","cause":"dependency","message":"caught cannot be lowered: dependency.","standing":"error","reason":"missing_solution","absentSolved":true,"otherFailure":true}
+  ],
+  "geometry": [
+    {"name":"route","lowered":true,"currentX":5},
+    {"name":"other","lowered":false},
+    {"name":"caught","lowered":false}
+  ]
+}

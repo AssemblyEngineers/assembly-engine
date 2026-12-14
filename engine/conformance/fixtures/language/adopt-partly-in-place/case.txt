@@ -1,0 +1,5 @@
+valid
+An element that adopts its cells in place, `footing`, beside one without `adopt`, `wall`. The
+optional member raises nothing when it is left out, and `in_place` is the value it takes. Every
+file is already in canonical form, which keeps `adopt` where it is written. Verifies
+`R-LANG-36`, `R-LANG-37`.

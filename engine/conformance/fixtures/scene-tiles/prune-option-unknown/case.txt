@@ -1,0 +1,1 @@
+An option the command does not take is a usage error, and no file is removed. Verifies R-SCENE-66.

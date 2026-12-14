@@ -1,0 +1,29 @@
+{
+  "wire": {
+    "floor":{"appliesWhen":{"member":"profile","words":["bowl"]}},
+    "points":{"appliesWhen":{"member":"flag","words":["yes"]},"closedWhen":{"member":"profile","words":["hill","bowl"]}},
+    "trail":{},
+    "rows.rise":{"appliesWhen":{"member":"edge","words":["closed"]}},
+    "rows.area":{}
+  },
+  "decisions": {
+    "defaulted": {
+      "profileWord":"bowl","flagWord":null,
+      "profileApplies":false,"floorApplies":true,"pointsApplies":false,"trailApplies":true,
+      "pointsClosed":true,"trailClosed":false,
+      "rows":[{"edgeWord":"closed","riseApplies":true},{"edgeWord":"open","riseApplies":false},{"edgeWord":"closed","riseApplies":true}]
+    },
+    "hill": {
+      "profileWord":"hill","flagWord":"yes",
+      "profileApplies":true,"floorApplies":false,"pointsApplies":true,"trailApplies":true,
+      "pointsClosed":true,"trailClosed":false,
+      "rows":[{"edgeWord":"open","riseApplies":false}]
+    },
+    "ridge": {
+      "profileWord":"ridge","flagWord":null,
+      "profileApplies":false,"floorApplies":false,"pointsApplies":false,"trailApplies":true,
+      "pointsClosed":false,"trailClosed":false,
+      "rows":[]
+    }
+  }
+}

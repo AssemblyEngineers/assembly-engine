@@ -1,0 +1,19 @@
+== shows
+A 503 with no body is AE6005 unexpected_status, since it is no refusal the info route lists (R-QUERY-5, R-QUERY-9).
+== command
+info
+--servers
+servers.json
+--server
+main
+== servers
+{"main": {"key": "Zml4dHVyZS1rZXk=", "port": {port}, "sandbox": false, "sites": ["{site}"]}}
+== status
+503
+== request
+GET /v1/info
+Authorization: Bearer Zml4dHVyZS1rZXk=
+== exit
+1
+== stdout
+AE6005 unexpected_status: The answer of the server is not accepted: unexpected_status.

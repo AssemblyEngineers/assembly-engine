@@ -1,0 +1,1 @@
+The units of bank-beside-water with the water cleared to air instead of replaced with stone. The apply wrote air, the water's undo writes water back, and the order is the same: the bank first, then the late water. Verifies R-RESTORE-1, R-RESTORE-4, R-RESTORE-7 and R-RESTORE-8.

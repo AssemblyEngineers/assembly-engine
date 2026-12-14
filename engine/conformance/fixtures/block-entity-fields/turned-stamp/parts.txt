@@ -1,0 +1,7 @@
+a_turned|stamp|0,0,0|1|1,0,0|body|roadmarks:marker|facing=north|{}
+b_straight|stamp|10,0,0|0|1,0,0|body|roadmarks:marker|facing=north|{"style":"dashed"}
+c_both|stamp|20,0,0|2|1,0,0|body|roadmarks:marker|facing=north|{
+d_three|stamp|30,0,0|3|1,0,0|body|roadmarks:marker|facing=north|{}
+e_two|stamp|40,0,0|2|1,0,0|body|roadmarks:marker|facing=north|{}
+f_second_form|cell|50,0,0|body|roadmarks:marker|facing=north|-
+f_second_form|stamp|60,0,0|1|1,0,0|body|roadmarks:marker|facing=north|{}

@@ -1,0 +1,13 @@
+element ant
+element bee
+element dab
+element dib
+element fin2
+element fin_a
+element fina
+element finz
+element road
+role merges:overlay overlay false
+write 1 -1 2 minecraft:oak_fence[east=true,north=true,south=false,waterlogged=false,west=false] minecraft:stone ant merges:overlay bee
+write 3 -1 2 minecraft:oak_fence[east=true,north=true,south=true,waterlogged=false,west=true] minecraft:stone fin2 merges:overlay fin_a fina finz
+write 5 -1 2 minecraft:oak_fence[east=true,north=true,south=false,waterlogged=false,west=false] minecraft:stone dab merges:overlay dib road

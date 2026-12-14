@@ -1,0 +1,1 @@
+{"textures":{"all":"minecraft:block/stone","a":5,"b":true,"c":["block/stone"],"d":[["#all"]],"e":"#","f":":block/x","g":"mymod:","h":1e2,"i":"z9:z9/z9"},"elements":[{"from":[0,0,0],"to":[16,16,16],"faces":{"up":{"texture":"#all"}}}]}

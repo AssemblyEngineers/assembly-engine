@@ -1,0 +1,4 @@
+invalid
+Two elements whose boxes leave the site's bounds, one past `max` on x and one below `min` on
+y. Each gets a finding at its `box` member's name. A box that touches the bounds' corner
+lies inside them. Verifies `R-LANG-22`.

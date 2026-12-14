@@ -1,0 +1,15 @@
+--stale|accepted
+--stale,--snapshot,sha256:ab|accepted
+--registry,ab,--stale|accepted
+--stale,--registry,ab,--snapshot,cd|accepted
+--stale,--stale|unexpected_argument
+--stale,trunk|unexpected_argument
+trunk,--stale|unexpected_argument
+--stale,--component,test.chain|unexpected_argument
+--solver,lay,--stale|unexpected_argument
+--stale,--solver,lay|unexpected_argument
+--stale,--snapshot|missing_option
+--stale,--snapshot,--registry,ab|missing_option
+--stale,--snapshot,AB|invalid_value
+--stale,--bad|unknown_option
+--bad,--stale,trunk|unknown_option

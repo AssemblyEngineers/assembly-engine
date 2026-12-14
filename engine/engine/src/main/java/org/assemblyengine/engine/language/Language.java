@@ -1,0 +1,110 @@
+package org.assemblyengine.engine.language;
+
+import java.util.Collection;
+import java.util.List;
+import org.assemblyengine.canonical.json.CodePointOrder;
+
+/// Which files of a site the language reads, and the names of the members its blocks hold. A site's
+/// files are `site.ae` and every `.ae` file below it outside a hidden directory and outside the
+/// `data/` at its root, plus the same of each library the site locks. The block types are
+/// [BuiltIn]'s.
+final class Language {
+  static final String SITE_FILE = "site.ae";
+
+  /// The member of the site block that names the dimension.
+  static final String DIMENSION = "dimension";
+
+  /// The member of the site block that gives the cells the site may write.
+  static final String BOUNDS = "bounds";
+
+  /// The optional member of the site block that names the components the site uses.
+  static final String USES = "uses";
+
+  /// The member of a `cells`, `protection` or `view` block that gives its box.
+  static final String BOX = "box";
+
+  /// The member of a `cells` block that names the block that fills the box.
+  static final String BLOCK = "block";
+
+  /// The optional member of a `cells` block that says which of its cells the element adopts.
+  static final String ADOPT = "adopt";
+
+  /// The member of an `owns` block that lists the roles.
+  static final String ROLES = "roles";
+
+  /// The member of a `downgrade` block that holds the code of the finding.
+  static final String CODE = "code";
+
+  /// The member of a `downgrade` block that says why the finding is meant.
+  static final String REASON = "reason";
+
+  /// The member of a `view` block that names the direction `ae render` looks from.
+  static final String LOOK = "look";
+
+  /// The views `ae render` builds in, which are also the looks a `view` block can give.
+  static final List<String> KERNEL_VIEWS = List.of("iso", "top");
+
+  /// The role of what a `cells` element sets.
+  static final String BASE_ROLE = "core:base";
+
+  /// The directory at the site's root that holds data files, which are never design files.
+  static final String DATA_DIRECTORY = "data";
+
+  private static final String DESIGN_SUFFIX = ".ae";
+
+  private Language() {}
+
+  /// The files a site reads out of every file path in it: `site.ae` and the design files, in code
+  /// point order.
+  static List<String> files(Collection<String> paths) {
+    return files(paths, List.of());
+  }
+
+  /// The files a site reads out of every file path in it, as [#files(Collection)] gives them, with
+  /// the design files of each library whose directory, relative to the site, `libraries` lists.
+  static List<String> files(Collection<String> paths, Collection<String> libraries) {
+    return paths.stream()
+        .filter(path ->
+            path.equals(SITE_FILE)
+                || isDesignFile(path)
+                || libraries.stream().anyMatch(library -> isLibraryFile(library, path)))
+        .sorted(CodePointOrder.INSTANCE)
+        .toList();
+  }
+
+  /// Whether a file path names a design file: it ends in `.ae` and no directory above it is
+  /// skipped.
+  private static boolean isDesignFile(String path) {
+    if (!path.endsWith(DESIGN_SUFFIX) || path.equals(SITE_FILE)) {
+      return false;
+    }
+    // Only the names of directories are tested, not the file's own name.
+    int slash = path.indexOf('/');
+    while (slash >= 0) {
+      if (skipsDirectory(path.substring(0, slash))) {
+        return false;
+      }
+      slash = path.indexOf('/', slash + 1);
+    }
+    return true;
+  }
+
+  /// Whether the site's walk skips a directory, given its path relative to the site: one whose name
+  /// starts with `.`, and `data` at the root.
+  static boolean skipsDirectory(String path) {
+    String name = path.substring(path.lastIndexOf('/') + 1);
+    return name.startsWith(".") || path.equals(DATA_DIRECTORY);
+  }
+
+  /// Whether a path relative to the site is a design file of the library in a directory: it is
+  /// under the directory and, relative to it, ends in `.ae` with no skipped directory above it. A
+  /// `site.ae` there is a design file like any other.
+  private static boolean isLibraryFile(String library, String path) {
+    String prefix = library + "/";
+    if (!path.startsWith(prefix)) {
+      return false;
+    }
+    String relative = path.substring(prefix.length());
+    return relative.equals(SITE_FILE) || isDesignFile(relative);
+  }
+}

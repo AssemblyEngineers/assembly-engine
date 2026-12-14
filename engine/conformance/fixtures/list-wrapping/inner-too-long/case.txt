@@ -1,0 +1,1 @@
+An inner list that is too long for a line on its own is wrapped again, one level deeper, and the short inner list beside it stays on a line. Verifies R-WRAP-4 and R-WRAP-5.

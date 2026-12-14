@@ -1,0 +1,20 @@
+== shows
+A box across the boundary of two tiles of a manifest: the content comes from the tile that holds each chunk, the snapshot is the manifest's digest, and the tick is the manifest's, the least of its tiles' (R-QUERY-15, R-QUERY-17, R-QUERY-20, R-QUERY-23).
+== command
+--json
+query
+--snapshot
+be2a
+--min
+14,0,0
+--max
+17,1,0
+== site
+manifest be2a
+snapshot a04f
+snapshot ab36
+== exit
+0
+== stdout
+{"command":"query","event":"started","max":[17,1,0],"min":[14,0,0],"snapshot":"be2a"}
+{"cells":8,"dimension":"minecraft:overworld","event":"finished","palette":[{"block":"minecraft:stone","properties":{}},{"block":"minecraft:dirt","properties":{}},{"block":"minecraft:air","properties":{}}],"runs":[{"content":0,"from":[14,0,0],"to":[15,0,0]},{"content":1,"from":[16,0,0],"to":[17,0,0]},{"content":2,"from":[14,1,0],"to":[17,1,0]}],"snapshot":"sha256:be2aa29fe5637d9a5576fc8cc07b3ce957f9460bfe4908e9d1f3b0ef302bc10e","tick":1000,"unknown":0}

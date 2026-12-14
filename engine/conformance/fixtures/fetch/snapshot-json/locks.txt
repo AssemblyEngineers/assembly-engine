@@ -1,0 +1,3 @@
+.ae/snapshots/.fetch.lock
+.ae/snapshots/.plan.lock
+.ae/snapshots/.prune.lock

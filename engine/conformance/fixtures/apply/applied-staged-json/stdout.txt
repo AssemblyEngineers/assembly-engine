@@ -1,0 +1,4 @@
+{"command":"apply","event":"started","plan_id":"p-1642bd70e9e7f1b2","server":"sandbox"}
+{"cells":2,"event":"stage_finished","path":"receipts/r-000000000001","plan_id":"p-1642bd70e9e7f1b2","receipt_id":"r-000000000001","stage":0}
+{"cells":1,"event":"stage_finished","path":"receipts/r-000000000002","plan_id":"p-1642bd70e9e7f1b2","receipt_id":"r-000000000002","stage":1}
+{"cells":3,"event":"finished","plan_id":"p-1642bd70e9e7f1b2"}

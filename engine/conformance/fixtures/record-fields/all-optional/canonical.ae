@@ -1,0 +1,12 @@
+loose empty {
+  rows = [
+    {}
+  ]
+}
+
+loose some {
+  rows = [
+    { width = 1/2 },
+    {}
+  ]
+}

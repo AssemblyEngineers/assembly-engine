@@ -1,0 +1,1 @@
+A request for both layers with the identity of a compile that is not the retained one, over a block with a number out of range: the compile is what it is refused for, as it comes first. Verifies R-SCENE-12.

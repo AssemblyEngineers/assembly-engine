@@ -1,0 +1,1 @@
+Two elements of one name still get duplicate_name when a group has that name too: the cells block and the route are found at their names and the settings block is not. Verifies R-SET-9.

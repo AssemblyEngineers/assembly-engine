@@ -1,0 +1,5 @@
+{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-32"]}},"rootUri":"file:///site"}}
+{"jsonrpc":"2.0","method":"initialized","params":{}}
+{"id":2,"jsonrpc":"2.0","method":"ae/elements"}
+{"id":3,"jsonrpc":"2.0","method":"ae/elementCells","params":{"path":"mixed.ae","snapshot":"197edb5f39e10b5a6e43eee27f582831f789056563e6c97ff6e39a17f124270b","start":{"character":0,"line":0}}}
+{"id":4,"jsonrpc":"2.0","method":"ae/elementCells","params":{"path":"mixed.ae","snapshot":"197edb5f39e10b5a6e43eee27f582831f789056563e6c97ff6e39a17f124270b","start":{"character":0,"line":1}}}

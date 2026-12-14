@@ -1,0 +1,4 @@
+The component fixture.declares_finalize cannot be loaded: run_dependent: run_dependent in "fixture.declares_finalize.Entry"
+The component fixture.declares_text cannot be loaded: run_dependent: run_dependent in "fixture.declares_text.Entry"
+The component fixture.declares_hash cannot be loaded: run_dependent: run_dependent in "fixture.declares_hash.Entry"
+The component fixture.declares_equals cannot be loaded: run_dependent: run_dependent in "fixture.declares_equals.Entry"

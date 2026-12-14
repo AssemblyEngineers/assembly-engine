@@ -1,0 +1,8 @@
+--json
+apply
+p-fa33d
+--dry-run
+--server
+sandbox
+--servers
+servers.json

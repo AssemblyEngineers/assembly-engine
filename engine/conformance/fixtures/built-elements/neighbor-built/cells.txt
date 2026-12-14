@@ -1,0 +1,2 @@
+bridge|6|minecraft:oak_planks|minecraft:air|-
+floor|16|minecraft:stone|minecraft:stone|-

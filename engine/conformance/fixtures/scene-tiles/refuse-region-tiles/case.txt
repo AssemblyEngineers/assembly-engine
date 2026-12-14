@@ -1,0 +1,1 @@
+A region with a coordinate past 30,000,000 that also covers more than 25 tiles: the region is checked before the count of tiles, so the refusal names the region. Verifies R-SCENE-12, R-SCENE-17 and R-SCENE-18.

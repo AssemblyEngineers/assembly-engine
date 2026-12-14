@@ -1,0 +1,16 @@
+cells mill_floor {
+  box = {
+    min = [-950, 63, -2880]
+    max = [-930, 63, -2860]
+  }
+  block = "minecraft:cobblestone"
+  adopt = "in_place"
+}
+
+view valley {
+  look = "iso"
+  box = {
+    min = [-1000, 50, -3000]
+    max = [-700, 90, -2500]
+  }
+}

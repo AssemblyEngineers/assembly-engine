@@ -1,0 +1,1 @@
+A locked block pack whose families.json is not a value is refused before the site is planned, and nothing is written.

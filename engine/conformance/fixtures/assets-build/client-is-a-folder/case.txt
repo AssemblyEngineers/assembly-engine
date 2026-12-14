@@ -1,0 +1,17 @@
+== shows
+A `--client` path that is a folder where a file is due is refused with `not_a_zip` (R-ASSETS-9).
+== exit
+1
+== stdout
+AE7020 not_a_zip: The asset input game cannot be used: not_a_zip.
+== findings
+AE7020 not_a_zip - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+game
+--out
+out.zip

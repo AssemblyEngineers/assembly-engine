@@ -1,0 +1,1 @@
+The site's .ae/fetches is a symbolic link to a directory that holds the journal of an interrupted fetch, and prune is asked to abandon fetches. It refuses with AE8025 store_is_link, placed at .ae/fetches, and removes neither the journal nor the tiles it lists. Verifies R-TILE-54.

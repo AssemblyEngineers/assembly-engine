@@ -1,0 +1,1 @@
+shelf|cells_without_base|no|no|no|-|shelf.ae:1:7

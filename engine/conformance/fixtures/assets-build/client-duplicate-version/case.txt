@@ -1,0 +1,17 @@
+== shows
+`version.json` is a name the run reads in the client jar, so it twice is refused with `duplicate_entry` (R-ASSETS-10).
+== exit
+1
+== stdout
+AE7020 duplicate_entry: The asset input client.jar cannot be used: duplicate_entry.
+== findings
+AE7020 duplicate_entry - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--out
+out.zip

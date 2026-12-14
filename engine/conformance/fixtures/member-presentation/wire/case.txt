@@ -1,0 +1,1 @@
+A locked kind gives typed facts for members and row fields, leaves other facts absent, and lists only described choices in full-word order. Groups keep declaration order. Unset values remain absent and the source may write above a suggested maximum. Verifies `R-SERVE-153`, `R-SERVE-154` and `R-SERVE-155`.

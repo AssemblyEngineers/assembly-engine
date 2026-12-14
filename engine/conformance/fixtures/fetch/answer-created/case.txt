@@ -1,0 +1,1 @@
+A 201 answer with a valid registry dump is not stored: the protocol answers a registry request 200 or with a refusal.

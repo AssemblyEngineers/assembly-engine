@@ -1,0 +1,3 @@
+component fixture.gate
+kind abutment
+member at BOX required

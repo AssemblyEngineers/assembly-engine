@@ -1,0 +1,1 @@
+`--time-limit 25h` is a usage error: the range is checked in seconds, whatever the unit (R-TLIMIT-2, R-TLIMIT-3).

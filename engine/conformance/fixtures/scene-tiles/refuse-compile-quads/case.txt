@@ -1,0 +1,1 @@
+A compile identity that is no longer the retained one and a world tile over the bound: the compile is checked before any tile is built, so the refusal is content modified, though the tile would have been refused too. Verifies R-SCENE-12.

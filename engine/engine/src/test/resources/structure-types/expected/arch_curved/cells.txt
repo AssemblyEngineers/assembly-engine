@@ -1,0 +1,91 @@
+brace 0 0 steep east 0 11 0 0 20 0
+brace 0 3 steep east 3 15 0 3 20 0
+brace 0 6 steep east 6 17 0 6 20 0
+brace 0 9 steep east 8 18 1 8 20 1
+brace 0 12 steep south 9 17 3 9 20 3
+brace 0 15 steep south 10 16 5 10 20 5
+brace 0 18 steep south 10 14 8 10 20 8
+set 0 11 0 spandrel_steep east
+set 1 11 0 rib
+set 10 11 9 rib
+set 10 11 10 rib
+set 0 12 0 spandrel_steep east
+set 1 12 0 rib
+set 2 12 0 rib
+set 10 12 8 rib
+set 10 12 9 rib
+set 0 13 0 spandrel_steep east
+set 2 13 0 rib
+set 10 13 8 rib
+set 0 14 0 spandrel_steep east
+set 2 14 0 rib
+set 3 14 0 rib
+set 10 14 7 rib
+set 10 14 8 spandrel_steep south
+set 0 15 0 spandrel_steep east
+set 3 15 0 spandrel_steep east
+set 4 15 0 rib
+set 10 15 5 rib
+set 10 15 6 rib
+set 10 15 7 rib
+set 10 15 8 spandrel_steep south
+set 0 16 0 spandrel_steep east
+set 3 16 0 spandrel_steep east
+set 4 16 0 rib
+set 5 16 0 rib
+set 6 16 0 rib
+set 10 16 4 rib
+set 10 16 5 spandrel_steep south
+set 10 16 8 spandrel_steep south
+set 0 17 0 spandrel_steep east
+set 3 17 0 spandrel_steep east
+set 6 17 0 spandrel_steep east
+set 7 17 0 rib
+set 9 17 1 rib
+set 9 17 2 rib
+set 9 17 3 spandrel_steep south
+set 10 17 3 rib
+set 10 17 4 rib
+set 10 17 5 spandrel_steep south
+set 10 17 8 spandrel_steep south
+set 0 18 0 spandrel_steep east
+set 3 18 0 spandrel_steep east
+set 6 18 0 spandrel_steep east
+set 7 18 0 rib
+set 7 18 1 rib
+set 8 18 1 spandrel_steep east
+set 9 18 1 rib
+set 9 18 3 spandrel_steep south
+set 10 18 5 spandrel_steep south
+set 10 18 8 spandrel_steep south
+set 0 19 0 spandrel_steep east
+set 3 19 0 spandrel_steep east
+set 6 19 0 spandrel_steep east
+set 8 19 1 spandrel_steep east
+set 9 19 3 spandrel_steep south
+set 10 19 5 spandrel_steep south
+set 10 19 8 spandrel_steep south
+set 0 20 0 spandrel_steep east
+set 1 20 0 deck
+set 2 20 0 deck
+set 3 20 0 spandrel_steep east
+set 4 20 0 deck
+set 5 20 0 deck
+set 6 20 0 spandrel_steep east
+set 7 20 0 deck
+set 7 20 1 deck
+set 8 20 1 spandrel_steep east
+set 9 20 1 deck
+set 9 20 2 deck
+set 9 20 3 spandrel_steep south
+set 10 20 3 deck
+set 10 20 4 deck
+set 10 20 5 spandrel_steep south
+set 10 20 6 deck
+set 10 20 7 deck
+set 10 20 8 spandrel_steep south
+set 10 20 9 deck
+set 10 20 10 deck
+point parapet 0 0 21 1 east
+point parapet 8 7 21 2 east
+point parapet 16 9 21 6 south

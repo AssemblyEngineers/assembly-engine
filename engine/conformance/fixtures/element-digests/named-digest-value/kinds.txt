@@ -1,0 +1,4 @@
+kind route
+member width INTEGER required
+member after ELEMENT optional
+read after digest

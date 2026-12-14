@@ -1,0 +1,12 @@
+{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{"experimental":{"ae":{"status":true}},"textDocument":{"hover":{"contentFormat":["markdown","plaintext"]}}},"processId":null,"rootUri":"file:///site"}}
+{"jsonrpc":"2.0","method":"initialized","params":{}}
+{"id":2,"jsonrpc":"2.0","method":"ae/status"}
+{"id":3,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":1,"line":0},"textDocument":{"uri":"file:///site/floor.ae"}}}
+{"id":4,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":7,"line":0},"textDocument":{"uri":"file:///site/floor.ae"}}}
+{"id":5,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":12,"line":5},"textDocument":{"uri":"file:///site/floor.ae"}}}
+{"id":6,"jsonrpc":"2.0","method":"ae/context"}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"languageId":"ae","text":"cells floor {\n  box = {\n    min = [0, 0, 0]\n    max = [15, 0, 15]\n  }\n  block: \"minecraft:stone\"\n}\n","uri":"file:///site/floor.ae","version":1}}}
+{"id":7,"jsonrpc":"2.0","method":"textDocument/codeAction","params":{"context":{"diagnostics":[]},"range":{"end":{"character":20,"line":5},"start":{"character":0,"line":5}},"textDocument":{"uri":"file:///site/floor.ae"}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"contentChanges":[{"text":"cells floor {\n  box = {\n    min = [0, 0, 0]\n    max = [15, 0, 15]\n  }\n  block = \"minecraft:stone\"\n}\n"}],"textDocument":{"uri":"file:///site/floor.ae","version":2}}}
+{"id":8,"jsonrpc":"2.0","method":"shutdown"}
+{"jsonrpc":"2.0","method":"exit"}

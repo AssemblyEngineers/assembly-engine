@@ -1,0 +1,1 @@
+The store `stage-past-count`, whose second receipt has `stage` 2 although its plan has the two stages 0 and 1: a receipt reader accepts it, since it reads no plan, but the plan has no stage 2, so the check answers AE6010 `wrong_plan`, though the floor cell holds the air the plan writes there in the snapshot `fd3b` (R-CHECK-100).

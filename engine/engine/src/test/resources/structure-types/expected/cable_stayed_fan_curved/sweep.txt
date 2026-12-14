@@ -1,0 +1,30 @@
+walked
+bounds -16 0 -16 47 47 47
+corner 0 20 0 0
+corner 10 20 0 5
+corner 10 20 10 0
+key station 0
+section -2 0 0 deck
+section -1 0 0 deck
+section 0 0 0 deck deck
+section 1 0 0 deck
+section 2 0 0 deck
+key station 10
+section -2 0 0 deck
+section -1 0 0 deck
+section 0 0 0 deck deck
+section 1 0 0 deck
+section 2 0 0 deck
+section 0 1 12 tower tower
+key station 11
+section -2 0 0 deck
+section -1 0 0 deck
+section 0 0 0 deck deck
+section 1 0 0 deck
+section 2 0 0 deck
+brace tower 0 0 deck 0 0 -6 1 0 stay_flat stay_gentle stay_diagonal stay_steep
+brace tower 0 0 deck 0 0 -4 1 0 stay_flat stay_gentle stay_diagonal stay_steep
+brace tower 0 0 deck 0 0 -2 1 0 stay_flat stay_gentle stay_diagonal stay_steep
+brace tower 0 0 deck 0 0 2 1 0 stay_flat stay_gentle stay_diagonal stay_steep
+brace tower 0 0 deck 0 0 4 1 0 stay_flat stay_gentle stay_diagonal stay_steep
+brace tower 0 0 deck 0 0 6 1 0 stay_flat stay_gentle stay_diagonal stay_steep

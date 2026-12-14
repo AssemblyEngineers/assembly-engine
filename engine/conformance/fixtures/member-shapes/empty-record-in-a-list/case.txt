@@ -1,0 +1,1 @@
+A list of one empty record, the list that fixture line [{}] of the positions cases pinned as a syntax finding, is accepted and written on lines of its own. Verifies R-SHAPE-5 and R-SHAPE-8.

@@ -1,0 +1,14 @@
+element aa
+element bb
+element cc
+element dd
+element ee
+role composed:body body false
+role composed:shell envelope false
+write 1 0 2 minecraft:stone minecraft:air bb composed:shell
+write 2 0 2 minecraft:stone minecraft:air bb composed:shell
+write 5 0 2 minecraft:dirt minecraft:air dd composed:shell
+write 6 0 2 minecraft:stone minecraft:air ee composed:body
+write 1 1 2 minecraft:stone minecraft:air aa composed:body
+write 2 1 2 minecraft:stone minecraft:air aa composed:body
+write 5 1 2 minecraft:dirt minecraft:air cc composed:body

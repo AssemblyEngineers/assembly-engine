@@ -1,0 +1,10 @@
+{
+  "components": {
+    "fixture.core": "sha256:aeb398cbca9f7dfa29a08682792d9bec10cb6b318d3f954d8fb8ac45e823dbb1",
+    "fixture.kernel": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "fixture.kernels": "sha256:9143eccf7c581891e33dfee83ce90905fa356d2f68ce7f119ad6890692c7c9c7",
+    "kernel.beam": "sha256:85a6592dfaf0b28d2fe953182dabda142c64346805e10ac9297ac8fc2d24aeb9",
+    "other.core": "sha256:248c50c61d74647f49fbd3b8ae3b353c882047c83dfbf000f54275b19f53d294"
+  },
+  "libraries": {}
+}

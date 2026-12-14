@@ -1,0 +1,7 @@
+cells shelf {
+  box = {
+    min = [5, 0, 10]
+    max = [9, 0, 13]
+  }
+  block = "minecraft:sand"
+}

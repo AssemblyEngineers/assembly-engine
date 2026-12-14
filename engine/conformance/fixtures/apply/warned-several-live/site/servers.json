@@ -1,0 +1,1 @@
+{"creative":{"key":"creative-key","port":{live},"sandbox":false,"sites":["{site}"]},"live":{"key":"live-key","port":{live},"sandbox":false,"sites":["{site}"]},"sandbox":{"key":"sandbox-key","port":{sandbox},"sandbox":true,"sites":["{site}"]}}

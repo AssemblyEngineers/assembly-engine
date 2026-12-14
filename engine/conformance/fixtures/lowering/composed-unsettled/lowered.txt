@@ -1,0 +1,4 @@
+mm 0 solid 5 1 2 5 1 2 composed:shell envelope false slab minecraft:stone
+pp 0 solid 5 0 2 5 0 2 composed:shell envelope false slab minecraft:stone
+ec 0 solid 5 2 2 5 2 2 composed:body body false echo minecraft:stone
+ow 0 solid 5 1 2 5 1 2 composed:body body false echo minecraft:stone

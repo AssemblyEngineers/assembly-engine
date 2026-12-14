@@ -1,0 +1,5 @@
+kind route
+member grade NUMBER required
+member lanes INTEGER required
+member share NUMBER optional
+member class RESOURCE_ID required

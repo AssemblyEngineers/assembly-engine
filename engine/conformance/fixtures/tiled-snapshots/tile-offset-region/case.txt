@@ -1,0 +1,1 @@
+A region of 50 chunks along x that starts at chunk 20 is cut at chunks 32 and 64, where the grid is, and not 32 chunks from its own start: its first tile is 12 chunks wide and its last is 6. Verifies R-TILE-4.

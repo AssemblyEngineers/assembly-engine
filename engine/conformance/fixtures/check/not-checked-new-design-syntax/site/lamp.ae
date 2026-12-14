@@ -1,0 +1,6 @@
+cells lamp {
+  box = {
+    min = [5, 0, 5]
+    max = [5, 0, 5]
+  }
+  block = "minecraft:stone"

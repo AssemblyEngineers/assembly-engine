@@ -1,0 +1,1 @@
+A dry run of the live apply of refused-no-record: the gate runs on a dry run too (R-APPLY-4), so a site with no inspection record of the plan is refused as that apply is, with AE6011 no_record and exit status 1 (R-APPLY-18), and neither mod receives a request (R-APPLY-6).

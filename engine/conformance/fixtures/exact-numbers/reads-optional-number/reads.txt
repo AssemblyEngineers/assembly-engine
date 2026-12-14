@@ -1,0 +1,7 @@
+has(grade) | true
+has(extra) | false
+has(lanes) | IllegalArgumentException
+has(speed) | IllegalArgumentException
+has(null) | NullPointerException
+number(grade) | 1/2
+number(extra) | IllegalStateException

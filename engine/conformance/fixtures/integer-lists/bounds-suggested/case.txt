@@ -1,0 +1,1 @@
+The kind suggests a minimum of 0 and a maximum of 8 for each entry of offsets. Entries below and above them bind with no finding and read as written. Verifies `R-INTS-6`.

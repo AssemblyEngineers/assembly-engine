@@ -1,0 +1,4 @@
+kind route
+member grade NUMBER optional
+member extra NUMBER optional
+member lanes INTEGER required

@@ -1,0 +1,1 @@
+The option is independent of `--stage`: with a limit of 10m, written between the sources, the staged plan is the staged plan of `staged-without-limit`, with the same plan id (R-TLIMIT-7, R-TLIMIT-8).

@@ -1,0 +1,4 @@
+element torch
+element wall
+role shapes:body body false
+write 3 0 3 minecraft:oak_fence[east=false,north=false,south=false,waterlogged=false,west=false] minecraft:air torch shapes:body

@@ -1,0 +1,1 @@
+A plan id with no directory in .ae/plans is refused at step 1 before any request, and the site is left as it was.

@@ -1,0 +1,1 @@
+footing|4|minecraft:stone_bricks|minecraft:stone_bricks|-

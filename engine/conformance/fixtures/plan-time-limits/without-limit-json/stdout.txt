@@ -1,0 +1,2 @@
+{"command":"plan","event":"started","registry":"505d","snapshot":"bda5"}
+{"event":"finished","findings":[],"path":".ae/plans/p-e2dec734a4265cdd","plan_id":"p-e2dec734a4265cdd"}

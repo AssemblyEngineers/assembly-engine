@@ -1,0 +1,15 @@
+station 0 0 64 0 east
+station 1 1 65 1 east
+station 2 2 65 2 east
+station 3 3 66 2 east
+station 4 4 66 3 east
+set 0 64 1 p
+set 0 65 -1 q
+set 1 65 2 p
+set 2 65 3 p
+set 1 66 0 q
+set 2 66 1 q
+set 3 66 3 p
+set 4 66 4 p
+set 3 67 1 q
+set 4 67 2 q

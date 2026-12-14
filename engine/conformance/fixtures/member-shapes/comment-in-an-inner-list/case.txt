@@ -1,0 +1,1 @@
+A list inside a list holds no comment, so a comment between two scalars of a position is refused at the hash sign. Verifies R-SHAPE-4 and R-SHAPE-7.

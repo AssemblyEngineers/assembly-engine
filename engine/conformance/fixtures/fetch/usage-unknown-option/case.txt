@@ -1,0 +1,1 @@
+An option the command does not take is a usage error, though its value is a word.

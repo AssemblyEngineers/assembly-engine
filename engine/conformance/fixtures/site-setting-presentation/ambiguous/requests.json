@@ -1,0 +1,5 @@
+[
+  {"id":"settings-true","method":"ae/workspace/settings","params":{"effective":true}},
+  {"id":"print-ambiguous","method":"ae/workspace/print","params":{"target":{"group":"terrain"},"member":"sea_level","value":64}},
+  {"id":"print-ambiguous-omission","method":"ae/workspace/print","params":{"target":{"group":"terrain"},"member":"sea_level","value":null}}
+]

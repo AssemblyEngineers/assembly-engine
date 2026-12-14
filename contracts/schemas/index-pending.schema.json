@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ownership index pending change",
+  "description": "The .ae/index/pending.json of a site: a change to the index that its writer made and that whoever next holds the index lock completes.",
+  "type": "object",
+  "required": ["after", "files"],
+  "additionalProperties": false,
+  "properties": {
+    "after": {
+      "description": "The fingerprint of the bytes of the manifest.json the change writes, which the receipt's index.after becomes.",
+      "$ref": "#/$defs/Fingerprint"
+    },
+    "files": {
+      "description": "Each path of the index the change writes, with the fingerprint of the bytes it writes there, and each path it removes, with null.",
+      "type": "object",
+      "required": ["manifest.json"],
+      "propertyNames": {
+        "pattern": "^(manifest\\.json|accepted/a-[0-9]{12}\\.json|[a-z0-9_.-]+/[a-z0-9_./-]+/r\\.(0|-?[1-9][0-9]*)\\.(0|-?[1-9][0-9]*)/c\\.(0|-?[1-9][0-9]*)\\.(0|-?[1-9][0-9]*)\\.own)$"
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/Fingerprint"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "properties": {
+        "manifest.json": {
+          "$ref": "#/$defs/Fingerprint"
+        }
+      }
+    },
+    "receipt": {
+      "description": "The receipt the change is for, which the manifest's receipt names: the apply receipt of a merge or the rollback receipt of an unmerge. An acceptance of drift has none, since no receipt makes it.",
+      "type": "string",
+      "pattern": "^r-[0-9]{12}$"
+    }
+  },
+  "$defs": {
+    "Fingerprint": {
+      "description": "A SHA-256 fingerprint written as `sha256:` followed by 64 lowercase hexadecimal digits.",
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  }
+}

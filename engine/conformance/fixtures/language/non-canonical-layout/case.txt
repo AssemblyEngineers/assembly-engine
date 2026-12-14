@@ -1,0 +1,4 @@
+valid
+The one-box site written with its own layout: tabs, several members on a line, no spaces
+around `=`, extra spaces in lists and blank lines. Compiling accepts it, and its canonical
+form is the layout the rules give. Verifies `R-LANG-5`, `R-LANG-23`.

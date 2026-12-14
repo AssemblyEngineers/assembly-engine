@@ -1,0 +1,23 @@
+== shows
+A `--mods` folder that is missing is found after the client jar and before the packs, whatever the order of the options on the line: the findings stand in the order of reading (R-ASSETS-22).
+== exit
+1
+== stdout
+AE7020 missing: The asset input nowhere cannot be used: missing.
+AE7020 missing: The asset input missing.zip cannot be used: missing.
+== findings
+AE7020 missing - -
+AE7020 missing - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--pack
+missing.zip
+--mods
+nowhere
+--out
+out.zip

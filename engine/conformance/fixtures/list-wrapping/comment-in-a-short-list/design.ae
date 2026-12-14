@@ -1,0 +1,4 @@
+route r {
+  groups = [ [1, 2], # The second group follows.
+    [3, 4] ]
+}

@@ -1,0 +1,1 @@
+A segmented diagonal, the band from 0 to 2: three diagonal lines of section 6.2, each one cell to the right of the one before, whose cells touch only by an edge. They leave no cell between them, so the band is the union of its lines, each cell with the offset of its line (`R-LOWER-423`, `R-LOWER-425`).

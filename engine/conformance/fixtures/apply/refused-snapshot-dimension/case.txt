@@ -1,0 +1,1 @@
+A sandbox that answers the read of the plan's confirm cells with a 200 Snapshot of the box it was asked for and the content the plan confirms, but of minecraft:the_nether rather than the plan's minecraft:overworld, is refused with one AE6005 invalid_members (R-RCPT-59), with no receipt written and no transaction sent (R-RCPT-64).

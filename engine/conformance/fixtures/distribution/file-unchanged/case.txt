@@ -1,0 +1,1 @@
+A jar the lock names already, with its fingerprint, and the site holds it: nothing is written. Verifies R-DIST-34.

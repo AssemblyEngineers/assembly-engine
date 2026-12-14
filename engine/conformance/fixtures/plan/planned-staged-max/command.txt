@@ -1,0 +1,7 @@
+plan
+--stage
+2000000
+--snapshot
+bda5
+--registry
+0fd2

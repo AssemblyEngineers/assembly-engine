@@ -1,0 +1,16 @@
+component example.a
+group g_all
+setting x DATA_FILE optional
+setting x ELEMENT optional
+setting mode CHOICE optional
+component example.b
+group g_types
+setting y DATA_FILE optional
+setting w DATA_FILE optional
+setting mode CHOICE optional
+component example.d
+group g_second
+setting z INTEGER optional
+group g_third
+setting x DATA_FILE optional
+setting x ELEMENT optional

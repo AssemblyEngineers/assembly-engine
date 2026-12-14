@@ -1,0 +1,1 @@
+minecraft:chest fixture.storage sha256:2ecbcd25148affaeccff66d4a1d416195f85983e2a7ba7577c2c581610c49289

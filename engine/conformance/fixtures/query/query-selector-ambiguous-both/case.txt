@@ -1,0 +1,17 @@
+== shows
+A prefix that matches a stored snapshot and a manifest is ambiguous too: the two directories are looked in together (R-QUERY-15).
+== command
+query
+--snapshot
+b
+--min
+0,0,0
+--max
+0,0,0
+== site
+snapshot bbbb
+manifest be2a
+== exit
+1
+== stdout
+AE8003 ambiguous: The stored file b cannot be used: ambiguous.

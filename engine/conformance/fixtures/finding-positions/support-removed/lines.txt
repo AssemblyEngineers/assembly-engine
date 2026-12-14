@@ -1,0 +1,2 @@
+AE4090 newly_floating at doorway.ae:1:7: The cells of doorway leave a component of blocks with no support.
+AE5004 unwritten_dependent at doorway.ae:1:7: The cells of doorway change the support of a block the plan does not write.

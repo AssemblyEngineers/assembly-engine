@@ -1,0 +1,1 @@
+A row of chests in a site whose locked block pack declares the chest's family is planned with the family's default payload in each cell, and the command prints the plan's path.

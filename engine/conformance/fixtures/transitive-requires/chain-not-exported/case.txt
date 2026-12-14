@@ -1,0 +1,1 @@
+fixture.transport requires fixture.infrastructure, which requires fixture.earthworks. It names Spoil with a class literal. fixture.earthworks is in its closure, but holds Spoil in a package it does not export, so the literal throws when it runs. Verifies R-REQUIRES-1, R-REQUIRES-3 and R-REQUIRES-4.

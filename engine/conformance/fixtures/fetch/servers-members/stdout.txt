@@ -1,0 +1,1 @@
+AE8001 invalid_members at servers.json: servers.json is not accepted: invalid_members.

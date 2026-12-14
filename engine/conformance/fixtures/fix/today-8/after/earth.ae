@@ -1,0 +1,11 @@
+earthwork valley_cut {
+  areas = [
+    { box = { min = [-1000, 50, -3000] max = [-700, 90, -2500] } }
+  ]
+  pads = [
+    { box = { min = [-960, 50, -2950] max = [-950, 60, -2940] } level = 58 }
+  ]
+  fits = [mill_berm, east_bank]
+  edges = [race_edge]
+  replant = none
+}

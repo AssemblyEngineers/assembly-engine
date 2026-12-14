@@ -1,0 +1,13 @@
+reader e01 { at = { min = [0, 0, 0] max = [0, 0, 0] } data = "" }
+reader e02 { at = { min = [0, 0, 0] max = [0, 0, 0] } data = "../curve.txt" }
+reader e03 { at = { min = [0, 0, 0] max = [0, 0, 0] } data = "Roads/curve.txt" }
+reader e04 { at = { min = [0, 0, 0] max = [0, 0, 0] } data = "roads//curve.txt" }
+reader e05 { at = { min = [0, 0, 0] max = [0, 0, 0] } data = "roads/curve.tar.gz" }
+reader e06 { at = { min = [0, 0, 0] max = [0, 0, 0] } data = "roads/" }
+reader e07 { at = { min = [0, 0, 0] max = [0, 0, 0] } data = "/roads/curve.txt" }
+reader e08 { at = { min = [0, 0, 0] max = [0, 0, 0] } data = "_curve.txt" }
+reader e09 { at = { min = [0, 0, 0] max = [0, 0, 0] } data = "data/roads/curve.txt" }
+reader e10 { at = { min = [0, 0, 0] max = [0, 0, 0] } data = "roads/gone.txt" }
+reader e11 { at = { min = [0, 0, 0] max = [0, 0, 0] } data = "roads" }
+reader e12 { at = { min = [0, 0, 0] max = [0, 0, 0] } data = 3 }
+reader e13 { at = { min = [0, 0, 0] max = [0, 0, 0] } data = "roads/curve.txt" }

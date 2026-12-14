@@ -1,0 +1,7 @@
+component example.transport
+group transport
+setting min_radius INTEGER optional
+kind route
+component example.earthworks locked
+group roads
+setting min_radius INTEGER optional

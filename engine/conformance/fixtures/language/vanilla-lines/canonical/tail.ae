@@ -1,0 +1,4 @@
+cells tail {
+  box = { min = [6, 0, 8] max = [6, 0, 8] }
+  block = "minecraft:cobblestone_wall"
+}

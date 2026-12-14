@@ -1,0 +1,1 @@
+An element that sets air in the upper cell of the snapshot's oak door and not in its lower cell would leave the lower half beside air, so it gets no cells, and the plan is written and blocks (`R-PLAN-70`, `R-PLAN-71`).

@@ -1,0 +1,1 @@
+Completion in the body of a settings block offers the settings of its group that the block does not hold, with their types, and hover on the name of a setting gives its type and whether it is optional. Verifies R-SET-30.

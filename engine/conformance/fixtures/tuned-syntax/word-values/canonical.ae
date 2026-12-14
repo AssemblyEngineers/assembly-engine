@@ -1,0 +1,10 @@
+deck crossing {
+  span = { min = [0, 64, 0] max = [8, 64, 2] }
+  mode = viaduct
+  after = landing
+  arms = [west_abut, east_abut]
+}
+
+deck landing {
+  span = { min = [9, 64, 0] max = [12, 64, 2] }
+}

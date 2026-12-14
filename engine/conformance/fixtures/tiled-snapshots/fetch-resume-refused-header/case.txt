@@ -1,0 +1,1 @@
+The journal lists the tile at cx 0, which is reused, and the one frame of the stream has a min_y of -16 where that tile has 0. The header rule holds the frame to the tiles it reused as well as to those of the stream, so it is AE6002 invalid_members although it is the first frame, and the journal keeps the reused tile. Verifies R-TILE-9 and R-TILE-13.

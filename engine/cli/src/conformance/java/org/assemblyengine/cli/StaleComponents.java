@@ -1,0 +1,337 @@
+package org.assemblyengine.cli;
+
+import java.io.IOException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.stream.Stream;
+import javax.tools.JavaFileObject;
+import javax.tools.SimpleJavaFileObject;
+import javax.tools.ToolProvider;
+
+/// Writes the locked jar of a component of the stale solve fixtures from the case's `kinds.txt` and
+/// `site.txt`: an engine entry that registers the case's kinds when the component owns them, each
+/// lowering by the digests it reads, and an authoring entry that registers the component's solvers.
+final class StaleComponents {
+  static final String OWNER = "test.chain";
+
+  private StaleComponents() {}
+
+  /// The package of a component's classes, which no other component's classes share.
+  private static String pack(String id) {
+    return "fixture.chain." + id.replace('.', '_');
+  }
+
+  /// One member of a kind, with its type name and whether the design must give it.
+  private record Member(String name, String type, boolean required) {}
+
+  /// One kind: its members, the members it reads the digest of, and its solved member if any.
+  private record Kind(String name, List<Member> members, List<String> reads, String solved) {}
+
+  /// The jar of the component.
+  static byte[] jar(String id, String kinds, List<String> solvers) throws IOException {
+    var parsed = parse(kinds);
+    String engineName = pack(id) + ".engine";
+    String authoringName = pack(id) + ".authoring";
+    Path engine =
+        compile(
+            Map.of(
+                engineName.replace('.', '/') + "/Entry.java",
+                engine(engineName, id.equals(OWNER) ? parsed : List.of())));
+    Path authoring =
+        compile(
+            Map.of(
+                authoringName.replace('.', '/') + "/Entry.java",
+                authoring(authoringName, parsed, solvers),
+                authoringName.replace('.', '/') + "/Solving.java",
+                template().replace("@PACKAGE@", authoringName)));
+    try {
+      var nested = new ArrayList<FixtureZip.Entry>(classes(authoring));
+
+      var entries = new ArrayList<FixtureZip.Entry>(classes(engine));
+      entries.add(
+          new FixtureZip.Entry(
+              "META-INF/assembly/authoring.jar", new FixtureZip.Bytes(FixtureZip.write(nested))));
+      String descriptor =
+          "{\"id\":\""
+              + id
+              + "\",\"api\":\"0.5.15\",\"requires\":[],\"exports\":[],"
+              + "\"entry\":\""
+              + engineName
+              + ".Entry\",\"authoring\":{\"api\":\"0.2.1\",\"entry\":\""
+              + authoringName
+              + ".Entry\",\"exports\":[]}}";
+      entries.add(
+          new FixtureZip.Entry(
+              "component.json", new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8))));
+      return FixtureZip.write(entries);
+    } finally {
+      CaseFiles.delete(engine);
+      CaseFiles.delete(authoring);
+    }
+  }
+
+  private static List<Kind> parse(String text) {
+    var kinds = new ArrayList<Kind>();
+    String name = null;
+    var members = new ArrayList<Member>();
+    var reads = new ArrayList<String>();
+    String solved = null;
+    for (String line : text.lines().toList()) {
+      String[] words = line.split(" ", -1);
+      switch (words[0]) {
+        case "kind" -> {
+          if (name != null) kinds.add(new Kind(name, members, reads, solved));
+          name = words[1];
+          members = new ArrayList<>();
+          reads = new ArrayList<>();
+          solved = null;
+        }
+        case "member" -> members.add(new Member(words[1], words[2], words[3].equals("required")));
+        case "read" -> reads.add(words[1]);
+        case "solved" -> solved = words[1];
+        default -> throw new IllegalArgumentException(line);
+      }
+    }
+    if (name != null) kinds.add(new Kind(name, members, reads, solved));
+    return kinds;
+  }
+
+  private static String engine(String pack, List<Kind> kinds) {
+    var registrations = new StringBuilder();
+    var lowerers = new StringBuilder();
+    int index = 0;
+    for (Kind kind : kinds) {
+      var members = new ArrayList<String>();
+      for (Member member : kind.members()) members.add(declaration(member));
+      if (kind.solved() != null) {
+        members.add("Member.solvedDataFile(new Name(\"" + kind.solved() + "\"))");
+      }
+      var reads = new ArrayList<String>();
+      for (String read : kind.reads()) reads.add("new Read.OfDigest(new Name(\"" + read + "\"))");
+      registrations
+          .append("    registry.elementKind(new ElementKind(new Name(\"")
+          .append(kind.name())
+          .append("\"), List.of(")
+          .append(String.join(", ", members))
+          .append("), List.of(), List.of(")
+          .append(String.join(", ", reads))
+          .append("), new L")
+          .append(index)
+          .append("()));\n");
+      lowerers.append(lowerer(index, kind));
+      index++;
+    }
+    return """
+    package %s;
+
+    import java.nio.ByteBuffer;
+    import java.util.ArrayList;
+    import java.util.List;
+    import org.assemblyengine.extension.api.Component;
+    import org.assemblyengine.extension.api.Element;
+    import org.assemblyengine.extension.api.ElementKind;
+    import org.assemblyengine.extension.api.Member;
+    import org.assemblyengine.extension.api.Name;
+    import org.assemblyengine.extension.api.Registry;
+    import org.assemblyengine.extension.api.lowering.Form;
+    import org.assemblyengine.extension.api.lowering.Lowerer;
+    import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+    import org.assemblyengine.extension.api.read.Read;
+
+    public final class Entry implements Component {
+      @Override
+      public void register(Registry registry) {
+    %s  }
+    %s}
+    """
+        .formatted(pack, registrations, lowerers);
+  }
+
+  private static String declaration(Member member) {
+    String name = "new Name(\"" + member.name() + "\")";
+    String declared =
+        member.type().equals("ELEMENTS")
+            ? "Member.elements(" + name + ")"
+            : "new Member(" + name + ", Member.Type." + member.type() + ")";
+    return member.required() ? declared : "Member.optional(" + declared + ")";
+  }
+
+  /// A lowerer that refuses a negative width, reads the digest of each element its kind reads, and
+  /// compares the digests its solved file records with the digests it read.
+  private static String lowerer(int index, Kind kind) {
+    var body = new StringBuilder();
+    for (Member member : kind.members()) {
+      if (member.name().equals("width")) {
+        body.append("      if (element.integer(new Name(\"width\")) < 0) {\n")
+            .append("        throw new LoweringRefusal(\"refused\");\n      }\n");
+      }
+    }
+    body.append("      ArrayList<ByteBuffer> expected = new ArrayList<>();\n");
+    if (kind.solved() != null) body.append("      expected.add(element.digest());\n");
+    for (String read : new TreeSet<>(kind.reads())) {
+      Member member =
+          kind.members().stream().filter(m -> m.name().equals(read)).findFirst().orElseThrow();
+      String name = "new Name(\"" + read + "\")";
+      String reading =
+          member.type().equals("ELEMENTS")
+              ? "for (int at = 0; at < element.count("
+                  + name
+                  + "); at++) {\n        expected.add(element.digestOf("
+                  + name
+                  + ", at));\n      }\n"
+              : "expected.add(element.digestOf(" + name + "));\n";
+      body.append(
+          member.required()
+              ? "      " + reading
+              : "      if (element.has(" + name + ")) {\n        " + reading + "      }\n");
+    }
+    if (kind.solved() == null) {
+      body.append("      return List.of();\n");
+    } else {
+      body.append(
+          """
+                ByteBuffer file;
+                try {
+                  file = element.dataFile(new Name("%s"));
+                } catch (IllegalStateException absent) {
+                  throw new LoweringRefusal("missing_solution");
+                }
+                int used = 0;
+                for (ByteBuffer part : expected) {
+                  for (int at = 0; at < part.remaining(); at++) {
+                    if (used >= file.remaining() || file.get(used) != part.get(at)) {
+                      throw new LoweringRefusal("stale_solution");
+                    }
+                    used++;
+                  }
+                }
+                if (used != file.remaining()) throw new LoweringRefusal("stale_solution");
+                return List.of();
+          """
+              .formatted(kind.solved()));
+    }
+    return "\n  static final class L"
+        + index
+        + " implements Lowerer {\n    @Override\n    public List<Form> lower(Element element)"
+        + " throws LoweringRefusal {\n"
+        + body
+        + "    }\n  }\n";
+  }
+
+  private static String authoring(String pack, List<Kind> kinds, List<String> solvers) {
+    var elements = new TreeSet<String>();
+    var reads = new TreeSet<String>();
+    var solved = new ArrayList<String>();
+    for (Kind kind : kinds) {
+      for (Member member : kind.members()) {
+        if (member.type().startsWith("ELEMENT")) elements.add(member.name());
+      }
+      reads.addAll(kind.reads());
+      if (kind.solved() != null && !solved.contains(kind.solved())) solved.add(kind.solved());
+    }
+
+    var registrations = new StringBuilder();
+    for (String line : solvers) {
+      String[] words = line.split(" ", -1);
+      var names = new ArrayList<String>();
+      for (int index = 2; index < words.length; index++) {
+        names.add("new Name(\"" + words[index] + "\")");
+      }
+      registrations
+          .append("    registry.solver(new SolverDeclaration(new Name(\"")
+          .append(words[1])
+          .append("\"), List.of(")
+          .append(String.join(", ", names))
+          .append("), solving::solve));\n");
+    }
+    return """
+    package %s;
+
+    import java.util.List;
+    import org.assemblyengine.authoring.api.Authoring;
+    import org.assemblyengine.authoring.api.AuthoringRegistry;
+    import org.assemblyengine.authoring.api.SolverDeclaration;
+    import org.assemblyengine.extension.api.Name;
+
+    public final class Entry implements Authoring {
+      @Override
+      public void register(AuthoringRegistry registry) {
+        Solving solving = new Solving(%s, %s, %s);
+    %s  }
+    }
+    """
+        .formatted(pack, list(elements), list(reads), list(solved), registrations);
+  }
+
+  private static String list(Iterable<String> names) {
+    var quoted = new ArrayList<String>();
+    for (String name : names) quoted.add("\"" + name + "\"");
+    return quoted.isEmpty() ? "List.<String>of()" : "List.of(" + String.join(", ", quoted) + ")";
+  }
+
+  /// Compiles the source into a new directory, with the options the other generated components use.
+  private static Path compile(Map<String, String> sources) throws IOException {
+    Path classes = Files.createTempDirectory("chain-classes");
+    var units = new ArrayList<JavaFileObject>();
+    for (var source : new TreeMap<>(sources).entrySet()) {
+      units.add(
+          new SimpleJavaFileObject(
+              URI.create("string:///" + source.getKey()), JavaFileObject.Kind.SOURCE) {
+            @Override
+            public CharSequence getCharContent(boolean ignoreEncodingErrors) {
+              return source.getValue();
+            }
+          });
+    }
+    var task =
+        ToolProvider.getSystemJavaCompiler()
+            .getTask(
+                null,
+                null,
+                null,
+                List.of(
+                    "--release",
+                    "25",
+                    "-g:none",
+                    "-proc:none",
+                    "-classpath",
+                    System.getProperty("java.class.path"),
+                    "-d",
+                    classes.toString()),
+                null,
+                units);
+    if (!task.call()) throw new IllegalStateException("the fixture component does not compile");
+    return classes;
+  }
+
+  private static List<FixtureZip.Entry> classes(Path directory) throws IOException {
+    var entries = new ArrayList<FixtureZip.Entry>();
+    try (Stream<Path> walk = Files.walk(directory)) {
+      for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
+        entries.add(
+            new FixtureZip.Entry(
+                directory.relativize(file).toString().replace('\\', '/'),
+                new FixtureZip.Bytes(Files.readAllBytes(file))));
+      }
+    }
+    return entries;
+  }
+
+  /// The source of the solver of a component, with a marker for its package.
+  private static String template() throws IOException {
+    try (var input =
+        StaleComponents.class
+            .getClassLoader()
+            .getResourceAsStream("fixture-chain/Solving.java.txt")) {
+      if (input == null) throw new IOException("missing the source of the fixture solver");
+      return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+    }
+  }
+}

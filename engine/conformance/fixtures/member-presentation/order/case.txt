@@ -1,0 +1,1 @@
+A registration reports only its first invalid fact or declaration. Checks groups first, then visits presentation attachments in their supplied order, with attachment and default checks before other facts and fields. Pins two earlier refusals, a reserved part member and an empty choice, ahead of presentation. Verifies `R-PRESENT-7`.

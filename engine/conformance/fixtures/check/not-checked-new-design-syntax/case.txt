@@ -1,0 +1,1 @@
+A new file lamp.ae with no closing brace sits beside the designs that were applied, which are as they were: it has no canonical form, so the designs count as changed on its own and the check is AE6010 designs_changed, although every cell of the applied plan holds what it wrote.

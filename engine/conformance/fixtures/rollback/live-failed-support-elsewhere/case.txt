@@ -1,0 +1,1 @@
+A support_removed failure whose place is beside no cell of the request names nothing the rollback can leave, so the run ends as any other failure does (R-ROLLBACK-211, R-ROLLBACK-13).

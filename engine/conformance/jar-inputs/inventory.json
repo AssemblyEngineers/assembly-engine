@@ -1,0 +1,2951 @@
+{
+  "format": 1,
+  "artifacts": [
+    {
+      "path": "engine/conformance/fixtures/assets-build/client-not-a-zip/inputs/junk.jar",
+      "classification": "retained",
+      "sha256": "bb81a2fd7185fcabb3e46254cfac3a6cbd703e7ac0e407e1efe1ca927f9c0a16",
+      "reason": "Intentional plain-text malformed archive input"
+    },
+    {
+      "path": "engine/conformance/fixtures/assets-build/mod-duplicate-nested-name/inputs/mods/m.jar/META-INF/jars/x.jar",
+      "classification": "retained",
+      "sha256": "dcebecd573ac311f8f4ad9b527698dedd14a8f790c7352dc6155f59b3c0dc8b5",
+      "reason": "Intentional plain-text malformed archive input"
+    },
+    {
+      "path": "engine/conformance/fixtures/assets-build/mod-not-a-zip-slash/inputs/mods/broken.jar",
+      "classification": "retained",
+      "sha256": "1721cb4d8c135c7575efd443d1bf10948601f454a3a59bb422e7258717f373bb",
+      "reason": "Intentional plain-text malformed archive input"
+    },
+    {
+      "path": "engine/conformance/fixtures/assets-build/mods-hidden-files/inputs/mods/._a.jar",
+      "classification": "retained",
+      "sha256": "916cba14b89fb122a6438a091bdae89dba42d8606f0ba4432b4b48f0d3127a2a",
+      "reason": "Intentional plain-text malformed archive input"
+    },
+    {
+      "path": "engine/conformance/fixtures/assets-build/names-read-only-where-read/inputs/p.zip/META-INF/jars/x.jar",
+      "classification": "retained",
+      "sha256": "dcebecd573ac311f8f4ad9b527698dedd14a8f790c7352dc6155f59b3c0dc8b5",
+      "reason": "Intentional plain-text malformed archive input"
+    },
+    {
+      "path": "engine/conformance/fixtures/assets-build/nested-too-deep/inputs/mods/m.jar/META-INF/jars/l2.jar/META-INF/jars/l3.jar/META-INF/jars/l4.jar/META-INF/jars/l5.jar/META-INF/jars/l6.jar/META-INF/jars/l7.jar/META-INF/jars/l8.jar/META-INF/jars/l9.jar",
+      "classification": "retained",
+      "sha256": "fad084761525a5880048447e55cb3e5fabe40db95a6b4d4513d823db5f0dae95",
+      "reason": "Intentional plain-text malformed archive input"
+    },
+    {
+      "path": "engine/conformance/fixtures/assets-build/refusals-in-reading-order/inputs/mods/a.jar",
+      "classification": "retained",
+      "sha256": "1721cb4d8c135c7575efd443d1bf10948601f454a3a59bb422e7258717f373bb",
+      "reason": "Intentional plain-text malformed archive input"
+    },
+    {
+      "path": "engine/conformance/fixtures/assets-build/refusals-in-reading-order/inputs/mods/c.jar/META-INF/jars/n.jar",
+      "classification": "retained",
+      "sha256": "448d2d5c4501dfc2f36ff2fcfc5111a4ca70d62fb50b6a607c3e445963b3acb5",
+      "reason": "Intentional plain-text malformed archive input"
+    },
+    {
+      "path": "engine/conformance/fixtures/assets-build/refusals-in-reading-order/inputs/mods/d.jar/META-INF/jars/bad.jar",
+      "classification": "retained",
+      "sha256": "1cece319f08c92caf7bf8f5d8d131e8a18b59b4f4f2c92a6a28737d8d1eb87e1",
+      "reason": "Intentional plain-text malformed archive input"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/engine-misses-authoring/.ae/components/8a32a9afd3572676234158d331f9f09ab0d33a10d769ab41f83be1f8bdfe7ef1.jar",
+      "classification": "generated",
+      "sha256": "8a32a9afd3572676234158d331f9f09ab0d33a10d769ab41f83be1f8bdfe7ef1",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/engine-misses-studio/.ae/components/555305e53dcb9c7d5954b45f705aa826d61d3d76b95c1c74eeb8aaa5e244b991.jar",
+      "classification": "generated",
+      "sha256": "555305e53dcb9c7d5954b45f705aa826d61d3d76b95c1c74eeb8aaa5e244b991",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/load-order-pairs/.ae/components/1212eb87cda67dcc5bf00abf171f39a5b40db055010a71ce61d743adf26d115a.jar",
+      "classification": "retained",
+      "sha256": "1212eb87cda67dcc5bf00abf171f39a5b40db055010a71ce61d743adf26d115a",
+      "reason": "Unbuilt outer classes preserve refusal ordering"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/load-order-pairs/.ae/components/3276ca1465881661a04721db25c2fd46b950315286c14e8e677974c13cba705c.jar",
+      "classification": "generated",
+      "sha256": "3276ca1465881661a04721db25c2fd46b950315286c14e8e677974c13cba705c",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/load-order-pairs/.ae/components/41d8e840aa4b571e6142ca8b1f08c09329eeab076b31e66ca188e7924e03ed41.jar",
+      "classification": "retained",
+      "sha256": "41d8e840aa4b571e6142ca8b1f08c09329eeab076b31e66ca188e7924e03ed41",
+      "reason": "Unbuilt outer classes preserve refusal ordering"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/load-order-pairs/.ae/components/47e32681ff6711465bf8c794b956db2da6565a444d98affbe118bb8ede387b87.jar",
+      "classification": "generated",
+      "sha256": "47e32681ff6711465bf8c794b956db2da6565a444d98affbe118bb8ede387b87",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/load-order-pairs/.ae/components/a2c03984e7c85ba3098cbccb4d0d74190b63c57911d0520197a94e5300815c5e.jar",
+      "classification": "generated",
+      "sha256": "a2c03984e7c85ba3098cbccb4d0d74190b63c57911d0520197a94e5300815c5e",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/load-order-pairs/.ae/components/cf50f6208deaf297853d50b04b7d71a33577e615d8891214bd6b1883e9aea5bd.jar",
+      "classification": "retained",
+      "sha256": "cf50f6208deaf297853d50b04b7d71a33577e615d8891214bd6b1883e9aea5bd",
+      "reason": "Unbuilt outer classes preserve refusal ordering"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/members-invalid/.ae/components/041276395a17936dbb5c6d49fd862507a3c3e32886bac97bb90a1da0df14d85d.jar",
+      "classification": "generated",
+      "sha256": "041276395a17936dbb5c6d49fd862507a3c3e32886bac97bb90a1da0df14d85d",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/members-invalid/.ae/components/4ccc3adb4841bd2a792220c4d9678a6d01da62a2f8175fc08cce6126acbca1ab.jar",
+      "classification": "retained",
+      "sha256": "4ccc3adb4841bd2a792220c4d9678a6d01da62a2f8175fc08cce6126acbca1ab",
+      "reason": "Invalid part declaration and empty engine classes"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/members-invalid/.ae/components/79189137012d58dccf38c8d21ff79e715461f86779d2ea98d9a40b9831c26516.jar",
+      "classification": "retained",
+      "sha256": "79189137012d58dccf38c8d21ff79e715461f86779d2ea98d9a40b9831c26516",
+      "reason": "Invalid part declaration and empty engine classes"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/missing-part/.ae/components/6ccabf25c195d5b4fe31ae1b2544bba648b55cb8f7a1f657a04bb5a9dabe2296.jar",
+      "classification": "generated",
+      "sha256": "6ccabf25c195d5b4fe31ae1b2544bba648b55cb8f7a1f657a04bb5a9dabe2296",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/missing-part/.ae/components/af42286a3974067665c40b1519340e74f706393cee3d9cae3defac96b0d79acc.jar",
+      "classification": "generated",
+      "sha256": "af42286a3974067665c40b1519340e74f706393cee3d9cae3defac96b0d79acc",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/order-undeclared-shared/.ae/components/1782dc5785598c6d1c1440bf1b94a3888dce8e5e818ef26611de50e7224a78bf.jar",
+      "classification": "generated",
+      "sha256": "1782dc5785598c6d1c1440bf1b94a3888dce8e5e818ef26611de50e7224a78bf",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/order-undeclared-shared/.ae/components/3fa262a7c906a2043ef0c591aa167b314b3cfb7e3294bae94e2de0340847b163.jar",
+      "classification": "retained",
+      "sha256": "3fa262a7c906a2043ef0c591aa167b314b3cfb7e3294bae94e2de0340847b163",
+      "reason": "Shared package and unbuilt classes"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/part-contents-unread/.ae/components/24b2eeb15226c51cff2828a836477b730ee94c11ef105bb678f657b646bae6a3.jar",
+      "classification": "generated",
+      "sha256": "24b2eeb15226c51cff2828a836477b730ee94c11ef105bb678f657b646bae6a3",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/part-contents-unread/.ae/components/b548dc7b7e4b4db75d7f9e305d9c9f4b4cb6715403b6467b3b3be839eb7f30e1.jar",
+      "classification": "generated",
+      "sha256": "b548dc7b7e4b4db75d7f9e305d9c9f4b4cb6715403b6467b3b3be839eb7f30e1",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/part-too-large/.ae/components/25e17e594adae5698b0437542f3b76b21918b702e1369c5f6038ba168cc347e7.jar",
+      "classification": "retained",
+      "sha256": "25e17e594adae5698b0437542f3b76b21918b702e1369c5f6038ba168cc347e7",
+      "reason": "Oversized part declaration and unbuilt class"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/parts-declared/.ae/components/d9f1205bf0ac2aa17b01f6562dbfd32be4b0a8e1abd5da8b80525582a41f3301.jar",
+      "classification": "generated",
+      "sha256": "d9f1205bf0ac2aa17b01f6562dbfd32be4b0a8e1abd5da8b80525582a41f3301",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/undeclared-part/.ae/components/6382085e35bc0e110b1144702660b3c4ad07437eca621694dcbfcbd2c99e2a00.jar",
+      "classification": "generated",
+      "sha256": "6382085e35bc0e110b1144702660b3c4ad07437eca621694dcbfcbd2c99e2a00",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/undeclared-part/.ae/components/63a7019161ed15cbb88e56ac869c51f49538ad88cd612078c658d6d6300265ea.jar",
+      "classification": "generated",
+      "sha256": "63a7019161ed15cbb88e56ac869c51f49538ad88cd612078c658d6d6300265ea",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/undeclared-part/.ae/components/931bcbb4b339aa1105456269a5b4fc0823e128608e60696e2d3ea2f3ac1190e8.jar",
+      "classification": "generated",
+      "sha256": "931bcbb4b339aa1105456269a5b4fc0823e128608e60696e2d3ea2f3ac1190e8",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/undeclared-part/.ae/components/964a8d45049934b2b34a149d8e15629cf21a6308dcfb1457a30074856d141646.jar",
+      "classification": "generated",
+      "sha256": "964a8d45049934b2b34a149d8e15629cf21a6308dcfb1457a30074856d141646",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-entry-invalid/.ae/components/2469bec8f54176def76dd67638b8859fb813e83b411899e6e820a1a00448893e.jar",
+      "classification": "generated",
+      "sha256": "2469bec8f54176def76dd67638b8859fb813e83b411899e6e820a1a00448893e",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-entry-invalid/.ae/components/6c33a327620bd67b0e80f3851add085083040fd1dbcf4d042dc04dd1d183be44.jar",
+      "classification": "generated",
+      "sha256": "6c33a327620bd67b0e80f3851add085083040fd1dbcf4d042dc04dd1d183be44",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-entry-invalid/.ae/components/4f4a992eceeeeae568c7570639180d34eb9a75216ca54340882b3fbcb184057d.jar",
+      "classification": "generated",
+      "sha256": "4f4a992eceeeeae568c7570639180d34eb9a75216ca54340882b3fbcb184057d",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-entry-invalid/.ae/components/4510e914becd60f1f360fe5c44d1f19c0abcebd5f0544da54395a5e1b4fcf332.jar",
+      "classification": "generated",
+      "sha256": "4510e914becd60f1f360fe5c44d1f19c0abcebd5f0544da54395a5e1b4fcf332",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-entry-invalid/.ae/components/75d07dac2eb8648470788c4b9458d949d842f0a83f5e76370cdc14a71b4574b4.jar",
+      "classification": "generated",
+      "sha256": "75d07dac2eb8648470788c4b9458d949d842f0a83f5e76370cdc14a71b4574b4",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-entry-invalid/.ae/components/451831e9d6f854693d9bca895f990ef761d97abbe6d6d4f9146632c7375c7bf0.jar",
+      "classification": "generated",
+      "sha256": "451831e9d6f854693d9bca895f990ef761d97abbe6d6d4f9146632c7375c7bf0",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-entry-invalid/.ae/components/53f6a75fac923c7cd10c0c6e79e3338b29c171f393436a623041f08e8cea0105.jar",
+      "classification": "generated",
+      "sha256": "53f6a75fac923c7cd10c0c6e79e3338b29c171f393436a623041f08e8cea0105",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-entry-invalid/.ae/components/8a9967de3265aff6f79351c2f0cd25a53c824897c8e40a62e10cfe8e8c8491f6.jar",
+      "classification": "generated",
+      "sha256": "8a9967de3265aff6f79351c2f0cd25a53c824897c8e40a62e10cfe8e8c8491f6",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-misses-engine/.ae/components/ec3e7d1383ee7a51b5abd9cc19ed3ed3fe0fba8ebba7fb15a254e35eb6fd885b.jar",
+      "classification": "generated",
+      "sha256": "ec3e7d1383ee7a51b5abd9cc19ed3ed3fe0fba8ebba7fb15a254e35eb6fd885b",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-misses-engine-internal/.ae/components/8f4d2f089a8b669648e90c556724386a3f17594bb6f48d340b476a109372a4fd.jar",
+      "classification": "generated",
+      "sha256": "8f4d2f089a8b669648e90c556724386a3f17594bb6f48d340b476a109372a4fd",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-misses-engine-internal/.ae/components/456f69154d75c0acec18f1b05451ab0f97d6c2330194e72840fa90d5e071645d.jar",
+      "classification": "generated",
+      "sha256": "456f69154d75c0acec18f1b05451ab0f97d6c2330194e72840fa90d5e071645d",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-misses-outside/.ae/components/b00692f0dbb0e9064f03ff9f94615292116d714dfab81d4e1926dcc55c08aa36.jar",
+      "classification": "generated",
+      "sha256": "b00692f0dbb0e9064f03ff9f94615292116d714dfab81d4e1926dcc55c08aa36",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-misses-outside/.ae/components/68bb7a8790b75bd3e7898deb6a8fb827d51be2b20a5897c982bad3a570d084af.jar",
+      "classification": "generated",
+      "sha256": "68bb7a8790b75bd3e7898deb6a8fb827d51be2b20a5897c982bad3a570d084af",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-misses-studio/.ae/components/6d88b99a80599b619e3143ab5056f41bd138a532373868b914ddfe55c3344f89.jar",
+      "classification": "generated",
+      "sha256": "6d88b99a80599b619e3143ab5056f41bd138a532373868b914ddfe55c3344f89",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-misses-unexported/.ae/components/bb67c56958642a892c33caa87049b38b32ceb22857985aca3806f1677b564d27.jar",
+      "classification": "generated",
+      "sha256": "bb67c56958642a892c33caa87049b38b32ceb22857985aca3806f1677b564d27",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-misses-unexported/.ae/components/d27712c057a525b7308495a5759e6a2cd292e3e3e36790c6721c2e09b9f0d70d.jar",
+      "classification": "generated",
+      "sha256": "d27712c057a525b7308495a5759e6a2cd292e3e3e36790c6721c2e09b9f0d70d",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-order-pairs/.ae/components/0334ee6a0e890d77313d277f6ddf15dba5cc888d8d360760ef7e8177ddd482e8.jar",
+      "classification": "generated",
+      "sha256": "0334ee6a0e890d77313d277f6ddf15dba5cc888d8d360760ef7e8177ddd482e8",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-order-pairs/.ae/components/d7a1b0dda4868b73e9534feab23c2e84e7bd655d9386c9702073e5ce11f19fad.jar",
+      "classification": "generated",
+      "sha256": "d7a1b0dda4868b73e9534feab23c2e84e7bd655d9386c9702073e5ce11f19fad",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-order-pairs/.ae/components/1df4d62458db2278c173831d12b5a9538f4f4160444cbde36fa119828d5f03ee.jar",
+      "classification": "generated",
+      "sha256": "1df4d62458db2278c173831d12b5a9538f4f4160444cbde36fa119828d5f03ee",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-order-pairs/.ae/components/49af992c4a49c2d7114a5ff61abec1aab8fc49928ea3d8bae92b04a89c7d6350.jar",
+      "classification": "generated",
+      "sha256": "49af992c4a49c2d7114a5ff61abec1aab8fc49928ea3d8bae92b04a89c7d6350",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-order-pairs/.ae/components/645e18977cc5889d0d837483098e68cc34ac859d08bf1a3d3952f8c80ea36b0c.jar",
+      "classification": "generated",
+      "sha256": "645e18977cc5889d0d837483098e68cc34ac859d08bf1a3d3952f8c80ea36b0c",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-order-pairs/.ae/components/73f02f6c8e95dd7576e8a430ec4505b2d12216d441b14cbb30b42567f3cd90ea.jar",
+      "classification": "generated",
+      "sha256": "73f02f6c8e95dd7576e8a430ec4505b2d12216d441b14cbb30b42567f3cd90ea",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-order-pairs/.ae/components/e3593ae807727ac2045376113eb874806cde13c3154e40c93c129227b8af611a.jar",
+      "classification": "generated",
+      "sha256": "e3593ae807727ac2045376113eb874806cde13c3154e40c93c129227b8af611a",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-order-pairs/.ae/components/c0766e89dfd786155fd27fef68c314dc779c49e75e75f71812be697069d878d4.jar",
+      "classification": "generated",
+      "sha256": "c0766e89dfd786155fd27fef68c314dc779c49e75e75f71812be697069d878d4",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-order-pairs/.ae/components/6a7c5379780b873755ef21f30759b622573dcb55654bd182f99f03c0067671b2.jar",
+      "classification": "generated",
+      "sha256": "6a7c5379780b873755ef21f30759b622573dcb55654bd182f99f03c0067671b2",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-order-pairs/.ae/components/e7a14c286570b588f6754b0ce2aff7c00fb9cf30075ce7f9adb97b23a149c89e.jar",
+      "classification": "generated",
+      "sha256": "e7a14c286570b588f6754b0ce2aff7c00fb9cf30075ce7f9adb97b23a149c89e",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-order-pairs/.ae/components/4c6372582cdd805f0ff2ff84d28c78ef8d371da5145e3c110b1b3a8d68799a8e.jar",
+      "classification": "generated",
+      "sha256": "4c6372582cdd805f0ff2ff84d28c78ef8d371da5145e3c110b1b3a8d68799a8e",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-order-pairs/.ae/components/ae577813a0cdfc8b343988ae4663827d95f4422bbf20fcc44570e160eda54f40.jar",
+      "classification": "generated",
+      "sha256": "ae577813a0cdfc8b343988ae4663827d95f4422bbf20fcc44570e160eda54f40",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-part-jar/.ae/components/276bcb41a16eb656fff33972b4533921cbcdcfacff7a466e90a331cc20825fae.jar",
+      "classification": "generated",
+      "sha256": "276bcb41a16eb656fff33972b4533921cbcdcfacff7a466e90a331cc20825fae",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-part-jar/.ae/components/1fcbcdf1d04d407d5e9e81f74b1febdbb366a58901138e82a8b4f3dbe69ee732.jar",
+      "classification": "generated",
+      "sha256": "1fcbcdf1d04d407d5e9e81f74b1febdbb366a58901138e82a8b4f3dbe69ee732",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-part-jar/.ae/components/9d9df168cf9f510038fdc0e905d6d3ab25fbdd7c1510cd755cc0d4cd1b215e03.jar",
+      "classification": "generated",
+      "sha256": "9d9df168cf9f510038fdc0e905d6d3ab25fbdd7c1510cd755cc0d4cd1b215e03",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-part-jar/.ae/components/98ef8c742796bd52e8adef76b8aef02c9958bb3689c4d881b0e5f731410f01df.jar",
+      "classification": "generated",
+      "sha256": "98ef8c742796bd52e8adef76b8aef02c9958bb3689c4d881b0e5f731410f01df",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-part-jar/.ae/components/59d7b506e5e784da3a6c8a42b1cfa90b9dca15258a417570c684da961f13c83f.jar",
+      "classification": "generated",
+      "sha256": "59d7b506e5e784da3a6c8a42b1cfa90b9dca15258a417570c684da961f13c83f",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-part-jar/.ae/components/a274cc054da700b692b47e9fe36c65823f39cf1bac78c30778cad8aef77952ab.jar",
+      "classification": "generated",
+      "sha256": "a274cc054da700b692b47e9fe36c65823f39cf1bac78c30778cad8aef77952ab",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-part-jar/.ae/components/2fb9c05459bb0d3d13c2a2dabdaf40bbb1608bddd303dbdab4af70e05650963f.jar",
+      "classification": "generated",
+      "sha256": "2fb9c05459bb0d3d13c2a2dabdaf40bbb1608bddd303dbdab4af70e05650963f",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-part-jar/.ae/components/b298decc445275aec1851911aa09d62aa76e521ed606f6061cb3c31a4c933239.jar",
+      "classification": "generated",
+      "sha256": "b298decc445275aec1851911aa09d62aa76e521ed606f6061cb3c31a4c933239",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-part-jar/.ae/components/9fc8aed7eee6bc8c20b5538d7ff70755644c2c0c0fda566cf51458dbe7ef3fff.jar",
+      "classification": "generated",
+      "sha256": "9fc8aed7eee6bc8c20b5538d7ff70755644c2c0c0fda566cf51458dbe7ef3fff",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-part-jar/.ae/components/db8207089427f8587f6e2c7d465ab406e9590cdcb01f04cb7acb8bb3638305dc.jar",
+      "classification": "generated",
+      "sha256": "db8207089427f8587f6e2c7d465ab406e9590cdcb01f04cb7acb8bb3638305dc",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-routes/.ae/components/8aa36406f754c0494c2fe3b92edfa1ef92a7144a805f69467fff93662f022357.jar",
+      "classification": "generated",
+      "sha256": "8aa36406f754c0494c2fe3b92edfa1ef92a7144a805f69467fff93662f022357",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-routes/.ae/components/f9b33d41c21ecd8518bbaba9347109168998706c9eb29fa28ab0c813e9fbe4f7.jar",
+      "classification": "generated",
+      "sha256": "f9b33d41c21ecd8518bbaba9347109168998706c9eb29fa28ab0c813e9fbe4f7",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/authoring/worker-routes/.ae/components/84a4e6504260bb4052ba5abab74d4f1f97f84330bf929b8232c2be8aba5056e9.jar",
+      "classification": "generated",
+      "sha256": "84a4e6504260bb4052ba5abab74d4f1f97f84330bf929b8232c2be8aba5056e9",
+      "reason": "Engine and nested part sources, exact resources, and explicit part archive transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/asymmetric-good-and-bad/.ae/components/60014be8cf13b010687adb2fa87b67b543e7ffda6729d4b9c9ba9a6149752064.jar",
+      "classification": "generated",
+      "sha256": "60014be8cf13b010687adb2fa87b67b543e7ffda6729d4b9c9ba9a6149752064",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/asymmetric-not-listed-back/.ae/components/d057fe1ca9342d556060ce6515a4877c3dd6178eb0c56b1b0768b02c3867f168.jar",
+      "classification": "generated",
+      "sha256": "d057fe1ca9342d556060ce6515a4877c3dd6178eb0c56b1b0768b02c3867f168",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/asymmetric-several/.ae/components/787e8a1c89d78cfb15297a3b9ab7021e63d6cb201beca04d69358b203c9dc4fe.jar",
+      "classification": "generated",
+      "sha256": "787e8a1c89d78cfb15297a3b9ab7021e63d6cb201beca04d69358b203c9dc4fe",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/asymmetric-undeclared/.ae/components/a7ad94b8295a21a088aabf16a33780c07b0ed9e6e2e9bc06f2fa6f6069ed8f14.jar",
+      "classification": "generated",
+      "sha256": "a7ad94b8295a21a088aabf16a33780c07b0ed9e6e2e9bc06f2fa6f6069ed8f14",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/components-first/.ae/components/f24241a387cab6ccc7d6d1421177d68aa472927c3eb7ca0868d1ed7c78e09edd.jar",
+      "classification": "generated",
+      "sha256": "f24241a387cab6ccc7d6d1421177d68aa472927c3eb7ca0868d1ed7c78e09edd",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/connection-and-transition/.ae/components/888fa3238ab33b40e04e445ce44197f02051c8ce7776324d0cec4dd176eb65a5.jar",
+      "classification": "generated",
+      "sha256": "888fa3238ab33b40e04e445ce44197f02051c8ce7776324d0cec4dd176eb65a5",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/connections/.ae/components/70508d58e8f8b171c2b93b9b7f31be0e7b60edfcc25297bcc38bf82b9dab4e42.jar",
+      "classification": "generated",
+      "sha256": "70508d58e8f8b171c2b93b9b7f31be0e7b60edfcc25297bcc38bf82b9dab4e42",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/declared/.ae/components/4d591c6f320e9d81c490fa478182bdb987ca3b888f9d5bbe4f49ec6db53dca70.jar",
+      "classification": "generated",
+      "sha256": "4d591c6f320e9d81c490fa478182bdb987ca3b888f9d5bbe4f49ec6db53dca70",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/empty-merge/.ae/components/573e9deb3e03fbe4e6e1d80445c24efb77421ae7167ff66dc04d858566af4948.jar",
+      "classification": "generated",
+      "sha256": "573e9deb3e03fbe4e6e1d80445c24efb77421ae7167ff66dc04d858566af4948",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/findings-order/.ae/components/11a236eb9e98e5e992b73379d80a203433e17e0bb3641c90de30868109f62170.jar",
+      "classification": "generated",
+      "sha256": "11a236eb9e98e5e992b73379d80a203433e17e0bb3641c90de30868109f62170",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/findings-order/.ae/components/b0d452238d6b02b3793504f14e7be6c0b489ff6cf2e990cb8f20c72123d76382.jar",
+      "classification": "generated",
+      "sha256": "b0d452238d6b02b3793504f14e7be6c0b489ff6cf2e990cb8f20c72123d76382",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/findings-order/.ae/components/f24241a387cab6ccc7d6d1421177d68aa472927c3eb7ca0868d1ed7c78e09edd.jar",
+      "classification": "generated",
+      "sha256": "f24241a387cab6ccc7d6d1421177d68aa472927c3eb7ca0868d1ed7c78e09edd",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/first-rule-only/.ae/components/4d591c6f320e9d81c490fa478182bdb987ca3b888f9d5bbe4f49ec6db53dca70.jar",
+      "classification": "generated",
+      "sha256": "4d591c6f320e9d81c490fa478182bdb987ca3b888f9d5bbe4f49ec6db53dca70",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/first-rule-only/.ae/components/787e8a1c89d78cfb15297a3b9ab7021e63d6cb201beca04d69358b203c9dc4fe.jar",
+      "classification": "generated",
+      "sha256": "787e8a1c89d78cfb15297a3b9ab7021e63d6cb201beca04d69358b203c9dc4fe",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/first-rule-only/.ae/components/a1cbcf496b1f1debce42aa44551d2d435f09dc9a0b9974186e14067537bfd7a5.jar",
+      "classification": "generated",
+      "sha256": "a1cbcf496b1f1debce42aa44551d2d435f09dc9a0b9974186e14067537bfd7a5",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/invalid-members-direction/.ae/components/79ae329ebc945a46823834eade7d1bf9326c0492442c0988a0b63f578724b3fe.jar",
+      "classification": "generated",
+      "sha256": "79ae329ebc945a46823834eade7d1bf9326c0492442c0988a0b63f578724b3fe",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/invalid-members-id-path/.ae/components/198e111bdc288228993ac09980e8b428466dc5c32c9c5b60755bcaba96446981.jar",
+      "classification": "generated",
+      "sha256": "198e111bdc288228993ac09980e8b428466dc5c32c9c5b60755bcaba96446981",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/invalid-members-kept-empty/.ae/components/f47704254c134f0fdd3c56f914e87f6c68e86bd91d1256fd8f930c40fa20996d.jar",
+      "classification": "generated",
+      "sha256": "f47704254c134f0fdd3c56f914e87f6c68e86bd91d1256fd8f930c40fa20996d",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/invalid-members-kept-role/.ae/components/487d0002bec2dad1f0f0e088831c30fe3cff00a0c0e5edf70644aaa446b9c9ac.jar",
+      "classification": "generated",
+      "sha256": "487d0002bec2dad1f0f0e088831c30fe3cff00a0c0e5edf70644aaa446b9c9ac",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/invalid-members-key/.ae/components/5ca442fb72cad0806797658be087a5e641ad8f16bb77cc34434de20f72fd6ab1.jar",
+      "classification": "generated",
+      "sha256": "5ca442fb72cad0806797658be087a5e641ad8f16bb77cc34434de20f72fd6ab1",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/invalid-members-neighbors/.ae/components/8c3e3f4a2e876656934c756acf55ccc62c42b79d42ee6faa42d7d092789311c1.jar",
+      "classification": "generated",
+      "sha256": "8c3e3f4a2e876656934c756acf55ccc62c42b79d42ee6faa42d7d092789311c1",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/invalid-members-no-mask/.ae/components/7174f3d860c3b8101fa8f13ce6455ef893314aad098c34c4c60bc3c715689026.jar",
+      "classification": "generated",
+      "sha256": "7174f3d860c3b8101fa8f13ce6455ef893314aad098c34c4c60bc3c715689026",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/invalid-members-null/.ae/components/ff210d8fd734706cdb03d2173d58f78202e52e725e746cc2ad10969bb099dc55.jar",
+      "classification": "generated",
+      "sha256": "ff210d8fd734706cdb03d2173d58f78202e52e725e746cc2ad10969bb099dc55",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/invalid-members-payload/.ae/components/98e6642a0c5bfa0be4a222de872ea72a5774b35ed7e488e3a52c90d285fbc87e.jar",
+      "classification": "generated",
+      "sha256": "98e6642a0c5bfa0be4a222de872ea72a5774b35ed7e488e3a52c90d285fbc87e",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/invalid-members-post/.ae/components/5e9febefcebeb9a4c585e082c86147606f47e328e7c4926e581b3bdf3dad87b0.jar",
+      "classification": "generated",
+      "sha256": "5e9febefcebeb9a4c585e082c86147606f47e328e7c4926e581b3bdf3dad87b0",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/invalid-members-raises-post/.ae/components/5edb9bb7daa32888e4d757fa5dc0efcfa645bf68fadb5e2ba4eb3a49ac61991f.jar",
+      "classification": "generated",
+      "sha256": "5edb9bb7daa32888e4d757fa5dc0efcfa645bf68fadb5e2ba4eb3a49ac61991f",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/invalid-members-repeated-neighbor/.ae/components/6f6fb2a212f6e981528c3ac3abbdfe6fac400a8ca9a41bb781f35d0d48f057a7.jar",
+      "classification": "generated",
+      "sha256": "6f6fb2a212f6e981528c3ac3abbdfe6fac400a8ca9a41bb781f35d0d48f057a7",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/invalid-members-role/.ae/components/ed373cca704df7c917b137bd005aca9868f7eee3a7c53207fd9e93c5630ffebb.jar",
+      "classification": "generated",
+      "sha256": "ed373cca704df7c917b137bd005aca9868f7eee3a7c53207fd9e93c5630ffebb",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/invalid-members-sturdy-block/.ae/components/196b9bae892af93be8572a2a61fcaa21662e33a757303c9493b8cc46139f847b.jar",
+      "classification": "generated",
+      "sha256": "196b9bae892af93be8572a2a61fcaa21662e33a757303c9493b8cc46139f847b",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/invalid-members-sturdy-face/.ae/components/5db4b413ec98cd1276548c55c3f8c0533581a6c6dc9fbb8233ce1d19c9510936.jar",
+      "classification": "generated",
+      "sha256": "5db4b413ec98cd1276548c55c3f8c0533581a6c6dc9fbb8233ce1d19c9510936",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/invalid-members-unknown/.ae/components/2f97f05910dd57f03671cde26e2a78b0f6cfeb4cc612a8f2f23b0a91776c4fd4.jar",
+      "classification": "generated",
+      "sha256": "2f97f05910dd57f03671cde26e2a78b0f6cfeb4cc612a8f2f23b0a91776c4fd4",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/invalid-members-when/.ae/components/3a9cde2275cd88c33032d49442d32b787aaf593c7493c310f90dc6771a238680.jar",
+      "classification": "generated",
+      "sha256": "3a9cde2275cd88c33032d49442d32b787aaf593c7493c310f90dc6771a238680",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/layout-free/.ae/components/7f7026516e9d18630a338ebd28c58beaa7e5a59b8bca8717107f55801bbb8760.jar",
+      "classification": "generated",
+      "sha256": "7f7026516e9d18630a338ebd28c58beaa7e5a59b8bca8717107f55801bbb8760",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/lock-absent/.ae/components/f24241a387cab6ccc7d6d1421177d68aa472927c3eb7ca0868d1ed7c78e09edd.jar",
+      "classification": "generated",
+      "sha256": "f24241a387cab6ccc7d6d1421177d68aa472927c3eb7ca0868d1ed7c78e09edd",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/masked-merge/.ae/components/1f6ba790421db8d684ca2cdacc819bea9102b15a829dc0df8fd54ffd06d79ef5.jar",
+      "classification": "generated",
+      "sha256": "1f6ba790421db8d684ca2cdacc819bea9102b15a829dc0df8fd54ffd06d79ef5",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/merge/.ae/components/98d0c18bd991fe91da3fe590db8a24540a1791476e27d1a644e7bf13c4c4f132.jar",
+      "classification": "generated",
+      "sha256": "98d0c18bd991fe91da3fe590db8a24540a1791476e27d1a644e7bf13c4c4f132",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/nested-file/.ae/components/4d591c6f320e9d81c490fa478182bdb987ca3b888f9d5bbe4f49ec6db53dca70.jar",
+      "classification": "generated",
+      "sha256": "4d591c6f320e9d81c490fa478182bdb987ca3b888f9d5bbe4f49ec6db53dca70",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/nested-file/.ae/components/a0d0791cdb6ff3ad79c8f88fb40ede0f1589b8065bee472aecd902fbfaeca079.jar",
+      "classification": "generated",
+      "sha256": "a0d0791cdb6ff3ad79c8f88fb40ede0f1589b8065bee472aecd902fbfaeca079",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/not-a-value-fraction/.ae/components/55a861fc2087cc92a335c617455748909b434760894d9200d6658ff72dea75f0.jar",
+      "classification": "generated",
+      "sha256": "55a861fc2087cc92a335c617455748909b434760894d9200d6658ff72dea75f0",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/not-a-value-repeated-key/.ae/components/ed7b9567f768fb45c9d6eed6ec89acbb04223e2805e0fa923254a08891dc5dfa.jar",
+      "classification": "generated",
+      "sha256": "ed7b9567f768fb45c9d6eed6ec89acbb04223e2805e0fa923254a08891dc5dfa",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/not-a-value-utf8/.ae/components/f96bff70cd589216260868ef3a35f241512e9b7e43b47101185a6f51a80d99ce.jar",
+      "classification": "generated",
+      "sha256": "f96bff70cd589216260868ef3a35f241512e9b7e43b47101185a6f51a80d99ce",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/partial-masked-merge/.ae/components/f2b51fe9576ebf4d60985279d0c939225f5deb75707ad3a0159a81caf32aa2ee.jar",
+      "classification": "generated",
+      "sha256": "f2b51fe9576ebf4d60985279d0c939225f5deb75707ad3a0159a81caf32aa2ee",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/physics/.ae/components/e436fce9f7367b99e80f99dc28b8d05f73cb168e8dd61b589f87bad4779d959d.jar",
+      "classification": "generated",
+      "sha256": "e436fce9f7367b99e80f99dc28b8d05f73cb168e8dd61b589f87bad4779d959d",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/post/.ae/components/45ec32902a6d22b317120bef4b574aa17f16b0450a0a5a24232542f9d3d43f31.jar",
+      "classification": "generated",
+      "sha256": "45ec32902a6d22b317120bef4b574aa17f16b0450a0a5a24232542f9d3d43f31",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/post-and-connection/.ae/components/9438dff2b020aa2c7360767fd073bfdf28ad929c024124b2bd657ec2325da351.jar",
+      "classification": "generated",
+      "sha256": "9438dff2b020aa2c7360767fd073bfdf28ad929c024124b2bd657ec2325da351",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/predicted-post/.ae/components/342d5b652795faecd947a09429edf980d48650d07e951bc92419c55e31d50a34.jar",
+      "classification": "generated",
+      "sha256": "342d5b652795faecd947a09429edf980d48650d07e951bc92419c55e31d50a34",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/repeated-masked-merge/.ae/components/e66a749dbe89313be6617df78c2576618c83f72763210e0ef4e5c832dad69ac7.jar",
+      "classification": "generated",
+      "sha256": "e66a749dbe89313be6617df78c2576618c83f72763210e0ef4e5c832dad69ac7",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/repeated-merge/.ae/components/5eb4ec246acb8f542c1a49ec2943c9e006a62d630241040f81af0cfb390e9a1d.jar",
+      "classification": "generated",
+      "sha256": "5eb4ec246acb8f542c1a49ec2943c9e006a62d630241040f81af0cfb390e9a1d",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/shared-before-connection/.ae/components/4d591c6f320e9d81c490fa478182bdb987ca3b888f9d5bbe4f49ec6db53dca70.jar",
+      "classification": "generated",
+      "sha256": "4d591c6f320e9d81c490fa478182bdb987ca3b888f9d5bbe4f49ec6db53dca70",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/shared-before-connection/.ae/components/7f7026516e9d18630a338ebd28c58beaa7e5a59b8bca8717107f55801bbb8760.jar",
+      "classification": "generated",
+      "sha256": "7f7026516e9d18630a338ebd28c58beaa7e5a59b8bca8717107f55801bbb8760",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/shared-before-connection/.ae/components/9060bef7513e8c1e0cfe2c390b3e06e4e30c8ea3372195fb4fa288c85edc8420.jar",
+      "classification": "generated",
+      "sha256": "9060bef7513e8c1e0cfe2c390b3e06e4e30c8ea3372195fb4fa288c85edc8420",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/shared-before-masked-merge/.ae/components/1f6ba790421db8d684ca2cdacc819bea9102b15a829dc0df8fd54ffd06d79ef5.jar",
+      "classification": "generated",
+      "sha256": "1f6ba790421db8d684ca2cdacc819bea9102b15a829dc0df8fd54ffd06d79ef5",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/shared-before-masked-merge/.ae/components/730da89ccc8a49e6ee0fd31e4e23f297e9ceef8c7c997caa87b28ce1aae64a95.jar",
+      "classification": "generated",
+      "sha256": "730da89ccc8a49e6ee0fd31e4e23f297e9ceef8c7c997caa87b28ce1aae64a95",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/shared-before-masked-merge/.ae/components/8061350c817d96082a70b4a1ced2a7916d3fb8181e2772fbd393bb2dfac11d2d.jar",
+      "classification": "generated",
+      "sha256": "8061350c817d96082a70b4a1ced2a7916d3fb8181e2772fbd393bb2dfac11d2d",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/shared-before-merge/.ae/components/573e9deb3e03fbe4e6e1d80445c24efb77421ae7167ff66dc04d858566af4948.jar",
+      "classification": "generated",
+      "sha256": "573e9deb3e03fbe4e6e1d80445c24efb77421ae7167ff66dc04d858566af4948",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/shared-before-merge/.ae/components/730da89ccc8a49e6ee0fd31e4e23f297e9ceef8c7c997caa87b28ce1aae64a95.jar",
+      "classification": "generated",
+      "sha256": "730da89ccc8a49e6ee0fd31e4e23f297e9ceef8c7c997caa87b28ce1aae64a95",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/shared-before-merge/.ae/components/8061350c817d96082a70b4a1ced2a7916d3fb8181e2772fbd393bb2dfac11d2d.jar",
+      "classification": "generated",
+      "sha256": "8061350c817d96082a70b4a1ced2a7916d3fb8181e2772fbd393bb2dfac11d2d",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/shared-before-post/.ae/components/4d591c6f320e9d81c490fa478182bdb987ca3b888f9d5bbe4f49ec6db53dca70.jar",
+      "classification": "generated",
+      "sha256": "4d591c6f320e9d81c490fa478182bdb987ca3b888f9d5bbe4f49ec6db53dca70",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/shared-before-post/.ae/components/7f7026516e9d18630a338ebd28c58beaa7e5a59b8bca8717107f55801bbb8760.jar",
+      "classification": "generated",
+      "sha256": "7f7026516e9d18630a338ebd28c58beaa7e5a59b8bca8717107f55801bbb8760",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/shared-before-post/.ae/components/8efa7b64d4cf48b2c36e4a2a04f7a57c5e11ad1990f663d9f2aa670e22ab4a94.jar",
+      "classification": "generated",
+      "sha256": "8efa7b64d4cf48b2c36e4a2a04f7a57c5e11ad1990f663d9f2aa670e22ab4a94",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/shared-before-transition/.ae/components/4d591c6f320e9d81c490fa478182bdb987ca3b888f9d5bbe4f49ec6db53dca70.jar",
+      "classification": "generated",
+      "sha256": "4d591c6f320e9d81c490fa478182bdb987ca3b888f9d5bbe4f49ec6db53dca70",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/shared-before-transition/.ae/components/787e8a1c89d78cfb15297a3b9ab7021e63d6cb201beca04d69358b203c9dc4fe.jar",
+      "classification": "generated",
+      "sha256": "787e8a1c89d78cfb15297a3b9ab7021e63d6cb201beca04d69358b203c9dc4fe",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/shared-before-transition/.ae/components/7f7026516e9d18630a338ebd28c58beaa7e5a59b8bca8717107f55801bbb8760.jar",
+      "classification": "generated",
+      "sha256": "7f7026516e9d18630a338ebd28c58beaa7e5a59b8bca8717107f55801bbb8760",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/shared-family/.ae/components/4d591c6f320e9d81c490fa478182bdb987ca3b888f9d5bbe4f49ec6db53dca70.jar",
+      "classification": "generated",
+      "sha256": "4d591c6f320e9d81c490fa478182bdb987ca3b888f9d5bbe4f49ec6db53dca70",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/shared-family/.ae/components/7f7026516e9d18630a338ebd28c58beaa7e5a59b8bca8717107f55801bbb8760.jar",
+      "classification": "generated",
+      "sha256": "7f7026516e9d18630a338ebd28c58beaa7e5a59b8bca8717107f55801bbb8760",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/sturdy/.ae/components/330a78879c25193817e0db30e1df45dcac089312fb225b5668ba831243470e6a.jar",
+      "classification": "generated",
+      "sha256": "330a78879c25193817e0db30e1df45dcac089312fb225b5668ba831243470e6a",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/symmetric-transition/.ae/components/3f2e446065e3ee4f3fcaf10c3f72b57c267230ffe44a9005738a72abffe0adb6.jar",
+      "classification": "generated",
+      "sha256": "3f2e446065e3ee4f3fcaf10c3f72b57c267230ffe44a9005738a72abffe0adb6",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/symmetric-transition/.ae/components/92916a6ccb873b7a7c1e2e8d55aa9aae397c4fe11f741e26aab2f0da343fa66f.jar",
+      "classification": "generated",
+      "sha256": "92916a6ccb873b7a7c1e2e8d55aa9aae397c4fe11f741e26aab2f0da343fa66f",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/transition-connection-post-merge/.ae/components/14f5136b579ec6e4b3dc5ae4bbd2866a00f7751fb57cc14fc3c7ba12a07e8305.jar",
+      "classification": "generated",
+      "sha256": "14f5136b579ec6e4b3dc5ae4bbd2866a00f7751fb57cc14fc3c7ba12a07e8305",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/unlined-post/.ae/components/3c7ae475732fd7be0fac4661198e5471ebde110063859bb9694cf7aee7b65664.jar",
+      "classification": "generated",
+      "sha256": "3c7ae475732fd7be0fac4661198e5471ebde110063859bb9694cf7aee7b65664",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/unlined-post-fifth/.ae/components/882b727b13611ff9d5aedc90bf9302600b0646730bdd0968d6fe4820d55afbe2.jar",
+      "classification": "generated",
+      "sha256": "882b727b13611ff9d5aedc90bf9302600b0646730bdd0968d6fe4820d55afbe2",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/unmasked-connection/.ae/components/9060bef7513e8c1e0cfe2c390b3e06e4e30c8ea3372195fb4fa288c85edc8420.jar",
+      "classification": "generated",
+      "sha256": "9060bef7513e8c1e0cfe2c390b3e06e4e30c8ea3372195fb4fa288c85edc8420",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/check/landed-component-locked/site/.ae/components/f7481a1de1c607c5c9275952849ce520cb090c74e99f0bb725201f10b508dfd4.jar",
+      "classification": "generated",
+      "sha256": "f7481a1de1c607c5c9275952849ce520cb090c74e99f0bb725201f10b508dfd4",
+      "reason": "Initializer-throws component source reused without loading code"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/array-names/.ae/components/2ae88032a51603158212faa51b6a768c3108d694793ae6c863d5245921c905bb.jar",
+      "classification": "generated",
+      "sha256": "2ae88032a51603158212faa51b6a768c3108d694793ae6c863d5245921c905bb",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/array-names/.ae/components/bb5b24179d16b8ce4fedd7653dee0a52639c2e4430f486f6cc1a84530b88f0a3.jar",
+      "classification": "generated",
+      "sha256": "bb5b24179d16b8ce4fedd7653dee0a52639c2e4430f486f6cc1a84530b88f0a3",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/byte-buffer/.ae/components/9aab24dc43ddd4b6e48aa1c119a5e1fe6a33de3298220b86acd8b48be9170ee5.jar",
+      "classification": "generated",
+      "sha256": "9aab24dc43ddd4b6e48aa1c119a5e1fe6a33de3298220b86acd8b48be9170ee5",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/class-loader-escape/.ae/components/23ded3676f3afcd9752ece13c2679019c4662504d2e32384ffa56202b4a6e150.jar",
+      "classification": "generated",
+      "sha256": "23ded3676f3afcd9752ece13c2679019c4662504d2e32384ffa56202b4a6e150",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/class-loader-escape/.ae/components/2c4d46961570588491aa4e85ed831f875949fd2fa67f6074c52539176a0e617f.jar",
+      "classification": "generated",
+      "sha256": "2c4d46961570588491aa4e85ed831f875949fd2fa67f6074c52539176a0e617f",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/class-loader-escape/.ae/components/5f50df975197836eccdd9f04d66cde5ac62b36dad1bf9edab93c06c1422d2910.jar",
+      "classification": "generated",
+      "sha256": "5f50df975197836eccdd9f04d66cde5ac62b36dad1bf9edab93c06c1422d2910",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/class-loader-escape/.ae/components/993bb4b179b1b493f5df695cfbb3cdaef4a77320a8749c885cc637c24ecb8755.jar",
+      "classification": "generated",
+      "sha256": "993bb4b179b1b493f5df695cfbb3cdaef4a77320a8749c885cc637c24ecb8755",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/class-loader-escape/.ae/components/a84aa62e1f86cedfd9ed24440337336e7ad9b67dcfe455cd82d1e4278b1135aa.jar",
+      "classification": "generated",
+      "sha256": "a84aa62e1f86cedfd9ed24440337336e7ad9b67dcfe455cd82d1e4278b1135aa",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/class-loader-escape/.ae/components/ff8ab63641d57b50aecebd8ad68af61956dfcc1b47b54b0dbd2e03aea49a0ba6.jar",
+      "classification": "generated",
+      "sha256": "ff8ab63641d57b50aecebd8ad68af61956dfcc1b47b54b0dbd2e03aea49a0ba6",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/class-loader-escape-required/.ae/components/11cc1bc97002f38ca82bd1bc4a0b4f79dfeac55a4bcfd0a2e473166b0401c3e3.jar",
+      "classification": "generated",
+      "sha256": "11cc1bc97002f38ca82bd1bc4a0b4f79dfeac55a4bcfd0a2e473166b0401c3e3",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/class-loader-escape-required/.ae/components/a24a3ecb8b515e2e83d18808454ae00b31945adb8775a20844ee381ea4b0b4ae.jar",
+      "classification": "generated",
+      "sha256": "a24a3ecb8b515e2e83d18808454ae00b31945adb8775a20844ee381ea4b0b4ae",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/class-loader-escape-required/.ae/components/ab4b404d08b90f2562a39f0cf66f6877b81f11ef3222f5e2c226f2d41643b0b9.jar",
+      "classification": "generated",
+      "sha256": "ab4b404d08b90f2562a39f0cf66f6877b81f11ef3222f5e2c226f2d41643b0b9",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/class-loader-escape-required/.ae/components/bc7152c00505a974f966baf1c540f4092e9e05641fc54bf398c62f8bedb2907f.jar",
+      "classification": "generated",
+      "sha256": "bc7152c00505a974f966baf1c540f4092e9e05641fc54bf398c62f8bedb2907f",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/collections/.ae/components/24c74cbe44bc93e232874df55be2228c70db77cb6c4a44e9f2bbb561776c1d79.jar",
+      "classification": "generated",
+      "sha256": "24c74cbe44bc93e232874df55be2228c70db77cb6c4a44e9f2bbb561776c1d79",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/component-invalid-members/.ae/components/2d965a7a3a0c14f375f72cfa91face84caee1f4e8fb8787ad88ca587ca96202b.jar",
+      "classification": "retained",
+      "sha256": "2d965a7a3a0c14f375f72cfa91face84caee1f4e8fb8787ad88ca587ca96202b",
+      "reason": "Empty class before invalid descriptor member refusal"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/component-not-a-value/.ae/components/cfeb7b4e6f8d47d88acb7751e27ce1f822d649cb8c99e9502b6c68f49314223f.jar",
+      "classification": "retained",
+      "sha256": "cfeb7b4e6f8d47d88acb7751e27ce1f822d649cb8c99e9502b6c68f49314223f",
+      "reason": "Truncated descriptor and empty class"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/component-unknown-entry/.ae/components/e31677c367d3920dc6aa56c28a8be86f449c19a81f43846844c6394c28d28c9f.jar",
+      "classification": "retained",
+      "sha256": "e31677c367d3920dc6aa56c28a8be86f449c19a81f43846844c6394c28d28c9f",
+      "reason": "Missing declared entry and empty other class"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/component-unknown-export/.ae/components/be2763e57532505d3e1fc29201ed08c314c4084f1e29a77f2af705f5a7b24bad.jar",
+      "classification": "retained",
+      "sha256": "be2763e57532505d3e1fc29201ed08c314c4084f1e29a77f2af705f5a7b24bad",
+      "reason": "Export without a class and empty entry"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/component-unknown-requirement/.ae/components/d6a1fa4fe89ae09ff3303f736b4a09948b63cb101aaf12926109add345a923cf.jar",
+      "classification": "retained",
+      "sha256": "d6a1fa4fe89ae09ff3303f736b4a09948b63cb101aaf12926109add345a923cf",
+      "reason": "Unknown or self requirement and unbuilt classes"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/component-unknown-requirement/.ae/components/e56ad950386d6d0119c4271506672d9b49cd8d264469a08419a0f4c05df9182c.jar",
+      "classification": "retained",
+      "sha256": "e56ad950386d6d0119c4271506672d9b49cd8d264469a08419a0f4c05df9182c",
+      "reason": "Unknown or self requirement and unbuilt classes"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/component-unsupported-api/.ae/components/2bf4844a9d6d6b07e9acf092cdcc5a731aafa4c275e1655dc66df7873d188355.jar",
+      "classification": "retained",
+      "sha256": "2bf4844a9d6d6b07e9acf092cdcc5a731aafa4c275e1655dc66df7873d188355",
+      "reason": "Unsupported API level and empty class"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/component-unsupported-api/.ae/components/a779677e1d115f7a0081fbf58bd27518d11f879f2b9f523d0fe466eca2495b23.jar",
+      "classification": "retained",
+      "sha256": "a779677e1d115f7a0081fbf58bd27518d11f879f2b9f523d0fe466eca2495b23",
+      "reason": "Unsupported API level and empty class"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/component-unsupported-api/.ae/components/b5f0fbbf00864cf65408f89ac08898804726e70ad37c8c404ea325fdb8c0380a.jar",
+      "classification": "generated",
+      "sha256": "b5f0fbbf00864cf65408f89ac08898804726e70ad37c8c404ea325fdb8c0380a",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/component-unsupported-api/.ae/components/bf80b4c722c912edec755ae7f2d19b8a916ef3a793e7b8c5a1f0c726157519ff.jar",
+      "classification": "retained",
+      "sha256": "bf80b4c722c912edec755ae7f2d19b8a916ef3a793e7b8c5a1f0c726157519ff",
+      "reason": "Unsupported API level and empty class"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/component-unsupported-api/.ae/components/e2b6f7b72a8fe863771c874b95820475f6b8f8a9ff7d4defebd9e0113cae524b.jar",
+      "classification": "retained",
+      "sha256": "e2b6f7b72a8fe863771c874b95820475f6b8f8a9ff7d4defebd9e0113cae524b",
+      "reason": "Unsupported API level and empty class"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/component-wrong-id/.ae/components/3ac273c5d6bf4bfdd858b040f8dceee1a54fdea8149d5700783923302dd9fe03.jar",
+      "classification": "retained",
+      "sha256": "3ac273c5d6bf4bfdd858b040f8dceee1a54fdea8149d5700783923302dd9fe03",
+      "reason": "Wrong id and empty class"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/condition-seam-empty/.ae/components/41dd79a0a479323c657b8bea523c9fd11884532f868a4bb14700ac2f8be64ebe.jar",
+      "classification": "generated",
+      "sha256": "41dd79a0a479323c657b8bea523c9fd11884532f868a4bb14700ac2f8be64ebe",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/condition-seam-null/.ae/components/d09e43246188cee71f75fe30d9ce73f508c707f11bc01b4d4399895420e969b3.jar",
+      "classification": "generated",
+      "sha256": "d09e43246188cee71f75fe30d9ce73f508c707f11bc01b4d4399895420e969b3",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/condition-support-empty/.ae/components/4d93ceccf81eae6b65f0aedf39578edea7d18e3124f825ad82a77374643a392a.jar",
+      "classification": "generated",
+      "sha256": "4d93ceccf81eae6b65f0aedf39578edea7d18e3124f825ad82a77374643a392a",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/condition-support-null/.ae/components/8437048947eb39070078f29400f735d34f55882ca129f475b64d6b0d697fecaf.jar",
+      "classification": "generated",
+      "sha256": "8437048947eb39070078f29400f735d34f55882ca129f475b64d6b0d697fecaf",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/conditions-declared/.ae/components/d218ee26858fce07353bfd6f68f6409e8b92334177da58a6c5f677cbed392c58.jar",
+      "classification": "generated",
+      "sha256": "d218ee26858fce07353bfd6f68f6409e8b92334177da58a6c5f677cbed392c58",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/constructor-throws-checked/.ae/components/71b3d946e26ab05b9fb33e808ae8a9b003dd57fa79898f7b8e5a69db50e507e1.jar",
+      "classification": "generated",
+      "sha256": "71b3d946e26ab05b9fb33e808ae8a9b003dd57fa79898f7b8e5a69db50e507e1",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/constructor-throws-error/.ae/components/36f544ef6b1bf73cfc864516efec2baa575965837037707d7e9aee8c9e1b363d.jar",
+      "classification": "generated",
+      "sha256": "36f544ef6b1bf73cfc864516efec2baa575965837037707d7e9aee8c9e1b363d",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/digest-integer-member/.ae/components/cd224cee3fb5b168e258a99e8c55d9365f30c597b3f73c3ed372426273f82a0f.jar",
+      "classification": "generated",
+      "sha256": "cd224cee3fb5b168e258a99e8c55d9365f30c597b3f73c3ed372426273f82a0f",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/digest-legacy-feature-read/.ae/components/7dfc5961917784287102e8d59f145cf126366f8fca718f5bd1bb847d59dde22c.jar",
+      "classification": "generated",
+      "sha256": "7dfc5961917784287102e8d59f145cf126366f8fca718f5bd1bb847d59dde22c",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/digest-reads/.ae/components/10ded4cfc16146eaeb5efa4f93c55dd1e0cccbbf420e2d6ed0708fe23d827313.jar",
+      "classification": "generated",
+      "sha256": "10ded4cfc16146eaeb5efa4f93c55dd1e0cccbbf420e2d6ed0708fe23d827313",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/digest-solved-file/.ae/components/e5c9c6f0693ccbfd7b78abf40ccb2afbfaee216167e663bb6392a31a66f2a42a.jar",
+      "classification": "generated",
+      "sha256": "e5c9c6f0693ccbfd7b78abf40ccb2afbfaee216167e663bb6392a31a66f2a42a",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/duplicate-registration/.ae/components/2bfac470908700f5431e13df7dfc97d9633197001d9865286dae01fbcd464c20.jar",
+      "classification": "generated",
+      "sha256": "2bfac470908700f5431e13df7dfc97d9633197001d9865286dae01fbcd464c20",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/duplicate-registration/.ae/components/6d7e001dcc1c7394b8af8c3519d14d6cf5652e8d1101abd345a7ec6a73156087.jar",
+      "classification": "generated",
+      "sha256": "6d7e001dcc1c7394b8af8c3519d14d6cf5652e8d1101abd345a7ec6a73156087",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/first-rule-only/.ae/components/cafa71f961f2d6bc82825f22ce4a93049b7c7f2f9043a533f87a03ab80a5f766.jar",
+      "classification": "retained",
+      "sha256": "cafa71f961f2d6bc82825f22ce4a93049b7c7f2f9043a533f87a03ab80a5f766",
+      "reason": "Class-Path and versioned entry before absent descriptor"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/fresh-load/.ae/components/d426e7c38107f1739c1c9e5f3f5250c35c611b23bfa05c81815dcdc9b2677154.jar",
+      "classification": "generated",
+      "sha256": "d426e7c38107f1739c1c9e5f3f5250c35c611b23bfa05c81815dcdc9b2677154",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/hidden-canonical-json/.ae/components/47563ce5ffa5215698d68f8e28d9a58a92d0de1de8ce08b8b6c8cea6b1bf3c85.jar",
+      "classification": "generated",
+      "sha256": "47563ce5ffa5215698d68f8e28d9a58a92d0de1de8ce08b8b6c8cea6b1bf3c85",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/hidden-engine-core/.ae/components/e8c93dd9de748f9d5b35fe1daa31410bfebc276e8110d3c85f88dc4c493655bd.jar",
+      "classification": "generated",
+      "sha256": "e8c93dd9de748f9d5b35fe1daa31410bfebc276e8110d3c85f88dc4c493655bd",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/hidden-engine-isolation/.ae/components/2c78fea481af8dd3383f6ad84d0a0f6f637a46545ed4a05ee3d0bfe6b7aac04a.jar",
+      "classification": "generated",
+      "sha256": "2c78fea481af8dd3383f6ad84d0a0f6f637a46545ed4a05ee3d0bfe6b7aac04a",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/hidden-engine-registry/.ae/components/ea113c0e386f2bd8ebdcf3bbd2dcbbb57c1e692c3d386e92e3730b6b7398a8e5.jar",
+      "classification": "generated",
+      "sha256": "ea113c0e386f2bd8ebdcf3bbd2dcbbb57c1e692c3d386e92e3730b6b7398a8e5",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/hidden-internal/.ae/components/5a0cb7669666c6865ce3427782d43b477cb8d17b90b4c8129da06864af0c131f.jar",
+      "classification": "generated",
+      "sha256": "5a0cb7669666c6865ce3427782d43b477cb8d17b90b4c8129da06864af0c131f",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/hidden-internal/.ae/components/dd87697a8e3aa7f1107d2bdada2f8813bed9ea12538834e0f8589bc91ad78753.jar",
+      "classification": "generated",
+      "sha256": "dd87697a8e3aa7f1107d2bdada2f8813bed9ea12538834e0f8589bc91ad78753",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/hidden-internal/.ae/components/eb1b83aa73f762c97fe164a2f181cd26bb3d05cf697699c788aee5f7fcb23c63.jar",
+      "classification": "generated",
+      "sha256": "eb1b83aa73f762c97fe164a2f181cd26bb3d05cf697699c788aee5f7fcb23c63",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/hidden-not-required/.ae/components/69ea000869ee568284943ede084bc3a3444ae6b0f964c8823db3552c716a62ff.jar",
+      "classification": "generated",
+      "sha256": "69ea000869ee568284943ede084bc3a3444ae6b0f964c8823db3552c716a62ff",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/hidden-not-required/.ae/components/989a2e3120aa4e1d756c94998cb55603f87a15f9d3c5ca5c2e39f6e2f269cab6.jar",
+      "classification": "generated",
+      "sha256": "989a2e3120aa4e1d756c94998cb55603f87a15f9d3c5ca5c2e39f6e2f269cab6",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/hidden-not-required/.ae/components/eb1b83aa73f762c97fe164a2f181cd26bb3d05cf697699c788aee5f7fcb23c63.jar",
+      "classification": "generated",
+      "sha256": "eb1b83aa73f762c97fe164a2f181cd26bb3d05cf697699c788aee5f7fcb23c63",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/identity-free/.ae/components/2047d15dc29f68dd6fbf4af3213fbc6ee0270e9afa7bd8a7b331fcbdb54fcc77.jar",
+      "classification": "generated",
+      "sha256": "2047d15dc29f68dd6fbf4af3213fbc6ee0270e9afa7bd8a7b331fcbdb54fcc77",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/initializer-throws/.ae/components/f7481a1de1c607c5c9275952849ce520cb090c74e99f0bb725201f10b508dfd4.jar",
+      "classification": "generated",
+      "sha256": "f7481a1de1c607c5c9275952849ce520cb090c74e99f0bb725201f10b508dfd4",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/invalid-entry/.ae/components/0d1875d586efe5d6e311cebf10e633e87df43dc3c5eec419f478927cedaf362d.jar",
+      "classification": "generated",
+      "sha256": "0d1875d586efe5d6e311cebf10e633e87df43dc3c5eec419f478927cedaf362d",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/invalid-entry/.ae/components/19a899a76fe59ad9613188efa74550c2bdab940841b9f7200005ca66d6f1ef8b.jar",
+      "classification": "generated",
+      "sha256": "19a899a76fe59ad9613188efa74550c2bdab940841b9f7200005ca66d6f1ef8b",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/invalid-entry/.ae/components/679791343a5b361444ed68c7be20a840320953061267782b02cc5fda3959a8dc.jar",
+      "classification": "generated",
+      "sha256": "679791343a5b361444ed68c7be20a840320953061267782b02cc5fda3959a8dc",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/invalid-entry/.ae/components/8e3e22644de863b78ac6b14f6b0cc6c065e6561f8158b23bc1d99ac756ecbe42.jar",
+      "classification": "generated",
+      "sha256": "8e3e22644de863b78ac6b14f6b0cc6c065e6561f8158b23bc1d99ac756ecbe42",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/invalid-entry/.ae/components/ad2c24aa58b1a747a897bee0221e2c8fb4f8b9704372383d35ddedb4c17f0d49.jar",
+      "classification": "generated",
+      "sha256": "ad2c24aa58b1a747a897bee0221e2c8fb4f8b9704372383d35ddedb4c17f0d49",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/invalid-entry/.ae/components/bcb12821fa7ae45315b7e6382b913a4e38ad27d5196358dab284a75e840676f3.jar",
+      "classification": "generated",
+      "sha256": "bcb12821fa7ae45315b7e6382b913a4e38ad27d5196358dab284a75e840676f3",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/invalid-entry/.ae/components/d534606d996e1a4ce148bdb8bad9834bad08e5a16337e39104aa30edae21f2cb.jar",
+      "classification": "generated",
+      "sha256": "d534606d996e1a4ce148bdb8bad9834bad08e5a16337e39104aa30edae21f2cb",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/invalid-name/.ae/components/931b5733515b58bfc2841ed51ce8f10731611912ea6de7adda283fcec33bcfa5.jar",
+      "classification": "generated",
+      "sha256": "931b5733515b58bfc2841ed51ce8f10731611912ea6de7adda283fcec33bcfa5",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-class-path/.ae/components/ef1ec0f947fe7bf1aaea30707126f5fa5a09534488d93779764832dafffda533.jar",
+      "classification": "retained",
+      "sha256": "ef1ec0f947fe7bf1aaea30707126f5fa5a09534488d93779764832dafffda533",
+      "reason": "Refused manifest main Class-Path and empty class"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-class-path-in-entry-section/.ae/components/052142dab10008b6fbd2947087df1ccf60a0a1ffce4792dda52eb50f5710da33.jar",
+      "classification": "generated",
+      "sha256": "052142dab10008b6fbd2947087df1ccf60a0a1ffce4792dda52eb50f5710da33",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-crc-mismatch/.ae/components/f88bfdf2f317db8d0f982e8b70f7b4c62df761929682b33d945ffb16352dcff8.jar",
+      "classification": "retained",
+      "sha256": "f88bfdf2f317db8d0f982e8b70f7b4c62df761929682b33d945ffb16352dcff8",
+      "reason": "component.json CRC disagreement"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-deflate-trailing/.ae/components/a7155650222d18b0769214abf79d049b39b7f08b6d3b69cec480d464cca2a1b0.jar",
+      "classification": "retained",
+      "sha256": "a7155650222d18b0769214abf79d049b39b7f08b6d3b69cec480d464cca2a1b0",
+      "reason": "Extra compressed stream byte"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-deflated/.ae/components/593c168f7cd38823c6dc687afe828a521ead4b7d4b0a4c4725e6f8086ff24dec.jar",
+      "classification": "generated",
+      "sha256": "593c168f7cd38823c6dc687afe828a521ead4b7d4b0a4c4725e6f8086ff24dec",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-directory-count/.ae/components/759f38af863d649a4dc383b0b12c318bc6f9d09db0032a6a669c8fe5ab267d59.jar",
+      "classification": "retained",
+      "sha256": "759f38af863d649a4dc383b0b12c318bc6f9d09db0032a6a669c8fe5ab267d59",
+      "reason": "Wrong central directory count"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-directory-disk/.ae/components/0d9881f087259a36dbe8575ff3abd2d08fb98563cf149545f0865017e2a4de46.jar",
+      "classification": "retained",
+      "sha256": "0d9881f087259a36dbe8575ff3abd2d08fb98563cf149545f0865017e2a4de46",
+      "reason": "Wrong central directory disk"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-directory-size/.ae/components/e04e2e11197945214ea4da660d60871c01327840a4bc8249862a052548a03691.jar",
+      "classification": "retained",
+      "sha256": "e04e2e11197945214ea4da660d60871c01327840a4bc8249862a052548a03691",
+      "reason": "Central directory size one too large"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-directory-size-short/.ae/components/d4d596f05d505194b092681d3bef067d333c99cd55a534bb7dc459f26afcc8ad.jar",
+      "classification": "retained",
+      "sha256": "d4d596f05d505194b092681d3bef067d333c99cd55a534bb7dc459f26afcc8ad",
+      "reason": "Central directory size one too small"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-disk-entry-count/.ae/components/f7075ed8b65086422e956006ab9b71bbcab169d093fc4378ef95cbdf6e3ac71d.jar",
+      "classification": "retained",
+      "sha256": "f7075ed8b65086422e956006ab9b71bbcab169d093fc4378ef95cbdf6e3ac71d",
+      "reason": "Disk and total entry count disagreement"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-disk-number/.ae/components/f618c91a5a9003d830862c9a69b6b6ba05222a3da7f9ec0a3a97dfe9ad2993fd.jar",
+      "classification": "retained",
+      "sha256": "f618c91a5a9003d830862c9a69b6b6ba05222a3da7f9ec0a3a97dfe9ad2993fd",
+      "reason": "Nonzero disk number"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-duplicate-class/.ae/components/21b5f75a0c0152490b2fdc73f5cd6172233eefcc0a2f6ec12e4412c42bcd0d7c.jar",
+      "classification": "retained",
+      "sha256": "21b5f75a0c0152490b2fdc73f5cd6172233eefcc0a2f6ec12e4412c42bcd0d7c",
+      "reason": "Two archive names of one binary class"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-duplicate-class-before-manifest/.ae/components/bc74f52bdd075e17b5f405f3f1c9bdf3f2fc158419ec52928e5c9e9bf2f69d16.jar",
+      "classification": "retained",
+      "sha256": "bc74f52bdd075e17b5f405f3f1c9bdf3f2fc158419ec52928e5c9e9bf2f69d16",
+      "reason": "Duplicate class before bad manifest"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-duplicate-class-first/.ae/components/d6a10a7277979324c88c51df42f7456a7117d0b20f50933f48c5a8cd96df5f14.jar",
+      "classification": "retained",
+      "sha256": "d6a10a7277979324c88c51df42f7456a7117d0b20f50933f48c5a8cd96df5f14",
+      "reason": "Duplicate class before other archive rules"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-duplicate-entry/.ae/components/ea3d2cfda9c3fb0cf873d1095bb960055b66f219c74f97502563f880fc5b7e29.jar",
+      "classification": "retained",
+      "sha256": "ea3d2cfda9c3fb0cf873d1095bb960055b66f219c74f97502563f880fc5b7e29",
+      "reason": "Repeated entry name"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-encrypted/.ae/components/dc542f7eb16d58f46374162b34a8f7505d5d71c7926173a40bf110015827456d.jar",
+      "classification": "retained",
+      "sha256": "dc542f7eb16d58f46374162b34a8f7505d5d71c7926173a40bf110015827456d",
+      "reason": "Encryption flag over clear data"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-entries-at-bound/.ae/components/af6bd4b1e865dec196313ddbb364a662db8222a9fd58f08a2cfdb0184a715fb9.jar",
+      "classification": "generated",
+      "sha256": "af6bd4b1e865dec196313ddbb364a662db8222a9fd58f08a2cfdb0184a715fb9",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-entries-too-large/.ae/components/c07a6b464536ea742b875184a3bc7698d54a1c7159a41279700a9810a5000073.jar",
+      "classification": "generated",
+      "sha256": "c07a6b464536ea742b875184a3bc7698d54a1c7159a41279700a9810a5000073",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-entries-too-large-first/.ae/components/10cd3838aacdd439dda43058b7f0d001ccee1730232d010480ec0ca89472f9f4.jar",
+      "classification": "retained",
+      "sha256": "10cd3838aacdd439dda43058b7f0d001ccee1730232d010480ec0ca89472f9f4",
+      "reason": "Declared size beyond bound and available data"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-fingerprint-mismatch/.ae/components/0000000000000000000000000000000000000000000000000000000000000000.jar",
+      "classification": "retained",
+      "sha256": "cc1afc8692b3ac9d782d4f104f08e3baa0299eb00e904aca3a3bc2a829a5ffb7",
+      "reason": "All-zero filename disagrees with actual bytes"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-inflates-short/.ae/components/e00d5a8f89a14d2f8b43e76dd70f126b142d6d6c576af7962a00622e49984226.jar",
+      "classification": "retained",
+      "sha256": "e00d5a8f89a14d2f8b43e76dd70f126b142d6d6c576af7962a00622e49984226",
+      "reason": "Inflated size shorter than declared"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-invalid-manifest/.ae/components/4036a447821cd6932916ba3f450009a764df9927e14ac43feaf3a0040194f199.jar",
+      "classification": "retained",
+      "sha256": "4036a447821cd6932916ba3f450009a764df9927e14ac43feaf3a0040194f199",
+      "reason": "Manifest line without colon"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-local-name-mismatch/.ae/components/b8efa633aa0685692864ac89cef74d419b32127573445b713ae55c72551c41f1.jar",
+      "classification": "retained",
+      "sha256": "b8efa633aa0685692864ac89cef74d419b32127573445b713ae55c72551c41f1",
+      "reason": "Local Xomponent.json disagrees with central component.json"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-name-and-crc-mismatch/.ae/components/fde1c37bcc61cb62c4ba85d337908b444f4f96e99065d60b02bbfe32211a8eba.jar",
+      "classification": "retained",
+      "sha256": "fde1c37bcc61cb62c4ba85d337908b444f4f96e99065d60b02bbfe32211a8eba",
+      "reason": "Local-name mismatch before CRC mismatch"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-name-not-utf8/.ae/components/7719e6c9d60fa388ceb11c2531f020687b2709db437ea3b961fb64e14a176fb6.jar",
+      "classification": "retained",
+      "sha256": "7719e6c9d60fa388ceb11c2531f020687b2709db437ea3b961fb64e14a176fb6",
+      "reason": "Entry name contains byte ff"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-no-component-file/.ae/components/c936010d9e75651405bbd20d9b2e81e72addfcd6aa084e8ee81410f0ec22819b.jar",
+      "classification": "retained",
+      "sha256": "c936010d9e75651405bbd20d9b2e81e72addfcd6aa084e8ee81410f0ec22819b",
+      "reason": "Descriptor only beneath a directory"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-not-a-zip/.ae/components/75611271a81869421e5c5c91e63366c0278f615dde861f8fc320322a8ac2ba29.jar",
+      "classification": "retained",
+      "sha256": "75611271a81869421e5c5c91e63366c0278f615dde861f8fc320322a8ac2ba29",
+      "reason": "Plain text instead of an archive"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-stored-long/.ae/components/909b1da0dee6ab61909873ebf0c0a145c171c6e682375031ef2c8ab74a37040e.jar",
+      "classification": "retained",
+      "sha256": "909b1da0dee6ab61909873ebf0c0a145c171c6e682375031ef2c8ab74a37040e",
+      "reason": "Stored data longer than central size"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-stored-size/.ae/components/00762e018264630eb27b11299c06132f9b85d929dd510cc1a1d190b49d2e39a6.jar",
+      "classification": "retained",
+      "sha256": "00762e018264630eb27b11299c06132f9b85d929dd510cc1a1d190b49d2e39a6",
+      "reason": "Stored size larger than data"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-unreadable-entry/.ae/components/73772a620010180034de976b9b574d7929ad3335223405d11411766784efce7d.jar",
+      "classification": "retained",
+      "sha256": "73772a620010180034de976b9b574d7929ad3335223405d11411766784efce7d",
+      "reason": "Unreadable local header"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jar-versioned-classes/.ae/components/5f918e5110ef3b8d9d3e43cffe0227a302a53193e19a27c88d98a217c424d27a.jar",
+      "classification": "retained",
+      "sha256": "5f918e5110ef3b8d9d3e43cffe0227a302a53193e19a27c88d98a217c424d27a",
+      "reason": "Versioned entry and empty engine class"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jdk-clock/.ae/components/82b881ed670c83618176cb1077d5b3c5dff48df66b49449fd917c7dd9ef1993b.jar",
+      "classification": "generated",
+      "sha256": "82b881ed670c83618176cb1077d5b3c5dff48df66b49449fd917c7dd9ef1993b",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jdk-environment/.ae/components/42fff2b49fece4e49223475be135c1b5565362bf0793c6ad61f2ece668243822.jar",
+      "classification": "generated",
+      "sha256": "42fff2b49fece4e49223475be135c1b5565362bf0793c6ad61f2ece668243822",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/jdk-file/.ae/components/c7d0fe71b97d7c6627e641a6fff27e68efe332631d29f4997445effdaa36cf69.jar",
+      "classification": "generated",
+      "sha256": "c7d0fe71b97d7c6627e641a6fff27e68efe332631d29f4997445effdaa36cf69",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/kernel-name/.ae/components/aa013aee231fc8bf401519c48748cbc1c71b80d4ba41c4f3bcafeb884980df6a.jar",
+      "classification": "generated",
+      "sha256": "aa013aee231fc8bf401519c48748cbc1c71b80d4ba41c4f3bcafeb884980df6a",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/kind-refused/.ae/components/6711b7fb30a1a1a3204f94ce2bff3ac232d192c524dcc87f2a40793d849bdab7.jar",
+      "classification": "generated",
+      "sha256": "6711b7fb30a1a1a3204f94ce2bff3ac232d192c524dcc87f2a40793d849bdab7",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/library-locked/.ae/components/ac7c79ce330a20ccb1e2360e82e00982146f2530f929d5d593b87830fe5ca502.jar",
+      "classification": "generated",
+      "sha256": "ac7c79ce330a20ccb1e2360e82e00982146f2530f929d5d593b87830fe5ca502",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/library-uses/.ae/components/ac7c79ce330a20ccb1e2360e82e00982146f2530f929d5d593b87830fe5ca502.jar",
+      "classification": "generated",
+      "sha256": "ac7c79ce330a20ccb1e2360e82e00982146f2530f929d5d593b87830fe5ca502",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/lock-absent/.ae/components/0000000000000000000000000000000000000000000000000000000000000000.jar",
+      "classification": "retained",
+      "sha256": "105328f0c8e8d31c03acb54fab7a2ca8a163c808b243e1a76bb822a484e5ad35",
+      "reason": "Ignored plain bytes at all-zero filename"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/malformed-class-barrier/.ae/components/a610de18aa126052823b3d4c4f674a88ddf5b438e63fa0f20b6ef122bf937c4b.jar",
+      "classification": "generated",
+      "sha256": "a610de18aa126052823b3d4c4f674a88ddf5b438e63fa0f20b6ef122bf937c4b",
+      "reason": "Readable entry class and two deliberately empty class entries"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/near-misses/.ae/components/1d81772ac4a4fc9228a9fd416b592c852f7fdb0cf59e58b91db71e5a6181065b.jar",
+      "classification": "generated",
+      "sha256": "1d81772ac4a4fc9228a9fd416b592c852f7fdb0cf59e58b91db71e5a6181065b",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/near-misses/.ae/components/2b87a45d6f57d34973fee33a331cd929da2ccc480bdb3d3c5cc48b2fb0ff19d3.jar",
+      "classification": "generated",
+      "sha256": "2b87a45d6f57d34973fee33a331cd929da2ccc480bdb3d3c5cc48b2fb0ff19d3",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/near-misses/.ae/components/3beae6f811bb1d63ff767c55c5e315665a8fce4f37b2df88370892da72ad42b7.jar",
+      "classification": "generated",
+      "sha256": "3beae6f811bb1d63ff767c55c5e315665a8fce4f37b2df88370892da72ad42b7",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/near-misses/.ae/components/62ee18c1b7cf95c1e08f6809f47d3d34f4cf7a4c03b0bf37d7c0baecb671dd0e.jar",
+      "classification": "generated",
+      "sha256": "62ee18c1b7cf95c1e08f6809f47d3d34f4cf7a4c03b0bf37d7c0baecb671dd0e",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/near-misses/.ae/components/b0e2ff733c60d7bf7a995edd62a6f337751d6b9d224386d624b9f7d2e3959f56.jar",
+      "classification": "generated",
+      "sha256": "b0e2ff733c60d7bf7a995edd62a6f337751d6b9d224386d624b9f7d2e3959f56",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/near-misses/.ae/components/d817a64e8d0d33b657fa1600f10ee12c02eca75f081659a3bd11c45fc67743f6.jar",
+      "classification": "generated",
+      "sha256": "d817a64e8d0d33b657fa1600f10ee12c02eca75f081659a3bd11c45fc67743f6",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/near-misses/.ae/components/edfcabd30d155181c2b8527a4e2363d973679d30b861142805a2ddd612ab6559.jar",
+      "classification": "generated",
+      "sha256": "edfcabd30d155181c2b8527a4e2363d973679d30b861142805a2ddd612ab6559",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/not-a-class/.ae/components/02fe5794d05f7c9cc85258f81810e32ea519522d5773806f5c0818f2379cb45a.jar",
+      "classification": "retained",
+      "sha256": "02fe5794d05f7c9cc85258f81810e32ea519522d5773806f5c0818f2379cb45a",
+      "reason": "Deliberately empty class"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/not-a-class/.ae/components/055a37918792ec00f93d54231c30c84b570d8827ecc5ad6415d7e62b59d11d71.jar",
+      "classification": "generated",
+      "sha256": "055a37918792ec00f93d54231c30c84b570d8827ecc5ad6415d7e62b59d11d71",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/not-a-class/.ae/components/17007a2f9140e5e1b2e3604b317763b69a17053463d9e5d17b573a1a3604a6cb.jar",
+      "classification": "generated",
+      "sha256": "17007a2f9140e5e1b2e3604b317763b69a17053463d9e5d17b573a1a3604a6cb",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/not-a-class/.ae/components/2137d469e095102f8421206d4e545211361a4a33fdd50c5fd9bf963eac609c2f.jar",
+      "classification": "generated",
+      "sha256": "2137d469e095102f8421206d4e545211361a4a33fdd50c5fd9bf963eac609c2f",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/not-a-class/.ae/components/265365c8dc45436f93876dc38468c6aa80759b3257231d08215b418e6e3f9c88.jar",
+      "classification": "generated",
+      "sha256": "265365c8dc45436f93876dc38468c6aa80759b3257231d08215b418e6e3f9c88",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/not-a-class/.ae/components/2ba804d85f63d3f129ef101e91deb73c77652f27ebfafaa57f22f75d6556763a.jar",
+      "classification": "generated",
+      "sha256": "2ba804d85f63d3f129ef101e91deb73c77652f27ebfafaa57f22f75d6556763a",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/not-a-class/.ae/components/3e89d0c94b4fed9a60959a39a377af881e3c26a0f1fc15009bb2ba17bb13cada.jar",
+      "classification": "generated",
+      "sha256": "3e89d0c94b4fed9a60959a39a377af881e3c26a0f1fc15009bb2ba17bb13cada",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/not-a-class/.ae/components/422ca19c51dc19c6825310e0a5a150e7777ca5cdd72958cf37f2941b5c1f4aa6.jar",
+      "classification": "generated",
+      "sha256": "422ca19c51dc19c6825310e0a5a150e7777ca5cdd72958cf37f2941b5c1f4aa6",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/not-a-class/.ae/components/46eb10c95e9b126bf47cb2fa98cd50d9c5826f8a0d8c7781b3a2308e6b8ff1c0.jar",
+      "classification": "generated",
+      "sha256": "46eb10c95e9b126bf47cb2fa98cd50d9c5826f8a0d8c7781b3a2308e6b8ff1c0",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/not-a-class/.ae/components/604853c2148297c7e8bebb6716fe19985c0c4acd687df83385e00d9cb1624209.jar",
+      "classification": "generated",
+      "sha256": "604853c2148297c7e8bebb6716fe19985c0c4acd687df83385e00d9cb1624209",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/not-a-class/.ae/components/63fb029dcacda42bc51c5cb92e7ad908ca80ca5a83fecf0c4afe8fd6943d0d95.jar",
+      "classification": "generated",
+      "sha256": "63fb029dcacda42bc51c5cb92e7ad908ca80ca5a83fecf0c4afe8fd6943d0d95",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/not-a-class/.ae/components/6c4d4c1a6df2e96c5cf47711e32d9cbbac18640c9d4dbb45df8426f63ec916d1.jar",
+      "classification": "generated",
+      "sha256": "6c4d4c1a6df2e96c5cf47711e32d9cbbac18640c9d4dbb45df8426f63ec916d1",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/not-a-class/.ae/components/791aa424ebbb9931209fb527aff23f228ccdbd8a8e1f8768de3e4e3a05f9d30c.jar",
+      "classification": "generated",
+      "sha256": "791aa424ebbb9931209fb527aff23f228ccdbd8a8e1f8768de3e4e3a05f9d30c",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/not-a-class/.ae/components/7b2b49708adec87954d0c0a9d0fc4981612c300717134988403b3bb178958f75.jar",
+      "classification": "generated",
+      "sha256": "7b2b49708adec87954d0c0a9d0fc4981612c300717134988403b3bb178958f75",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/not-a-class/.ae/components/9893d04ccf163b7dc56bfcb58647d588caba5f12e15edd7821675dd71a303692.jar",
+      "classification": "generated",
+      "sha256": "9893d04ccf163b7dc56bfcb58647d588caba5f12e15edd7821675dd71a303692",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/not-a-class/.ae/components/a10960723d12c1dced2011c950becfc33b1b1617eede62ec3661dfbabf343046.jar",
+      "classification": "generated",
+      "sha256": "a10960723d12c1dced2011c950becfc33b1b1617eede62ec3661dfbabf343046",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/not-a-class/.ae/components/a579149ecf903f89aa238ace5127abb73f0bdbb1234bebf7f7a63fc408f340d1.jar",
+      "classification": "generated",
+      "sha256": "a579149ecf903f89aa238ace5127abb73f0bdbb1234bebf7f7a63fc408f340d1",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/not-a-class/.ae/components/e608ea13ad8b412b18ddb28b96b2ff8656052e1ec3547c848d1812f9da2c8b65.jar",
+      "classification": "generated",
+      "sha256": "e608ea13ad8b412b18ddb28b96b2ff8656052e1ec3547c848d1812f9da2c8b65",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/null-name/.ae/components/7b2b7da0413d987b50ee59140967ffcd8cbedee766aa18f13e620ebf2fc06d3c.jar",
+      "classification": "generated",
+      "sha256": "7b2b7da0413d987b50ee59140967ffcd8cbedee766aa18f13e620ebf2fc06d3c",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/numbers-declared/.ae/components/296608d980d61454f4f1d20c05111e35d7f81c199c1e4bcf5c662523ab35a9ad.jar",
+      "classification": "generated",
+      "sha256": "296608d980d61454f4f1d20c05111e35d7f81c199c1e4bcf5c662523ab35a9ad",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/numbers-wrapping/.ae/components/eaeb637f717b3bbbb21baa8eb83f75f774e5d258b0ee4201f0a750af98462847.jar",
+      "classification": "generated",
+      "sha256": "eaeb637f717b3bbbb21baa8eb83f75f774e5d258b0ee4201f0a750af98462847",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/object-identity-members/.ae/components/2b6ba7a5c523846db52c6c17c88d674349503b047d7e6a5b5ef585008c29c5e3.jar",
+      "classification": "generated",
+      "sha256": "2b6ba7a5c523846db52c6c17c88d674349503b047d7e6a5b5ef585008c29c5e3",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/object-identity-members/.ae/components/42bf2b2bc4c05f4c35bdd43254d9aa26027d4465f17d12f4982ed32c54815b61.jar",
+      "classification": "generated",
+      "sha256": "42bf2b2bc4c05f4c35bdd43254d9aa26027d4465f17d12f4982ed32c54815b61",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/object-identity-members/.ae/components/5312f9b237ca65841ba8b6a502b32aee483d2757971532ca5aacfd6c8d236d7c.jar",
+      "classification": "generated",
+      "sha256": "5312f9b237ca65841ba8b6a502b32aee483d2757971532ca5aacfd6c8d236d7c",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/object-identity-members/.ae/components/76c5da2310ab7eac6262d8e516132a7646d3479b60a68932d143f4701623f5c7.jar",
+      "classification": "generated",
+      "sha256": "76c5da2310ab7eac6262d8e516132a7646d3479b60a68932d143f4701623f5c7",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/object-identity-members/.ae/components/7ae7ba14740bfdc153b7809c5918c459619713870173772ebc72133d5227ff27.jar",
+      "classification": "generated",
+      "sha256": "7ae7ba14740bfdc153b7809c5918c459619713870173772ebc72133d5227ff27",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/ordered-collections/.ae/components/14cb9b6b346dd17eca5d4e6b02b582caa3a694adfd93f08ccf1d7c134516e45c.jar",
+      "classification": "generated",
+      "sha256": "14cb9b6b346dd17eca5d4e6b02b582caa3a694adfd93f08ccf1d7c134516e45c",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/reach-code-point-order/.ae/components/056be30555dbf770242b3a6dc0676bbfc735d0931cfc12a6fe0ba3d9a3cf4c06.jar",
+      "classification": "generated",
+      "sha256": "056be30555dbf770242b3a6dc0676bbfc735d0931cfc12a6fe0ba3d9a3cf4c06",
+      "reason": "Compiled classes whose binary names distinguish code point and UTF-16 order"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/reach-first-rule-only/.ae/components/002d47214b4936d13f92a43fbe6f69281b534dc53ccf0d4fc7f55974e2691161.jar",
+      "classification": "generated",
+      "sha256": "002d47214b4936d13f92a43fbe6f69281b534dc53ccf0d4fc7f55974e2691161",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/reach-first-rule-only/.ae/components/4f1952c6f43248871127a5ce3f2e2cf9a55aba5357153791dcd9794dc12c1a6e.jar",
+      "classification": "generated",
+      "sha256": "4f1952c6f43248871127a5ce3f2e2cf9a55aba5357153791dcd9794dc12c1a6e",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/refused-loads-nothing/.ae/components/0751c92af00c7e8a3369e7517fefeffe3ccaec2d35f6657e01e720f60060d576.jar",
+      "classification": "generated",
+      "sha256": "0751c92af00c7e8a3369e7517fefeffe3ccaec2d35f6657e01e720f60060d576",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/register-throws/.ae/components/dae6501be86b83d16bdcc5d8de80e0d0512a0ab8323bfc2f7cf83fb16aa838bb.jar",
+      "classification": "generated",
+      "sha256": "dae6501be86b83d16bdcc5d8de80e0d0512a0ab8323bfc2f7cf83fb16aa838bb",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/register-throws-checked/.ae/components/a290eaab952e6414bb492734161027a38ddfbf930bc5c352e1f20de51639071d.jar",
+      "classification": "generated",
+      "sha256": "a290eaab952e6414bb492734161027a38ddfbf930bc5c352e1f20de51639071d",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/register-throws-error/.ae/components/6e5ea8b980086be5aa667584ddaa7c34efc99e897cd74fb7d89a9660634826c2.jar",
+      "classification": "generated",
+      "sha256": "6e5ea8b980086be5aa667584ddaa7c34efc99e897cd74fb7d89a9660634826c2",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/registered/.ae/components/9a45963cfc42641dcd399cce9cb9e3818e39881754c08a1556ebe06db064edaf.jar",
+      "classification": "generated",
+      "sha256": "9a45963cfc42641dcd399cce9cb9e3818e39881754c08a1556ebe06db064edaf",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/registered/.ae/components/9e0d9bfd77a131ecb5188efb0e157fa75e813ed9f8f4ac7dc09804ca94525033.jar",
+      "classification": "generated",
+      "sha256": "9e0d9bfd77a131ecb5188efb0e157fa75e813ed9f8f4ac7dc09804ca94525033",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/report-refused/.ae/components/cd1e8865de5f47f3a27fb8d561a0cff0c9d8df737a12314cce903d69aa6052db.jar",
+      "classification": "generated",
+      "sha256": "cd1e8865de5f47f3a27fb8d561a0cff0c9d8df737a12314cce903d69aa6052db",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/reserved-segment/.ae/components/248c50c61d74647f49fbd3b8ae3b353c882047c83dfbf000f54275b19f53d294.jar",
+      "classification": "retained",
+      "sha256": "248c50c61d74647f49fbd3b8ae3b353c882047c83dfbf000f54275b19f53d294",
+      "reason": "Reserved id and empty class"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/reserved-segment/.ae/components/85a6592dfaf0b28d2fe953182dabda142c64346805e10ac9297ac8fc2d24aeb9.jar",
+      "classification": "generated",
+      "sha256": "85a6592dfaf0b28d2fe953182dabda142c64346805e10ac9297ac8fc2d24aeb9",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/reserved-segment/.ae/components/9143eccf7c581891e33dfee83ce90905fa356d2f68ce7f119ad6890692c7c9c7.jar",
+      "classification": "generated",
+      "sha256": "9143eccf7c581891e33dfee83ce90905fa356d2f68ce7f119ad6890692c7c9c7",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/reserved-segment/.ae/components/aeb398cbca9f7dfa29a08682792d9bec10cb6b318d3f954d8fb8ac45e823dbb1.jar",
+      "classification": "retained",
+      "sha256": "aeb398cbca9f7dfa29a08682792d9bec10cb6b318d3f954d8fb8ac45e823dbb1",
+      "reason": "Reserved id and empty class"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/rule-duplicate/.ae/components/ebc87c48d6873e5e0a4023c8d00fdeb22a90ed524d72defdf697da298282ecb2.jar",
+      "classification": "generated",
+      "sha256": "ebc87c48d6873e5e0a4023c8d00fdeb22a90ed524d72defdf697da298282ecb2",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/rule-margin-high/.ae/components/7421e843a66a960bf860fb5e29db5782bd0060544dd4052fd7c65e8744a8ff6a.jar",
+      "classification": "generated",
+      "sha256": "7421e843a66a960bf860fb5e29db5782bd0060544dd4052fd7c65e8744a8ff6a",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/rule-margin-low/.ae/components/3552230ce101f04c9db9043303a315445019a007c6a1d46dcca6c4165c45255e.jar",
+      "classification": "generated",
+      "sha256": "3552230ce101f04c9db9043303a315445019a007c6a1d46dcca6c4165c45255e",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/rule-name/.ae/components/4ca6ee83cbaa382fc7201a0b9fc39b5a609f8be135099d9c1733d87cbf308a82.jar",
+      "classification": "generated",
+      "sha256": "4ca6ee83cbaa382fc7201a0b9fc39b5a609f8be135099d9c1733d87cbf308a82",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/rule-null/.ae/components/9d10a2815c2e8ee615ac370e3aac8cb850ce1813bc81d909f243d69778a1b20e.jar",
+      "classification": "generated",
+      "sha256": "9d10a2815c2e8ee615ac370e3aac8cb850ce1813bc81d909f243d69778a1b20e",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/rule-unknown-kind/.ae/components/a67f59dbeda27b57985e71b276ae3ab0d3f921645f7d497fcfbfbb4ec25c4d76.jar",
+      "classification": "generated",
+      "sha256": "a67f59dbeda27b57985e71b276ae3ab0d3f921645f7d497fcfbfbb4ec25c4d76",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/rules-declared/.ae/components/e4a3e4814acfa2517759d13502268150e9d8d24e90a527f7722098cb577422d1.jar",
+      "classification": "generated",
+      "sha256": "e4a3e4814acfa2517759d13502268150e9d8d24e90a527f7722098cb577422d1",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/run-dependent-calls/.ae/components/0956302d308a383b088553b67a8c9e86b5a830e0ffddee56902cf48192f8b9e5.jar",
+      "classification": "generated",
+      "sha256": "0956302d308a383b088553b67a8c9e86b5a830e0ffddee56902cf48192f8b9e5",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/run-dependent-calls/.ae/components/132b1fc18bfc78d669b4d08327e332b574d0670c0c12ce477a0724857611e9b0.jar",
+      "classification": "generated",
+      "sha256": "132b1fc18bfc78d669b4d08327e332b574d0670c0c12ce477a0724857611e9b0",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/run-dependent-calls/.ae/components/2e23183497713c6810e0ac58a6e6133bd2915c8483ec6f16285b10d80368fd5f.jar",
+      "classification": "generated",
+      "sha256": "2e23183497713c6810e0ac58a6e6133bd2915c8483ec6f16285b10d80368fd5f",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/run-dependent-calls/.ae/components/36fb250c50c2715aa2e396f66930ee29135f220404cb47b8b181fc8c7d962dbc.jar",
+      "classification": "generated",
+      "sha256": "36fb250c50c2715aa2e396f66930ee29135f220404cb47b8b181fc8c7d962dbc",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/run-dependent-calls/.ae/components/39c9c935464c29f66cf200e830fec06d5fed519c69471742ffece9e98feb46de.jar",
+      "classification": "generated",
+      "sha256": "39c9c935464c29f66cf200e830fec06d5fed519c69471742ffece9e98feb46de",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/run-dependent-calls/.ae/components/5b069488e754a68e648093c6a386137d4d0902a8354217820d5e046a7d780d15.jar",
+      "classification": "generated",
+      "sha256": "5b069488e754a68e648093c6a386137d4d0902a8354217820d5e046a7d780d15",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/run-dependent-calls/.ae/components/6f3b76ead1126341cb19d3aa5837370ea0db74affbe306165d2efd3590f6f7cd.jar",
+      "classification": "generated",
+      "sha256": "6f3b76ead1126341cb19d3aa5837370ea0db74affbe306165d2efd3590f6f7cd",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/run-dependent-calls/.ae/components/d2682ba89fd4efd9ad1c32b571a01a9c9b148b4c89f63c07cc9bbe3e14c093f0.jar",
+      "classification": "generated",
+      "sha256": "d2682ba89fd4efd9ad1c32b571a01a9c9b148b4c89f63c07cc9bbe3e14c093f0",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/run-dependent-calls/.ae/components/d9bd3efa16efd2acb3b4f8b6850153f88663a96342c1a18664d1f527aabdf99f.jar",
+      "classification": "generated",
+      "sha256": "d9bd3efa16efd2acb3b4f8b6850153f88663a96342c1a18664d1f527aabdf99f",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/run-dependent-handlers/.ae/components/1546fbce1f2e8a4eb6ca1ba3ff52b960607cc1568fcd391a8e88c87237dd9544.jar",
+      "classification": "generated",
+      "sha256": "1546fbce1f2e8a4eb6ca1ba3ff52b960607cc1568fcd391a8e88c87237dd9544",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/run-dependent-handlers/.ae/components/5544a5b67127c25ebdeff78c4980799534ffb1e6b577a394fa85f3c306178d2a.jar",
+      "classification": "generated",
+      "sha256": "5544a5b67127c25ebdeff78c4980799534ffb1e6b577a394fa85f3c306178d2a",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/run-dependent-handlers/.ae/components/eccf04bb252f8ec866d6ce42d72454d4581d33384ed1628d1896ea42276ab121.jar",
+      "classification": "generated",
+      "sha256": "eccf04bb252f8ec866d6ce42d72454d4581d33384ed1628d1896ea42276ab121",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/run-dependent-joins/.ae/components/123f6a3fba3d7e85940563738e496f6b1c6851f91abc4b0e401e634eaf214b05.jar",
+      "classification": "generated",
+      "sha256": "123f6a3fba3d7e85940563738e496f6b1c6851f91abc4b0e401e634eaf214b05",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/run-dependent-joins/.ae/components/6a20521f3491a2ee5336748067d63df45fcf39dd1c55a46968c826f11a26a270.jar",
+      "classification": "generated",
+      "sha256": "6a20521f3491a2ee5336748067d63df45fcf39dd1c55a46968c826f11a26a270",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/run-dependent-joins/.ae/components/c596796bc2b3af9cdddbc334766df1a186bbffcc1bd46265b6192555fdd7261f.jar",
+      "classification": "generated",
+      "sha256": "c596796bc2b3af9cdddbc334766df1a186bbffcc1bd46265b6192555fdd7261f",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/run-dependent-joins/.ae/components/ccda9b0087b8dc2503d01e4f56408d398f2dfc6e7ecf47c2c00d0359f2c777b4.jar",
+      "classification": "generated",
+      "sha256": "ccda9b0087b8dc2503d01e4f56408d398f2dfc6e7ecf47c2c00d0359f2c777b4",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/run-dependent-methods/.ae/components/221f3d1b9b99cd0cca86dd42a09eebcf2b169e7407fd052cd8828d4021566728.jar",
+      "classification": "generated",
+      "sha256": "221f3d1b9b99cd0cca86dd42a09eebcf2b169e7407fd052cd8828d4021566728",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/run-dependent-methods/.ae/components/68464bbedacbe4a145400578ce4826dd58d1de64af896401c20a06960ff93cd6.jar",
+      "classification": "generated",
+      "sha256": "68464bbedacbe4a145400578ce4826dd58d1de64af896401c20a06960ff93cd6",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/run-dependent-methods/.ae/components/adbb56b1b731cd9a136696f44cb5d53864d385775bd9c4e4c4b9e05216cb2ab3.jar",
+      "classification": "generated",
+      "sha256": "adbb56b1b731cd9a136696f44cb5d53864d385775bd9c4e4c4b9e05216cb2ab3",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/run-dependent-methods/.ae/components/f314df21e03f3d92e4678370aa96be2ceb8d377521538fdbac71167db79c00c0.jar",
+      "classification": "generated",
+      "sha256": "f314df21e03f3d92e4678370aa96be2ceb8d377521538fdbac71167db79c00c0",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/settings-declared/.ae/components/76b4ed6fda7d28262bf842c7e66f21d8d8cb8e04fbe2c982aa4a95bdc4d1753a.jar",
+      "classification": "generated",
+      "sha256": "76b4ed6fda7d28262bf842c7e66f21d8d8cb8e04fbe2c982aa4a95bdc4d1753a",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/settings-kernel-name/.ae/components/674f410deda0fd287105827cedcc4815d61ad3d4bf4c401943e9fa9d18354442.jar",
+      "classification": "generated",
+      "sha256": "674f410deda0fd287105827cedcc4815d61ad3d4bf4c401943e9fa9d18354442",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/shadows-api/.ae/components/9361c626123d099b22f5ee958f3010cc4b8d72971912c4cf1f5dd4c7caa6dc2c.jar",
+      "classification": "retained",
+      "sha256": "9361c626123d099b22f5ee958f3010cc4b8d72971912c4cf1f5dd4c7caa6dc2c",
+      "reason": "API-package shadowing with empty classes"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/shadows-component/.ae/components/304a29a350300a7bd6940c05b10a539340fd900fd3c3ac26884fc7409eb88267.jar",
+      "classification": "generated",
+      "sha256": "304a29a350300a7bd6940c05b10a539340fd900fd3c3ac26884fc7409eb88267",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/shadows-component/.ae/components/410c879ca8ffa8270e9560fadf328870f4e2b48afd8bb4302f238920d8882868.jar",
+      "classification": "generated",
+      "sha256": "410c879ca8ffa8270e9560fadf328870f4e2b48afd8bb4302f238920d8882868",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/shadows-component/.ae/components/68f3cdc800a4398e04d7e02fcbd1624fc6c933eb05c66212531a786e6a6f4856.jar",
+      "classification": "retained",
+      "sha256": "68f3cdc800a4398e04d7e02fcbd1624fc6c933eb05c66212531a786e6a6f4856",
+      "reason": "Shared package and empty class"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/shadows-component-after-other-rules/.ae/components/06ea560a4107124d2754e477c605af1432a7b9c952a1890e388f39c519dea83e.jar",
+      "classification": "retained",
+      "sha256": "06ea560a4107124d2754e477c605af1432a7b9c952a1890e388f39c519dea83e",
+      "reason": "Earlier refusal beside shared package and empty class"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/shadows-component-after-other-rules/.ae/components/410c879ca8ffa8270e9560fadf328870f4e2b48afd8bb4302f238920d8882868.jar",
+      "classification": "generated",
+      "sha256": "410c879ca8ffa8270e9560fadf328870f4e2b48afd8bb4302f238920d8882868",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/shadows-component-after-shadows-api/.ae/components/410c879ca8ffa8270e9560fadf328870f4e2b48afd8bb4302f238920d8882868.jar",
+      "classification": "generated",
+      "sha256": "410c879ca8ffa8270e9560fadf328870f4e2b48afd8bb4302f238920d8882868",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/shadows-component-after-shadows-api/.ae/components/7049e95a4fe7aad071682bd7cb522e9b2889dbe99d0c6edd2d035fa568f28bcf.jar",
+      "classification": "retained",
+      "sha256": "7049e95a4fe7aad071682bd7cb522e9b2889dbe99d0c6edd2d035fa568f28bcf",
+      "reason": "API shadowing before package collision and empty class"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/shadows-unnamed-package/.ae/components/4020c0c4224d33cf7ee35da55bcc5d293250fadbe82bda720a40575f8d758e8a.jar",
+      "classification": "retained",
+      "sha256": "4020c0c4224d33cf7ee35da55bcc5d293250fadbe82bda720a40575f8d758e8a",
+      "reason": "Shared unnamed package with empty classes"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/shadows-unnamed-package/.ae/components/971447040ac991c29b53dbbee4921aa77a948e3a5db3c2a6eb2fa3f47fff89f2.jar",
+      "classification": "retained",
+      "sha256": "971447040ac991c29b53dbbee4921aa77a948e3a5db3c2a6eb2fa3f47fff89f2",
+      "reason": "Shared unnamed package with empty classes"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/shapes-elements/.ae/components/e20e0e533820507339e7574a6a9b6fb1d233b8d16dc73f37c2c4ccc31a0d4663.jar",
+      "classification": "generated",
+      "sha256": "e20e0e533820507339e7574a6a9b6fb1d233b8d16dc73f37c2c4ccc31a0d4663",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/shapes-legacy-member/.ae/components/5c8d3c0c949568fd6ef089e929e10bf5b5aa116d9604c0dc081242b74c7182c2.jar",
+      "classification": "generated",
+      "sha256": "5c8d3c0c949568fd6ef089e929e10bf5b5aa116d9604c0dc081242b74c7182c2",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/shapes-optional-choice/.ae/components/61aa7b464c07671584d81797575deb26c87c34477bc6512a4efe8f2974373fbf.jar",
+      "classification": "generated",
+      "sha256": "61aa7b464c07671584d81797575deb26c87c34477bc6512a4efe8f2974373fbf",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/shapes-records/.ae/components/2d4b78621b82268f6b479fa837539baf16df7bce4ca07e95aa644517cb920ac9.jar",
+      "classification": "generated",
+      "sha256": "2d4b78621b82268f6b479fa837539baf16df7bce4ca07e95aa644517cb920ac9",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/shared-segment/.ae/components/1e454e7490e2b8636971b9904e8b00883a20feeecaeb61a1a81c12eb17ba9108.jar",
+      "classification": "retained",
+      "sha256": "1e454e7490e2b8636971b9904e8b00883a20feeecaeb61a1a81c12eb17ba9108",
+      "reason": "Last-segment collision and empty class"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/shared-segment/.ae/components/3fb80da5fd50f4c88f565ec73259f3fc4a3a74375865d8f3a4b9f50fcc6904de.jar",
+      "classification": "generated",
+      "sha256": "3fb80da5fd50f4c88f565ec73259f3fc4a3a74375865d8f3a4b9f50fcc6904de",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/unlisted-collection-member/.ae/components/64d7a540fab193e010489eb60ab7c1fe58a4c15d991e8f948f11485451affcdc.jar",
+      "classification": "generated",
+      "sha256": "64d7a540fab193e010489eb60ab7c1fe58a4c15d991e8f948f11485451affcdc",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/unlisted-collection-member/.ae/components/e469e65bab9a1a778a12739d29606eaefdec005b07847e6250badfbb707beaf0.jar",
+      "classification": "generated",
+      "sha256": "e469e65bab9a1a778a12739d29606eaefdec005b07847e6250badfbb707beaf0",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/unlisted-collection-member/.ae/components/eef13af1c454b6a523518a968b4c9a71ad63ec4265cd988cbdc0faa4c4eeab71.jar",
+      "classification": "generated",
+      "sha256": "eef13af1c454b6a523518a968b4c9a71ad63ec4265cd988cbdc0faa4c4eeab71",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/unlisted-handlers/.ae/components/32a3376e205f0cc1a72c3e3dd17784894b0682abfc72d1369a598e5e333ca9df.jar",
+      "classification": "generated",
+      "sha256": "32a3376e205f0cc1a72c3e3dd17784894b0682abfc72d1369a598e5e333ca9df",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/unlisted-handlers/.ae/components/37aeffaf477c4f4d73ed5bb4f9fc4e4809fd8108dd19e79ce0d264532a4892c6.jar",
+      "classification": "generated",
+      "sha256": "37aeffaf477c4f4d73ed5bb4f9fc4e4809fd8108dd19e79ce0d264532a4892c6",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/unlisted-member/.ae/components/76df1b3390267015bfda637526641d1cce19b94c7ec51e29ea383c241dc3527c.jar",
+      "classification": "generated",
+      "sha256": "76df1b3390267015bfda637526641d1cce19b94c7ec51e29ea383c241dc3527c",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/unlisted-supertype/.ae/components/4c5d6f2e0fe66baeb71c8dd600fd03777e03d2dcb909bdaf6573f93eb77e683c.jar",
+      "classification": "generated",
+      "sha256": "4c5d6f2e0fe66baeb71c8dd600fd03777e03d2dcb909bdaf6573f93eb77e683c",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/visibility/.ae/components/bf94440a75003b115e5c49bed0f478f17a415ec2577be2e937e03f08559b205e.jar",
+      "classification": "generated",
+      "sha256": "bf94440a75003b115e5c49bed0f478f17a415ec2577be2e937e03f08559b205e",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/visibility/.ae/components/dd87697a8e3aa7f1107d2bdada2f8813bed9ea12538834e0f8589bc91ad78753.jar",
+      "classification": "generated",
+      "sha256": "dd87697a8e3aa7f1107d2bdada2f8813bed9ea12538834e0f8589bc91ad78753",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/visibility/.ae/components/eb1b83aa73f762c97fe164a2f181cd26bb3d05cf697699c788aee5f7fcb23c63.jar",
+      "classification": "generated",
+      "sha256": "eb1b83aa73f762c97fe164a2f181cd26bb3d05cf697699c788aee5f7fcb23c63",
+      "reason": "Explicit component and stub compilation units, exact resources, and named class transformations"
+    },
+    {
+      "path": "engine/conformance/fixtures/conditions/base/site/.ae/components/32cdc418771c20bdaeb22fd3606eb10dd8e3e97b95ffd5d47e41daa9f2e413c3.jar",
+      "classification": "generated",
+      "sha256": "32cdc418771c20bdaeb22fd3606eb10dd8e3e97b95ffd5d47e41daa9f2e413c3",
+      "reason": "Conditions component source and exact descriptor"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/add-prefix/served/central/v1/components/b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar",
+      "classification": "generated",
+      "sha256": "b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/base/served/components/000fa0691fb93eee70bce5c5b3f4521a636e89845403864ee2ed3d6b2402d040.jar",
+      "classification": "generated",
+      "sha256": "000fa0691fb93eee70bce5c5b3f4521a636e89845403864ee2ed3d6b2402d040",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/base/served/components/0465597201ce9e610d08060b10db5faaad96e982b35e1fd24e4f33992f88039b.jar",
+      "classification": "generated",
+      "sha256": "0465597201ce9e610d08060b10db5faaad96e982b35e1fd24e4f33992f88039b",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/base/served/components/0859507b969bc6177bc14d22466a6f8aac8470de21a3a6b51b3a635e4a41a6e9.jar",
+      "classification": "generated",
+      "sha256": "0859507b969bc6177bc14d22466a6f8aac8470de21a3a6b51b3a635e4a41a6e9",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/base/served/components/49b135c2671c7b82c7f5fe5faa38676dc18c53a768bacdf920adef4f7c6c67ee.jar",
+      "classification": "generated",
+      "sha256": "49b135c2671c7b82c7f5fe5faa38676dc18c53a768bacdf920adef4f7c6c67ee",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/base/served/components/552d77fbd882f235f0564e07d20aa4e9c85e51b82e02d0b92238447e5f0b7403.jar",
+      "classification": "generated",
+      "sha256": "552d77fbd882f235f0564e07d20aa4e9c85e51b82e02d0b92238447e5f0b7403",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/base/served/components/72140ef145ac4d3c3e59a9c7eedf7f9bc8804f497fe9178d1bfdb20ef97c40e4.jar",
+      "classification": "generated",
+      "sha256": "72140ef145ac4d3c3e59a9c7eedf7f9bc8804f497fe9178d1bfdb20ef97c40e4",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/base/served/components/7bd564657783feb5db3f555e92992df3910897b5e4c7f8c5313218f5a22da145.jar",
+      "classification": "generated",
+      "sha256": "7bd564657783feb5db3f555e92992df3910897b5e4c7f8c5313218f5a22da145",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/base/served/components/7d2d8994dafc80483d333127de5a7c33d43d0e130c27ef9b4443200e4de907e0.jar",
+      "classification": "generated",
+      "sha256": "7d2d8994dafc80483d333127de5a7c33d43d0e130c27ef9b4443200e4de907e0",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/base/served/components/a873b987786dddc3e29ef283aaf119f643093f326cb5a652afbd1bc7ffb29773.jar",
+      "classification": "generated",
+      "sha256": "a873b987786dddc3e29ef283aaf119f643093f326cb5a652afbd1bc7ffb29773",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/base/served/components/b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar",
+      "classification": "generated",
+      "sha256": "b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/base/served/components/b5a87b7a90f538e29cdca87ea7be4df08db9dc5e66c1db15a4611752a1195167.jar",
+      "classification": "generated",
+      "sha256": "b5a87b7a90f538e29cdca87ea7be4df08db9dc5e66c1db15a4611752a1195167",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/base/served/components/ca767e5ed512fadbf0a6fb987932405b672c38233109be9cb79874c6f3a62796.jar",
+      "classification": "generated",
+      "sha256": "ca767e5ed512fadbf0a6fb987932405b672c38233109be9cb79874c6f3a62796",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/base/served/components/d1d49751b18e379d900ba09db37e88b852129c8b0ef7a233a5d77e00eaff391d.jar",
+      "classification": "generated",
+      "sha256": "d1d49751b18e379d900ba09db37e88b852129c8b0ef7a233a5d77e00eaff391d",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/base/served/components/d89185f7da94b4f0ec67d56e8dc55d51b1390fc8485ad4341a914dc511a06950.jar",
+      "classification": "generated",
+      "sha256": "d89185f7da94b4f0ec67d56e8dc55d51b1390fc8485ad4341a914dc511a06950",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/base/served/components/e20393b5b9f9554403f2bd076deb563e015317df63fc80d0e5f5d8e7e81601ef.jar",
+      "classification": "generated",
+      "sha256": "e20393b5b9f9554403f2bd076deb563e015317df63fc80d0e5f5d8e7e81601ef",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/base/served/components/f3e9198d92a77585e1c2b071673b96c45c527482cbf7e87eb3be3fb4c7cc25f0.jar",
+      "classification": "generated",
+      "sha256": "f3e9198d92a77585e1c2b071673b96c45c527482cbf7e87eb3be3fb4c7cc25f0",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-add/site/earthworks.jar",
+      "classification": "generated",
+      "sha256": "552d77fbd882f235f0564e07d20aa4e9c85e51b82e02d0b92238447e5f0b7403",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-add/site/infrastructure.jar",
+      "classification": "generated",
+      "sha256": "e20393b5b9f9554403f2bd076deb563e015317df63fc80d0e5f5d8e7e81601ef",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-add/site/transport.jar",
+      "classification": "generated",
+      "sha256": "f3e9198d92a77585e1c2b071673b96c45c527482cbf7e87eb3be3fb4c7cc25f0",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-conflict/site/new.jar",
+      "classification": "generated",
+      "sha256": "d89185f7da94b4f0ec67d56e8dc55d51b1390fc8485ad4341a914dc511a06950",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-conflict/site/old.jar",
+      "classification": "generated",
+      "sha256": "552d77fbd882f235f0564e07d20aa4e9c85e51b82e02d0b92238447e5f0b7403",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-json/site/bedrock.jar",
+      "classification": "generated",
+      "sha256": "b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-locked-other/site/.ae/components/552d77fbd882f235f0564e07d20aa4e9c85e51b82e02d0b92238447e5f0b7403.jar",
+      "classification": "generated",
+      "sha256": "552d77fbd882f235f0564e07d20aa4e9c85e51b82e02d0b92238447e5f0b7403",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-locked-other/site/new.jar",
+      "classification": "generated",
+      "sha256": "d89185f7da94b4f0ec67d56e8dc55d51b1390fc8485ad4341a914dc511a06950",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-mixed/site/.ae/components/7bd564657783feb5db3f555e92992df3910897b5e4c7f8c5313218f5a22da145.jar",
+      "classification": "generated",
+      "sha256": "7bd564657783feb5db3f555e92992df3910897b5e4c7f8c5313218f5a22da145",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-mixed/site/.ae/components/b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar",
+      "classification": "generated",
+      "sha256": "b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-mixed/site/base.jar",
+      "classification": "generated",
+      "sha256": "7bd564657783feb5db3f555e92992df3910897b5e4c7f8c5313218f5a22da145",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-mixed/site/bedrock.jar",
+      "classification": "generated",
+      "sha256": "b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-mixed/site/left.jar",
+      "classification": "generated",
+      "sha256": "7d2d8994dafc80483d333127de5a7c33d43d0e130c27ef9b4443200e4de907e0",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-mixed-json/site/.ae/components/7bd564657783feb5db3f555e92992df3910897b5e4c7f8c5313218f5a22da145.jar",
+      "classification": "generated",
+      "sha256": "7bd564657783feb5db3f555e92992df3910897b5e4c7f8c5313218f5a22da145",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-mixed-json/site/.ae/components/b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar",
+      "classification": "generated",
+      "sha256": "b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-mixed-json/site/base.jar",
+      "classification": "generated",
+      "sha256": "7bd564657783feb5db3f555e92992df3910897b5e4c7f8c5313218f5a22da145",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-mixed-json/site/bedrock.jar",
+      "classification": "generated",
+      "sha256": "b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-mixed-json/site/left.jar",
+      "classification": "generated",
+      "sha256": "7d2d8994dafc80483d333127de5a7c33d43d0e130c27ef9b4443200e4de907e0",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-restored/site/bedrock.jar",
+      "classification": "generated",
+      "sha256": "b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-same-component-twice/site/one.jar",
+      "classification": "generated",
+      "sha256": "b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-same-component-twice/site/two.jar",
+      "classification": "generated",
+      "sha256": "b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-two-refused/site/left.jar",
+      "classification": "generated",
+      "sha256": "7d2d8994dafc80483d333127de5a7c33d43d0e130c27ef9b4443200e4de907e0",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-two-refused/site/transport.jar",
+      "classification": "generated",
+      "sha256": "f3e9198d92a77585e1c2b071673b96c45c527482cbf7e87eb3be3fb4c7cc25f0",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-unchanged/site/.ae/components/b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar",
+      "classification": "generated",
+      "sha256": "b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-unchanged/site/bedrock.jar",
+      "classification": "generated",
+      "sha256": "b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/file-unknown-requirement/site/transport.jar",
+      "classification": "generated",
+      "sha256": "f3e9198d92a77585e1c2b071673b96c45c527482cbf7e87eb3be3fb4c7cc25f0",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/jar-fingerprint-mismatch/served/components/b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar",
+      "classification": "generated",
+      "sha256": "80e94582e47c48b85b08395bc575faf1303c86fe11ac6847bd41162d5d55820c",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/jar-longer-than-listed/served/components/b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar",
+      "classification": "generated",
+      "sha256": "dff3a0d5d4da31ffc9da5fec28928cb9abcbb4ab8aa78d2aa7f85f9209fe05e5",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/jar-wrong-size/served/components/b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar",
+      "classification": "generated",
+      "sha256": "fed1abb9c7c0881c95ce015c595c3709c94153435d8037be732411021ffa838f",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/later-jar-fails/served/components/e20393b5b9f9554403f2bd076deb563e015317df63fc80d0e5f5d8e7e81601ef.jar",
+      "classification": "generated",
+      "sha256": "03f9efa834361782e64fb0d0c1c37d74a473250d277525d996fe2127b603317a",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/pack-shared-family/site/.ae/components/0859507b969bc6177bc14d22466a6f8aac8470de21a3a6b51b3a635e4a41a6e9.jar",
+      "classification": "generated",
+      "sha256": "0859507b969bc6177bc14d22466a6f8aac8470de21a3a6b51b3a635e4a41a6e9",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/pack-shared-family-after-finding/site/.ae/components/0859507b969bc6177bc14d22466a6f8aac8470de21a3a6b51b3a635e4a41a6e9.jar",
+      "classification": "generated",
+      "sha256": "0859507b969bc6177bc14d22466a6f8aac8470de21a3a6b51b3a635e4a41a6e9",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/pack-shared-family-after-finding/site/.ae/components/b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar",
+      "classification": "generated",
+      "sha256": "b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/restore-mismatched-jar/site/.ae/components/b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar",
+      "classification": "generated",
+      "sha256": "3a52df9076b013a41a9202093f90029fa22a347be06bc1112b7c8db4e9463cd9",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/unchanged/site/.ae/components/b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar",
+      "classification": "generated",
+      "sha256": "b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/unchanged-json/site/.ae/components/b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar",
+      "classification": "generated",
+      "sha256": "b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/unchanged-version/site/.ae/components/b5a87b7a90f538e29cdca87ea7be4df08db9dc5e66c1db15a4611752a1195167.jar",
+      "classification": "generated",
+      "sha256": "b5a87b7a90f538e29cdca87ea7be4df08db9dc5e66c1db15a4611752a1195167",
+      "reason": "Generated transitive or pack archives, exact distribution comment, and named byte corruptions"
+    },
+    {
+      "path": "engine/conformance/fixtures/fidelity/no-family/site/.ae/components/7dab3f0d77fc6fc996ccdf124803ecf1de31466b90ba507feb985052669a9325.jar",
+      "classification": "generated",
+      "sha256": "7dab3f0d77fc6fc996ccdf124803ecf1de31466b90ba507feb985052669a9325",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/fidelity/no-family-declared/site/.ae/components/580e0d1fea2826bf16414f755b0d52880d085a9163bdc30893e4a204318d0f96.jar",
+      "classification": "generated",
+      "sha256": "580e0d1fea2826bf16414f755b0d52880d085a9163bdc30893e4a204318d0f96",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/fidelity/sites/connected-payload/.ae/components/1c60ff2505048463f56998d0daa12beebcf8d1d96e63cf991a5d1bad14c53913.jar",
+      "classification": "generated",
+      "sha256": "1c60ff2505048463f56998d0daa12beebcf8d1d96e63cf991a5d1bad14c53913",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/fidelity/sites/two-families/.ae/components/c3487924947400378db9648de151ebb1ff0f317657235a01e147ac2aefee56a7.jar",
+      "classification": "generated",
+      "sha256": "c3487924947400378db9648de151ebb1ff0f317657235a01e147ac2aefee56a7",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/fidelity/stale-family/site/.ae/components/2fc4c928528e781ece8c56fde0530c646a8cc08340dd44df05312ab1e53efaab.jar",
+      "classification": "generated",
+      "sha256": "2fc4c928528e781ece8c56fde0530c646a8cc08340dd44df05312ab1e53efaab",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/fidelity/two-families-refused/site/.ae/components/6bb98d01170c0d291772947e0812d40c65f6fe5dd0a22c97bbec61d2db96eab1.jar",
+      "classification": "generated",
+      "sha256": "6bb98d01170c0d291772947e0812d40c65f6fe5dd0a22c97bbec61d2db96eab1",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/finding-positions/refusal-reason/site/.ae/components/4d6468c56924ee4041abcf427046484e360fa41c72b3614593702e27772393e1.jar",
+      "classification": "generated",
+      "sha256": "4d6468c56924ee4041abcf427046484e360fa41c72b3614593702e27772393e1",
+      "reason": "Shared positioned component source and exact descriptor"
+    },
+    {
+      "path": "engine/conformance/fixtures/finding-positions/rule-cap/site/.ae/components/4d6468c56924ee4041abcf427046484e360fa41c72b3614593702e27772393e1.jar",
+      "classification": "generated",
+      "sha256": "4d6468c56924ee4041abcf427046484e360fa41c72b3614593702e27772393e1",
+      "reason": "Shared positioned component source and exact descriptor"
+    },
+    {
+      "path": "engine/conformance/fixtures/finding-positions/rule-problems/site/.ae/components/4d6468c56924ee4041abcf427046484e360fa41c72b3614593702e27772393e1.jar",
+      "classification": "generated",
+      "sha256": "4d6468c56924ee4041abcf427046484e360fa41c72b3614593702e27772393e1",
+      "reason": "Shared positioned component source and exact descriptor"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/base/site/.ae/components/1b9c553d1bcfdda0547a9b1ef538352d366a01101904f32f6a146433b426b67a.jar",
+      "classification": "generated",
+      "sha256": "1b9c553d1bcfdda0547a9b1ef538352d366a01101904f32f6a146433b426b67a",
+      "reason": "Explicit lowering source or reified data-only pack source and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/composed-chain/site/.ae/components/bc1e9f1bc0258c4a8d00f3563f5c0b61fab94fe73592da95d22a8e1a8e13a526.jar",
+      "classification": "generated",
+      "sha256": "bc1e9f1bc0258c4a8d00f3563f5c0b61fab94fe73592da95d22a8e1a8e13a526",
+      "reason": "Explicit lowering source or reified data-only pack source and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/composed-conflict/site/.ae/components/bc1e9f1bc0258c4a8d00f3563f5c0b61fab94fe73592da95d22a8e1a8e13a526.jar",
+      "classification": "generated",
+      "sha256": "bc1e9f1bc0258c4a8d00f3563f5c0b61fab94fe73592da95d22a8e1a8e13a526",
+      "reason": "Explicit lowering source or reified data-only pack source and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/composed-empty/site/.ae/components/bc1e9f1bc0258c4a8d00f3563f5c0b61fab94fe73592da95d22a8e1a8e13a526.jar",
+      "classification": "generated",
+      "sha256": "bc1e9f1bc0258c4a8d00f3563f5c0b61fab94fe73592da95d22a8e1a8e13a526",
+      "reason": "Explicit lowering source or reified data-only pack source and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/composed-loses-cell/site/.ae/components/bc1e9f1bc0258c4a8d00f3563f5c0b61fab94fe73592da95d22a8e1a8e13a526.jar",
+      "classification": "generated",
+      "sha256": "bc1e9f1bc0258c4a8d00f3563f5c0b61fab94fe73592da95d22a8e1a8e13a526",
+      "reason": "Explicit lowering source or reified data-only pack source and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/composed-merged/site/.ae/components/bc1e9f1bc0258c4a8d00f3563f5c0b61fab94fe73592da95d22a8e1a8e13a526.jar",
+      "classification": "generated",
+      "sha256": "bc1e9f1bc0258c4a8d00f3563f5c0b61fab94fe73592da95d22a8e1a8e13a526",
+      "reason": "Explicit lowering source or reified data-only pack source and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/composed-phase-order/site/.ae/components/bc1e9f1bc0258c4a8d00f3563f5c0b61fab94fe73592da95d22a8e1a8e13a526.jar",
+      "classification": "generated",
+      "sha256": "bc1e9f1bc0258c4a8d00f3563f5c0b61fab94fe73592da95d22a8e1a8e13a526",
+      "reason": "Explicit lowering source or reified data-only pack source and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/composed-refused/site/.ae/components/bc1e9f1bc0258c4a8d00f3563f5c0b61fab94fe73592da95d22a8e1a8e13a526.jar",
+      "classification": "generated",
+      "sha256": "bc1e9f1bc0258c4a8d00f3563f5c0b61fab94fe73592da95d22a8e1a8e13a526",
+      "reason": "Explicit lowering source or reified data-only pack source and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/composed-two-readers/site/.ae/components/bc1e9f1bc0258c4a8d00f3563f5c0b61fab94fe73592da95d22a8e1a8e13a526.jar",
+      "classification": "generated",
+      "sha256": "bc1e9f1bc0258c4a8d00f3563f5c0b61fab94fe73592da95d22a8e1a8e13a526",
+      "reason": "Explicit lowering source or reified data-only pack source and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/composed-two-readers-renamed/site/.ae/components/bc1e9f1bc0258c4a8d00f3563f5c0b61fab94fe73592da95d22a8e1a8e13a526.jar",
+      "classification": "generated",
+      "sha256": "bc1e9f1bc0258c4a8d00f3563f5c0b61fab94fe73592da95d22a8e1a8e13a526",
+      "reason": "Explicit lowering source or reified data-only pack source and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/composed-unsettled/site/.ae/components/bc1e9f1bc0258c4a8d00f3563f5c0b61fab94fe73592da95d22a8e1a8e13a526.jar",
+      "classification": "generated",
+      "sha256": "bc1e9f1bc0258c4a8d00f3563f5c0b61fab94fe73592da95d22a8e1a8e13a526",
+      "reason": "Explicit lowering source or reified data-only pack source and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/composed-unsettled-unseen/site/.ae/components/bc1e9f1bc0258c4a8d00f3563f5c0b61fab94fe73592da95d22a8e1a8e13a526.jar",
+      "classification": "generated",
+      "sha256": "bc1e9f1bc0258c4a8d00f3563f5c0b61fab94fe73592da95d22a8e1a8e13a526",
+      "reason": "Explicit lowering source or reified data-only pack source and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/load-refused/site/.ae/components/1bad1727da8f1284ed623abb1f9e23e09b39da88a8ecc1eaf3f632b3ad7e7d7a.jar",
+      "classification": "generated",
+      "sha256": "1bad1727da8f1284ed623abb1f9e23e09b39da88a8ecc1eaf3f632b3ad7e7d7a",
+      "reason": "Explicit lowering source or reified data-only pack source and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/masked/site/.ae/components/58c04d282b2c2a09e00272a24cb52fce434560bc8e23d4152679adb68583e640.jar",
+      "classification": "generated",
+      "sha256": "58c04d282b2c2a09e00272a24cb52fce434560bc8e23d4152679adb68583e640",
+      "reason": "Explicit lowering source or reified data-only pack source and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/merge/site/.ae/components/fe9c7920a0a297965928049b60e024b44b777def4922e4c58e9c0fdb87eca6d4.jar",
+      "classification": "generated",
+      "sha256": "fe9c7920a0a297965928049b60e024b44b777def4922e4c58e9c0fdb87eca6d4",
+      "reason": "Explicit lowering source or reified data-only pack source and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/merge-conflicts/site/.ae/components/fe9c7920a0a297965928049b60e024b44b777def4922e4c58e9c0fdb87eca6d4.jar",
+      "classification": "generated",
+      "sha256": "fe9c7920a0a297965928049b60e024b44b777def4922e4c58e9c0fdb87eca6d4",
+      "reason": "Explicit lowering source or reified data-only pack source and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/merge-refused/site/.ae/components/b9752a4a8aebb3a784deb8f17534474ab47313fc9c25ac06db2522b32ef81782.jar",
+      "classification": "generated",
+      "sha256": "b9752a4a8aebb3a784deb8f17534474ab47313fc9c25ac06db2522b32ef81782",
+      "reason": "Explicit lowering source or reified data-only pack source and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/unsettled-unread/site/.ae/components/be4fc660b85b58567fc622aeca47780e4ffa3923df2a660fc7e4e4e23d650c49.jar",
+      "classification": "generated",
+      "sha256": "be4fc660b85b58567fc622aeca47780e4ffa3923df2a660fc7e4e4e23d650c49",
+      "reason": "Explicit lowering source or reified data-only pack source and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan/blocking-block-entity-no-payload/site/.ae/components/d53977bc2f0d8b8cb4be702b2e259700ae5d3ffbd139244e8eae0e7752d35f0f.jar",
+      "classification": "generated",
+      "sha256": "d53977bc2f0d8b8cb4be702b2e259700ae5d3ffbd139244e8eae0e7752d35f0f",
+      "reason": "Shared lowering source or reified data-only component source and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan/blocking-claimed-merge/site/.ae/components/fe9c7920a0a297965928049b60e024b44b777def4922e4c58e9c0fdb87eca6d4.jar",
+      "classification": "generated",
+      "sha256": "fe9c7920a0a297965928049b60e024b44b777def4922e4c58e9c0fdb87eca6d4",
+      "reason": "Shared lowering source or reified data-only component source and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan/blocking-no-block-entity/site/.ae/components/714d80caf00afa665995be5f96a8e8a62476da870d99bce6212ed88c270b58e7.jar",
+      "classification": "generated",
+      "sha256": "714d80caf00afa665995be5f96a8e8a62476da870d99bce6212ed88c270b58e7",
+      "reason": "Shared lowering source or reified data-only component source and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan/refused-block-pack/site/.ae/components/cf5d46a2aef5eba455959d6984d2528b4284b353847239cb16518462b2e08ad1.jar",
+      "classification": "generated",
+      "sha256": "cf5d46a2aef5eba455959d6984d2528b4284b353847239cb16518462b2e08ad1",
+      "reason": "Shared lowering source or reified data-only component source and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan-determinism/site/.ae/components/064016393c6d600596fa3723d3c8f69b950a820ecafc2617dd43ebbcd40b078f.jar",
+      "classification": "generated",
+      "sha256": "064016393c6d600596fa3723d3c8f69b950a820ecafc2617dd43ebbcd40b078f",
+      "reason": "Explicit gate component sources or historical vanilla entry generator and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan-determinism/site/.ae/components/37f589be6a36bf9a830c1b22ca6dca55a1d969bfaa035eeb3bdf24754b9b6bd6.jar",
+      "classification": "generated",
+      "sha256": "37f589be6a36bf9a830c1b22ca6dca55a1d969bfaa035eeb3bdf24754b9b6bd6",
+      "reason": "Explicit gate component sources or historical vanilla entry generator and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan-determinism/site/.ae/components/62b9ac9473299f5bfe67793bb05a2f67b77fc42e8cb4861ad3fa426acec4c491.jar",
+      "classification": "generated",
+      "sha256": "62b9ac9473299f5bfe67793bb05a2f67b77fc42e8cb4861ad3fa426acec4c491",
+      "reason": "Explicit gate component sources or historical vanilla entry generator and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan-determinism/site/.ae/components/ea357044c869ac7b48cd940eb4bb7b5b5cabfa436c98f666328441c12c76e2db.jar",
+      "classification": "generated",
+      "sha256": "ea357044c869ac7b48cd940eb4bb7b5b5cabfa436c98f666328441c12c76e2db",
+      "reason": "Explicit gate component sources or historical vanilla entry generator and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan-directory/co-owner-only-release/.ae/components/1b9c553d1bcfdda0547a9b1ef538352d366a01101904f32f6a146433b426b67a.jar",
+      "classification": "generated",
+      "sha256": "1b9c553d1bcfdda0547a9b1ef538352d366a01101904f32f6a146433b426b67a",
+      "reason": "Copy of the lowering base fixture.shapes source archive for the co-owner-only release case"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan-directory/chest-payload/.ae/components/044cb64e3ef1878015fa89fa7e42ad426824b96c87a1ae76c87f40e00ede34f4.jar",
+      "classification": "generated",
+      "sha256": "044cb64e3ef1878015fa89fa7e42ad426824b96c87a1ae76c87f40e00ede34f4",
+      "reason": "Reified data-only component source or historical vanilla entry generator and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan-directory/fence-exception/.ae/components/599854e281b1d0279a03e5e4912101de712586e29ae22dbad6cfad31bfe683bd.jar",
+      "classification": "generated",
+      "sha256": "599854e281b1d0279a03e5e4912101de712586e29ae22dbad6cfad31bfe683bd",
+      "reason": "Reified data-only component source or historical vanilla entry generator and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan-directory/fence-exception-block-entry/.ae/components/fe61fc4f1d48c40b1e4a05aeb333cdfd5cb9623fab1239d58b532a2c53bd346c.jar",
+      "classification": "generated",
+      "sha256": "fe61fc4f1d48c40b1e4a05aeb333cdfd5cb9623fab1239d58b532a2c53bd346c",
+      "reason": "Reified data-only component source or historical vanilla entry generator and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan-directory/fence-exception-pre-trait/.ae/components/599854e281b1d0279a03e5e4912101de712586e29ae22dbad6cfad31bfe683bd.jar",
+      "classification": "generated",
+      "sha256": "599854e281b1d0279a03e5e4912101de712586e29ae22dbad6cfad31bfe683bd",
+      "reason": "Reified data-only component source or historical vanilla entry generator and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan-directory/fence-line/.ae/components/13efc9fa472893f26dc24fbe41ac66c8850dc5e9ecba565358f8c6e3400b46b2.jar",
+      "classification": "generated",
+      "sha256": "13efc9fa472893f26dc24fbe41ac66c8850dc5e9ecba565358f8c6e3400b46b2",
+      "reason": "Reified data-only component source or historical vanilla entry generator and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan-directory/fence-masked/.ae/components/13efc9fa472893f26dc24fbe41ac66c8850dc5e9ecba565358f8c6e3400b46b2.jar",
+      "classification": "generated",
+      "sha256": "13efc9fa472893f26dc24fbe41ac66c8850dc5e9ecba565358f8c6e3400b46b2",
+      "reason": "Reified data-only component source or historical vanilla entry generator and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan-directory/fence-sturdy/.ae/components/599854e281b1d0279a03e5e4912101de712586e29ae22dbad6cfad31bfe683bd.jar",
+      "classification": "generated",
+      "sha256": "599854e281b1d0279a03e5e4912101de712586e29ae22dbad6cfad31bfe683bd",
+      "reason": "Reified data-only component source or historical vanilla entry generator and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan-directory/vanilla-leaves/.ae/components/37f589be6a36bf9a830c1b22ca6dca55a1d969bfaa035eeb3bdf24754b9b6bd6.jar",
+      "classification": "generated",
+      "sha256": "37f589be6a36bf9a830c1b22ca6dca55a1d969bfaa035eeb3bdf24754b9b6bd6",
+      "reason": "Reified data-only component source or historical vanilla entry generator and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan-directory/vanilla-lines/.ae/components/37f589be6a36bf9a830c1b22ca6dca55a1d969bfaa035eeb3bdf24754b9b6bd6.jar",
+      "classification": "generated",
+      "sha256": "37f589be6a36bf9a830c1b22ca6dca55a1d969bfaa035eeb3bdf24754b9b6bd6",
+      "reason": "Reified data-only component source or historical vanilla entry generator and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan-directory/vanilla-walls/.ae/components/23e766036b77b78251aa2005223cdebfc243999f3b42ddd9902f227f81e5bfe7.jar",
+      "classification": "generated",
+      "sha256": "23e766036b77b78251aa2005223cdebfc243999f3b42ddd9902f227f81e5bfe7",
+      "reason": "Reified data-only component source or historical vanilla entry generator and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan-directory/vanilla-walls-unset/.ae/components/23e766036b77b78251aa2005223cdebfc243999f3b42ddd9902f227f81e5bfe7.jar",
+      "classification": "generated",
+      "sha256": "23e766036b77b78251aa2005223cdebfc243999f3b42ddd9902f227f81e5bfe7",
+      "reason": "Reified data-only component source or historical vanilla entry generator and exact resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan-time-limits/base/site/.ae/components/76a76b0d682e0ab742c4fb249824f623bcb0917b7ad7e763142a5125da123538.jar",
+      "classification": "generated",
+      "sha256": "76a76b0d682e0ab742c4fb249824f623bcb0917b7ad7e763142a5125da123538",
+      "reason": "Time-limit component source and exact descriptor"
+    },
+    {
+      "path": "engine/conformance/fixtures/reports/base/site/.ae/components/55e8a376edd6be002efdf4807a381a3f53a471a2e1d58dde17ed97fd9fc56b39.jar",
+      "classification": "generated",
+      "sha256": "55e8a376edd6be002efdf4807a381a3f53a471a2e1d58dde17ed97fd9fc56b39",
+      "reason": "Reports component source and exact descriptor"
+    },
+    {
+      "path": "engine/conformance/fixtures/reports/planned/site/.ae/components/55e8a376edd6be002efdf4807a381a3f53a471a2e1d58dde17ed97fd9fc56b39.jar",
+      "classification": "generated",
+      "sha256": "55e8a376edd6be002efdf4807a381a3f53a471a2e1d58dde17ed97fd9fc56b39",
+      "reason": "Reports component source and exact descriptor"
+    },
+    {
+      "path": "engine/conformance/fixtures/rules/base/site/.ae/components/92c2f6276b57c4ac8eeb156a46ab70c9fdf9ba4dee71309deb7d1b29fe610189.jar",
+      "classification": "generated",
+      "sha256": "92c2f6276b57c4ac8eeb156a46ab70c9fdf9ba4dee71309deb7d1b29fe610189",
+      "reason": "Rules component source and exact descriptor"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/chain/.ae/components/1839b8b2397168e4a5557ad2b04213139c8608b6e93f1b903759d7fc64594492.jar",
+      "classification": "generated",
+      "sha256": "1839b8b2397168e4a5557ad2b04213139c8608b6e93f1b903759d7fc64594492",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/chain/.ae/components/5f9b18490af6f67df395ce8e64aeb9f1e0370c058ad70f57ecf850241b4dd701.jar",
+      "classification": "generated",
+      "sha256": "5f9b18490af6f67df395ce8e64aeb9f1e0370c058ad70f57ecf850241b4dd701",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/chain/.ae/components/b5745c11906e00f89de4e689609c7356f4080861285afd3f760202dab0f6ee8c.jar",
+      "classification": "generated",
+      "sha256": "b5745c11906e00f89de4e689609c7356f4080861285afd3f760202dab0f6ee8c",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/chain-not-exported/.ae/components/18bae0070bfa8aa4e73744f2d5fa0029d51f4c3a89ce683f2a01e6994ea84111.jar",
+      "classification": "generated",
+      "sha256": "18bae0070bfa8aa4e73744f2d5fa0029d51f4c3a89ce683f2a01e6994ea84111",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/chain-not-exported/.ae/components/2358624ce6a42204a38e37785bf8594e35e9485e1097d989d36cdd53388d2f20.jar",
+      "classification": "generated",
+      "sha256": "2358624ce6a42204a38e37785bf8594e35e9485e1097d989d36cdd53388d2f20",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/chain-not-exported/.ae/components/b5745c11906e00f89de4e689609c7356f4080861285afd3f760202dab0f6ee8c.jar",
+      "classification": "generated",
+      "sha256": "b5745c11906e00f89de4e689609c7356f4080861285afd3f760202dab0f6ee8c",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/closure-escape/.ae/components/606312c72df8b4b05db7dfd85bc347a20fc452654cfc9afe77b2f07827f731b3.jar",
+      "classification": "generated",
+      "sha256": "606312c72df8b4b05db7dfd85bc347a20fc452654cfc9afe77b2f07827f731b3",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/closure-escape/.ae/components/81b9bb8794b5b5c10ac46193c723499d3cec9a9595d2a815654b4c1e25776e59.jar",
+      "classification": "generated",
+      "sha256": "81b9bb8794b5b5c10ac46193c723499d3cec9a9595d2a815654b4c1e25776e59",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/closure-escape/.ae/components/b443823b4b646066721707dd16dafe8d52c8ff140245ab910091790b048e8371.jar",
+      "classification": "generated",
+      "sha256": "b443823b4b646066721707dd16dafe8d52c8ff140245ab910091790b048e8371",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/cycle/.ae/components/3ff6852bebf82ae340c4b0a0c92329b2827cc7e46552b616f7f805fd65e81538.jar",
+      "classification": "generated",
+      "sha256": "3ff6852bebf82ae340c4b0a0c92329b2827cc7e46552b616f7f805fd65e81538",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/cycle/.ae/components/8e717e8463f7f1f552616deaaadb2d3b85dd650911e1b7d904310c7527ecc32f.jar",
+      "classification": "generated",
+      "sha256": "8e717e8463f7f1f552616deaaadb2d3b85dd650911e1b7d904310c7527ecc32f",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/cycle/.ae/components/ab2eb948d6d8bf8b647336055218948fd04f62ce89b3ce45fb2fe04ec1cf5c45.jar",
+      "classification": "generated",
+      "sha256": "ab2eb948d6d8bf8b647336055218948fd04f62ce89b3ce45fb2fe04ec1cf5c45",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/cycle-three/.ae/components/5d5e4a586b4f505f060dedf4ca3dddeed967a73261a1ff99194b4f40af73c71f.jar",
+      "classification": "generated",
+      "sha256": "5d5e4a586b4f505f060dedf4ca3dddeed967a73261a1ff99194b4f40af73c71f",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/cycle-three/.ae/components/de978329b89619e97301ded4a70e9e7f74e4354453680d94a42d42a4031f1e05.jar",
+      "classification": "generated",
+      "sha256": "de978329b89619e97301ded4a70e9e7f74e4354453680d94a42d42a4031f1e05",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/cycle-three/.ae/components/f864809bdd1bd4b9c432f29292fd90d127ab642ea0674642afa681da24e8f687.jar",
+      "classification": "generated",
+      "sha256": "f864809bdd1bd4b9c432f29292fd90d127ab642ea0674642afa681da24e8f687",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/diamond/.ae/components/3bdf300d34087fa1a8a5596d459a7a8dea2c406bc1b7a9060c7daf11a7c84a6a.jar",
+      "classification": "generated",
+      "sha256": "3bdf300d34087fa1a8a5596d459a7a8dea2c406bc1b7a9060c7daf11a7c84a6a",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/diamond/.ae/components/741dd45be640e2bc2e486143dc7591907e041d38e70d2d8c7f47fac4a3eeffc1.jar",
+      "classification": "generated",
+      "sha256": "741dd45be640e2bc2e486143dc7591907e041d38e70d2d8c7f47fac4a3eeffc1",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/diamond/.ae/components/91570dd07cb313ccae31f3aed7d0a4c3432f01faa3f508377ebf3f1f8a1bbc30.jar",
+      "classification": "generated",
+      "sha256": "91570dd07cb313ccae31f3aed7d0a4c3432f01faa3f508377ebf3f1f8a1bbc30",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/diamond/.ae/components/f73566f1bd3143bf0d82d9038b8bd9834bfdd35c3a2df51b87955aaa08713982.jar",
+      "classification": "generated",
+      "sha256": "f73566f1bd3143bf0d82d9038b8bd9834bfdd35c3a2df51b87955aaa08713982",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/long-chain/.ae/components/41379b29f4bd8f9f93725f186f491d5bb41cadff50c756f5ae0ade9e36caf0fb.jar",
+      "classification": "generated",
+      "sha256": "41379b29f4bd8f9f93725f186f491d5bb41cadff50c756f5ae0ade9e36caf0fb",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/long-chain/.ae/components/88d3d5973f429f960c69715920d6bc5230e75c328d0399c367e6174eabb28627.jar",
+      "classification": "generated",
+      "sha256": "88d3d5973f429f960c69715920d6bc5230e75c328d0399c367e6174eabb28627",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/long-chain/.ae/components/9c3b7c6301fb3265e1660b8f05088ae43c13bfbefde78677b98b2007c1ac125d.jar",
+      "classification": "generated",
+      "sha256": "9c3b7c6301fb3265e1660b8f05088ae43c13bfbefde78677b98b2007c1ac125d",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/long-chain/.ae/components/c124fb1a3df116e69bb6f7f2ae36f71c1a1a3a88ad3f8dbb89f95ca299713233.jar",
+      "classification": "generated",
+      "sha256": "c124fb1a3df116e69bb6f7f2ae36f71c1a1a3a88ad3f8dbb89f95ca299713233",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/missing-deep/.ae/components/1d2df8db02d04c8907f12be4b1147f7828452540ff6fa69971d16ee090b58d78.jar",
+      "classification": "generated",
+      "sha256": "1d2df8db02d04c8907f12be4b1147f7828452540ff6fa69971d16ee090b58d78",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/missing-deep/.ae/components/42fd49a19769abbdcf981851bb0357a7bacc37c6bfa26c2590d1aa6062a95c24.jar",
+      "classification": "generated",
+      "sha256": "42fd49a19769abbdcf981851bb0357a7bacc37c6bfa26c2590d1aa6062a95c24",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/missing-deep/.ae/components/9286cdde3d64bae4cf6081d33b3db3f3b8e83accdbe50e8090852940bfe2a45b.jar",
+      "classification": "retained",
+      "sha256": "9286cdde3d64bae4cf6081d33b3db3f3b8e83accdbe50e8090852940bfe2a45b",
+      "reason": "Unknown fixture.ghost requirement refuses deliberately unbuilt classes"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/outside-closure/.ae/components/45788dac3feca9967af8a61f6e02d884fb83e20b02857a946956bf3992070584.jar",
+      "classification": "generated",
+      "sha256": "45788dac3feca9967af8a61f6e02d884fb83e20b02857a946956bf3992070584",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/outside-closure/.ae/components/9c3b7c6301fb3265e1660b8f05088ae43c13bfbefde78677b98b2007c1ac125d.jar",
+      "classification": "generated",
+      "sha256": "9c3b7c6301fb3265e1660b8f05088ae43c13bfbefde78677b98b2007c1ac125d",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/scan-deep/.ae/components/27e8eec66d1f1292f4938c7f71fa06ad8295e6a0d2b1fa07dcf50737fa3aaf93.jar",
+      "classification": "generated",
+      "sha256": "27e8eec66d1f1292f4938c7f71fa06ad8295e6a0d2b1fa07dcf50737fa3aaf93",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/scan-deep/.ae/components/83351acaf718ed2ed7e68494948340abda04db281311b523766d46677e11954d.jar",
+      "classification": "generated",
+      "sha256": "83351acaf718ed2ed7e68494948340abda04db281311b523766d46677e11954d",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/conformance/fixtures/transitive-requires/scan-deep/.ae/components/9f698f92a4aab0e8ec20fd63351940e50768cc2db80c25d334f875e323b3b9f2.jar",
+      "classification": "generated",
+      "sha256": "9f698f92a4aab0e8ec20fd63351940e50768cc2db80c25d334f875e323b3b9f2",
+      "reason": "Explicit component sources and separate stubs preserve cyclic requirement compilation"
+    },
+    {
+      "path": "engine/engine/src/test/resources/generations/barrier.jar",
+      "classification": "generated",
+      "sha256": "50728362b95e7366ae2aabef57b6a890c55d0ff8f6a86d02a840596d6954c846",
+      "reason": "Barrier source with source and line debug attributes and exact archive resources"
+    },
+    {
+      "path": "engine/engine/src/test/resources/positions/positions.jar",
+      "classification": "generated",
+      "sha256": "376deca16a190c6b648360af19ee25e5b2b63ea129802e3836b85cc40b449b66",
+      "reason": "Positions component source without debug attributes and exact archive resources"
+    },
+    {
+      "path": "engine/gradle/wrapper/gradle-wrapper.jar",
+      "classification": "excluded",
+      "sha256": "3b8a25775a69158b5ad2b1d17a80a88dc7b40a352a73eb27d06c612a7ce68e98",
+      "reason": "Gradle bootstrap"
+    },
+    {
+      "path": "engine/packs/vanilla-1.20.1/vanilla-1.20.1.jar",
+      "classification": "excluded",
+      "sha256": "80956f615fe8ba42d5a3aa35725ecd3ee11293973a375c099caec2c71623a26e",
+      "reason": "Production pack"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+cells stump {
+  box = {
+    min = [11, 0, 12]
+    max = [11, 0, 12]
+  }
+  block = "minecraft:oak_log"
+}

@@ -1,0 +1,1 @@
+The check plans nothing, so it takes no registry dump and --registry is unknown_option.

@@ -1,0 +1,21 @@
+== shows
+An info of protocol 0.1.0 is refused as AE6018 too_old, as a fetch refuses it, and the refusal is a JSON stream of a started and a refused event; a mod of an older protocol is no way to read dimensions (R-QUERY-5, R-QUERY-7).
+== command
+--json
+info
+--servers
+servers.json
+--server
+main
+== servers
+{"main": {"key": "Zml4dHVyZS1rZXk=", "port": {port}, "sandbox": false, "sites": ["{site}"]}}
+== answer
+{"dimensions":[{"height":384,"id":"minecraft:overworld","min_y":-64}],"game":"1.20.1","mod":"0.1.0","protection_version":3,"protocol":"0.1.0","scratch_box":null,"settings":{"backup_schedule":"daily at 04:00","forceloaded":{},"random_tick_speed":3,"saving":true,"tile_drops":true,"transaction_item_drops":false},"tick":1728000}
+== request
+GET /v1/info
+Authorization: Bearer Zml4dHVyZS1rZXk=
+== exit
+1
+== stdout
+{"command":"info","event":"started","server":"main"}
+{"event":"refused","findings":[{"cause":"too_old","code":"AE6018","message":"The sync mod does not speak the protocol of this engine: too_old."}]}

@@ -1,0 +1,1 @@
+A file the language grammar accepts, with lists of scalars laid out in odd ways, has the canonical form the language contract gives it: each list on one line. Verifies R-SHAPE-9.

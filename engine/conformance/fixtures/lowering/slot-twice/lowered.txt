@@ -1,0 +1,2 @@
+pair 0 slot at(1,0,1);at(3,0,1) posts 0 0 1
+pair 0 slot at(1,0,1);at(3,0,1) posts 1 0 1

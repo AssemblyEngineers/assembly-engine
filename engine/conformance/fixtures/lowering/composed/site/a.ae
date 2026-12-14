@@ -1,0 +1,16 @@
+pillar beta {
+  base = "minecraft:stone"
+  body = {
+    min = [10, -2, 3]
+    max = [10, -1, 3]
+  }
+  lift = 1
+}
+
+cells delta {
+  box = {
+    min = [12, 0, 3]
+    max = [12, 0, 3]
+  }
+  block = "minecraft:stone"
+}

@@ -1,0 +1,4 @@
+settings corridor {
+  clearance = 3
+  style = plain
+}

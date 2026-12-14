@@ -1,0 +1,5 @@
+{
+  "initial":{"snapshot":"800bd59dbb943ec657ba528cb9af3a618838ad0585ed2c400a12630bad5441fb","component":"fixture.presentation","heightLabel":"Height"},
+  "siteSelection":{"snapshot":"97a8161597e4d7b097307c3f934340d898079ffb294de400784f8d798eee472e","component":"fixture.shadow","heightLabel":"Site height"},
+  "replacement":{"snapshot":"800bd59dbb943ec657ba528cb9af3a618838ad0585ed2c400a12630bad5441fb","component":"fixture.presentation","heightLabel":"Height"}
+}

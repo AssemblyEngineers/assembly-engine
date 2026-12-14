@@ -1,0 +1,7 @@
+carried span {
+  on = trunk
+}
+
+road trunk {
+  width = 4
+}

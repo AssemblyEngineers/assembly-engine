@@ -1,0 +1,43 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 2 64 0 east
+station 3 3 64 0 east
+station 4 4 64 0 east
+station 5 4 64 1 south
+station 6 4 64 2 south
+station 7 4 64 3 south
+station 8 4 64 4 south
+place 0 0 0 0 0 k+zero s 0 64 0
+place 0 1 1 0 0 k+one t 0 64 1
+place 1 0 0 0 0 k+zero s 1 64 0
+place 1 1 1 0 0 k+one t 1 64 1
+place 2 0 0 0 0 k+zero s 2 64 0
+place 2 1 1 0 0 k+one t 2 64 1
+place 3 0 0 0 0 k+zero s 3 64 0
+place 3 1 1 0 0 k+one t 3 64 1
+place 4 0 0 0 0 k+zero s 4 64 0
+place 4 1 1 0 0 k+one t 4 64 1
+place 5 0 1 0 0 k+late s 4 64 1
+place 5 1 0 0 0 k+other t 4 64 1
+place 6 0 1 0 0 k+late s 4 64 1
+place 6 1 0 0 0 k+other t 4 64 2
+place 7 0 1 0 0 k+late s 3 64 3
+place 7 1 0 0 0 k+other t 4 64 3
+place 8 0 1 0 0 k+late s 3 64 4
+place 8 1 0 0 0 k+other t 4 64 4
+set 0 64 0 k+zero
+set 1 64 0 k+zero
+set 2 64 0 k+zero
+set 3 64 0 k+late
+set 4 64 0 k+zero
+set 0 64 1 k+one
+set 1 64 1 k+one
+set 2 64 1 k+one
+set 3 64 1 k+one
+set 4 64 1 k+other
+set 3 64 2 k+late
+set 4 64 2 k+other
+set 3 64 3 k+late
+set 4 64 3 k+other
+set 3 64 4 k+late
+set 4 64 4 k+other

@@ -1,0 +1,754 @@
+package org.assemblyengine.workspace;
+
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonNull;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.EngineFault;
+import org.assemblyengine.engine.core.Place;
+
+/// The retained checkpoint value shared by compile processes and the front.
+public final class CheckpointCodec {
+  private CheckpointCodec() {}
+
+  /// An individual checkpoint value cannot be represented as a Base64 string.
+  public static final class ResourceFailure extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+
+    /// Records an output that exceeds the indexed representation.
+    public ResourceFailure() {
+      super("checkpoint Base64 output exceeds the indexed representation");
+    }
+  }
+
+  /// Checks the padded output length without allocating its bytes.
+  static int checkedBase64Length(int length) {
+    long encoded = ((long) length + 2) / 3 * 4;
+    if (encoded > Integer.MAX_VALUE) {
+      throw new ResourceFailure();
+    }
+    return (int) encoded;
+  }
+
+  private static String encode(byte[] bytes) {
+    checkedBase64Length(bytes.length);
+    return Base64.getEncoder().encodeToString(bytes);
+  }
+
+  /// A bound snapshot: its identity, versions, sources, and each element with its runs. An
+  /// element's cells are left out, since once the runs are taken from them nothing reads them, and
+  /// the runs hold the same cells in far fewer entries. The sources are base64, so their bytes come
+  /// back exactly.
+  public static JsonObject write(BoundSnapshot snapshot) {
+    var versions = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
+    snapshot.versions().forEach((path, version) -> versions.put(path, new JsonInteger(version)));
+    var sources = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
+    snapshot
+        .sources()
+        .forEach((path, source) -> sources.put(path, new JsonString(encode(source.bytes()))));
+    List<JsonValue> elements = snapshot.elements().stream().map(CheckpointCodec::entry).toList();
+    var result =
+        new LinkedHashMap<String, JsonValue>(
+            Map.of(
+                "compile",
+                    snapshot.compile().<JsonValue>map(JsonInteger::new).orElse(JsonNull.NULL),
+                "elements", new JsonArray(elements),
+                "id", new JsonString(snapshot.id()),
+                "inputs",
+                    snapshot
+                        .inputs()
+                        .<JsonValue>map(inputs ->
+                            new JsonArray(inputs.stream().map(CheckpointCodec::input).toList()))
+                        .orElse(JsonNull.NULL),
+                "metadata",
+                    snapshot
+                        .metadata()
+                        .<JsonValue>map(RestartMetadata::write)
+                        .orElse(JsonNull.NULL),
+                "settings",
+                    new JsonArray(
+                        snapshot.settings().stream().map(CheckpointCodec::setting).toList()),
+                "sources", new JsonObject(sources),
+                "versions", new JsonObject(versions)));
+    switch (snapshot.availability()) {
+      case BoundSnapshot.Unknown _ -> {}
+      case BoundSnapshot.Unlowered _ ->
+          result.put("design", new JsonObject(Map.of("tag", new JsonString("unlowered"))));
+      case BoundSnapshot.Ready ready ->
+          result.put(
+              "design",
+              new JsonObject(
+                  Map.of(
+                      "tag", new JsonString("ready"),
+                      "recipe",
+                          new JsonString(encode(Engine.encodeDesignRecipe(ready.recipe()))))));
+    }
+    snapshot.registeredLoad().ifPresent(load -> result.put("registeredLoad", registeredLoad(load)));
+    snapshot.authoring().ifPresent(capture -> result.put("authoring", authoring(capture)));
+    return new JsonObject(result);
+  }
+
+  /// The files and digests held for authoring calls.
+  private static JsonValue authoring(EditorResult.AuthoringCapture capture) {
+    var paths = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
+    capture
+        .files()
+        .forEach((name, members) -> {
+          var values = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
+          members.forEach((member, path) -> values.put(member, new JsonString(path)));
+          paths.put(name, new JsonObject(values));
+        });
+    var result =
+        new LinkedHashMap<String, JsonValue>(
+            Map.of(
+                "data",
+                sources(capture.data()),
+                "files",
+                new JsonObject(paths),
+                "own",
+                sources(capture.own()),
+                "named",
+                sources(capture.named())));
+    capture
+        .constraints()
+        .ifPresent(constraints -> {
+          var protections = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
+          constraints.protections().forEach((name, value) -> protections.put(name, box(value)));
+          var held =
+              new LinkedHashMap<String, JsonValue>(
+                  Map.of(
+                      "bounds",
+                      box(constraints.bounds()),
+                      "protections",
+                      new JsonObject(protections)));
+          constraints.world().ifPresent(world -> held.put("world", world(world)));
+          constraints.registry().ifPresent(registry -> held.put("registry", registry(registry)));
+          result.put("constraints", new JsonObject(held));
+        });
+    return new JsonObject(result);
+  }
+
+  /// Writes the explicit selected or absent registry.
+  private static JsonValue registry(EditorResult.RegistrySelection registry) {
+    return switch (registry) {
+      case EditorResult.RegistrySelection.Absent _ ->
+          new JsonObject(Map.of("tag", new JsonString("absent")));
+      case EditorResult.RegistrySelection.Selected selected ->
+          new JsonObject(
+              Map.of(
+                  "tag", new JsonString("selected"),
+                  "path", new JsonString(selected.path()),
+                  "bytes", new JsonString(encode(selected.bytes().bytes()))));
+    };
+  }
+
+  /// Writes the explicit selected or absent snapshot.
+  private static JsonValue world(EditorResult.WorldSelection world) {
+    return switch (world) {
+      case EditorResult.WorldSelection.Absent _ ->
+          new JsonObject(Map.of("tag", new JsonString("absent")));
+      case EditorResult.WorldSelection.Selected selected ->
+          new JsonObject(
+              Map.of(
+                  "tag",
+                  new JsonString("selected"),
+                  "path",
+                  new JsonString(selected.path()),
+                  "files",
+                  sources(selected.files())));
+    };
+  }
+
+  private static JsonObject sources(Map<String, EditorResult.Source> sources) {
+    var values = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
+    sources.forEach((name, source) -> values.put(name, new JsonString(encode(source.bytes()))));
+    return new JsonObject(values);
+  }
+
+  /// The registered lock and the uses resolved by the same binding.
+  private static JsonValue registeredLoad(EditorResult.RegisteredLoad load) {
+    var result =
+        new LinkedHashMap<String, JsonValue>(
+            Map.of(
+                "lock",
+                load.lockBytes()
+                    .<JsonValue>map(bytes -> new JsonString(encode(bytes)))
+                    .orElse(JsonNull.NULL),
+                "uses",
+                new JsonArray(load.uses().stream().<JsonValue>map(JsonString::new).toList())));
+    load.jars().ifPresent(jars -> result.put("jars", sources(jars)));
+    load.libraries().ifPresent(libraries -> result.put("libraries", libraries(libraries)));
+    return new JsonObject(result);
+  }
+
+  /// Encodes each checked library's manifest and descriptor.
+  private static JsonObject libraries(Map<String, EditorResult.LibraryCapture> libraries) {
+    var result = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
+    libraries.forEach((path, capture) -> {
+      var manifest = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
+      capture.manifest().forEach((name, digest) -> manifest.put(name, new JsonString(digest)));
+      result.put(
+          path,
+          new JsonObject(
+              Map.of(
+                  "manifest",
+                  new JsonObject(manifest),
+                  "descriptor",
+                  new JsonString(encode(capture.descriptor().bytes())))));
+    });
+    return new JsonObject(result);
+  }
+
+  /// An input's kind, path and captured digest or absence.
+  private static JsonValue input(EditorResult.Input input) {
+    return new JsonObject(
+        Map.of(
+            "kind",
+            new JsonString(input.kind()),
+            "path",
+            new JsonString(input.path()),
+            "digest",
+            input.digest().<JsonValue>map(JsonString::new).orElse(JsonNull.NULL)));
+  }
+
+  /// An element of a snapshot: its names and places, its box, and its runs or null when it was not
+  /// lowered.
+  private static JsonValue entry(BoundSnapshot.Entry entry) {
+    EditorResult.Element element = entry.element();
+    var members = new LinkedHashMap<String, JsonValue>();
+    members.put("name", new JsonString(element.name()));
+    members.put("kind", new JsonString(element.kind()));
+    members.put("component", new JsonString(element.component()));
+    members.put("start", position(element.start()));
+    members.put("end", position(element.end()));
+    members.put("nameStart", position(element.nameStart()));
+    members.put("nameEnd", position(element.nameEnd()));
+    members.put("members", values(element.members()));
+    if (!element.solved().isEmpty()) {
+      var solved = new LinkedHashMap<String, JsonValue>();
+      element.solved().forEach((name, state) -> solved.put(name, new JsonString(state.name())));
+      members.put("solved", new JsonObject(solved));
+    }
+    members.put("box", element.box().<JsonValue>map(CheckpointCodec::box).orElse(JsonNull.NULL));
+    members.put(
+        "runs",
+        entry
+            .runs()
+            .<JsonValue>map(runs -> new JsonArray(runs.stream().map(CheckpointCodec::run).toList()))
+            .orElse(JsonNull.NULL));
+    return new JsonObject(members);
+  }
+
+  /// The values explicitly held by a block.
+  private static JsonObject values(Map<String, EditorResult.Value> values) {
+    var result = new LinkedHashMap<String, JsonValue>();
+    values.forEach((name, value) ->
+        result.put(
+            name,
+            new JsonObject(
+                Map.of(
+                    "value",
+                    value.value(),
+                    "start",
+                    position(value.start()),
+                    "end",
+                    position(value.end())))));
+    return new JsonObject(result);
+  }
+
+  /// A bound settings block and its values.
+  private static JsonValue setting(EditorResult.Setting setting) {
+    return new JsonObject(
+        Map.of(
+            "group",
+            new JsonString(setting.group()),
+            "component",
+            new JsonString(setting.component()),
+            "start",
+            position(setting.start()),
+            "end",
+            position(setting.end()),
+            "members",
+            values(setting.members())));
+  }
+
+  /// A place in a file: its path, line and column.
+  private static JsonValue position(Place.Position position) {
+    return new JsonObject(
+        Map.of(
+            "column", new JsonInteger(position.column()),
+            "line", new JsonInteger(position.line()),
+            "path", new JsonString(position.path())));
+  }
+
+  /// An element's box, by its least and greatest cell on each axis.
+  private static JsonValue box(EditorResult.Box box) {
+    return new JsonObject(
+        Map.of(
+            "maxX", new JsonInteger(box.maxX()),
+            "maxY", new JsonInteger(box.maxY()),
+            "maxZ", new JsonInteger(box.maxZ()),
+            "minX", new JsonInteger(box.minX()),
+            "minY", new JsonInteger(box.minY()),
+            "minZ", new JsonInteger(box.minZ())));
+  }
+
+  /// A run of cells: where it starts, its length, its action and its block or null.
+  private static JsonValue run(CellRuns.Run run) {
+    return new JsonObject(
+        Map.of(
+            "block", run.block().<JsonValue>map(JsonString::new).orElse(JsonNull.NULL),
+            "length", new JsonInteger(run.length()),
+            "role", new JsonString(run.role().name().toLowerCase(Locale.ROOT)),
+            "x", new JsonInteger(run.x()),
+            "y", new JsonInteger(run.y()),
+            "z", new JsonInteger(run.z())));
+  }
+
+  // Reading what the front hands back.
+
+  /// Restores a bound checkpoint without demanding its retained design.
+  public static BoundSnapshot read(JsonValue value) {
+    JsonObject snapshot = object(value);
+    var versions = new LinkedHashMap<String, Integer>();
+    object(member(snapshot, "versions"))
+        .members()
+        .forEach((path, version) -> versions.put(path, number(version)));
+    var sources = new LinkedHashMap<String, EditorResult.Source>();
+    object(member(snapshot, "sources"))
+        .members()
+        .forEach((path, source) ->
+            sources.put(path, new EditorResult.Source(Base64.getDecoder().decode(string(source)))));
+    var elements = new ArrayList<BoundSnapshot.Entry>();
+    for (JsonValue entry : array(snapshot, "elements")) {
+      elements.add(readEntry(object(entry)));
+    }
+    JsonValue compile = snapshot.members().getOrDefault("compile", JsonNull.NULL);
+    var metadata =
+        Optional.ofNullable(snapshot.members().get("metadata"))
+            .filter(entry -> !(entry instanceof JsonNull))
+            .map(RestartMetadata::read);
+    validateSolved(elements, metadata.map(EditorResult.Metadata::kinds).orElse(List.of()));
+    JsonValue settings = snapshot.members().getOrDefault("settings", new JsonArray(List.of()));
+    JsonValue inputs = snapshot.members().getOrDefault("inputs", JsonNull.NULL);
+    JsonValue registeredLoad = snapshot.members().get("registeredLoad");
+    JsonValue authoring = snapshot.members().get("authoring");
+    return new BoundSnapshot(
+        text(snapshot, "id"),
+        versions,
+        sources,
+        elements,
+        compile instanceof JsonNull ? Optional.empty() : Optional.of(number(compile)),
+        metadata,
+        elements(settings).stream().map(CheckpointCodec::readSetting).toList(),
+        inputs instanceof JsonNull
+            ? Optional.empty()
+            : Optional.of(elements(inputs).stream().map(CheckpointCodec::readInput).toList()),
+        readAvailability(snapshot),
+        registeredLoad == null ? Optional.empty() : Optional.of(readRegisteredLoad(registeredLoad)),
+        authoring == null ? Optional.empty() : Optional.of(readAuthoring(authoring)));
+  }
+
+  /// Missing facts may belong to an older checkpoint, but a supplied fact needs a declaration.
+  private static void validateSolved(
+      List<BoundSnapshot.Entry> elements, List<EditorResult.Kind> kinds) {
+    var declarations = new LinkedHashMap<String, Map<String, java.util.Set<String>>>();
+    for (var kind : kinds) {
+      var component =
+          declarations.computeIfAbsent(kind.component(), ignored -> new LinkedHashMap<>());
+      if (component.putIfAbsent(kind.name(), kind.solved().orElseGet(java.util.Set::of)) != null) {
+        throw new IllegalArgumentException("duplicate kind declaration in checkpoint");
+      }
+    }
+    for (var entry : elements) {
+      var element = entry.element();
+      if (!element.solved().isEmpty()
+          && !declarations
+              .getOrDefault(element.component(), Map.of())
+              .getOrDefault(element.kind(), java.util.Set.of())
+              .containsAll(element.solved().keySet())) {
+        throw new IllegalArgumentException("undeclared solved member in checkpoint");
+      }
+    }
+  }
+
+  /// Restores the captured authoring inputs.
+  private static EditorResult.AuthoringCapture readAuthoring(JsonValue value) {
+    JsonObject capture = object(value);
+    if (capture.members().size() != (capture.members().containsKey("constraints") ? 5 : 4))
+      throw new IllegalArgumentException("invalid authoring capture");
+    var paths = new TreeMap<String, Map<String, String>>(CodePointOrder.INSTANCE);
+    object(member(capture, "files"))
+        .members()
+        .forEach((name, value1) -> {
+          var members = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+          object(value1).members().forEach((member, path) -> members.put(member, string(path)));
+          paths.put(name, members);
+        });
+    return new EditorResult.AuthoringCapture(
+        readSources(member(capture, "data")),
+        paths,
+        readSources(member(capture, "own")),
+        readSources(member(capture, "named")),
+        Optional.ofNullable(capture.members().get("constraints"))
+            .map(CheckpointCodec::readConstraints));
+  }
+
+  /// Restores the site's captured bounds and named protection boxes.
+  private static EditorResult.SiteConstraints readConstraints(JsonValue value) {
+    JsonObject constraints = object(value);
+    int size =
+        2
+            + (constraints.members().containsKey("world") ? 1 : 0)
+            + (constraints.members().containsKey("registry") ? 1 : 0);
+    if (constraints.members().size() != size)
+      throw new IllegalArgumentException("invalid site constraints");
+    EditorResult.Box bounds = constraintBox(member(constraints, "bounds"));
+    var protections = new TreeMap<String, EditorResult.Box>(CodePointOrder.INSTANCE);
+    object(member(constraints, "protections"))
+        .members()
+        .forEach((name, box) -> {
+          if (!name.matches("[a-z][a-z0-9_]*"))
+            throw new IllegalArgumentException("invalid protection name");
+          protections.put(name, constraintBox(box));
+        });
+    return new EditorResult.SiteConstraints(
+        bounds,
+        protections,
+        Optional.ofNullable(constraints.members().get("world")).map(CheckpointCodec::readWorld),
+        Optional.ofNullable(constraints.members().get("registry"))
+            .map(CheckpointCodec::readRegistry));
+  }
+
+  /// Restores the explicit selected or absent registry.
+  private static EditorResult.RegistrySelection readRegistry(JsonValue value) {
+    JsonObject registry = object(value);
+    return switch (text(registry, "tag")) {
+      case "absent" -> {
+        if (registry.members().size() != 1)
+          throw new IllegalArgumentException("invalid registry capture");
+        yield new EditorResult.RegistrySelection.Absent();
+      }
+      case "selected" -> {
+        if (registry.members().size() != 3)
+          throw new IllegalArgumentException("invalid registry capture");
+        yield new EditorResult.RegistrySelection.Selected(
+            text(registry, "path"),
+            new EditorResult.Source(Base64.getDecoder().decode(text(registry, "bytes"))));
+      }
+      default -> throw new IllegalArgumentException("invalid registry capture");
+    };
+  }
+
+  /// Restores the explicit selected or absent snapshot.
+  private static EditorResult.WorldSelection readWorld(JsonValue value) {
+    JsonObject world = object(value);
+    return switch (text(world, "tag")) {
+      case "absent" -> {
+        if (world.members().size() != 1)
+          throw new IllegalArgumentException("invalid world capture");
+        yield new EditorResult.WorldSelection.Absent();
+      }
+      case "selected" -> {
+        if (world.members().size() != 3)
+          throw new IllegalArgumentException("invalid world capture");
+        yield new EditorResult.WorldSelection.Selected(
+            text(world, "path"), readSources(member(world, "files")));
+      }
+      default -> throw new IllegalArgumentException("invalid world capture");
+    };
+  }
+
+  /// Refuses an inverted or malformed site constraint box.
+  private static EditorResult.Box constraintBox(JsonValue value) {
+    if (object(value).members().size() != 6)
+      throw new IllegalArgumentException("invalid constraint box");
+    EditorResult.Box box = readBox(value);
+    if (box.minX() > box.maxX() || box.minY() > box.maxY() || box.minZ() > box.maxZ())
+      throw new IllegalArgumentException("invalid constraint box");
+    return box;
+  }
+
+  /// Restores byte values by their names.
+  private static Map<String, EditorResult.Source> readSources(JsonValue value) {
+    var result = new TreeMap<String, EditorResult.Source>(CodePointOrder.INSTANCE);
+    object(value)
+        .members()
+        .forEach((name, source) ->
+            result.put(name, new EditorResult.Source(Base64.getDecoder().decode(string(source)))));
+    return result;
+  }
+
+  /// Restores a registered load and checks its component identities and uses.
+  private static EditorResult.RegisteredLoad readRegisteredLoad(JsonValue value) {
+    JsonObject load = object(value);
+    int expected =
+        2
+            + (load.members().containsKey("jars") ? 1 : 0)
+            + (load.members().containsKey("libraries") ? 1 : 0);
+    if (load.members().size() != expected)
+      throw new IllegalArgumentException("invalid registered load");
+    JsonValue lockValue = member(load, "lock");
+    Optional<byte[]> lock =
+        lockValue instanceof JsonNull
+            ? Optional.empty()
+            : Optional.of(Base64.getDecoder().decode(string(lockValue)));
+    Map<String, String> fingerprints = lock.map(Engine::capturedComponents).orElse(Map.of());
+    List<String> uses =
+        elements(member(load, "uses")).stream().map(CheckpointCodec::string).toList();
+    return new EditorResult.RegisteredLoad(
+        fingerprints,
+        uses,
+        lock,
+        Optional.ofNullable(load.members().get("jars")).map(CheckpointCodec::readSources),
+        Optional.ofNullable(load.members().get("libraries")).map(CheckpointCodec::readLibraries));
+  }
+
+  /// Restores the checked library manifests and descriptor bytes.
+  private static Map<String, EditorResult.LibraryCapture> readLibraries(JsonValue value) {
+    var libraries = new TreeMap<String, EditorResult.LibraryCapture>(CodePointOrder.INSTANCE);
+    object(value)
+        .members()
+        .forEach((path, held) -> {
+          var library = object(held);
+          if (library.members().size() != 2)
+            throw new IllegalArgumentException("invalid library capture");
+          var manifest = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+          object(member(library, "manifest"))
+              .members()
+              .forEach((name, digest) -> manifest.put(name, string(digest)));
+          libraries.put(
+              path,
+              new EditorResult.LibraryCapture(
+                  manifest,
+                  new EditorResult.Source(
+                      Base64.getDecoder().decode(text(library, "descriptor")))));
+        });
+    return libraries;
+  }
+
+  /// Reads retained availability without demanding its design.
+  private static BoundSnapshot.Availability readAvailability(JsonObject snapshot) {
+    JsonValue value = snapshot.members().get("design");
+    if (value == null) {
+      return new BoundSnapshot.Unknown();
+    }
+    try {
+      JsonObject design = object(value);
+      var tag =
+          switch (text(design, "tag")) {
+            case "unlowered" -> AvailabilityTag.UNLOWERED;
+            case "ready" -> AvailabilityTag.READY;
+            default -> throw new IllegalArgumentException("invalid design availability");
+          };
+      return switch (tag) {
+        case UNLOWERED -> {
+          if (design.members().size() != 1) {
+            throw new IllegalArgumentException("invalid unlowered availability");
+          }
+          yield new BoundSnapshot.Unlowered();
+        }
+        case READY -> {
+          if (design.members().size() != 2) {
+            throw new IllegalArgumentException("invalid ready availability");
+          }
+          yield new BoundSnapshot.Ready(
+              Engine.decodeDesignRecipe(Base64.getDecoder().decode(text(design, "recipe"))));
+        }
+      };
+    } catch (EngineFault fault) {
+      throw fault;
+    } catch (IllegalArgumentException | IllegalStateException failure) {
+      throw new EngineFault("recipe-codec", "invalid design availability", failure);
+    }
+  }
+
+  /// The explicit availability states a new seed can carry.
+  private enum AvailabilityTag {
+    UNLOWERED,
+    READY
+  }
+
+  /// An input [#input] wrote.
+  private static EditorResult.Input readInput(JsonValue value) {
+    JsonObject input = object(value);
+    return new EditorResult.Input(
+        text(input, "kind"),
+        text(input, "path"),
+        nullable(input, "digest").map(CheckpointCodec::string));
+  }
+
+  /// An element [#entry] wrote, with no cells, since the runs hold them.
+  private static BoundSnapshot.Entry readEntry(JsonObject entry) {
+    var solved = new LinkedHashMap<String, EditorResult.SolveState>();
+    if (entry.members().containsKey("solved")) {
+      object(member(entry, "solved"))
+          .members()
+          .forEach(
+              (name, state) -> solved.put(name, EditorResult.SolveState.valueOf(string(state))));
+    }
+
+    var element =
+        new EditorResult.Element(
+            text(entry, "name"),
+            text(entry, "kind"),
+            text(entry, "component"),
+            readPosition(member(entry, "start")),
+            readPosition(member(entry, "end")),
+            readPosition(member(entry, "nameStart")),
+            readPosition(member(entry, "nameEnd")),
+            nullable(entry, "box").map(CheckpointCodec::readBox),
+            Optional.empty(),
+            readValues(entry.members().getOrDefault("members", new JsonObject(Map.of()))),
+            solved);
+    Optional<List<CellRuns.Run>> runs =
+        nullable(entry, "runs")
+            .map(value -> elements(value).stream().map(run -> readRun(object(run))).toList());
+    return new BoundSnapshot.Entry(element, runs);
+  }
+
+  /// The values [#values] wrote.
+  private static Map<String, EditorResult.Value> readValues(JsonValue value) {
+    var result = new LinkedHashMap<String, EditorResult.Value>();
+    object(value)
+        .members()
+        .forEach((name, held) -> {
+          JsonObject item = object(held);
+          result.put(
+              name,
+              new EditorResult.Value(
+                  member(item, "value"),
+                  readPosition(member(item, "start")),
+                  readPosition(member(item, "end"))));
+        });
+    return Map.copyOf(result);
+  }
+
+  /// The settings block [#setting] wrote.
+  private static EditorResult.Setting readSetting(JsonValue value) {
+    JsonObject setting = object(value);
+    return new EditorResult.Setting(
+        text(setting, "group"),
+        text(setting, "component"),
+        readPosition(member(setting, "start")),
+        readPosition(member(setting, "end")),
+        readValues(member(setting, "members")));
+  }
+
+  /// A place [#position] wrote.
+  private static Place.Position readPosition(JsonValue value) {
+    JsonObject position = object(value);
+    return new Place.Position(
+        text(position, "path"), integer(position, "line"), integer(position, "column"));
+  }
+
+  /// A box [#box] wrote.
+  private static EditorResult.Box readBox(JsonValue value) {
+    JsonObject box = object(value);
+    return new EditorResult.Box(
+        whole(box, "minX"),
+        whole(box, "minY"),
+        whole(box, "minZ"),
+        whole(box, "maxX"),
+        whole(box, "maxY"),
+        whole(box, "maxZ"));
+  }
+
+  /// A run [#run] wrote.
+  private static CellRuns.Run readRun(JsonObject run) {
+    return new CellRuns.Run(
+        whole(run, "x"),
+        whole(run, "y"),
+        whole(run, "z"),
+        whole(run, "length"),
+        EditorResult.Role.valueOf(text(run, "role").toUpperCase(Locale.ROOT)),
+        nullable(run, "block").map(CheckpointCodec::string));
+  }
+
+  /// A member the seed must have.
+  private static JsonValue member(JsonObject object, String name) {
+    JsonValue value = object.members().get(name);
+    if (value == null) {
+      throw refused("has no `" + name + "`");
+    }
+    return value;
+  }
+
+  private static Optional<JsonValue> nullable(JsonObject object, String name) {
+    JsonValue value = member(object, name);
+    return value instanceof JsonNull ? Optional.empty() : Optional.of(value);
+  }
+
+  /// A value that must be an object.
+  private static JsonObject object(JsonValue value) {
+    if (value instanceof JsonObject object) {
+      return object;
+    }
+    throw refused("holds something other than an object where one belongs");
+  }
+
+  private static List<JsonValue> array(JsonObject object, String name) {
+    return elements(member(object, name));
+  }
+
+  /// A value that must be an array.
+  private static List<JsonValue> elements(JsonValue value) {
+    if (value instanceof JsonArray array) {
+      return array.elements();
+    }
+    throw refused("holds something other than an array where one belongs");
+  }
+
+  private static String text(JsonObject object, String name) {
+    return string(member(object, name));
+  }
+
+  /// A value that must be a string.
+  private static String string(JsonValue value) {
+    if (value instanceof JsonString(String text)) {
+      return text;
+    }
+    throw refused("holds something other than a string where one belongs");
+  }
+
+  private static int integer(JsonObject object, String name) {
+    return number(member(object, name));
+  }
+
+  /// A value that must be an integer an `int` holds.
+  private static int number(JsonValue value) {
+    if (value instanceof JsonInteger(long number)
+        && number >= Integer.MIN_VALUE
+        && number <= Integer.MAX_VALUE) {
+      return (int) number;
+    }
+    throw refused("holds something other than a 32-bit integer where one belongs");
+  }
+
+  /// A member that must be an integer.
+  private static long whole(JsonObject object, String name) {
+    if (member(object, name) instanceof JsonInteger(long number)) {
+      return number;
+    }
+    throw refused("holds something other than an integer at `" + name + "`");
+  }
+
+  // The front hands back only what a compile process reported, so a seed it cannot read is a
+  // fault of the front, not of the client.
+  private static IllegalStateException refused(String what) {
+    return new IllegalStateException("the seed the front handed over " + what);
+  }
+}

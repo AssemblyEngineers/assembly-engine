@@ -1,0 +1,1 @@
+The same apply as a JSON event stream: started, then stage_finished for the receipt of each stage in order, then finished with the count of the cells the run sent (R-RCPT-165).

@@ -1,0 +1,83 @@
+view top {
+  look = top
+  box = {
+    min = [0, 0, 0]
+    max = [15, 15, 15]
+  }
+}
+
+view iso {
+  look = top
+  box = {
+    min = [0, 0, 0]
+    max = [15, 15, 15]
+  }
+}
+
+view side {
+  look = side
+  box = {
+    min = [0, 0, 0]
+    max = [15, 15, 15]
+  }
+}
+
+view upper {
+  look = "TOP"
+  box = {
+    min = [0, 0, 0]
+    max = [15, 15, 15]
+  }
+}
+
+view number {
+  look = 1
+  box = {
+    min = [0, 0, 0]
+    max = [15, 15, 15]
+  }
+}
+
+view floor {
+  look = iso
+  box = {
+    min = [0, 0, 0]
+    max = [15, 0, 15]
+  }
+}
+
+view corner {
+  look = iso
+  box = {
+    min = [0, 0, 0]
+    max = [3, 3, 3]
+  }
+}
+
+view corner {
+  look = top
+  box = {
+    min = [12, 0, 12]
+    max = [15, 3, 15]
+  }
+}
+
+view lookless {
+  box = {
+    min = [0, 0, 0]
+    max = [15, 15, 15]
+  }
+}
+
+view boxless {
+  look = iso
+}
+
+owns upper {
+  roles = ["core:base"]
+}
+
+downgrade number {
+  code = "AE4170"
+  reason = "A view is no element."
+}

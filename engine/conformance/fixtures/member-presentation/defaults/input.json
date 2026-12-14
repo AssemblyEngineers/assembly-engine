@@ -1,0 +1,8 @@
+[
+  {"id":"requiredMember","kind":"abutment","members":[{"name":"mode","facts":{"default":2}}]},
+  {"id":"unsupportedType","members":[{"name":"material","facts":{"default":"minecraft:stone"}}]},
+  {"id":"wrongIntegerType","members":[{"name":"height","facts":{"default":"3/2"}}]},
+  {"id":"wrongNumberType","members":[{"name":"grade","facts":{"default":2}}]},
+  {"id":"labelNotWord","members":[{"name":"mode","facts":{"default":"Hold"}}]},
+  {"id":"unknownFieldWord","members":[{"name":"rows","fields":[{"name":"edge","facts":{"default":"ajar"}}]}]}
+]

@@ -1,0 +1,2 @@
+GET /v1/info Bearer sandbox-key
+GET /v1/registry Bearer sandbox-key

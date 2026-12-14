@@ -1,0 +1,11 @@
+== shows
+An option info does not take is unknown_option (R-QUERY-2, R-QUERY-3).
+== command
+info
+--servers
+servers.json
+--verbose
+== exit
+2
+== stderr
+AE1003 unknown_option: The command line is not accepted: unknown_option.

@@ -1,0 +1,8 @@
+valid
+Three `downgrade` blocks that bind. `downgrade floor` names a `cells` element and is written
+before it, and its reason holds escaped quotes. `column`, an extension element, has two blocks,
+one for each downgradable code, so no code is a duplicate; the first gives `reason` before `code`,
+and its reason starts and ends with a space, and the reason of the second is one full stop, so
+neither is blank. Each block has the name of its element, which `R-LANG-20` does not count as a
+second block of that name, so the site raises nothing. Every file is already in canonical form.
+Verifies `R-LANG-20`, `R-LANG-24`, `R-LANG-100`, `R-LANG-101`, `R-LANG-102`, `R-LANG-103`.

@@ -1,0 +1,1 @@
+fixture.transport requires fixture.infrastructure, which requires fixture.earthworks. It reaches Grade, which fixture.earthworks exports and fixture.infrastructure does not mention, and Link, which fixture.infrastructure exports. Verifies R-REQUIRES-1, R-REQUIRES-2 and R-REQUIRES-4.

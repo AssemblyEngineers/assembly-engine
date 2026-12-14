@@ -1,0 +1,9 @@
+{
+  "components": {
+    "fixture.declares_equals": "sha256:f314df21e03f3d92e4678370aa96be2ceb8d377521538fdbac71167db79c00c0",
+    "fixture.declares_finalize": "sha256:221f3d1b9b99cd0cca86dd42a09eebcf2b169e7407fd052cd8828d4021566728",
+    "fixture.declares_hash": "sha256:adbb56b1b731cd9a136696f44cb5d53864d385775bd9c4e4c4b9e05216cb2ab3",
+    "fixture.declares_text": "sha256:68464bbedacbe4a145400578ce4826dd58d1de64af896401c20a06960ff93cd6"
+  },
+  "libraries": {}
+}

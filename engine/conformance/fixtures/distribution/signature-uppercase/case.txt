@@ -1,0 +1,1 @@
+The signature in uppercase hexadecimal digits. Verifies R-DIST-5.

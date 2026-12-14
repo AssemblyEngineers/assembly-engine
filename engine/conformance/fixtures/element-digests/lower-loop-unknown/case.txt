@@ -1,0 +1,1 @@
+An element with `unknown_read` depends on no element, so a loop that runs through it is no loop: the element it names that names it back gets `dependency` and not `cycle`. Verifies R-DIGEST-13.

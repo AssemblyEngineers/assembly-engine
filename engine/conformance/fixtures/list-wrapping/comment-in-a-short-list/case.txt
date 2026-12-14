@@ -1,0 +1,1 @@
+A list that holds a comment takes a line for each item and each comment even when its line would fit, and the short inner lists stay on a line. Verifies R-WRAP-7.

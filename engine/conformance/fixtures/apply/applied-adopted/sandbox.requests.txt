@@ -1,0 +1,6 @@
+GET /v1/info Bearer sandbox-key
+GET /v1/registry Bearer sandbox-key
+GET /v1/snapshot?dimension=minecraft%3Aoverworld&cx=0&cz=0&count_x=1&count_z=1 Bearer sandbox-key
+PUT /v1/protections Bearer sandbox-key
+POST /v1/transactions Bearer sandbox-key
+GET /v1/transactions/tx-4db3b669f7d7fff01c3bb9fd50efab8c21dad2359a0fec1868d0ad735631b18f Bearer sandbox-key

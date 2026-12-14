@@ -1,0 +1,1 @@
+A `roles` list that holds a role id as a string and another as a word. A role id is a string member, so the word gets `wrong_type` with the fix that adds quotes, and the list gets no other finding: neither its string nor the word is checked as a role. Verifies `R-WORD-12`, `R-WORD-14`.

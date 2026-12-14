@@ -1,0 +1,9 @@
+kind a
+member rows RECORDS required
+field rows radius INTEGERS required
+group g
+member rows RECORDS required
+field rows radius INTEGERS required
+kind b
+member rows RECORDS required
+field rows width INTEGER required

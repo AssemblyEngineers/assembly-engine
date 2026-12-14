@@ -1,0 +1,10 @@
+component example.transport
+group transport
+setting max_grade_percent NUMBER optional
+setting ramp_max_grade_percent NUMBER optional
+setting share NUMBER optional
+setting min_radius INTEGER optional
+setting mode CHOICE optional surface tunnel viaduct
+setting class RESOURCE_ID optional
+setting spare INTEGER optional
+kind route

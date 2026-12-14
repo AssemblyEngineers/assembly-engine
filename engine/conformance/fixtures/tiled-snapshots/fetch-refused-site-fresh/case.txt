@@ -1,0 +1,1 @@
+A fetch without --resume, into a site with no journal and no tile, from a server whose entry in servers.json does not list the site. The fetch is refused with AE8002 site_not_listed and sends no request, whether or not it resumes. Verifies R-TILE-53.

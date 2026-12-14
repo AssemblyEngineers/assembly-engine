@@ -1,0 +1,13 @@
+corner 0 64 0 0
+corner 10 64 0 4
+corner 10 64 10 0
+key station 0
+section 0 0 0 deck deck
+section -1 1 1 rail rail
+key station 6
+section 0 0 0 deck deck
+section -1 1 1 rail rail
+key station 14
+section 0 0 0 deck deck
+section -4 1 3 rail rail
+slot posts 0 1 2 rail

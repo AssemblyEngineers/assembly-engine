@@ -1,0 +1,6 @@
+component
+add
+--file
+old.jar
+--file
+new.jar

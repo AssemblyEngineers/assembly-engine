@@ -1,0 +1,6 @@
+element everything
+element floor
+element post
+conflict 1 0 1 everything floor
+conflict 2 0 1 everything floor
+conflict 3 0 1 everything post

@@ -1,0 +1,4 @@
+valid
+A site of one element that sets air in two cells, one above the other. Every file is already in
+canonical form, so formatting leaves it unchanged. Verifies `R-LANG-12`, `R-LANG-22`,
+`R-LANG-24`.

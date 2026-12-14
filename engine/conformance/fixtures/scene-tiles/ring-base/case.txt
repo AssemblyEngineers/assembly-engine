@@ -1,0 +1,1 @@
+A design tile of stone cells on the four edges of its columns and nothing around them: the tile keeps all six faces of each cell, and its key holds the fingerprint of the runs of the columns and the ring around them. Verifies R-SCENE-4, R-SCENE-7 and R-SCENE-24.

@@ -1,0 +1,1 @@
+A block whose blockstate names a model the archive lacks, a block whose model names a texture the archive lacks, and a block the archive has no blockstate for: each is the fallback cube of six quads with no texture and the color FF00FF, and the fallback beside stone hides the stone's face toward it. Verifies R-SCENE-28, R-SCENE-41, R-SCENE-44, R-SCENE-46 and R-SCENE-51.

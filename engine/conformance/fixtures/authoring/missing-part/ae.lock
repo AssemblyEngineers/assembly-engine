@@ -1,0 +1,7 @@
+{
+  "components": {
+    "fixture.no_authoring": "sha256:af42286a3974067665c40b1519340e74f706393cee3d9cae3defac96b0d79acc",
+    "fixture.no_studio": "sha256:6ccabf25c195d5b4fe31ae1b2544bba648b55cb8f7a1f657a04bb5a9dabe2296"
+  },
+  "libraries": {}
+}

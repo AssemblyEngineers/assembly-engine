@@ -1,0 +1,1 @@
+Canonical form drops the zeros that end a decimal but keeps its first digit after the point, so 2.00 is 2.0. Two spellings of one decimal have one canonical form. Verifies R-NUM-5.

@@ -1,0 +1,1 @@
+A tile of 174,761 leaf cells, which hide nothing and so keep six faces each, and two stones side by side, which keep ten: exactly 1,048,576 quads, which a request builds and writes. Verifies R-SCENE-22.

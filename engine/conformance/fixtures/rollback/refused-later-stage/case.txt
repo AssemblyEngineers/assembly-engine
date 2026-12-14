@@ -1,0 +1,1 @@
+The door's stage of the staged plan is AE6009 later_stage while the floor's stage, which comes after it, is done (R-ROLLBACK-141), and no server is contacted.

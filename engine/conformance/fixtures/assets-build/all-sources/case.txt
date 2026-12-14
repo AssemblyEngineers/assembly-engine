@@ -1,0 +1,28 @@
+== shows
+All three kinds of source replace one texture, and the pack wins over the mod and the mod over the client although `--pack` stands before `--mods` and the options are in another order. The manifest names each source by its file name, not its path (R-ASSETS-3, R-ASSETS-17, R-ASSETS-25, R-ASSETS-26).
+== exit
+0
+== stdout
+{"command":"assets build","event":"started","game":"1.20.1","out":"out.zip"}
+{"done":1,"event":"progress","total":3}
+{"done":2,"event":"progress","total":3}
+{"done":3,"event":"progress","total":3}
+{"entries":2,"event":"finished","path":"out.zip","sha256":"sha256:cfbb8f7b68188024ab401520096ff54d927723844f2f81df9a0ab82b2373aba0"}
+== archive
+sha256:cfbb8f7b68188024ab401520096ff54d927723844f2f81df9a0ab82b2373aba0
+assembly-assets.json {"game":"1.20.1","sources":[{"kind":"client","name":"client.jar","supplied":0},{"kind":"mod","name":"m.jar","supplied":0},{"kind":"pack","name":"p.zip","supplied":1}]}
+assets/minecraft/textures/block/stone.png pack texture of stone
+== command
+--json
+assets
+build
+--out
+out.zip
+--pack
+packs/p.zip
+--mods
+mods
+--client
+game/client.jar
+--game
+1.20.1

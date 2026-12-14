@@ -1,0 +1,1 @@
+A fraction with zero denominator has the syntax finding for a number before binding is attempted. Verifies R-RFLD-3.

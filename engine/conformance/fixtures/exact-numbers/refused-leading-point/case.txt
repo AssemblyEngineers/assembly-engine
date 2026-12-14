@@ -1,0 +1,1 @@
+A decimal has a whole part: .5 is refused at the point. Verifies R-NUM-3.

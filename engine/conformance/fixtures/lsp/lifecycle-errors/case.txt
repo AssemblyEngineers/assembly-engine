@@ -1,0 +1,2 @@
+This case verifies `R-LSP-3`, `R-LSP-4`, `R-LSP-132`, `R-LSP-55`, `R-LSP-56`, `R-LSP-63`, `R-LSP-64`, `R-LSP-65`, `R-LSP-66`, `R-LSP-67`, `R-LSP-68`, `R-LSP-69`, `R-LSP-70`, `R-LSP-71`, `R-LSP-133`, `R-LSP-77`, `R-LSP-78`, `R-LSP-79`, `R-LSP-80`, `R-LSP-82`, `R-LSP-83`, `R-LSP-85`, `R-LSP-86`, `R-LSP-91`.
+The response to request id 7 is consumed before the following turn sends its cancellation, so this case checks only that cancelling a completed request has no effect.

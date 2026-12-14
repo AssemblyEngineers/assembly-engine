@@ -1,0 +1,4 @@
+valid
+The smallest site: a site block and one design file whose one element fills one box. Every
+file is already in canonical form, so formatting leaves it unchanged. Verifies `R-LANG-5`,
+`R-LANG-12`, `R-LANG-24`.

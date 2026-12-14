@@ -1,0 +1,4 @@
+invalid
+An element with an unknown member written twice. Each of the two gets both a `duplicate` and
+an `unknown` finding at its name, and the two findings at one place differ only by cause, so
+`duplicate` is listed first. Verifies `R-LANG-2`, `R-LANG-13`, `R-LANG-15`.

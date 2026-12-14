@@ -1,0 +1,1 @@
+A path made segmented with a corner of radius 2 is refused by the records, a `Path` and a `Sweep` alike, since section 6.2 lays no arc. Verifies `R-LOWER-395`.

@@ -1,0 +1,1 @@
+A session retains nested comments in source order when replacing a list of records, an empty list or a box and when removing an optional member, including the last member. It adds an absent member after trailing comments and in a comments-only block. The client applies the list edit and the next compile binds its new value. Verifies `R-SERVE-49`.

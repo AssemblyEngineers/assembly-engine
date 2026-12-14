@@ -1,0 +1,1 @@
+The help of `ae` once this contract takes effect: the help that `engine/conformance/fixtures/fmt/help-root` holds, with `fix` listed after `fmt`. Verifies `R-FIX-12`.

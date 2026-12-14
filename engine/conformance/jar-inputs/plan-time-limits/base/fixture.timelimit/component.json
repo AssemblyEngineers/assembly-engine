@@ -1,0 +1,7 @@
+{
+  "id": "fixture.timelimit",
+  "api": "0.5.1",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.timelimit.Entry"
+}

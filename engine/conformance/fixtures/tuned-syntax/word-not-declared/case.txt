@@ -1,0 +1,1 @@
+Words that no member takes: a choice of a block and of a record field, the kernel's `adopt` and its `look`. Each gets its finding at the word's first character, `AE2500` `unsupported_choice` for a choice, `unsupported_adoption` and `unsupported_look`, and none carries a fix. Verifies `R-WORD-15`, `R-WORD-16`, `R-WORD-17`.

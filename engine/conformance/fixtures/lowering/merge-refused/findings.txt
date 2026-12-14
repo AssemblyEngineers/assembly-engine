@@ -1,0 +1,3 @@
+AE5380 block_entity .ae/components/b9752a4a8aebb3a784deb8f17534474ab47313fc9c25ac06db2522b32ef81782.jar - minecraft:chest
+AE5380 not_boolean .ae/components/b9752a4a8aebb3a784deb8f17534474ab47313fc9c25ac06db2522b32ef81782.jar - minecraft:oak_stairs
+AE5380 unknown_property .ae/components/b9752a4a8aebb3a784deb8f17534474ab47313fc9c25ac06db2522b32ef81782.jar - minecraft:oak_fence

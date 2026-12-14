@@ -1,0 +1,11 @@
+element aa
+element bb
+element cc
+element sp
+element sq
+element ss
+role composed:body body false
+role composed:shell envelope false
+write 5 0 2 minecraft:stone minecraft:air ss composed:shell
+write 5 1 2 minecraft:stone minecraft:air cc composed:body
+write 5 2 2 minecraft:stone minecraft:air sq composed:shell

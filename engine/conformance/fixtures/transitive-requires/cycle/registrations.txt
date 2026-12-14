@@ -1,0 +1,3 @@
+north_lane fixture.north
+outer_lane fixture.outer
+south_rail fixture.south

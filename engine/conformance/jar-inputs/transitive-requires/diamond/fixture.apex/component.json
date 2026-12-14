@@ -1,0 +1,7 @@
+{
+  "id": "fixture.apex",
+  "api": "0.5.0",
+  "requires": ["fixture.left", "fixture.right"],
+  "exports": [],
+  "entry": "fixture.apex.Entry"
+}

@@ -1,0 +1,2 @@
+bank|1,0,0|minecraft:stone|minecraft:air|-
+water|2,0,0|minecraft:water[level=0]|minecraft:air|-

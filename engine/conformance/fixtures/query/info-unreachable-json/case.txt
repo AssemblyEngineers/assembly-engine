@@ -1,0 +1,16 @@
+== shows
+The same failure as a JSON stream ends with a failed event whose fault is an I/O failure at the address (R-QUERY-7, R-QUERY-10).
+== command
+--json
+info
+--servers
+servers.json
+--server
+main
+== servers
+{"main": {"key": "Zml4dHVyZS1rZXk=", "port": {closed}, "sandbox": false, "sites": ["{site}"]}}
+== exit
+4
+== stdout
+{"command":"info","event":"started","server":"main"}
+{"event":"failed","fault":{"kind":"io","message":"requesting the server failed: ConnectException","path":"http://127.0.0.1:{closed}/v1/info"}}

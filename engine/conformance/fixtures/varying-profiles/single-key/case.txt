@@ -1,0 +1,1 @@
+One key, at the middle of the path: the stations before it have the first key's sections and those at or after it the last key's, so its section is at every station, one to the right, from 2 to 3 up (`R-LOWER-404`).

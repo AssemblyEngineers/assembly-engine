@@ -1,0 +1,1 @@
+number gives the value of an integer, a decimal or a fraction as a reduced numerator and denominator, zero is 0/1, and equal values written in other words give the same Rational. Verifies R-NUM-15 and R-NUM-16.

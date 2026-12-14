@@ -1,0 +1,7 @@
+cells pillar {
+  box = {
+    min = [2, 0, 12]
+    max = [2, 1, 12]
+  }
+  block = "minecraft:stone"
+}

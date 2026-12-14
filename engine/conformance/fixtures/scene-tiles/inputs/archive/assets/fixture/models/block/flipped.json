@@ -1,0 +1,13 @@
+{
+  "elements": [
+    {
+      "from": [12, 0, 4],
+      "to": [4, 8, 12],
+      "faces": {
+        "up": {"texture": "#all", "cullface": "up"},
+        "north": {"texture": "#all"}
+      }
+    }
+  ],
+  "textures": {"all": "fixture:block/turned"}
+}

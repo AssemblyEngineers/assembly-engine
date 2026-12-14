@@ -1,0 +1,1 @@
+A quarter turn to the left of radius 1 between legs that are 2 long. The kerb's line, 2 cells to the left on the inside, meets exactly at the far end of the first leg's offset and of the second's, not beyond either, so the path is laid and the line is the one cell it meets at. Verifies `R-LOWER-382`, `R-LOWER-390` and `R-LOWER-393`.

@@ -1,0 +1,7 @@
+a_both|cell|0,0,0|body|roadmarks:marker|facing=north|{"style":5,"width":1b}
+b_two_causes|cell|1,0,0|body|minecraft:oak_planks|-|{}
+b_two_causes|cell|2,0,0|body|roadmarks:bare|-|-
+c_one_cause|cell|3,0,0|body|roadmarks:marker|facing=north|{"width":1b}
+c_one_cause|cell|4,0,0|body|roadmarks:marker|facing=north|{"width":2b}
+d_plain_family|cell|5,0,0|body|roadmarks:paint|-|{"label":"y"}
+e_plain_no_text|cell|6,0,0|body|roadmarks:paint|-|-

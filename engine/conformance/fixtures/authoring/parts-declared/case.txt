@@ -1,0 +1,1 @@
+fixture.roads declares an authoring part and a studio part, whose api 1.0.0 is Studio's level and not judged, holds both, and holds the directory entries META-INF/ and META-INF/assembly/, which are no part. The load registers, and the worker loads the authoring part. Verifies R-AUTHOR-1 and R-AUTHOR-3.

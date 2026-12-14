@@ -1,0 +1,6 @@
+{
+  "components": {
+    "fixture.physics": "sha256:ed373cca704df7c917b137bd005aca9868f7eee3a7c53207fd9e93c5630ffebb"
+  },
+  "libraries": {}
+}

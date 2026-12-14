@@ -1,0 +1,12 @@
+{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-32"]}},"rootUri":"file:///site"}}
+{"jsonrpc":"2.0","method":"initialized","params":{}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"languageId":"ae","text":"pi","uri":"file:///site/edit.ae","version":1}}}
+{"id":2,"jsonrpc":"2.0","method":"textDocument/completion","params":{"position":{"character":2,"line":0},"textDocument":{"uri":"file:///site/edit.ae"}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"contentChanges":[{"text":"shadow bust { mo"}],"textDocument":{"uri":"file:///site/edit.ae","version":2}}}
+{"id":3,"jsonrpc":"2.0","method":"textDocument/completion","params":{"position":{"character":20,"line":0},"textDocument":{"uri":"file:///site/edit.ae"}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"contentChanges":[{"text":"shadow bust { mode = 0 on = po"}],"textDocument":{"uri":"file:///site/edit.ae","version":3}}}
+{"id":4,"jsonrpc":"2.0","method":"textDocument/completion","params":{"position":{"character":30,"line":0},"textDocument":{"uri":"file:///site/edit.ae"}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"contentChanges":[{"text":"cells floor { block = \"minecraft:sto"}],"textDocument":{"uri":"file:///site/edit.ae","version":4}}}
+{"id":5,"jsonrpc":"2.0","method":"textDocument/completion","params":{"position":{"character":36,"line":0},"textDocument":{"uri":"file:///site/edit.ae"}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"contentChanges":[{"text":"cells first { block = \"minecraft:stone\" }\ncells second { bl"}],"textDocument":{"uri":"file:///site/edit.ae","version":5}}}
+{"id":6,"jsonrpc":"2.0","method":"textDocument/completion","params":{"position":{"character":17,"line":1},"textDocument":{"uri":"file:///site/edit.ae"}}}

@@ -1,0 +1,1 @@
+The run is done with written 0 (R-FIDELITY-27), the readback gives the chest facing south (R-FIDELITY-26), and the restore's 202 gives the cleanup restored with the scratch cell differing (R-FIDELITY-28): the sample ends after the cleanup (R-FIDELITY-33) and refuses the plan with its three findings in the order of the stages, differs, not_written and not_restored (R-FIDELITY-34).

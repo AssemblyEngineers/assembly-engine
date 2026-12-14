@@ -1,0 +1,1 @@
+A deck that rises from 0 to 4 between two keys, and a slot that follows no section: its points are those of section 6.4, 2 above the stations whatever the deck does, every 3 stations (`R-LOWER-409`).

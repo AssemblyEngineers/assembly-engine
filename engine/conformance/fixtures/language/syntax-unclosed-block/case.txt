@@ -1,0 +1,4 @@
+invalid
+An element whose closing brace is missing. The file is a prefix of a valid file all the way
+to its end, so the finding is at the end of the file with cause `unexpected_end`. Verifies
+`R-LANG-5`.

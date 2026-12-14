@@ -1,0 +1,1 @@
+The site's pack declares a marker with the design-set paths lanes, meta.tint and style, a plain marker with a default payload and no design-set path, and a bare block with neither. The read gives no finding, and each family has the declaration fingerprint of the two-element array of its block id and its declaration, which for the marker covers its design_set. Verifies R-BEF-8.

@@ -1,0 +1,1 @@
+AE5003 fingerprint_mismatch at index/minecraft/overworld/r.0.0/c.0.1.own: The ownership index is invalid: the manifest's files gives the chunk file another fingerprint (fingerprint_mismatch).

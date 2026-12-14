@@ -1,0 +1,14 @@
+shows R-GFILL-4 R-GFILL-7
+snapshot minecraft:air minecraft:air minecraft:air minecraft:air minecraft:bricks
+guard 0 4 body fill a minecraft:dirt minecraft:air minecraft:bricks
+clear 0 0
+solid 1 1 surface top a minecraft:stone
+solid 2 2 body fill z minecraft:stone
+solid 3 3 body fill a minecraft:stone
+solid 4 4 body fill a minecraft:stone
+guard 4 4 body fill a minecraft:dirt minecraft:bricks
+write 0 minecraft:air minecraft:dirt fill guard:fill
+write 1 minecraft:air minecraft:stone fill guard:top
+write 2 minecraft:air minecraft:stone fill guard:fill
+write 3 minecraft:air minecraft:stone fill guard:fill
+write 4 minecraft:bricks minecraft:dirt fill guard:fill

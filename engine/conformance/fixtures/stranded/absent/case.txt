@@ -1,0 +1,3 @@
+# R-STRAND-2
+absent
+error No stored snapshot

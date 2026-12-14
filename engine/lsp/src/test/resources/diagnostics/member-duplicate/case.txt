@@ -1,0 +1,3 @@
+A member given twice with different values, a decision only the author can make.
+base: one-box
+inputs: none

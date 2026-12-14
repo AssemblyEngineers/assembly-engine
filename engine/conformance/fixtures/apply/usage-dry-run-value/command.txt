@@ -1,0 +1,8 @@
+apply
+p-fa33de085ac59a25
+--dry-run
+yes
+--servers
+servers.json
+--server
+sandbox

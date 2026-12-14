@@ -1,0 +1,1 @@
+Two elements whose boxes meet conflict in each cell they share, so each gets AE3004 and no cells, and the plan is written with a conflict cell for each shared cell and blocks.

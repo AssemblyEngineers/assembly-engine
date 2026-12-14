@@ -1,0 +1,2 @@
+{"command":"index accept-drift","event":"started","snapshot":"34901d16"}
+{"event":"refused","findings":[{"cause":"unreconciled","code":"AE5005","message":"Drift in the index cannot be judged for r-000000000002: unreconciled.","name":"r-000000000002","path":"receipts/r-000000000002"}]}

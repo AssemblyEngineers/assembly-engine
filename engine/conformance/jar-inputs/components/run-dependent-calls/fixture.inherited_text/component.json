@@ -1,0 +1,7 @@
+{
+  "id": "fixture.inherited_text",
+  "api": "0.5.0",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.inherited_text.Entry"
+}

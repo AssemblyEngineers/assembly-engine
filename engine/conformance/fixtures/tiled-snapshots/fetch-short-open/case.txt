@@ -1,0 +1,1 @@
+The end frame says complete before the third box has a frame, and the response stays open after it. The end frame breaks two rules, and the count of frames comes before the bytes after it in the order of the stream rules, so the finding is AE6017 miscounted and not trailing. Verifies R-TILE-12.

@@ -1,0 +1,123 @@
+package org.assemblyengine.authoring;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Setting;
+import org.assemblyengine.extension.api.SettingsDeclaration;
+import org.jspecify.annotations.Nullable;
+
+/// The settings of a site as the worker gives them to a part. A solver reads a setting of any
+/// group, where a lowerer reads its own component's group alone, and the group of a name is the one
+/// a component the site uses registered. A group that only components the site does not use
+/// register reads as the group of the first of them in code point order of id, with every setting
+/// absent, as a lowerer of such a component reads its own.
+public final class SiteSettings {
+  private final List<Component> components;
+  private final Map<String, Map<String, JsonValue>> blocks;
+
+  /// A locked component as the settings see it.
+  ///
+  /// @param id the component's id
+  /// @param used whether the site's `uses` lists it
+  /// @param group the group of settings it registered, if any
+  public record Component(String id, boolean used, Optional<SettingsDeclaration> group) {
+    /// Checks the parts.
+    public Component {
+      Objects.requireNonNull(id, "a component needs its id");
+      Objects.requireNonNull(group, "a component needs its group, empty for none");
+    }
+
+    /// Whether it registered a group of the name.
+    boolean registers(Name name) {
+      return group.filter(declared -> declared.group().equals(name)).isPresent();
+    }
+  }
+
+  /// The settings of a site.
+  ///
+  /// @param components the locked components
+  /// @param blocks the value of each setting each of the site's blocks holds, by setting name, by
+  ///   the name of the block's group
+  public SiteSettings(List<Component> components, Map<String, Map<String, JsonValue>> blocks) {
+    this.components =
+        components.stream()
+            .sorted(Comparator.comparing(Component::id, CodePointOrder.INSTANCE))
+            .toList();
+    this.blocks = Map.copyOf(blocks);
+  }
+
+  /// A setting of any group, as a solver reads it.
+  ///
+  /// @throws IllegalArgumentException when no locked component registers the group, two or more
+  ///   components the site uses register it, or the group declares no such setting
+  public Setting setting(Name group, Name setting) {
+    Objects.requireNonNull(group, "a setting needs its group");
+    Objects.requireNonNull(setting, "a setting needs its name");
+    List<Component> registering =
+        components.stream().filter(component -> component.registers(group)).toList();
+    if (registering.isEmpty()) {
+      throw new IllegalArgumentException(
+          "no locked component registers the settings " + group.text());
+    }
+    List<Component> used = registering.stream().filter(Component::used).toList();
+    if (used.size() > 1) {
+      throw new IllegalArgumentException(
+          "the settings "
+              + group.text()
+              + " are registered by more than one used component: "
+              + used.stream().map(Component::id).toList());
+    }
+
+    Component owner = used.isEmpty() ? registering.getFirst() : used.getFirst();
+    return read(owner, setting, used.isEmpty() ? null : blocks.get(group.text()));
+  }
+
+  /// A setting of a component's own group, as its lowerer reads it.
+  ///
+  /// @throws IllegalArgumentException when the component registered no group, or its group declares
+  ///   no such setting
+  public Setting own(String component, Name setting) {
+    return ownSetting(component, setting);
+  }
+
+  /// Retains the choice word for callers with a different declaration order.
+  WorkerSetting ownSetting(String component, Name setting) {
+    Objects.requireNonNull(setting, "a setting needs its name");
+    Component owner =
+        components.stream()
+            .filter(candidate -> candidate.id().equals(component))
+            .findFirst()
+            .orElseThrow(() -> new IllegalArgumentException("no component " + component));
+    Name group =
+        owner
+            .group()
+            .orElseThrow(() -> new IllegalArgumentException(component + " registered no settings"))
+            .group();
+    // A component the site does not use has no block of its own, whatever block shares its name.
+    return read(owner, setting, owner.used() ? blocks.get(group.text()) : null);
+  }
+
+  /// The setting a component's group declares, read from a block or from none.
+  private static WorkerSetting read(
+      Component owner, Name setting, @Nullable Map<String, JsonValue> block) {
+    SettingsDeclaration declaration = owner.group().orElseThrow();
+    Member member =
+        declaration.members().stream()
+            .filter(candidate -> candidate.name().equals(setting))
+            .findFirst()
+            .orElseThrow(() ->
+                new IllegalArgumentException(
+                    "the settings "
+                        + declaration.group().text()
+                        + " declare no setting "
+                        + setting.text()));
+    return new WorkerSetting(declaration, member, block);
+  }
+}

@@ -1,0 +1,2 @@
+GET /v1/info Bearer live-key
+GET /v1/registry Bearer live-key

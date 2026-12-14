@@ -1,0 +1,1 @@
+A curved path that gives one corner twice in a row has a leg with no direction and cannot be laid. Verifies `R-LOWER-379` and `R-LOWER-389`.

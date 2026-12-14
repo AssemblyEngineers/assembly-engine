@@ -1,0 +1,20 @@
+R-LANG-126|positions|[]|valid|[]
+R-LANG-127|positions|[ [ 1 , -2, 3 ] , [9223372036854775807, -9223372036854775808, 0], [1,-2,3] ]|valid|[[1, -2, 3], [9223372036854775807, -9223372036854775808, 0], [1, -2, 3]]
+R-LANG-126|positions|[[]]|AE2004 wrong_type case.ae 1:25|[[]]
+R-LANG-126|positions|[[1, 2]]|AE2004 wrong_type case.ae 1:25|[[1, 2]]
+R-LANG-126|positions|[[1, 2, 3, 4]]|AE2004 wrong_type case.ae 1:25|[[1, 2, 3, 4]]
+R-LANG-126|positions|[[1, "2", 3]]|AE2004 wrong_type case.ae 1:25|[[1, "2", 3]]
+R-LANG-126|positions|[1, 2, 3]|AE2004 wrong_type case.ae 1:25|[1, 2, 3]
+R-LANG-126|positions|[[1, 2, 3], 4]|AE2004 wrong_type case.ae 1:25|[[1, 2, 3], 4]
+R-LANG-126|positions|1|AE2004 wrong_type case.ae 1:25|1
+R-LANG-125|positions|[[[1, 2, 3]]]|AE1001 unexpected_character case.ae 1:27|-
+R-LANG-125|positions|[{}]|AE2004 wrong_type case.ae 1:25|[\n    {}\n  ]
+R-LANG-125|positions|[[{}]]|AE1001 unexpected_character case.ae 1:27|-
+R-LANG-5|positions|[[1, 2,]]|AE1001 unexpected_character case.ae 1:32|-
+R-LANG-5|positions|[[1, 2, 3]|AE1001 unexpected_character case.ae 1:36|-
+R-LANG-7|positions|[[9223372036854775808, 0, 0]]|AE1001 integer_out_of_range case.ae 1:27|-
+R-LANG-7|positions|[[9223372036854775808, 0, -9223372036854775809]]|AE1001 integer_out_of_range case.ae 1:27; AE1001 integer_out_of_range case.ae 1:51|-
+R-LANG-16|integer|[[1, 2, 3]]|AE2004 wrong_type case.ae 1:25|[[1, 2, 3]]
+R-LANG-16|integer|42|valid|42
+R-LANG-125|positions|[1, "a", []]|AE2004 wrong_type case.ae 1:25|[1, "a", []]
+R-LANG-125|positions|[1, "a\\b", []]|AE2004 wrong_type case.ae 1:25|[1, "a\\\\b", []]

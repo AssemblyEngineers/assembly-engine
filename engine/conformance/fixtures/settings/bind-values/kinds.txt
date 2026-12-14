@@ -1,0 +1,10 @@
+component example.transport
+group transport
+setting lanes INTEGER optional
+setting share NUMBER optional
+setting class RESOURCE_ID optional
+setting mode CHOICE optional surface tunnel viaduct
+setting bounds BOX optional
+setting points POSITIONS optional
+setting slope INTEGER optional
+kind route

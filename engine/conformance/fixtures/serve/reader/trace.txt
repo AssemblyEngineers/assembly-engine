@@ -1,0 +1,32 @@
+# The compile process takes a hover and answers nothing, and the worker takes a request and answers
+# nothing. The reader still takes every message, each destination's queue fills on its own, and
+# shutdown is answered at once.
+client request 1 initialize 200
+= client #1 result
+client reads
+= client -
+client notify initialized 50
+client request 2 textDocument/hover 300
+compile takes
+= taken compile 2
+client notify textDocument/didChange 900
+client notify textDocument/didChange 950
+= compile textDocument/didChange | textDocument/didChange
+client request 3 ae/tool/list 60
+= started worker 1
+worker takes
+= taken worker 3
+client request 4 ae/tool/begin 400
+client request 5 textDocument/completion 300
+= compile textDocument/didChange | textDocument/didChange | #5 textDocument/completion
+= worker #4 ae/tool/begin
+client request 6 shutdown 40
+= client #6 result
+client request 7 ae/workspace/members 100
+client request 8 ae/tool/list 60
+= client #6 result | #7 error -32600 Invalid Request | #8 error -32600 Invalid Request
+= compile textDocument/didChange | textDocument/didChange | #5 textDocument/completion
+= worker #4 ae/tool/begin
+client notify exit 30
+= client -
+= exit 0

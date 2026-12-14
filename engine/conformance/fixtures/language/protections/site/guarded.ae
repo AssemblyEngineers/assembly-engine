@@ -1,0 +1,28 @@
+# The cells no plan of the site may write.
+protection vault {
+  box = {
+    min = [2, 1, 2]
+    max = [3, 4, 3]
+  }
+}
+
+protection annex {
+  box = {
+    min = [4, 1, 2]
+    max = [5, 4, 3]
+  }
+}
+
+protection gate {
+  box = {
+    min = [8, 1, 0]
+    max = [9, 2, 0]
+  }
+}
+
+protection neighbor {
+  box = {
+    min = [16, 0, 0]
+    max = [31, 15, 15]
+  }
+}

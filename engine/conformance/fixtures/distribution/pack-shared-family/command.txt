@@ -1,0 +1,5 @@
+component
+add
+fixture.chests
+--distribution
+{config}/distribution.json

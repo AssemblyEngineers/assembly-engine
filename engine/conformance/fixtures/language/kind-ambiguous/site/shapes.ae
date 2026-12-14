@@ -1,0 +1,10 @@
+pillar column {
+  colour = 3
+}
+
+arch gate {
+  span = {
+    min = [0, 0, 0]
+    max = [4, 3, 0]
+  }
+}

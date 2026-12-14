@@ -1,0 +1,1 @@
+--version takes the next word as its value, whatever it is, so --distribution here is a bad version and not an option. Verifies R-DIST-7, R-DIST-9, R-DIST-10.

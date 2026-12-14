@@ -1,0 +1,1 @@
+A digest prefix must be 1 to 64 lowercase hexadecimal digits, so a word, an uppercase digit or an empty value is a usage error.

@@ -1,0 +1,1 @@
+A resumed fetch whose journal is not canonical JSON that matches the journal schema ends with AE8018 journal_unreadable before any request, and changes no file. The journal is not ignored, as it is when the fetch does not resume. Verifies R-TILE-46.

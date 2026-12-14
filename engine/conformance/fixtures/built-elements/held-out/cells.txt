@@ -1,0 +1,4 @@
+annex|2|minecraft:stone|minecraft:stone|-
+floor|16|minecraft:stone|minecraft:stone|-
+gallery|2|minecraft:stone|minecraft:stone|-
+loft|3|minecraft:stone|minecraft:air|-

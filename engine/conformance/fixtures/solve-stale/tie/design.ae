@@ -1,0 +1,15 @@
+carried a {
+  on = q
+}
+
+carried b {
+  on = p
+}
+
+road p {
+  width = 5
+}
+
+road q {
+  width = 6
+}

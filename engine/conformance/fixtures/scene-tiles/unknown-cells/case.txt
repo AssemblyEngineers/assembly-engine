@@ -1,0 +1,1 @@
+A stone at the edge of a chunk whose neighbor is not safe to read, and a stone at the top of the snapshot's height: the cells of the unsafe chunk are unknown, they hide nothing, and they are counted with the cells outside the snapshot's chunks. Verifies R-SCENE-23, R-SCENE-26 and R-SCENE-47.

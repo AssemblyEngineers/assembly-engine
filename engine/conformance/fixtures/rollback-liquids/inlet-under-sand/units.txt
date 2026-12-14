@@ -1,0 +1,3 @@
+bank|1,0,0|minecraft:stone|minecraft:air|-
+inlet|5,0,0|minecraft:air;minecraft:water[level=0]|minecraft:air;minecraft:air|-
+sand|5,2,0|minecraft:sand|minecraft:air|-

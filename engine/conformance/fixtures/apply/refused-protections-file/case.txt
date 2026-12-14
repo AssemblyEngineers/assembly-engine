@@ -1,0 +1,1 @@
+A site whose .ae/protections.json is not canonical JSON, here with a space after the colon, is refused at step 4 with AE6012 not_canonical, placed at the file: both infos are read, the file is never sent as the protection list, and no receipt or transaction is sent or written. The site keeps the empty lock file of step 3 (R-INDEX-64).

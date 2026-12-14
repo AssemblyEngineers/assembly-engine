@@ -1,0 +1,26 @@
+== shows
+A finished info prints the game, the mod, the protocol and the dimensions in the order of the info, which is ascending by id, and one request goes to the mod with the key (R-QUERY-1, R-QUERY-5, R-QUERY-6, R-QUERY-8, R-QUERY-9, R-QUERY-10).
+== command
+info
+--servers
+servers.json
+--server
+main
+== servers
+{"main": {"key": "Zml4dHVyZS1rZXk=", "port": {port}, "sandbox": false, "sites": ["{site}"]}}
+== answer
+{"dimensions":[{"height":384,"id":"minecraft:overworld","min_y":-64},{"height":256,"id":"minecraft:the_end","min_y":0},{"height":256,"id":"minecraft:the_nether","min_y":0},{"height":128,"id":"mymod:cave","min_y":0}],"game":"1.20.1","mod":"0.1.0","protection_version":3,"protocol":"0.2.0","scratch_box":{"dimension":"minecraft:overworld","max":[-29001,319,-29001],"min":[-30000,-64,-30000]},"settings":{"backup_schedule":"daily at 04:00","forceloaded":{"minecraft:overworld":[[0,0],[1,0],[0,1]]},"random_tick_speed":3,"saving":true,"tile_drops":true,"transaction_item_drops":false},"tick":1728000}
+== request
+GET /v1/info
+Authorization: Bearer Zml4dHVyZS1rZXk=
+== exit
+0
+== stdout
+game: 1.20.1
+mod: 0.1.0
+protocol: 0.2.0
+dimensions:
+  minecraft:overworld min_y=-64 height=384
+  minecraft:the_end min_y=0 height=256
+  minecraft:the_nether min_y=0 height=256
+  mymod:cave min_y=0 height=128

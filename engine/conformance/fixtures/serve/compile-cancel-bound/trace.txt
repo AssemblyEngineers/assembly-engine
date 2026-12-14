@@ -1,0 +1,10 @@
+# The bound of the compile queue counts a cancel put at the front: with the queue full, a cancel of
+# the request the compile process holds overflows it.
+client request 1 textDocument/hover 100
+compile takes
+client notify textDocument/didChange 67108864
+= compile textDocument/didChange
+client cancel 1 1
+= compile textDocument/didChange | overflow-resynchronize
+= client #1 error -32803 Compile stopped overflow | ae/compile/stopped overflow 120 | ae/resync
+= started compile 2

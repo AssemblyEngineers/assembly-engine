@@ -1,0 +1,57 @@
+track causeway {
+  start = {
+    min = [2, 0, 4]
+    max = [2, 0, 4]
+  }
+  bend = {
+    min = [6, 0, 4]
+    max = [6, 0, 4]
+  }
+  end = {
+    min = [10, 0, 4]
+    max = [10, 0, 4]
+  }
+  across = 1
+  up = 0
+  every = 3
+}
+
+owns causeway {
+  roles = ["shapes:surface"]
+}
+
+bollard cleat {
+  block = "minecraft:stone"
+  mode = 0
+  on = causeway
+  slot = posts
+}
+
+track quay {
+  start = {
+    min = [2, 0, 10]
+    max = [2, 0, 10]
+  }
+  bend = {
+    min = [6, 0, 10]
+    max = [6, 0, 10]
+  }
+  end = {
+    min = [10, 0, 10]
+    max = [10, 0, 10]
+  }
+  across = 1
+  up = 0
+  every = 3
+}
+
+bollard peg {
+  block = "minecraft:stone"
+  mode = 0
+  on = quay
+  slot = posts
+}
+
+owns peg {
+  roles = ["shapes:surface"]
+}

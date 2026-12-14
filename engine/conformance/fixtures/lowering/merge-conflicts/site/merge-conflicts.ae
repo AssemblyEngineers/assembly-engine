@@ -1,0 +1,166 @@
+lap ant {
+  at = {
+    min = [1, -1, 2]
+    max = [1, -1, 2]
+  }
+  block = "minecraft:oak_stairs"
+  role = 0
+  sets = 0
+}
+
+lap bee {
+  at = {
+    min = [1, -1, 2]
+    max = [1, -1, 2]
+  }
+  block = "minecraft:oak_stairs"
+  role = 0
+  sets = 64
+}
+
+lap cat {
+  at = {
+    min = [3, -1, 2]
+    max = [3, -1, 2]
+  }
+  block = "minecraft:oak_fence"
+  role = 0
+  sets = 1
+}
+
+lap dog {
+  at = {
+    min = [3, -1, 2]
+    max = [3, -1, 2]
+  }
+  block = "minecraft:oak_fence"
+  role = 1
+  sets = 2
+}
+
+lap elk {
+  at = {
+    min = [5, -1, 2]
+    max = [5, -1, 2]
+  }
+  block = "minecraft:oak_fence"
+  role = 0
+  sets = 1
+}
+
+lap fox {
+  at = {
+    min = [5, -1, 2]
+    max = [5, -1, 2]
+  }
+  block = "minecraft:grass_block"
+  role = 0
+  sets = 32
+}
+
+lap gnu {
+  at = {
+    min = [7, -1, 2]
+    max = [7, -1, 2]
+  }
+  block = "minecraft:oak_log"
+  role = 0
+  sets = 0
+}
+
+lap hen {
+  at = {
+    min = [7, -1, 2]
+    max = [7, -1, 2]
+  }
+  block = "minecraft:oak_log"
+  role = 0
+  sets = 0
+}
+
+lap ivy {
+  at = {
+    min = [9, -1, 2]
+    max = [9, -1, 2]
+  }
+  block = "minecraft:oak_fence"
+  role = 0
+  sets = 1
+}
+
+lap jay {
+  at = {
+    min = [9, -1, 2]
+    max = [9, -1, 2]
+  }
+  block = "minecraft:oak_fence"
+  role = 0
+  sets = 2
+}
+
+lap kit {
+  at = {
+    min = [11, -1, 2]
+    max = [11, -1, 2]
+  }
+  block = "minecraft:oak_fence"
+  role = 0
+  sets = 1
+}
+
+lap lob {
+  at = {
+    min = [11, -1, 2]
+    max = [11, -1, 2]
+  }
+  block = "minecraft:oak_fence"
+  role = 0
+  sets = 2
+}
+
+lap mac {
+  at = {
+    min = [13, -1, 2]
+    max = [13, -1, 2]
+  }
+  block = "minecraft:oak_fence"
+  role = 0
+  sets = 1
+}
+
+lap nan {
+  at = {
+    min = [13, -1, 2]
+    max = [13, -1, 2]
+  }
+  block = "minecraft:dirt"
+  role = 0
+  sets = 0
+}
+
+piece post {
+  at = {
+    min = [9, -1, 2]
+    max = [9, -1, 2]
+  }
+  block = "minecraft:stone"
+  role = 0
+}
+
+piece rim {
+  at = {
+    min = [11, -1, 2]
+    max = [11, -1, 2]
+  }
+  block = "minecraft:stone"
+  role = 1
+}
+
+piece road {
+  at = {
+    min = [11, -1, 2]
+    max = [11, -1, 2]
+  }
+  block = "minecraft:stone"
+  role = 0
+}

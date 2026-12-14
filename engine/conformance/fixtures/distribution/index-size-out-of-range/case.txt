@@ -1,0 +1,1 @@
+A signed index that gives a jar a length above 134,217,728. Verifies R-DIST-4.

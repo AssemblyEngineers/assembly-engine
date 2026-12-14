@@ -1,0 +1,1 @@
+A grass block, leaves, stone and a block with a tintindex that the color table does not name: the faces with a tintindex take the plains color of their block, a face of grass without one takes none, and the grass block's overlay element is drawn after its cube in each side's group. Verifies R-SCENE-29, R-SCENE-38 and R-SCENE-39.

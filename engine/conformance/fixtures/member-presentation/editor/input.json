@@ -1,0 +1,9 @@
+{
+  "element":"written",
+  "hover":["height","rows.rise","rows.area"],
+  "completion":{
+    "bodies":["unset","written"],
+    "choices":["mode","rows.edge"],
+    "record":{"element":"unset","member":"rows","index":0}
+  }
+}

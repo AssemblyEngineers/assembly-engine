@@ -1,0 +1,1 @@
+A snapshot read after the apply whose floor holds stone with waterlogged set to false: each cell holds the block the plan writes but not its properties, so all 256 differ.

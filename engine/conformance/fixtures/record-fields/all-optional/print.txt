@@ -1,0 +1,4 @@
+empty | [{}] | same
+some | [{"width":"1/2"},{}] | same
+some | [{"width":null}] | invalid
+some | [{"depth":"1"}] | invalid

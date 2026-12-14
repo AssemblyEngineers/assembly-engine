@@ -1,0 +1,1 @@
+{"box":{"count_x":1,"count_z":1,"cx":12,"cz":0},"chunks":[{"biomes":{"palette":["minecraft:plains"],"runs":[0,128]},"chunk":[12,0],"palette":[{"block":"minecraft:air","properties":{}}],"runs":[0,8192],"status":"ok"}],"dimension":"minecraft:the_end","height":32,"min_y":0,"tick":140}

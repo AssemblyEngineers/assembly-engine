@@ -1,0 +1,1 @@
+A keyed rib that falls from 2 below the deck to 6 below it, reaching y 58, below the site's bounds, at the last stations: the sweep sets no cell and gets `AE5001`, `outside_bounds` (`R-LOWER-417`).

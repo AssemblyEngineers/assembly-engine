@@ -1,0 +1,1 @@
+A manifest of two tiles is loaded, reused while no stamp changes, loaded again when the stamp of a tile changes, and again when the stamp of the manifest changes. A selector that names the manifest by its first two digits reaches the same file each time. Verifies R-TILE-36.

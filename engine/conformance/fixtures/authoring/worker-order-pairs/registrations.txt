@@ -1,0 +1,12 @@
+o_api_export fixture.o_api_export
+o_component_entry fixture.o_component_entry
+o_counted fixture.o_counted
+o_entry_shadow fixture.o_entry_shadow
+o_export_entry fixture.o_export_entry
+o_jar_api fixture.o_jar_api
+o_major fixture.o_major
+o_shadow_component fixture.o_shadow_component
+o_two_exports fixture.o_two_exports
+o_uncounted fixture.o_uncounted
+twin_a fixture.twin_a
+twin_b fixture.twin_b

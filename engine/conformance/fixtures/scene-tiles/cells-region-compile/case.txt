@@ -1,0 +1,1 @@
+A region whose min is past its max and the identity of a compile that is no longer retained: the region is checked before the compile, so the refusal names the region. Verifies R-SCENE-54.

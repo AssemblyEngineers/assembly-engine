@@ -1,0 +1,6 @@
+protection vault {
+  box = {
+    min = [0, 0, 0]
+    max = [3, 4, 3]
+  }
+}

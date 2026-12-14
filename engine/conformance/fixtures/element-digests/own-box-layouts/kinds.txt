@@ -1,0 +1,3 @@
+kind route
+member area BOX required
+member width INTEGER required

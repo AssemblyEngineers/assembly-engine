@@ -1,0 +1,12 @@
+R-LOWER-368|positions|positions|named|[[1,-2,3], [9223372036854775807,0,-9223372036854775808], [1,-2,3]]|[[1, -2, 3], [9223372036854775807, 0, -9223372036854775808], [1, -2, 3]]
+R-LOWER-368|positions|positions|named|[]|[]
+R-LOWER-368|mutate|positions|named|[[1,2,3]]|UnsupportedOperationException
+R-LOWER-369|positions|integer|named|42|IllegalArgumentException
+R-LOWER-369|positions|positions|missing|[]|IllegalArgumentException
+R-LOWER-370|positions|positions|null|[]|NullPointerException
+R-LOWER-26|box|positions|named|[]|IllegalArgumentException
+R-LOWER-26|integer|positions|named|[]|IllegalArgumentException
+R-LOWER-26|resourceId|positions|named|[]|IllegalArgumentException
+R-LOWER-292|dataFile|positions|named|[]|IllegalArgumentException
+R-READ-8|element|positions|named|[]|IllegalArgumentException
+R-COMP-148|feature|positions|named|-|AE8008 positions_feature

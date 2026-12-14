@@ -1,0 +1,1 @@
+A plan whose info.snapshot is sha256: and the 64 hexadecimal digits of the manifest 8b51485a in capitals stops prune with AE8018 plan_unreadable, since a digest is lowercase, and nothing is removed. Verifies R-TILE-43.

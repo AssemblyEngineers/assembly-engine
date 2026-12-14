@@ -1,0 +1,1 @@
+A manifest of four tiles whose last tile is not in the store. The load refuses it with the path the file would have, before the compile begins, although the design might never read a cell of that tile. Verifies R-TILE-23, R-TILE-25 and R-TILE-30.

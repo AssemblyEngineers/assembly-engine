@@ -1,0 +1,1 @@
+A plan made with `--stage 100` splits the 256 units of the one-box floor into stages of 100, 100 and 56 cells, and the plan id names the `stages.json` that records it (`R-PLAN-280`, `R-PLAN-284`, `R-PLAN-286`, `R-PLAN-287`).

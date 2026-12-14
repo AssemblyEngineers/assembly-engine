@@ -1,0 +1,3 @@
+Two elements that read each other, with both stored files selected.
+base: shapes
+inputs: both

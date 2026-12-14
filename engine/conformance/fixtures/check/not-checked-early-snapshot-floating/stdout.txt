@@ -1,0 +1,2 @@
+AE6010 early_snapshot at receipts/r-000000000001: The build of the receipt r-000000000001 was not checked: early_snapshot.
+not checked: r-000000000001

@@ -1,0 +1,1 @@
+A sandbox entry whose port is the live entry's port is the live server under another name: servers.json holds no host, so it is refused with AE6003 same_server before any request (R-APPLY-23), and neither mod receives one.

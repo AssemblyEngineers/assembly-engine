@@ -1,0 +1,4 @@
+top 79
+cell 96,63,87 minecraft:stone minecraft:oak_slab+waterlogged slab
+cell 96,64,87 minecraft:sand - -
+cell 97,64,87 minecraft:air minecraft:stone bank

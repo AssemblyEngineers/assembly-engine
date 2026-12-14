@@ -1,0 +1,35 @@
+# One place for every version the engine build uses. Adding a dependency needs a
+# maintainer's approval.
+[versions]
+errorprone = "2.50.0"
+nullaway = "0.14.2"
+googleJavaFormat = "2.0.0"
+jspecify = "1.0.1"
+junit = "6.1.3"
+spotless = "8.12.0"
+errorpronePlugin = "5.1.1"
+foojay = "1.0.0"
+jsonSchemaValidator = "3.0.8"
+picocli = "4.7.7"
+ecj = "3.46.100"
+
+[libraries]
+errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
+errorprone-check-api = { module = "com.google.errorprone:error_prone_check_api", version.ref = "errorprone" }
+errorprone-test-helpers = { module = "com.google.errorprone:error_prone_test_helpers", version.ref = "errorprone" }
+nullaway = { module = "com.uber.nullaway:nullaway", version.ref = "nullaway" }
+jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+spotless-plugin = { module = "com.diffplug.spotless:com.diffplug.spotless.gradle.plugin", version.ref = "spotless" }
+errorprone-plugin = { module = "net.ltgt.errorprone:net.ltgt.errorprone.gradle.plugin", version.ref = "errorpronePlugin" }
+google-java-format = { module = "com.google.googlejavaformat:google-java-format", version.ref = "googleJavaFormat" }
+# For the sync protocol fixture check in build-logic only, which reads YAML with its Jackson 3.
+json-schema-validator = { module = "com.networknt:json-schema-validator", version.ref = "jsonSchemaValidator" }
+# For the ae command line in cli only: its commands, options and generated help. Approved by the
+# maintainers; it has no dependencies of its own.
+picocli = { module = "info.picocli:picocli", version.ref = "picocli" }
+# For the editor diagnostics gate in build-logic only: the Eclipse compiler the editor's Java
+# server uses. Approved by the maintainers; it has no dependencies of its own.
+ecj = { module = "org.eclipse.jdt:ecj", version.ref = "ecj" }

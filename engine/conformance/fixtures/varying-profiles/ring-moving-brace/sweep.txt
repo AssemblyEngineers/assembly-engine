@@ -1,0 +1,19 @@
+walked
+corner 0 64 0 0
+corner 20 64 0 3
+corner 20 64 20 3
+corner 0 64 20 3
+corner 0 64 0 0
+key station 0
+section 0 0 0 wall wall
+section 2 3 3 pier pier
+section 2 0 0 rail rail
+key station 30
+section 0 0 0 wall wall
+section 2 3 3 pier pier
+section 2 0 0 rail rail
+key station 40
+section 0 0 0 wall wall
+section 2 3 3 pier pier
+section 4 0 0 rail rail
+brace pier 0 0 wall 0 0 0 10 0 bf bg bd bs

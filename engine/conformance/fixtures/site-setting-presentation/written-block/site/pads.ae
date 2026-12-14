@@ -1,0 +1,9 @@
+pad shelf {
+  area = { min = [0, 60, 0] max = [3, 60, 3] }
+}
+
+pad ledge {
+  area = { min = [4, 60, 0] max = [7, 60, 3] }
+  level = 80
+  rim = ajar
+}

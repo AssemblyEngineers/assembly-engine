@@ -1,0 +1,9 @@
+walked
+bounds -16 0 -16 47 47 47
+corner 0 20 0 0
+corner 10 20 0 5
+corner 10 20 10 0
+section 0 0 6 wall wall
+slot pinnacle -6 -2 6 wall
+brace wall -6 -6 wall -6 -3 0 6 0 pier_flat pier_gentle pier_diagonal pier_steep
+brace wall -6 -3 wall 0 0 0 6 0 flyer_flat flyer_gentle flyer_diagonal flyer_steep

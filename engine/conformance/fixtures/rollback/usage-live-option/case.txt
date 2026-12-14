@@ -1,0 +1,1 @@
+A rollback takes no live server, so --live is an option it does not know.

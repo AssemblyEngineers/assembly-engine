@@ -1,0 +1,5 @@
+corner 2 64 4 0
+corner 4 64 4 1
+corner 4 64 2 0
+section 0 0 deck
+section -2 0 kerb

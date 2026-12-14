@@ -1,0 +1,4 @@
+settings terrain {
+  sea_level = 70
+  edge = open
+}

@@ -1,0 +1,2 @@
+AE5270 unknown_neighbor at edge.ae:1:7: The post of a wall edge sets cannot be predicted: unknown_neighbor.
+planned: .ae/plans/p-c88bdc68225e9003

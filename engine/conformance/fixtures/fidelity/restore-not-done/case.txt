@@ -1,0 +1,1 @@
+The readback passes, but the restore's 202 gives the run queued, a state of the run that is not done: AE6005 invalid_members (R-FIDELITY-30), which ends the cleanup, and no lookup follows it.

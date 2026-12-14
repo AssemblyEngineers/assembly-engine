@@ -1,0 +1,8 @@
+[
+  {"id":"settings-absent","method":"ae/workspace/settings","params":{}},
+  {"id":"settings-true","method":"ae/workspace/settings","params":{"effective":true}},
+  {"id":"members-shelf","method":"ae/workspace/members","params":{"path":"pads.ae","start":{"line":0,"character":0}}},
+  {"id":"members-ledge","method":"ae/workspace/members","params":{"path":"pads.ae","start":{"line":4,"character":0}}},
+  {"id":"print-batch-exists","method":"ae/workspace/print","params":{"target":{"group":"terrain"},"members":{"zeta":1}}},
+  {"id":"print-batch-stale","method":"ae/workspace/print","params":{"target":{"group":"terrain"},"members":{"zeta":1}},"current":{"settings.ae":"settings terrain {\n  sea_level = 71\n  edge = open\n}\n"}}
+]

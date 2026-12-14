@@ -1,0 +1,1 @@
+An element whose block the registry dump does not list gets a finding placed at the element's name and no cells, and the plan is written and blocks.

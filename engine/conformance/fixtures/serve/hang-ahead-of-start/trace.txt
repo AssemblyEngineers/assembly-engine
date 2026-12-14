@@ -1,0 +1,25 @@
+# A tool call the worker took ahead of a job's start can hang like any other. With the start still
+# queued, ending the worker as unresponsive answers the start too, so no job runs and the next tool
+# request goes to a new worker. With the start already answered, ending the worker stops its job.
+client request 1 ae/tool/begin 100
+client request 2 ae/job/start 100 component=fixture.gate element=crossing snapshot=aaaa solver=profile
+client request 3 ae/tool/list 50
+worker takes
+worker unresponsive
+= client #3 error -32803 Job running start=2 | #1 error -32803 Worker stopped unresponsive | #2 error -32803 Worker stopped unresponsive | ae/worker/stopped unresponsive sessions=- jobs=-
+= jobs -
+client request 4 ae/tool/list 50
+= started worker 2
+= worker #4 ae/tool/list
+worker takes
+worker answers 4
+client request 5 ae/tool/begin 100
+client request 6 ae/job/start 100 component=fixture.gate element=crossing snapshot=aaaa solver=profile
+worker takes
+worker takes
+worker answers 6
+= jobs 10db0c200ad3:running
+worker unresponsive
+= jobs 10db0c200ad3:stopped
+= directories -
+= started worker 2

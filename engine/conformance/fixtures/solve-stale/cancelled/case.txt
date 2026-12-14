@@ -1,0 +1,1 @@
+The `chain` case interrupted while `bridge` solves. The directories of every job of the run, the done `trunk` and the cancelled `bridge`, are removed in solve order, and the run refuses with `AE8026` `cancelled` naming `bridge`. On cancellation the refused event's result is null. Verifies `R-SOLVE-31` and `R-SOLVE-34`.

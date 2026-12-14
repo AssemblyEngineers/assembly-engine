@@ -1,0 +1,24 @@
+== shows
+The entries are in order of their whole names: `a-b` before `a` since `-` comes before `/`, and `x.json` before `x/y.json` since `.` comes before `/`. A walk of folders would order both the other way (R-ASSETS-24).
+== exit
+0
+== stdout
+built: out.zip
+== archive
+sha256:baa577fb3ab1aa9612c18b120ff3000e126ec97d78ed21211e53f1ea7894b0fe
+assembly-assets.json {"game":"1.20.1","sources":[{"kind":"client","name":"client.jar","supplied":6}]}
+assets/a-b/models/x.json client model x of a-b
+assets/a/models/x.json client model x of a
+assets/a/models/x/y.json client model y of a in x
+assets/minecraft/blockstates/stone.json client blockstate of stone
+assets/minecraft/models/block/stone.json client model of stone
+assets/minecraft/textures/block/stone.png client texture of stone
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--out
+out.zip

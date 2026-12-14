@@ -1,0 +1,1 @@
+A live apply whose record is by maintainer, after one render the record names was deleted and the other changed: the record's hashes no longer hold (R-REVIEW-8), so the apply is AE6011 render_changed once for each, in the record's order, each placed at the render (R-APPLY-5), with no request to either mod and the site as it was (R-APPLY-6).

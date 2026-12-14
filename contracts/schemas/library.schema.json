@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Library",
+  "description": "A library's library.json: the components whose registrations its design files may use.",
+  "type": "object",
+  "required": ["uses"],
+  "additionalProperties": false,
+  "properties": {
+    "uses": {
+      "description": "The id of each component the library's design files use, each one the lock locks.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "description": "A component id: Names joined by dots.",
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+      }
+    }
+  }
+}

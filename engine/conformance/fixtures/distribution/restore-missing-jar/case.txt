@@ -1,0 +1,1 @@
+The lock names the component as chosen, but the site lost its jar: the jar is fetched, checked and stored again, and the component is met as added. Verifies R-DIST-24, R-DIST-31.

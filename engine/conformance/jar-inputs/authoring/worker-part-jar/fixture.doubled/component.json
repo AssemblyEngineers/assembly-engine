@@ -1,0 +1,8 @@
+{
+  "id": "fixture.doubled",
+  "api": "0.5.0",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.doubled.Entry",
+  "authoring": {"api": "0.2.0", "entry": "fixture.doubled.authoring.Tools", "exports": []}
+}

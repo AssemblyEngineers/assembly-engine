@@ -1,0 +1,1 @@
+The one frame of a fetch begins with a space, so it is not canonical JSON. The fetch refuses it as AE6002 not_canonical, with nothing stored and no journal. Verifies R-TILE-10.

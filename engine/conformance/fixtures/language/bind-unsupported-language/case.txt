@@ -1,0 +1,3 @@
+invalid
+A site that asks for language 2. This contract defines language 1 only, so the finding is at
+the value's first character. Verifies `R-LANG-17`.

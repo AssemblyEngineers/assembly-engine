@@ -1,0 +1,1 @@
+The same plan as a JSON event stream, made with no time limit. The started event has no member for a limit, and the cases that finish within a limit in this form are held to these bytes (R-TLIMIT-8).

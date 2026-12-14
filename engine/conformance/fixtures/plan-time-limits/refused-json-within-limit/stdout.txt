@@ -1,0 +1,2 @@
+{"command":"plan","event":"started","registry":"505d","snapshot":"bda5"}
+{"event":"refused","findings":[{"cause":"unexpected_end","code":"AE1001","column":1,"line":2,"message":"The file cannot be read as the .ae language: unexpected_end.","path":"broken.ae"}]}

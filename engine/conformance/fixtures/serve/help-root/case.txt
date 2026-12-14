@@ -1,0 +1,1 @@
+`ae --help` lists `serve` directly after `lsp`, with the description of its own help wrapped as the other descriptions are, and exits with status 0. Verifies `R-SERVE-3`.

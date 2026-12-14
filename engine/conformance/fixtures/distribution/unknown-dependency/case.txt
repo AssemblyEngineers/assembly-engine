@@ -1,0 +1,1 @@
+The jar requires fixture.ghost, which the index does not list. The first jar was fetched, nothing is stored, and the finding names the required id. Verifies R-DIST-22, R-DIST-30, R-DIST-39.

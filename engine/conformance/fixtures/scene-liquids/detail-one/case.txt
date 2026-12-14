@@ -1,0 +1,1 @@
+A request at detail 1 for a water source and a waterlogged stair: the stair has no cube-like element and loses its own quads, and the liquid quads of both cells stay. Verifies R-SCENE-96.

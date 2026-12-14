@@ -1,0 +1,1 @@
+engine fault IllegalArgumentException: the cell [5, 0, 2] is past the margin of 1 from the cells of the element

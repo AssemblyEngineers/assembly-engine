@@ -1,0 +1,1 @@
+The check contacts no server, so --servers is unknown_option.

@@ -1,0 +1,1 @@
+Lava at [1, 0, 0] and a bubble column at [3, 0, 0] lie between the floor, the bank and a wall at [4, 1, 0], which are solid units. Both liquids go behind the wall, and the rollback of the apply request undoes the bubble column and the lava before it undoes the wall, the bank or the floor. Verifies R-WATER-1, R-WATER-3, R-WATER-4, R-WATER-5 and R-WATER-7.

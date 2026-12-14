@@ -1,0 +1,4 @@
+cells branch {
+  box = { min = [10, 0, 8] max = [14, 0, 8] }
+  block = "minecraft:oak_leaves"
+}

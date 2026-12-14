@@ -1,0 +1,1 @@
+`--json` after the command word is an option `explain` does not take: `unknown_option`.

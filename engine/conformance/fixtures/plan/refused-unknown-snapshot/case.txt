@@ -1,0 +1,1 @@
+A digest that no stored snapshot starts with is refused, and the site is not compiled.

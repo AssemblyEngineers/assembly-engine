@@ -1,0 +1,1 @@
+The apply receipt of receipt-apply with an empty rollback_order. The schema accepts a list with no member, but the request has three units and none of their positions is in the list, so a reader refuses it as not a permutation. Verifies R-RESTORE-6.

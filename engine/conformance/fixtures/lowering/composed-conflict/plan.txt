@@ -1,0 +1,6 @@
+element ee
+element pp
+element qq
+role composed:body body false
+write 1 0 2 minecraft:bedrock minecraft:air ee composed:body
+conflict 1 -1 2 pp qq

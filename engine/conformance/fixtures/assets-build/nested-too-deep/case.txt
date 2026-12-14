@@ -1,0 +1,19 @@
+== shows
+A jar nested at level 9 is refused with `nested_too_deep` and not read: it is a plain file that a read would refuse as no zip file. The finding names the chain of jars (R-ASSETS-16).
+== exit
+1
+== stdout
+AE7020 nested_too_deep: The asset input mods/m.jar!/META-INF/jars/l2.jar!/META-INF/jars/l3.jar!/META-INF/jars/l4.jar!/META-INF/jars/l5.jar!/META-INF/jars/l6.jar!/META-INF/jars/l7.jar!/META-INF/jars/l8.jar!/META-INF/jars/l9.jar cannot be used: nested_too_deep.
+== findings
+AE7020 nested_too_deep - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--mods
+mods
+--out
+out.zip

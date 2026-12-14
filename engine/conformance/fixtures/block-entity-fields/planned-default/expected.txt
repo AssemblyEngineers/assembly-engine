@@ -1,0 +1,4 @@
+cells:
+0,0,0|a_marker|write|CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABXNvbGlkAQAFd2lkdGgDAA==
+1,0,0|b_planks|write|-
+2,0,0|c_raw|write|AAAA

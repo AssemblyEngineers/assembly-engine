@@ -1,0 +1,4 @@
+detail ridge.radius | INTEGERS
+hover ridge.radius | INTEGERS required
+hover ridge.offsets | INTEGERS optional
+offer a | offsets, width

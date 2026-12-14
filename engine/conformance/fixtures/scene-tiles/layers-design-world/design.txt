@@ -1,0 +1,17 @@
+compile 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+stale
+version road.ae 3
+version site.ae 7
+element road
+element floor
+element wall held
+element gate
+element rope
+element pier
+cell 1..2 1 1 road minecraft:stone
+cell 4 1 1 floor minecraft:stone
+cell 6 1 1 wall minecraft:stone
+cell 8 1 1 gate minecraft:air
+conflict 10 1 1 rope pier
+world 4 1 1 minecraft:stone
+world 6 1 1 minecraft:stone

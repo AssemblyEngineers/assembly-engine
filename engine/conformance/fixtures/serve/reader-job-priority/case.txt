@@ -1,0 +1,1 @@
+A queued start and then a running job overlap a pending resynchronization and open buffers awaiting full text. Tool list and begin requests receive Content modified immediately, moves are dropped, and after the buffers resynchronize tool requests immediately receive Job running. Verifies `R-SERVE-80`, `R-SERVE-91`.

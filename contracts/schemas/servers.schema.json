@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Servers",
+  "description": "A machine's servers.json: each server the machine reaches, by name.",
+  "type": "object",
+  "propertyNames": {
+    "description": "A server name, as a person or an agent names the server on this machine.",
+    "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+  },
+  "additionalProperties": {
+    "$ref": "#/$defs/Server"
+  },
+  "$defs": {
+    "Server": {
+      "type": "object",
+      "required": ["key", "port", "sandbox", "sites"],
+      "additionalProperties": false,
+      "properties": {
+        "port": {
+          "description": "The port the sync mod listens on at 127.0.0.1.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "key": {
+          "description": "The server's configured key, sent as `Authorization: Bearer <key>`.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._~+/-]+=*$"
+        },
+        "sites": {
+          "description": "The site directories the server serves, each an absolute path.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(/|[A-Za-z]:[\\\\/])"
+          }
+        },
+        "sandbox": {
+          "description": "Whether the server is a sandbox.",
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

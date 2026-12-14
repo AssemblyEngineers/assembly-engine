@@ -1,0 +1,4 @@
+Usage: ae explain <code> [--help]
+Prints what a finding code means and how to fix it.
+      <code>   The finding code: AE, a stage digit from 1 to 8 and three digits.
+      --help   Print this help, and run nothing. Not with --json.

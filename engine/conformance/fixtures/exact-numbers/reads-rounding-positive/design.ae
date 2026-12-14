@@ -1,0 +1,8 @@
+route r {
+  five_halves = 5/2
+  seven_thirds = 7/3
+  half = 1/2
+  three = 3
+  two_thirds = 2/3
+  third = 0.3333
+}

@@ -1,0 +1,4 @@
+valid
+One element that adopts its cells in place and is the site's only element. A design whose
+every element adopts is a valid design: whether its cells are in place is the planner's
+question, not the compile's. Every file is already in canonical form. Verifies `R-LANG-37`.

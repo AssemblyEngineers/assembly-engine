@@ -1,0 +1,1 @@
+A mod whose protocol is older than the engine's is refused as AE6018 with cause too_old, after its info is asked for and before anything else, and nothing is stored.

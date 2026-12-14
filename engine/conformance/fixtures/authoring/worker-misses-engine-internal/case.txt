@@ -1,0 +1,1 @@
+fixture.transport requires fixture.earthworks, which has no authoring part. Transport's authoring part names Spoil, which fixture.earthworks' engine part holds in a package it does not export, so its own engine part's class loader does not find it either, and the worker's load ends. Verifies R-AUTHOR-23.

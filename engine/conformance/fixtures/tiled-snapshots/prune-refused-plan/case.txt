@@ -1,0 +1,1 @@
+A plan whose manifest.json has no snapshot stops prune with AE8018 plan_unreadable, and nothing is removed, although a manifest would otherwise go. Verifies R-TILE-43.

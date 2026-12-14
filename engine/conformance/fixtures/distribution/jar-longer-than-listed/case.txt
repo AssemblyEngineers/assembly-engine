@@ -1,0 +1,1 @@
+A jar one byte longer than the index says is refused on its length too. Verifies R-DIST-26.

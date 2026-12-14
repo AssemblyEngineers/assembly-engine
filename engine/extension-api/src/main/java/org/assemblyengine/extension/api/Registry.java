@@ -1,0 +1,70 @@
+package org.assemblyengine.extension.api;
+
+/// Where a component registers what it adds to the kernel, during [Component#register]. Each
+/// registration is one record passed to one method.
+///
+/// The registry refuses a registration by giving the load a finding, never by throwing, so a
+/// component registers everything it has before the load reports, and a load with any finding
+/// registers nothing. Each method throws only for a null argument, which is no registration, and
+/// for a call once the component's `register` has returned, when the load has already reported.
+public interface Registry {
+  /// Registers an element kind.
+  ///
+  /// @param kind the element kind
+  /// @throws NullPointerException when the kind is null
+  /// @throws IllegalStateException when the component's `register` has returned
+  void elementKind(ElementKind kind);
+
+  /// Registers a part kind, an element kind whose elements bind to a slot of a sweep.
+  ///
+  /// @param kind the part kind
+  /// @throws NullPointerException when the kind is null
+  /// @throws IllegalStateException when the component's `register` has returned
+  void partKind(PartKind kind);
+
+  /// Registers a role of the component and gives it, named by the last segment of the component's
+  /// id, a colon and the declared name.
+  ///
+  /// @param role the role as the component declares it
+  /// @return the role, which the component's parts name, even when the load refuses it
+  /// @throws NullPointerException when the declaration is null
+  /// @throws IllegalStateException when the component's `register` has returned
+  Role role(RoleDeclaration role);
+
+  /// Declares a terminal-seam condition for the elements of an element kind of the component.
+  ///
+  /// @param condition the condition
+  /// @throws NullPointerException when the condition is null
+  /// @throws IllegalStateException when the component's `register` has returned
+  void seamCondition(SeamCondition condition);
+
+  /// Declares a captured-support condition for the cells of a role of the elements of an element
+  /// kind of the component.
+  ///
+  /// @param condition the condition
+  /// @throws NullPointerException when the condition is null
+  /// @throws IllegalStateException when the component's `register` has returned
+  void supportCondition(SupportCondition condition);
+
+  /// Registers a rule for the elements of an element kind of the component.
+  ///
+  /// @param rule the rule
+  /// @throws NullPointerException when the rule is null
+  /// @throws IllegalStateException when the component's `register` has returned
+  void rule(RuleDeclaration rule);
+
+  /// Registers a report contributor for the elements of an element kind of the component.
+  ///
+  /// @param report the report contributor
+  /// @throws NullPointerException when the declaration is null
+  /// @throws IllegalStateException when the component's `register` has returned
+  void report(ReportDeclaration report);
+
+  /// Declares the component's one group of settings: values that hold for a whole site, which a
+  /// site writes in a `settings` block named for the group.
+  ///
+  /// @param settings the group
+  /// @throws NullPointerException when the declaration is null
+  /// @throws IllegalStateException when the component's `register` has returned
+  void settings(SettingsDeclaration settings);
+}

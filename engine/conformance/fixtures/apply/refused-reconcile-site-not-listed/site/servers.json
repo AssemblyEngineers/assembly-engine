@@ -1,0 +1,1 @@
+{"live":{"key":"live-key","port":{live},"sandbox":false,"sites":["{site}"]},"rehearsal":{"key":"sandbox-key","port":{sandbox},"sandbox":true,"sites":["{site}"]},"sandbox":{"key":"dock-key","port":{sandbox},"sandbox":true,"sites":["/home/maintainer/sites/dock"]}}

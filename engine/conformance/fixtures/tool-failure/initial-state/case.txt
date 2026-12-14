@@ -1,0 +1,3 @@
+begin|bad_state|none|start;call:begin,state;check:state;error:Worker stopped:tool_failure;stopped:tool_failure:sessions=-
+scratch|state_throw|none|start;call:scratch,state;error:Worker stopped:tool_failure;stopped:tool_failure:sessions=-
+begin|ok|none|start;call:begin,state;check:state,proposal;result:session=1

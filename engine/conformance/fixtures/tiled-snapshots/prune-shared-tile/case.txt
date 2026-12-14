@@ -1,0 +1,1 @@
+Two manifests list the same four tiles, and the second has a fifth. A plan names the second. The first manifest is removed and not one tile, because the kept manifest lists them all. Verifies R-TILE-40 and R-TILE-41.

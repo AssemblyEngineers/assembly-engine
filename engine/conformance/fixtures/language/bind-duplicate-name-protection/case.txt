@@ -1,0 +1,4 @@
+invalid
+A `cells` element and a protection both named `vault`, and two protections both named
+`gate`. Cells and protection blocks share one set of names, so each block gets a finding at
+its name. Verifies `R-LANG-2`, `R-LANG-20`.

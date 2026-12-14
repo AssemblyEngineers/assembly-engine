@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Lock",
+  "description": "A site's ae.lock: each component and library the site builds with, by id, with the fingerprint of its bytes.",
+  "type": "object",
+  "required": ["components", "libraries"],
+  "additionalProperties": false,
+  "properties": {
+    "components": {
+      "description": "Each locked component, from its id to the fingerprint of its jar.",
+      "$ref": "#/$defs/Locked"
+    },
+    "libraries": {
+      "description": "Each locked library, from its id to the fingerprint of the library.",
+      "$ref": "#/$defs/Locked"
+    }
+  },
+  "$defs": {
+    "Locked": {
+      "type": "object",
+      "propertyNames": {
+        "description": "A component id or a library id: Names joined by dots.",
+        "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+      },
+      "additionalProperties": {
+        "description": "A fingerprint.",
+        "type": "string",
+        "pattern": "^sha256:[0-9a-f]{64}$"
+      }
+    }
+  }
+}

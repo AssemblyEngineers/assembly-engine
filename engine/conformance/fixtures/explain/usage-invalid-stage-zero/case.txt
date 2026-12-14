@@ -1,0 +1,1 @@
+A stage digit of 0 is outside the form, which allows 1 to 8: `invalid_value`.

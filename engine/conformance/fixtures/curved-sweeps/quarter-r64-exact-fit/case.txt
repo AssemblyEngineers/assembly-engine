@@ -1,0 +1,1 @@
+A quarter turn of radius 64 whose arc takes the whole of both legs, so the path is the arc alone. A leg as long as its tangent lengths fits. Verifies `R-LOWER-379`, `R-LOWER-383`, `R-LOWER-384` and `R-LOWER-388`.

@@ -1,0 +1,1 @@
+A block written on one line in which a word ends one member and the next member starts on the same line. The grammar reads `mode = tunnel lanes = 2` as two members, and canonical form writes the block on several lines although its one-line form would fit. Verifies `R-WORD-1`, `R-WORD-7`.

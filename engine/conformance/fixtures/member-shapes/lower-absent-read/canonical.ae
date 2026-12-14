@@ -1,0 +1,7 @@
+junction hub {}
+
+junction ring {
+  via = hub
+}
+
+road north_road {}

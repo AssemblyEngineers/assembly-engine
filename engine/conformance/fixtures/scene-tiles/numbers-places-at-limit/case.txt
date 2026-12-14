@@ -1,0 +1,1 @@
+A block whose numbers have exactly 32 places after the point: a from and a to written with 32 digits after the point, a rotation origin written with 34 and the exponent 2, and a texture number of 1e-32. Every number is in range, so the tile is built. Verifies R-SCENE-70.

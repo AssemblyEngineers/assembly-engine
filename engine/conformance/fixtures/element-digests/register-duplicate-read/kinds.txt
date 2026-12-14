@@ -1,0 +1,5 @@
+kind route
+member after ELEMENT required
+read after digest
+read after digest
+read after digest

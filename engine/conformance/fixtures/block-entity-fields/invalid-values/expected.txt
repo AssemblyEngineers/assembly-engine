@@ -1,0 +1,24 @@
+findings:
+AE3003 invalid_payload a_repeated
+AE3003 invalid_payload b_byte_high
+AE3003 invalid_payload c_byte_low
+AE3003 invalid_payload d_short_high
+AE3003 invalid_payload e_short_low
+AE3003 invalid_payload f_int_high
+AE3003 invalid_payload g_int_low
+AE3003 invalid_payload h_long_high
+AE3003 invalid_payload i_long_low
+AE3003 invalid_payload j_mixed
+AE3003 invalid_payload k_deep_compounds
+AE3003 invalid_payload l_deep_lists
+AE3003 invalid_payload w_later_part
+AE5001 field_type v_ok_deep_lists
+AE5001 undeclared_field m_ok_byte_min
+AE5001 undeclared_field n_ok_byte_max
+AE5001 undeclared_field o_ok_short_min
+AE5001 undeclared_field p_ok_short_max
+AE5001 undeclared_field q_ok_int_min
+AE5001 undeclared_field r_ok_int_max
+AE5001 undeclared_field s_ok_long_min
+AE5001 undeclared_field t_ok_long_max
+AE5001 undeclared_field u_ok_deep_compounds

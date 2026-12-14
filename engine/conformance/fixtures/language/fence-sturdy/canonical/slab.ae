@@ -1,0 +1,4 @@
+cells slab {
+  box = { min = [5, 0, 4] max = [5, 0, 4] }
+  block = "minecraft:oak_slab"
+}

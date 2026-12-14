@@ -1,0 +1,32 @@
+{
+  "elements": [
+    {
+      "from": [2, 2, 2],
+      "to": [14, 10, 14],
+      "rotation": {"origin": [8, 8, 8], "axis": "x", "angle": 22.5},
+      "faces": {
+        "south": {"texture": "#all"},
+        "up": {"texture": "#all"}
+      }
+    },
+    {
+      "from": [3, 0, 3],
+      "to": [13, 6, 13],
+      "rotation": {"origin": [8, 0, 8], "axis": "z", "angle": -22.5, "rescale": true},
+      "faces": {
+        "up": {"texture": "#all"},
+        "east": {"texture": "#all"},
+        "north": {"texture": "#all"}
+      }
+    },
+    {
+      "from": [4, 4, 4],
+      "to": [12, 12, 12],
+      "rotation": {"origin": [8, 8, 8], "axis": "y", "angle": -45},
+      "faces": {
+        "south": {"texture": "#all"}
+      }
+    }
+  ],
+  "textures": {"all": "fixture:block/turned"}
+}

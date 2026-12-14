@@ -1,0 +1,9 @@
+cells floor {
+  box = {
+    min = [0, 0, 0]
+    max = [15, 0, 15]
+  }
+  block = "minecraft:stone"
+  tint = 1
+  tint = 2
+}

@@ -1,0 +1,11 @@
+cells floor {
+  box = {
+    min = [0, 0, 0]
+    max = [15, 0, 15]
+    mid = [7, 0, 7]
+  }
+  fill = "minecraft:stone"
+  bounds = {
+    min = [0, 0, 0]
+  }
+}

@@ -1,0 +1,91 @@
+cells floor {
+  box = {
+    min = [0, 0, 0]
+    max = [15, 0, 15]
+  }
+  block = "minecraft:stone"
+}
+
+pillar column {
+  base = "minecraft:stone_bricks"
+  body = {
+    min = [2, 1, 2]
+    max = [2, 9, 2]
+  }
+  height = 8
+}
+
+protection door {
+  box = {
+    min = [7, 1, 0]
+    max = [8, 2, 0]
+  }
+}
+
+cells wall {
+  box = {
+    min = [0, 1, 0]
+    max = [15, 1, 0]
+  }
+  block = "minecraft:stone_bricks"
+}
+
+downgrade nobody {
+  code = "AE4170"
+  reason = "No such element."
+}
+
+downgrade door {
+  code = "AE4090"
+  reason = "A protection is no element."
+}
+
+downgrade floor {
+  code = "AE4090"
+  reason = "Floats on purpose."
+}
+
+downgrade column {
+  code = "AE9999"
+  reason = ""
+}
+
+downgrade column {
+  code = "open_seam"
+  reason = "   "
+}
+
+downgrade wall {
+  code = "AE4171"
+  reason = "Leans on the old wall."
+}
+
+downgrade wall {
+  code = "AE4171"
+  reason = "　"
+}
+
+downgrade floor {
+  code = 4170
+  reason = ["Not a string."]
+}
+
+downgrade ghost {
+  code = "AE4170"
+  reason = " "
+}
+
+downgrade ghost {
+  code = "AE4170"
+  reason = "Two blocks for nothing."
+}
+
+downgrade column {
+  code = "AE4170"
+  code = "AE4090"
+  reason = "Twice in one block."
+}
+
+downgrade floor {
+  reason = "No code."
+}

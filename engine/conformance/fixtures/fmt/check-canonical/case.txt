@@ -1,0 +1,2 @@
+`ae fmt --check` on a site whose files are all in canonical form finishes with exit status 0 and
+changes nothing.

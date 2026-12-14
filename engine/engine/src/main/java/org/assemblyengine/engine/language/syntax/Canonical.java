@@ -1,0 +1,325 @@
+package org.assemblyengine.engine.language.syntax;
+
+import java.util.List;
+import java.util.stream.Collectors;
+import org.assemblyengine.engine.language.syntax.Syntax.Block;
+import org.assemblyengine.engine.language.syntax.Syntax.Comment;
+import org.assemblyengine.engine.language.syntax.Syntax.Entry;
+import org.assemblyengine.engine.language.syntax.Syntax.FileItem;
+import org.assemblyengine.engine.language.syntax.Syntax.IntegerValue;
+import org.assemblyengine.engine.language.syntax.Syntax.ListEntry;
+import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Member;
+import org.assemblyengine.engine.language.syntax.Syntax.NumberValue;
+import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Scalar;
+import org.assemblyengine.engine.language.syntax.Syntax.StringValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Value;
+import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
+
+/// Writes a parsed file in canonical form: two-space indentation, a blank line between top-level
+/// blocks, and every comment kept where it stood. A decimal loses the zeros that end it and a
+/// fraction is reduced, each staying in its form, and a word and a string are written as their
+/// tokens. Nothing else of a file's text is rewritten. Canonical form reads no schema, so it
+/// applies to a file whose blocks would fail binding as it does to a valid one.
+///
+/// A block is written on several lines. A record value, which is the value of a member or an item
+/// of a list, is written on one line, `{ a = 1 b = 2 }`, when it holds no comment and no list that
+/// holds a record and its line is at most 120 code points. Any other record takes a line for each
+/// member, and each record value inside it is decided by its own line. A list that holds a record
+/// or a comment takes a line for each item and each comment. Any other list stays on one line while
+/// the line that holds it is at most 120 code points, and takes a line for each item when it is
+/// longer.
+///
+/// The text depends only on the tree, so the same tree gives the same bytes under any locale, and
+/// writing the canonical form of a file already in canonical form gives that file back.
+public final class Canonical {
+  private static final String INDENT = "  ";
+
+  /// The most code points a line may hold for a list or a record to be written on it whole.
+  private static final int LIMIT = 120;
+
+  /// What is done with a list that holds no record and no comment when its line is too long.
+  private enum LongLists {
+    /// It takes a line for each item.
+    BREAK,
+    /// It stays on one line, which an element's digest asks for, so that a rule which breaks a long
+    /// line never changes a digest.
+    KEEP
+  }
+
+  private final LongLists longLists;
+
+  private Canonical(LongLists longLists) {
+    this.longLists = longLists;
+  }
+
+  /// Where a list or a record is written: the indentation level of its line, the code points that
+  /// stand before it on the line, and whether a comma follows it. The line of a value is what
+  /// decides whether it fits.
+  private record Place(int depth, int before, boolean comma) {
+    /// The length in code points of a line that holds a value whose one-line form has this width.
+    int line(int width) {
+      return INDENT.length() * depth + before + width + (comma ? 1 : 0);
+    }
+  }
+
+  /// The canonical text of a file, which is empty for a file with no blocks and no comments.
+  public static String of(Syntax.FileTree tree) {
+    var out = new StringBuilder();
+    var canonical = new Canonical(LongLists.BREAK);
+    List<FileItem> items = tree.items();
+    for (int i = 0; i < items.size(); i++) {
+      switch (items.get(i)) {
+        case Comment comment -> out.append(comment.text()).append('\n');
+        case Block block -> {
+          out.append(block.type().text()).append(' ').append(block.name().text()).append(' ');
+          canonical.record(block.body(), 0, out);
+          // A blank line separates a top-level block from whatever follows it.
+          if (i < items.size() - 1) {
+            out.append('\n');
+          }
+        }
+      }
+    }
+
+    return out.toString();
+  }
+
+  /// The text of one member as an element's digest covers it: the lines canonical form writes for
+  /// the member in a block at the top level of a file, without any comment in it, and with every
+  /// list that holds no record on one line whatever its length, so that a rule which breaks a long
+  /// line never changes a digest.
+  public static String memberText(Member member) {
+    var out = new StringBuilder();
+    out.append(INDENT).append(member.name().text()).append(" = ");
+    new Canonical(LongLists.KEEP).value(withoutComments(member.value()), place(member), out);
+
+    return out.toString();
+  }
+
+  /// The value as written for a member in a top-level block, without its final line feed.
+  public static String valueText(Member member) {
+    var out = new StringBuilder();
+    new Canonical(LongLists.BREAK).value(member.value(), place(member), out);
+    return out.substring(0, out.length() - 1);
+  }
+
+  /// The place of the value of a member of a block at the top level of a file.
+  private static Place place(Member member) {
+    return new Place(1, codePoints(member.name().text()) + 3, false);
+  }
+
+  /// A value with every comment inside it left out.
+  private static Value withoutComments(Value value) {
+    return switch (value) {
+      case Scalar _, NumberValue _ -> value;
+      case ListValue list ->
+          new ListValue(
+              list.offset(),
+              list.items().stream().<ListEntry>map(Canonical::withoutComments).toList());
+      case RecordValue record ->
+          new RecordValue(
+              record.offset(),
+              record.entries().stream()
+                  .filter(Member.class::isInstance)
+                  .map(Member.class::cast)
+                  .<Entry>map(member -> new Member(member.name(), withoutComments(member.value())))
+                  .toList());
+    };
+  }
+
+  /// Writes a record's braces and entries on several lines, after the text that owns it has been
+  /// written on the same line, and the line feed that ends it.
+  private void record(RecordValue record, int depth, StringBuilder out) {
+    if (record.entries().isEmpty()) {
+      out.append("{}\n");
+      return;
+    }
+
+    out.append("{\n");
+    for (Entry entry : record.entries()) {
+      out.append(INDENT.repeat(depth + 1));
+      switch (entry) {
+        case Comment comment -> out.append(comment.text()).append('\n');
+        case Member member -> {
+          String name = member.name().text();
+          out.append(name).append(" = ");
+          // The name and the equals sign stand before a value on its line.
+          value(member.value(), new Place(depth + 1, codePoints(name) + 3, false), out);
+        }
+      }
+    }
+    out.append(INDENT.repeat(depth)).append("}\n");
+  }
+
+  /// Writes a member's value, and the line feed that ends its line.
+  private void value(Value value, Place place, StringBuilder out) {
+    switch (value) {
+      case RecordValue record -> out.append(recordValue(record, place)).append('\n');
+      case ListValue list -> {
+        list(list, place, out);
+        out.append('\n');
+      }
+      case Scalar scalar -> out.append(scalar(scalar)).append('\n');
+      case NumberValue number -> out.append(Numbers.canonical(number.text())).append('\n');
+    }
+  }
+
+  /// A record value at a place, without the line feed that ends its line: its one-line form when it
+  /// can be written on one line and its line fits, and one member to a line otherwise.
+  private String recordValue(RecordValue record, Place place) {
+    if (oneLine(record)) {
+      String text = oneLineText(record);
+      if (place.line(codePoints(text)) <= LIMIT) {
+        return text;
+      }
+    }
+
+    var text = new StringBuilder();
+    record(record, place.depth(), text);
+    return text.substring(0, text.length() - 1);
+  }
+
+  /// Whether a record can be written on one line: it holds no comment and no list that holds a
+  /// record or a comment, at any depth. Whether its line fits is for the place to say.
+  private static boolean oneLine(RecordValue record) {
+    for (Entry entry : record.entries()) {
+      if (!(entry instanceof Member member && oneLine(member.value()))) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  /// Whether a value of a member can be written on one line: a list is when it holds no record and
+  /// no comment, and a record is when [#oneLine(RecordValue)] says so.
+  private static boolean oneLine(Value value) {
+    return switch (value) {
+      case Scalar _, NumberValue _ -> true;
+      case ListValue list -> !onLines(list);
+      case RecordValue record -> oneLine(record);
+    };
+  }
+
+  /// The one-line form of a record that can be written on one line.
+  private static String oneLineText(RecordValue record) {
+    if (record.entries().isEmpty()) {
+      return "{}";
+    }
+
+    String members =
+        record.entries().stream()
+            .map(entry -> (Member) entry)
+            .map(member -> member.name().text() + " = " + oneLineText(member.value()))
+            .collect(Collectors.joining(" "));
+    return "{ " + members + " }";
+  }
+
+  /// The one-line form of a value that can be written on one line.
+  private static String oneLineText(Value value) {
+    return switch (value) {
+      case Scalar scalar -> scalar(scalar);
+      case NumberValue number -> Numbers.canonical(number.text());
+      case ListValue list -> oneLineText(list);
+      case RecordValue record -> oneLineText(record);
+    };
+  }
+
+  /// Writes a list at a place, without the line feed that ends its line. A list that holds a record
+  /// or a comment is always on lines, and any other when its line does not fit.
+  private void list(ListValue list, Place place, StringBuilder out) {
+    if (onLines(list) || (longLists == LongLists.BREAK && !fits(list, place))) {
+      lines(list, place.depth(), out);
+    } else {
+      out.append(oneLineText(list));
+    }
+  }
+
+  /// Whether the line that holds a list is within the limit when the list is written whole. A list
+  /// with no item has none to put on a line of its own, so it is always written whole.
+  private static boolean fits(ListValue list, Place place) {
+    return list.items().isEmpty() || place.line(codePoints(oneLineText(list))) <= LIMIT;
+  }
+
+  /// Whether a list is written on lines of its own, which is when it holds a record or a comment.
+  private static boolean onLines(ListValue list) {
+    return list.entries().stream()
+        .anyMatch(entry -> entry instanceof RecordValue || entry instanceof Comment);
+  }
+
+  /// Writes a list on lines of its own: each item and each comment on a line one level in, a comma
+  /// after every item but the last, and the closing bracket at the indentation of the line the list
+  /// starts on. A comment stands after the comma of the item before it, wherever it was written
+  /// relative to that comma. An item is never broken, but an item that is a list or a record is
+  /// written by the line it starts, as any list or record is.
+  private void lines(ListValue list, int depth, StringBuilder out) {
+    List<ListEntry> entries = list.entries();
+    int last = lastItem(entries);
+
+    out.append("[\n");
+    for (int i = 0; i < entries.size(); i++) {
+      out.append(INDENT.repeat(depth + 1));
+      var item = new Place(depth + 1, 0, i < last);
+      switch (entries.get(i)) {
+        case Comment comment -> out.append(comment.text());
+        case RecordValue record -> out.append(recordValue(record, item));
+        // An item starts its own line one level in, with only the comma that follows it.
+        case ListValue inner -> list(inner, item, out);
+        case Scalar scalar -> out.append(scalar(scalar));
+        case NumberValue _ ->
+            throw new IllegalArgumentException("a decimal or a fraction is no item of a list");
+      }
+      if (i < last && !(entries.get(i) instanceof Comment)) {
+        out.append(',');
+      }
+      out.append('\n');
+    }
+    out.append(INDENT.repeat(depth)).append(']');
+  }
+
+  /// The index of the last item among a list's entries, or -1 for a list that holds only comments.
+  private static int lastItem(List<ListEntry> entries) {
+    int last = -1;
+    for (int i = 0; i < entries.size(); i++) {
+      if (entries.get(i) instanceof Value) {
+        last = i;
+      }
+    }
+
+    return last;
+  }
+
+  /// A list with each list inside it, on one line.
+  private static String oneLineText(ListValue list) {
+    String items =
+        list.items().stream().map(Canonical::oneLineItem).collect(Collectors.joining(", "));
+    return "[" + items + "]";
+  }
+
+  /// Writes a list item on one line.
+  private static String oneLineItem(Value item) {
+    return switch (item) {
+      case Scalar scalar -> scalar(scalar);
+      case ListValue list -> oneLineText(list);
+      case RecordValue _ -> throw new IllegalArgumentException("a record is no item of this list");
+      case NumberValue _ ->
+          throw new IllegalArgumentException("a decimal or a fraction is no item of a list");
+    };
+  }
+
+  /// The number of Unicode code points of a text, which is how a line is measured.
+  private static int codePoints(String text) {
+    return text.codePointCount(0, text.length());
+  }
+
+  /// A scalar as the file spells it, which the grammar leaves no other spelling for.
+  private static String scalar(Scalar scalar) {
+    return switch (scalar) {
+      case IntegerValue integer -> integer.text();
+      case StringValue string -> string.spelling();
+      case WordValue word -> word.text();
+    };
+  }
+}

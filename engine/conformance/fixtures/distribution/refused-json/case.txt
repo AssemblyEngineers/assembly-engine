@@ -1,0 +1,1 @@
+A refusal as a JSON stream: started with the id, then refused with the finding, which has no place. Verifies R-DIST-36, R-DIST-38.

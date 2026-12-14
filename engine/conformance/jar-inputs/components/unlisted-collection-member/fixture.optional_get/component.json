@@ -1,0 +1,7 @@
+{
+  "id": "fixture.optional_get",
+  "api": "0.5.0",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.optional_get.Entry"
+}

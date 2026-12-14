@@ -1,0 +1,2 @@
+rolled back: receipts/r-000000000004
+rolled back: receipts/r-000000000005

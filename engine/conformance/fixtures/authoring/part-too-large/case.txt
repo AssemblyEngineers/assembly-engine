@@ -1,0 +1,1 @@
+fixture.heavy's central directory gives its authoring part an uncompressed size of 67,108,864 bytes and its other entries a few hundred, so the part alone takes the sum past the bound, and the jar gets AE8006 entries_too_large. Verifies R-AUTHOR-5.

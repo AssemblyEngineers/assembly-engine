@@ -1,0 +1,1 @@
+A resource id written without quotes is a word up to its `:`, where the file stops matching the grammar. With `--json`, the run reads both files, then writes `refused` with the syntax finding, applies no fix, not even to the quoted choice before it, and writes no file. Verifies `R-FIX-3`, `R-FIX-10`.

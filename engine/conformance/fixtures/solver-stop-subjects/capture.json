@@ -1,0 +1,21 @@
+{
+  "kinds": {
+    "platform": {
+      "level": {"shape":"SCALAR"},
+      "rows": {"shape":"RECORDS","fields":{"base":"required","level":"optional"}},
+      "empty_rows": {"shape":"RECORDS","fields":{"level":"optional"}},
+      "unset_rows": {"shape":"RECORDS","fields":{"level":"optional"}},
+      "corners": {"shape":"POSITIONS"},
+      "peers": {"shape":"ELEMENTS"}
+    },
+    "crossing": {"clearance":{"shape":"SCALAR"}}
+  },
+  "bindings": {
+    "pad": {
+      "kind": "platform",
+      "members": {"rows":[{"base":-61},{"base":-60,"level":-59}],"empty_rows":[],"corners":[[0,-61,0]],"peers":["spur"]}
+    },
+    "spur": {"kind":"crossing","members":{"clearance":4}},
+    "viaduct": {"kind":"crossing","members":{"clearance":6}}
+  }
+}

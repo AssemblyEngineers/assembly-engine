@@ -1,0 +1,1 @@
+A sandbox that answers GET /v1/info with a body that is not an info is refused as an apply refuses it, before any receipt is written.

@@ -1,0 +1,1 @@
+integers refuses a member of another type and one the kind does not declare with IllegalArgumentException, and a null name with NullPointerException. Every other read refuses an integers member. Verifies `R-INTS-8`, `R-INTS-9` and `R-INTS-10`.

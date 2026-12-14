@@ -1,0 +1,25 @@
+== shows
+The grass and foliage colormaps are textures: the client's are taken, and a pack's grass colormap replaces the client's like any texture (R-ASSETS-17, R-ASSETS-18).
+== exit
+0
+== stdout
+built: out.zip
+== archive
+sha256:820e2b3e455eccbe41aa6329c900b4cfe1aecfe66b7337ba68abad0126bb9be5
+assembly-assets.json {"game":"1.20.1","sources":[{"kind":"client","name":"client.jar","supplied":4},{"kind":"pack","name":"pack.zip","supplied":1}]}
+assets/minecraft/blockstates/stone.json client blockstate of stone
+assets/minecraft/models/block/stone.json client model of stone
+assets/minecraft/textures/block/stone.png client texture of stone
+assets/minecraft/textures/colormap/foliage.png client foliage colormap
+assets/minecraft/textures/colormap/grass.png pack grass colormap
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--pack
+pack.zip
+--out
+out.zip

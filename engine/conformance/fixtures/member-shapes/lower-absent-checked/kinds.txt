@@ -1,0 +1,8 @@
+kind junction
+member via ELEMENT optional
+read via facet shapes:frame
+lowerer via checks
+kind road
+kind bridge
+member over ELEMENT optional
+read over facet shapes:frame

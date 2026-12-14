@@ -1,0 +1,9 @@
+== shows
+An argument that starts with `-` where the command is due is `unknown_option`, not `unknown_command` (R-ASSETS-4, R-ASSETS-6).
+== command
+assets
+--frob
+== exit
+2
+== stderr
+AE1003 unknown_option: The command line is not accepted: unknown_option.

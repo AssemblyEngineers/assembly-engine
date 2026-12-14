@@ -1,0 +1,1 @@
+A row of water at levels 0, 3, 6, 3 and 3, with a source above the second: a side is drawn as a strip above a lower neighbor of the same liquid, left out against an equal one and against a higher one, and a neighbor whose cell above holds water is a whole cell, so the strip is drawn on the lower side of that step. Verifies R-SCENE-82 and R-SCENE-86.

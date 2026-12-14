@@ -1,0 +1,1 @@
+An unchanged load keeps the worker, a changed idle load retires it, and a changed load with an open session or job keeps the worker until that work ends. Verifies R-AUTHOR-40, R-AUTHOR-41 and R-AUTHOR-42.

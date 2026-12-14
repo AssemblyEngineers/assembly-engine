@@ -1,0 +1,1 @@
+A decimal has no exponent either: 1.5e3 is refused at the e. Verifies R-NUM-3.

@@ -1,0 +1,1 @@
+The store `staged-without-stage`, whose first receipt has no `stage` although its plan has `stages.json`: a receipt reader accepts it, since it reads no plan, but the plan has no stage whose cells the receipt answers for, so the check answers AE6010 `wrong_plan` whatever the world holds (R-CHECK-100).

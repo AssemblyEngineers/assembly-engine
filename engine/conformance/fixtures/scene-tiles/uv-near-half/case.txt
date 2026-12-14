@@ -1,0 +1,1 @@
+A face whose u0 and v0 are 0.0078124999999999999999, so 64 times each is a hair under a half: exact arithmetic rounds both to 0, where a double reads the number as 0.0078125 and rounds to 1. Verifies R-SCENE-36.

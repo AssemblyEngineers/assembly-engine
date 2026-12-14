@@ -1,0 +1,2 @@
+{"command":"index verify","event":"started"}
+{"event":"refused","findings":[{"cause":"invalid_records","code":"AE5003","message":"The ownership index is invalid: two records of one cell and role overlap (invalid_records).","name":"two records of one cell and role overlap","path":"index/minecraft/overworld/r.0.0/c.0.0.own"}]}

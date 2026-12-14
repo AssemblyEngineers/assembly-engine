@@ -1,0 +1,1 @@
+{"creek":{"key":"creek-key","port":{live},"sandbox":false,"sites":["/home/maintainer/sites/creek"]},"live":{"key":"live-key","port":{live},"sandbox":false,"sites":["{site}","/home/maintainer/sites/quarry"]},"sandbox":{"key":"sandbox-key","port":{sandbox},"sandbox":true,"sites":["/home/maintainer/sites/annex","{site}"]}}

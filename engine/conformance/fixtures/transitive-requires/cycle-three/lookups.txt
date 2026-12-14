@@ -1,0 +1,3 @@
+fixture.bay fixture.dock.api.Berth fixture.dock bay_berth
+fixture.cove fixture.bay.api.Anchor fixture.bay cove_anchor
+fixture.dock fixture.cove.api.Buoy fixture.cove dock_buoy

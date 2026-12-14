@@ -1,0 +1,1 @@
+The site's block pack, locked again after the plan was made, declares a family for dirt and none for the chest: the read gives the chest no family, which is AE6013 no_family like a family without a default_payload, placed at the plan and naming the chest (R-FIDELITY-4, R-FIDELITY-36), and no request of step 7 is sent (R-FIDELITY-8).

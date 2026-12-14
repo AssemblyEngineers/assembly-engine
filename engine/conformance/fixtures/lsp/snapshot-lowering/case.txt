@@ -1,0 +1,1 @@
+Snapshot-dependent columns and removal retain every lowered cell in their element results. This case verifies `R-LSP-120`, `R-LSP-121`, and `R-LSP-122`.

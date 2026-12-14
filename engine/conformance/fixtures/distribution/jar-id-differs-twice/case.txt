@@ -1,0 +1,1 @@
+Two ids that the index lists with one jar, both reached by the walk: the registry's wrong_id is given for each, at the one place, and both are shown. Verifies R-DIST-29.

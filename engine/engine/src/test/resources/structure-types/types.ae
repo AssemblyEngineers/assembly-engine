@@ -1,0 +1,181 @@
+structure_type arch {
+  sections = [{ line = deck up = 0 part = deck }]
+  curves = [{ line = rib ends = -9 middle = -2 part = rib }]
+  braces = [
+    {
+      from = rib
+      to = deck
+      step = 0
+      every = 3
+      flat = spandrel_flat
+      gentle = spandrel_gentle
+      diagonal = spandrel_diagonal
+      steep = spandrel_steep
+    }
+  ]
+  slots = [{ name = parapet follows = deck across = 1 up = 1 every = 8 }]
+}
+
+structure_type truss {
+  sections = [
+    { line = bottom up = 0 part = chord_bottom },
+    { line = top up = 4 part = chord_top }
+  ]
+  braces = [
+    {
+      from = bottom
+      to = top
+      step = 4
+      every = 8
+      flat = web_flat
+      gentle = web_gentle
+      diagonal = web_diagonal
+      steep = web_steep
+    },
+    {
+      from = bottom
+      to = top
+      step = -4
+      every = 8
+      start = 8
+      flat = web_flat
+      gentle = web_gentle
+      diagonal = web_diagonal
+      steep = web_steep
+    },
+    {
+      from = bottom
+      to = top
+      step = 0
+      every = 4
+      flat = vertical_flat
+      gentle = vertical_gentle
+      diagonal = vertical_diagonal
+      steep = vertical_steep
+    }
+  ]
+}
+
+structure_type suspension {
+  sections = [{ line = deck up = 0 part = deck }]
+  curves = [{ line = cable ends = 12 middle = 3 part = cable }]
+  braces = [
+    {
+      from = cable
+      to = deck
+      step = 0
+      every = 3
+      flat = hanger_flat
+      gentle = hanger_gentle
+      diagonal = hanger_diagonal
+      steep = hanger_steep
+    },
+    {
+      from = deck
+      to = cable
+      to_up = 3
+      at = 0
+      flat = tower_flat
+      gentle = tower_gentle
+      diagonal = tower_diagonal
+      steep = tower_steep
+    },
+    {
+      from = deck
+      to = cable
+      to_up = 3
+      at = 1
+      flat = tower_flat
+      gentle = tower_gentle
+      diagonal = tower_diagonal
+      steep = tower_steep
+    }
+  ]
+}
+
+structure_type covered_bridge {
+  sections = [
+    { across = -2 up = 0 part = deck },
+    { across = -1 up = 0 part = deck },
+    { across = 0 up = 0 part = deck },
+    { across = 1 up = 0 part = deck },
+    { across = 2 up = 0 part = deck },
+    { line = wall_left across = -2 up = 1 top = 3 part = wall_left },
+    { line = wall_right across = 2 up = 1 top = 3 part = wall_right },
+    { line = ridge up = 5 part = ridge }
+  ]
+  braces = [
+    {
+      from = wall_left
+      to = ridge
+      step = 0
+      every = 2
+      flat = rafter_flat
+      gentle = rafter_gentle
+      diagonal = rafter_diagonal
+      steep = rafter_steep
+    },
+    {
+      from = wall_right
+      to = ridge
+      step = 0
+      every = 2
+      flat = rafter_flat
+      gentle = rafter_gentle
+      diagonal = rafter_diagonal
+      steep = rafter_steep
+    }
+  ]
+}
+
+structure_type flying_buttress {
+  sections = [{ line = wall up = 0 top = 6 part = wall }]
+  braces = [
+    {
+      from = wall
+      from_across = -6
+      from_up = -6
+      to = wall
+      to_across = -6
+      to_up = -3
+      step = 0
+      every = 6
+      flat = pier_flat
+      gentle = pier_gentle
+      diagonal = pier_diagonal
+      steep = pier_steep
+    },
+    {
+      from = wall
+      from_across = -6
+      from_up = -3
+      to = wall
+      step = 0
+      every = 6
+      flat = flyer_flat
+      gentle = flyer_gentle
+      diagonal = flyer_diagonal
+      steep = flyer_steep
+    }
+  ]
+  slots = [{ name = pinnacle follows = wall across = -6 up = -2 every = 6 }]
+}
+
+structure_type cable_stayed_fan {
+  sections = [
+    { across = -2 up = 0 part = deck },
+    { across = -1 up = 0 part = deck },
+    { line = deck up = 0 part = deck },
+    { across = 1 up = 0 part = deck },
+    { across = 2 up = 0 part = deck },
+    { line = tower at = 1/2 up = 1 top = 12 part = tower }
+  ]
+  braces = [
+    { from = tower to = deck reach = -3/10 every = 1 flat = stay_flat gentle = stay_gentle diagonal = stay_diagonal steep = stay_steep },
+    { from = tower to = deck reach = -1/5 every = 1 flat = stay_flat gentle = stay_gentle diagonal = stay_diagonal steep = stay_steep },
+    { from = tower to = deck reach = -1/10 every = 1 flat = stay_flat gentle = stay_gentle diagonal = stay_diagonal steep = stay_steep },
+    { from = tower to = deck reach = 1/10 every = 1 flat = stay_flat gentle = stay_gentle diagonal = stay_diagonal steep = stay_steep },
+    { from = tower to = deck reach = 1/5 every = 1 flat = stay_flat gentle = stay_gentle diagonal = stay_diagonal steep = stay_steep },
+    { from = tower to = deck reach = 3/10 every = 1 flat = stay_flat gentle = stay_gentle diagonal = stay_diagonal steep = stay_steep }
+  ]
+}

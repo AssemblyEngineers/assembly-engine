@@ -1,0 +1,20 @@
+deck crossing {
+  span = {min = [3, 5, 1] max = [8, 5, 6]}
+  grade = 6.25
+  # before
+  piers = [
+    # first
+    {
+      # second
+      at = 4
+      height = 2
+      style = plain
+    }
+    # third
+  ]
+  # after
+}
+
+tail loose {
+  # only
+}

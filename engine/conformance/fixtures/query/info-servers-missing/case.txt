@@ -1,0 +1,12 @@
+== shows
+A servers.json that cannot be read is an I/O failure at its path with exit status 4, and no request is sent (R-QUERY-4, R-QUERY-10).
+== command
+info
+--servers
+servers.json
+--server
+main
+== exit
+4
+== stderr
+io failure servers.json: reading the file failed: NoSuchFileException

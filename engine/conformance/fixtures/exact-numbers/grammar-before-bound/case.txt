@@ -1,0 +1,1 @@
+A file that does not match the grammar gets the grammar finding alone: the zero denominator before the failure is not reported. Verifies R-NUM-11.

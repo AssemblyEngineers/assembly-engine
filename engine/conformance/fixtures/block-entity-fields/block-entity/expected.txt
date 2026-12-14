@@ -1,0 +1,5 @@
+findings:
+AE5001 block_entity b_bare
+AE5001 block_entity c_orphan_text
+AE5001 block_entity d_orphan_plain
+AE5001 no_block_entity a_planks

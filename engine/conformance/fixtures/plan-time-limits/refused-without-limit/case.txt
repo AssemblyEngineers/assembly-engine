@@ -1,0 +1,1 @@
+A design file with a syntax finding gets no plan: the finding is printed, the run is refused with exit status 1 and nothing is written. `refused-within-limit` is held to these bytes (R-TLIMIT-8).

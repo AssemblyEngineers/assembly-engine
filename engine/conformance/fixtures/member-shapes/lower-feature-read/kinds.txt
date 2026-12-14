@@ -1,0 +1,6 @@
+kind junction
+member arms ELEMENTS required
+read arms feature size
+kind road
+kind bridge
+feature size INTEGER required

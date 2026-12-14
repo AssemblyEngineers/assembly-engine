@@ -1,0 +1,291 @@
+package org.assemblyengine.cli;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.function.Function;
+import org.assemblyengine.authoring.SiteSettings;
+import org.assemblyengine.authoring.api.ElementArea;
+import org.assemblyengine.authoring.api.ElementAreaPath;
+import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.SnapshotWorld;
+import org.assemblyengine.authoring.api.SolverDeclaration;
+import org.assemblyengine.authoring.api.StoreFile;
+import org.assemblyengine.authoring.api.StoreName;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonNull;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.core.CapturedWorld;
+import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.SolveInputs;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Setting;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.serve.ToolBinding;
+import org.jspecify.annotations.Nullable;
+
+/// One retained binding and the inputs observed during its solve.
+final class WorkerProblem implements Problem {
+  private final Element element;
+  private final Map<String, Element> named;
+  private final SiteSettings settings;
+  private final WorkerSnapshot world;
+  private final Box bounds;
+  private final List<Box> protections;
+  private final Function<List<Position>, List<Position>> stranded;
+  private final EditorResult.SolvedBinding binding;
+  private final String target;
+  private List<String> solverKinds = List.of();
+  private List<ElementArea> areas = List.of();
+  private List<ElementAreaPath> areaPaths = List.of();
+  private List<SolveInputs.Area> areaProjection = List.of();
+  private JsonValue areaObservation = JsonNull.NULL;
+  private @Nullable SolverStore store;
+  private boolean storeRead;
+
+  /// Holds only the values prepared for this solve.
+  private WorkerProblem(
+      Element element,
+      Map<String, Element> named,
+      SiteSettings settings,
+      CapturedWorld world,
+      Box bounds,
+      List<Box> protections,
+      Function<List<Position>, List<Position>> stranded,
+      EditorResult.SolvedBinding binding,
+      String target) {
+    this.element = element;
+    this.named = Map.copyOf(named);
+    this.settings = settings;
+    this.world = new WorkerSnapshot(world);
+    this.bounds = bounds;
+    this.protections = List.copyOf(protections);
+    this.stranded = stranded;
+
+    this.binding = binding;
+    this.target = target;
+  }
+
+  /// Adapts all available directly named extension elements before a callback starts.
+  static Optional<WorkerProblem> create(
+      ToolBinding binding,
+      EditorResult.Element target,
+      CapturedWorld world,
+      Function<List<Position>, List<Position>> stranded) {
+    if (!binding.capturedSourcesValid()
+        || binding.metadata().isEmpty()
+        || binding.facts().load().isEmpty()
+        || binding.facts().authoring().isEmpty()) return Optional.empty();
+    var metadata = binding.metadata().orElseThrow();
+    var load = binding.facts().load().orElseThrow();
+    var authoring = binding.facts().authoring().orElseThrow();
+    if (authoring.constraints().isEmpty()) return Optional.empty();
+    var kind =
+        metadata.kinds().stream()
+            .filter(candidate ->
+                candidate.component().equals(target.component())
+                    && candidate.name().equals(target.kind()))
+            .findFirst();
+    var element = WorkerBinding.element(binding, target);
+    if (kind.isEmpty() || element.isEmpty()) return Optional.empty();
+
+    var names = directNames(kind.orElseThrow(), target);
+    if (names.isEmpty()) return Optional.empty();
+    var named = new TreeMap<String, Element>(CodePointOrder.INSTANCE);
+    for (String name : names.orElseThrow()) {
+      var found =
+          binding.facts().elements().stream()
+              .filter(candidate ->
+                  candidate.name().equals(name) && !candidate.component().equals("kernel"))
+              .findFirst();
+      if (found.isPresent()) {
+        var value = WorkerBinding.element(binding, found.orElseThrow());
+        if (value.isEmpty()) return Optional.empty();
+        named.put(name, value.orElseThrow());
+      }
+    }
+    var constraints = authoring.constraints().orElseThrow();
+    var protections = new TreeMap<String, EditorResult.Box>(CodePointOrder.INSTANCE);
+    protections.putAll(constraints.protections());
+    return Optional.of(
+        new WorkerProblem(
+            element.orElseThrow(),
+            named,
+            WorkerBinding.settings(metadata, load, binding.facts().settings()),
+            world,
+            box(constraints.bounds()),
+            protections.values().stream().map(WorkerProblem::box).toList(),
+            stranded,
+            new EditorResult.SolvedBinding(
+                metadata,
+                load.uses(),
+                constraints,
+                binding.facts().elements(),
+                binding.facts().settings()),
+            target.name()));
+  }
+
+  /// Lists the names in present direct element members, without traversing unrelated elements.
+  private static Optional<List<String>> directNames(
+      EditorResult.Kind kind, EditorResult.Element target) {
+    var names = new ArrayList<String>();
+    for (var member : kind.members().entrySet()) {
+      if (!member.getValue().equals("ELEMENT") && !member.getValue().equals("ELEMENTS")) continue;
+      var value = target.members().get(member.getKey());
+      if (value == null) continue;
+      List<JsonValue> items =
+          value.value() instanceof JsonArray array ? array.elements() : List.of(value.value());
+      for (JsonValue item : items) {
+        if (!(item instanceof JsonString text)) return Optional.empty();
+        names.add(text.value());
+      }
+    }
+    return Optional.of(names);
+  }
+
+  private static Box box(EditorResult.Box box) {
+    return new Box(
+        new Position(box.minX(), box.minY(), box.minZ()),
+        new Position(box.maxX(), box.maxY(), box.maxZ()));
+  }
+
+  /// Pins the selected solver's scope before entering its callback.
+  WorkerProblem forSolver(SolverDeclaration solver) {
+    if (!solverKinds.isEmpty()) throw new IllegalStateException("solver already selected");
+    solverKinds = solver.kinds().stream().map(Name::text).sorted(CodePointOrder.INSTANCE).toList();
+    return this;
+  }
+
+  /// Captures the selected component's store before its solver can run, with the files that earlier
+  /// jobs staged standing in place of those on disk.
+  synchronized void captureStore(Path site, String component, Map<String, byte[]> staged)
+      throws IOException {
+    if (store != null) throw new IllegalStateException("solver store already captured");
+    var captured = SolverStore.capture(site, component, staged);
+    captured.checkOwners(binding.elements());
+    store = captured;
+  }
+
+  /// Validates the prospective store and returns a precondition only for jobs that used the store.
+  synchronized Optional<SolverStore> storeFor(List<StoreFile> replacements) {
+    if (!storeRead && replacements.isEmpty()) return Optional.empty();
+    var captured = Objects.requireNonNull(store, "solver store not captured");
+    captured.check(element.name(), replacements);
+    return Optional.of(captured);
+  }
+
+  /// Finishes the context from this solve's binding and the reads it made.
+  synchronized byte[] context(Name member) {
+    var reads = world.observations();
+    if (areaObservation == JsonNull.NULL && reads.elements().isEmpty()) {
+      return Engine.solvedContext(binding, target, member.text());
+    }
+    var observed = new JsonObject(Map.of("areas", areaObservation, "world", reads));
+    return Engine.solvedContext(binding, target, member.text(), observed);
+  }
+
+  @Override
+  public Element element() {
+    return element;
+  }
+
+  @Override
+  public Element named(Name name) {
+    Element value = named.get(name.text());
+    if (value == null) throw new IllegalArgumentException("Unknown element: " + name.text());
+    return value;
+  }
+
+  @Override
+  public Setting setting(Name group, Name setting) {
+    return settings.setting(group, setting);
+  }
+
+  @Override
+  public SnapshotWorld world() {
+    return world;
+  }
+
+  @Override
+  public synchronized List<ElementArea> otherAreas() {
+    captureAreas();
+    if (areas.isEmpty() && !areaProjection.isEmpty()) {
+      areas =
+          areaPaths.isEmpty()
+              ? areaProjection.stream().map(WorkerProblem::elementArea).toList()
+              : areaPaths.stream().map(ElementAreaPath::area).toList();
+    }
+    return areas;
+  }
+
+  @Override
+  public synchronized List<ElementAreaPath> otherAreaPaths() {
+    captureAreas();
+    if (areaPaths.isEmpty() && !areaProjection.isEmpty()) {
+      var paths = new ArrayList<ElementAreaPath>(areaProjection.size());
+      for (int i = 0; i < areaProjection.size(); i++) {
+        var projected = areaProjection.get(i);
+        var area = areas.isEmpty() ? elementArea(projected) : areas.get(i);
+        paths.add(new ElementAreaPath(area, projected.member()));
+      }
+      areaPaths = Collections.unmodifiableList(paths);
+    }
+    return areaPaths;
+  }
+
+  /// Either view is an observation of the same captured peer projection.
+  private void captureAreas() {
+    if (areaObservation != JsonNull.NULL) return;
+    areaProjection = SolveInputs.areas(binding, target, solverKinds);
+    areaObservation = SolveInputs.areaObservation(solverKinds, areaProjection);
+  }
+
+  /// Supplies the compatible top-level member name regardless of how deeply the box is declared.
+  private static ElementArea elementArea(SolveInputs.Area area) {
+    String path = area.member();
+    int index = path.indexOf('[');
+    String member = index < 0 ? path : path.substring(0, index);
+    return new ElementArea(
+        new Name(area.element()), new Name(area.kind()), new Name(member), box(area.box()));
+  }
+
+  @Override
+  public Box bounds() {
+    return bounds;
+  }
+
+  @Override
+  public List<Box> protections() {
+    return protections;
+  }
+
+  @Override
+  public List<Position> stranded(List<Position> removed) {
+    return stranded.apply(removed);
+  }
+
+  @Override
+  public synchronized List<StoreName> storeNames() {
+    storeRead = true;
+    return Objects.requireNonNull(store, "solver store not captured").names();
+  }
+
+  @Override
+  public synchronized Optional<ByteBuffer> storeFile(StoreName name) {
+    storeRead = true;
+    return Objects.requireNonNull(store, "solver store not captured").file(name);
+  }
+}

@@ -1,0 +1,1 @@
+The two frames arrive in the other order than the boxes of the request, and both are tiles of the fetch. The first frame is not the frame of the first box, so the fetch ends with AE6017 misordered, stores nothing and leaves no journal. Verifies R-TILE-8 and R-TILE-10.

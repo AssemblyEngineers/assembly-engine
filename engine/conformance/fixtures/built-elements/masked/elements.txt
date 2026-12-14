@@ -1,0 +1,3 @@
+chests|cells|no|no|no|-|chests.ae:1:7
+fence|cells|no|no|no|-|fence.ae:1:7
+verge|cells|no|no|no|-|verge.ae:1:7

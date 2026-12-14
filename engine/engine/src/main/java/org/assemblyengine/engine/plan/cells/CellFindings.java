@@ -1,0 +1,558 @@
+package org.assemblyengine.engine.plan.cells;
+
+import static org.assemblyengine.world.Coordinates.BOTTOM_UP;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.NavigableSet;
+import java.util.Objects;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.SortedSet;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.EngineFault;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCells;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.language.Site;
+import org.assemblyengine.engine.plan.cells.CellPlanner.Round;
+import org.assemblyengine.engine.plan.cells.CellPlanner.Writer;
+import org.assemblyengine.engine.plan.core.Conditions;
+import org.assemblyengine.engine.plan.core.ConfirmCell;
+import org.assemblyengine.engine.plan.core.Connection;
+import org.assemblyengine.engine.plan.core.Digests;
+import org.assemblyengine.engine.plan.core.ElementBlock;
+import org.assemblyengine.engine.plan.core.Lowered;
+import org.assemblyengine.engine.plan.core.Rules;
+import org.assemblyengine.engine.plan.core.SettingRefusals;
+import org.assemblyengine.engine.plan.core.WorldFaults;
+import org.assemblyengine.engine.plan.core.WriteCell;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.rule.PositionedRule;
+import org.assemblyengine.extension.api.rule.WorldView;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.sync.protocol.Registry;
+import org.assemblyengine.world.physics.FloatingComponents;
+import org.assemblyengine.world.physics.Physics;
+import org.assemblyengine.world.physics.PhysicsRules;
+import org.assemblyengine.world.snapshot.SnapshotView;
+
+/// Finds what is wrong with the cells the elements are planned to write, once every element is
+/// planned. Every finding here leaves its element's cells in the plan, and every finding blocks the
+/// plan.
+///
+/// An element with a write cell that holds the support of a block the plan does not write gets a
+/// finding of `AE5004`: the game would pop that block, and no cell of the plan or its receipt would
+/// let rollback restore it. An element with a write cell whose post the post rule cannot tell, or
+/// that the game can change as the plan writes cells near the unset cells the rule reads, gets a
+/// finding of `AE5270`. An element that owns the lowest cell of a component of blocks that floats
+/// once the plan is written and did not float whole before it, or is blamed for a component it cut
+/// loose, gets a finding of `AE4090`. An element a falling block with nothing under it is
+/// attributed to gets `AE4160`, and one a leaf too far from a log is attributed to gets `AE4161`,
+/// by the roles the block pack families give. The conditions and the rules the components declared
+/// give findings of `AE4170`, `AE4171` and `AE4360`.
+///
+/// The world each rule reads is the one the plan writes: the stored snapshot with every write cell
+/// laid over it.
+final class CellFindings {
+  /// The block type of a `cells` element, which a seam condition may list as an owner's kind.
+  private static final String CELLS = "cells";
+
+  /// The most code points the text of one rule finding may hold.
+  private static final int MAX_TEXT = 200;
+
+  private final CellPrediction prediction;
+  private final Registry registry;
+  private final Map<String, Physics> physics;
+  private final SnapshotView view;
+  private final SettingElements setting;
+  private final Conditions conditions;
+  private final Rules rules;
+  private final Digests digests;
+  private final SettingRefusals refusals;
+
+  /// Findings about the cells planned from `prediction`'s world, with the conditions and rules the
+  /// components declared. The digests are those of the site's elements, which an element answers a
+  /// rule with. A rule that reads a required setting the site wrote no block for refuses its
+  /// element in `refusals`.
+  CellFindings(
+      CellPrediction prediction,
+      SettingElements setting,
+      Conditions conditions,
+      Rules rules,
+      Digests digests,
+      SettingRefusals refusals) {
+    this.prediction = prediction;
+    this.registry = prediction.registry();
+    this.physics = prediction.physics();
+    this.view = prediction.view();
+    this.setting = setting;
+    this.conditions = conditions;
+    this.rules = rules;
+    this.digests = digests;
+    this.refusals = refusals;
+  }
+
+  /// The place of an element and the cells it leaves without support.
+  private record Dependents(Place place, SortedSet<Position> cells) {}
+
+  /// A finding of `AE5004` for each element with a write cell that is the support of a cell that is
+  /// not a write cell of the plan, about those cells. The write cells are those of every element
+  /// planned, and a cell is the support of another when the content the snapshot gives the other
+  /// has its support there. A cell the snapshot gives no content has no support to lose here, and
+  /// the apply checks it against the real world.
+  List<Finding> unsupported(List<WriteCell> cells, List<Writer> writers) {
+    SortedSet<Position> written = writtenAt(cells);
+    var found = new TreeMap<String, Dependents>(CodePointOrder.INSTANCE);
+
+    for (int i = 0; i < cells.size(); i++) {
+      Position at = cells.get(i).at();
+      Writer writer = writers.get(i);
+
+      for (Registry.Direction toward : Registry.Direction.values()) {
+        Position next = CellPrediction.step(at, toward);
+        if (!written.contains(next) && supportedFrom(next, at)) {
+          found
+              .computeIfAbsent(writer.name(), _ -> new Dependents(writer.place(), new TreeSet<>()))
+              .cells()
+              .add(next);
+        }
+      }
+    }
+
+    var findings = new ArrayList<Finding>();
+    found.forEach((name, dependents) ->
+        findings.add(
+            new Finding.Named(
+                Code.PLAN_SUPPORT,
+                Cause.UNWRITTEN_DEPENDENT,
+                dependents.place(),
+                name,
+                cellsOf(dependents.cells()))));
+
+    return findings;
+  }
+
+  /// Whether the content the snapshot gives the cell `at` has its support in the cell `support`.
+  private boolean supportedFrom(Position at, Position support) {
+    if (!view.knows(new Box(at, at))) {
+      return false;
+    }
+
+    Content content = prediction.known(at);
+    Registry.Family family = registry.blocks().get(content.block());
+    if (family == null) {
+      return false;
+    }
+
+    return family
+        .traits()
+        .supportOf(content.properties())
+        .map(direction ->
+            at.x() + direction.dx() == support.x()
+                && at.y() + direction.dy() == support.y()
+                && at.z() + direction.dz() == support.z())
+        .orElse(false);
+  }
+
+  /// A finding of `AE5270` for each element with a write cell whose post the post rule cannot tell,
+  /// or that the game can change as the plan writes near a cell the rule reads and the plan does
+  /// not set, once for each cause. The write cells are those of every element planned, and each
+  /// holds the post the rule tells, or the design's where it cannot.
+  List<Finding> untoldPosts(List<WriteCell> cells, List<Writer> writers) {
+    SortedSet<Position> written = writtenAt(cells);
+    var found = new TreeMap<Cause, SortedMap<String, Place>>();
+
+    for (int i = 0; i < cells.size(); i++) {
+      Position at = cells.get(i).at();
+      Content set =
+          setting
+              .contentAt(at)
+              .orElseThrow(() -> new EngineFault("write-cell-not-set", at.toString()));
+      Writer writer = writers.get(i);
+      CellPrediction.PostCheck check = prediction.postCheck(at, set, written);
+
+      check
+          .untold()
+          .ifPresent(cause ->
+              found
+                  .computeIfAbsent(cause, _ -> new TreeMap<>(CodePointOrder.INSTANCE))
+                  .putIfAbsent(writer.name(), writer.place()));
+
+      if (check.unsettled()) {
+        found
+            .computeIfAbsent(Cause.UNSETTLED_NEIGHBOR, _ -> new TreeMap<>(CodePointOrder.INSTANCE))
+            .putIfAbsent(writer.name(), writer.place());
+      }
+    }
+
+    var findings = new ArrayList<Finding>();
+    found.forEach((cause, named) ->
+        named.forEach(
+            (name, place) -> findings.add(new Finding.Named(Code.PLAN_POST, cause, place, name))));
+
+    return findings;
+  }
+
+  /// The cells the plan writes, from the bottom up.
+  private static SortedSet<Position> writtenAt(List<WriteCell> cells) {
+    var written = new TreeSet<Position>(BOTTOM_UP);
+    for (WriteCell cell : cells) {
+      written.add(cell.at());
+    }
+
+    return written;
+  }
+
+  /// The findings of the physical rules. A finding of `AE4090` for each component of blocks that
+  /// floats once the plan is written and did not float, whole, in the snapshot, placed at the
+  /// element the component is attributed to. A finding of `AE4160` for each element an unsupported
+  /// falling cell is attributed to, and one of `AE4161` for each element a decaying leaf is
+  /// attributed to. The write cells are those of every element planned.
+  List<Finding> physical(Round round, Map<String, Place.Position> places) {
+    if (round.cells().isEmpty()) {
+      return List.of();
+    }
+
+    var after = new TreeMap<Position, Content>(BOTTOM_UP);
+    var owners = new TreeMap<Position, String>(BOTTOM_UP);
+    var setters = new TreeMap<Position, String>(BOTTOM_UP);
+    for (int i = 0; i < round.cells().size(); i++) {
+      WriteCell cell = round.cells().get(i);
+      after.put(cell.at(), cell.to());
+      setters.put(cell.at(), round.writers().get(i).name());
+      cell.owner().ifPresent(owner -> owners.put(cell.at(), owner.element()));
+    }
+
+    // An element that adopts a cell owns it, though the plan does not write it.
+    for (ConfirmCell cell : round.confirms()) {
+      owners.put(cell.at(), cell.owner().element());
+    }
+
+    var findings = new ArrayList<Finding>();
+    FloatingComponents.World world = FloatingComponents.overlay(view, after);
+
+    for (NavigableSet<Position> component :
+        FloatingComponents.newlyFloating(view::read, world, view.floorY(), after.keySet())) {
+      String name =
+          WorldFaults.engine(() -> FloatingComponents.attributedTo(component, owners, setters));
+      findings.add(
+          physical(
+              Code.PHYSICAL_COMPONENT, Cause.NEWLY_FLOATING, places, name, cellsOf(component)));
+    }
+
+    var evaluation = new PhysicsRules.Evaluation(physics, owners, setters);
+    WorldFaults.engine(() -> PhysicsRules.falling(world, registry, evaluation))
+        .forEach((name, at) ->
+            findings.add(
+                physical(Code.PHYSICAL_FALLING, Cause.FALLING, places, name, cellsOf(at))));
+
+    WorldFaults.engine(() -> PhysicsRules.decaying(view::read, world, evaluation))
+        .forEach((name, at) ->
+            findings.add(physical(Code.PHYSICAL_LEAF, Cause.DECAYING, places, name, cellsOf(at))));
+
+    return findings;
+  }
+
+  /// The cells of a finding for the positions found, put in order, distinct and capped.
+  private static FindingCells cellsOf(Collection<Position> found) {
+    return FindingCells.of(
+        found.stream().map(at -> new FindingCells.Cell(at.x(), at.y(), at.z())).toList());
+  }
+
+  /// A finding of a physical rule, placed at the element it is attributed to, about no cell.
+  private static Finding physical(
+      Code code, Cause cause, Map<String, Place.Position> places, String name) {
+    return physical(code, cause, places, name, FindingCells.NONE);
+  }
+
+  /// A finding of a physical rule, placed at the element it is attributed to, about cells.
+  private static Finding physical(
+      Code code, Cause cause, Map<String, Place.Position> places, String name, FindingCells cells) {
+    Place place = Objects.requireNonNull(places.get(name), "the place of " + name);
+
+    return new Finding.Named(code, cause, place, name, cells);
+  }
+
+  /// The findings of the conditions the components declared: one of `AE4170` for each extension
+  /// element with a seam cell that its seam conditions do not meet, and one of `AE4171` for each
+  /// with a cell of a role that its support conditions do not meet. An element of a kind with a
+  /// seam condition that sets a cell and has no seam cell gets one of `AE4172`, whatever the
+  /// condition lists. The world is the one the plan writes, and an element that is held out of the
+  /// plan sets no cell and gets none.
+  ///
+  /// @param elements the `cells` elements of the site
+  /// @param lowered what the extension elements lowered to
+  /// @param round the cells the elements planned to
+  /// @param held the elements that are kept out of the plan
+  /// @param places the place of each element, by name
+  List<Finding> conditions(
+      List<Site.Element> elements,
+      List<Lowered> lowered,
+      Round round,
+      Set<String> held,
+      Map<String, Place.Position> places) {
+    if (conditions.seams().isEmpty() && conditions.supports().isEmpty()) {
+      return List.of();
+    }
+
+    var kinds = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+    elements.forEach(element -> kinds.put(element.name(), CELLS));
+
+    var after = new TreeMap<Position, Content>(BOTTOM_UP);
+    round.cells().forEach(cell -> after.put(cell.at(), cell.to()));
+    FloatingComponents.World world = FloatingComponents.overlay(view, after);
+
+    var open = new TreeSet<String>(CodePointOrder.INSTANCE);
+    var seamless = new TreeSet<String>(CodePointOrder.INSTANCE);
+    var leaning = new TreeSet<String>(CodePointOrder.INSTANCE);
+
+    for (Lowered element : lowered) {
+      if (element instanceof Lowered.Composed set) {
+        kinds.put(set.element().name(), set.element().kind());
+      }
+    }
+
+    for (Lowered element : lowered) {
+      if (!(element instanceof Lowered.Composed set) || held.contains(set.element().name())) {
+        continue;
+      }
+
+      String name = set.element().name();
+
+      for (Conditions.Seam seam : conditions.seams()) {
+        if (!set.isOfKind(seam.component(), seam.kind())) {
+          continue;
+        }
+
+        if (!hasSeam(set)) {
+          // A condition with nothing to test passes, so an element that sets a cell is told.
+          if (!set.cells().isEmpty()) {
+            seamless.add(name);
+          }
+        } else if (set.seamOutside()
+            || set.seams().stream().anyMatch(at -> !meets(seam, at, kinds, world, held))) {
+          open.add(name);
+        }
+      }
+
+      for (Conditions.Support support : conditions.supports()) {
+        if (set.isOfKind(support.component(), support.kind())
+            && !leans(support, set, world, held)) {
+          leaning.add(name);
+        }
+      }
+    }
+
+    var findings = new ArrayList<Finding>();
+    open.forEach(name -> findings.add(physical(Code.PHYSICAL_SEAM, Cause.OPEN_SEAM, places, name)));
+    seamless.forEach(
+        name -> findings.add(physical(Code.PHYSICAL_MISSING_SEAM, Cause.NO_SEAM, places, name)));
+    leaning.forEach(
+        name -> findings.add(physical(Code.PHYSICAL_SUPPORT, Cause.UNMET_SUPPORT, places, name)));
+
+    return findings;
+  }
+
+  /// Whether the element has a seam cell, one outside the bounds among them.
+  private static boolean hasSeam(Lowered.Composed element) {
+    return !element.seams().isEmpty() || element.seamOutside();
+  }
+
+  /// Whether a seam cell meets the condition: an element of a listed kind owns it, or it holds a
+  /// listed block. The kinds are the kind of each element by name, and the world is the one the
+  /// plan writes.
+  private boolean meets(
+      Conditions.Seam seam,
+      Position at,
+      Map<String, String> kinds,
+      FloatingComponents.World world,
+      Set<String> held) {
+    if (setting
+        .ownerAfter(at, held)
+        .map(owner -> kinds.get(owner.element()))
+        .filter(kind -> seam.kinds().contains(kind))
+        .isPresent()) {
+      return true;
+    }
+
+    return world.at(at).filter(content -> seam.blocks().contains(content.block())).isPresent();
+  }
+
+  /// Whether every cell of the condition's role that the element owns has its neighbor on the
+  /// condition's side owned by the same element, holding a listed block, or, when the condition
+  /// allows it, holding a block with a sturdy face toward the cell. A neighbor that nothing owns
+  /// and the snapshot gives no content is none of those.
+  private boolean leans(
+      Conditions.Support support,
+      Lowered.Composed element,
+      FloatingComponents.World world,
+      Set<String> held) {
+    String name = element.element().name();
+    var face = new Connection.Neighbor.Sturdy(CellPrediction.opposite(support.side()));
+
+    for (Position at : element.cells().keySet()) {
+      if (setting
+          .ownerAfter(at, held)
+          .filter(own -> own.element().equals(name) && own.role().name().equals(support.role()))
+          .isEmpty()) {
+        continue;
+      }
+
+      Position next = CellPrediction.step(at, support.side());
+      if (setting
+          .ownerAfter(next, held)
+          .filter(other -> other.element().equals(name))
+          .isPresent()) {
+        continue;
+      }
+
+      if (world
+          .at(next)
+          .filter(content ->
+              support.blocks().contains(content.block())
+                  || (support.sturdy() && face.matches(content, registry)))
+          .isEmpty()) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  /// The findings of the rules the components registered: the plan calls each rule once for each
+  /// lowered element of its kind that is in the plan and sets a cell, in place or not, elements in
+  /// code point order of their names and then the element's rules in code point order of their
+  /// names, and every text a rule returns is a finding of `AE4360` placed at the element, about the
+  /// cells of its problem when the rule is a `PositionedRule`. The world is the one the plan
+  /// writes, as for the conditions. An element held out of the plan, and one that sets no cell, is
+  /// not passed to a rule.
+  ///
+  /// @throws RuntimeException what a rule throws, unchanged
+  /// @throws NullPointerException when a rule returns null or a list holding null
+  /// @throws IllegalArgumentException when a text is longer than 200 code points or holds a line
+  ///   break
+  List<Finding> rules(
+      List<Lowered> lowered, Round round, Set<String> held, Map<String, Place.Position> places) {
+    if (rules.registered().isEmpty()) {
+      return List.of();
+    }
+
+    var after = new TreeMap<Position, Content>(BOTTOM_UP);
+    round.cells().forEach(cell -> after.put(cell.at(), cell.to()));
+    FloatingComponents.World world = FloatingComponents.overlay(view, after);
+
+    // A rule's view is bounded by the cells the element sets, so an element that sets none has no
+    // cell for the view to start from and every read of it would lie outside.
+    var elements = new TreeMap<String, Lowered.Composed>(CodePointOrder.INSTANCE);
+    for (Lowered.Composed element : Lowered.composed(lowered)) {
+      if (!held.contains(element.element().name()) && !element.cells().isEmpty()) {
+        elements.put(element.element().name(), element);
+      }
+    }
+
+    var findings = new ArrayList<Finding>();
+    for (Lowered.Composed element : elements.values()) {
+      var declared = new TreeMap<String, Rules.Registered>(CodePointOrder.INSTANCE);
+      for (Rules.Registered rule : rules.registered()) {
+        if (element.isOfKind(rule.component(), rule.kind())) {
+          declared.put(rule.name(), rule);
+        }
+      }
+
+      for (Rules.Registered rule : declared.values()) {
+        var given =
+            ElementBlock.ofRule(
+                element.element(),
+                rule.members(),
+                rule.reads(),
+                digests,
+                rules.data(),
+                rules.settings().reads(element.element(), refusals),
+                rule.presentation());
+        var seen = new RuleView(world, element.cells().keySet(), rule.margin());
+
+        for (PositionedRule.Problem problem : problemsUnlessRefused(rule, given, seen, element)) {
+          checkText(rule, problem.text());
+
+          findings.add(
+              new Finding.Named(
+                  Code.RULE_EXTENSION,
+                  Cause.FAILED,
+                  Objects.requireNonNull(
+                      places.get(element.element().name()),
+                      "the place of " + element.element().name()),
+                  rule.component() + "/" + rule.name() + ": " + problem.text(),
+                  cellsOf(problem.positions())));
+        }
+      }
+    }
+
+    return findings;
+  }
+
+  /// What a rule found in an element, or nothing when it read a required setting the site wrote no
+  /// block for and let the exception of that read leave it. The read refused the element in
+  /// `refusals`, so the call ends and the compile goes on. Any other exception ends the plan.
+  private List<PositionedRule.Problem> problemsUnlessRefused(
+      Rules.Registered rule, Element given, WorldView seen, Lowered.Composed element) {
+    refusals.begin();
+    try {
+      return problems(rule, given, seen, element);
+    } catch (IllegalStateException thrown) {
+      if (refusals.threw(thrown)) {
+        return List.of();
+      }
+
+      throw thrown;
+    }
+  }
+
+  /// What a rule found in an element: the problems of a `PositionedRule`, and for any other rule
+  /// each text it returned as a problem with no position.
+  private static List<PositionedRule.Problem> problems(
+      Rules.Registered rule, Element given, WorldView seen, Lowered.Composed element) {
+    String name = element.element().name();
+
+    if (rule.rule() instanceof PositionedRule positioned) {
+      List<PositionedRule.Problem> problems =
+          Objects.requireNonNull(
+              positioned.problems(given, seen), () -> rule.name() + " gave null for " + name);
+      problems.forEach(problem -> Objects.requireNonNull(problem, rule.name() + " gave a null"));
+
+      return problems;
+    }
+
+    List<String> texts =
+        Objects.requireNonNull(
+            rule.rule().check(given, seen), () -> rule.name() + " gave null for " + name);
+    var plain = new ArrayList<PositionedRule.Problem>();
+    for (String text : texts) {
+      plain.add(
+          new PositionedRule.Problem(
+              Objects.requireNonNull(text, () -> rule.name() + " gave a null text"), List.of()));
+    }
+
+    return plain;
+  }
+
+  /// Checks that a rule's text is at most 200 code points with no line break.
+  private static void checkText(Rules.Registered rule, String text) {
+    if (text.codePointCount(0, text.length()) > MAX_TEXT) {
+      throw new IllegalArgumentException(
+          rule.name() + " gave a text longer than " + MAX_TEXT + " code points");
+    }
+
+    if (text.indexOf('\n') >= 0 || text.indexOf('\r') >= 0) {
+      throw new IllegalArgumentException(rule.name() + " gave a text with a line break");
+    }
+  }
+}

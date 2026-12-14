@@ -1,0 +1,7 @@
+glow 0 solid 1 -1 2 1 -1 2 shapes:glaze overlay true piece minecraft:dirt
+lane 0 solid 3 -1 2 3 -1 2 shapes:surface surface true piece minecraft:grass_block
+mark 0 solid 3 -1 2 3 -1 2 shapes:overlay overlay false piece minecraft:dirt
+rim 0 solid 5 -1 2 5 -1 2 shapes:glaze overlay true piece minecraft:dirt
+road 0 solid 1 -1 2 1 -1 2 shapes:surface surface true piece minecraft:grass_block
+shine 0 solid 7 -1 2 7 -1 2 shapes:glaze overlay true piece minecraft:dirt
+spot 0 solid 5 -1 2 5 -1 2 shapes:overlay overlay false piece minecraft:dirt

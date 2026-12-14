@@ -1,0 +1,3 @@
+blocking: false
+empty_deck|0|-|-
+inert|0|-|-

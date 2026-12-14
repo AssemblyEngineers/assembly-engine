@@ -1,0 +1,12 @@
+component example.transport
+group transport
+setting min_radius INTEGER optional
+component example.alt
+group transport
+setting level INTEGER optional
+component example.roads
+group roads
+setting width INTEGER optional
+component example.earthworks locked
+group lost
+setting depth INTEGER optional

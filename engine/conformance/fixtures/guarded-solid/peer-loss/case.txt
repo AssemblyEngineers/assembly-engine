@@ -1,0 +1,7 @@
+shows R-GFILL-4 R-GFILL-7 R-GFILL-9
+snapshot minecraft:air minecraft:air
+guard 0 0 earth fill a minecraft:dirt minecraft:air
+terminal 0 EAST
+peer 0 0 minecraft:stone
+write 0 minecraft:air minecraft:stone peer core:base
+seam 1

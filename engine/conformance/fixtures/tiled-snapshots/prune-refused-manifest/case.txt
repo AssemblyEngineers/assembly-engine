@@ -1,0 +1,1 @@
+A manifest whose name is not its digest stops prune with AE8017 misnamed, because the tiles it lists cannot be trusted. Nothing is removed. Verifies R-TILE-43.

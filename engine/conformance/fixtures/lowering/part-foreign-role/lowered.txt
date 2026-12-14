@@ -1,0 +1,3 @@
+knob part 0 0 0 shapes:body body true bollard minecraft:stone
+quay 0 sweep at(2,0,2);at(4,0,2);at(6,0,2) 0 0 shapes:body body false rail minecraft:dirt
+quay 0 slot at(2,0,2);at(4,0,2);at(6,0,2) posts 1 0 1

@@ -1,0 +1,1 @@
+AE6009 claimed at receipts/r-000000000001: The receipt r-000000000001 cannot be rolled back: claimed.

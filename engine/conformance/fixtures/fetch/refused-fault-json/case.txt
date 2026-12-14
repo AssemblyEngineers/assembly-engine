@@ -1,0 +1,1 @@
+A 500 fault refusal as a JSON event stream: started, then refused with the finding.

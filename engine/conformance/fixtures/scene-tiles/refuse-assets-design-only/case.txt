@@ -1,0 +1,1 @@
+A request for the design layer only, with an archive that does not exist: it is refused, since the archive is checked whatever the layers. Verifies R-SCENE-20.

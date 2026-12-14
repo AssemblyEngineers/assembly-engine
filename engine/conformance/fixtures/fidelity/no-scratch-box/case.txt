@@ -1,0 +1,1 @@
+The info that begins the chest's sample gives scratch_box null, a server with no scratch box: AE6013 no_scratch_box, placed at the record path and naming the chest (R-FIDELITY-16, R-FIDELITY-36). It is a finding of the run, so the sample ends with no other request and no record (R-FIDELITY-32).

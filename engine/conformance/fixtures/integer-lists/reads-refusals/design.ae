@@ -1,0 +1,4 @@
+ridge a {
+  radius = [1, 2]
+  width = 3
+}

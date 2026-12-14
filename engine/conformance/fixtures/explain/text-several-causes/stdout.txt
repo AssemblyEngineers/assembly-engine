@@ -1,0 +1,19 @@
+AE2001 bind.site_file
+severity: error
+owner: kernel
+downgradable: no
+causes: missing, no_site_block, several_site_blocks
+message: site.ae must hold exactly one site block: {cause}.
+remedy: Give the site directory a site.ae with one site block naming the language, the dimension and the bounds.
+explanation: A site is a directory whose site.ae holds its site block and nothing else. The site block names the language version, the dimension and the bounds every element must stay inside, so without exactly one the site has no meaning.
+example:
+  site first {
+    language = 1
+    dimension = "minecraft:overworld"
+    bounds = {
+      min = [0, -64, 0]
+      max = [255, 319, 255]
+    }
+  }
+
+  site second {}

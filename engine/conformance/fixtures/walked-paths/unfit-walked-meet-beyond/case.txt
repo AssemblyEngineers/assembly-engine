@@ -1,0 +1,1 @@
+A walked path with a sharp right turn and a last leg 2 cells long, with a section 3 cells to the right, on the inside of the turn. The section's offset legs cross at (5, 3), beyond the far end of the last leg, so the path is unfit at that `across` and can be laid at 0. Verifies `R-LOWER-389` and `R-LOWER-393`.

@@ -1,0 +1,39 @@
+select 5dec65
+selected manifest 5dec65fe96e26e9308ec2adc008dc7d0fc880b33418b7ae3f5c0e2725130971e
+tick 1000
+tiles 4
+chunks 4
+view sha256:d21efad7bf5589961c98652288ea490d857a0a22e164a82994dbc86b76ed8083
+cell -1,0,-1 minecraft:dirt
+cell 0,0,-1 minecraft:stone
+cell -1,0,0 minecraft:gold_block
+cell 0,0,0 minecraft:sand
+cell -16,0,-16 minecraft:dirt
+cell 15,0,15 minecraft:sand
+cell 15,1,15 minecraft:air
+cell 16,0,0 unknown
+cell 0,16,0 unknown
+cell 0,-1,0 unknown
+cell -17,0,-1 unknown
+cell -1,1,-16 minecraft:air
+cell -1,1,-1 minecraft:air
+select 705300
+selected manifest 705300aa3533c1fa93651df975d5f3c08519dbc2759274d2b56dc6d0dda2d5b4
+tick 1000
+tiles 5
+chunks 5
+view sha256:e88efb75767ec7e5f40c875075b600459b43b90a7852fdf260f24a9fcbe593a8
+cell -1,0,-1 minecraft:dirt
+cell 0,0,-1 minecraft:stone
+cell -1,0,0 minecraft:gold_block
+cell 0,0,0 minecraft:sand
+cell -16,0,-16 minecraft:dirt
+cell 15,0,15 minecraft:sand
+cell 15,1,15 minecraft:air
+cell 16,0,0 unknown
+cell 0,16,0 unknown
+cell 0,-1,0 unknown
+cell -17,0,-1 unknown
+cell -1,1,-16 minecraft:air
+cell -1,1,-1 minecraft:air
+views differ

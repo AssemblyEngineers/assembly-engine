@@ -1,0 +1,4 @@
+AE3004 structure claims.ae 1:7 road
+AE3004 structure claims.ae 10:7 glow
+AE3004 structure claims.ae 37:7 rim
+AE3004 structure claims.ae 46:7 spot

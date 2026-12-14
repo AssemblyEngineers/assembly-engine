@@ -1,0 +1,24 @@
+bollard knob {
+  block = "minecraft:stone"
+  mode = 2
+  on = quay
+  slot = posts
+}
+
+track quay {
+  start = {
+    min = [2, 0, 2]
+    max = [2, 0, 2]
+  }
+  bend = {
+    min = [4, 0, 2]
+    max = [4, 0, 2]
+  }
+  end = {
+    min = [6, 0, 2]
+    max = [6, 0, 2]
+  }
+  across = 1
+  up = 0
+  every = 1
+}

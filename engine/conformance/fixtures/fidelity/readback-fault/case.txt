@@ -1,0 +1,1 @@
+The first snapshot after the run is done is refused with fault, which ends the readback with AE6001 fault (R-FIDELITY-29). The run was done, so the restore is still sent once (R-FIDELITY-24) and its cleanup followed to restored, and then the sample ends (R-FIDELITY-33).

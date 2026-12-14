@@ -1,0 +1,23 @@
+{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-32"]}},"processId":null,"rootUri":"file:///site"}}
+{"jsonrpc":"2.0","method":"initialized","params":{}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"languageId":"ae","text":"deck crossing {\n  span = {\n    min = [3, 5, 1]\n    max = [8, 5, 6]\n  }\n  grade = 6.25\n  lift = 0.5\n  owner = \"town:hall\"\n  mode = viaduct\n  profile = \"crossing.bin\"\n  piers = [\n    {\n      at = 4\n      height = 2\n      style = plain\n    }\n  ]\n  # The two ends.\n  arms = [west_abut, east_abut]\n}\n\ndeck steep {\n  span = {\n    min = [3, 3, 7]\n    max = [8, 3, 9]\n  }\n  grade = 19/2\n  piers = []\n}\n","uri":"file:///site/decks.ae","version":1}}}
+{"id":2,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"grade","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":"6.50"}}
+{"id":3,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"span","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":{"max":[8,6,6],"min":[3,5,1]}}}
+{"id":4,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"waypoints","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":[[3,6,1],[4,6,1],[5,6,1],[6,6,1],[7,6,1],[8,6,1],[3,6,6],[4,6,6],[5,6,6],[6,6,6],[7,6,6],[8,6,6]]}}
+{"id":5,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"piers","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":[{"at":4,"height":3,"style":"ribbed"},{"at":6,"height":1,"style":"plain"}]}}
+{"id":6,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"mode","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":null}}
+{"id":7,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"lift","target":{"path":"decks.ae","start":{"character":0,"line":21}},"value":"1/4"}}
+{"id":8,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"after","target":{"path":"decks.ae","start":{"character":0,"line":21}},"value":"crossing"}}
+{"id":9,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"owner","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":"town:gate"}}
+{"id":10,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"arms","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":["east_abut"]}}
+{"id":11,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"profile","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":"crossing.bin"}}
+{"id":12,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"mode","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":"tunnel"}}
+{"id":13,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"at","target":{"path":"ends.ae","start":{"character":0,"line":0}},"value":{"max":[2,6,10],"min":[1,0,1]}}}
+{"id":14,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"slope","target":{"group":"corridor"},"value":"3.0"}}
+{"id":15,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"clearance","target":{"group":"corridor"},"value":5}}
+{"id":16,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"grade","target":{"path":"decks.ae","start":{"character":0,"line":0}}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"contentChanges":[{"text":"deck crossing {\n  span = { min = [3, 5, 1] max = [8, 5, 6] }\n  grade = 6.5\n  lift = 0.5\n  owner = \"town:hall\"\n  mode = viaduct\n  profile = \"crossing.bin\"\n  piers = [\n    { at = 4 height = 2 style = plain }\n  ]\n  # The two ends.\n  arms = [west_abut, east_abut]\n}\n\ndeck steep {\n  span = {\n    min = [3, 3, 7]\n    max = [8, 3, 9]\n  }\n  grade = 19/2\n  piers = []\n}\n"}],"textDocument":{"uri":"file:///site/decks.ae","version":2}}}
+{"id":17,"jsonrpc":"2.0","method":"ae/workspace/members","params":{"path":"decks.ae","start":{"character":0,"line":0}}}
+{"id":18,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"grade","snapshot":"f7f8fb9bacff3f567e7348e4516148bdbd0d66cd5b2610a8a76cc35f4c56c24c","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":"7"}}
+{"id":19,"jsonrpc":"2.0","method":"shutdown"}
+{"jsonrpc":"2.0","method":"exit"}

@@ -1,0 +1,7 @@
+settings   corridor {
+      clearance = 3
+  slope = 2.50
+    style = ribbed
+  trim="town:hall"
+  bands = [{from = 3 to = 4 mode = surface}, {from = 7 to = 8 mode = viaduct}]
+}

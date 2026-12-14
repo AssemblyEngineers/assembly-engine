@@ -1,0 +1,1 @@
+A settings block laid out with odd spacing, a decimal with a trailing zero and a comment after a setting has the canonical form of any block, which is the text the model hash covers, so reformatting it changes no plan id. Verifies R-SET-26.

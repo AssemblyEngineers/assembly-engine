@@ -1,0 +1,7 @@
+{
+  "id": "fixture.integer_box",
+  "api": "0.5.1",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.integer_box.Entry"
+}

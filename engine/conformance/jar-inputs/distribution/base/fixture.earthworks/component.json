@@ -1,0 +1,7 @@
+{
+  "id": "fixture.earthworks",
+  "api": "0.5.0",
+  "requires": ["fixture.ghost"],
+  "exports": ["fixture.earthworks.api"],
+  "entry": "fixture.earthworks.Entry"
+}

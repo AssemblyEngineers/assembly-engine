@@ -1,0 +1,1 @@
+A walked ring round a square of side 3, back to its start, the band of the one line at 0, whose reach is 1. The 4 columns from (1, 1) to (2, 2) inside the ring are on no line and closed in, and each lies next to the line, within the reach: so all 4 are holes (`R-LOWER-423`), and each takes 0 and the y 64 of the line cells beside it (`R-LOWER-426`). A reach of 0 would leave them.

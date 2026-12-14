@@ -1,0 +1,1 @@
+A fetch without one of its options is a usage error: every option is required.

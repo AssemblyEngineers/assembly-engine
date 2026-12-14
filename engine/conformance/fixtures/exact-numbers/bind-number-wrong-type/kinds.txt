@@ -1,0 +1,4 @@
+kind route
+member grade NUMBER required
+member share NUMBER required
+member offset NUMBER required

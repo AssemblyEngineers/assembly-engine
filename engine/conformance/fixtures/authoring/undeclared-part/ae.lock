@@ -1,0 +1,9 @@
+{
+  "components": {
+    "fixture.directories": "sha256:931bcbb4b339aa1105456269a5b4fc0823e128608e60696e2d3ea2f3ac1190e8",
+    "fixture.extra_authoring": "sha256:6382085e35bc0e110b1144702660b3c4ad07437eca621694dcbfcbd2c99e2a00",
+    "fixture.extra_entry": "sha256:964a8d45049934b2b34a149d8e15629cf21a6308dcfb1457a30074856d141646",
+    "fixture.extra_studio": "sha256:63a7019161ed15cbb88e56ac869c51f49538ad88cd612078c658d6d6300265ea"
+  },
+  "libraries": {}
+}

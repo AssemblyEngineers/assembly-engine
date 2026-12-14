@@ -1,0 +1,10 @@
+kind a
+member arms ELEMENTS required
+read arms facet shapes:frame
+kind b
+member rows RECORDS required
+field rows from INTEGER required
+read rows facet shapes:frame
+kind c
+member mode CHOICE required surface
+read mode feature size

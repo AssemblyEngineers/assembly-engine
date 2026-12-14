@@ -1,0 +1,6 @@
+compile 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+element lake held
+element sea
+cell 2 1 2 sea minecraft:water[level=0]
+cell 5 1 2 sea minecraft:lava[level=0]
+cell 8 1 2 lake minecraft:water[level=0]

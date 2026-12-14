@@ -1,0 +1,1 @@
+A waterlogged slab at [0, 0, 0] holds water in its own cell, so its unit is a liquid unit although its block is no liquid, and it goes behind the stairs at [1, 0, 0], which have waterlogged false and so are a solid unit, and the stone at [2, 0, 0]. Verifies R-WATER-2, R-WATER-3, R-WATER-4, R-WATER-5 and R-WATER-7.

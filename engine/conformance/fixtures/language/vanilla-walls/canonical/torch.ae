@@ -1,0 +1,4 @@
+cells torch {
+  box = { min = [13, 1, 2] max = [13, 1, 2] }
+  block = "minecraft:torch"
+}

@@ -1,0 +1,1 @@
+A plan with confirm cells that step 5 refuses, since the sandbox gives minecraft:stone a block entity as refused-family-traits does, is refused with one AE8004 differs (R-RCPT-51, R-RCPT-53), and apply reads none of its confirm cells: the sandbox gets no GET /v1/snapshot and the live server gets only GET /v1/info (R-RCPT-56).

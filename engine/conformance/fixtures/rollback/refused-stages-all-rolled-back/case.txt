@@ -1,0 +1,1 @@
+No stage of the plan is done, so --stage has nothing to roll back and refuses the named receipt as a rollback of it alone would, AE6009 rolled_back, before servers.json is read (R-ROLLBACK-143).

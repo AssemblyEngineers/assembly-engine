@@ -1,0 +1,1 @@
+A fence with waterlogged false, a lever and the stone it stands on, all cleared: no undo restores a liquid, so none is late, and the only hold is the stone's over the lever, which reverse order already keeps. Apply records the plain reverse order [2, 1, 0], and the rollback sends the units in it. Verifies R-RESTORE-4, R-RESTORE-7 and R-RESTORE-8.

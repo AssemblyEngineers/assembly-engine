@@ -1,0 +1,8 @@
+liquid units: pool,slab
+old order: slab,pool,lantern
+order: slab,lantern,pool
+plan: new bytes
+old stages: slab;pool;lantern
+stages: slab;lantern;pool
+rollback: pool,lantern,slab
+rollback stages: pool;lantern;slab

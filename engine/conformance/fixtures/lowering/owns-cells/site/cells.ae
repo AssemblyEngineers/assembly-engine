@@ -1,0 +1,19 @@
+cells wall {
+  box = {
+    min = [3, 2, 3]
+    max = [3, 2, 3]
+  }
+  block = "minecraft:stone"
+}
+
+owns wall {
+  roles = ["shapes:body"]
+}
+
+lamp torch {
+  at = {
+    min = [3, 6, 3]
+    max = [3, 6, 3]
+  }
+  pass = "minecraft:dirt"
+}

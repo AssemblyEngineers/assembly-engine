@@ -1,0 +1,163 @@
+package org.assemblyengine.cli;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/// Pins how `ae render` ends when it is not the plain refusal, the plain success or the plain
+/// failed view that the render fixtures show: an I/O failure, and that a render of the same plan
+/// and image twice leaves the same files.
+class RenderCommandTest {
+  private static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"));
+  private static final String PLAN = ".ae/plans/p-fa33de085ac59a25";
+
+  @TempDir Path site;
+  private Set<PosixFilePermission> originalRendersPermissions;
+
+  /// What a run of `ae` returned and wrote.
+  private record Result(int status, String out, String err) {}
+
+  private Result run(String... arguments) {
+    var out = new ByteArrayOutputStream();
+    var err = new ByteArrayOutputStream();
+
+    int status =
+        Ae.run(
+            List.of(arguments),
+            site,
+            new PrintStream(out, true, StandardCharsets.UTF_8),
+            new PrintStream(err, true, StandardCharsets.UTF_8));
+
+    return new Result(
+        status, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
+  }
+
+  private void layOneBox() throws IOException {
+    Path assets = FIXTURES.resolve("renders").resolve("inputs").resolve("assets.zip");
+    Path oneBox = FIXTURES.resolve("plan-directory").resolve("one-box");
+    List<Path> files;
+    try (Stream<Path> walk = Files.walk(oneBox)) {
+      files = walk.filter(Files::isRegularFile).toList();
+    }
+    for (Path file : files) {
+      Path target = site.resolve(oneBox.relativize(file).toString());
+      Files.createDirectories(target.getParent());
+      Files.copy(file, target);
+    }
+    Files.copy(assets, site.resolve("assets.zip"));
+  }
+
+  private Result render(String... options) {
+    var arguments = new ArrayList<>(List.of("render", "p-fa33de085ac59a25"));
+    arguments.addAll(List.of(options));
+    return run(arguments.toArray(String[]::new));
+  }
+
+  // An empty renders directory that nothing can be written in.
+  private Path lockRenders() throws IOException {
+    Path renders = site.resolve(PLAN + "/renders");
+    Files.createDirectories(renders);
+    assumeTrue(Files.getFileAttributeView(renders, PosixFileAttributeView.class) != null);
+    originalRendersPermissions = Files.getPosixFilePermissions(renders);
+    Files.setPosixFilePermissions(renders, PosixFilePermissions.fromString("r-xr-xr-x"));
+    return renders;
+  }
+
+  private void unlock(Path renders) throws IOException {
+    Files.setPosixFilePermissions(renders, originalRendersPermissions);
+  }
+
+  private static List<String> names(Path directory) throws IOException {
+    try (Stream<Path> entries = Files.list(directory)) {
+      return entries.map(p -> p.getFileName().toString()).sorted().toList();
+    }
+  }
+
+  @Test
+  void aRendersDirectoryThatCannotBeWrittenIsAnIoFailureExitFourAtThatPath() throws IOException {
+    layOneBox();
+    Path renders = lockRenders();
+
+    try {
+      // A user that can write there anyway, such as root, cannot show the failure.
+      assumeFalse(Files.isWritable(renders));
+      Result text = render("--assets", "assets.zip", "--view", "top", "--image", "after");
+
+      assertEquals(4, text.status());
+      assertEquals("", text.out());
+      assertEquals(
+          "io failure " + PLAN + "/renders: writing the renders failed: AccessDeniedException\n",
+          text.err());
+      // The failed run left no file in renders/ and no scratch file beside the plans.
+      assertEquals(List.of(), names(renders));
+      assertEquals(List.of("p-fa33de085ac59a25"), names(site.resolve(".ae/plans")));
+    } finally {
+      unlock(renders);
+    }
+  }
+
+  @Test
+  void theIoFailureIsTheFailedEventOfTheJsonStream() throws IOException {
+    layOneBox();
+    Path renders = lockRenders();
+
+    try {
+      // A user that can write there anyway, such as root, cannot show the failure.
+      assumeFalse(Files.isWritable(renders));
+      Result json =
+          run(
+              "--json",
+              "render",
+              "p-fa33de085ac59a25",
+              "--assets",
+              "assets.zip",
+              "--view",
+              "iso",
+              "--image",
+              "change");
+
+      assertEquals(4, json.status());
+      assertEquals(
+          """
+          {"command":"render","event":"started","image":"change","plan_id":"p-fa33de085ac59a25","view":"iso"}
+          {"event":"failed","fault":{"kind":"io","message":"writing the renders failed: AccessDeniedException","path":".ae/plans/p-fa33de085ac59a25/renders"}}
+          """,
+          json.out());
+    } finally {
+      unlock(renders);
+    }
+  }
+
+  @Test
+  void aSecondRunOfTheSameImageLeavesTheSameFilesAndPrintsTheSameLine() throws IOException {
+    layOneBox();
+    Result first = render("--assets", "assets.zip", "--view", "iso", "--image", "before");
+    byte[] image = Files.readAllBytes(site.resolve(PLAN + "/renders/iso.before.png"));
+    byte[] record = Files.readAllBytes(site.resolve(PLAN + "/renders/renders.json"));
+
+    Result second = render("--image", "before", "--view", "iso", "--assets", "assets.zip");
+
+    assertEquals(0, first.status());
+    assertEquals("rendered: " + PLAN + "/renders/iso.before.png\n", first.out());
+    assertEquals(first, second);
+    assertArrayEquals(image, Files.readAllBytes(site.resolve(PLAN + "/renders/iso.before.png")));
+    assertArrayEquals(record, Files.readAllBytes(site.resolve(PLAN + "/renders/renders.json")));
+  }
+}

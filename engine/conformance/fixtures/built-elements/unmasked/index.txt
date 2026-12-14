@@ -1,0 +1,4 @@
+crates
+plinth
+stairs
+wall

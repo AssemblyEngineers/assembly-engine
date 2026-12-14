@@ -1,0 +1,1 @@
+A live rollback with no record of the rollback is AE6016 no_record, placed at the path the record would have, and neither the server nor the block pack data is read for it (R-ROLLBACK-203, R-ROLLBACK-26, R-REVIEW-31, R-REVIEW-28).

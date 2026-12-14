@@ -1,0 +1,7 @@
+cells ledge {
+  box = {
+    min = [4, 5, 4]
+    max = [5, 5, 4]
+  }
+  block = "minecraft:stone"
+}

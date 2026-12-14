@@ -1,0 +1,1 @@
+A design cells request with the identity of a compile that is no longer retained is refused with content modified and no finding. Verifies R-SCENE-21.

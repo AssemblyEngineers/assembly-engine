@@ -1,0 +1,2 @@
+AE4360 failed at a_slab.ae:1:6: fixture.rules/east: stone to the east
+planned: .ae/plans/p-d42e3e5e00c3d5e5

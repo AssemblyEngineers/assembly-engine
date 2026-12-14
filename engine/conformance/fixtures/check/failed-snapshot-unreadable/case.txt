@@ -1,0 +1,1 @@
+The stored snapshot the prefix names is a directory, so reading it fails: an I/O failure at its path, with exit status 4.

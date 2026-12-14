@@ -1,0 +1,1 @@
+Two slots on a curve: one two cells to the left and one up, at every fourth cell, and one two cells to the right at every seventh. Each point is the cell of its index moved toward the right of the way the cell faces, or toward the left for a negative across, and faces that way. Verifies `R-LOWER-391`.

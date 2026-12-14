@@ -1,0 +1,31 @@
+== shows
+The bounds count the entries the archive keeps. The client's eight textures hold more than 536,870,912 bytes together and one of them is past 67,108,864, and a pack replaces all eight with small ones, so the run finishes (R-ASSETS-19, R-ASSETS-20).
+== exit
+0
+== stdout
+built: out.zip
+== archive
+sha256:3c4f75da5dbd2ee3fdc10aa728f81eeb4daddbcac6c648ce1ec3e950bdf9eacb
+assembly-assets.json {"game":"1.20.1","sources":[{"kind":"client","name":"client.jar","supplied":3},{"kind":"pack","name":"p.zip","supplied":8}]}
+assets/minecraft/blockstates/stone.json client blockstate of stone
+assets/minecraft/models/block/stone.json client model of stone
+assets/minecraft/textures/block/a.png pack texture a
+assets/minecraft/textures/block/b.png pack texture b
+assets/minecraft/textures/block/c.png pack texture c
+assets/minecraft/textures/block/d.png pack texture d
+assets/minecraft/textures/block/e.png pack texture e
+assets/minecraft/textures/block/f.png pack texture f
+assets/minecraft/textures/block/g.png pack texture g
+assets/minecraft/textures/block/h.png pack texture h
+assets/minecraft/textures/block/stone.png client texture of stone
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--pack
+p.zip
+--out
+out.zip

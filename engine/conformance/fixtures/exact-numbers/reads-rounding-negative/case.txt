@@ -1,0 +1,1 @@
+floor, ceil and round of negative values. A negative half rounds up, toward positive infinity, so -5/2 rounds to -2 and -1/2 to 0, and -1.5 to -1, as StrictMath.round does for a double. Verifies R-NUM-17 and R-NUM-18.

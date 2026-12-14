@@ -1,0 +1,1 @@
+[{"at":[2,0,2],"from":{"block":"minecraft:stone","properties":{}},"kind":"write","owner":{"element":"settled","role":"core:base"},"to":{"block":"minecraft:cobblestone_wall","properties":{"east":"low","north":"none","south":"none","up":"false","waterlogged":"false","west":"low"}}}]

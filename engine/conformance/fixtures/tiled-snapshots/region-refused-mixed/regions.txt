@@ -1,0 +1,6 @@
+region 0,0,1,1
+option --count-x 1
+option --cx 0
+---
+region 0,0,0,1
+option --cx 0

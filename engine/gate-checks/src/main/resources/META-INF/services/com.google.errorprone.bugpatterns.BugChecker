@@ -1,0 +1,12 @@
+org.assemblyengine.gates.BroadCatch
+org.assemblyengine.gates.SwallowedException
+org.assemblyengine.gates.OrElseOnExceptionPath
+org.assemblyengine.gates.DefaultOnClosedSwitch
+org.assemblyengine.gates.ForbiddenApi
+org.assemblyengine.gates.BlockDocComment
+org.assemblyengine.gates.MissingTypeDoc
+org.assemblyengine.gates.OptionalPosition
+org.assemblyengine.gates.RecordCollectionCopy
+org.assemblyengine.gates.MissingMethodDoc
+org.assemblyengine.gates.BooleanParameterDeclaration
+org.assemblyengine.gates.RequirementIdLiteral

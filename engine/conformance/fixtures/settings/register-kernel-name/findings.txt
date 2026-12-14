@@ -1,0 +1,3 @@
+AE8008 kernel_name cells
+AE8008 kernel_name settings
+AE8008 kernel_name view

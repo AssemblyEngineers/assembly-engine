@@ -1,0 +1,18 @@
+component example.transport
+group transport
+setting max_grade INTEGER optional
+group roads
+setting width INTEGER optional
+group ramps
+setting width INTEGER optional
+group roads
+setting width INTEGER optional
+component example.earthworks
+group earthworks
+setting depth INTEGER optional
+component example.refused
+group g_first
+setting x INTEGER optional
+setting x INTEGER optional
+group g_second
+setting y INTEGER optional

@@ -1,0 +1,1 @@
+A keyed profile whose last key holds a section whose bottom, 2, is above its top, 1, though the first key's section is upright: the sweep gets `AE3003`, `inverted_run`, and sets no cell (`R-LOWER-408`).

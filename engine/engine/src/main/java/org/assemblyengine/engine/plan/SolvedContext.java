@@ -1,0 +1,228 @@
+package org.assemblyengine.engine.plan;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
+import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonBoolean;
+import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.EditorResult.SolvedBinding;
+import org.assemblyengine.engine.language.syntax.Numbers;
+import org.assemblyengine.engine.plan.core.SolvedData;
+
+/// The settings and site constraints that a solve is allowed to depend on.
+public final class SolvedContext {
+  private SolvedContext() {}
+
+  /// Encodes the effective settings and constraints for one solved member.
+  public static byte[] of(SolvedBinding binding, String element, String member) {
+    return CanonicalJson.write(object(binding, element, member));
+  }
+
+  /// Adds the new input observations only when one was made.
+  public static byte[] of(
+      SolvedBinding binding, String element, String member, JsonObject observed) {
+    var base = object(binding, element, member);
+    if (observed.members().isEmpty()) return CanonicalJson.write(base);
+
+    var fields = new LinkedHashMap<>(base.members());
+    fields.putAll(observed.members());
+    return CanonicalJson.write(new JsonObject(fields));
+  }
+
+  /// Compares the retained constraints and replays only the captured observations.
+  static boolean matches(
+      SolvedBinding binding, String element, String member, SolvedData.Envelope stored) {
+    return stored.worldMatches()
+        && stored.constraints().equals(object(binding, element, member))
+        && stored.areas().map(areas -> areas.matches(binding, element)).orElse(true);
+  }
+
+  /// Constructs the constraints common to both context shapes.
+  private static JsonObject object(SolvedBinding binding, String element, String member) {
+    var metadata = binding.metadata();
+    var uses = binding.uses();
+    var constraints = binding.constraints();
+    var elements = binding.elements();
+    var settings = binding.settings();
+
+    var target = elements.stream().filter(e -> e.name().equals(element)).findFirst().orElseThrow();
+    var kind =
+        metadata.kinds().stream()
+            .filter(k -> k.component().equals(target.component()) && k.name().equals(target.kind()))
+            .findFirst()
+            .orElseThrow();
+
+    var ownComponents = new LinkedHashSet<String>();
+    ownComponents.add(target.component());
+    kind.members()
+        .forEach((name, type) -> {
+          if (!type.equals("ELEMENT") && !type.equals("ELEMENTS")) return;
+          var value = target.members().get(name);
+          if (value == null) return;
+          List<JsonValue> names =
+              value.value() instanceof JsonArray array ? array.elements() : List.of(value.value());
+          for (JsonValue named : names) {
+            String text = ((JsonString) named).value();
+            elements.stream()
+                .filter(e -> e.name().equals(text))
+                .findFirst()
+                .ifPresent(e -> ownComponents.add(e.component()));
+          }
+        });
+
+    var byName = new TreeMap<String, List<EditorResult.Group>>(CodePointOrder.INSTANCE);
+    metadata.groups().forEach(g -> byName.computeIfAbsent(g.name(), _ -> new ArrayList<>()).add(g));
+    var chosen = new LinkedHashSet<EditorResult.Group>();
+    for (var groups : byName.values()) {
+      groups.sort(Comparator.comparing(EditorResult.Group::component, CodePointOrder.INSTANCE));
+      var used = groups.stream().filter(g -> uses.contains(g.component())).toList();
+      chosen.addAll(used.isEmpty() ? List.of(groups.getFirst()) : used);
+      groups.stream().filter(g -> ownComponents.contains(g.component())).forEach(chosen::add);
+    }
+
+    var sorted =
+        chosen.stream()
+            .sorted(
+                Comparator.comparing(EditorResult.Group::component, CodePointOrder.INSTANCE)
+                    .thenComparing(EditorResult.Group::name, CodePointOrder.INSTANCE))
+            .toList();
+    var groups = new ArrayList<JsonValue>();
+    for (var group : sorted) {
+      boolean used = uses.contains(group.component());
+      boolean ambiguous =
+          Objects.requireNonNull(byName.get(group.name())).stream()
+                  .filter(g -> uses.contains(g.component()))
+                  .count()
+              > 1;
+      var block = settings.stream().filter(s -> s.group().equals(group.name())).findFirst();
+      var members = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+      members.putAll(group.members());
+
+      var declarations = new ArrayList<JsonValue>();
+      members.forEach((name, type) -> {
+        var choices = group.choices().getOrDefault(name, List.of());
+        var fields = group.fields().getOrDefault(name, List.of());
+        JsonValue value = new JsonArray(List.of(new JsonString("absent")));
+        if (used && ambiguous) {
+          value = new JsonArray(List.of(new JsonString("ambiguous")));
+        } else if (used && block.isPresent() && block.orElseThrow().members().containsKey(name)) {
+          value =
+              new JsonArray(
+                  List.of(
+                      new JsonString("present"),
+                      typed(
+                          type, choices, fields, block.orElseThrow().members().get(name).value())));
+        }
+        declarations.add(
+            new JsonArray(
+                List.of(
+                    new JsonString(name),
+                    new JsonString(type),
+                    new JsonString(group.optional().contains(name) ? "OPTIONAL" : "REQUIRED"),
+                    strings(choices),
+                    fields(fields),
+                    value)));
+      });
+      groups.add(
+          new JsonArray(
+              List.of(
+                  new JsonString(group.component()),
+                  new JsonString(group.name()),
+                  used ? JsonBoolean.TRUE : JsonBoolean.FALSE,
+                  new JsonArray(declarations))));
+    }
+
+    var protections = new TreeMap<String, EditorResult.Box>(CodePointOrder.INSTANCE);
+    protections.putAll(constraints.protections());
+    var boxes = new ArrayList<JsonValue>();
+    protections.forEach(
+        (name, box) -> boxes.add(new JsonArray(List.of(new JsonString(name), box(box)))));
+    return new JsonObject(
+        Map.of(
+            "bounds", box(constraints.bounds()),
+            "groups", new JsonArray(groups),
+            "member", new JsonString(member),
+            "protections", new JsonArray(boxes)));
+  }
+
+  /// Writes fields in declaration order.
+  private static JsonArray fields(List<EditorResult.Field> fields) {
+    return new JsonArray(
+        fields.stream()
+            .<JsonValue>map(field ->
+                new JsonArray(
+                    List.of(
+                        new JsonString(field.name()),
+                        new JsonString(field.type()),
+                        new JsonString("REQUIRED"),
+                        strings(field.choices()),
+                        new JsonArray(List.of()))))
+            .toList());
+  }
+
+  private static JsonArray strings(List<String> strings) {
+    return new JsonArray(strings.stream().<JsonValue>map(JsonString::new).toList());
+  }
+
+  /// Writes the two corners in axis order.
+  private static JsonArray box(EditorResult.Box box) {
+    return new JsonArray(
+        List.of(
+            position(box.minX(), box.minY(), box.minZ()),
+            position(box.maxX(), box.maxY(), box.maxZ())));
+  }
+
+  private static JsonArray position(long x, long y, long z) {
+    return new JsonArray(List.of(new JsonInteger(x), new JsonInteger(y), new JsonInteger(z)));
+  }
+
+  /// Converts a captured setting to the value a lowerer reads.
+  private static JsonValue typed(
+      String type, List<String> choices, List<EditorResult.Field> fields, JsonValue value) {
+    return switch (type) {
+      case "INTEGER", "RESOURCE_ID", "POSITIONS", "INTEGERS" -> value;
+      case "CHOICE" -> new JsonInteger(choices.indexOf(((JsonString) value).value()));
+      case "NUMBER" -> {
+        var reduced = Numbers.reduced(((JsonString) value).value()).orElseThrow();
+        yield new JsonArray(
+            List.of(
+                new JsonInteger(reduced.numerator().longValueExact()),
+                new JsonInteger(reduced.denominator().longValueExact())));
+      }
+      case "BOX" -> {
+        var box = ((JsonObject) value).members();
+        yield new JsonArray(List.of(box.get("min"), box.get("max")));
+      }
+      case "RECORDS" -> {
+        var records = new ArrayList<JsonValue>();
+        for (var record : ((JsonArray) value).elements()) {
+          var values = ((JsonObject) record).members();
+          records.add(
+              new JsonArray(
+                  fields.stream()
+                      .<JsonValue>map(field ->
+                          typed(
+                              field.type(),
+                              field.choices(),
+                              List.of(),
+                              Objects.requireNonNull(values.get(field.name()))))
+                      .toList()));
+        }
+        yield new JsonArray(records);
+      }
+      default -> throw new IllegalArgumentException("unsupported setting type " + type);
+    };
+  }
+}

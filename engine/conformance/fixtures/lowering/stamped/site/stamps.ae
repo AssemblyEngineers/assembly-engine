@@ -1,0 +1,31 @@
+stamp alpha {
+  at = {
+    min = [3, 1, 3]
+    max = [3, 1, 3]
+  }
+  turns = 0
+}
+
+stamp beta {
+  at = {
+    min = [8, 1, 3]
+    max = [8, 1, 3]
+  }
+  turns = 1
+}
+
+stamp delta {
+  at = {
+    min = [9, 1, 9]
+    max = [9, 1, 9]
+  }
+  turns = 3
+}
+
+stamp gamma {
+  at = {
+    min = [3, 1, 9]
+    max = [3, 1, 9]
+  }
+  turns = 2
+}

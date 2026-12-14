@@ -1,0 +1,1 @@
+The same tile arrives twice, so the second frame is not the box asked for next and the fetch ends with AE6017 misordered. The first tile stays. Verifies R-TILE-8 and R-TILE-10.

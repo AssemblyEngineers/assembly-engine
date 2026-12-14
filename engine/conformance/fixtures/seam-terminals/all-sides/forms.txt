@@ -1,0 +1,7 @@
+hub|cells|1,1,1
+hub|terminal|1,1,1|up
+hub|terminal|1,1,1|east
+hub|terminal|1,1,1|south
+hub|terminal|1,1,1|west
+hub|terminal|1,1,1|north
+hub|terminal|1,1,1|down

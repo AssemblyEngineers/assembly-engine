@@ -1,0 +1,1 @@
+fixture.transport's authoring part names Panes, which the studio part of the same jar holds. The worker never reads a studio part, so the name does not resolve and the worker's load ends. Verifies R-AUTHOR-23.

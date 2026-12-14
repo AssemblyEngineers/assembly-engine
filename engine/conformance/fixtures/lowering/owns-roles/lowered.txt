@@ -1,0 +1,9 @@
+alpha 0 solid 0 -1 2 5 -1 2 shapes:body body false b minecraft:dirt
+alpha 1 clear 0 -1 2 0 -1 2
+alpha 2 solid 1 -1 2 1 -1 2 shapes:surface surface true a minecraft:grass_block[snowy=true]
+alpha 3 cell 2 -1 2 shapes:body body false c minecraft:grass_block
+alpha 3 cell 7 -1 2 shapes:earth earth false e minecraft:air firm
+alpha 3 cell 8 -1 2 shapes:earth earth false e minecraft:dirt yielding
+alpha 4 solid 3 -1 2 3 -1 2 shapes:body body false b minecraft:bedrock
+alpha 5 solid 4 -1 2 4 -1 2 shapes:earth earth false z minecraft:grass_block firm
+alpha 6 clear 6 -1 2 6 -1 2

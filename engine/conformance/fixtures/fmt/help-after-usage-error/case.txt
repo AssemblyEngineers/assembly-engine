@@ -1,0 +1,3 @@
+`zz` is no receipt id, which would make the line a usage error (R-CHECK-27), but the line also
+holds `--help` after `check`, so it asks for help instead: it prints the help of `ae check`, with
+the receipt id first as the contract writes it, and exits 0 (R-HELP-1, R-HELP-2).

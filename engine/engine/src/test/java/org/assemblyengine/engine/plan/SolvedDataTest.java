@@ -1,0 +1,147 @@
+package org.assemblyengine.engine.plan;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.plan.core.SolvedData;
+import org.junit.jupiter.api.Test;
+
+/// Checks framing, structural refusal and the independent authoring payload.
+class SolvedDataTest {
+  private static final byte[] CONTEXT =
+      bytes(
+          "{\"bounds\":[[0,0,0],[1,1,1]],\"groups\":[],\"member\":\"solved\",\"protections\":[]}");
+  private static final int FRAME_HEADER_BYTES = 8;
+  private static final int FRAME_LENGTH_OFFSET = 9;
+  private static final int FRAME_LENGTH_BYTES = 4;
+  private static final int INVALID_NEGATIVE_CONTEXT_LENGTH = -1;
+  private static final int TRUNCATION_LENGTH_INCREMENT = 1;
+  private static final byte FRAME_VERSION = 1;
+  private static final byte PAYLOAD_FIRST_BYTE = 9;
+
+  @Test
+  void writesAndReadsTheExactFrameIncludingAnEmptyPayload() {
+    byte[] framed = SolvedData.write(CONTEXT, new byte[] {9, 8});
+    assertArrayEquals(bytes("AEJOBDAT"), Arrays.copyOf(framed, FRAME_HEADER_BYTES));
+    assertEquals(FRAME_VERSION, framed[FRAME_HEADER_BYTES]);
+    assertEquals(
+        CONTEXT.length, ByteBuffer.wrap(framed, FRAME_LENGTH_OFFSET, FRAME_LENGTH_BYTES).getInt());
+    var read = SolvedData.read(framed).orElseThrow();
+    assertArrayEquals(CONTEXT, CanonicalJson.write(read.constraints()));
+    assertArrayEquals(new byte[] {9, 8}, read.payload());
+    assertArrayEquals(
+        new byte[0],
+        SolvedData.read(SolvedData.write(CONTEXT, new byte[0])).orElseThrow().payload());
+    var first = Engine.solvedPayload(framed, "solved");
+    assertTrue(first.isReadOnly());
+    assertEquals(PAYLOAD_FIRST_BYTE, first.get());
+    assertEquals(PAYLOAD_FIRST_BYTE, Engine.solvedPayload(framed, "solved").get());
+    var captured = Engine.solvedPayload(framed, "solved");
+    framed[framed.length - 2] = 0;
+    assertEquals(PAYLOAD_FIRST_BYTE, captured.get());
+  }
+
+  @Test
+  void refusesFramingAndNoncanonicalOrMalformedContext() {
+    byte[] valid = SolvedData.write(CONTEXT, new byte[0]);
+    byte[] magic = valid.clone();
+    magic[0] = 0;
+    byte[] version = valid.clone();
+    version[8] = 2;
+    byte[] oversized = valid.clone();
+    ByteBuffer.wrap(oversized, FRAME_LENGTH_OFFSET, FRAME_LENGTH_BYTES)
+        .putInt(INVALID_NEGATIVE_CONTEXT_LENGTH);
+    byte[] truncated = valid.clone();
+    ByteBuffer.wrap(truncated, FRAME_LENGTH_OFFSET, FRAME_LENGTH_BYTES)
+        .putInt(CONTEXT.length + TRUNCATION_LENGTH_INCREMENT);
+    for (byte[] invalid :
+        new byte[][] {
+          new byte[0],
+          magic,
+          version,
+          oversized,
+          truncated,
+          SolvedData.write(bytes("{}"), new byte[0]),
+          SolvedData.write(
+              bytes(
+                  "{ \"bounds\":[[0,0,0],[1,1,1]],\"groups\":[],\"member\":\"solved\",\"protections\":[]}"),
+              new byte[0]),
+          SolvedData.write(
+              bytes(
+                  "{\"bounds\":[[2,0,0],[1,1,1]],\"groups\":[],\"member\":\"solved\",\"protections\":[]}"),
+              new byte[0])
+        }) {
+      assertFalse(SolvedData.read(invalid).isPresent());
+      assertEquals(
+          "invalid solved data: solved",
+          assertThrows(IllegalStateException.class, () -> Engine.solvedPayload(invalid, "solved"))
+              .getMessage());
+    }
+  }
+
+  @Test
+  void acceptsTheSettledTypedAndGroupSelectionContexts() throws Exception {
+    for (String fixture : new String[] {"typed-context", "group-selection", "canonical-context"}) {
+      String text =
+          Files.readString(
+              Path.of(System.getProperty("assembly.fixtureRoot"), "jobs", fixture, "context.txt"));
+      byte[] context = bytes(text.stripTrailing());
+      assertArrayEquals(
+          context,
+          CanonicalJson.write(
+              SolvedData.read(SolvedData.write(context, new byte[] {3}))
+                  .orElseThrow()
+                  .constraints()),
+          fixture);
+    }
+  }
+
+  @Test
+  void acceptsAnIntegerListSettingAndRefusesOneThatHoldsAnythingButIntegers() {
+    String held =
+        "{\"bounds\":[[0,0,0],[1,1,1]],\"groups\":[[\"a\",\"g\",true,[[\"n\",\"INTEGERS\",\"OPTIONAL\",[],[],[\"present\",[3,-9223372036854775808,9223372036854775807,3]]]]]],\"member\":\"solved\",\"protections\":[]}";
+    String empty =
+        "{\"bounds\":[[0,0,0],[1,1,1]],\"groups\":[[\"a\",\"g\",true,[[\"n\",\"INTEGERS\",\"REQUIRED\",[],[],[\"present\",[]]]]]],\"member\":\"solved\",\"protections\":[]}";
+    for (String context : new String[] {held, empty}) {
+      assertArrayEquals(
+          bytes(context),
+          CanonicalJson.write(
+              SolvedData.read(SolvedData.write(bytes(context), new byte[] {3}))
+                  .orElseThrow()
+                  .constraints()));
+    }
+
+    String strings =
+        "{\"bounds\":[[0,0,0],[1,1,1]],\"groups\":[[\"a\",\"g\",true,[[\"n\",\"INTEGERS\",\"OPTIONAL\",[],[],[\"present\",[\"3\"]]]]]],\"member\":\"solved\",\"protections\":[]}";
+    String scalar =
+        "{\"bounds\":[[0,0,0],[1,1,1]],\"groups\":[[\"a\",\"g\",true,[[\"n\",\"INTEGERS\",\"OPTIONAL\",[],[],[\"present\",3]]]]],\"member\":\"solved\",\"protections\":[]}";
+    for (String context : new String[] {strings, scalar}) {
+      assertTrue(SolvedData.read(SolvedData.write(bytes(context), new byte[0])).isEmpty());
+    }
+  }
+
+  @Test
+  void rejectsBadTypedValuesAndDeclarationOrderBeforeAnyComparison() {
+    String typed =
+        "{\"bounds\":[[0,0,0],[1,1,1]],\"groups\":[[\"a\",\"g\",true,[[\"n\",\"NUMBER\",\"OPTIONAL\",[],[],[\"present\",[2,4]]]]]],\"member\":\"solved\",\"protections\":[]}";
+    String duplicate =
+        "{\"bounds\":[[0,0,0],[1,1,1]],\"groups\":[[\"a\",\"g\",true,[[\"n\",\"INTEGER\",\"OPTIONAL\",[],[],[\"absent\"]],[\"n\",\"INTEGER\",\"OPTIONAL\",[],[],[\"absent\"]]]]],\"member\":\"solved\",\"protections\":[]}";
+    for (String context : new String[] {typed, duplicate}) {
+      assertTrue(SolvedData.read(SolvedData.write(bytes(context), new byte[0])).isEmpty());
+    }
+  }
+
+  private static byte[] bytes(String text) {
+    return text.getBytes(StandardCharsets.UTF_8);
+  }
+}

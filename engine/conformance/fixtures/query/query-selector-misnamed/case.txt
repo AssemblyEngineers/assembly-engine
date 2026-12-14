@@ -1,0 +1,16 @@
+== shows
+A stored snapshot whose bytes are not the digest it is named by is refused by the reader: AE8003 misnamed, named by the selector and placed at the file, as ae plan places it (R-QUERY-15).
+== command
+query
+--snapshot
+sha256:bb
+--min
+0,0,0
+--max
+0,0,0
+== site
+snapshot bbbb
+== exit
+1
+== stdout
+AE8003 misnamed at .ae/snapshots/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.json: The stored file bb cannot be used: misnamed.

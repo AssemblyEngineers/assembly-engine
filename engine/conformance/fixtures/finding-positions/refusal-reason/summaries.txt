@@ -1,0 +1,5 @@
+knob cannot be lowered: refused: a peg fits no post
+lintel cannot be lowered: refused: span must be at least 2 cells
+-
+-
+-

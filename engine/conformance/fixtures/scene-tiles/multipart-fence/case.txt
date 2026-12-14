@@ -1,0 +1,1 @@
+Three fences whose multipart blockstate selects the post alone, the post and two arms, and the post and two other arms: the parts whose when is met are drawn in the order of the multipart array, each turned by its own variant, and the others are skipped. Verifies R-SCENE-28 and R-SCENE-29.

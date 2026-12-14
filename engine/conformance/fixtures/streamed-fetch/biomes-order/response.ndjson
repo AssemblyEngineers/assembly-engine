@@ -1,0 +1,2 @@
+{"box":{"count_x":2,"count_z":1,"cx":0,"cz":0},"chunks":[{"biomes":{"palette":["minecraft:swamp","example:ember_waste","minecraft:plains","minecraft:desert","minecraft:dark_forest"],"runs":[0,1,1,1,0,2,2,1,0,11,3,1,0,30,4,1,0,1488]},"chunk":[0,0],"palette":[{"block":"minecraft:stone","properties":{}}],"runs":[0,98304],"status":"ok"},{"chunk":[1,0],"status":"unsafe"}],"dimension":"minecraft:overworld","height":384,"min_y":-64,"tick":1728000}
+{"end":{"frames":1,"outcome":"complete"}}

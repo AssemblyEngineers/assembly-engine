@@ -1,0 +1,54 @@
+package org.assemblyengine.lsp;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.concurrent.Executors;
+import org.assemblyengine.engine.core.EditorInputs;
+import org.assemblyengine.workspace.EditorContext;
+import org.assemblyengine.workspace.Workspace;
+
+/// Owns the execution resources for one framed editor session.
+public final class LspServer {
+  private LspServer() {}
+
+  /// Serves one session, starting from the stored files the command line selects, either or both of
+  /// which may be absent, and stops its compile work when the session ends.
+  public static int run(InputStream input, OutputStream output, EditorInputs startup)
+      throws IOException {
+    try (var timer = Executors.newSingleThreadScheduledExecutor();
+        var workers = Executors.newFixedThreadPool(2)) {
+      var threads = new Workspace.Threads(timer, workers);
+      try (var operations = new EditorOperations(EditorContext.start(startup), threads)) {
+        return new LspSession(input, output, operations).run();
+      }
+    }
+  }
+
+  /// Serves one session as the compile process of a front that relays its client, starting from the
+  /// stored files the front's command line selects, until the front closes the pipe. Each method is
+  /// answered as [#run(InputStream, OutputStream, EditorInputs)] answers it.
+  ///
+  /// Each compile runs on a thread of its own. A component's code that never returns holds its
+  /// thread for good, so a later compile never waits for a thread behind it, and the front times
+  /// every compile from its start. It returns once the pipe ends, whatever its compiles are doing,
+  /// since the process must still end with the front however the front ended: the compile threads
+  /// are daemons that nothing waits for.
+  public static int compile(CompileChannel channel, EditorInputs startup) throws IOException {
+    var workers =
+        Executors.newThreadPerTaskExecutor(
+            Thread.ofPlatform().daemon().name("ae-compile-", 1).factory());
+    try (var timer = Executors.newSingleThreadScheduledExecutor()) {
+      var threads = new Workspace.Threads(timer, workers);
+      var reports = new CompileProcess.Reports(channel);
+      try (var operations =
+          new EditorOperations(
+              EditorContext.start(startup), threads, reports, EditorOperations.Mode.SERVE)) {
+        var watched = new CompileProcess.Watched(operations, channel);
+        return new LspSession(new CompileProcess.Relay(channel), watched).run();
+      }
+    } finally {
+      workers.shutdownNow();
+    }
+  }
+}

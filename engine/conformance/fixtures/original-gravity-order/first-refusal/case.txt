@@ -1,0 +1,2 @@
+R-OGRAV-1 R-OGRAV-2
+Of two offending writes at the same y, the one with lower z wins despite appearing later in the input and having higher x.

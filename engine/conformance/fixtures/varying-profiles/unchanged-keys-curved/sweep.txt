@@ -1,0 +1,9 @@
+corner 0 64 0 0
+corner 10 64 0 4
+corner 10 64 10 0
+key station 0
+section -3 0 1 wall+out out
+section 3 0 0 wall+in in
+key fraction 1/1
+section -3 0 1 wall+out out
+section 3 0 0 wall+in in

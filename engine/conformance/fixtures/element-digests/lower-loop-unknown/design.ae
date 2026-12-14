@@ -1,0 +1,10 @@
+route a {
+  width = 4
+  after = b
+  near = nobody
+}
+
+route b {
+  width = 4
+  after = a
+}

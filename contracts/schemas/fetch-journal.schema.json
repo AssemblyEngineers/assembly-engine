@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Fetch journal",
+  "description": "A file in a site's .ae/fetches/. It is named by the digest of its fetch's request and lists the tiles the fetch has stored, so that an interrupted fetch can ask for the rest. A fetch that finishes removes it.",
+  "type": "object",
+  "required": ["dimension", "stored", "tiles"],
+  "additionalProperties": false,
+  "properties": {
+    "dimension": {
+      "$ref": "#/$defs/ResourceId"
+    },
+    "tiles": {
+      "description": "The boxes of the request in key order.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/Box"
+      }
+    },
+    "stored": {
+      "description": "The tiles stored so far, in key order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Tile"
+      }
+    }
+  },
+  "$defs": {
+    "ResourceId": {
+      "description": "A resource location, such as `minecraft:overworld`.",
+      "type": "string",
+      "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+      "maxLength": 256
+    },
+    "ChunkCoordinate": {
+      "type": "integer",
+      "minimum": -1875000,
+      "maximum": 1875000
+    },
+    "ChunkCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2112
+    },
+    "Digest": {
+      "description": "The 64 hexadecimal digits of a content hash after `sha256:`.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "Box": {
+      "description": "A box of chunks, as the sync protocol's Snapshot gives its box.",
+      "type": "object",
+      "required": ["count_x", "count_z", "cx", "cz"],
+      "additionalProperties": false,
+      "properties": {
+        "cx": {
+          "$ref": "#/$defs/ChunkCoordinate"
+        },
+        "cz": {
+          "$ref": "#/$defs/ChunkCoordinate"
+        },
+        "count_x": {
+          "$ref": "#/$defs/ChunkCount"
+        },
+        "count_z": {
+          "$ref": "#/$defs/ChunkCount"
+        }
+      }
+    },
+    "Tile": {
+      "description": "A tile: the box that is its key and the digest of its stored snapshot.",
+      "type": "object",
+      "required": ["box", "digest"],
+      "additionalProperties": false,
+      "properties": {
+        "box": {
+          "$ref": "#/$defs/Box"
+        },
+        "digest": {
+          "$ref": "#/$defs/Digest"
+        }
+      }
+    }
+  }
+}

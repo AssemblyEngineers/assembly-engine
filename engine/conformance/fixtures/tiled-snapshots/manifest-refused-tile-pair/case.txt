@@ -1,0 +1,1 @@
+The file of the last tile is changed after it is stored and also holds another box than its key, so the reader refuses it before the box is compared: tile_refused, not tile_differs. The second manifest has a tile whose box is not its key and a tick that is not the least of its tiles, and is refused at the tile, before the tick. Verifies R-TILE-23, R-TILE-24 and R-TILE-25.

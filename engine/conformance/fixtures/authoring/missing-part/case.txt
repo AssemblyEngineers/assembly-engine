@@ -1,0 +1,1 @@
+fixture.no_authoring declares an authoring part its jar does not hold, and fixture.no_studio holds its authoring part but not the studio part it declares. Each gets AE8021 missing_part. Verifies R-AUTHOR-2.

@@ -1,0 +1,21 @@
+# The floor of the hall.
+# Two lines of comment.
+cells floor { # opens the block
+  box = {
+    # the whole first layer
+    min = [0, 0, 0] # corner
+    max = [15, 0, 15]
+  }
+
+  block = "minecraft:stone"
+}
+# after the first element
+
+cells rug {
+  box = {
+    min = [4, 1, 4]
+    max = [11, 1, 11]
+  }
+  block = "minecraft:red_carpet"
+}
+# the end, with no line feed

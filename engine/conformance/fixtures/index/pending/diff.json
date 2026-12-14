@@ -1,0 +1,2 @@
+{"command":"index diff","event":"started","snapshot":"34901d16"}
+{"event":"finished","findings":[{"cause":"pending","code":"AE5003","message":"The ownership index is invalid: a change to the index is pending (pending).","name":"a change to the index is pending","path":".ae/index/pending.json"}],"verdict":"not_checked"}

@@ -1,0 +1,1 @@
+An index whose chunk file of a cell of the request has other bytes than the manifest fingerprints is refused by the partial read of the rollback's chunks: the AE5003 finding of the whole read (R-INDEX-90, R-INDEX-77). The decision comes before servers.json is read, so the servers file that cannot be read is not reached, and no server is contacted.

@@ -1,0 +1,1 @@
+The same I/O failure under a limit of 1h that has not run out: it decides the run as an engine fault does, so the held-back started event is printed before the failed event and the stream and exit status 4 are those of `io-failure-json-without-limit` (R-TLIMIT-7, R-TLIMIT-8).

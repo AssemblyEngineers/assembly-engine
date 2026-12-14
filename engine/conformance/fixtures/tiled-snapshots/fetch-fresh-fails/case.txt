@@ -1,0 +1,1 @@
+A fetch made again without --resume over a journal that lists the tile at cx 0 of an earlier fetch stores one tile of its own, and the stream fails. The journal it leaves replaces the earlier one and lists only the tile of this fetch, so the earlier tile is listed by nothing and a prune removes it. Verifies R-TILE-11 and R-TILE-14.

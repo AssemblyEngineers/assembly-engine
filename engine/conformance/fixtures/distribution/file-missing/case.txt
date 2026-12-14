@@ -1,0 +1,1 @@
+A jar that cannot be read is an I/O failure at its path. Verifies R-DIST-35.

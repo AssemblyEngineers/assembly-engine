@@ -1,0 +1,6 @@
+element alpha
+element beta
+element gamma
+role shapes:body body false
+clear 4 -1 4 minecraft:stone - -
+write 8 0 5 minecraft:dirt minecraft:air beta shapes:body

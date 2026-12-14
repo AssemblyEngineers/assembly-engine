@@ -1,0 +1,23 @@
+== shows
+A name is taken with a dot in a name of its path, in another namespace with a dot and a hyphen, and at a deep path with `_` and `-` (R-ASSETS-7).
+== exit
+0
+== stdout
+built: out.zip
+== archive
+sha256:0959576c0f602f9b8e18f480602d4bb3c70c1b42690a1221922dbe20a32b4e92
+assembly-assets.json {"game":"1.20.1","sources":[{"kind":"client","name":"client.jar","supplied":5}]}
+assets/minecraft/blockstates/stone.json client blockstate of stone
+assets/minecraft/models/block/stone.json client model of stone
+assets/minecraft/textures/block/stone.png client texture of stone
+assets/mod.id-2/textures/block/deep/er/t_x-1.png client deep texture
+assets/modid/models/block/a.b.json client model with a dot
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--out
+out.zip

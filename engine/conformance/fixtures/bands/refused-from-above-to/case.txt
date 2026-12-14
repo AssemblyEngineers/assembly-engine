@@ -1,0 +1,1 @@
+A straight segmented path, and a band from 1 to 0, whose `from` is above its `to`: refused (`R-LOWER-422`).

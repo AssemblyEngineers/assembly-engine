@@ -1,0 +1,10 @@
+invalid
+Each way a `view` block is refused at binding. `view top` and `view iso` take the names of the
+views `ae render` builds in, so each gets `kernel_name` at its name. A `look` of `side`, and of
+`TOP`, which is not `top` since text compares by code point, each get `unsupported_look` at the
+opening quote, and a `look` that is an integer gets only `wrong_type`. `view floor` shares its name
+with the `cells` element of `floor.ae`, and the two `view corner` blocks share theirs, so each of
+those blocks gets `duplicate_name`. A block without `look` and one without `box` each get `missing`
+at their type. A view is no element, so an `owns upper` block and a `downgrade number` block, named
+for views, each get `unknown_element` at their names. Verifies `R-LANG-2`, `R-LANG-14`, `R-LANG-16`,
+`R-LANG-20`, `R-LANG-31`, `R-LANG-80`, `R-LANG-100`, `R-LANG-110`, `R-LANG-111`.

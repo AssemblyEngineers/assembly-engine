@@ -1,0 +1,1 @@
+A usage error with --json prints the line on standard error and no event. Verifies R-DIST-10.

@@ -1,0 +1,1 @@
+On the site of the extension rule fixtures, the slab ok fills [2, 0, 2] to [3, 0, 2], with air on both sides, so east and far return empty lists. The plan has no finding and does not block, its cells are those it would have with no rule, and the only trace of the rules is the rule_margin 3 of its identity (R-PLAN-348, R-PLAN-125, R-PLAN-345). The plan is written.

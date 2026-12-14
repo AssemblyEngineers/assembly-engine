@@ -1,0 +1,1 @@
+A snapshot whose chunk 0,0 is unsafe reads no cell of the floor: AE6010 unread_cells.

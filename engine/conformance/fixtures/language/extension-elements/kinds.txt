@@ -1,0 +1,4 @@
+fixture.shapes marker
+fixture.shapes pillar base:resource_id body:box height:integer
+fixture.unused pillar body:integer
+fixture.unused tower top:box

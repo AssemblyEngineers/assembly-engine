@@ -1,0 +1,6 @@
+{
+  "roadmarks:marker": {
+    "design_set": [["style"]],
+    "mask": {"fields": [["Owner"]], "properties": [], "transition": []}
+  }
+}

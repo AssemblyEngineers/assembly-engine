@@ -1,0 +1,1 @@
+A brace whose `every` is 0: the record refuses it (`R-LOWER-399`).

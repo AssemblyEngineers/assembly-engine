@@ -1,0 +1,7 @@
+terrace bare { rows = [{box={min=[0,0,0] max=[2,3,4]} step=4}] }
+terrace explicit {
+  rows = [
+    {box = { min = [0, 0, 0] max = [2, 3, 4] } step = 4 width = 16.500 shape = contour slope = 2/6 face = west},
+    {box = { min = [0, 0, 0] max = [2, 3, 4] } step = 4 shape = axis}
+  ]
+}

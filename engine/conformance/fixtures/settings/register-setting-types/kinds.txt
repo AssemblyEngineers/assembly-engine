@@ -1,0 +1,10 @@
+component example.files
+group files
+setting table DATA_FILE optional
+setting extra DATA_FILE optional
+component example.links
+group links
+setting road ELEMENT optional
+component example.lists
+group lists
+setting roads ELEMENTS optional

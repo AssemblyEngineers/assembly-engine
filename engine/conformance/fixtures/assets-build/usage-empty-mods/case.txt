@@ -1,0 +1,17 @@
+== shows
+An empty `--mods` is `invalid_value`: a run that took it for a path would read the working directory as the mods folder (R-ASSETS-4, R-ASSETS-5, R-ASSETS-6).
+== command
+assets
+build
+--game
+1.20.1
+--client
+c.jar
+--out
+o.zip
+--mods
+
+== exit
+2
+== stderr
+AE1003 invalid_value: The command line is not accepted: invalid_value.

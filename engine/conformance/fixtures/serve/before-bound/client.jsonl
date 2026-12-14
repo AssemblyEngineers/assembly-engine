@@ -1,0 +1,9 @@
+{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-32"]}},"processId":null,"rootUri":"file:///site"}}
+{"jsonrpc":"2.0","method":"initialized","params":{}}
+{"id":2,"jsonrpc":"2.0","method":"ae/workspace/members","params":{"path":"decks.ae","start":{"character":0,"line":0}}}
+{"id":3,"jsonrpc":"2.0","method":"ae/workspace/settings"}
+{"id":4,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"grade","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":"7"}}
+{"id":6,"jsonrpc":"2.0","method":"ae/job/start","params":{"component":"fixture.gate","solver":"profile","target":{"path":"decks.ae","start":{"character":0,"line":0}}}}
+{"id":7,"jsonrpc":"2.0","method":"ae/tool/begin","params":{"component":"fixture.gate","target":{"path":"decks.ae"}}}
+{"id":5,"jsonrpc":"2.0","method":"shutdown"}
+{"jsonrpc":"2.0","method":"exit"}

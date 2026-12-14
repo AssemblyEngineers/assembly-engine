@@ -1,0 +1,1 @@
+The one frame of a fetch has runs that cover one cell fewer than its chunk. The fetch refuses it as AE6002 invalid_chunks, with nothing stored and no journal. Verifies R-TILE-10.

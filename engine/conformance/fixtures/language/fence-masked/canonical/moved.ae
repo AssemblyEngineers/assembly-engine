@@ -1,0 +1,4 @@
+cells moved {
+  box = { min = [12, 0, 6] max = [12, 0, 6] }
+  block = "minecraft:oak_fence"
+}

@@ -1,0 +1,1 @@
+A record of the apply at the rollback's path, naming a render whose image is not before, is AE6016 invalid_record, since a person who looked at the change has not looked at what the rollback gives back (R-REVIEW-29, R-REVIEW-31).

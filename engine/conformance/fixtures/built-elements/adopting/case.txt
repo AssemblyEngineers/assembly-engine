@@ -1,0 +1,1 @@
+The footing adopts its cells with adopt set to in_place, and each of its four cells is in place, so each is a confirm cell. It gets no warning, the plan writes no cell and releases nothing, and apply refuses it as AE5002 empty. Verifies R-BUILT-3.

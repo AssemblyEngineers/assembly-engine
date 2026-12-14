@@ -1,0 +1,6 @@
+component example.transport
+kind deck
+member span BOX required
+member mode CHOICE optional surface tunnel viaduct
+member owner RESOURCE_ID optional
+member after ELEMENT optional

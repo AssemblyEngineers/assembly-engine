@@ -1,0 +1,1 @@
+The door's rollback fails with expectation_failed after the floor's was done: the floor's stage is rolled_back and unmerged, the door's stays done, no further request is sent, and the stream ends with the finding AE6007 placed at the failed rollback receipt (R-ROLLBACK-146); the store is the receipt fixture staged-rollback-second-failed.

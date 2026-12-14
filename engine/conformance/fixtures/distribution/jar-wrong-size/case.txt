@@ -1,0 +1,1 @@
+A jar shorter than the index says. Its fingerprint is wrong too, but the length is checked first. Verifies R-DIST-26, R-DIST-30.

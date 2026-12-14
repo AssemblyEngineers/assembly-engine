@@ -1,0 +1,77 @@
+{
+  "roadmarks:empty": {
+    "default_payload": "CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABXNvbGlkAQAFd2lkdGgDAA==",
+    "design_set": [],
+    "mask": {"fields": [["Owner"]], "properties": [], "transition": []}
+  },
+  "roadmarks:masked_design_prefix": {
+    "default_payload": "CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABXNvbGlkAQAFd2lkdGgDAA==",
+    "design_set": [["meta"]],
+    "mask": {"fields": [["meta", "note"]], "properties": [], "transition": []}
+  },
+  "roadmarks:masked_equal": {
+    "default_payload": "CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABXNvbGlkAQAFd2lkdGgDAA==",
+    "design_set": [["Owner"]],
+    "mask": {"fields": [["Owner"]], "properties": [], "transition": []}
+  },
+  "roadmarks:masked_late": {
+    "default_payload": "CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABXNvbGlkAQAFd2lkdGgDAA==",
+    "design_set": [["lanes"], ["style"], ["meta", "note"]],
+    "mask": {"fields": [["Owner"], ["meta", "note"]], "properties": [], "transition": []}
+  },
+  "roadmarks:masked_mask_prefix": {
+    "default_payload": "CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABXNvbGlkAQAFd2lkdGgDAA==",
+    "design_set": [["meta", "tint"]],
+    "mask": {"fields": [["meta"]], "properties": [], "transition": []}
+  },
+  "roadmarks:overlap_equal": {
+    "default_payload": "CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABXNvbGlkAQAFd2lkdGgDAA==",
+    "design_set": [["style"], ["style"]],
+    "mask": {"fields": [["Owner"]], "properties": [], "transition": []}
+  },
+  "roadmarks:overlap_late": {
+    "default_payload": "CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABXNvbGlkAQAFd2lkdGgDAA==",
+    "design_set": [["lanes"], ["style"], ["meta"], ["meta", "tint"]],
+    "mask": {"fields": [["Owner"]], "properties": [], "transition": []}
+  },
+  "roadmarks:overlap_prefix_first": {
+    "default_payload": "CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABXNvbGlkAQAFd2lkdGgDAA==",
+    "design_set": [["meta"], ["meta", "tint"]],
+    "mask": {"fields": [["Owner"]], "properties": [], "transition": []}
+  },
+  "roadmarks:overlap_prefix_second": {
+    "default_payload": "CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABXNvbGlkAQAFd2lkdGgDAA==",
+    "design_set": [["meta", "tint"], ["meta"]],
+    "mask": {"fields": [["Owner"]], "properties": [], "transition": []}
+  },
+  "roadmarks:overlap_repeated": {
+    "default_payload": "CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABXNvbGlkAQAFd2lkdGgDAA==",
+    "design_set": [["style"], ["style"], ["style"]],
+    "mask": {"fields": [["Owner"]], "properties": [], "transition": []}
+  },
+  "roadmarks:unsampled_absent": {
+    "default_payload": "CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABXNvbGlkAQAFd2lkdGgDAA==",
+    "design_set": [["missing"]],
+    "mask": {"fields": [["Owner"]], "properties": [], "transition": []}
+  },
+  "roadmarks:unsampled_empty_list": {
+    "default_payload": "CgAACAAFT3duZXIAAAkABWxhbmVzAAAAAAAIAAVzdHlsZQAFc29saWQA",
+    "design_set": [["lanes"]],
+    "mask": {"fields": [["Owner"]], "properties": [], "transition": []}
+  },
+  "roadmarks:unsampled_invalid": {
+    "default_payload": "AAAA",
+    "design_set": [["style"]],
+    "mask": {"fields": [], "properties": [], "transition": []}
+  },
+  "roadmarks:unsampled_late": {
+    "default_payload": "CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABXNvbGlkAQAFd2lkdGgDAA==",
+    "design_set": [["lanes"], ["style"], ["missing"]],
+    "mask": {"fields": [["Owner"]], "properties": [], "transition": []}
+  },
+  "roadmarks:unsampled_leaf": {
+    "default_payload": "CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABXNvbGlkAQAFd2lkdGgDAA==",
+    "design_set": [["style", "deep"]],
+    "mask": {"fields": [["Owner"]], "properties": [], "transition": []}
+  }
+}

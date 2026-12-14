@@ -1,0 +1,1 @@
+Prune with no file kept removes every file of the store, cells before tiles in the order of their paths. Verifies R-SCENE-67.

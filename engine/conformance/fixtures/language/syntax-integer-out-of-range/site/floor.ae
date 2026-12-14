@@ -1,0 +1,7 @@
+cells floor {
+  box = {
+    min = [9223372036854775808, 0, 0]
+    max = [15, 0, -9223372036854775809]
+  }
+  block = "minecraft:stone"
+}

@@ -1,0 +1,1 @@
+A request that gives no archive: the stone is the fallback, the tile has no texture, and its assets and the assets of its key are null. Verifies R-SCENE-20, R-SCENE-28, R-SCENE-41 and R-SCENE-53.

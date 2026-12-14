@@ -1,0 +1,11 @@
+# A comment with trailing spaces
+cells floor {
+  box = {
+    min = [0, 0, 0]
+    # a corner, then a tab
+    max = [15, 0, 15]
+  }
+  block = "minecraft:stone"
+}
+
+# the end, then spaces

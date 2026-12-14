@@ -1,0 +1,2 @@
+{"command":"index verify","event":"started"}
+{"event":"refused","findings":[{"cause":"invalid_members","code":"AE5003","message":"The ownership index is invalid: index/accepted/a-000000000001.json /note is not a member of its object (invalid_members).","name":"index/accepted/a-000000000001.json /note is not a member of its object","path":"index/accepted/a-000000000001.json"}]}

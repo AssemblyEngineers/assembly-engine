@@ -1,0 +1,4 @@
+cells beam {
+  box = { min = [10, 1, 10] max = [10, 1, 12] }
+  block = "minecraft:cobblestone_wall"
+}

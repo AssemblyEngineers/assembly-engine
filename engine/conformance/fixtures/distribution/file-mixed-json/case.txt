@@ -1,0 +1,1 @@
+The same run as a JSON stream: started lists the files in the order given, finished lists the unchanged ids in the order met. Verifies R-DIST-34, R-DIST-36.

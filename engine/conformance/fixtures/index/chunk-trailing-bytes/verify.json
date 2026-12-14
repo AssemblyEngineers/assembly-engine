@@ -1,0 +1,2 @@
+{"command":"index verify","event":"started"}
+{"event":"refused","findings":[{"cause":"not_canonical","code":"AE5003","message":"The ownership index is invalid: the chunk file is not a list of records (not_canonical).","name":"the chunk file is not a list of records","path":"index/minecraft/overworld/r.0.0/c.0.0.own"}]}

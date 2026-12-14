@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Render manifest",
+  "description": "The renders/renders.json of a plan directory.",
+  "type": "object",
+  "required": ["images", "plan_id"],
+  "additionalProperties": false,
+  "properties": {
+    "plan_id": {
+      "description": "The plan id of the plan directory.",
+      "type": "string",
+      "pattern": "^p-[0-9a-f]{16}$"
+    },
+    "images": {
+      "description": "One entry for each view and image a run rendered or failed.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [{ "$ref": "#/$defs/Rendered" }, { "$ref": "#/$defs/Failed" }]
+      }
+    }
+  },
+  "$defs": {
+    "View": {
+      "description": "A view of the plan, top, iso or a view its views.json declares.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "Image": {
+      "description": "An image kind.",
+      "enum": ["after", "before", "change"]
+    },
+    "Rendered": {
+      "description": "An entry whose image file was written.",
+      "type": "object",
+      "required": ["assets", "fallbacks", "frame", "image", "plan_fallbacks", "sha256", "unknown", "unknown_margin", "view"],
+      "additionalProperties": false,
+      "properties": {
+        "view": { "$ref": "#/$defs/View" },
+        "image": { "$ref": "#/$defs/Image" },
+        "assets": {
+          "description": "The fingerprint of the asset archive.",
+          "$ref": "#/$defs/Fingerprint"
+        },
+        "sha256": {
+          "description": "The fingerprint of the bytes of the image file.",
+          "$ref": "#/$defs/Fingerprint"
+        },
+        "frame": {
+          "description": "The frame of the plan.",
+          "$ref": "#/$defs/Frame"
+        },
+        "fallbacks": {
+          "description": "The count of scene cells drawn as fallbacks.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "plan_fallbacks": {
+          "description": "The count of the plan's cells drawn as fallbacks.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "unknown": {
+          "description": "The count of cells of the frame's columns given no content.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "unknown_margin": {
+          "description": "The count of cells of the margin given no content.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "Failed": {
+      "description": "An entry whose view failed.",
+      "type": "object",
+      "required": ["failed", "image", "view"],
+      "additionalProperties": false,
+      "properties": {
+        "view": { "$ref": "#/$defs/View" },
+        "image": { "$ref": "#/$defs/Image" },
+        "failed": { "$ref": "#/$defs/Finding" }
+      }
+    },
+    "Finding": {
+      "description": "A finding, with the members a finding has in an event.",
+      "type": "object",
+      "required": ["cause", "code", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "cause": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "code": { "type": "string", "pattern": "^AE[1-8][0-9]{3}$" },
+        "message": { "type": "string", "minLength": 1 },
+        "path": { "type": "string", "minLength": 1 },
+        "line": { "type": "integer", "minimum": 1 },
+        "column": { "type": "integer", "minimum": 1 },
+        "name": { "type": "string", "minLength": 1 }
+      },
+      "dependentRequired": {
+        "line": ["column", "path"],
+        "column": ["line", "path"]
+      }
+    },
+    "Frame": {
+      "description": "A box of cells in the plan's dimension, from `min` to `max` inclusive.",
+      "type": "object",
+      "required": ["max", "min"],
+      "additionalProperties": false,
+      "properties": {
+        "max": { "$ref": "#/$defs/Position" },
+        "min": { "$ref": "#/$defs/Position" }
+      }
+    },
+    "Position": {
+      "description": "A cell, `[x, y, z]`.",
+      "type": "array",
+      "items": { "type": "integer" },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "Fingerprint": {
+      "description": "A SHA-256 fingerprint written as `sha256:` followed by 64 lowercase hexadecimal digits.",
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  }
+}

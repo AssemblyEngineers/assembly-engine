@@ -1,0 +1,1 @@
+Three manifests the reader refuses before it looks at a tile: the bytes of a good manifest under a file name that is not their digest, a manifest with a final line feed, which is not canonical JSON, and a manifest with a member the schema does not have. No tile is in the site, and none is needed. Verifies R-TILE-17, R-TILE-18, R-TILE-19 and R-TILE-25.

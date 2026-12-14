@@ -1,0 +1,16 @@
+number(whole) | 3/1
+number(neg_whole) | -7/1
+number(dec) | 25/4
+number(neg_dec) | -1/8
+number(frac) | 1/6
+number(half) | 1/2
+number(half_dec) | 1/2
+number(half_frac) | 1/2
+number(zero) | 0/1
+number(zero_frac) | 0/1
+number(dec).numerator() | 25
+number(dec).denominator() | 4
+number(neg_dec).numerator() | -1
+number(neg_dec).denominator() | 8
+number(zero).denominator() | 1
+integer(lanes) | 4

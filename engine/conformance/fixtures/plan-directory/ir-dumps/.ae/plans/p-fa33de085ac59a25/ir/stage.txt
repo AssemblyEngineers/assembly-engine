@@ -1,0 +1,1 @@
+A compile stage dump. It is not JSON, the manifest does not name it, and the plan id leaves it out.

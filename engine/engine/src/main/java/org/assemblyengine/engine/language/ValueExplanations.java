@@ -1,0 +1,481 @@
+package org.assemblyengine.engine.language;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.regex.Pattern;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.Explanation;
+import org.assemblyengine.engine.core.Explanation.Category;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCatalog;
+import org.assemblyengine.engine.language.EditorSyntax.Block;
+import org.assemblyengine.engine.language.EditorSyntax.Document;
+import org.assemblyengine.engine.language.EditorSyntax.Member;
+import org.assemblyengine.engine.language.Explainer.Located;
+import org.assemblyengine.engine.language.syntax.Tokens;
+import org.assemblyengine.engine.language.syntax.Tokens.Token;
+
+/// Explains findings about the values members hold and the boxes elements cover.
+final class ValueExplanations {
+  private static final List<String> AXES = List.of("x", "y", "z");
+  // The grammar's `Name`, which a word is.
+  private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9_]*");
+
+  private ValueExplanations() {}
+
+  /// `AE2004`: a value the member does not accept.
+  static void value(Explainer explainer, Draft draft, Located at) {
+    String name = ((Finding.Named) draft.finding()).name();
+    // A value inside a record of a list is a field's, and the field's type is the member's own.
+    Optional<Explainer.RecordContext> record = explainer.recordAtField(at);
+    Optional<EditorResult.Field> field = record.flatMap(context -> context.field(name));
+    String owner =
+        record.isPresent()
+            ? record.orElseThrow().owner(at.block().orElseThrow())
+            : at.block().map(Explainer::label).orElse("The block");
+    String type =
+        field.map(EditorResult.Field::type).orElseGet(() -> expectedType(explainer, at, name));
+    String actual = actual(at);
+    Cause cause = draft.finding().cause();
+    draft.fact("member", name).fact("expected_type", type);
+    // An inverted box is placed at its member's name, so the token there is not its value.
+    if (cause != Cause.INVERTED_BOX) draft.fact("actual", actual);
+
+    if (cause == Cause.WRONG_TYPE) {
+      draft
+          .summary(
+              "`"
+                  + name
+                  + "` of "
+                  + owner
+                  + " must be "
+                  + Explainer.typeText(type)
+                  + ", but it is "
+                  + actual
+                  + ".")
+          .step(
+              "Write `"
+                  + name
+                  + " = "
+                  + Explainer.exampleValue(type).replace("\n", " ").replaceAll(" +", " ")
+                  + "`"
+                  + (Explainer.exampleValue(type).contains("<")
+                      ? ", choosing the parts in angle brackets."
+                      : ", with the values you mean."));
+      quoteWord(draft, at, type);
+    } else if (cause == Cause.QUOTED_WORD) {
+      draft
+          .summary(
+              "`"
+                  + name
+                  + "` of "
+                  + owner
+                  + " takes a word, which is written without quotes, but it holds "
+                  + actual
+                  + ".")
+          .step("Write the value without quotes.");
+      unquoteWord(draft, at);
+    } else if (cause == Cause.MALFORMED_RESOURCE_ID) {
+      resourceId(explainer, draft, at, owner, name);
+    } else if (cause == Cause.INVERTED_BOX) {
+      invertedBox(draft, at, owner);
+    } else if (cause == Cause.UNSUPPORTED_LANGUAGE) {
+      draft
+          .summary(
+              "`language` asks for version " + actual + ", but this engine reads only version `1`.")
+          .step(
+              "Write `language = 1`, or use an engine that reads the version this site was written"
+                  + " for.");
+    } else if (cause == Cause.UNSUPPORTED_ADOPTION) {
+      draft
+          .summary("`adopt` takes only the word `in_place`, but it holds " + actual + ".")
+          .step(
+              "Write `adopt = in_place` to adopt the cells that already hold what the element"
+                  + " sets, or remove `adopt`.");
+    } else if (cause == Cause.UNSUPPORTED_LOOK) {
+      draft
+          .summary("`look` takes the word `top` or `iso`, but it holds " + actual + ".")
+          .step("Write `look = top` for a plan view or `look = iso` for an isometric one.");
+    } else if (cause == Cause.UNSUPPORTED_CHOICE) {
+      List<String> words =
+          field
+              .map(EditorResult.Field::choices)
+              .orElseGet(() ->
+                  explainer
+                      .queries()
+                      .choices(at.path(), at.block().orElseThrow())
+                      .getOrDefault(name, List.of()));
+      String listed = String.join(", ", words.stream().map(word -> "`" + word + "`").toList());
+      draft
+          .summary(
+              "`"
+                  + name
+                  + "` of "
+                  + owner
+                  + " takes one of "
+                  + listed
+                  + ", but it holds "
+                  + actual
+                  + ".")
+          .step("Write `" + name + " = ` and one of those words.");
+    }
+  }
+
+  /// The member types that take a string, where a word is the wrong spelling and quotes are the
+  /// fix.
+  private static final List<String> STRING_TYPES =
+      List.of("STRING", "RESOURCE_ID", "DATA_FILE", "SOLVED", "SOLVED_DATA_FILE", "USES", "ROLES");
+
+  /// The member types whose value is a list of strings, where a word is fixed only as an item.
+  private static final List<String> LIST_TYPES = List.of("USES", "ROLES");
+
+  /// Offers the catalog's fix that adds the quotes around a word that stands where a string
+  /// belongs. A word in a member that takes no text has none, since quotes would not fix it, and
+  /// neither has a word that is the whole value of a member that takes a list, since the quoted
+  /// string is still not a list.
+  private static void quoteWord(Draft draft, Located at, String type) {
+    Optional<FindingCatalog.Fix> fix = FindingCatalog.fix(Code.VALUE, Cause.WRONG_TYPE);
+    if (fix.isEmpty()
+        || !STRING_TYPES.contains(type)
+        || (LIST_TYPES.contains(type) && wholeValue(at))
+        || at.token().filter(token -> token.kind() == Tokens.Kind.NAME).isEmpty()) {
+      return;
+    }
+
+    Token word = at.token().orElseThrow();
+    draft.fix(
+        new Explanation.Fix(
+            fix.orElseThrow().title(),
+            fix.orElseThrow().effect(),
+            List.of(
+                new Explanation.Edit(
+                    Explainer.range(at.path(), word.start(), word.end()),
+                    "\"" + word.spelling() + "\"")),
+            true));
+  }
+
+  /// Whether the member's value is the one token the finding is at, rather than a list holding it.
+  private static boolean wholeValue(Located at) {
+    return at.member()
+        .map(member ->
+            member.value().stream().filter(token -> token.kind() != Tokens.Kind.COMMENT).count()
+                == 1)
+        .orElse(false);
+  }
+
+  /// Offers the catalog's fix that removes the quotes of a string whose characters are a name.
+  private static void unquoteWord(Draft draft, Located at) {
+    Optional<FindingCatalog.Fix> fix = FindingCatalog.fix(Code.VALUE, Cause.QUOTED_WORD);
+    Optional<Token> string = stringAt(at);
+    if (fix.isEmpty()
+        || string.isEmpty()
+        || !NAME.matcher(EditorQueries.string(string.orElseThrow())).matches()) {
+      return;
+    }
+
+    Token quoted = string.orElseThrow();
+    draft.fix(
+        new Explanation.Fix(
+            fix.orElseThrow().title(),
+            fix.orElseThrow().effect(),
+            List.of(
+                new Explanation.Edit(
+                    Explainer.range(at.path(), quoted.start(), quoted.end()),
+                    EditorQueries.string(quoted))),
+            true));
+  }
+
+  /// A resource id without a namespace or with characters it may not hold.
+  private static void resourceId(
+      Explainer explainer, Draft draft, Located at, String owner, String name) {
+    Optional<Token> token = stringAt(at);
+    String written = token.map(EditorQueries::string).orElse("");
+    List<String> blocks =
+        explainer.result().metadata().map(EditorResult.Metadata::blockIds).orElse(List.of());
+    draft.summary(
+        "`"
+            + name
+            + "` of "
+            + owner
+            + " holds `\""
+            + written
+            + "\"`, which is not a resource id: a resource id is a namespace, a colon and a path,"
+            + " all lower case, such as `\"minecraft:stone\"`.");
+    if (token.isEmpty() || name.equals("dimension")) return;
+
+    Optional<String> candidate =
+        blocks.contains("minecraft:" + written)
+            ? Optional.of("minecraft:" + written)
+            : Near.single(written, blocks);
+    if (candidate.isPresent()) {
+      String fixed = candidate.orElseThrow();
+      draft
+          .summary(draft.summaryText() + " The selected registry lists `" + fixed + "`.")
+          .fix(
+              new Explanation.Fix(
+                  "Use `" + fixed + "`",
+                  "`"
+                      + name
+                      + "` names the block `"
+                      + fixed
+                      + "`, which the selected registry lists.",
+                  List.of(
+                      new Explanation.Edit(
+                          Explainer.range(
+                              at.path(), token.orElseThrow().start(), token.orElseThrow().end()),
+                          "\"" + fixed + "\"")),
+                  true));
+      return;
+    }
+    if (blocks.isEmpty()) {
+      draft.step(
+          "Write the id with its namespace, such as `\"minecraft:"
+              + written
+              + "\"` for a vanilla"
+              + " block. With a registry selected, the editor can check that the block exists.");
+    } else {
+      draft.step("Write the id of a block the registry lists, with its namespace.");
+    }
+  }
+
+  /// A box whose `min` is above its `max` on some axis.
+  private static void invertedBox(Draft draft, Located at, String owner) {
+    Optional<Corners> corners = corners(at);
+    if (corners.isEmpty()) return;
+    Corners box = corners.orElseThrow();
+    var axes = new ArrayList<String>();
+    var edits = new ArrayList<Explanation.Edit>();
+    for (int axis = 0; axis < 3; axis++) {
+      Token low = box.min().get(axis);
+      Token high = box.max().get(axis);
+      if (Long.parseLong(low.spelling()) > Long.parseLong(high.spelling())) {
+        axes.add(AXES.get(axis) + " (min " + low.spelling() + ", max " + high.spelling() + ")");
+        edits.add(
+            new Explanation.Edit(
+                Explainer.range(at.path(), low.start(), low.end()), high.spelling()));
+        edits.add(
+            new Explanation.Edit(
+                Explainer.range(at.path(), high.start(), high.end()), low.spelling()));
+      }
+    }
+    draft
+        .summary(
+            "The box of "
+                + owner
+                + " is inverted on "
+                + String.join(" and ", axes)
+                + ". A box's `min` must be at or below its `max` on every axis.")
+        .fact("inverted_axes", String.join(", ", axes))
+        .step(
+            "Swap `min` and `max` on "
+                + (axes.size() == 1 ? "that axis" : "those axes")
+                + " if the corners are right but in the wrong order, or correct the number that is"
+                + " wrong.")
+        .fix(
+            new Explanation.Fix(
+                "Swap min and max on the inverted " + (axes.size() == 1 ? "axis" : "axes"),
+                "The box then covers the cells between the two corners as written. If one number"
+                    + " is a typo instead, correct that number rather than swapping.",
+                edits,
+                false));
+  }
+
+  /// The integer tokens of a box's `min` and `max`.
+  private record Corners(List<Token> min, List<Token> max) {
+    private Corners {
+      min = List.copyOf(min);
+      max = List.copyOf(max);
+    }
+  }
+
+  /// Reads the corners of the box value the position is in.
+  private static Optional<Corners> corners(Located at) {
+    if (at.member().isEmpty()) return Optional.empty();
+    List<Token> value = at.member().orElseThrow().value();
+    List<Token> min = integersAfter(value, "min");
+    List<Token> max = integersAfter(value, "max");
+    return min.size() == 3 && max.size() == 3
+        ? Optional.of(new Corners(min, max))
+        : Optional.empty();
+  }
+
+  /// The integers of the list that follows a name in a value's tokens.
+  private static List<Token> integersAfter(List<Token> tokens, String name) {
+    var integers = new ArrayList<Token>();
+    for (int i = 0; i < tokens.size(); i++) {
+      if (tokens.get(i).spelling().equals(name)) {
+        for (int j = i + 1; j < tokens.size() && !tokens.get(j).spelling().equals("]"); j++) {
+          if (tokens.get(j).kind() == Tokens.Kind.INTEGER) integers.add(tokens.get(j));
+        }
+        return integers;
+      }
+    }
+    return integers;
+  }
+
+  /// The type the finding's member is declared with.
+  private static String expectedType(Explainer explainer, Located at, String name) {
+    if (at.block().isEmpty()) return "";
+    String declared = explainer.queries().members(at.path(), at.block().orElseThrow()).get(name);
+    if (declared != null) return declared;
+    // A member a design may not write, such as a solved one, still has the type a word is wrong in.
+    String held =
+        explainer
+            .queries()
+            .registered(at.path(), at.block().orElseThrow())
+            .map(kind -> kind.members().get(name))
+            .orElse(null);
+    if (held != null) return held;
+    return Binder.editorBoxMembers().getOrDefault(name, "");
+  }
+
+  /// What the value at the position is, as a reader would call it.
+  private static String actual(Located at) {
+    if (at.token().isEmpty()) return "missing";
+    Token token = at.token().orElseThrow();
+    return switch (token.kind()) {
+      case INTEGER -> "the integer `" + token.spelling() + "`";
+      case NUMBER -> "the number `" + token.spelling() + "`";
+      case STRING -> "the string `" + token.spelling() + "`";
+      case NAME -> "the word `" + token.spelling() + "`";
+      case PUNCTUATION ->
+          token.spelling().equals("[")
+              ? "a list"
+              : token.spelling().equals("{") ? "a record" : "`" + token.spelling() + "`";
+      case COMMENT, OTHER -> "`" + token.spelling() + "`";
+    };
+  }
+
+  /// The complete string token at the position.
+  private static Optional<Token> stringAt(Located at) {
+    return at.token().filter(EditorQueries::completeString);
+  }
+
+  /// `AE3001`: an element whose box reaches outside the site's bounds.
+  static void outsideBounds(Explainer explainer, Draft draft, Located at) {
+    Optional<long[]> bounds = siteBounds(explainer);
+    Optional<long[]> box = elementBox(explainer, at);
+    String owner = at.block().map(Explainer::label).orElse("The element");
+    if (bounds.isEmpty() || box.isEmpty()) return;
+
+    long[] site = bounds.orElseThrow();
+    long[] element = box.orElseThrow();
+    var outside = new ArrayList<String>();
+    for (int axis = 0; axis < 3; axis++) {
+      if (element[axis] < site[axis] || element[axis + 3] > site[axis + 3]) {
+        outside.add(
+            AXES.get(axis)
+                + ": it covers "
+                + element[axis]
+                + " to "
+                + element[axis + 3]
+                + ", the site "
+                + site[axis]
+                + " to "
+                + site[axis + 3]);
+      }
+    }
+    draft
+        .summary(
+            owner
+                + " reaches outside the site's bounds on "
+                + String.join("; ", outside)
+                + ". A plan may only set cells inside the bounds in `site.ae`.")
+        .fact("outside", String.join("; ", outside))
+        .step(
+            "Move or shrink the element so it fits, or widen `bounds` in `site.ae` if the site"
+                + " really is larger. Which one is right is your decision.");
+  }
+
+  /// The site's bounds as min x, y, z then max x, y, z, when `site.ae` spells them.
+  private static Optional<long[]> siteBounds(Explainer explainer) {
+    Document site = explainer.queries().documents().get(Language.SITE_FILE);
+    if (site == null) return Optional.empty();
+    return site.blocks().stream()
+        .filter(block -> block.kind().spelling().equals("site"))
+        .flatMap(block -> block.members().stream())
+        .filter(member -> member.name().spelling().equals("bounds"))
+        .findFirst()
+        .flatMap(ValueExplanations::box);
+  }
+
+  /// An element's box: a kernel block's `box`, or the cells an extension element was lowered to.
+  private static Optional<long[]> elementBox(Explainer explainer, Located at) {
+    if (at.block().isEmpty()) return Optional.empty();
+    Block block = at.block().orElseThrow();
+    Optional<long[]> written =
+        block.members().stream()
+            .filter(member -> member.name().spelling().equals("box"))
+            .findFirst()
+            .flatMap(ValueExplanations::box);
+    if (written.isPresent()) return written;
+    return explainer.result().bound().stream()
+        .flatMap(bound -> bound.elements().stream())
+        .filter(element -> element.name().equals(block.name().spelling()))
+        .flatMap(element -> element.box().stream())
+        .findFirst()
+        .map(b -> new long[] {b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ()});
+  }
+
+  /// The six integers of a box value.
+  private static Optional<long[]> box(Member member) {
+    List<Token> min = integersAfter(member.value(), "min");
+    List<Token> max = integersAfter(member.value(), "max");
+    if (min.size() != 3 || max.size() != 3) return Optional.empty();
+    long[] box = new long[6];
+    for (int axis = 0; axis < 3; axis++) {
+      box[axis] = Long.parseLong(min.get(axis).spelling());
+      box[axis + 3] = Long.parseLong(max.get(axis).spelling());
+    }
+    return Optional.of(box);
+  }
+
+  /// `AE5001`: cells that cannot be planned.
+  static void planCells(Explainer explainer, Draft draft, Located at) {
+    if (draft.finding().cause() != Cause.UNLISTED_BLOCK || at.block().isEmpty()) return;
+    Block block = at.block().orElseThrow();
+    Optional<Member> member =
+        block.members().stream().filter(m -> m.name().spelling().equals("block")).findFirst();
+    Optional<Token> value =
+        member.flatMap(m -> m.value().stream().filter(EditorQueries::completeString).findFirst());
+    if (value.isEmpty()) return;
+
+    String written = EditorQueries.string(value.orElseThrow());
+    List<String> blocks =
+        explainer.result().metadata().map(EditorResult.Metadata::blockIds).orElse(List.of());
+    draft
+        .category(Category.SOURCE)
+        .summary(
+            Explainer.label(block)
+                + " sets `"
+                + written
+                + "`, which the selected registry does not list, so the server would not know"
+                + " the block.")
+        .fact("block", written)
+        .related(
+            Explainer.range(at.path(), value.orElseThrow().start(), value.orElseThrow().end()),
+            "The block id the registry does not list.");
+    Optional<String> near = Near.single(written, blocks);
+    if (near.isPresent()) {
+      draft
+          .summary(draft.summaryText() + " Did you mean `" + near.orElseThrow() + "`?")
+          .fix(
+              new Explanation.Fix(
+                  "Use `" + near.orElseThrow() + "`",
+                  "The element sets `" + near.orElseThrow() + "`, which the registry lists.",
+                  List.of(
+                      new Explanation.Edit(
+                          Explainer.range(
+                              at.path(), value.orElseThrow().start(), value.orElseThrow().end()),
+                          "\"" + near.orElseThrow() + "\"")),
+                  true));
+      return;
+    }
+    draft.step(
+        "Use a block the server registers. If the block comes from a mod, select a registry dump"
+            + " fetched from a server with that mod.");
+  }
+}

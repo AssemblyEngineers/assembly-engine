@@ -1,0 +1,1 @@
+A 200 snapshot whose chunks are out of order for its box is not stored, though it matches the schema.

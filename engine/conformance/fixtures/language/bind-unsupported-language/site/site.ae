@@ -1,0 +1,8 @@
+site hall {
+  language = 2
+  dimension = "minecraft:overworld"
+  bounds = {
+    min = [0, 0, 0]
+    max = [15, 15, 15]
+  }
+}

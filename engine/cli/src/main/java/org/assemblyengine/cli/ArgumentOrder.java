@@ -1,0 +1,518 @@
+package org.assemblyengine.cli;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.Stack;
+import org.assemblyengine.engine.core.EngineFault;
+import org.assemblyengine.engine.core.UsageCause;
+import picocli.CommandLine.IParameterPreprocessor;
+import picocli.CommandLine.Model.ArgSpec;
+import picocli.CommandLine.Model.CommandSpec;
+import picocli.CommandLine.Model.OptionSpec;
+import picocli.CommandLine.Model.PositionalParamSpec;
+
+/// Finds whether a command line asks for help, and otherwise the cause of a usage error: by reading
+/// the arguments after a command word from the left and stopping at the first one where a row of
+/// the command's table holds.
+///
+/// Picocli finds the errors of a line in an order of its own, and it accepts lines the command line
+/// refuses, such as an option before a command's id or `--name=value`. So each command reads its
+/// arguments here, as picocli's preprocessor for the command, before picocli reads any of them, and
+/// picocli only binds a line whose shape is already accepted. The commands' options and ids are
+/// read from picocli's model of the command, so the rows are written once for every command. What
+/// only a value shows, at the end of the line, is left to the converters of [Form], except for a
+/// command that [ValuesAsRead] checks, which reads the value of an option where it is given.
+///
+/// A line without `--json` asks for help when `--help` is where a command word is due, or is an
+/// argument after the words of a command that runs and not the value of one of its options, and
+/// then no row below is read. With `--json`, `--help` is an option no command takes. One table
+/// serves every command that runs:
+///
+/// | Arguments | Cause |
+/// |---|---|
+/// | A command that takes an id, and none | `missing_option` |
+/// | The first, where the id is due, is an option the command takes | `missing_option` |
+/// | The first, where the id is due, starts with `-` | `unknown_option` |
+/// | The first, where the id is due, is not of the id's form | `invalid_value` |
+/// | A [DashWordIsAnOption] command, which takes no argument, and the first starts with `-` | `unknown_option` |
+/// | A command that takes no argument at all, and any | `unexpected_argument` |
+/// | An argument where an option is due does not start with `-` | `unexpected_argument` |
+/// | An option the command does not take | `unknown_option` |
+/// | An option that is taken once, given a second time | `unexpected_argument` |
+/// | An option that takes a value, with none after it | `missing_option` |
+/// | For a command read by [ValuesAsRead], the value of an option is not of its form | `invalid_value` |
+/// | At the end, a required option is not given | `missing_option` |
+///
+/// An option is due after the id, after a flag and after an option's value. The argument after an
+/// option that takes a value is that value whatever it starts with.
+final class ArgumentOrder {
+  // What picocli's preprocessor sets to have the help of the command printed.
+  private static final String USAGE_HELP_REQUESTED = "usageHelpRequested";
+
+  // The options of `ae component add`.
+  private static final String DISTRIBUTION = "--distribution";
+  private static final String VERSION = "--version";
+  private static final String FILE = "--file";
+  // Stands for the id among the options given, which no option is called.
+  private static final String ID = "<id>";
+
+  // The options of `ae solve`.
+  private static final String STALE = "--stale";
+  private static final String COMPONENT = "--component";
+  private static final String SOLVER = "--solver";
+
+  // The options of `ae fetch snapshot`.
+  private static final String REGION = "--region";
+  private static final String RESUME = "--resume";
+  private static final List<String> BOX_OPTIONS = List.of("--cx", "--cz", "--count-x", "--count-z");
+
+  private ArgumentOrder() {}
+
+  /// A command that takes no argument and reads a word starting with `-` as an option it does not
+  /// take, where another command that takes nothing reads any word as an argument it does not take.
+  interface DashWordIsAnOption {}
+
+  /// Checks the arguments of `ae` or of a command that groups others: the group's own flags, each
+  /// once, then the word of a command it groups, or `--help` in its place.
+  static final class CommandWord implements IParameterPreprocessor {
+    @Override
+    public boolean preprocess(
+        Stack<String> arguments, CommandSpec command, ArgSpec argument, Map<String, Object> info) {
+      List<String> ordered = inOrder(arguments);
+      var flags = new LinkedHashSet<String>();
+      int next = 0;
+      while (next < ordered.size()
+          && taken(command).containsKey(ordered.get(next))
+          && flags.add(ordered.get(next))) {
+        next += 1;
+      }
+
+      // The root reads `--json` before any command under it is read, so only the root itself
+      // finds it among its own flags.
+      boolean json = flags.contains(Ae.JSON) || chosenJson(command);
+      if (!json && next < ordered.size() && ordered.get(next).equals(Ae.HELP)) {
+        info.put(USAGE_HELP_REQUESTED, true);
+        return true;
+      }
+
+      Optional<UsageCause> refusal = commandWord(ordered.subList(next, ordered.size()), command);
+      refusal.ifPresent(cause -> {
+        throw new UsageError(command, cause);
+      });
+      return false;
+    }
+  }
+
+  /// Checks the arguments of a command that runs by the table of [ArgumentOrder].
+  static final class Arguments implements IParameterPreprocessor {
+    @Override
+    public boolean preprocess(
+        Stack<String> arguments, CommandSpec command, ArgSpec argument, Map<String, Object> info) {
+      return check(arguments, command, info);
+    }
+  }
+
+  /// Checks the arguments of a command that runs by the table of [ArgumentOrder], and reads the
+  /// value of each option where the option is given, so a value outside its form is the cause only
+  /// if no row above it holds at an argument to its left: the row `invalid_value` stands between
+  /// `missing_option` for a value that is not there and the required options not given at the end.
+  static final class ValuesAsRead implements IParameterPreprocessor {
+    @Override
+    public boolean preprocess(
+        Stack<String> arguments, CommandSpec command, ArgSpec argument, Map<String, Object> info) {
+      return check(
+          arguments, command, info, (words, spec) -> afterCommand(words, spec, Values.AS_READ));
+    }
+  }
+
+  /// When the value of an option is checked against its form.
+  private enum Values {
+    /// After the whole line is accepted, by the converter picocli runs on the value.
+    AT_THE_END,
+    /// At the option, before the arguments to its right are read.
+    AS_READ
+  }
+
+  /// Checks the arguments still to read of a command that runs: returns whether they ask for its
+  /// help, which picocli then prints without reading them, and otherwise throws the usage error of
+  /// the first row of the table of [ArgumentOrder] that holds.
+  static boolean check(Stack<String> arguments, CommandSpec command, Map<String, Object> info) {
+    return check(arguments, command, info, atTheEnd());
+  }
+
+  /// Checks the arguments of `ae fetch snapshot`, whose box or regions decide which options go
+  /// together, by the table of [ArgumentOrder] and [#fetchTogether].
+  static final class FetchSnapshotArguments implements IParameterPreprocessor {
+    @Override
+    public boolean preprocess(
+        Stack<String> arguments, CommandSpec command, ArgSpec argument, Map<String, Object> info) {
+      return check(arguments, command, info, ArgumentOrder::afterFetchSnapshot);
+    }
+  }
+
+  /// Checks the arguments of `ae prune scene` by the table of [ArgumentOrder], and refuses a line
+  /// that any row refuses with `invalid_value`: its command line has one form, an option given
+  /// twice or one it does not take among the lines outside it, and every such line is refused with
+  /// that one cause.
+  static final class OneFormArguments implements IParameterPreprocessor {
+    @Override
+    public boolean preprocess(
+        Stack<String> arguments, CommandSpec command, ArgSpec argument, Map<String, Object> info) {
+      return check(
+          arguments,
+          command,
+          info,
+          (words, spec) ->
+              afterCommand(words, spec, Values.AT_THE_END).map(_ -> UsageCause.INVALID_VALUE));
+    }
+  }
+
+  /// Checks the arguments of `ae component add`, which takes its id among its options in any place,
+  /// by reading them from the left in the order [#afterAdd] gives.
+  static final class AddArguments implements IParameterPreprocessor {
+    @Override
+    public boolean preprocess(
+        Stack<String> arguments, CommandSpec command, ArgSpec argument, Map<String, Object> info) {
+      return check(arguments, command, info, ArgumentOrder::afterAdd);
+    }
+  }
+
+  /// Reads solve arguments left to right, leaving missing values to the final check.
+  static final class SolveArguments implements IParameterPreprocessor {
+    @Override
+    public boolean preprocess(
+        Stack<String> arguments, CommandSpec command, ArgSpec argument, Map<String, Object> info) {
+      if (!chosenJson(command) && inOrder(arguments).contains(Ae.HELP)) {
+        info.put(USAGE_HELP_REQUESTED, true);
+        return true;
+      }
+      return check(arguments, command, info, ArgumentOrder::afterSolve);
+    }
+  }
+
+  /// Finds the first malformed token before checking missing required arguments.
+  private static Optional<UsageCause> afterSolve(List<String> arguments, CommandSpec command) {
+    var options = taken(command);
+    var given = new LinkedHashSet<String>();
+    boolean element = false;
+    boolean sawOption = false;
+    boolean missingValue = false;
+    int next = 0;
+    while (next < arguments.size()) {
+      String word = arguments.get(next);
+      if (!word.startsWith("-")) {
+        if (element || sawOption) return Optional.of(UsageCause.UNEXPECTED_ARGUMENT);
+        if (new Form.Name().read(word).isEmpty()) return Optional.of(UsageCause.INVALID_VALUE);
+        element = true;
+        next++;
+        continue;
+      }
+      sawOption = true;
+      OptionSpec option = options.get(word);
+      if (option == null) return Optional.of(UsageCause.UNKNOWN_OPTION);
+      if (!given.add(word)) return Optional.of(UsageCause.UNEXPECTED_ARGUMENT);
+      // A line that solves every pending element names none of the three that pick one solve.
+      boolean picksOne = element || given.contains(COMPONENT) || given.contains(SOLVER);
+      if (given.contains(STALE) && picksOne) return Optional.of(UsageCause.UNEXPECTED_ARGUMENT);
+      if (option.arity().max() == 0) {
+        next++;
+        continue;
+      }
+      if (next + 1 == arguments.size() || arguments.get(next + 1).startsWith("-")) {
+        missingValue = true;
+        next++;
+        continue;
+      }
+      if (!inForm(option, arguments.get(next + 1))) return Optional.of(UsageCause.INVALID_VALUE);
+      next += 2;
+    }
+    boolean stale = given.contains(STALE);
+    boolean picksOne = element && given.contains(COMPONENT) && given.contains(SOLVER);
+    return missingValue || (!stale && !picksOne)
+        ? Optional.of(UsageCause.MISSING_OPTION)
+        : Optional.empty();
+  }
+
+  /// The reading of the table of [ArgumentOrder] that checks the value of an option at the end.
+  private static Reading atTheEnd() {
+    return (words, spec) -> afterCommand(words, spec, Values.AT_THE_END);
+  }
+
+  /// A reading of the arguments after the words of a command that runs.
+  @FunctionalInterface
+  private interface Reading {
+    /// The cause of the first row that holds, or empty when the arguments are accepted.
+    Optional<UsageCause> cause(List<String> arguments, CommandSpec command);
+  }
+
+  /// Checks the arguments as [#check(Stack, CommandSpec, Map)] does, with the rows of a reading.
+  private static boolean check(
+      Stack<String> arguments, CommandSpec command, Map<String, Object> info, Reading reading) {
+    List<String> ordered = inOrder(arguments);
+    if (!chosenJson(command) && asksForHelp(ordered, command)) {
+      info.put(USAGE_HELP_REQUESTED, true);
+      return true;
+    }
+
+    Optional<UsageCause> refusal = reading.cause(ordered, command);
+    refusal.ifPresent(cause -> {
+      throw new UsageError(command, cause);
+    });
+    return false;
+  }
+
+  // Picocli keeps the next argument on the top of the stack.
+  private static List<String> inOrder(Stack<String> arguments) {
+    var ordered = new ArrayList<>(arguments);
+    Collections.reverse(ordered);
+    return ordered;
+  }
+
+  // Whether the root has read `--json`, which help, being text, never mixes with.
+  private static boolean chosenJson(CommandSpec command) {
+    return command.root().userObject() instanceof Ae ae && ae.rendering() == Rendering.JSON;
+  }
+
+  /// The options a command takes. `--help` is an option of every command for picocli, so that its
+  /// help lists it, but the table reads it as an option no command takes.
+  private static Map<String, OptionSpec> taken(CommandSpec command) {
+    var options = new LinkedHashMap<String, OptionSpec>();
+    for (OptionSpec option : command.options()) {
+      if (!option.usageHelp()) {
+        options.put(option.longestName(), option);
+      }
+    }
+    return options;
+  }
+
+  /// Whether the arguments after the words of a command that runs hold `--help` other than as the
+  /// value of an option the command takes.
+  private static boolean asksForHelp(List<String> arguments, CommandSpec command) {
+    int next = 0;
+    while (next < arguments.size()) {
+      String argument = arguments.get(next);
+      if (argument.equals(Ae.HELP)) {
+        return true;
+      }
+      OptionSpec option = taken(command).get(argument);
+      boolean takesValue = option != null && option.arity().max() > 0;
+      next += takesValue ? 2 : 1;
+    }
+    return false;
+  }
+
+  /// The cause for the arguments of a group after its flags: none (`missing_command`), an option it
+  /// does not take or one given twice before the command word (`unknown_option`), or a word that
+  /// names no command of the group (`unknown_command`).
+  private static Optional<UsageCause> commandWord(List<String> arguments, CommandSpec group) {
+    if (arguments.isEmpty()) {
+      return Optional.of(UsageCause.MISSING_COMMAND);
+    }
+    String word = arguments.getFirst();
+    if (word.startsWith("-")) {
+      return Optional.of(UsageCause.UNKNOWN_OPTION);
+    }
+    if (!group.subcommands().containsKey(word)) {
+      return Optional.of(UsageCause.UNKNOWN_COMMAND);
+    }
+    return Optional.empty();
+  }
+
+  /// The cause for the arguments of a command that runs, by the table of [ArgumentOrder].
+  private static Optional<UsageCause> afterCommand(
+      List<String> arguments, CommandSpec command, Values values) {
+    return afterCommand(arguments, command, values, ArgumentOrder::missing);
+  }
+
+  /// The cause for the arguments of `ae fetch snapshot`, which takes the four options of one box or
+  /// any number of `--region`, by the table of [ArgumentOrder].
+  private static Optional<UsageCause> afterFetchSnapshot(
+      List<String> arguments, CommandSpec command) {
+    return afterCommand(arguments, command, Values.AT_THE_END, ArgumentOrder::fetchTogether);
+  }
+
+  /// What a command line shows once every argument is read: whether the options that were given go
+  /// together, in the order they stand on the line.
+  @FunctionalInterface
+  private interface Together {
+    /// The cause of the first row that holds, or empty when the options go together.
+    Optional<UsageCause> cause(Map<String, OptionSpec> options, Set<String> given);
+  }
+
+  /// The cause when the options of `ae fetch snapshot` that were read do not go together. A line
+  /// with `--region` takes no option of a box, which is found before any region value is read. A
+  /// line without `--region` takes no `--resume`, and has all four options of a box.
+  private static Optional<UsageCause> fetchTogether(
+      Map<String, OptionSpec> options, Set<String> given) {
+    if (given.contains(REGION)) {
+      return given.stream().anyMatch(BOX_OPTIONS::contains)
+          ? Optional.of(UsageCause.UNKNOWN_OPTION)
+          : missing(options, given);
+    }
+
+    if (given.contains(RESUME)) {
+      return Optional.of(UsageCause.UNKNOWN_OPTION);
+    }
+    return given.containsAll(BOX_OPTIONS)
+        ? missing(options, given)
+        : Optional.of(UsageCause.MISSING_OPTION);
+  }
+
+  /// Reads the arguments of a command that runs by the table of [ArgumentOrder], and when all are
+  /// read asks `together` whether the options that were given go together.
+  private static Optional<UsageCause> afterCommand(
+      List<String> arguments, CommandSpec command, Values values, Together together) {
+    Map<String, OptionSpec> options = taken(command);
+    List<PositionalParamSpec> ids = command.positionalParameters();
+    if (ids.isEmpty() && options.isEmpty()) {
+      if (arguments.isEmpty()) {
+        return Optional.empty();
+      }
+      return Optional.of(
+          command.userObject() instanceof DashWordIsAnOption && arguments.getFirst().startsWith("-")
+              ? UsageCause.UNKNOWN_OPTION
+              : UsageCause.UNEXPECTED_ARGUMENT);
+    }
+
+    int next = 0;
+    if (!ids.isEmpty()) {
+      Optional<UsageCause> id = id(arguments, command, ids.getFirst());
+      if (id.isPresent()) {
+        return id;
+      }
+      next = 1;
+    }
+
+    var given = new LinkedHashSet<String>();
+    while (next < arguments.size()) {
+      String name = arguments.get(next);
+      if (!name.startsWith("-")) {
+        return Optional.of(UsageCause.UNEXPECTED_ARGUMENT);
+      }
+      OptionSpec option = options.get(name);
+      if (option == null) {
+        return Optional.of(UsageCause.UNKNOWN_OPTION);
+      }
+      if (!given.add(name) && !option.isMultiValue()) {
+        return Optional.of(UsageCause.UNEXPECTED_ARGUMENT);
+      }
+      if (option.arity().max() == 0) {
+        next += 1;
+      } else if (next + 1 == arguments.size()) {
+        return Optional.of(UsageCause.MISSING_OPTION);
+      } else if (values == Values.AS_READ && !inForm(option, arguments.get(next + 1))) {
+        return Optional.of(UsageCause.INVALID_VALUE);
+      } else {
+        next += 2;
+      }
+    }
+
+    return together.cause(options, given);
+  }
+
+  /// The cause for the arguments of `ae component add`. The id is any word that does not start with
+  /// `-` and is not the value of an option, so it may stand among the options. The arguments are
+  /// read from the left and the first that breaks a rule decides the cause: an option given twice
+  /// that is taken once, an option with no value after it, an option the command does not take, a
+  /// second id, an id or a version outside its form. Only when every argument is read are the
+  /// options that go together judged.
+  private static Optional<UsageCause> afterAdd(List<String> arguments, CommandSpec command) {
+    Map<String, OptionSpec> options = taken(command);
+    // The options given, and the id once it is given.
+    var given = new LinkedHashSet<String>();
+
+    int next = 0;
+    while (next < arguments.size()) {
+      String word = arguments.get(next);
+      OptionSpec option = options.get(word);
+      if (option == null && word.startsWith("-")) {
+        return Optional.of(UsageCause.UNKNOWN_OPTION);
+      }
+      if (option == null) {
+        if (!given.add(ID)) {
+          return Optional.of(UsageCause.UNEXPECTED_ARGUMENT);
+        }
+        if (new Form.ComponentId().read(word).isEmpty()) {
+          return Optional.of(UsageCause.INVALID_VALUE);
+        }
+        next += 1;
+        continue;
+      }
+
+      if (!given.add(word) && !option.isMultiValue()) {
+        return Optional.of(UsageCause.UNEXPECTED_ARGUMENT);
+      }
+      if (next + 1 == arguments.size()) {
+        return Optional.of(UsageCause.MISSING_OPTION);
+      }
+      // The argument after an option that takes a value is that value whatever it starts with.
+      boolean badVersion =
+          word.equals(VERSION)
+              && new Form.ComponentVersion().read(arguments.get(next + 1)).isEmpty();
+      if (badVersion) {
+        return Optional.of(UsageCause.INVALID_VALUE);
+      }
+      next += 2;
+    }
+
+    return addTogether(given);
+  }
+
+  /// The cause when the options of `ae component add` that were read do not go together: files with
+  /// an id, a distribution file or a version, or neither files nor an id, or an id with no
+  /// distribution file.
+  private static Optional<UsageCause> addTogether(Set<String> given) {
+    boolean id = given.contains(ID);
+    boolean files = given.contains(FILE);
+    if (files && (id || given.contains(DISTRIBUTION) || given.contains(VERSION))) {
+      return Optional.of(UsageCause.UNEXPECTED_ARGUMENT);
+    }
+    if ((!id && !files) || (id && !given.contains(DISTRIBUTION))) {
+      return Optional.of(UsageCause.MISSING_OPTION);
+    }
+    return Optional.empty();
+  }
+
+  /// Whether a value is of the form its option's converter reads. An option with no converter of
+  /// [Form] takes any value.
+  private static boolean inForm(OptionSpec option, String value) {
+    return !(option.converters().length == 1 && option.converters()[0] instanceof Form<?> form)
+        || form.read(value).isPresent();
+  }
+
+  /// The cause for the id that comes first after the command word, if any.
+  private static Optional<UsageCause> id(
+      List<String> arguments, CommandSpec command, PositionalParamSpec id) {
+    if (arguments.isEmpty()) {
+      return Optional.of(UsageCause.MISSING_OPTION);
+    }
+    String first = arguments.getFirst();
+    if (first.startsWith("-")) {
+      return Optional.of(
+          taken(command).containsKey(first)
+              ? UsageCause.MISSING_OPTION
+              : UsageCause.UNKNOWN_OPTION);
+    }
+    if (!(id.converters().length == 1 && id.converters()[0] instanceof Form<?> form)) {
+      throw new EngineFault(
+          "id-has-a-form", "the id of `" + command.qualifiedName() + "` names no single form");
+    }
+    return form.read(first).isEmpty() ? Optional.of(UsageCause.INVALID_VALUE) : Optional.empty();
+  }
+
+  /// `missing_option` when a required option was not given.
+  private static Optional<UsageCause> missing(Map<String, OptionSpec> options, Set<String> given) {
+    for (OptionSpec option : options.values()) {
+      if (option.required() && !given.contains(option.longestName())) {
+        return Optional.of(UsageCause.MISSING_OPTION);
+      }
+    }
+    return Optional.empty();
+  }
+}

@@ -1,0 +1,1 @@
+An archive with an entry name twice is refused with the cause duplicate_entry. Verifies R-SCENE-20.

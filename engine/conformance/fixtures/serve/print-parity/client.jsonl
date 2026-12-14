@@ -1,0 +1,8 @@
+{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-32"]}},"processId":null,"rootUri":"file:///site"}}
+{"jsonrpc":"2.0","method":"initialized","params":{}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"languageId":"ae","text":"deck crossing {\n  span = {\n    min = [3, 5, 1]\n    max = [8, 5, 6]\n  }\n  grade = 6.25\n  lift = 0.5\n  piers = [\n    {\n      at = 4\n      height = 2\n      style = plain\n    }\n  ]\n  arms = [west_abut, east_abut]\n}\n","uri":"file:///site/decks.ae","version":1}}}
+{"id":2,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"grade","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":"5.00"}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"contentChanges":[{"text":"deck crossing {\n  span = { min = [3, 5, 1] max = [8, 5, 6] }\n  grade = 5.0\n  lift = 0.5\n  piers = [\n    { at = 4 height = 2 style = plain }\n  ]\n  arms = [west_abut, east_abut]\n}\n"}],"textDocument":{"uri":"file:///site/decks.ae","version":2}}}
+{"id":3,"jsonrpc":"2.0","method":"ae/workspace/members","params":{"path":"decks.ae","start":{"character":0,"line":0}}}
+{"id":4,"jsonrpc":"2.0","method":"shutdown"}
+{"jsonrpc":"2.0","method":"exit"}

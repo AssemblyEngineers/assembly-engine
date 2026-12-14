@@ -1,0 +1,44 @@
+swept alpha {
+  start = {
+    min = [2, 0, 2]
+    max = [2, 0, 2]
+  }
+  bend = {
+    min = [6, 0, 4]
+    max = [6, 0, 4]
+  }
+  end = {
+    min = [6, 2, 8]
+    max = [6, 2, 8]
+  }
+}
+
+swept beta {
+  start = {
+    min = [14, 4, 14]
+    max = [14, 4, 14]
+  }
+  bend = {
+    min = [10, 4, 13]
+    max = [10, 4, 13]
+  }
+  end = {
+    min = [10, 4, 10]
+    max = [10, 4, 10]
+  }
+}
+
+swept gamma {
+  start = {
+    min = [8, 8, 8]
+    max = [8, 8, 8]
+  }
+  bend = {
+    min = [8, 8, 8]
+    max = [8, 8, 8]
+  }
+  end = {
+    min = [8, 8, 8]
+    max = [8, 8, 8]
+  }
+}

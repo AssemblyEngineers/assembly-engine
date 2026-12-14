@@ -1,0 +1,8 @@
+== shows
+The help of `ae` lists `assets` with the line below among its commands, and exits 0. The description starts in the column the longest command name sets, which is `component` here. The other lines of that help belong to the contracts of the other commands (R-ASSETS-33, R-HELP-2).
+== command
+--help
+== exit
+0
+== line
+  assets     Builds the files that renders and scene tiles read.

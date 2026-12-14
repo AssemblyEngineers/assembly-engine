@@ -1,0 +1,9 @@
+{
+  "components": {
+    "fixture.borrower": "sha256:ab4b404d08b90f2562a39f0cf66f6877b81f11ef3222f5e2c226f2d41643b0b9",
+    "fixture.helper": "sha256:11cc1bc97002f38ca82bd1bc4a0b4f79dfeac55a4bcfd0a2e473166b0401c3e3",
+    "fixture.lender": "sha256:a24a3ecb8b515e2e83d18808454ae00b31945adb8775a20844ee381ea4b0b4ae",
+    "fixture.user": "sha256:bc7152c00505a974f966baf1c540f4092e9e05641fc54bf398c62f8bedb2907f"
+  },
+  "libraries": {}
+}

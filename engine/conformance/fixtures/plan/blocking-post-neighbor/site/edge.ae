@@ -1,0 +1,7 @@
+cells edge {
+  box = {
+    min = [15, 0, 1]
+    max = [15, 0, 1]
+  }
+  block = "minecraft:cobblestone_wall"
+}

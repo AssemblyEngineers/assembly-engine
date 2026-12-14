@@ -1,0 +1,1 @@
+Three jars from disk, in an order that is not the lock's: no request, no distribution file, ids from the component.json of each jar, jars stored in the order given, and the lock in code point order. Verifies R-DIST-31, R-DIST-32, R-DIST-33, R-DIST-34.

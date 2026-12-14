@@ -1,0 +1,1 @@
+A move, an insert, a remove, a commit and a cancel before any session, a second begin and a scratch while one is open, a move and a cancel after a commit, and a commit after a cancel are each refused, and no code of the part is called for them. Verifies R-AUTHOR-27.

@@ -1,0 +1,7 @@
+cells magma {
+  box = {
+    min = [6, -1, 12]
+    max = [6, -1, 12]
+  }
+  block = "minecraft:lava"
+}

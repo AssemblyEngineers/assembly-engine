@@ -1,0 +1,2 @@
+floor|cells|no|no|no|-|floor.ae:1:7
+yard|cells|no|no|no|-|yard.ae:1:6

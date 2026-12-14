@@ -1,0 +1,2 @@
+{"command":"index verify","event":"started"}
+{"event":"refused","findings":[{"cause":"inconsistent","code":"AE5003","message":"The ownership index is invalid: the last acceptance file of the manifest's receipt wrote another manifest (inconsistent).","name":"the last acceptance file of the manifest's receipt wrote another manifest","path":"index/manifest.json"}]}

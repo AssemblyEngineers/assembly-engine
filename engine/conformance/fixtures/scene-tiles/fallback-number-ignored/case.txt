@@ -1,0 +1,1 @@
+A block with a texture number of 1e19 in one element and a face with no texture in another: the block is not drawn from its models, so it is the fallback and the number is not looked at, and the tile is built. Verifies R-SCENE-28 and R-SCENE-73.

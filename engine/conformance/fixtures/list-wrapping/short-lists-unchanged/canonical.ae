@@ -1,0 +1,11 @@
+# Two routes.
+route route3 {
+  class = "transport:freeway_13"
+  points = [[-1021, 64, -3130], [-940, 71, -2900]]
+  levels = []
+  station_marks = [1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 1900, 2000, 2100, 2200, 2300, 2400, 2500, 2600]
+}
+
+route spur {
+  points = [[-724, 66, -2590]]
+}

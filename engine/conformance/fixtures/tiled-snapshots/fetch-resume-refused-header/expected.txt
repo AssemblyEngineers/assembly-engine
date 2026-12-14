@@ -1,0 +1,7 @@
+info
+ask 1
+8,0,1,1
+reused 1
+0,0,1,1
+result failed
+journal 6dc0d3583d6abe61eea35d39b570eb9b8b9b222ddfaf54038475b165546ec2cc

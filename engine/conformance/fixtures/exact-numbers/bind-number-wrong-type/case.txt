@@ -1,0 +1,1 @@
+A string, a list and a record are no numbers: each is wrong_type at the value's first character. Verifies R-NUM-13.

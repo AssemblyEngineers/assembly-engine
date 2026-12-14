@@ -1,0 +1,11 @@
+{
+  "roadmarks:lamp": {
+    "default_payload": "CgAAAQAEZ2xvdwEA",
+    "mask": {"fields": [], "properties": [], "transition": []}
+  },
+  "roadmarks:marker": {
+    "default_payload": "CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABXNvbGlkAQAFd2lkdGgDAA==",
+    "design_set": [["lanes"], ["meta", "tint"], ["style"]],
+    "mask": {"fields": [["Owner"]], "properties": [], "transition": []}
+  }
+}

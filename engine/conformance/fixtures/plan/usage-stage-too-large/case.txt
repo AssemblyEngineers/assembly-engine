@@ -1,0 +1,1 @@
+`--stage 2000001` is a usage error: a transaction holds at most 2,000,000 cells (`R-PLAN-290`).

@@ -1,0 +1,8 @@
+route q {
+  width = 4
+}
+
+route r {
+  width = 4
+  arms = []
+}

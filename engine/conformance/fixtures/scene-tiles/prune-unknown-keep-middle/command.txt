@@ -1,0 +1,1 @@
+prune scene --keep aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --keep cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc --keep eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee

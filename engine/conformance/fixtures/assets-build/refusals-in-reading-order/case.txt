@@ -1,0 +1,33 @@
+== shows
+Every source is read before the run refuses, and each one that cannot be used has one finding, in the order of reading: the client, the mods by file name with the jars nested in each right after it, and the packs by their options. A jar that is refused has its nested jars left unread. `progress` is emitted for each of the eight sources, refused or not, and none for a nested jar (R-ASSETS-8, R-ASSETS-9, R-ASSETS-10, R-ASSETS-12, R-ASSETS-22, R-ASSETS-27, R-ASSETS-29).
+== exit
+1
+== stdout
+{"command":"assets build","event":"started","game":"1.20.2","out":"out.zip"}
+{"done":1,"event":"progress","total":8}
+{"done":2,"event":"progress","total":8}
+{"done":3,"event":"progress","total":8}
+{"done":4,"event":"progress","total":8}
+{"done":5,"event":"progress","total":8}
+{"done":6,"event":"progress","total":8}
+{"done":7,"event":"progress","total":8}
+{"done":8,"event":"progress","total":8}
+{"event":"refused","findings":[{"cause":"wrong_game","code":"AE7020","message":"The asset input client.jar cannot be used: wrong_game.","name":"client.jar"},{"cause":"not_a_zip","code":"AE7020","message":"The asset input mods/a.jar cannot be used: not_a_zip.","name":"mods/a.jar"},{"cause":"duplicate_entry","code":"AE7020","message":"The asset input mods/b.jar cannot be used: duplicate_entry.","name":"mods/b.jar"},{"cause":"not_a_zip","code":"AE7020","message":"The asset input mods/c.jar!/META-INF/jars/n.jar cannot be used: not_a_zip.","name":"mods/c.jar!/META-INF/jars/n.jar"},{"cause":"duplicate_entry","code":"AE7020","message":"The asset input mods/c.jar!/META-INF/jars/o.jar cannot be used: duplicate_entry.","name":"mods/c.jar!/META-INF/jars/o.jar"},{"cause":"duplicate_entry","code":"AE7020","message":"The asset input mods/d.jar cannot be used: duplicate_entry.","name":"mods/d.jar"},{"cause":"missing","code":"AE7020","message":"The asset input missing.zip cannot be used: missing.","name":"missing.zip"},{"cause":"not_a_zip","code":"AE7020","message":"The asset input junk.zip cannot be used: not_a_zip.","name":"junk.zip"},{"cause":"duplicate_entry","code":"AE7020","message":"The asset input dup.zip cannot be used: duplicate_entry.","name":"dup.zip"}]}
+== command
+--json
+assets
+build
+--game
+1.20.2
+--client
+client.jar
+--mods
+mods
+--pack
+missing.zip
+--pack
+junk.zip
+--pack
+dup.zip
+--out
+out.zip

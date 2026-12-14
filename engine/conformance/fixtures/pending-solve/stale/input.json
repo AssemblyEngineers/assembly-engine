@@ -1,0 +1,14 @@
+{
+  "findings": [
+    {"id":"route","rule":"R-JOB-10","name":"route","line":1,"code":"AE3005","cause":"stale","message":"The solved data for route is stale.","standing":"error","eligible":true},
+    {"id":"span","rule":"R-SOLVEADMIT-1","name":"span","line":4,"code":"AE3005","cause":"stale","message":"The solved data for span is stale.","standing":"error","eligible":false},
+    {"id":"tie","rule":"R-LOWER-89","name":"tie","line":7,"code":"AE3003","cause":"dependency","message":"tie cannot be lowered: dependency.","standing":"error","failed":["route","span"]},
+    {"id":"cap","rule":"R-PLAN-33","name":"cap","line":10,"code":"AE5007","cause":"nothing_written","message":"cap wrote nothing: nothing_written.","standing":"warning"}
+  ],
+  "geometry": [
+    {"name":"route","lowered":false,"previousX":12},
+    {"name":"span","lowered":false},
+    {"name":"tie","lowered":false,"previousX":13},
+    {"name":"cap","lowered":true,"currentX":3}
+  ]
+}

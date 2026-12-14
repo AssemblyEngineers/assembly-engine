@@ -1,0 +1,3 @@
+fill|0,0,1|minecraft:stone|minecraft:water|-
+water|2,0,0|minecraft:air|minecraft:water|-
+bank|1,0,0|minecraft:air|minecraft:stone|-

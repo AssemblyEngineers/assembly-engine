@@ -1,0 +1,1 @@
+floor, ceil and round of positive values, written as fractions, a decimal and an integer. round takes a half up. Verifies R-NUM-17 and R-NUM-18.

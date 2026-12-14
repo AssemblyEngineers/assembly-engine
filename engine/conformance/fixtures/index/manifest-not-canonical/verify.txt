@@ -1,0 +1,1 @@
+AE5003 not_canonical at index/manifest.json: The ownership index is invalid: the manifest is not canonical JSON (not_canonical).

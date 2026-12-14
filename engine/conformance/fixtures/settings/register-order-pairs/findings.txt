@@ -1,0 +1,8 @@
+AE8014 duplicate_choice p_dup_malformed
+AE8014 empty_choice p_empty_dup
+AE8014 empty_record p_record_field
+AE8014 field_type p_field_optional
+AE8014 malformed_choice p_malformed_record
+AE8014 optional_field p_optional_dup
+AE8016 data_file_setting p_data_element
+AE8016 element_setting p_element_choice

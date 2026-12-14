@@ -1,0 +1,162 @@
+package org.assemblyengine.engine.language;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.language.syntax.Numbers;
+import org.assemblyengine.engine.language.syntax.SourceText;
+import org.assemblyengine.engine.language.syntax.Syntax;
+import org.assemblyengine.engine.language.syntax.Tokens;
+import org.assemblyengine.extension.api.space.Position;
+
+/// Copies the accepted values and their source positions without keeping component code.
+final class BindingProjection {
+  private BindingProjection() {}
+
+  /// Copies each settings block and its values.
+  static List<EditorResult.Setting> settings(
+      List<BoundFile> files, Map<String, Map<Integer, Integer>> ends) {
+    var result = new ArrayList<EditorResult.Setting>();
+    for (BoundFile file : files) {
+      SourceText source = file.parsed().source();
+      for (BoundFile.Classified block : file.blocks()) {
+        if (block instanceof BoundFile.Classified.Settings setting) {
+          result.add(
+              new EditorResult.Setting(
+                  setting.group(),
+                  setting.component(),
+                  position(source, setting.block().type().offset()),
+                  position(source, setting.block().end()),
+                  members(source, setting, Objects.requireNonNull(ends.get(source.path())))));
+        }
+      }
+    }
+    return List.copyOf(result);
+  }
+
+  /// Copies each accepted member and its value range.
+  static Map<String, EditorResult.Value> members(
+      SourceText source, BoundFile.Classified block, Map<Integer, Integer> ends) {
+    var result = new LinkedHashMap<String, EditorResult.Value>();
+    for (Syntax.Member member : Shapes.members(block.block().body())) {
+      var accepted = block.members().byName().get(member.name().text());
+      if (accepted != null) {
+        Syntax.Value syntax = member.value();
+        result.put(
+            member.name().text(),
+            new EditorResult.Value(
+                value(accepted.value(), syntax),
+                position(source, syntax.offset()),
+                position(source, Objects.requireNonNull(ends.get(syntax.offset())))));
+      }
+    }
+    return Map.copyOf(result);
+  }
+
+  /// Indexes the end of each token and each complete nested value in one pass per source.
+  static Map<String, Map<Integer, Integer>> ends(List<BoundFile> files) {
+    var filesByPath = new LinkedHashMap<String, Map<Integer, Integer>>();
+    for (BoundFile file : files) {
+      var ends = new LinkedHashMap<Integer, Integer>();
+      var open = new ArrayDeque<Tokens.Token>();
+      for (Tokens.Token token : Tokens.scan(file.parsed().source())) {
+        String spelling = token.spelling();
+        if (spelling.equals("[") || spelling.equals("{")) open.push(token);
+        else if (spelling.equals("]") || spelling.equals("}"))
+          ends.put(open.pop().start(), token.end());
+        else ends.put(token.start(), token.end());
+      }
+      filesByPath.put(file.parsed().source().path(), Map.copyOf(ends));
+    }
+    return Map.copyOf(filesByPath);
+  }
+
+  private static Place.Position position(SourceText source, int offset) {
+    var at = source.lineColumn(offset);
+    return new Place.Position(source.path(), at.line(), at.column());
+  }
+
+  /// Projects a value in the shape its accepted type gives it.
+  private static JsonValue value(Site.MemberValue accepted, Syntax.Value syntax) {
+    return switch (accepted) {
+      case Site.MemberValue.IntegerValue integer -> new JsonInteger(integer.value());
+      case Site.MemberValue.NumberValue _ -> new JsonString(number(syntax));
+      case Site.MemberValue.BoxValue box ->
+          new JsonObject(
+              Map.of("min", position(box.box().min()), "max", position(box.box().max())));
+      case Site.MemberValue.PositionsValue positions ->
+          new JsonArray(
+              positions.positions().stream().<JsonValue>map(BindingProjection::position).toList());
+      case Site.MemberValue.ElementsValue elements ->
+          new JsonArray(elements.names().stream().<JsonValue>map(JsonString::new).toList());
+      case Site.MemberValue.IntegersValue integers ->
+          new JsonArray(integers.values().stream().<JsonValue>map(JsonInteger::new).toList());
+      case Site.MemberValue.RecordsValue records -> records(records, (Syntax.ListValue) syntax);
+      case Site.MemberValue.ChoiceValue _,
+          Site.MemberValue.ResourceIdValue _,
+          Site.MemberValue.ElementValue _,
+          Site.MemberValue.DataFileValue _,
+          Site.MemberValue.SlotValue _,
+          Site.MemberValue.TextValue _ ->
+          new JsonString(text(syntax));
+      case Site.MemberValue.TextsValue texts ->
+          new JsonArray(texts.texts().stream().<JsonValue>map(JsonString::new).toList());
+    };
+  }
+
+  /// The characters of a string or a word, which JSON holds the same way.
+  private static String text(Syntax.Value syntax) {
+    return switch (syntax) {
+      case Syntax.StringValue string -> string.text();
+      case Syntax.WordValue word -> word.text();
+      case Syntax.IntegerValue _, Syntax.NumberValue _, Syntax.ListValue _, Syntax.RecordValue _ ->
+          throw new IllegalStateException("a bound text has no string or word token");
+    };
+  }
+
+  /// Preserves a number's form in its canonical spelling.
+  private static String number(Syntax.Value syntax) {
+    return switch (syntax) {
+      case Syntax.IntegerValue integer -> integer.text();
+      case Syntax.NumberValue number -> Numbers.canonical(number.text());
+      case Syntax.StringValue _, Syntax.WordValue _, Syntax.ListValue _, Syntax.RecordValue _ ->
+          throw new IllegalStateException("a bound number has no number token");
+    };
+  }
+
+  /// Projects record fields in the order their records occur.
+  private static JsonArray records(Site.MemberValue.RecordsValue records, Syntax.ListValue syntax) {
+    var result = new ArrayList<JsonValue>();
+    for (int i = 0; i < records.records().size(); i++) {
+      var fields = new LinkedHashMap<String, JsonValue>();
+      for (Syntax.Member field : Shapes.members((Syntax.RecordValue) syntax.items().get(i))) {
+        fields.put(
+            field.name().text(),
+            value(
+                Objects.requireNonNull(records.records().get(i).get(field.name().text())),
+                field.value()));
+      }
+      result.add(new JsonObject(fields));
+    }
+    return new JsonArray(result);
+  }
+
+  /// The coordinates of a position in axis order.
+  private static JsonArray position(Position position) {
+    return new JsonArray(
+        List.of(
+            new JsonInteger(position.x()),
+            new JsonInteger(position.y()),
+            new JsonInteger(position.z())));
+  }
+}

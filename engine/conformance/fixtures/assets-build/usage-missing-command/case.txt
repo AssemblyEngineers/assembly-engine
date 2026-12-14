@@ -1,0 +1,8 @@
+== shows
+`ae assets` with no command after it is a usage error: one `AE1003 missing_command` line on standard error and exit status 2 (R-ASSETS-4, R-ASSETS-6).
+== command
+assets
+== exit
+2
+== stderr
+AE1003 missing_command: The command line is not accepted: missing_command.

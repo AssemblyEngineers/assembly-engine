@@ -1,0 +1,21 @@
+== shows
+None of these names is taken: a capital letter in the path or the namespace, a space, a capital extension, a `.mcmeta` file, another extension, an empty name, a name of `.` or `..` in the path or the namespace, a kind other than the three, and files under a folder of the pack's own (R-ASSETS-7).
+== exit
+0
+== stdout
+built: out.zip
+== archive
+sha256:930d2bc8c374d3ed11ecf387a5a942f4580a8e2897f18acb650748d82a5684b9
+assembly-assets.json {"game":"1.20.1","sources":[{"kind":"client","name":"client.jar","supplied":3}]}
+assets/minecraft/blockstates/stone.json client blockstate of stone
+assets/minecraft/models/block/stone.json client model of stone
+assets/minecraft/textures/block/stone.png client texture of stone
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--out
+out.zip

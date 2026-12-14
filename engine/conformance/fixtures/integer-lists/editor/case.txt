@@ -1,0 +1,1 @@
+A member completion item gives INTEGERS as its detail, the block body offers the integers member it does not yet hold, and a hover gives the type with whether the member is optional. Verifies `R-INTS-19` and `R-INTS-20`.

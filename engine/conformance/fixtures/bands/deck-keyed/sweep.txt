@@ -1,0 +1,12 @@
+walked
+corner 0 64 0 0
+corner 6 64 6 0
+corner 12 64 0 0
+key station 0
+section -1 0 0 left
+section 0 0 0 deck
+section 1 0 0 right
+key fraction 1/1
+section -1 0 0 left
+section 0 0 0 deck
+section 1 0 0 right

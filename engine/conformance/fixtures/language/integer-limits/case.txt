@@ -1,0 +1,3 @@
+valid
+Integers at both ends of the signed 64-bit range are in range. This contract does not check
+coordinates against a game's world limits. Verifies `R-LANG-7`.

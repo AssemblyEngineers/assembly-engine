@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Protections",
+  "description": "The content of .ae/protections.json in a site directory: the site's protections, the boxes no plan may write, as apply publishes them with PUT /v1/protections, and the name of the site's site block, which names the list there.",
+  "type": "object",
+  "required": ["protections", "site"],
+  "additionalProperties": false,
+  "properties": {
+    "protections": {
+      "description": "One box for each protection block of the site's design files, in ascending order of the y, then the z, then the x of `min`.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Box"
+      }
+    },
+    "site": {
+      "description": "The name of the site block of the site's site.ae. Apply publishes the list under it, so a server that holds the lists of several sites tells them apart.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "maxLength": 4096
+    }
+  },
+  "$defs": {
+    "Box": {
+      "description": "A box of cells in one dimension, from `min` to `max` inclusive.",
+      "type": "object",
+      "required": ["dimension", "max", "min"],
+      "additionalProperties": false,
+      "properties": {
+        "dimension": {
+          "$ref": "#/$defs/ResourceId"
+        },
+        "min": {
+          "$ref": "#/$defs/Position"
+        },
+        "max": {
+          "$ref": "#/$defs/Position"
+        }
+      }
+    },
+    "ResourceId": {
+      "description": "A resource location, such as `minecraft:stone` or `minecraft:overworld`.",
+      "type": "string",
+      "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+      "maxLength": 256
+    },
+    "Position": {
+      "description": "A cell, `[x, y, z]`.",
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    }
+  }
+}

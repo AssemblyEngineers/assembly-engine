@@ -1,0 +1,1 @@
+The document symbols of a design file include its elements and leave out a settings block, as they leave out the owns block of an element. Verifies R-SET-31.

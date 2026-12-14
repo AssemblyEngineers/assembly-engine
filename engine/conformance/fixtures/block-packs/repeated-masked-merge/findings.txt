@@ -1,0 +1,2 @@
+AE8011 masked_merge .ae/components/e66a749dbe89313be6617df78c2576618c83f72763210e0ef4e5c832dad69ac7.jar minecraft:oak_fence
+AE8011 repeated_merge .ae/components/e66a749dbe89313be6617df78c2576618c83f72763210e0ef4e5c832dad69ac7.jar minecraft:oak_fence

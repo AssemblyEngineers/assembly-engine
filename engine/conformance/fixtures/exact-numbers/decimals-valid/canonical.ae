@@ -1,0 +1,9 @@
+route r {
+  half = 0.5
+  grade = 6.25
+  below = -0.5
+  small = 0.05
+  long = 10.001
+  neg = -12.75
+  zero = 0.0
+}

@@ -1,0 +1,1 @@
+The site of fetch-resume-all-stored, every tile stored and listed by the journal, fetched again with --resume from a mod that speaks protocol 0.1.0. The fetch needs no stream, and still sends GET /v1/info and is refused with AE6018 too_old, so the journal and the tiles stay and no manifest is written. Verifies R-TILE-53.

@@ -1,0 +1,3 @@
+a_deck|deck|bridge/-|-|a_deck.ae:1:6
+b_deck|deck|bridge/-|-|b_deck.ae:1:6
+c_deck|deck|bridge/-|-|c_deck.ae:1:6

@@ -1,0 +1,60 @@
+### Types
+| `Authoring` | interface | `void register(AuthoringRegistry registry)` |
+| `AuthoringRegistry` | interface | `void tool(ToolDeclaration tool)`, `void solver(SolverDeclaration solver)` |
+| `ToolDeclaration` | record | `Name name`, `List<Name> kinds`, `List<Handle> handles`, `Tool tool`, `List<Pick> picks`, `List<ToolRange> ranges` |
+| `Handle` | record | `Name name`, `List<Axis> axes`, `long snap` |
+| `Range` | record | `Point min`, `Point max` |
+| `Axis` | enum | `X`, `Y`, `Z` |
+| `Point` | record | `long x`, `long y`, `long z` |
+| `HandlePoint` | record | `Name handle`, `int index`, `Point position`, `Optional<Range> range` |
+| `Tool` | interface | `Session begin(Element element)`, `Session scratch(Name kind, Name element)` |
+| `Session` | interface | `State state()`, `State move(Name handle, int index, Point to)`, `State insert(Name handle, int index, Point at)`, `State remove(Name handle, int index)`, `State pick(Name pick, List<Name> elements)`, `State range(Name range, Rational from, Rational to)`, `Proposal commit()`, `void cancel()` |
+| `State` | record | `List<HandlePoint> handles`, `Proposal proposal`, `List<OverlayMark> overlay` |
+| `Proposal` | record | `List<Edit> edits` |
+| `Edit` | record | `Name member`, `String text`; factories `static Edit word(Name member, Name word)`, `static Edit words(Name member, List<Name> words)` and `static Edit string(Name member, String text)` |
+| `SolverDeclaration` | record | `Name name`, `List<Name> kinds`, `Solver solver` |
+| `Solver` | interface | `Outcome solve(Problem problem, Job job)` |
+| `Problem` | interface | `Element element()`, `Element named(Name element)`, `Setting setting(Name group, Name setting)`, `WorldView world()`, `Box bounds()`, `List<Box> protections()`, `List<Position> stranded(List<Position> removed)` |
+| `Job` | interface | `void progress(long done, long total)`, `void progress(long done)`, `boolean cancelled()` |
+| `Outcome` | sealed interface | permits `Solution`, `Stopped` |
+| `Solution` | record | implements `Outcome`: `Name member`, `ByteBuffer data`, `String summary`, `List<Stop> stops`, `List<StoreFile> storeFiles` |
+| `Stopped` | record | implements `Outcome`: `String summary`, `List<Stop> stops` |
+| `Stop` | record | `String reason`, `Box box` |
+| `Pick` | record | `Name name`, `List<Name> kinds`, `int min`, `int max` |
+| `ToolRange` | record | `Name name` |
+| `OverlayMark` | sealed interface | permits `OverlayLine`, `OverlayOutline`, `OverlayColumn` |
+| `OverlayStyle` | enum | `GUIDE`, `PROPOSED`, `WARNING` |
+| `OverlayLine` | record | implements `OverlayMark`: `List<Position> points`, `OverlayStyle style` |
+| `OverlayOutline` | record | implements `OverlayMark`: `List<Position> points`, `boolean closed`, `OverlayStyle style` |
+| `OverlayColumn` | record | implements `OverlayMark`: `long x`, `long z`, `long fromY`, `long toY`, `OverlayStyle style` |
+| `ToolInputRefused` | final class | `ToolInputRefused()` |
+
+### Tool gestures
+| `ToolDeclaration` | record | `Name name`, `List<Name> kinds`, `List<Handle> handles`, `Tool tool`, `List<Pick> picks`, `List<ToolRange> ranges`, `Optional<ToolGesture> gesture` |
+| `Session` | interface | `State state()`, `State move(Name handle, int index, Point to)`, `State insert(Name handle, int index, Point at)`, `State remove(Name handle, int index)`, `State pick(Name pick, List<Name> elements)`, `State range(Name range, Rational from, Rational to)`, `State gesture(GestureInput input)`, `Proposal commit()`, `void cancel()` |
+| `ToolGesture` | sealed interface | permits `BoxGesture`, `SequenceGesture` |
+| `BoxGesture` | record | implements `ToolGesture` |
+| `SequenceGesture` | record | implements `ToolGesture`: `int min`, `int max`, `boolean closed` |
+| `GestureInput` | sealed interface | permits `BoxInput`, `SequenceInput` |
+| `BoxInput` | record | implements `GestureInput`: `Position first`, `Position second` |
+| `SequenceInput` | record | implements `GestureInput`: `List<Position> points` |
+
+### Solver inputs
+| `Problem` | interface | `SnapshotWorld world()`, `List<ElementArea> otherAreas()` |
+| `SnapshotWorld` | interface | extends `org.assemblyengine.extension.api.rule.WorldView`; `BlockState blockState(int x, int y, int z)`, `boolean hasBlockEntity(int x, int y, int z)` |
+| `ElementArea` | record | `Name element`, `Name kind`, `Name member`, `Box box` |
+biome `String biome(int x, int y, int z)`
+
+### Solver private store
+| `StoreName` | record | `Optional<Name> owner`, `String filename` |
+| `Problem` | interface | `List<StoreName> storeNames()`, `Optional<ByteBuffer> storeFile(StoreName name)` |
+| `StoreFile` | record | `StoreName name`, `ByteBuffer data` |
+| `Solution` | record | `List<StoreFile> storeFiles` |
+
+### Peer areas
+| `Problem` | interface | `List<ElementAreaPath> otherAreaPaths()` |
+| `ElementAreaPath` | record | `ElementArea area`, `String memberPath` |
+
+### Stop subjects
+| `Stop` | record | `String reason`, `Box box`, `Optional<StopSubject> subject`; overloads `Stop(String reason, Box box)` and `Stop(String reason, Box box, StopSubject subject)` |
+| `StopSubject` | record | `Name element`, `Name member`, `OptionalInt row`, `Optional<Name> field`; overloads `StopSubject(Name element, Name member)`, `StopSubject(Name element, Name member, int row)` and `StopSubject(Name element, Name member, int row, Name field)` |

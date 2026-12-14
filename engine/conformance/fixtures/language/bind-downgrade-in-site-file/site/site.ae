@@ -1,0 +1,13 @@
+site hall {
+  language = 1
+  dimension = "minecraft:overworld"
+  bounds = {
+    min = [0, 0, 0]
+    max = [15, 15, 15]
+  }
+}
+
+downgrade floor {
+  code = "AE4090"
+  reason = ""
+}

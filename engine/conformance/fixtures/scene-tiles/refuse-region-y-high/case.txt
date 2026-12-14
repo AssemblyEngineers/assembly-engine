@@ -1,0 +1,1 @@
+A region whose y reaches 30000001: refused as a region, though the y of a region does not change the tiles. Verifies R-SCENE-17.

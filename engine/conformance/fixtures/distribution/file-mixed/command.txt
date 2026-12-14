@@ -1,0 +1,8 @@
+component
+add
+--file
+bedrock.jar
+--file
+left.jar
+--file
+base.jar

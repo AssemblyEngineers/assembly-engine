@@ -1,0 +1,6 @@
+{
+  "components": {
+    "fixture.clock": "sha256:82b881ed670c83618176cb1077d5b3c5dff48df66b49449fd917c7dd9ef1993b"
+  },
+  "libraries": {}
+}

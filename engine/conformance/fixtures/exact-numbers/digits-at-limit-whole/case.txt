@@ -1,0 +1,1 @@
+A decimal with a whole part of exactly 256 digits, positive and negative, is refused as number_out_of_range since no such value fits 64 bits, but its canonical form is still worked out: the zeros that end the digits after the point are dropped, and the minus sign is no digit of the whole part. Verifies R-NUM-5 and R-NUM-9.

@@ -1,0 +1,5 @@
+1|missing|absent|current|none
+2|missing|absent|stale|stale
+2|answer|stale|stale|stale
+2|mesh|stale|current|stale
+2|raw|invalid|current|invalid

@@ -1,0 +1,4 @@
+{"id":1,"jsonrpc":"2.0","result":{"capabilities":{"codeActionProvider":{"codeActionKinds":["quickfix"]},"completionProvider":{},"definitionProvider":true,"documentFormattingProvider":true,"documentSymbolProvider":true,"experimental":{"ae":{"context":true,"diagnosticDetails":true,"protocol":1,"status":true}},"hoverProvider":true,"positionEncoding":"utf-32","referencesProvider":true,"textDocumentSync":{"change":1,"openClose":true,"save":true}}}}
+{"error":{"code":-32700,"message":"Parse error"},"id":null,"jsonrpc":"2.0"}
+{"jsonrpc":"2.0","method":"ae/resync"}
+{"error":{"code":-32801,"message":"Content modified"},"id":3,"jsonrpc":"2.0"}

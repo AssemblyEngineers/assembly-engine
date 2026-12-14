@@ -1,0 +1,4 @@
+wall|3,0,0|minecraft:stone|minecraft:air|-
+lever|2,0,0|minecraft:lever[face=wall,facing=south,powered=false]|minecraft:air|slab
+slab|1,0,0|minecraft:oak_slab[type=bottom,waterlogged=true]|minecraft:air|lever
+water|0,0,0|minecraft:water|minecraft:air|-

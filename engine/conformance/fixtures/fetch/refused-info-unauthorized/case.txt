@@ -1,0 +1,1 @@
+A 401 refusal of the info is the finding AE6001 with cause unauthorized, as it is for any other request, and nothing else is asked for or stored.

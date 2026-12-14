@@ -1,0 +1,6 @@
+invalid
+A design file whose second line holds a string of three characters before an exclamation mark
+that no sentence of `file` allows there. The characters take two, three and four bytes in
+UTF-8, and four UTF-16 units, so the finding is at column 17 only when a column counts code
+points: counting bytes gives 23 and counting UTF-16 units gives 18. Verifies `R-LANG-5`,
+`R-LANG-34`.

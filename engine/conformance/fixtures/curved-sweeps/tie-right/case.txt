@@ -1,0 +1,1 @@
+Legs on the exact diagonal, where the two candidates of each step are as near the line, so each tie goes to the candidate on the right of the walk. Verifies `R-LOWER-383`.

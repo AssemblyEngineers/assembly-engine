@@ -1,0 +1,2 @@
+GET /index.json
+GET /index.json

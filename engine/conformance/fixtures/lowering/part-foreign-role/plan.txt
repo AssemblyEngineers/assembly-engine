@@ -1,0 +1,8 @@
+element knob
+element quay
+role shapes:body body false
+write 2 0 2 minecraft:dirt minecraft:air quay shapes:body
+write 3 0 2 minecraft:dirt minecraft:air quay shapes:body
+write 4 0 2 minecraft:dirt minecraft:air quay shapes:body
+write 5 0 2 minecraft:dirt minecraft:air quay shapes:body
+write 6 0 2 minecraft:dirt minecraft:air quay shapes:body

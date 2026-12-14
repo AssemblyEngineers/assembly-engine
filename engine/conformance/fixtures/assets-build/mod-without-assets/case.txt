@@ -1,0 +1,23 @@
+== shows
+A mod that has only code and metadata gives nothing and is no error: the manifest lists it with `supplied` 0, and its class is never read (R-ASSETS-1, R-ASSETS-25).
+== exit
+0
+== stdout
+built: out.zip
+== archive
+sha256:166dd3cd421ee8c8765b2ffeaf91d2e720098b2ebeeced8dc5923cea7945947f
+assembly-assets.json {"game":"1.20.1","sources":[{"kind":"client","name":"client.jar","supplied":3},{"kind":"mod","name":"code.jar","supplied":0}]}
+assets/minecraft/blockstates/stone.json client blockstate of stone
+assets/minecraft/models/block/stone.json client model of stone
+assets/minecraft/textures/block/stone.png client texture of stone
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--mods
+mods
+--out
+out.zip

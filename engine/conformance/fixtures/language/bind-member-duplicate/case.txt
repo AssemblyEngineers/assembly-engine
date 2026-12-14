@@ -1,0 +1,5 @@
+invalid
+A box with two `max` members and an element with two `block` members. Every member of a
+duplicated name gets a finding at its name. Each value is checked as if it were the only one,
+so the second block's malformed id is reported, and the box, which has two `max`, is not
+checked for inversion. Verifies `R-LANG-15`, `R-LANG-18`, `R-LANG-32`, `R-LANG-33`.

@@ -1,0 +1,14 @@
+== shows
+A server that is not listening is an I/O failure at its address without the query, with exit status 4 (R-QUERY-9, R-QUERY-10).
+== command
+info
+--servers
+servers.json
+--server
+main
+== servers
+{"main": {"key": "Zml4dHVyZS1rZXk=", "port": {closed}, "sandbox": false, "sites": ["{site}"]}}
+== exit
+4
+== stderr
+io failure http://127.0.0.1:{closed}/v1/info: requesting the server failed: ConnectException

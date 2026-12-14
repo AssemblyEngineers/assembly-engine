@@ -1,0 +1,1 @@
+The snapshot the plan was made from, read before the apply: no write cell of the applied plan holds its to, so all 256 differ. The difference is the verdict, although the snapshot was read before the apply finished.

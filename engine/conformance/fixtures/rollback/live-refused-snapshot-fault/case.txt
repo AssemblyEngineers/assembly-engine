@@ -1,0 +1,1 @@
+A refusal of the read whose code is a cause of AE6001 is AE6001, and a rollback receipt is not written (R-ROLLBACK-205).

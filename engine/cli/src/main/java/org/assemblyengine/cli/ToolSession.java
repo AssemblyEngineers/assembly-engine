@@ -1,0 +1,122 @@
+package org.assemblyengine.cli;
+
+import java.util.List;
+import java.util.Optional;
+import org.assemblyengine.authoring.Catalog;
+import org.assemblyengine.authoring.OfferedTool;
+import org.assemblyengine.authoring.Sessions;
+import org.assemblyengine.authoring.api.Handle;
+import org.assemblyengine.authoring.api.HandlePoint;
+import org.assemblyengine.authoring.api.Point;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Name;
+
+/// Dispatches validated calls to one loaded tool and retains its latest successful state.
+final class ToolSession {
+  private final OfferedTool tool;
+  private final Sessions sessions;
+  private List<HandlePoint> points = List.of();
+
+  ToolSession(Catalog catalog, OfferedTool tool) {
+    this.tool = tool;
+    sessions = new Sessions(catalog);
+  }
+
+  /// Opens the selected captured element and records its initial state.
+  Sessions.Answer begin(Element element) {
+    return remember(sessions.begin(tool, element));
+  }
+
+  /// Opens a new element and records its initial state.
+  Sessions.Answer scratch(Name kind, Name name) {
+    return remember(sessions.scratch(tool, kind, name));
+  }
+
+  /// Whether a declared handle admits this index in its current state.
+  boolean valid(String name, long index, PointOperation operation) {
+    boolean declared =
+        tool.declaration().handles().stream().anyMatch(handle -> handle.name().text().equals(name));
+    long count = points.stream().filter(point -> point.handle().text().equals(name)).count();
+    return declared
+        && index >= 0
+        && (operation == PointOperation.INSERT ? index <= count : index < count);
+  }
+
+  /// Insertion may name the position immediately after the last existing point.
+  enum PointOperation {
+    INSERT,
+    EXISTING
+  }
+
+  /// Calls a move after applying the current point's constraints.
+  Optional<Sessions.Answer> move(Name name, int index, Point requested) {
+    Handle handle =
+        tool.declaration().handles().stream()
+            .filter(candidate -> candidate.name().equals(name))
+            .findFirst()
+            .orElseThrow();
+    HandlePoint point =
+        points.stream()
+            .filter(candidate -> candidate.handle().equals(name) && candidate.index() == index)
+            .findFirst()
+            .orElseThrow();
+    return ToolMotion.move(handle, point, requested)
+        .map(position -> remember(sessions.move(name, index, position)));
+  }
+
+  /// Calls insert with snapped movable coordinates and retains the returned state.
+  Sessions.Answer insert(Name name, int index, Point position) {
+    Handle handle =
+        tool.declaration().handles().stream()
+            .filter(candidate -> candidate.name().equals(name))
+            .findFirst()
+            .orElseThrow();
+    return remember(sessions.insert(name, index, ToolMotion.insert(handle, position)));
+  }
+
+  /// Calls remove and retains the returned state.
+  Sessions.Answer remove(Name name, int index) {
+    return remember(sessions.remove(name, index));
+  }
+
+  /// Calls commit once and forgets the state.
+  Sessions.Answer commit() {
+    points = List.of();
+    return sessions.commit();
+  }
+
+  /// Calls cancel once and forgets the state.
+  Sessions.Answer cancel() {
+    points = List.of();
+    return sessions.cancel();
+  }
+
+  /// Calls one validated input without publishing its selection or numeric value yet.
+  Sessions.Answer input(ToolInputs.Checked input) {
+    return remember(
+        switch (input) {
+          case ToolInputs.Checked.Selection selection ->
+              sessions.pick(new Name(selection.name()), selection.elements());
+          case ToolInputs.Checked.Range range ->
+              sessions.range(
+                  new Name(range.name()),
+                  ToolInputs.rational(range.value().from()),
+                  ToolInputs.rational(range.value().to()));
+          case ToolInputs.Checked.Placement placement ->
+              sessions.gesture(placement.request().input());
+          case ToolInputs.Checked.Refused _ ->
+              throw new IllegalArgumentException("a refused input has no callback");
+        });
+  }
+
+  /// Retains a valid state and forgets it when the callback ends the session.
+  private Sessions.Answer remember(Sessions.Answer answer) {
+    if (answer instanceof Sessions.Answer.Stated stated) {
+      points = stated.state().handles();
+    } else if (!(answer instanceof Sessions.Answer.Refused)
+        && !(answer instanceof Sessions.Answer.InputRefused)) {
+      points = List.of();
+    }
+    return answer;
+  }
+}

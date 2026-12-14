@@ -1,0 +1,38 @@
+component example.p1
+group p_data_element
+setting road ELEMENT optional
+setting table DATA_FILE optional
+component example.p2
+group p_element_choice
+setting mode CHOICE optional
+setting road ELEMENT optional
+component example.p3
+group p_empty_dup
+setting twice CHOICE optional a a
+setting none CHOICE optional
+component example.p4
+group p_dup_malformed
+setting bad CHOICE optional Bad
+setting twice CHOICE optional a a
+component example.p5
+group p_malformed_record
+setting stretches RECORDS optional
+setting bad CHOICE optional Bad
+component example.p6
+group p_record_field
+setting stretches RECORDS optional
+field span POSITIONS required
+setting empty RECORDS optional
+component example.p7
+group p_field_optional
+setting loose RECORDS optional
+field from INTEGER optional
+setting stretches RECORDS optional
+field span POSITIONS required
+component example.p8
+group p_optional_dup
+setting twice RECORDS optional
+field from INTEGER required
+field from INTEGER required
+setting loose RECORDS optional
+field to INTEGER optional

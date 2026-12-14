@@ -1,0 +1,2 @@
+{"command":"index diff","event":"started","snapshot":"34901d16"}
+{"event":"finished","findings":[{"cause":"wrong_files","code":"AE5003","message":"The ownership index is invalid: index/notes.txt is not a file of the index (wrong_files).","name":"index/notes.txt is not a file of the index","path":"index"}],"verdict":"not_checked"}

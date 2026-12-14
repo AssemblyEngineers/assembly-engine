@@ -1,0 +1,1 @@
+The store after the fetch of fetch-fresh-fails: the tile of the earlier fetch, the tile of the fetch that started over and the journal that now lists only the second. Prune keeps the tile the journal lists, so the fetch can be resumed, and removes the earlier tile, which nothing lists. Verifies R-TILE-39 and R-TILE-41.

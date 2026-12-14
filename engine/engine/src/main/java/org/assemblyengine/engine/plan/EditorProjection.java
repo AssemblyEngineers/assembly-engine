@@ -1,0 +1,631 @@
+package org.assemblyengine.engine.plan;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.core.DigestPrefix;
+import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.EngineFault;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.language.Kinds;
+import org.assemblyengine.engine.language.Site;
+import org.assemblyengine.engine.language.SiteCheck;
+import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.plan.core.Digests;
+import org.assemblyengine.engine.registry.ComponentRegistry;
+import org.assemblyengine.engine.registry.Loaded;
+import org.assemblyengine.engine.registry.LockedJars;
+import org.assemblyengine.engine.registry.Registration;
+import org.assemblyengine.engine.store.SnapshotLoad;
+import org.assemblyengine.engine.store.StoredKind;
+import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.read.Read;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.sync.protocol.Registry;
+
+/// Projects a compile's retained facts into the exported editor result.
+final class EditorProjection {
+  private EditorProjection() {}
+
+  /// Projects a compile made with both stored files, judging its status from the compile alone.
+  static EditorResult of(Planner.Compilation compilation) {
+    var selection =
+        new StoredInputs.Selection(
+            compilation
+                .stored()
+                .map(stored ->
+                    new StoredInputs.Selected<SnapshotLoad>(
+                        new DigestPrefix(stored.snapshotDigest()),
+                        new Outcome.Done<>(stored.snapshotLoad()))),
+            compilation
+                .stored()
+                .map(stored ->
+                    new StoredInputs.Selected<StoredInputs.RegistryInput>(
+                        new DigestPrefix(digest(stored.registryFile().fileName())),
+                        new Outcome.Done<>(
+                            new StoredInputs.RegistryInput(
+                                stored.registryFile(), stored.registry())))));
+    return of(compilation, EditorStatus.planned(selection, compilation), selection);
+  }
+
+  /// Projects a source-only compile: its findings, sources, bound elements and metadata, with no
+  /// cells, since no element was lowered.
+  static EditorResult of(Planner.SourceOnly compile, StoredInputs.Selection selection) {
+    List<EditorResult.Diagnostic> findings =
+        compile.findings().stream()
+            .map(f -> new EditorResult.Diagnostic(f, Finding.Standing.of(f, Set.of())))
+            .toList();
+    Planner.Captured captured = compile.captured();
+    Optional<EditorResult.Bound> bound =
+        captured
+            .elements()
+            .map(elements ->
+                new EditorResult.Bound(
+                    captured.inputs().orElseThrow(),
+                    elements.stream()
+                        .map(element ->
+                            element(
+                                element,
+                                Map.of(),
+                                captured.solved().getOrDefault(element.name(), Map.of())))
+                        .toList(),
+                    Optional.empty(),
+                    captured.settings(),
+                    captured.registeredLoad(),
+                    compile
+                        .site()
+                        .flatMap(site ->
+                            captured.data().map(data -> authoring(site, data, selection)))));
+    return new EditorResult(
+        findings,
+        captured.designs().map(EditorProjection::sources).orElse(Map.of()),
+        captured.registryInputs(),
+        captured.inputs(),
+        captured.metadata(),
+        bound,
+        EditorStatus.sourceOnly(selection, compile));
+  }
+
+  /// Projects designs read with no compile: their sources and the lock and jars, and nothing a
+  /// check finds, since no check ran. Its status lists no check and no stored file for the same
+  /// reason.
+  static EditorResult parsed(
+      SiteDirectory.Capture designs,
+      List<EditorResult.Input> registryInputs,
+      List<EditorResult.Input> inputs) {
+    var status =
+        new EditorResult.Status(
+            new EditorResult.Stored.Unselected(), new EditorResult.Stored.Unselected(), List.of());
+    return new EditorResult(
+        List.of(),
+        sources(designs),
+        registryInputs,
+        Optional.of(inputs),
+        Optional.empty(),
+        Optional.empty(),
+        status);
+  }
+
+  /// Copies the effective design bytes a compile captured.
+  private static Map<String, EditorResult.Source> sources(SiteDirectory.Capture designs) {
+    var sources = new LinkedHashMap<String, EditorResult.Source>();
+    designs.effective().forEach((path, bytes) -> sources.put(path, new EditorResult.Source(bytes)));
+    return sources;
+  }
+
+  /// The block ids of a registry dump in code point order, which completion offers.
+  static List<String> blockIds(Registry registry) {
+    return registry.blocks().keySet().stream().sorted(CodePointOrder.INSTANCE).toList();
+  }
+
+  /// A stored file's digest: its name without `.json`.
+  private static String digest(String fileName) {
+    return fileName.substring(0, fileName.length() - ".json".length());
+  }
+
+  /// The findings, source bytes and binding checkpoint of this one compile.
+  static EditorResult of(
+      Planner.Compilation compilation,
+      EditorResult.Status status,
+      StoredInputs.Selection selection) {
+    List<EditorResult.Diagnostic> findings =
+        switch (compilation.outcome()) {
+          case Outcome.Refused<Planner.Built> refused ->
+              refused.findings().stream()
+                  .map(f -> new EditorResult.Diagnostic(f, Finding.Standing.of(f, Set.of())))
+                  .toList();
+          case Outcome.Done<Planner.Built> done ->
+              done.value().plan().findings().stream()
+                  .map(f ->
+                      new EditorResult.Diagnostic(
+                          f, Finding.Standing.of(f, done.value().plan().downgraded())))
+                  .toList();
+        };
+    Map<String, EditorResult.Source> sources =
+        compilation.designs().map(EditorProjection::sources).orElse(Map.of());
+    Optional<EditorResult.Bound> bound =
+        compilation
+            .elements()
+            .map(elements ->
+                new EditorResult.Bound(
+                    compilation.inputs().orElseThrow(),
+                    elements.stream()
+                        .map(element ->
+                            element(
+                                element,
+                                compilation.cells().orElse(Map.of()),
+                                compilation.solved().getOrDefault(element.name(), Map.of())))
+                        .toList(),
+                    compilation.design(),
+                    compilation.settings(),
+                    compilation.registeredLoad(),
+                    compilation
+                        .site()
+                        .flatMap(site ->
+                            compilation.data().map(data -> authoring(site, data, selection)))));
+    return new EditorResult(
+        findings,
+        sources,
+        compilation.registryInputs(),
+        compilation.inputs(),
+        compilation.metadata(),
+        bound,
+        status);
+  }
+
+  /// Captures only named data and the digests computed from this binding's values.
+  private static EditorResult.AuthoringCapture authoring(
+      Site bound, Map<String, byte[]> captured, StoredInputs.Selection selection) {
+    var files = new TreeMap<String, EditorResult.Source>(CodePointOrder.INSTANCE);
+    bound
+        .dataFiles()
+        .forEach(path ->
+            files.put(
+                path,
+                new EditorResult.Source(java.util.Objects.requireNonNull(captured.get(path)))));
+    var digests = new Digests(bound.extensions(), captured);
+    var paths = new TreeMap<String, Map<String, String>>(CodePointOrder.INSTANCE);
+    var own = new TreeMap<String, EditorResult.Source>(CodePointOrder.INSTANCE);
+    var named = new TreeMap<String, EditorResult.Source>(CodePointOrder.INSTANCE);
+    var texts = new TreeMap<String, EditorResult.Source>(CodePointOrder.INSTANCE);
+    bound
+        .extensions()
+        .forEach(element -> {
+          var members = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+          element
+              .members()
+              .forEach((name, value) -> {
+                if (value instanceof Site.MemberValue.DataFileValue file) {
+                  members.put(name, file.path());
+                }
+              });
+          paths.put(element.name(), members);
+          own.put(element.name(), new EditorResult.Source(digests.own(element.name())));
+          named.put(element.name(), new EditorResult.Source(digests.named(element.name())));
+          texts.put(element.name(), new EditorResult.Source(digests.memberTexts(element.name())));
+        });
+    var protections = new TreeMap<String, EditorResult.Box>(CodePointOrder.INSTANCE);
+    bound.namedProtections().forEach((name, box) -> protections.put(name, box(box)));
+    Optional<EditorResult.SiteConstraints> constraints =
+        protections.size() == bound.protections().size()
+                && Set.copyOf(bound.namedProtections().values())
+                    .equals(Set.copyOf(bound.protections()))
+            ? Optional.of(
+                new EditorResult.SiteConstraints(
+                    box(bound.bounds()), protections, world(selection), registry(selection)))
+            : Optional.empty();
+    return new EditorResult.AuthoringCapture(files, paths, own, named, constraints, texts);
+  }
+
+  /// Retains the selected snapshot's checked files, distinguishing no selection from a failed read.
+  private static Optional<EditorResult.WorldSelection> world(StoredInputs.Selection selection) {
+    if (selection.snapshot().isEmpty())
+      return Optional.of(new EditorResult.WorldSelection.Absent());
+    if (!(selection.snapshot().orElseThrow().outcome()
+        instanceof Outcome.Done<SnapshotLoad>(var load))) return Optional.empty();
+    var files = new TreeMap<String, EditorResult.Source>(CodePointOrder.INSTANCE);
+    load.capturedFiles().forEach((path, bytes) -> files.put(path, new EditorResult.Source(bytes)));
+    return Optional.of(new EditorResult.WorldSelection.Selected(load.path(), files));
+  }
+
+  /// Retains the selected registry's checked bytes, distinguishing absence from failed reads.
+  private static Optional<EditorResult.RegistrySelection> registry(
+      StoredInputs.Selection selection) {
+    if (selection.registry().isEmpty())
+      return Optional.of(new EditorResult.RegistrySelection.Absent());
+    return selection
+        .registryInput()
+        .<EditorResult.RegistrySelection>map(input ->
+            new EditorResult.RegistrySelection.Selected(
+                ".ae/registry/" + input.file().fileName(),
+                new EditorResult.Source(input.file().bytes())));
+  }
+
+  private static EditorResult.Box box(Box box) {
+    return new EditorResult.Box(
+        box.min().x(), box.min().y(), box.min().z(), box.max().x(), box.max().y(), box.max().z());
+  }
+
+  /// Copies only immutable registration and registry data from this compile, so nothing the editor
+  /// keeps holds component code. Without a registry dump the block ids are empty.
+  static EditorResult.Metadata metadata(Loaded components, List<String> blockIds) {
+    var byName = new LinkedHashMap<String, Registration>();
+    components
+        .registrations()
+        .forEach(registration ->
+            byName.put(registration.component() + " " + registration.name(), registration));
+
+    Kinds kinds = components.kinds();
+    var registered = new ArrayList<EditorResult.Kind>();
+    kinds
+        .components()
+        .forEach((component, byKind) ->
+            byKind.forEach((name, members) -> {
+              Registration registration = byName.get(component + " " + name);
+              if (registration == null) {
+                throw new EngineFault(
+                    "bound-kind-is-registered", component + " registered no " + name);
+              }
+              registered.add(kind(members, registration));
+            }));
+    var groups = new ArrayList<EditorResult.Group>();
+    kinds
+        .groups()
+        .forEach((component, group) ->
+            groups.add(
+                group(
+                    component,
+                    group,
+                    EditorPresentation.settings(
+                        java.util.Objects.requireNonNull(components.settings().get(component))
+                            .presentation()))));
+    return new EditorResult.Metadata(registered, kinds.libraries(), blockIds, groups);
+  }
+
+  /// The kinds and groups of settings the editor sees for kinds declared with no registration
+  /// behind them: each has its members and nothing a registration adds, no features, reads or
+  /// presentation.
+  static EditorResult.Metadata metadata(Kinds kinds) {
+    var declared = new ArrayList<EditorResult.Kind>();
+    kinds
+        .components()
+        .forEach((component, byKind) ->
+            byKind.forEach((name, members) ->
+                declared.add(
+                    kind(
+                        component,
+                        name,
+                        members,
+                        new Annotations(
+                            List.of(), List.of(), Map.of(), EditorResult.Presentation.EMPTY)))));
+    var groups = new ArrayList<EditorResult.Group>();
+    kinds
+        .groups()
+        .forEach((component, group) ->
+            groups.add(group(component, group, EditorResult.Presentation.EMPTY)));
+    return new EditorResult.Metadata(declared, kinds.libraries(), List.of(), groups);
+  }
+
+  /// Retains the registered lock and the uses resolved by this binding.
+  static Optional<EditorResult.RegisteredLoad> registeredLoad(
+      Loaded components, SiteCheck.Inspection inspection) {
+    return components
+        .fingerprints()
+        .flatMap(fingerprints ->
+            inspection
+                .uses()
+                .map(names -> {
+                  var locked = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+                  fingerprints.forEach((id, fingerprint) -> locked.put(id, fingerprint.text()));
+                  var jars = new TreeMap<String, EditorResult.Source>(CodePointOrder.INSTANCE);
+                  components
+                      .jarBytes()
+                      .forEach((path, bytes) -> jars.put(path, new EditorResult.Source(bytes)));
+                  return new EditorResult.RegisteredLoad(
+                      locked,
+                      names,
+                      components.lockBytes(),
+                      Optional.of(jars),
+                      Optional.of(components.capturedLibraries()));
+                }));
+  }
+
+  /// The members of a kind or of a group of settings as the editor sees them: each member's type,
+  /// which of them a block may leave out, the words of each choice and the fields of each records
+  /// member.
+  private record Shape(
+      Map<String, String> members,
+      Set<String> optional,
+      Map<String, List<String>> choices,
+      Map<String, List<EditorResult.Field>> fields) {}
+
+  /// The shape of members as binding sees them, in the order they are given.
+  private static Shape shape(Map<String, Kinds.Declared> declared) {
+    var members = new LinkedHashMap<String, String>();
+    var optional = new LinkedHashSet<String>();
+    var choices = new LinkedHashMap<String, List<String>>();
+    var fields = new LinkedHashMap<String, List<EditorResult.Field>>();
+    declared.forEach((member, shape) -> {
+      members.put(member, shape.type().name());
+      if (shape.optional()) {
+        optional.add(member);
+      }
+      if (shape.type() == Kinds.Type.CHOICE) {
+        choices.put(member, shape.choices());
+      }
+      if (shape.type() == Kinds.Type.RECORDS) {
+        fields.put(
+            member,
+            shape.fields().stream()
+                .map(field ->
+                    new EditorResult.Field(
+                        field.name(), field.type().name(), field.optional(), field.choices()))
+                .toList());
+      }
+    });
+    return new Shape(members, optional, choices, fields);
+  }
+
+  /// The group of settings a component declared, with the members it holds.
+  private static EditorResult.Group group(
+      String component, Kinds.Group group, EditorResult.Presentation presentation) {
+    Shape shape = shape(group.members());
+    return new EditorResult.Group(
+        component,
+        group.name(),
+        shape.members(),
+        shape.optional(),
+        shape.choices(),
+        shape.fields(),
+        presentation);
+  }
+
+  /// One kind's members with the features, reads and description its registration gives.
+  private static EditorResult.Kind kind(
+      Map<String, Kinds.Declared> declared, Registration registration) {
+    List<EditorResult.Feature> features =
+        registration.features().stream()
+            .map(feature -> new EditorResult.Feature(feature.name().text(), feature.type().name()))
+            .toList();
+    List<EditorResult.KindRead> reads =
+        registration.reads().stream().map(EditorProjection::kindRead).toList();
+    return kind(
+        registration.component(),
+        registration.name(),
+        declared,
+        new Annotations(
+            features,
+            reads,
+            peerAreas(registration.members()),
+            EditorPresentation.of(registration)));
+  }
+
+  /// What a registration adds to a kind's declared members.
+  private record Annotations(
+      List<EditorResult.Feature> features,
+      List<EditorResult.KindRead> reads,
+      Map<String, List<String>> peerAreas,
+      EditorResult.Presentation presentation) {}
+
+  /// One kind's members with the annotations a registration, if any, gives.
+  private static EditorResult.Kind kind(
+      String component,
+      String name,
+      Map<String, Kinds.Declared> declared,
+      Annotations annotations) {
+    Shape shape = shape(declared);
+    var solved = new TreeSet<String>(CodePointOrder.INSTANCE);
+    declared.forEach((member, declaration) -> {
+      if (declaration.solved()) solved.add(member);
+    });
+    return new EditorResult.Kind(
+        component,
+        name,
+        shape.members(),
+        annotations.features(),
+        annotations.reads(),
+        Optional.empty(),
+        shape.optional(),
+        shape.choices(),
+        shape.fields(),
+        Optional.of(solved),
+        annotations.peerAreas(),
+        annotations.presentation());
+  }
+
+  /// Retains only the declarations explicitly marked for other solvers.
+  private static Map<String, List<String>> peerAreas(List<Member> members) {
+    var roles = new LinkedHashMap<String, List<String>>();
+    for (Member member : members) {
+      if (member.peerArea()) {
+        roles.put(member.name().text(), List.of());
+      } else if (member.type() == Member.Type.RECORDS) {
+        var fields =
+            member.fields().stream()
+                .filter(Member::peerArea)
+                .map(field -> field.name().text())
+                .toList();
+        if (!fields.isEmpty()) roles.put(member.name().text(), fields);
+      }
+    }
+    return roles;
+  }
+
+  /// A read as the editor knows it. A digest has no feature or role to name.
+  private static EditorResult.KindRead kindRead(Read read) {
+    return switch (read) {
+      case Read.OfFeature feature ->
+          new EditorResult.KindRead(
+              feature.member().text(), EditorResult.ReadKind.FEATURE, feature.feature().text());
+      case Read.OfFacet facet ->
+          new EditorResult.KindRead(
+              facet.member().text(), EditorResult.ReadKind.FACET, facet.role().text());
+      case Read.OfComposedFacet composed ->
+          new EditorResult.KindRead(
+              composed.member().text(),
+              EditorResult.ReadKind.COMPOSED_FACET,
+              composed.role().text());
+      case Read.OfDigest digest ->
+          new EditorResult.KindRead(digest.member().text(), EditorResult.ReadKind.DIGEST, "");
+    };
+  }
+
+  /// Projects the retained cells, leaving an element unlowered when no cells were produced for it.
+  static EditorResult.Element element(
+      SiteCheck.BoundElement element,
+      Map<String, List<EditorCells.Cell>> cells,
+      Map<String, EditorResult.SolveState> solved) {
+    List<EditorCells.Cell> found = cells.get(element.name());
+    Optional<List<EditorResult.Cell>> projected =
+        Optional.ofNullable(found)
+            .map(list ->
+                list.stream()
+                    .map(cell ->
+                        new EditorResult.Cell(
+                            cell.at().x(),
+                            cell.at().y(),
+                            cell.at().z(),
+                            EditorResult.Role.valueOf(cell.role().name()),
+                            cell.role() == EditorCells.Role.ADOPT
+                                ? Optional.empty()
+                                : Optional.of(cell.block())))
+                    .toList());
+    return new EditorResult.Element(
+        element.name(),
+        element.kind(),
+        element.component(),
+        element.start(),
+        element.end(),
+        element.nameStart(),
+        element.nameEnd(),
+        projected.flatMap(EditorProjection::box),
+        projected,
+        element.members(),
+        solved);
+  }
+
+  /// Finds the smallest inclusive box of a nonempty cell set.
+  private static Optional<EditorResult.Box> box(List<EditorResult.Cell> cells) {
+    if (cells.isEmpty()) {
+      return Optional.empty();
+    }
+    long minX = Long.MAX_VALUE, minY = Long.MAX_VALUE, minZ = Long.MAX_VALUE;
+    long maxX = Long.MIN_VALUE, maxY = Long.MIN_VALUE, maxZ = Long.MIN_VALUE;
+    for (EditorResult.Cell cell : cells) {
+      minX = Math.min(minX, cell.x());
+      minY = Math.min(minY, cell.y());
+      minZ = Math.min(minZ, cell.z());
+      maxX = Math.max(maxX, cell.x());
+      maxY = Math.max(maxY, cell.y());
+      maxZ = Math.max(maxZ, cell.z());
+    }
+    return Optional.of(new EditorResult.Box(minX, minY, minZ, maxX, maxY, maxZ));
+  }
+
+  /// Fingerprints the exact bytes captured by the compile, sorted by kind and path.
+  static List<EditorResult.Input> inputs(
+      SiteDirectory.Capture designs,
+      List<EditorResult.Input> registryInputs,
+      List<EditorResult.Input> stored,
+      Map<String, byte[]> data,
+      Set<String> absentData) {
+    var inputs = new ArrayList<EditorResult.Input>();
+    var effective = designs.effective();
+    effective.forEach((path, bytes) -> inputs.add(input("design", path, bytes)));
+    if (!effective.containsKey("site.ae")) inputs.add(absent("design", "site.ae"));
+    designs.disk().forEach((path, bytes) -> inputs.add(input("disk", path, bytes)));
+    designs.absent().forEach(path -> inputs.add(absent("disk", path)));
+    inputs.addAll(registryInputs);
+    data.forEach((path, bytes) -> inputs.add(input("data", path, bytes)));
+    absentData.forEach(path -> inputs.add(absent("data", path)));
+    inputs.addAll(stored);
+    inputs.sort(
+        Comparator.comparing(EditorResult.Input::kind, CodePointOrder.INSTANCE)
+            .thenComparing(EditorResult.Input::path, CodePointOrder.INSTANCE));
+    return List.copyOf(inputs);
+  }
+
+  /// The identity records of both stored files of a compile made with them. A tiled snapshot's is
+  /// its manifest, whose bytes name each tile by its digest.
+  static List<EditorResult.Input> stored(StoredInputs.Loaded stored) {
+    return List.of(
+        input("snapshot", stored.snapshotLoad().path(), stored.snapshotLoad().bytes()),
+        input(
+            "registry",
+            StoredKind.REGISTRY.directory() + "/" + stored.registryFile().fileName(),
+            stored.registryFile().bytes()));
+  }
+
+  /// The identity records of the selected stored files that were read. A selection that names no
+  /// readable file contributes no record, as an unselected one does, since no lowering used it.
+  static List<EditorResult.Input> stored(StoredInputs.Selection selection) {
+    var records = new ArrayList<EditorResult.Input>();
+    selection
+        .snapshot()
+        .ifPresent(selected -> {
+          if (selected.outcome() instanceof Outcome.Done<SnapshotLoad> done) {
+            SnapshotLoad load = done.value();
+            records.add(input("snapshot", load.path(), load.bytes()));
+          }
+        });
+    selection
+        .registryInput()
+        .ifPresent(read ->
+            records.add(
+                input(
+                    "registry",
+                    StoredKind.REGISTRY.directory() + "/" + read.file().fileName(),
+                    read.file().bytes())));
+    return List.copyOf(records);
+  }
+
+  /// Fingerprints the lock and every named jar, including refused and absent inputs.
+  static List<EditorResult.Input> registryInputs(ComponentRegistry.Inspection inspection) {
+    var inputs = new ArrayList<EditorResult.Input>();
+    inputs.add(
+        inspection
+            .lockBytes()
+            .map(bytes -> input("lock", "ae.lock", bytes))
+            .orElseGet(() -> absent("lock", "ae.lock")));
+    inspection.jarBytes().forEach((path, bytes) -> inputs.add(input("jar", path, bytes)));
+    inspection.absentJars().forEach(path -> inputs.add(absent("jar", path)));
+    inputs.sort(
+        Comparator.comparing(EditorResult.Input::kind, CodePointOrder.INSTANCE)
+            .thenComparing(EditorResult.Input::path, CodePointOrder.INSTANCE));
+    return List.copyOf(inputs);
+  }
+
+  /// Fingerprints the lock and every jar it names as they were read without a load, recording them
+  /// as [#registryInputs(ComponentRegistry.Inspection)] does.
+  static List<EditorResult.Input> registryInputs(LockedJars.Read read) {
+    var inputs = new ArrayList<EditorResult.Input>();
+    inputs.add(
+        read.lock()
+            .map(bytes -> input("lock", "ae.lock", bytes))
+            .orElseGet(() -> absent("lock", "ae.lock")));
+    read.jars().forEach((path, bytes) -> inputs.add(input("jar", path, bytes)));
+    read.absent().forEach(path -> inputs.add(absent("jar", path)));
+    inputs.sort(
+        Comparator.comparing(EditorResult.Input::kind, CodePointOrder.INSTANCE)
+            .thenComparing(EditorResult.Input::path, CodePointOrder.INSTANCE));
+    return List.copyOf(inputs);
+  }
+
+  private static EditorResult.Input input(String kind, String path, byte[] bytes) {
+    return new EditorResult.Input(kind, path, Optional.of(Fingerprint.of(bytes).digits()));
+  }
+
+  private static EditorResult.Input absent(String kind, String path) {
+    return new EditorResult.Input(kind, path, Optional.empty());
+  }
+}

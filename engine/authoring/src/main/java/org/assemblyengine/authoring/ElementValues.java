@@ -1,0 +1,90 @@
+package org.assemblyengine.authoring;
+
+import java.nio.ByteBuffer;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.Name;
+
+/// What the worker is given of an element that a tool or a solver reads: its component, its name,
+/// the members its kind declares, the value of each member it holds as JSON of the member's type,
+/// its digest, the bytes of each file its data file members name, and the digest of each element
+/// its element members name that the kind declares a read of.
+///
+/// @param component the id of the component that registered the element's kind
+/// @param name the element's name
+/// @param members the members the kind declares, in the order declared
+/// @param values the value of each member the element holds, by member name
+/// @param digest the digest of the element's own members, 32 bytes
+/// @param dataFiles the bytes of each file a held data file member names, by member name
+/// @param digests for each element member whose digest the kind reads, the digest of each element
+///   it names, in the order of its names, by member name
+/// @param presentation the kind's captured presentation, including member and field defaults
+public record ElementValues(
+    String component,
+    Name name,
+    List<Member> members,
+    Map<String, JsonValue> values,
+    ByteBuffer digest,
+    Map<String, ByteBuffer> dataFiles,
+    Map<String, List<ByteBuffer>> digests,
+    EditorResult.Presentation presentation) {
+  /// Copies the parts, each buffer as a read-only copy of its remaining bytes.
+  ///
+  /// @throws IllegalArgumentException when a value names a member the kind does not declare
+  public ElementValues {
+    Objects.requireNonNull(component, "an element needs its component");
+    Objects.requireNonNull(name, "an element needs its name");
+    Objects.requireNonNull(presentation, "a kind needs its captured presentation");
+    members = List.copyOf(members);
+    values = Map.copyOf(values);
+    digest = copied(digest);
+    dataFiles = Map.copyOf(copiedValues(dataFiles));
+    digests = Map.copyOf(copiedLists(digests));
+
+    for (String held : values.keySet()) {
+      if (members.stream().noneMatch(member -> member.name().text().equals(held))) {
+        throw new IllegalArgumentException("the kind of " + name.text() + " declares no " + held);
+      }
+    }
+  }
+
+  /// A read-only view of the digest of its own position, so reading it changes nothing another
+  /// reader sees.
+  @Override
+  public ByteBuffer digest() {
+    return digest.duplicate();
+  }
+
+  /// The element a part reads, its settings read from the site's.
+  public Element element(SiteSettings settings) {
+    return new WorkerElement(this, settings);
+  }
+
+  private static Map<String, ByteBuffer> copiedValues(Map<String, ByteBuffer> buffers) {
+    var copied = new TreeMap<String, ByteBuffer>(CodePointOrder.INSTANCE);
+    buffers.forEach((key, bytes) -> copied.put(key, copied(bytes)));
+    return copied;
+  }
+
+  /// The lists of buffers, each buffer a read-only copy.
+  private static Map<String, List<ByteBuffer>> copiedLists(Map<String, List<ByteBuffer>> lists) {
+    var copied = new TreeMap<String, List<ByteBuffer>>(CodePointOrder.INSTANCE);
+    lists.forEach(
+        (key, buffers) -> copied.put(key, buffers.stream().map(ElementValues::copied).toList()));
+    return copied;
+  }
+
+  /// A read-only copy of a buffer's remaining bytes, leaving the buffer given as it was.
+  static ByteBuffer copied(ByteBuffer bytes) {
+    var copy = ByteBuffer.allocate(bytes.remaining());
+    copy.put(bytes.duplicate());
+    return copy.flip().asReadOnlyBuffer();
+  }
+}

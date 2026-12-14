@@ -1,0 +1,1 @@
+Two --keep selectors name two manifests, and a third manifest names nothing. Prune keeps both named manifests and all their tiles, whichever selector comes first, and removes the third manifest and its one tile that no kept manifest lists. Verifies R-TILE-39 and R-TILE-41.

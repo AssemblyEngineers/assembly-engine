@@ -1,0 +1,1 @@
+A view that is a Name but neither top, iso nor a view the plan's views.json holds is refused once the plan is read, and the site is left as it was (R-RNDR-4, R-RNDR-71).

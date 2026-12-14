@@ -1,0 +1,7 @@
+component
+add
+fixture.earthworks
+--version
+1.2.0
+--distribution
+{config}/distribution.json

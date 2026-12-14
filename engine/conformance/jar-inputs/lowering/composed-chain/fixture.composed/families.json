@@ -1,0 +1,16 @@
+{
+  "minecraft:oak_fence": {
+    "mask": {
+      "fields": [],
+      "properties": [],
+      "transition": []
+    },
+    "merge": [
+      "east",
+      "north",
+      "south",
+      "waterlogged",
+      "west"
+    ]
+  }
+}

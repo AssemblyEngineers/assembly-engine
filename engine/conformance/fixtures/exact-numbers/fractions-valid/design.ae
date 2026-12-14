@@ -1,0 +1,8 @@
+route r {
+  half = 1/2
+  below = -1/2
+  third = 1/3
+  whole = 9/1
+  zero = 0/1
+  small = 3/1000
+}

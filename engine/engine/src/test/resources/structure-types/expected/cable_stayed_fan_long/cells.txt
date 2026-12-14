@@ -1,0 +1,197 @@
+brace 0 12 diagonal east 12 32 0 5 20 0
+brace 1 12 steep east 12 32 0 7 20 0
+brace 2 12 steep east 12 32 0 10 20 0
+brace 3 12 steep west 12 32 0 14 20 0
+brace 4 12 steep west 12 32 0 17 20 0
+brace 5 12 diagonal west 12 32 0 19 20 0
+set 0 20 -2 deck
+set 1 20 -2 deck
+set 2 20 -2 deck
+set 3 20 -2 deck
+set 4 20 -2 deck
+set 5 20 -2 deck
+set 6 20 -2 deck
+set 7 20 -2 deck
+set 8 20 -2 deck
+set 9 20 -2 deck
+set 10 20 -2 deck
+set 11 20 -2 deck
+set 12 20 -2 deck
+set 13 20 -2 deck
+set 14 20 -2 deck
+set 15 20 -2 deck
+set 16 20 -2 deck
+set 17 20 -2 deck
+set 18 20 -2 deck
+set 19 20 -2 deck
+set 20 20 -2 deck
+set 21 20 -2 deck
+set 22 20 -2 deck
+set 23 20 -2 deck
+set 24 20 -2 deck
+set 0 20 -1 deck
+set 1 20 -1 deck
+set 2 20 -1 deck
+set 3 20 -1 deck
+set 4 20 -1 deck
+set 5 20 -1 deck
+set 6 20 -1 deck
+set 7 20 -1 deck
+set 8 20 -1 deck
+set 9 20 -1 deck
+set 10 20 -1 deck
+set 11 20 -1 deck
+set 12 20 -1 deck
+set 13 20 -1 deck
+set 14 20 -1 deck
+set 15 20 -1 deck
+set 16 20 -1 deck
+set 17 20 -1 deck
+set 18 20 -1 deck
+set 19 20 -1 deck
+set 20 20 -1 deck
+set 21 20 -1 deck
+set 22 20 -1 deck
+set 23 20 -1 deck
+set 24 20 -1 deck
+set 0 20 0 deck
+set 1 20 0 deck
+set 2 20 0 deck
+set 3 20 0 deck
+set 4 20 0 deck
+set 5 20 0 stay_diagonal east
+set 6 20 0 deck
+set 7 20 0 stay_steep east
+set 8 20 0 deck
+set 9 20 0 deck
+set 10 20 0 stay_steep east
+set 11 20 0 deck
+set 12 20 0 deck
+set 13 20 0 deck
+set 14 20 0 stay_steep west
+set 15 20 0 deck
+set 16 20 0 deck
+set 17 20 0 stay_steep west
+set 18 20 0 deck
+set 19 20 0 stay_diagonal west
+set 20 20 0 deck
+set 21 20 0 deck
+set 22 20 0 deck
+set 23 20 0 deck
+set 24 20 0 deck
+set 0 20 1 deck
+set 1 20 1 deck
+set 2 20 1 deck
+set 3 20 1 deck
+set 4 20 1 deck
+set 5 20 1 deck
+set 6 20 1 deck
+set 7 20 1 deck
+set 8 20 1 deck
+set 9 20 1 deck
+set 10 20 1 deck
+set 11 20 1 deck
+set 12 20 1 deck
+set 13 20 1 deck
+set 14 20 1 deck
+set 15 20 1 deck
+set 16 20 1 deck
+set 17 20 1 deck
+set 18 20 1 deck
+set 19 20 1 deck
+set 20 20 1 deck
+set 21 20 1 deck
+set 22 20 1 deck
+set 23 20 1 deck
+set 24 20 1 deck
+set 0 20 2 deck
+set 1 20 2 deck
+set 2 20 2 deck
+set 3 20 2 deck
+set 4 20 2 deck
+set 5 20 2 deck
+set 6 20 2 deck
+set 7 20 2 deck
+set 8 20 2 deck
+set 9 20 2 deck
+set 10 20 2 deck
+set 11 20 2 deck
+set 12 20 2 deck
+set 13 20 2 deck
+set 14 20 2 deck
+set 15 20 2 deck
+set 16 20 2 deck
+set 17 20 2 deck
+set 18 20 2 deck
+set 19 20 2 deck
+set 20 20 2 deck
+set 21 20 2 deck
+set 22 20 2 deck
+set 23 20 2 deck
+set 24 20 2 deck
+set 6 21 0 stay_diagonal east
+set 7 21 0 stay_steep east
+set 10 21 0 stay_steep east
+set 12 21 0 tower
+set 14 21 0 stay_steep west
+set 17 21 0 stay_steep west
+set 18 21 0 stay_diagonal west
+set 6 22 0 stay_diagonal east
+set 8 22 0 stay_steep east
+set 10 22 0 stay_steep east
+set 12 22 0 tower
+set 14 22 0 stay_steep west
+set 16 22 0 stay_steep west
+set 18 22 0 stay_diagonal west
+set 7 23 0 stay_diagonal east
+set 8 23 0 stay_steep east
+set 11 23 0 stay_steep east
+set 12 23 0 tower
+set 14 23 0 stay_steep west
+set 16 23 0 stay_steep west
+set 17 23 0 stay_diagonal west
+set 7 24 0 stay_diagonal east
+set 9 24 0 stay_steep east
+set 11 24 0 stay_steep east
+set 12 24 0 tower
+set 13 24 0 stay_steep west
+set 15 24 0 stay_steep west
+set 17 24 0 stay_diagonal west
+set 8 25 0 stay_diagonal east
+set 9 25 0 stay_steep east
+set 11 25 0 stay_steep east
+set 12 25 0 tower
+set 13 25 0 stay_steep west
+set 15 25 0 stay_steep west
+set 16 25 0 stay_diagonal west
+set 9 26 0 stay_diagonal east
+set 10 26 0 stay_steep east
+set 11 26 0 stay_steep east
+set 12 26 0 tower
+set 13 26 0 stay_steep west
+set 15 26 0 stay_steep west
+set 16 26 0 stay_diagonal west
+set 9 27 0 stay_diagonal east
+set 10 27 0 stay_steep east
+set 11 27 0 stay_steep east
+set 12 27 0 tower
+set 13 27 0 stay_steep west
+set 14 27 0 stay_steep west
+set 15 27 0 stay_diagonal west
+set 10 28 0 stay_steep east
+set 11 28 0 stay_steep east
+set 12 28 0 tower
+set 13 28 0 stay_steep west
+set 14 28 0 stay_steep west
+set 10 29 0 stay_diagonal east
+set 11 29 0 stay_steep east
+set 12 29 0 tower
+set 13 29 0 stay_steep west
+set 14 29 0 stay_diagonal west
+set 11 30 0 stay_steep east
+set 12 30 0 tower
+set 13 30 0 stay_steep west
+set 11 31 0 stay_diagonal east
+set 12 31 0 tower
+set 13 31 0 stay_diagonal west
+set 12 32 0 tower

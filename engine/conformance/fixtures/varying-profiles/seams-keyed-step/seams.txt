@@ -1,0 +1,4 @@
+seam -1 64 -1
+seam 0 64 -1
+seam 1 64 5
+seam 1 65 5

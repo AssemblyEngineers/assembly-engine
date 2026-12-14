@@ -1,0 +1,51 @@
+{
+  "minecraft:oak_fence": {
+    "mask": {"properties": ["east", "north", "south", "west"], "fields": [], "transition": []},
+    "connections": {
+      "north": {
+        "direction": "north",
+        "connected": "true",
+        "unconnected": "false",
+        "neighbors": [
+          {"block": "minecraft:oak_fence"},
+          {"block": "minecraft:oak_fence_gate", "when": {"facing": "east"}},
+          {"block": "minecraft:oak_fence_gate", "when": {"facing": "west"}},
+          {"block": "minecraft:stone"}
+        ]
+      },
+      "south": {
+        "direction": "south",
+        "connected": "true",
+        "unconnected": "false",
+        "neighbors": [
+          {"block": "minecraft:oak_fence"},
+          {"block": "minecraft:oak_fence_gate", "when": {"facing": "east"}},
+          {"block": "minecraft:oak_fence_gate", "when": {"facing": "west"}},
+          {"block": "minecraft:stone"}
+        ]
+      },
+      "west": {
+        "direction": "west",
+        "connected": "true",
+        "unconnected": "false",
+        "neighbors": [
+          {"block": "minecraft:oak_fence"},
+          {"block": "minecraft:oak_fence_gate", "when": {"facing": "north"}},
+          {"block": "minecraft:oak_fence_gate", "when": {"facing": "south"}},
+          {"block": "minecraft:stone"}
+        ]
+      },
+      "east": {
+        "direction": "east",
+        "connected": "true",
+        "unconnected": "false",
+        "neighbors": [
+          {"block": "minecraft:oak_fence"},
+          {"block": "minecraft:oak_fence_gate", "when": {"facing": "north"}},
+          {"block": "minecraft:oak_fence_gate", "when": {"facing": "south"}},
+          {"block": "minecraft:stone"}
+        ]
+      }
+    }
+  }
+}

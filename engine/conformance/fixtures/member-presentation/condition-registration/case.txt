@@ -1,0 +1,3 @@
+- Refuse unknown, non-choice, self, and cross-scope controllers, including an unknown closure controller. `R-PRESENT-8`
+- Refuse empty, repeated, foreign or display words even when the controller exists. `R-PRESENT-9`
+- Refuse `closedWhen` on a non-POSITIONS member or field even with a valid controller. `R-PRESENT-10`

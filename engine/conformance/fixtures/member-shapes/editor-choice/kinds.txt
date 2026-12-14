@@ -1,0 +1,2 @@
+kind route
+member mode CHOICE required viaduct tunnel surface

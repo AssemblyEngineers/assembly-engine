@@ -1,0 +1,10 @@
+== shows
+`--json` is written before `assets`, so after it the option is not one the command takes: `unknown_option` (R-ASSETS-3, R-ASSETS-4, R-ASSETS-6).
+== exit
+2
+== stderr
+AE1003 unknown_option: The command line is not accepted: unknown_option.
+== command
+assets
+build
+--json

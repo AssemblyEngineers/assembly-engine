@@ -1,0 +1,1 @@
+A word as the value of `plan`, a `DATA_FILE` member whose file a solve writes. A design must not write such a member, so it gets `AE2341` `not_accepted` at its name. It is a string member all the same, so the word also gets `wrong_type` with the fix that adds quotes, and once the fix is applied `not_accepted` remains. Verifies `R-WORD-12`.

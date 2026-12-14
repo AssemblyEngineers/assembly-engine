@@ -1,0 +1,3 @@
+AE1004 number_out_of_range design.ae 4:7
+AE1004 number_out_of_range design.ae 5:7
+AE1004 number_out_of_range design.ae 6:7

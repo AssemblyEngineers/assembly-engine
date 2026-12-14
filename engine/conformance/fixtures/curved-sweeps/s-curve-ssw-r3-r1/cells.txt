@@ -1,0 +1,91 @@
+station 0 0 64 0 south
+station 1 0 64 1 south
+station 2 -1 64 1 south
+station 3 -1 64 2 south
+station 4 -1 64 3 south
+station 5 -1 64 4 south
+station 6 -2 64 4 south
+station 7 -2 64 5 south
+station 8 -2 64 6 south
+station 9 -3 64 6 south
+station 10 -3 64 7 south
+station 11 -3 64 8 south
+station 12 -4 64 8 west
+station 13 -4 64 9 west
+station 14 -5 64 9 west
+station 15 -6 64 9 west
+station 16 -7 64 9 west
+station 17 -8 64 9 west
+station 18 -8 64 8 west
+station 19 -9 64 8 west
+station 20 -10 64 8 west
+station 21 -10 64 7 west
+station 22 -11 64 7 west
+station 23 -12 64 7 west
+station 24 -13 64 7 west
+station 25 -13 64 6 west
+station 26 -14 64 6 west
+station 27 -14 64 7 south
+station 28 -15 64 7 south
+station 29 -15 64 8 south
+station 30 -15 64 9 south
+station 31 -15 64 10 south
+station 32 -16 64 10 south
+station 33 -16 64 11 south
+station 34 -16 64 12 south
+station 35 -17 64 12 south
+station 36 -17 64 13 south
+station 37 -17 64 14 south
+station 38 -17 64 15 south
+station 39 -18 64 15 south
+station 40 -18 64 16 south
+set 0 64 0 deck
+set -1 64 1 deck
+set 0 64 1 deck
+set -1 64 2 deck
+set -1 64 3 deck
+set -2 64 4 deck
+set -1 64 4 deck
+set -2 64 5 deck
+set -14 64 6 deck
+set -13 64 6 deck
+set -3 64 6 deck
+set -2 64 6 deck
+set -15 64 7 deck
+set -14 64 7 deck
+set -13 64 7 deck
+set -12 64 7 deck
+set -11 64 7 deck
+set -10 64 7 deck
+set -3 64 7 deck
+set -15 64 8 deck
+set -10 64 8 deck
+set -9 64 8 deck
+set -8 64 8 deck
+set -4 64 8 deck
+set -3 64 8 deck
+set -15 64 9 deck
+set -8 64 9 deck
+set -7 64 9 deck
+set -6 64 9 deck
+set -5 64 9 deck
+set -4 64 9 deck
+set -16 64 10 deck
+set -15 64 10 deck
+set -16 64 11 deck
+set -17 64 12 deck
+set -16 64 12 deck
+set -17 64 13 deck
+set -17 64 14 deck
+set -18 64 15 deck
+set -17 64 15 deck
+set -18 64 16 deck
+point lamps 0 -2 64 0 south
+point lamps 5 -3 64 4 south
+point lamps 10 -5 64 7 south
+point lamps 15 -6 64 7 west
+point lamps 20 -10 64 6 west
+point lamps 25 -13 64 4 west
+point lamps 30 -17 64 9 south
+point lamps 35 -19 64 12 south
+point lamps 40 -20 64 16 south

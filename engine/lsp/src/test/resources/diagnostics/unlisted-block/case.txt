@@ -1,0 +1,3 @@
+A well-formed block id that the selected registry does not list.
+base: one-box
+inputs: both

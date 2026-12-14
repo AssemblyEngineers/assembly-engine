@@ -1,0 +1,7 @@
+{
+  "components": {
+    "fixture.needy": "sha256:e56ad950386d6d0119c4271506672d9b49cd8d264469a08419a0f4c05df9182c",
+    "fixture.selfish": "sha256:d6a1fa4fe89ae09ff3303f736b4a09948b63cb101aaf12926109add345a923cf"
+  },
+  "libraries": {}
+}

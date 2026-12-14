@@ -1,0 +1,1 @@
+The index lists the jar of fixture.bedrock as fixture.mislabeled. The registry's check of the new lock refuses it as wrong_id, placed at the jar, and nothing is written. Verifies R-DIST-29, R-DIST-30.

@@ -1,0 +1,1 @@
+The list alone is 102 code points, and the member name and the equals sign take the line past 120 before the indentation is added, so the list is wrapped. Verifies R-WRAP-2.

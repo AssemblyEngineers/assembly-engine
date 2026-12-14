@@ -1,0 +1,1 @@
+The snapshot of the scratch cell's chunk ends below the scratch cell, so its height does not hold the cell: AE6005 invalid_members (R-FIDELITY-30), and the sample ends with no run.

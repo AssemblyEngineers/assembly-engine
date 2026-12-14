@@ -1,0 +1,60 @@
+# Jobs are named by a digest of what they run on and the session's number, written here as its first
+# twelve hex digits. This session's number is 2.
+serve 2
+client request 1 ae/job/start 100 component=fixture.gate element=crossing snapshot=aaaa solver=profile
+client request 2 ae/job/start 100 component=fixture.gate element=crossing snapshot=aaaa solver=profile
+client request 3 ae/job/start 100 component=fixture.gate element=steep snapshot=aaaa solver=profile
+worker takes
+worker takes
+worker takes
+worker answers 1
+worker answers 2
+worker answers 3
+= jobs 3a036a8a7a5f:running b8973a31ae68:running
+= directories 3a036a8a7a5f,b8973a31ae68
+worker writes 3a036a8a7a5f profile.bin
+worker writes b8973a31ae68 profile.bin
+= files 3a036a8a7a5f/profile.bin,b8973a31ae68/profile.bin
+client request 4 ae/job/cancel 50 job=3a036a8a7a5f
+worker takes
+worker answers 4
+worker ends b8973a31ae68 done
+client request 5 ae/job/cancel 50 job=b8973a31ae68
+client request 6 ae/job/result 50 job=b8973a31ae68
+client request 7 ae/job/result 50 job=000000000000
+worker takes
+worker takes
+worker takes
+worker answers 5
+worker answers 6
+worker answers 7
+= jobs 3a036a8a7a5f:cancelled b8973a31ae68:done
+= directories b8973a31ae68
+= files b8973a31ae68/profile.bin
+= client #1 result job=3a036a8a7a5f | #2 result job=3a036a8a7a5f | #3 result job=b8973a31ae68 | #4 result | #5 result | #6 result done | #7 error -32602 Unknown job
+client request 8 ae/job/start 100 component=fixture.gate element=steep snapshot=aaaa solver=profile
+worker takes
+worker answers 8
+= files -
+= jobs 3a036a8a7a5f:cancelled b8973a31ae68:running
+worker ends b8973a31ae68 done
+client request 9 ae/job/discard 50 job=b8973a31ae68
+worker takes
+worker answers 9
+= directories -
+client request 10 ae/job/start 100 component=fixture.gate element=crossing snapshot=aaaa solver=profile
+worker takes
+worker answers 10
+client request 11 ae/job/discard 50 job=3a036a8a7a5f
+worker takes
+worker answers 11
+= jobs 3a036a8a7a5f:cancelled b8973a31ae68:done
+= directories -
+client request 12 ae/job/start 100 component=fixture.gate element=steep snapshot=aaaa solver=profile
+worker takes
+worker answers 12
+= directories b8973a31ae68
+client request 13 shutdown 40
+client notify exit 30
+= directories -
+= exit 0

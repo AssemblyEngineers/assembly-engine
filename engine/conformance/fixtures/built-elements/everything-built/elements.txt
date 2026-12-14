@@ -1,0 +1,4 @@
+bench|cells|no|no|no|-|site.ae:3:30
+floor|cells|no|no|no|-|z.ae:1:7
+lamp|extension|no|no|no|-|site.ae:3:6
+post|extension|no|no|no|-|site.ae:1:20

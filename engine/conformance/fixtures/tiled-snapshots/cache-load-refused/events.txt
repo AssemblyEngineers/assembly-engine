@@ -1,0 +1,6 @@
+snapshot aa01 1
+manifest bb01 1 cc01,cc02
+snapshot cc01 1
+compile aa01
+compile bb01
+compile aa01

@@ -1,0 +1,9 @@
+writes .ae/jobs/serve-1
+job trunk test.chain lay
+outcome trunk done
+job bridge test.chain lay
+capture trunk.solved proposal
+outcome bridge stopped
+saves bridge
+removes trunk
+exit 1

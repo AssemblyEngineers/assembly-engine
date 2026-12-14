@@ -1,0 +1,5 @@
+route r {
+  grade = 1/2
+  lanes = 4
+  class = "transport:freeway_13"
+}

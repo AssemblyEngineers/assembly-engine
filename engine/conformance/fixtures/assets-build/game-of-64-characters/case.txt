@@ -1,0 +1,19 @@
+== shows
+A game version of 64 characters, the longest, is accepted (R-ASSETS-5).
+== exit
+0
+== stdout
+built: out.zip
+== archive
+sha256:bb883dca9d9918dc305b880ebd325d52354a91b37774c18c2f144870508d21a6
+assembly-assets.json {"game":"1234567890123456789012345678901234567890123456789012345678901234","sources":[{"kind":"client","name":"long.jar","supplied":1}]}
+assets/minecraft/models/block/long.json model of a long version
+== command
+assets
+build
+--game
+1234567890123456789012345678901234567890123456789012345678901234
+--client
+long.jar
+--out
+out.zip

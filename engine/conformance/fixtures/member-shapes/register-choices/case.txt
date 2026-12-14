@@ -1,0 +1,1 @@
+A choice, of a member or of a field, with no value, with a value twice or with a value that is no name is refused, and a choice of distinct names is accepted. Verifies R-SHAPE-33.

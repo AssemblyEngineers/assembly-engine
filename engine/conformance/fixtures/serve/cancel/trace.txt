@@ -1,0 +1,28 @@
+# Cancels of a queued request, of a taken one and of an unknown id, in the compile queue and the
+# worker queue.
+client request 1 textDocument/hover 100
+client request 2 textDocument/hover 100
+compile takes
+client request 3 textDocument/hover 100
+client cancel 2 40
+= compile #3 textDocument/hover
+= client #2 error -32800 Request cancelled
+client cancel 1 40
+= compile $/cancelRequest #1 | #3 textDocument/hover
+client cancel 9 40
+= compile $/cancelRequest #1 | #3 textDocument/hover
+= client #2 error -32800 Request cancelled
+compile takes
+= compile #3 textDocument/hover
+= taken compile 1
+client request 4 ae/tool/list 100
+client request 5 ae/tool/list 100
+worker takes
+client cancel 4 40
+= worker $/cancelRequest #4 | #5 ae/tool/list
+client request 6 ae/job/start 100 component=fixture.gate element=crossing snapshot=aaaa solver=profile
+client request 7 ae/tool/list 100
+client cancel 6 40
+client request 8 ae/tool/list 100
+= worker $/cancelRequest #4 | #5 ae/tool/list | #8 ae/tool/list
+= client #2 error -32800 Request cancelled | #7 error -32803 Job running start=6 | #6 error -32800 Request cancelled

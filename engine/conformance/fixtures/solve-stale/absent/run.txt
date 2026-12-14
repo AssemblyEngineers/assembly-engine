@@ -1,0 +1,8 @@
+writes .ae/jobs/serve-1
+job span test.chain lay
+capture trunk.solved accepted
+outcome span done
+saves span
+review span
+accept span
+exit 0

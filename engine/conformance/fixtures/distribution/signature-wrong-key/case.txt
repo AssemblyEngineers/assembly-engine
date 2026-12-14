@@ -1,0 +1,1 @@
+The index is signed, but by a key the distribution file does not list. Verifies R-DIST-6, R-DIST-39.

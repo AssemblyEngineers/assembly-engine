@@ -1,0 +1,2 @@
+R-OGRAV-1 R-OGRAV-3
+A support removal at the top of the dimension cannot have a falling block above it.

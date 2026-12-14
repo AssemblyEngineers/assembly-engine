@@ -1,0 +1,1 @@
+A list of positions whose line is longer than 120 code points has its one-line text, so a digest does not change when a rule that wraps long lists is in force. A list written on one line and one written a position to a line give one digest. Verifies R-DIGEST-4.

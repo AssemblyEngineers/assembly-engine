@@ -1,0 +1,44 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 2 64 0 east
+station 3 3 64 0 east
+station 4 4 64 0 east
+station 5 5 64 0 east
+station 6 6 64 0 east
+station 7 7 64 0 east
+station 8 7 64 1 east
+station 9 8 64 1 south
+station 10 8 64 2 south
+station 11 8 64 3 south
+station 12 8 64 4 south
+station 13 9 64 4 east
+station 14 9 64 5 east
+station 15 10 64 5 east
+station 16 11 64 5 east
+station 17 12 64 5 east
+station 18 13 64 5 east
+station 19 14 64 5 east
+station 20 15 64 5 east
+station 21 16 64 5 east
+set 0 64 0 deck
+set 1 64 0 deck
+set 2 64 0 deck
+set 3 64 0 deck
+set 4 64 0 deck
+set 5 64 0 deck
+set 6 64 0 deck
+set 7 64 0 deck
+set 7 64 1 deck
+set 8 64 1 deck
+set 8 64 2 deck
+set 8 64 3 deck
+set 8 64 4 deck
+set 9 64 4 deck
+set 9 64 5 deck
+set 10 64 5 deck
+set 11 64 5 deck
+set 12 64 5 deck
+set 13 64 5 deck
+set 14 64 5 deck
+set 15 64 5 deck
+set 16 64 5 deck

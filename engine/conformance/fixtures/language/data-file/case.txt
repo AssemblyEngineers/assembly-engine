@@ -1,0 +1,6 @@
+valid
+Three `reader` elements whose `data` member is declared as a data file. `curve` and `bend` name one
+file, `data/roads/curve.txt`, which is a path of two segments and an extension, and `notes` names
+`data/notes_2.v1`, a segment with digits, an underscore and a dot. The file `data/spare.txt` is
+named by no member, and the compile does not look at it. The site raises nothing, and every design
+file is already in canonical form. Verifies `R-LANG-24`, `R-LANG-128`, `R-LANG-129`.

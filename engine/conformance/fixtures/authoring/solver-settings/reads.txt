@@ -1,0 +1,14 @@
+transport max_grade integer 6
+transport min_radius integer 48
+transport min_radius has true
+transport lane_width has false
+transport lane_width integer IllegalStateException
+transport max_grade has IllegalArgumentException
+transport speed integer IllegalArgumentException
+signals aspect integer IllegalArgumentException
+rail gauge integer IllegalArgumentException
+earth spacing has false
+earth spacing integer IllegalStateException
+walking width integer IllegalStateException width in settings walking
+earth extra has IllegalArgumentException
+earth bogus has IllegalArgumentException

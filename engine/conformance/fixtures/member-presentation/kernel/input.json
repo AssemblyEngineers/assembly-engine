@@ -1,0 +1,5 @@
+{
+  "binds":true,
+  "finding":{"code":"AE3003","cause":"cycle","rule":"R-LOWER-88","model":"sha256:3bed7fe0c9518d311b438e7488b57c0c5701eebf0abd65827afd35d10eaa96fd"},
+  "elements":["marker","post"]
+}

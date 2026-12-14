@@ -1,0 +1,15 @@
+[
+  {"id":"unequalMember","members":[{"name":"height","declaration":{"name":"height","type":"NUMBER","optional":true},"facts":{"label":"Height"}}]},
+  {"id":"repeatedMember","members":[{"name":"height","facts":{"label":"Height"}},{"name":"height","facts":{"label":"Elevation"}}]},
+  {"id":"undeclaredField","members":[{"name":"rows","fields":[{"name":"missing","facts":{"label":"Missing"}}]}]},
+  {"id":"repeatedField","members":[{"name":"rows","fields":[{"name":"rise"},{"name":"rise"}]}]},
+  {"id":"repeatedGroup","groups":[{"id":"shape","label":"Shape"},{"id":"shape","label":"Geometry"}]},
+  {"id":"undeclaredGroup","members":[{"name":"height","facts":{"group":"other"}}]},
+  {"id":"singularOnScalar","members":[{"name":"height","facts":{"singular":"Block"}}]},
+  {"id":"unitOnNonNumber","members":[{"name":"material","facts":{"unit":"blocks"}}]},
+  {"id":"wrongBoundType","members":[{"name":"height","facts":{"minimum":"1/2"}}]},
+  {"id":"invertedBounds","members":[{"name":"grade","facts":{"minimum":"9223372036854775807/2","maximum":"9223372036854775807/3"}}]},
+  {"id":"undeclaredChoice","members":[{"name":"mode","facts":{"choices":[{"word":"missing","label":"Unknown"}]}}]},
+  {"id":"repeatedChoice","members":[{"name":"mode","facts":{"choices":[{"word":"hold","label":"Keep"},{"word":"hold","description":"Do not change."}]}}]},
+  {"id":"choiceWithoutFacts","members":[{"name":"mode","facts":{"choices":[{"word":"hold"}]}}]}
+]

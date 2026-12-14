@@ -1,0 +1,1 @@
+A rollback without a receipt id is a usage error.

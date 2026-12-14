@@ -1,0 +1,1 @@
+The second frame is a tile of the box at cx 1, where the second box asked for is at cx 4. The fetch ends with AE6017 misordered and reads no more, the first tile stays, and the journal lists it. Verifies R-TILE-8 and R-TILE-10.

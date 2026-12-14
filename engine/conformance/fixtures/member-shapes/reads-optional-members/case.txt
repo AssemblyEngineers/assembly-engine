@@ -1,0 +1,1 @@
+has tells whether a design gave an optional member and never throws for one it left out, refuses a required or undeclared member and a null name, and a typed read of a member the design left out throws IllegalStateException. Verifies R-SHAPE-16, R-SHAPE-17 and R-SHAPE-18.

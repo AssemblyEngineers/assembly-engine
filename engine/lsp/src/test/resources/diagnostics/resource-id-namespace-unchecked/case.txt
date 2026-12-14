@@ -1,0 +1,3 @@
+The same block id without its namespace, with no registry selected: the editor cannot check which block exists, so it offers no edit.
+base: one-box
+inputs: none

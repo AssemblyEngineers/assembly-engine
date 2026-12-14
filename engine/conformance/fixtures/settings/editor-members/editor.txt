@@ -1,0 +1,3 @@
+completion members | max_grade_percent/NUMBER min_radius/INTEGER
+hover width | type=INTEGER presence=required
+hover max_grade_percent | type=NUMBER presence=optional

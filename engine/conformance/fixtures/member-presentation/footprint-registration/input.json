@@ -1,0 +1,4 @@
+[
+  {"id":"footprintOnInteger","component":"fixture.terrain","kind":"terrain","members":[{"name":"floor","facts":{"footprint":true}}]},
+  {"id":"footprintOnChoiceField","component":"fixture.terrain","kind":"terrain","members":[{"name":"rows","fields":[{"name":"edge","facts":{"footprint":true}}]}]}
+]

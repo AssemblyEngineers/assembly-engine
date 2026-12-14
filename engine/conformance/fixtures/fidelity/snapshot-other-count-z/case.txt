@@ -1,0 +1,1 @@
+The snapshot of the scratch cell's chunk is the answer for two chunks in z, not the one asked for: AE6005 invalid_members (R-FIDELITY-30), and the sample ends with no run.

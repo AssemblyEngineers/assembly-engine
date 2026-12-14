@@ -1,0 +1,3 @@
+`ae fmt --check` refuses with exit status 1 when a file would change, with one `AE1002` finding for
+each such file, placed at the whole file. It writes nothing, and the file that is canonical gets
+no finding.

@@ -1,0 +1,93 @@
+{
+  "fixture.presentation": {
+    "profile": {
+      "members": [
+        {"name":"height","type":"INTEGER","optional":true},
+        {"name":"grade","type":"NUMBER","optional":true},
+        {"name":"mode","type":"CHOICE","optional":true,"words":["change","hold","match"]},
+        {"name":"rows","type":"RECORDS","fields":[
+          {"name":"area","type":"BOX"},
+          {"name":"rise","type":"INTEGER","optional":true},
+          {"name":"slope","type":"NUMBER","optional":true},
+          {"name":"edge","type":"CHOICE","optional":true,"words":["closed","open"]}
+        ]},
+        {"name":"material","type":"RESOURCE_ID","optional":true},
+        {"name":"width","type":"INTEGER","optional":true}
+      ],
+      "presentation": {
+        "groups":[{"id":"style","label":"Style"},{"id":"shape","label":"Shape"}],
+        "members":[
+          {"name":"height","facts":{"default":3,"description":"Height above the row origin.","group":"shape","label":"Height","maximum":10,"minimum":0,"unit":"blocks"}},
+          {"name":"grade","facts":{"default":"3/2","label":"Grade","maximum":"5/2","minimum":"1/2"}},
+          {"name":"mode","facts":{"choices":[{"description":"Keep the existing profile.","label":"Hold","word":"hold"},{"description":"Use the proposed profile.","label":"Change","word":"change"}],"default":"hold","group":"style"}},
+          {"name":"rows","facts":{"label":"Rows","singular":"Row"},"fields":[
+            {"name":"area","facts":{"label":"Area"}},
+            {"name":"rise","facts":{"default":1,"description":"Rise at the *row* origin 🧱.","group":"shape","label":"Rise","unit":"blocks"}},
+            {"name":"slope","facts":{"default":"5/2"}},
+            {"name":"edge","facts":{"choices":[{"description":"Leave the edge open.","label":"Open","word":"open"}],"default":"open"}}
+          ]}
+        ]
+      }
+    },
+    "abutment": {
+      "part": true,
+      "members": [{"name":"mode","type":"INTEGER"}]
+    }
+  },
+  "fixture.shadow": {
+    "profile": {
+      "members":[
+        {"name":"height","type":"INTEGER","optional":true},
+        {"name":"grade","type":"NUMBER","optional":true},
+        {"name":"mode","type":"CHOICE","optional":true,"words":["change"]},
+        {"name":"rows","type":"RECORDS","fields":[
+          {"name":"area","type":"BOX"},
+          {"name":"rise","type":"INTEGER","optional":true},
+          {"name":"slope","type":"NUMBER","optional":true},
+          {"name":"edge","type":"CHOICE","optional":true,"words":["closed"]}
+        ]}
+      ],
+      "presentation":{"members":[{"name":"height","facts":{"label":"Site height"}}]}
+    }
+  },
+  "fixture.terrain": {
+    "terrain": {
+      "members": [
+        {"name":"floor","type":"INTEGER"},
+        {"name":"points","type":"POSITIONS"},
+        {"name":"trail","type":"POSITIONS","optional":true},
+        {"name":"pad","type":"BOX","optional":true},
+        {"name":"volume","type":"BOX","optional":true},
+        {"name":"rows","type":"RECORDS","fields":[
+          {"name":"area","type":"BOX"},
+          {"name":"pad","type":"BOX","optional":true},
+          {"name":"rise","type":"INTEGER"},
+          {"name":"edge","type":"CHOICE","optional":true,"words":["open","closed"]}
+        ]},
+        {"name":"profile","type":"CHOICE","optional":true,"words":["bowl","hill","ridge"]},
+        {"name":"flag","type":"CHOICE","optional":true,"words":["yes","no"]}
+      ],
+      "presentation": {"members":[
+        {"name":"floor","facts":{"appliesWhen":{"member":"profile","words":["bowl"]}}},
+        {"name":"points","facts":{"appliesWhen":{"member":"flag","words":["yes"]},"closedWhen":{"member":"profile","words":["hill","bowl"]}}},
+        {"name":"pad","facts":{"footprint":true}},
+        {"name":"rows","fields":[
+          {"name":"pad","facts":{"footprint":true}},
+          {"name":"rise","facts":{"appliesWhen":{"member":"edge","words":["closed"]}}},
+          {"name":"edge","facts":{"default":"closed"}}
+        ]},
+        {"name":"profile","facts":{"default":"bowl","appliesWhen":{"member":"flag","words":["yes"]},"choices":[{"word":"bowl","label":"Bowl"}]}}
+      ]}
+    }
+  },
+  "kernel": {
+    "cells": {
+      "members":[{"name":"box","type":"BOX"},{"name":"block","type":"RESOURCE_ID"},{"name":"adopt","type":"CHOICE","optional":true,"words":["in_place"]}],
+      "presentation":{"members":[
+        {"name":"box","facts":{"label":"Box","description":"Inclusive corners of the volume to fill."}},
+        {"name":"block","facts":{"label":"Block","description":"Block that fills the volume."}},
+        {"name":"adopt","facts":{"label":"Adoption","description":"Whether to take ownership of matching blocks already in place.","choices":[{"word":"in_place","label":"In place","description":"Adopt matching blocks without replacing them."}]}}
+      ]}
+    }
+  }
+}

@@ -1,0 +1,10 @@
+profile unset {
+  rows = [{ area = { min = [0, 0, 0] max = [0, 0, 0] } }]
+}
+
+profile written {
+  height = 12
+  grade = 2
+  mode = change
+  rows = [{ area = { min = [1, 0, 0] max = [1, 0, 0] } rise = 0 slope = 1 edge = closed }]
+}

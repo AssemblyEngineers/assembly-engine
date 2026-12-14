@@ -1,0 +1,8 @@
+{
+  "id": "fixture.o_export_entry",
+  "api": "0.5.0",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.o_export_entry.Entry",
+  "authoring": {"api": "0.2.0", "entry": "fixture.o_export_entry.authoring.Nowhere", "exports": ["fixture.o_export_entry.geometry"]}
+}

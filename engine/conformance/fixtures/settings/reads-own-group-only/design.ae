@@ -1,0 +1,12 @@
+route route3 {}
+
+dig dig1 {}
+
+settings earthworks {
+  limit = 9
+  depth = 3
+}
+
+settings transport {
+  limit = 6
+}

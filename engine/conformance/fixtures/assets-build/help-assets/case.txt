@@ -1,0 +1,13 @@
+== shows
+`ae assets --help` prints the help of the group, which lists `build` (R-ASSETS-32, R-HELP-1, R-HELP-2).
+== command
+assets
+--help
+== exit
+0
+== stdout
+Usage: ae assets [--help] COMMAND
+Builds the files that renders and scene tiles read.
+      --help   Print this help, and run nothing. Not with --json.
+Commands:
+  build  Builds the asset archive that renders and scene tiles read.

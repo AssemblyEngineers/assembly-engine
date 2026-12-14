@@ -1,0 +1,13 @@
+null_return nulled {}
+
+checked_throw checked {}
+
+error_throw errored {}
+
+foreign_part foreign {}
+
+junction ring {
+  via = nulled
+}
+
+road north_road {}

@@ -1,0 +1,1 @@
+{"dimension":"minecraft:overworld","key":"p-8711238223385171:r-000000000002","masks":{},"not_after_tick":1728700,"units":[[{"at":[1,0,1],"expect":{"block":"minecraft:air","properties":{}},"write":{"block":"minecraft:lever","properties":{"face":"wall","facing":"north","powered":"false"}}}]]}

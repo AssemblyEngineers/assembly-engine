@@ -1,0 +1,4 @@
+GET /v1/info
+Authorization: Bearer Zml4dHVyZS1rZXk=
+GET /v1/snapshot?dimension=minecraft%3Aoverworld&cx=0&cz=0&count_x=1&count_z=1
+Authorization: Bearer Zml4dHVyZS1rZXk=

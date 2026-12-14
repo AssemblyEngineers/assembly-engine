@@ -1,0 +1,23 @@
+== shows
+A `--mods` folder the system refuses to list ends the run with an I/O failure and exit status 4, like a source it refuses to read: the folder is listed before any source is read, so the pack that is missing earns no finding and no `progress` event is emitted (R-ASSETS-34).
+== needs
+not running as root
+== exit
+4
+== stdout
+{"command":"assets build","event":"started","game":"1.20.1","out":"out.zip"}
+{"event":"failed","fault":{"kind":"io","message":"listing the folder failed: AccessDeniedException","path":"mods"}}
+== command
+--json
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--mods
+mods
+--pack
+missing.zip
+--out
+out.zip

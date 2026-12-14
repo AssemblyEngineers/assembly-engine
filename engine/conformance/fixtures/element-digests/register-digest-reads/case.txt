@@ -1,0 +1,1 @@
+A digest read is accepted through a member of type ELEMENT and through one of type ELEMENTS, whether the member is required or optional. Verifies R-DIGEST-16.

@@ -1,0 +1,1 @@
+A segmented path with an acute turn at (-21, 2), the band from -3 to 2, of width 6 and reach 3. On the inside of the turn, the lines at -3 of the legs before and after it close in the one column (-13, 9), which lies next to them: a hole (`R-LOWER-423`), which takes -3 from the line cells beside it (`R-LOWER-426`).

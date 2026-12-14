@@ -1,0 +1,5 @@
+component
+add
+fixture.mislabeled
+--distribution
+{config}/distribution.json

@@ -1,0 +1,8 @@
+kind route
+member minus_five_halves NUMBER required
+member minus_seven_thirds NUMBER required
+member minus_half NUMBER required
+member minus_three NUMBER required
+member minus_two_thirds NUMBER required
+member minus_third NUMBER required
+member minus_one_and_a_half NUMBER required

@@ -1,0 +1,1 @@
+A decimal with a whole part of 257 digits, positive and negative, is refused as number_out_of_range and written as it was: the zeros that end its digits after the point stay. Verifies R-NUM-5 and R-NUM-9.

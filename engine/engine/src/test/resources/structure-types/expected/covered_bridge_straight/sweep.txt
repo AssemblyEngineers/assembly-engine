@@ -1,0 +1,14 @@
+segmented
+bounds -16 0 -16 47 47 47
+corner 0 20 0 0
+corner 16 20 0 0
+section -2 0 0 deck
+section -1 0 0 deck
+section 0 0 0 deck
+section 1 0 0 deck
+section 2 0 0 deck
+section -2 1 3 wall_left wall_left
+section 2 1 3 wall_right wall_right
+section 0 5 5 ridge ridge
+brace wall_left 0 0 ridge 0 0 0 2 0 rafter_flat rafter_gentle rafter_diagonal rafter_steep
+brace wall_right 0 0 ridge 0 0 0 2 0 rafter_flat rafter_gentle rafter_diagonal rafter_steep

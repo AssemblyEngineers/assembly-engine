@@ -1,0 +1,782 @@
+package org.assemblyengine.engine;
+
+import java.nio.ByteBuffer;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.SortedMap;
+import java.util.TreeMap;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.apply.Applier;
+import org.assemblyengine.engine.apply.DriftJudge;
+import org.assemblyengine.engine.apply.IndexVerifier;
+import org.assemblyengine.engine.apply.InspectionNote;
+import org.assemblyengine.engine.apply.Rollbacker;
+import org.assemblyengine.engine.apply.Verifier;
+import org.assemblyengine.engine.assetbuild.AssetsBuilder;
+import org.assemblyengine.engine.core.ApplyMode;
+import org.assemblyengine.engine.core.ApplyOutcome;
+import org.assemblyengine.engine.core.AssetsBuilt;
+import org.assemblyengine.engine.core.AssetsRequest;
+import org.assemblyengine.engine.core.BoxQuery;
+import org.assemblyengine.engine.core.CapturedSolverInputs;
+import org.assemblyengine.engine.core.CapturedWorld;
+import org.assemblyengine.engine.core.ComponentSource;
+import org.assemblyengine.engine.core.ComponentsAdded;
+import org.assemblyengine.engine.core.DesignRecipe;
+import org.assemblyengine.engine.core.DiffOutcome;
+import org.assemblyengine.engine.core.DigestPrefix;
+import org.assemblyengine.engine.core.DriftAccepted;
+import org.assemblyengine.engine.core.EditorCapture;
+import org.assemblyengine.engine.core.EditorInputs;
+import org.assemblyengine.engine.core.EditorQuery;
+import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.Explanation;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Fixed;
+import org.assemblyengine.engine.core.FormatMode;
+import org.assemblyengine.engine.core.Formatted;
+import org.assemblyengine.engine.core.IndexVerified;
+import org.assemblyengine.engine.core.LockedComponent;
+import org.assemblyengine.engine.core.MemberEdit;
+import org.assemblyengine.engine.core.Noted;
+import org.assemblyengine.engine.core.NumericValue;
+import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.core.Planned;
+import org.assemblyengine.engine.core.Progress;
+import org.assemblyengine.engine.core.PruneRequest;
+import org.assemblyengine.engine.core.Pruned;
+import org.assemblyengine.engine.core.Queried;
+import org.assemblyengine.engine.core.Region;
+import org.assemblyengine.engine.core.RenderOutcome;
+import org.assemblyengine.engine.core.RenderRequest;
+import org.assemblyengine.engine.core.RetainedCompile;
+import org.assemblyengine.engine.core.RollbackOutcome;
+import org.assemblyengine.engine.core.ScenePruneRequest;
+import org.assemblyengine.engine.core.ScenePruned;
+import org.assemblyengine.engine.core.SceneReply;
+import org.assemblyengine.engine.core.ServerInfo;
+import org.assemblyengine.engine.core.SnapshotBox;
+import org.assemblyengine.engine.core.StoredResolution;
+import org.assemblyengine.engine.core.TileFetch;
+import org.assemblyengine.engine.core.TileListener;
+import org.assemblyengine.engine.core.Verification;
+import org.assemblyengine.engine.core.WatchedInput;
+import org.assemblyengine.engine.distribution.ComponentAdder;
+import org.assemblyengine.engine.distribution.ComponentVersion;
+import org.assemblyengine.engine.language.CanonicalText;
+import org.assemblyengine.engine.language.CapturedConstraints;
+import org.assemblyengine.engine.language.EditorQueries;
+import org.assemblyengine.engine.language.EditorTokenRanges;
+import org.assemblyengine.engine.language.Explainer;
+import org.assemblyengine.engine.language.Formatter;
+import org.assemblyengine.engine.language.MemberPrinter;
+import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.language.syntax.Numbers;
+import org.assemblyengine.engine.language.syntax.Parser;
+import org.assemblyengine.engine.plan.CapturedPhysics;
+import org.assemblyengine.engine.plan.CapturedRegistration;
+import org.assemblyengine.engine.plan.EngineBuild;
+import org.assemblyengine.engine.plan.Planner;
+import org.assemblyengine.engine.plan.SolvedContext;
+import org.assemblyengine.engine.plan.cells.RecipeCodec;
+import org.assemblyengine.engine.plan.core.Digests;
+import org.assemblyengine.engine.plan.core.SolvedData;
+import org.assemblyengine.engine.plan.directory.PlanPaths;
+import org.assemblyengine.engine.plan.directory.PlanReader;
+import org.assemblyengine.engine.plan.directory.Staging;
+import org.assemblyengine.engine.registry.ComponentRegistry;
+import org.assemblyengine.engine.registry.LockedJars;
+import org.assemblyengine.engine.registry.LockedLibraries;
+import org.assemblyengine.engine.registry.LockedParts;
+import org.assemblyengine.engine.registry.SiteLock;
+import org.assemblyengine.engine.render.Renderer;
+import org.assemblyengine.engine.render.scene.DesignCellsRequest;
+import org.assemblyengine.engine.render.scene.ScenePruner;
+import org.assemblyengine.engine.render.scene.SceneStore;
+import org.assemblyengine.engine.render.scene.TilesRequest;
+import org.assemblyengine.engine.store.BoxReader;
+import org.assemblyengine.engine.store.DecodedSnapshots;
+import org.assemblyengine.engine.store.PlanLayout;
+import org.assemblyengine.engine.store.RegionTiles;
+import org.assemblyengine.engine.store.ServerInfoReader;
+import org.assemblyengine.engine.store.SnapshotCache;
+import org.assemblyengine.engine.store.SnapshotLoad;
+import org.assemblyengine.engine.store.SnapshotPruner;
+import org.assemblyengine.engine.store.SnapshotStore;
+import org.assemblyengine.engine.store.StoredKind;
+import org.assemblyengine.world.snapshot.SnapshotView;
+
+/// The engine, on one site directory: one method for each operation the command line runs.
+///
+/// The methods follow the life of a design, in five groups:
+///
+/// 1. Author: [#format] writes the site's files in canonical form, and [#addComponents] puts
+///    components in the site's lock.
+/// 2. Plan: [#fetchRegistry] and [#fetchSnapshot] store what a plan is compiled against,
+///    [#pruneSnapshots] removes what nothing needs, and [#plan] and [#planInStages] compile it.
+/// 3. Apply: [#apply] sends a plan to a server, [#rollBack] and [#rollBackStages] undo it, and
+///    [#check] answers whether the build landed.
+/// 4. Inspect: [#render] and [#note] examine a plan, [#verifyIndex], [#diffIndex] and
+///    [#acceptDrift] examine the ownership index, [#sceneTiles] and [#designCells] give a client
+///    the world and the design to draw, and [#pruneScene] removes the scene files it no longer
+///    needs.
+/// 5. Assets: [#buildAssets] merges a client jar, mods and packs into the asset archive that
+///    [#render] draws with.
+///
+/// Every method works on the files of the site and refuses a request it cannot meet with findings
+/// in its outcome. A failure to read or write a file, or to reach a server, ends the method with an
+/// [EngineIoException]. A broken invariant of the engine ends it with an
+/// [org.assemblyengine.engine.core.EngineFault]. Each operation uses the shared request and result
+/// types in the exported `core` package.
+public final class Engine {
+  /// Reads one exact language number and retains its canonical integer, decimal or fraction form.
+  public static Optional<NumericValue> number(String spelling) {
+    if (!Parser.numberSpelling(spelling)) {
+      return Optional.empty();
+    }
+    return Numbers.reduced(spelling)
+        .filter(Numbers.Reduced::fits)
+        .map(value ->
+            new NumericValue(
+                value.numerator().longValueExact(),
+                value.denominator().longValueExact(),
+                Numbers.canonical(spelling)));
+  }
+
+  /// Encodes a captured recipe without computing its design cells.
+  public static byte[] encodeDesignRecipe(DesignRecipe recipe) {
+    return RecipeCodec.encode(recipe);
+  }
+
+  /// Restores a recipe from its validated checkpoint without computing its design cells.
+  public static DesignRecipe decodeDesignRecipe(byte[] bytes) {
+    return RecipeCodec.decode(bytes);
+  }
+
+  /// The prefix of a plan's id.
+  public static final String PLAN_ID_PREFIX = PlanReader.ID_PREFIX;
+
+  /// The most cells a stage of a plan may hold.
+  public static final int MAX_STAGE_CELLS = Staging.MAX_CELLS;
+
+  /// How long a request of `ae component add` waits for a byte of the host's answer.
+  public static final Duration COMPONENT_READ_TIMEOUT = ComponentAdder.READ_TIMEOUT;
+
+  private final Path site;
+  private final ComponentRegistry.Session editorComponents = new ComponentRegistry.Session();
+  private final SnapshotCache editorSnapshots = new SnapshotCache();
+  private final SnapshotCache sceneSnapshots = new SnapshotCache();
+
+  /// An engine for the site directory.
+  public Engine(Path site) {
+    this.site = site;
+  }
+
+  // Author
+
+  /// Reads component identities from captured lock bytes without loading component code.
+  public static Map<String, String> capturedComponents(byte[] bytes) {
+    return ComponentRegistry.capturedComponents(bytes);
+  }
+
+  /// Checks the selected snapshot and its tiles solely against their retained bytes.
+  public static boolean validCapturedSnapshot(String path, Map<String, EditorResult.Source> files) {
+    var bytes = new LinkedHashMap<String, byte[]>();
+    files.forEach((name, source) -> bytes.put(name, source.bytes()));
+    try {
+      return SnapshotLoad.restore(path, bytes).isPresent();
+    } catch (EngineIoException impossible) {
+      throw new IllegalStateException("validating captured snapshot", impossible);
+    }
+  }
+
+  /// Runs an operation in which every read of the same stored snapshot bytes, captured or on disk,
+  /// gives the snapshot the first read decoded. Checking a capture's recipe and world and preparing
+  /// its solver's world then decode each snapshot file once and hold one copy of it.
+  public static <T, X extends Throwable> T sharingDecodedSnapshots(
+      ScopedValue.CallableOp<T, X> operation) throws X {
+    return DecodedSnapshots.sharing(operation);
+  }
+
+  /// Checks captured bounds and protections against the retained effective design sources.
+  public static boolean validCapturedConstraints(
+      Map<String, EditorResult.Source> sources, EditorResult.SiteConstraints constraints) {
+    return CapturedConstraints.match(sources, constraints);
+  }
+
+  /// Reconstructs a solver's world from the checked snapshot bytes or explicit absence.
+  public static Optional<CapturedWorld> capturedWorld(EditorResult.WorldSelection selection) {
+    return switch (selection) {
+      case EditorResult.WorldSelection.Absent _ -> Optional.of(CapturedPhysics.absentWorld());
+      case EditorResult.WorldSelection.Selected selected -> {
+        var bytes = new LinkedHashMap<String, byte[]>();
+        selected.files().forEach((path, source) -> bytes.put(path, source.bytes()));
+        try {
+          yield SnapshotLoad.restore(selected.path(), bytes)
+              .map(load -> new SnapshotView(load.snapshot()))
+              .map(CapturedPhysics::world);
+        } catch (EngineIoException impossible) {
+          throw new IllegalStateException("restoring captured snapshot", impossible);
+        }
+      }
+    };
+  }
+
+  /// Reads the locked components and their authoring parts without running component code.
+  ///
+  /// @param locked the fingerprint of each component of a registered load, by id
+  /// @return the components in code point order of id
+  /// @throws IllegalArgumentException when a fingerprint is not valid
+  public Outcome<List<LockedComponent>> authoringParts(SortedMap<String, String> locked)
+      throws EngineIoException {
+    var fingerprints = new TreeMap<String, Fingerprint>(CodePointOrder.INSTANCE);
+    locked.forEach((id, text) -> fingerprints.put(id, new Fingerprint(text)));
+    return LockedParts.read(site, fingerprints);
+  }
+
+  /// Reconstructs parts with their registration and checks the retained declarations.
+  public static Optional<List<LockedComponent>> capturedRegistration(
+      EditorResult.RegisteredLoad load, EditorResult.Metadata metadata) throws EngineIoException {
+    return CapturedRegistration.parts(load, metadata);
+  }
+
+  /// Reconstructs one generation and its captured world and physics operation.
+  public static Optional<CapturedSolverInputs> capturedSolverInputs(
+      EditorResult.RegisteredLoad load,
+      EditorResult.Metadata metadata,
+      EditorResult.SiteConstraints constraints)
+      throws EngineIoException {
+    var generation = CapturedRegistration.generation(load, metadata);
+    return generation.isEmpty()
+        ? Optional.empty()
+        : CapturedPhysics.prepare(generation.orElseThrow(), constraints);
+  }
+
+  /// Encodes the settings and constraints retained for a solved-data member.
+  public static byte[] solvedContext(
+      EditorResult.SolvedBinding binding, String element, String member) {
+    return SolvedContext.of(binding, element, member);
+  }
+
+  /// Encodes the additional observations from the solver with its retained constraints.
+  public static byte[] solvedContext(
+      EditorResult.SolvedBinding binding, String element, String member, JsonObject observed) {
+    return SolvedContext.of(binding, element, member, observed);
+  }
+
+  /// Frames a solver's payload with the context retained for its solve.
+  public static byte[] solvedEnvelope(byte[] context, byte[] payload) {
+    return SolvedData.write(context, payload);
+  }
+
+  /// The digest that `digestOf` gives for an element whose data file members hold the given bytes,
+  /// from the member texts its digests cover.
+  ///
+  /// @param memberTexts the canonical JSON bytes of the element's member texts
+  /// @param files the bytes of each data file member's file, by member name
+  /// @return the 32 bytes of the digest
+  public static byte[] namedDigest(byte[] memberTexts, Map<String, byte[]> files) {
+    return Digests.named(memberTexts, files);
+  }
+
+  /// Reads the payload of a structurally valid solved-data file.
+  ///
+  /// @throws IllegalStateException when the file is not a valid envelope
+  public static ByteBuffer solvedPayload(byte[] bytes, String member) {
+    var envelope =
+        SolvedData.read(bytes)
+            .orElseThrow(() -> new IllegalStateException("invalid solved data: " + member));
+    return ByteBuffer.wrap(envelope.payload()).asReadOnlyBuffer();
+  }
+
+  /// Gives a canonical block edit using declarations and data captured by an editor compile.
+  public MemberEdit printMember(
+      String path,
+      byte[] source,
+      Place.Position start,
+      Map<String, MemberEdit.Declaration> members,
+      String name,
+      JsonValue value,
+      List<EditorResult.Input> inputs,
+      Map<String, List<String>> libraries) {
+    return MemberPrinter.edit(path, source, start, members, name, value, inputs, libraries);
+  }
+
+  /// Gives a single insertion for a new settings block.
+  public MemberEdit printFirstSettings(
+      String path, byte[] source, MemberEdit.FirstSettings settings) {
+    return MemberPrinter.firstSettings(path, source, settings);
+  }
+
+  /// Gives one canonical block edit for a proposal of member values in design syntax.
+  public MemberEdit printProposal(
+      String path,
+      byte[] source,
+      Place.Position start,
+      Map<String, MemberEdit.Declaration> members,
+      Map<String, String> edits,
+      List<EditorResult.Input> inputs,
+      Map<String, List<String>> libraries) {
+    return MemberPrinter.proposal(path, source, start, members, edits, inputs, libraries);
+  }
+
+  /// Gives a canonical insertion for a proposal of a new element.
+  public MemberEdit printScratch(
+      String path,
+      byte[] source,
+      String kind,
+      String name,
+      Map<String, MemberEdit.Declaration> members,
+      Map<String, String> edits,
+      List<EditorResult.Input> inputs,
+      Map<String, List<String>> libraries) {
+    return MemberPrinter.scratch(path, source, kind, name, members, edits, inputs, libraries);
+  }
+
+  /// Writes every file of the site in canonical form, or in check mode refuses when a file is not
+  /// in it. Nothing is written until every file has been read, so a refusal leaves the site as it
+  /// was.
+  public Outcome<Formatted> format(FormatMode mode, Progress progress) throws EngineIoException {
+    List<String> paths = SiteDirectory.list(site);
+    var rewrites = new LinkedHashMap<String, byte[]>();
+    var syntax = new ArrayList<Finding>();
+
+    for (int i = 0; i < paths.size(); i++) {
+      String path = paths.get(i);
+      byte[] original = SiteDirectory.read(site, path);
+      switch (Formatter.format(path, original)) {
+        case Outcome.Done<CanonicalText>(var canonical) -> {
+          if (!Arrays.equals(original, canonical.bytes())) {
+            rewrites.put(path, canonical.bytes());
+          }
+        }
+        case Outcome.Refused<CanonicalText>(var findings) -> syntax.addAll(findings);
+      }
+      progress.reached(i + 1, paths.size());
+    }
+
+    return finishFormat(mode, paths.size(), rewrites, syntax);
+  }
+
+  /// Applies the fixes the finding catalog marks mechanical across the site's own files, in passes
+  /// until one applies none, then writes each file whose canonical form differs from its bytes. It
+  /// refuses, writing nothing, on a syntax finding of any file and on a finding of loading the lock
+  /// and its components. A locked library's files are left as they are.
+  public Outcome<Fixed> fix(Progress progress) throws EngineIoException {
+    return new SiteFixer(site).fix(progress);
+  }
+
+  /// Refuses on a syntax finding, or in check mode on a file that would change, and otherwise
+  /// writes the files that change.
+  private Outcome<Formatted> finishFormat(
+      FormatMode mode, int files, Map<String, byte[]> rewrites, List<Finding> syntax)
+      throws EngineIoException {
+    if (!syntax.isEmpty()) {
+      return new Outcome.Refused<>(syntax);
+    }
+
+    if (mode == FormatMode.CHECK && !rewrites.isEmpty()) {
+      return new Outcome.Refused<>(
+          rewrites.keySet().stream().map(Formatter::notCanonical).toList());
+    }
+
+    if (mode == FormatMode.REWRITE) {
+      for (Map.Entry<String, byte[]> rewrite : rewrites.entrySet()) {
+        SiteDirectory.write(site, rewrite.getKey(), rewrite.getValue());
+      }
+    }
+
+    return new Outcome.Done<>(new Formatted(files, List.copyOf(rewrites.keySet())));
+  }
+
+  /// Adds components to the site's lock and their jars to the site, from the signed index a
+  /// distribution file names or from jars on disk, or refuses and changes nothing. A run holds the
+  /// lock of the site's components while it works, writes only the jars and `ae.lock`, and loads no
+  /// class of a component.
+  ///
+  /// @param readTimeout how long a request waits for a byte of the host's answer before the run
+  ///   ends as an I/O failure, [#COMPONENT_READ_TIMEOUT] for a caller that has no reason to change
+  ///   it
+  public Outcome<ComponentsAdded> addComponents(ComponentSource source, Duration readTimeout)
+      throws EngineIoException {
+    return new ComponentAdder(site, readTimeout).add(source);
+  }
+
+  /// Whether a text may be a component id on the command line of `ae component add`.
+  public static boolean isComponentId(String text) {
+    return SiteLock.isComponentId(text);
+  }
+
+  /// Whether a text may be a component version on the command line of `ae component add`:
+  /// `MAJOR.MINOR.PATCH` in decimal, with no leading zero and at most nine digits in each number.
+  public static boolean isComponentVersion(String text) {
+    return ComponentVersion.parse(text).isPresent();
+  }
+
+  // Plan
+
+  /// Fetches the registry dump of the server `server` of the `servers` file, and stores it in the
+  /// site under its hash. Gives the stored path, relative to the site.
+  public Outcome<String> fetchRegistry(String servers, String server) throws EngineIoException {
+    return new SnapshotStore(site).fetchRegistry(servers, server);
+  }
+
+  /// Fetches a snapshot of a box of chunks from the server `server` of the `servers` file, and
+  /// stores it in the site under its hash. Gives the stored path, relative to the site.
+  public Outcome<String> fetchSnapshot(String servers, String server, SnapshotBox box)
+      throws EngineIoException {
+    return new SnapshotStore(site).fetchSnapshot(servers, server, box);
+  }
+
+  /// Asks the server `server` of the `servers` file for its info and gives its game, mod, protocol
+  /// and dimensions. It sends the one request `GET /v1/info`, reads the answer as a fetch reads it
+  /// before anything else, and stores and locks nothing.
+  public Outcome<ServerInfo> info(String servers, String server) throws EngineIoException {
+    return ServerInfoReader.read(site, servers, server);
+  }
+
+  /// Reads the cells of a box from the stored snapshot or manifest the query names, as runs along
+  /// x. It reads only the files of the snapshot, contacts no server, and stores and locks nothing.
+  /// A box of more cells than [BoxQuery#MAX_CELLS] is refused before any file is read.
+  public Outcome<Queried> query(BoxQuery query) throws EngineIoException {
+    return BoxReader.read(site, query);
+  }
+
+  /// Removes the manifests, and the files of the snapshot store, that no plan, `--keep` selector or
+  /// manifest it keeps names, and with the request's `abandonFetches` the journals of interrupted
+  /// fetches too, or with its `dryRun` only lists them. Writes nothing else, and refuses while a
+  /// fetch, a plan or another prune runs on the site.
+  public Outcome<Pruned> pruneSnapshots(PruneRequest request) throws EngineIoException {
+    var plans = new PlanLayout(PlanPaths.PLANS, PlanPaths.MANIFEST);
+    return new SnapshotPruner(site, plans).prune(request);
+  }
+
+  /// Fetches the tiles of some regions from the server `server` of the `servers` file in one
+  /// stream, stores each in the site under its hash, and once all are stored writes the manifest
+  /// that lists them. Tells the listener of each tile as it is stored or found stored. Gives the
+  /// path of the manifest, relative to the site.
+  public Outcome<String> fetchTiles(
+      String servers, String server, TileFetch request, TileListener listener)
+      throws EngineIoException {
+    return new SnapshotStore(site).fetchTiles(servers, server, request, listener);
+  }
+
+  /// Whether regions can be fetched together: no chunk is in two of them, and they cut into at most
+  /// 4,096 tiles in all.
+  public static boolean areFetchRegions(List<Region> regions) {
+    return RegionTiles.acceptable(regions);
+  }
+
+  /// Compiles the site against the stored snapshot and registry dump the prefixes name into a plan.
+  public Outcome<Planned> plan(DigestPrefix snapshot, DigestPrefix registry)
+      throws EngineIoException {
+    return new Planner(site, EngineBuild.current()).plan(snapshot, registry);
+  }
+
+  /// Compiles the plan as [#plan(DigestPrefix, DigestPrefix)] does, and runs `beforeWrite` once, on
+  /// the calling thread, when the compile has made a plan and before the first file is written. A
+  /// compile that refuses or throws never runs it. It lets a caller that must write nothing until
+  /// it has decided to proceed hold that decision, and the engine reads no clock for it.
+  public Outcome<Planned> plan(DigestPrefix snapshot, DigestPrefix registry, Runnable beforeWrite)
+      throws EngineIoException {
+    return new Planner(site, EngineBuild.current()).plan(snapshot, registry, beforeWrite);
+  }
+
+  /// Compiles against open design buffers with whichever stored files are selected, running only
+  /// the checks the usable ones allow, and writes no plan, trace or protections. The engine keeps
+  /// the last snapshot an editor compile loaded, and a compile of the same unchanged file reuses it
+  /// instead of reading it again.
+  public EditorResult compileForEditor(EditorInputs inputs, Map<String, byte[]> buffers)
+      throws EngineIoException {
+    return new Planner(site, EngineBuild.current(), editorComponents, editorSnapshots)
+        .editor(inputs, buffers);
+  }
+
+  /// Reads what [#compileForEditor(EditorInputs, Map)] would read for the same buffers and stored
+  /// files, from files alone: it loads no component, so no component's code runs, and writes
+  /// nothing. It gives the identity records of those inputs and their effective design sources, so
+  /// an editor can tell a compile's inputs apart before the compile runs and answer what a tolerant
+  /// parse answers without one.
+  public EditorCapture captureForEditor(EditorInputs inputs, Map<String, byte[]> buffers)
+      throws EngineIoException {
+    return new Planner(site, EngineBuild.current(), editorComponents, editorSnapshots)
+        .capture(inputs, buffers);
+  }
+
+  /// Explains every finding of an editor compile from what that compile captured, in its order.
+  public List<Explanation> editorExplanations(EditorResult result) {
+    return new Explainer(result).explainAll();
+  }
+
+  /// Judges a selector of a stored snapshot by the rules of `ae plan`, without compiling.
+  public StoredResolution resolveSnapshot(DigestPrefix selector) throws EngineIoException {
+    return Planner.resolve(site, StoredKind.SNAPSHOT, selector);
+  }
+
+  /// Judges a selector of a stored registry dump by the rules of `ae plan`, without compiling.
+  public StoredResolution resolveRegistry(DigestPrefix selector) throws EngineIoException {
+    return Planner.resolve(site, StoredKind.REGISTRY, selector);
+  }
+
+  /// Reports the first misspelled reserved site directory without opening any store or solved file.
+  public static Optional<Finding> reservedPathSpelling(Path site) throws java.io.IOException {
+    return org.assemblyengine.engine.language.SolvedFiles.firstSpelling(site);
+  }
+
+  /// Returns the discovered identity of an absolute editor document path, or empty when it is
+  /// ineligible. Reads the lock and site directory without loading components.
+  public Optional<String> editorDocumentPath(Path path) throws EngineIoException {
+    Optional<List<String>> libraries = LockedLibraries.paths(site);
+    return SiteDirectory.editorDocumentPath(site, libraries.orElse(List.of()), path);
+  }
+
+  /// Classifies an absolute watched path without reading archives or loading components.
+  public Optional<WatchedInput> editorWatchedPath(Path path) throws EngineIoException {
+    if (!path.isAbsolute()) {
+      return Optional.empty();
+    }
+    if (path.normalize().equals(site.toAbsolutePath().normalize().resolve("ae.lock"))) {
+      return Optional.of(new WatchedInput(WatchedInput.Kind.LOCK, "ae.lock"));
+    }
+    Optional<String> jar = LockedJars.watched(site, path);
+    if (jar.isPresent()) {
+      return Optional.of(new WatchedInput(WatchedInput.Kind.JAR, jar.get()));
+    }
+
+    List<String> libraries = LockedLibraries.paths(site).orElse(List.of());
+    Optional<String> design = SiteDirectory.editorDocumentPath(site, libraries, path);
+    if (design.isPresent()) {
+      return Optional.of(new WatchedInput(WatchedInput.Kind.DESIGN, design.get()));
+    }
+    return SiteDirectory.editorDataPath(site, libraries, path)
+        .map(identity -> new WatchedInput(WatchedInput.Kind.DATA, identity));
+  }
+
+  /// Completes a captured document at a zero-based code-point offset.
+  public List<EditorQuery.Completion> editorCompletion(
+      EditorResult result, String path, int offset) {
+    return new EditorQueries(result).completion(path, offset);
+  }
+
+  /// Describes a supported token or captured diagnostic at a code-point offset.
+  public Optional<EditorQuery.Hover> editorHover(EditorResult result, String path, int offset) {
+    return new EditorQueries(result).hover(path, offset);
+  }
+
+  /// Returns the captured token containing a code-point offset, or empty when none contains it.
+  public Optional<EditorQuery.Range> editorTokenRange(
+      EditorResult result, String path, int offset) {
+    return EditorTokenRanges.containing(result, path, offset);
+  }
+
+  /// Finds an unambiguous typed reference's declaration.
+  public List<EditorQuery.Range> editorDefinition(EditorResult result, String path, int offset) {
+    return new EditorQueries(result).definition(path, offset);
+  }
+
+  /// Finds typed references to a selected element.
+  public List<EditorQuery.Range> editorReferences(
+      EditorResult result, String path, int offset, EditorQuery.Declaration declaration) {
+    return new EditorQueries(result).references(path, offset, declaration);
+  }
+
+  /// Lists a captured document's named elements in source order.
+  public List<EditorQuery.Symbol> editorSymbols(EditorResult result, String path) {
+    return new EditorQueries(result).symbols(path);
+  }
+
+  /// Gives the declared type of a kernel member, including a member not written in the design.
+  public static Optional<String> kernelMemberType(String kind, String member) {
+    return EditorQueries.kernelMemberType(kind, member);
+  }
+
+  /// Returns canonical text without writing a captured document, or empty on syntax refusal.
+  public Optional<String> editorFormat(EditorResult result, String path) {
+    return new EditorQueries(result).format(path);
+  }
+
+  /// Compiles the plan as [#plan] does, split into stages of at most `cells` cells.
+  ///
+  /// @param cells from 1 to [#MAX_STAGE_CELLS]
+  public Outcome<Planned> planInStages(DigestPrefix snapshot, DigestPrefix registry, int cells)
+      throws EngineIoException {
+    return new Planner(site, EngineBuild.current()).plan(snapshot, registry, cells);
+  }
+
+  /// Compiles the staged plan as [#planInStages(DigestPrefix, DigestPrefix, int)] does, and runs
+  /// `beforeWrite` as [#plan(DigestPrefix, DigestPrefix, Runnable)] does.
+  public Outcome<Planned> planInStages(
+      DigestPrefix snapshot, DigestPrefix registry, int cells, Runnable beforeWrite)
+      throws EngineIoException {
+    return new Planner(site, EngineBuild.current()).plan(snapshot, registry, cells, beforeWrite);
+  }
+
+  // Apply
+
+  /// Applies the plan the prefix names to the server `server` of the `servers` file, and keeps a
+  /// receipt of the transaction in the site.
+  ///
+  /// @param warned called with the warnings of a sandbox's comparison with its live servers, when
+  ///   there are any, as soon as the comparison ends, so that a refusal or a failure later in the
+  ///   apply cannot lose them
+  public ApplyOutcome apply(
+      DigestPrefix plan,
+      String servers,
+      String server,
+      ApplyMode mode,
+      Consumer<List<Finding>> warned)
+      throws EngineIoException {
+    return new Applier(site).apply(plan, servers, server, mode, warned);
+  }
+
+  /// Rolls back the apply receipt on the server `server` of the `servers` file: a sandbox, or the
+  /// live server it was applied to.
+  public RollbackOutcome rollBack(String receipt, String servers, String server)
+      throws EngineIoException {
+    return new Rollbacker(site).rollBack(receipt, servers, server);
+  }
+
+  /// Rolls back every done stage of the plan of the apply receipt that was sent to the receipt's
+  /// server, last stage first, on the server `server` of the `servers` file.
+  ///
+  /// @param finished called with each stage as soon as its rollback ends, so that a failure at a
+  ///   later stage still leaves the caller the stages that were rolled back
+  public RollbackOutcome rollBackStages(
+      String receipt,
+      String servers,
+      String server,
+      Consumer<RollbackOutcome.StageRolledBack> finished)
+      throws EngineIoException {
+    return new Rollbacker(site).rollBackStages(receipt, servers, server, finished);
+  }
+
+  /// Answers whether the build the apply receipt applied landed, against the stored snapshot the
+  /// prefix names, a snapshot read after the apply.
+  public Verification check(String receipt, DigestPrefix snapshot) throws EngineIoException {
+    return new Verifier(site).verify(receipt, snapshot);
+  }
+
+  // Inspect
+
+  /// Draws one view of a plan as one image kind into the plan's renders.
+  public RenderOutcome render(RenderRequest request) throws EngineIoException {
+    return new Renderer(site).render(request);
+  }
+
+  /// Whether a text may be the name of whoever looked at the renders of a plan.
+  public static boolean isNoteName(String text) {
+    return InspectionNote.isName(text);
+  }
+
+  /// Whether a path may be a render of the plan in a note.
+  public static boolean isNoteRender(String planId, String path) {
+    return InspectionNote.isRender(planId, path);
+  }
+
+  /// Notes that `by` looked at the renders of the plan, each a path [#isNoteRender] accepts and
+  /// none given twice.
+  public Outcome<Noted> note(String plan, String by, List<String> renders)
+      throws EngineIoException {
+    return new InspectionNote(site).note(plan, by, renders);
+  }
+
+  /// Whether a path may be a render of the plan in a note of its rollback.
+  public static boolean isRollbackNoteRender(String planId, String path) {
+    return InspectionNote.isRollbackRender(planId, path);
+  }
+
+  /// Notes that `by` looked at the renders of the plan for its rollback, each a path
+  /// [#isRollbackNoteRender] accepts and none given twice.
+  public Outcome<Noted> noteRollback(String plan, String by, List<String> renders)
+      throws EngineIoException {
+    return new InspectionNote(site).noteRollback(plan, by, renders);
+  }
+
+  /// Verifies that the ownership index of the site agrees with its contract.
+  public Outcome<IndexVerified> verifyIndex() throws EngineIoException {
+    return new IndexVerifier(site).verify();
+  }
+
+  /// Answers whether the ownership index has drift against the stored snapshot the prefix names.
+  public DiffOutcome diffIndex(DigestPrefix snapshot) throws EngineIoException {
+    return new DriftJudge(site).diff(snapshot);
+  }
+
+  /// Retires the records of the ownership index that drifted against the stored snapshot the prefix
+  /// names. It has no undo.
+  public Outcome<DriftAccepted> acceptDrift(DigestPrefix snapshot) throws EngineIoException {
+    return new DriftJudge(site).accept(snapshot);
+  }
+
+  /// Removes abandoned scene scratch files before a serving session reads its client.
+  public static void recoverScene(Path site) throws EngineIoException {
+    new SceneStore(site).recover();
+  }
+
+  /// Answers `ae/scene/tiles`: writes the scene tiles of a region that the scene store lacks, for
+  /// the world layer of a stored snapshot and the design layer of the retained compile, and lists
+  /// them, or refuses. The engine keeps the last snapshot a scene request loaded, apart from the
+  /// one an editor compile keeps, and a request of the same unchanged file reuses it.
+  ///
+  /// @param params the request's parameters as the client sent them
+  /// @param retained the latest bound compile of the editor session, or none
+  /// @throws InterruptedException when the thread is interrupted between two tiles, which is how a
+  ///   request is cancelled; the tiles written before stay whole and no scratch file is left
+  public SceneReply sceneTiles(JsonValue params, RetainedCompile retained)
+      throws EngineIoException, InterruptedException {
+    return sceneTiles(params, () -> retained);
+  }
+
+  /// Answers a tiles request, obtaining the retained compile only when its design layer needs it.
+  public SceneReply sceneTiles(JsonValue params, Supplier<RetainedCompile> retained)
+      throws EngineIoException, InterruptedException {
+    return new TilesRequest(site, new SnapshotStore(site, sceneSnapshots)).answer(params, retained);
+  }
+
+  /// Answers `ae/scene/designCells`: writes the cells every element of the retained compile plans
+  /// to set in a box to a file of the scene store, or refuses.
+  ///
+  /// @param params the request's parameters as the client sent them
+  /// @param retained the latest bound compile of the editor session, or none
+  public SceneReply designCells(JsonValue params, RetainedCompile retained)
+      throws EngineIoException {
+    return designCells(params, () -> retained);
+  }
+
+  /// Answers a cells request, obtaining the retained compile after the preceding checks pass.
+  public SceneReply designCells(JsonValue params, Supplier<RetainedCompile> retained)
+      throws EngineIoException {
+    return DesignCellsRequest.answer(site, params, retained);
+  }
+
+  /// Removes every file of the scene store but the tiles and design cells files the request keeps,
+  /// or with its `dryRun` only lists them, or refuses with nothing removed. Writes nothing else.
+  public Outcome<ScenePruned> pruneScene(ScenePruneRequest request) throws EngineIoException {
+    return new ScenePruner(site).prune(request);
+  }
+
+  // Assets
+
+  /// Merges the client jar, the mods and the packs the request names into one asset archive and
+  /// writes it to the request's `out`. The paths of the request are relative to the site directory
+  /// when they are not absolute, and the files they name need not lie in the site.
+  ///
+  /// @param progress told after each source of the request has been read
+  public Outcome<AssetsBuilt> buildAssets(AssetsRequest request, Progress progress)
+      throws EngineIoException {
+    return new AssetsBuilder(site).build(request, progress);
+  }
+}

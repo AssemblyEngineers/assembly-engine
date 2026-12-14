@@ -1,0 +1,1 @@
+Strings in word members whose characters, with their escapes undone, are no `Name`: an upper case letter, a space, a quote, no character and a leading digit. Each gets `quoted_word` at its opening quote and carries no fix, since removing the quotes would not give a word. No `malformed_element_name` is raised. Verifies `R-WORD-10`, `R-WORD-11`.

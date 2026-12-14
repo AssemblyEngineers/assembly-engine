@@ -1,0 +1,232 @@
+package org.assemblyengine.cli;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import org.assemblyengine.authoring.AuthoringParts;
+import org.assemblyengine.authoring.Catalog;
+import org.assemblyengine.authoring.OfferedSolver;
+import org.assemblyengine.authoring.OfferedTool;
+import org.assemblyengine.authoring.PartsLoad;
+import org.assemblyengine.authoring.api.BoxGesture;
+import org.assemblyengine.authoring.api.Handle;
+import org.assemblyengine.authoring.api.SequenceGesture;
+import org.assemblyengine.authoring.api.ToolGesture;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonBoolean;
+import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.LockedComponent;
+import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.serve.Delivery;
+import org.assemblyengine.serve.Worker;
+
+/// Reads and lists a registered load in the worker process.
+final class WorkerLists implements Worker.Lists {
+  private final Engine engine;
+  private Map<String, String> fingerprints = Map.of();
+  private boolean loaded;
+  private Registration registration = new Unavailable();
+
+  /// Registration either kept a catalog or loaded no part.
+  private sealed interface Registration permits Available, Unavailable {}
+
+  /// The catalog created by successful registration.
+  private record Available(Catalog catalog) implements Registration {}
+
+  /// No catalog was registered.
+  private record Unavailable() implements Registration {}
+
+  WorkerLists(Path site) {
+    engine = new Engine(site);
+  }
+
+  @Override
+  public JsonArray entries(Delivery.Load load, String member) throws IOException {
+    if (!member.equals("tools") && !member.equals("jobs")) {
+      throw new IllegalArgumentException("unknown list " + member);
+    }
+    Optional<Catalog> catalog = catalog(load);
+    if (catalog.isEmpty()) {
+      return new JsonArray(List.of());
+    }
+    Catalog registered = catalog.orElseThrow();
+    return switch (member) {
+      case "tools" ->
+          new JsonArray(
+              registered.tools().stream()
+                  .filter(tool -> load.uses().contains(tool.component()))
+                  .map(WorkerLists::tool)
+                  .toList());
+      case "jobs" ->
+          new JsonArray(
+              registered.solvers().stream()
+                  .filter(solver -> load.uses().contains(solver.component()))
+                  .map(WorkerLists::solver)
+                  .toList());
+      default -> throw new IllegalArgumentException("unknown list " + member);
+    };
+  }
+
+  /// Keeps the loaded catalog so sessions call the same tool instance that was registered.
+  Optional<Catalog> catalog(Delivery.Load load) throws IOException {
+    if (!loaded || !fingerprints.equals(load.fingerprints())) {
+      read(load);
+    }
+    return switch (registration) {
+      case Available available -> Optional.of(available.catalog());
+      case Unavailable _ -> Optional.empty();
+    };
+  }
+
+  /// Whether this generation has already failed registration in this worker.
+  boolean knownUnavailable(Delivery.Load load) {
+    return loaded
+        && fingerprints.equals(load.fingerprints())
+        && registration instanceof Unavailable;
+  }
+
+  /// Creates a catalog from one retained generation, independent of discovery's current load.
+  Optional<Catalog> capturedCatalog(
+      EditorResult.RegisteredLoad load, EditorResult.Metadata metadata) throws IOException {
+    Optional<List<LockedComponent>> parts;
+    try {
+      parts = Engine.capturedRegistration(load, metadata);
+    } catch (EngineIoException failure) {
+      System.err.println(Lines.fault(Faults.of(failure)));
+      return Optional.empty();
+    }
+    return parts.isEmpty()
+        ? Optional.empty()
+        : captured(AuthoringParts.load(parts.orElseThrow(), metadata.kinds()));
+  }
+
+  /// Returns the retained catalog or reports the registration refusal.
+  static Optional<Catalog> captured(PartsLoad result) {
+    return switch (result) {
+      case PartsLoad.Loaded success -> Optional.of(success.catalog());
+      case PartsLoad.Refused refused -> {
+        refused.findings().forEach(finding -> System.err.println(Lines.finding(finding)));
+        yield Optional.empty();
+      }
+      case PartsLoad.Threw failed -> {
+        System.err.println(Lines.fault(Faults.of(failed.thrown())));
+        yield Optional.empty();
+      }
+    };
+  }
+
+  /// Checks all jars before any part loads, then registers the parts once.
+  private void read(Delivery.Load load) throws IOException {
+    Map<String, String> mapping = load.fingerprints();
+    List<EditorResult.Kind> kinds = load.kinds().stream().map(Delivery.Kind::declaration).toList();
+    var ordered = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+    ordered.putAll(mapping);
+    fingerprints = Map.copyOf(mapping);
+    loaded = true;
+    registration = new Unavailable();
+    Outcome<List<LockedComponent>> outcome;
+    try {
+      outcome = engine.authoringParts(ordered);
+    } catch (EngineIoException failure) {
+      System.err.println(Lines.fault(Faults.of(failure)));
+      return;
+    }
+    switch (outcome) {
+      case Outcome.Refused<List<LockedComponent>> refused ->
+          refused.findings().forEach(finding -> System.err.println(Lines.finding(finding)));
+      case Outcome.Done<List<LockedComponent>> done ->
+          registered(AuthoringParts.load(done.value(), kinds));
+    }
+  }
+
+  /// Holds the catalog or reports why no part was loaded.
+  private void registered(PartsLoad result) {
+    switch (result) {
+      case PartsLoad.Loaded success -> registration = new Available(success.catalog());
+      case PartsLoad.Refused refused ->
+          refused.findings().forEach(finding -> System.err.println(Lines.finding(finding)));
+      case PartsLoad.Threw failed -> System.err.println(Lines.fault(Faults.of(failed.thrown())));
+    }
+  }
+
+  /// A listed tool and its handles.
+  private static JsonValue tool(OfferedTool tool) {
+    var declaration = tool.declaration();
+    var fields = new LinkedHashMap<String, JsonValue>();
+    fields.put("component", new JsonString(tool.component()));
+    fields.put("name", new JsonString(declaration.name().text()));
+    fields.put("kinds", names(declaration.kinds()));
+    fields.put("picks", ToolInputs.declaredPicks(declaration));
+    fields.put("ranges", ToolInputs.declaredRanges(declaration));
+    fields.put(
+        "handles", new JsonArray(declaration.handles().stream().map(WorkerLists::handle).toList()));
+
+    declaration.gesture().ifPresent(gesture -> fields.put("gesture", gesture(gesture)));
+    return new JsonObject(fields);
+  }
+
+  /// Publishes only the declaration, not the positions of a session.
+  private static JsonObject gesture(ToolGesture declaration) {
+    return switch (declaration) {
+      case BoxGesture _ -> new JsonObject(Map.of("type", new JsonString("box")));
+      case SequenceGesture(int min, int max, boolean closed) ->
+          new JsonObject(
+              Map.of(
+                  "type", new JsonString("sequence"),
+                  "min", new JsonInteger(min),
+                  "max", new JsonInteger(max),
+                  "closed", closed ? JsonBoolean.TRUE : JsonBoolean.FALSE));
+    };
+  }
+
+  /// A listed solver.
+  private static JsonValue solver(OfferedSolver solver) {
+    var declaration = solver.declaration();
+    return new JsonObject(
+        Map.of(
+            "component",
+            new JsonString(solver.component()),
+            "name",
+            new JsonString(declaration.name().text()),
+            "kinds",
+            names(declaration.kinds())));
+  }
+
+  /// Kind names in code point order.
+  private static JsonArray names(List<Name> names) {
+    return new JsonArray(
+        names.stream()
+            .map(Name::text)
+            .sorted(CodePointOrder.INSTANCE)
+            .<JsonValue>map(JsonString::new)
+            .toList());
+  }
+
+  /// A handle's name, axes and snap.
+  private static JsonValue handle(Handle handle) {
+    return new JsonObject(
+        Map.of(
+            "name",
+            new JsonString(handle.name().text()),
+            "axes",
+            new JsonArray(
+                handle.axes().stream()
+                    .<JsonValue>map(
+                        axis -> new JsonString(axis.name().toLowerCase(java.util.Locale.ROOT)))
+                    .toList()),
+            "snap",
+            new JsonInteger(handle.snap())));
+  }
+}

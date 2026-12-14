@@ -1,0 +1,1 @@
+The rollback of the plan noted with its two before images, in a site that holds a record of the plan for an apply: the note writes .ae/reviews/p-fa33de085ac59a25.rollback.json and leaves the other as it was (R-REVIEW-9, R-REVIEW-10, R-REVIEW-21, R-REVIEW-28, R-REVIEW-29, R-REVIEW-30).

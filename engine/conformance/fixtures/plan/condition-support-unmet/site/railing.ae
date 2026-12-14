@@ -1,0 +1,7 @@
+cells railing {
+  box = {
+    min = [8, 0, 12]
+    max = [8, 0, 12]
+  }
+  block = "minecraft:oak_fence"
+}

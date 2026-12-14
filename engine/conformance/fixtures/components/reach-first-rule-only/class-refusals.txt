@@ -1,0 +1,2 @@
+The component fixture.many cannot be loaded: unlisted_class: unlisted_class in "fixture.many.Entry": "java.lang.System"; unlisted_supertype in "fixture.many.Failure": "java.lang.Exception"; unlisted_member in "fixture.many.Entry": "java.lang.ClassLoader.getSystemClassLoader:()Ljava/lang/ClassLoader;"
+The component fixture.some cannot be loaded: unlisted_supertype: unlisted_supertype in "fixture.some.Failure": "java.lang.Exception"; unlisted_member in "fixture.some.Entry": "java.lang.ClassLoader.getSystemClassLoader:()Ljava/lang/ClassLoader;"

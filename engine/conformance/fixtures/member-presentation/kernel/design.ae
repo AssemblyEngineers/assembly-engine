@@ -1,0 +1,15 @@
+cells marker {
+  box = { min = [0, 0, 0] max = [0, 0, 0] }
+  block = "minecraft:stone"
+  adopt = in_place
+}
+
+abutment post {
+  mode = 1
+  on = post
+  slot = base
+}
+
+protection boundary {
+  box = { min = [7, 0, 0] max = [7, 0, 0] }
+}

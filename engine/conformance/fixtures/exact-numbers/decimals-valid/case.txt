@@ -1,0 +1,1 @@
+Decimals with a whole part, a point and digits are accepted, with a minus sign on the whole part and a point after a zero. Each is already in canonical form. Verifies R-NUM-3.

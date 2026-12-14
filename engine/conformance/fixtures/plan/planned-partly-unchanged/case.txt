@@ -1,0 +1,1 @@
+An element whose box holds cells the stored snapshot already gives its content and cells it does not plans a write cell for each cell that differs and no other, and gets no finding: the snapshot holds stone in the layer below the floor, so only the floor's own layer is written, and the plan does not block. Verifies R-PLAN-32 and R-PLAN-33.

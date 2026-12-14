@@ -1,0 +1,1 @@
+A number has no plus sign: +1.5 is refused at the plus sign. Verifies R-NUM-3.

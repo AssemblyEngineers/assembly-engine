@@ -1,0 +1,2 @@
+AE6010 not_apply at receipts/r-000000000002: The build of the receipt r-000000000002 was not checked: not_apply.
+not checked: r-000000000002

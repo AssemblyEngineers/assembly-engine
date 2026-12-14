@@ -1,0 +1,5 @@
+{
+  "requests": {
+    "print-append": {"result":{"compile":1,"snapshot":"a91f39c7f5e3f3d351bc04b5f0a588b54b40f0537f2187e40ac0f5d5ddd404d8","stale":false,"versions":{},"text":null,"edit":{"documentChanges":[{"textDocument":{"uri":"file:///site/settings.ae","version":null},"edits":[{"range":{"start":{"line":3,"character":1},"end":{"line":3,"character":1}},"newText":"\n\nsettings terrain {\n  sea_level = 64\n  grade = 5/2\n}\n"}]}]}}}
+  }
+}

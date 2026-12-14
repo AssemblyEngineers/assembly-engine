@@ -1,0 +1,12 @@
+route route3 {
+  class = "transport:freeway_13"
+  points = []
+  mode = surface
+  stretches = [
+    {
+      from = "600"
+      to = [840]
+      mode = bridge
+    }
+  ]
+}

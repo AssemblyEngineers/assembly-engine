@@ -1,0 +1,3 @@
+A box whose min is above its max on one axis.
+base: one-box
+inputs: none

@@ -1,0 +1,24 @@
+== shows
+Only the client jar: its block state, model and texture are taken, and its language file, loot table, class, pack metadata and `version.json` are not. The manifest lists the client alone, and the run prints its three kinds of event (R-ASSETS-1, R-ASSETS-2, R-ASSETS-7, R-ASSETS-14, R-ASSETS-26, R-ASSETS-27, R-ASSETS-28).
+== exit
+0
+== stdout
+{"command":"assets build","event":"started","game":"1.20.1","out":"out.zip"}
+{"done":1,"event":"progress","total":1}
+{"entries":4,"event":"finished","path":"out.zip","sha256":"sha256:930d2bc8c374d3ed11ecf387a5a942f4580a8e2897f18acb650748d82a5684b9"}
+== archive
+sha256:930d2bc8c374d3ed11ecf387a5a942f4580a8e2897f18acb650748d82a5684b9
+assembly-assets.json {"game":"1.20.1","sources":[{"kind":"client","name":"client.jar","supplied":3}]}
+assets/minecraft/blockstates/stone.json client blockstate of stone
+assets/minecraft/models/block/stone.json client model of stone
+assets/minecraft/textures/block/stone.png client texture of stone
+== command
+--json
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--out
+out.zip

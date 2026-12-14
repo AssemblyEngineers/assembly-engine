@@ -1,0 +1,4 @@
+alpha 0 stamp at(2,0,2) 1 0 0 0 shapes:body body false single minecraft:rail
+beta 0 stamp at(4,0,2) 0 0 0 0 shapes:body body false single minecraft:rail
+delta 0 stamp at(8,0,2) 1 0 0 0 shapes:body body false single minecraft:glass
+gamma 0 stamp at(50,0,2) 2 0 0 0 shapes:body body false single fixture:vane

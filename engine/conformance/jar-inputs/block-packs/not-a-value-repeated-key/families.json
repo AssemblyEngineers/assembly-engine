@@ -1,0 +1,6 @@
+{
+  "minecraft:chest": {
+    "mask": {"properties": [], "fields": [], "transition": []},
+    "mask": {"properties": [], "fields": [["Items"]], "transition": []}
+  }
+}

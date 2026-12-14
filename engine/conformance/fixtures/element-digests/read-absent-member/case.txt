@@ -1,0 +1,1 @@
+A digest read through an optional member the block leaves out throws an IllegalStateException, before any check of an index, and the engine refuses the element with `dependency`. A call that is wrong in another way is the other exception and refuses nothing. Verifies R-DIGEST-12.

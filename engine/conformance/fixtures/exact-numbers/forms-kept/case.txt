@@ -1,0 +1,1 @@
+Canonical form never converts a number to another form: an integer, a decimal and a fraction of the same value are written in the form they came in, each reduced within it. Verifies R-NUM-7.

@@ -1,0 +1,17 @@
+== shows
+`output_is_input` under `--json` is one `started` event and one `refused` event, with no `progress` event: it is decided before any source is read (R-ASSETS-21, R-ASSETS-27).
+== exit
+1
+== stdout
+{"command":"assets build","event":"started","game":"1.20.1","out":"client.jar"}
+{"event":"refused","findings":[{"cause":"output_is_input","code":"AE7020","message":"The asset input client.jar cannot be used: output_is_input.","name":"client.jar"}]}
+== command
+--json
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--out
+client.jar

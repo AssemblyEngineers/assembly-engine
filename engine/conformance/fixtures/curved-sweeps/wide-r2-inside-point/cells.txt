@@ -1,0 +1,210 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 2 64 0 east
+station 3 3 64 0 east
+station 4 4 64 0 east
+station 5 5 64 0 east
+station 6 6 64 0 east
+station 7 7 64 0 east
+station 8 8 64 0 east
+station 9 9 64 0 east
+station 10 9 64 1 east
+station 11 10 64 1 south
+station 12 10 64 2 south
+station 13 10 64 3 south
+station 14 10 64 4 south
+station 15 10 64 5 south
+station 16 10 64 6 south
+station 17 10 64 7 south
+station 18 10 64 8 south
+station 19 10 64 9 south
+station 20 10 64 10 south
+line -4 0 0 64 -4 east
+line -4 1 1 64 -4 east
+line -4 2 2 64 -4 east
+line -4 3 3 64 -4 east
+line -4 4 4 64 -4 east
+line -4 5 5 64 -4 east
+line -4 6 6 64 -4 east
+line -4 7 7 64 -4 east
+line -4 8 8 64 -4 east
+line -4 9 9 64 -4 east
+line -4 10 10 64 -4 east
+line -4 11 10 64 -3 east
+line -4 12 11 64 -3 east
+line -4 13 12 64 -3 east
+line -4 14 12 64 -2 east
+line -4 15 13 64 -2 south
+line -4 16 13 64 -1 south
+line -4 17 13 64 0 south
+line -4 18 14 64 0 south
+line -4 19 14 64 1 south
+line -4 20 14 64 2 south
+line -4 21 14 64 3 south
+line -4 22 14 64 4 south
+line -4 23 14 64 5 south
+line -4 24 14 64 6 south
+line -4 25 14 64 7 south
+line -4 26 14 64 8 south
+line -4 27 14 64 9 south
+line -4 28 14 64 10 south
+line -2 0 0 64 -2 east
+line -2 1 1 64 -2 east
+line -2 2 2 64 -2 east
+line -2 3 3 64 -2 east
+line -2 4 4 64 -2 east
+line -2 5 5 64 -2 east
+line -2 6 6 64 -2 east
+line -2 7 7 64 -2 east
+line -2 8 8 64 -2 east
+line -2 9 9 64 -2 east
+line -2 10 10 64 -2 east
+line -2 11 10 64 -1 east
+line -2 12 11 64 -1 east
+line -2 13 11 64 0 south
+line -2 14 12 64 0 south
+line -2 15 12 64 1 south
+line -2 16 12 64 2 south
+line -2 17 12 64 3 south
+line -2 18 12 64 4 south
+line -2 19 12 64 5 south
+line -2 20 12 64 6 south
+line -2 21 12 64 7 south
+line -2 22 12 64 8 south
+line -2 23 12 64 9 south
+line -2 24 12 64 10 south
+line 2 0 0 64 2 east
+line 2 1 1 64 2 east
+line 2 2 2 64 2 east
+line 2 3 3 64 2 east
+line 2 4 4 64 2 east
+line 2 5 5 64 2 east
+line 2 6 6 64 2 east
+line 2 7 7 64 2 east
+line 2 8 8 64 2 east
+line 2 9 8 64 3 south
+line 2 10 8 64 4 south
+line 2 11 8 64 5 south
+line 2 12 8 64 6 south
+line 2 13 8 64 7 south
+line 2 14 8 64 8 south
+line 2 15 8 64 9 south
+line 2 16 8 64 10 south
+line 4 0 0 64 4 east
+line 4 1 1 64 4 east
+line 4 2 2 64 4 east
+line 4 3 3 64 4 east
+line 4 4 4 64 4 east
+line 4 5 5 64 4 east
+line 4 6 6 64 4 east
+line 4 7 6 64 5 south
+line 4 8 6 64 6 south
+line 4 9 6 64 7 south
+line 4 10 6 64 8 south
+line 4 11 6 64 9 south
+line 4 12 6 64 10 south
+set 0 64 -4 a
+set 1 64 -4 a
+set 2 64 -4 a
+set 3 64 -4 a
+set 4 64 -4 a
+set 5 64 -4 a
+set 6 64 -4 a
+set 7 64 -4 a
+set 8 64 -4 a
+set 9 64 -4 a
+set 10 64 -4 a
+set 10 64 -3 a
+set 11 64 -3 a
+set 12 64 -3 a
+set 0 64 -2 b
+set 1 64 -2 b
+set 2 64 -2 b
+set 3 64 -2 b
+set 4 64 -2 b
+set 5 64 -2 b
+set 6 64 -2 b
+set 7 64 -2 b
+set 8 64 -2 b
+set 9 64 -2 b
+set 10 64 -2 b
+set 12 64 -2 a
+set 13 64 -2 a
+set 10 64 -1 b
+set 11 64 -1 b
+set 13 64 -1 a
+set 0 64 0 d
+set 1 64 0 d
+set 2 64 0 d
+set 3 64 0 d
+set 4 64 0 d
+set 5 64 0 d
+set 6 64 0 d
+set 7 64 0 d
+set 8 64 0 d
+set 9 64 0 d
+set 11 64 0 b
+set 12 64 0 b
+set 13 64 0 a
+set 14 64 0 a
+set 9 64 1 d
+set 10 64 1 d
+set 12 64 1 b
+set 14 64 1 a
+set 0 64 2 f
+set 1 64 2 f
+set 2 64 2 f
+set 3 64 2 f
+set 4 64 2 f
+set 5 64 2 f
+set 6 64 2 f
+set 7 64 2 f
+set 8 64 2 f
+set 10 64 2 d
+set 12 64 2 b
+set 14 64 2 a
+set 8 64 3 f
+set 10 64 3 d
+set 12 64 3 b
+set 14 64 3 a
+set 0 64 4 h
+set 1 64 4 h
+set 2 64 4 h
+set 3 64 4 h
+set 4 64 4 h
+set 5 64 4 h
+set 6 64 4 h
+set 8 64 4 f
+set 10 64 4 d
+set 12 64 4 b
+set 14 64 4 a
+set 6 64 5 h
+set 8 64 5 f
+set 10 64 5 d
+set 12 64 5 b
+set 14 64 5 a
+set 6 64 6 h
+set 8 64 6 f
+set 10 64 6 d
+set 12 64 6 b
+set 14 64 6 a
+set 6 64 7 h
+set 8 64 7 f
+set 10 64 7 d
+set 12 64 7 b
+set 14 64 7 a
+set 6 64 8 h
+set 8 64 8 f
+set 10 64 8 d
+set 12 64 8 b
+set 14 64 8 a
+set 6 64 9 h
+set 8 64 9 f
+set 10 64 9 d
+set 12 64 9 b
+set 14 64 9 a
+set 6 64 10 h
+set 8 64 10 f
+set 10 64 10 d
+set 12 64 10 b
+set 14 64 10 a

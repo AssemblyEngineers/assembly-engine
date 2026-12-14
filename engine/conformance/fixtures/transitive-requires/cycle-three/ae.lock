@@ -1,0 +1,8 @@
+{
+  "components": {
+    "fixture.bay": "sha256:f864809bdd1bd4b9c432f29292fd90d127ab642ea0674642afa681da24e8f687",
+    "fixture.cove": "sha256:de978329b89619e97301ded4a70e9e7f74e4354453680d94a42d42a4031f1e05",
+    "fixture.dock": "sha256:5d5e4a586b4f505f060dedf4ca3dddeed967a73261a1ff99194b4f40af73c71f"
+  },
+  "libraries": {}
+}

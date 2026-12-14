@@ -1,0 +1,5 @@
+invalid
+Strings in an element member that are not `Name`s: one with an uppercase letter, an empty
+string and one with a space. Each gets a finding at its opening quote, and an integer there gets
+only `wrong_type`. `absent` names no element of the site, which the compile does not check.
+Verifies `R-LANG-16`, `R-LANG-50`.

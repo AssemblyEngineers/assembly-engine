@@ -1,0 +1,1 @@
+The rollback receipt of the apply receipt of receipt-apply, whose rollback_order is [1, 0, 2], of a live rollback that left the lantern: its left holds the lantern's cell. The receipt's units are the slab and the water, the member's order without the lantern, so a reader accepts it. A reader that ignored left would expect the lantern's undo too. Verifies R-RESTORE-15.

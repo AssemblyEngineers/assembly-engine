@@ -1,0 +1,3 @@
+solver test.chain lay carried
+accepted a
+locked a

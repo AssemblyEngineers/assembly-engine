@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Plan manifest",
+  "description": "The manifest.json of a plan directory.",
+  "type": "object",
+  "required": ["blocking", "dimension", "elements", "files", "info", "model", "plan_id", "roles"],
+  "additionalProperties": false,
+  "dependentRequired": {
+    "releases": ["released_through"],
+    "released_through": ["releases"]
+  },
+  "properties": {
+    "plan_id": {
+      "description": "The plan id.",
+      "type": "string",
+      "pattern": "^p-[0-9a-f]{16}$"
+    },
+    "blocking": {
+      "description": "Whether apply refuses the plan.",
+      "type": "boolean"
+    },
+    "dimension": {
+      "description": "The dimension every cell of the plan is in.",
+      "$ref": "#/$defs/ResourceId"
+    },
+    "model": {
+      "description": "The model hash.",
+      "$ref": "#/$defs/Fingerprint"
+    },
+    "elements": {
+      "description": "The name of each element of the site, in strictly ascending code point order.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/ElementName"
+      }
+    },
+    "releases": {
+      "description": "The elements the ownership index records and the site no longer has, which the plan releases, in strictly ascending code point order and none of `elements`. Absent when there are none.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/ElementName"
+      }
+    },
+    "released_through": {
+      "description": "The number of the receipt the index manifest named when the plan was made, which apply holds the records of the released elements to. Present exactly when `releases` is.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 999999999999
+    },
+    "data_files": {
+      "description": "The path, relative to the site directory, of each bound raw or solved file, in strictly ascending code point order. The model hash covers the complete file bytes. Absent when no such file is bound.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/DataFilePath"
+      }
+    },
+    "roles": {
+      "description": "Each role a cell's owner names, by its name `<last id segment>:<name>`.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/ResourceId"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/RoleDeclaration"
+      }
+    },
+    "rule_margin": {
+      "description": "The largest margin, in face steps, an extension rule declares. Absent when no extension rule declares one.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 16
+    },
+    "files": {
+      "description": "The fingerprint of every file of the plan but manifest.json, by its path in the plan directory. A report file is named reports/<segment>.<name>.json. downgrades.json is there only when the plan downgraded a finding, and views.json only when the site has a view block.",
+      "type": "object",
+      "required": ["order.json", "registry.json"],
+      "propertyNames": {
+        "pattern": "^(registry\\.json|order\\.json|stages\\.json|downgrades\\.json|views\\.json|cells/c\\.(0|-?[1-9][0-9]*)\\.(0|-?[1-9][0-9]*)\\.json|reports/[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*\\.json)$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Fingerprint"
+      }
+    },
+    "info": {
+      "description": "Facts of the run that wrote the plan, which the plan id leaves out.",
+      "type": "object",
+      "required": ["engine", "snapshot"],
+      "additionalProperties": false,
+      "properties": {
+        "engine": {
+          "type": "object",
+          "required": ["build"],
+          "additionalProperties": false,
+          "properties": {
+            "build": {
+              "description": "The engine build.",
+              "$ref": "#/$defs/Fingerprint"
+            }
+          }
+        },
+        "snapshot": {
+          "description": "The content hash of the stored snapshot the compile read.",
+          "$ref": "#/$defs/Fingerprint"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "ResourceId": {
+      "description": "A resource location, such as `minecraft:stone` or `minecraft:overworld`.",
+      "type": "string",
+      "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+      "maxLength": 256
+    },
+    "Fingerprint": {
+      "description": "A SHA-256 fingerprint written as `sha256:` followed by 64 lowercase hexadecimal digits.",
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "ElementName": {
+      "description": "The name of an element, the second name of its `cells` block (`Name` in `../language.ebnf`).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "DataFilePath": {
+      "description": "The path of a data file: `data/`, or `.ae/libraries/`, a library's digest and `/data/`, and then segments joined by `/`, each a `Name` of `../language.ebnf` and optionally a `.` and an extension of lower case letters, digits and underscores.",
+      "type": "string",
+      "pattern": "^(\\.ae/libraries/[0-9a-f]{64}/)?data/[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?(/[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?)*$"
+    },
+    "RoleDeclaration": {
+      "description": "What a role declares: its spatial class and whether it is scoped.",
+      "type": "object",
+      "required": ["class", "scoped"],
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "enum": ["earth", "envelope", "body", "surface", "overlay", "edge", "fixture"]
+        },
+        "scoped": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

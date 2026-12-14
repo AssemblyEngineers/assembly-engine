@@ -1,0 +1,6 @@
+{
+  "components": {
+    "fixture.transport": "sha256:ec3e7d1383ee7a51b5abd9cc19ed3ed3fe0fba8ebba7fb15a254e35eb6fd885b"
+  },
+  "libraries": {}
+}

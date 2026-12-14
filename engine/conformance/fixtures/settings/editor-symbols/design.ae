@@ -1,0 +1,14 @@
+route route3 {}
+
+settings transport {
+  min_radius = 48
+}
+
+cells floor {
+  box = { min = [0, 64, 0] max = [15, 64, 15] }
+  block = "minecraft:stone"
+}
+
+owns floor {
+  roles = ["core:base"]
+}

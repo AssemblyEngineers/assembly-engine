@@ -1,0 +1,1 @@
+A record value and a block's record that hold no member and no comment are each written `{}`, and a block that holds a member stays on several lines although `deck crossing { span = {} }` would fit a line. Verifies `R-WORD-7`.

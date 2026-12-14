@@ -1,0 +1,1 @@
+A release-only apply retires only eligible Overworld ownership at far chunk [2,0], preserves persistent element IDs, and leaves every Nether byte and fingerprint unchanged. No world transaction or snapshot read is sent. Verifies `R-INDEX-11`, `R-INDEX-186`, `R-INDEX-190`, `R-RCPT-180`, `R-RCPT-190`, `R-RCPT-191`, `R-RCPT-192`, `R-RCPT-193`.

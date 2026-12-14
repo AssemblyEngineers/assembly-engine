@@ -1,0 +1,3 @@
+// Only editor imports use this Gradle user home.
+gradle.ext.assemblyIdeEngineDirectory = new File(initscript.sourceFile.parentFile, '../../../engine')
+apply from: new File(initscript.sourceFile.parentFile, '../../../.zed/jdtls.gradle')

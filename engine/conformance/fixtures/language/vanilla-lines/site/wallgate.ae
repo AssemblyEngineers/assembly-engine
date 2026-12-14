@@ -1,0 +1,7 @@
+cells wallgate {
+  box = {
+    min = [5, 0, 8]
+    max = [5, 0, 8]
+  }
+  block = "minecraft:oak_fence_gate"
+}

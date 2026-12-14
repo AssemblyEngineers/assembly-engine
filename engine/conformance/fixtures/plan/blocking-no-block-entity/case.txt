@@ -1,0 +1,1 @@
+An element whose block has no block entity, but whose family in a locked block pack gives a default payload, gets a finding placed at the element's name and no cells, and the plan is written and blocks.

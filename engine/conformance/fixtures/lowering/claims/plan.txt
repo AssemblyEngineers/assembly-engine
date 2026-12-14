@@ -1,0 +1,13 @@
+element glow
+element lane
+element mark
+element rim
+element road
+element shine
+element spot
+role shapes:glaze overlay true
+role shapes:overlay overlay false
+write 3 -1 2 minecraft:dirt minecraft:stone mark shapes:overlay lane
+write 7 -1 2 minecraft:dirt minecraft:stone shine shapes:glaze
+conflict 1 -1 2 glow road
+conflict 5 -1 2 rim spot

@@ -1,0 +1,4 @@
+hover mode | type=CHOICE presence=required values=viaduct,tunnel,surface
+hover stretches | type=RECORDS presence=optional fields=from:INTEGER,to:INTEGER,mode:CHOICE
+hover arms | type=ELEMENTS presence=optional
+hover class | type=RESOURCE_ID presence=required

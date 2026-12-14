@@ -1,0 +1,18 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 2 64 0 east
+station 3 3 64 0 east
+station 4 4 64 0 east
+place 0 0 0 0 1 p c 0 65 0
+place 1 0 0 0 1 p c 1 65 0
+place 2 0 0 0 1 p c 2 65 0
+place 3 0 0 0 0 p c 3 64 0
+place 4 0 0 0 0 p c 4 64 0
+set 0 64 0 p
+set 1 64 0 p
+set 2 64 0 p
+set 3 64 0 p
+set 4 64 0 p
+set 0 65 0 p
+set 1 65 0 p
+set 2 65 0 p

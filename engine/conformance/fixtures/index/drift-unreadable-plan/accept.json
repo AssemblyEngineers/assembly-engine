@@ -1,0 +1,2 @@
+{"command":"index accept-drift","event":"started","snapshot":"34901d16"}
+{"event":"refused","findings":[{"cause":"unknown","code":"AE5006","message":"The plan p-0d8de32b011a9134 cannot be read: unknown.","name":"p-0d8de32b011a9134","path":".ae/plans/p-0d8de32b011a9134"}]}

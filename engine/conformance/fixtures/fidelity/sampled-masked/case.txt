@@ -1,0 +1,1 @@
+The readback's chest holds an item under Items, which the chest's mask names, so it equals the sample content and the sample passes (R-FIDELITY-26): the record keeps the readback as the sandbox gave it.

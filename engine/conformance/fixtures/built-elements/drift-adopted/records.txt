@@ -1,0 +1,2 @@
+lawn|0,0,0|r-000000000001|minecraft:grass_block[snowy=false]|minecraft:grass_block[snowy=true]
+lawn|1,0,0|r-000000000001|minecraft:stone|minecraft:stone

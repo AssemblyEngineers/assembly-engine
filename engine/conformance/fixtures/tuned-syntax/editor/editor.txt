@@ -1,0 +1,13 @@
+value mode | "viaduct"
+value after | "landing"
+completion 4:13 | lamp_west/18/lamp landing/18/deck
+completion 4:18 | landing/18/deck
+completion 13:8 | crossing/18/deck lamp_west/18/lamp landing/18/deck
+completion 3:12 | surface/20/CHOICE tunnel/20/CHOICE viaduct/20/CHOICE
+empty 4:11 | crossing/18/deck lamp_west/18/lamp landing/18/deck
+empty 3:10 | surface/20/CHOICE tunnel/20/CHOICE viaduct/20/CHOICE
+definition 4:11 | 8:1-10:2
+definition 13:15 | 1:1-6:2
+references landing | 4:11 5:11
+references crossing | 13:8
+hover 5:20 | lamp lamp_west 5:20-5:29

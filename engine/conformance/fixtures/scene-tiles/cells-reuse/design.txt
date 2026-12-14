@@ -1,0 +1,6 @@
+compile 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+stale
+version a.ae 1
+version b/c.ae 12
+element x
+cell 1 1 1 x minecraft:stone

@@ -1,0 +1,11 @@
+deck crossing {
+  span = { min = [0, 64, 0] max = [8, 64, 2] }
+  owner = town_hall
+  lanes = two
+  mode = 1
+}
+
+cells floor {
+  box = { min = [0, 63, 0] max = [8, 63, 2] }
+  block = stone
+}

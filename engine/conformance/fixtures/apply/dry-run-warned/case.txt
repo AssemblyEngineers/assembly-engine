@@ -1,0 +1,1 @@
+A dry run of the apply of warned-settings, whose sandbox's random_tick_speed differs from the live server's: the warning is output as a finding line before the line that the dry run passed (R-APPLY-25, R-APPLY-27, R-APPLY-21), the run exits 0 (R-APPLY-20), the mods receive the reads of dry-run-sandbox alone (R-APPLY-17), and the site is left as it was (R-APPLY-19).

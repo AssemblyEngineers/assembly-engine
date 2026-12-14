@@ -1,0 +1,1 @@
+The done receipt of a live apply, named on live-copy, a sandbox on the port of live, is AE6009 live_apply and not AE6003 same_server: R-ROLLBACK-200 comes before R-ROLLBACK-21, and the live mod receives no request.

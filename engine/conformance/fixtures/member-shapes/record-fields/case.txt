@@ -1,0 +1,1 @@
+A record of a list that misses a field is placed at its brace, one that holds an undeclared field or a field twice is placed at the field's name, and the fields of the other record are checked on their own. Verifies R-SHAPE-13.

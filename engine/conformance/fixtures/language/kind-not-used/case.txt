@@ -1,0 +1,4 @@
+invalid
+A locked component that registers `pillar`, in a site whose `site` block has no `uses`. A site
+that lists no component uses none, so the `pillar` element is not accepted, and the `site` block
+without its optional `uses` raises nothing. Verifies `R-LANG-12`, `R-LANG-36`.

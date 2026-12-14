@@ -1,0 +1,1 @@
+The digest changes when the value of a member changes, when an optional member is added, and when a member names another element. Verifies R-DIGEST-6.

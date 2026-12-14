@@ -1,0 +1,2 @@
+valid
+A cells element named keeper has an owns block that lists only the registered shapes:glaze role, excluding core:base. It remains present but composes no cells and has no nothing_written finding. Both blocks are canonical (R-LANG-23, R-LANG-24, R-LANG-83, R-LANG-85).

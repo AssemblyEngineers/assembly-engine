@@ -1,0 +1,1 @@
+A fixed profile on a curved path with two runs, a wall 3 to the right from 1 to 2 up on the inside of the turn and a kerb 3 to the left from 0 to 1 up on the outside: each run sets every cell of the line of its offset, as a walked path gives it, at each height from its bottom to its top (`R-LOWER-407`).

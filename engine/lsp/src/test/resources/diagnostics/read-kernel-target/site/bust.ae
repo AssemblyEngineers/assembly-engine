@@ -1,0 +1,4 @@
+shadow bust {
+  mode = 0
+  on = floor
+}

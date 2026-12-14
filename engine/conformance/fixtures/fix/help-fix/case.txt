@@ -1,0 +1,1 @@
+`ae fix --help` prints the help of `ae fix` and runs nothing. Verifies `R-FIX-12`.

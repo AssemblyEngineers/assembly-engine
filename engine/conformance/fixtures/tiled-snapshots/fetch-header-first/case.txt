@@ -1,0 +1,1 @@
+The second frame has a min_y of -16 where the first tile has 0, and is also not the box asked for next. A line that breaks two rules gets the finding of the first in the order of the stream rules, and the header rule comes before the place of the frame, so the finding is AE6002 invalid_members and not AE6017 misordered. Verifies R-TILE-9 and R-TILE-10.

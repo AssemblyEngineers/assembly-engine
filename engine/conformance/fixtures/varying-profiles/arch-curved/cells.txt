@@ -1,0 +1,230 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 2 64 0 east
+station 3 3 64 0 east
+station 4 4 64 0 east
+station 5 5 64 0 east
+station 6 6 64 0 east
+station 7 7 64 0 east
+station 8 8 64 0 east
+station 9 8 64 1 east
+station 10 9 64 1 east
+station 11 9 64 2 south
+station 12 10 64 2 south
+station 13 10 64 3 south
+station 14 10 64 4 south
+station 15 10 64 5 south
+station 16 10 64 6 south
+station 17 10 64 7 south
+station 18 10 64 8 south
+station 19 10 64 9 south
+station 20 10 64 10 south
+place 0 0 0 0 0 deck deck 0 64 0
+place 0 1 0 -6 -6 rib rib 0 58 0
+place 0 2 3 0 3 wall batter 0 67 3
+place 1 0 0 0 0 deck deck 1 64 0
+place 1 1 0 -5 -5 rib rib 1 59 0
+place 1 2 3 0 3 wall batter 1 67 3
+place 2 0 0 0 0 deck deck 2 64 0
+place 2 1 0 -5 -5 rib rib 2 59 0
+place 2 2 3 0 3 wall batter 2 67 3
+place 3 0 0 0 0 deck deck 3 64 0
+place 3 1 0 -4 -4 rib rib 3 60 0
+place 3 2 2 0 3 wall batter 3 67 2
+place 4 0 0 0 0 deck deck 4 64 0
+place 4 1 0 -4 -4 rib rib 4 60 0
+place 4 2 2 0 3 wall batter 4 67 2
+place 5 0 0 0 0 deck deck 5 64 0
+place 5 1 0 -3 -3 rib rib 5 61 0
+place 5 2 2 0 3 wall batter 5 67 2
+place 6 0 0 0 0 deck deck 6 64 0
+place 6 1 0 -3 -3 rib rib 6 61 0
+place 6 2 2 0 3 wall batter 6 67 2
+place 7 0 0 0 0 deck deck 7 64 0
+place 7 1 0 -2 -2 rib rib 7 62 0
+place 7 2 2 0 3 wall batter 7 67 2
+place 8 0 0 0 0 deck deck 8 64 0
+place 8 1 0 -2 -2 rib rib 8 62 0
+place 8 2 1 0 3 wall batter 8 67 1
+place 9 0 0 0 0 deck deck 8 64 1
+place 9 1 0 -1 -1 rib rib 8 63 1
+place 9 2 1 0 3 wall batter 8 67 1
+place 10 0 0 0 0 deck deck 9 64 1
+place 10 1 0 -1 -1 rib rib 9 63 1
+place 10 2 1 0 3 wall batter 8 67 1
+place 11 0 0 0 0 deck deck 9 64 2
+place 11 1 0 -1 -1 rib rib 9 63 2
+place 11 2 1 0 3 wall batter 9 67 2
+place 12 0 0 0 0 deck deck 10 64 2
+place 12 1 0 -2 -2 rib rib 10 62 2
+place 12 2 1 0 3 wall batter 9 67 2
+place 13 0 0 0 0 deck deck 10 64 3
+place 13 1 0 -2 -2 rib rib 10 62 3
+place 13 2 2 0 3 wall batter 8 67 3
+place 14 0 0 0 0 deck deck 10 64 4
+place 14 1 0 -3 -3 rib rib 10 61 4
+place 14 2 2 0 3 wall batter 8 67 4
+place 15 0 0 0 0 deck deck 10 64 5
+place 15 1 0 -3 -3 rib rib 10 61 5
+place 15 2 2 0 3 wall batter 8 67 5
+place 16 0 0 0 0 deck deck 10 64 6
+place 16 1 0 -4 -4 rib rib 10 60 6
+place 16 2 2 0 3 wall batter 8 67 6
+place 17 0 0 0 0 deck deck 10 64 7
+place 17 1 0 -4 -4 rib rib 10 60 7
+place 17 2 2 0 3 wall batter 8 67 7
+place 18 0 0 0 0 deck deck 10 64 8
+place 18 1 0 -5 -5 rib rib 10 59 8
+place 18 2 3 0 3 wall batter 7 67 8
+place 19 0 0 0 0 deck deck 10 64 9
+place 19 1 0 -5 -5 rib rib 10 59 9
+place 19 2 3 0 3 wall batter 7 67 9
+place 20 0 0 0 0 deck deck 10 64 10
+place 20 1 0 -6 -6 rib rib 10 58 10
+place 20 2 3 0 3 wall batter 7 67 10
+set 0 58 0 rib
+set 1 58 0 rib
+set 10 58 9 rib
+set 10 58 10 rib
+set 1 59 0 rib
+set 2 59 0 rib
+set 3 59 0 rib
+set 10 59 7 rib
+set 10 59 8 rib
+set 10 59 9 rib
+set 3 60 0 rib
+set 4 60 0 rib
+set 5 60 0 rib
+set 10 60 5 rib
+set 10 60 6 rib
+set 10 60 7 rib
+set 5 61 0 rib
+set 6 61 0 rib
+set 7 61 0 rib
+set 10 61 3 rib
+set 10 61 4 rib
+set 10 61 5 rib
+set 7 62 0 rib
+set 8 62 0 rib
+set 8 62 1 rib
+set 9 62 2 rib
+set 10 62 2 rib
+set 10 62 3 rib
+set 8 63 1 rib
+set 9 63 1 rib
+set 9 63 2 rib
+set 0 64 0 deck
+set 1 64 0 deck
+set 2 64 0 deck
+set 3 64 0 deck
+set 4 64 0 deck
+set 5 64 0 deck
+set 6 64 0 deck
+set 7 64 0 deck
+set 8 64 0 deck
+set 8 64 1 wall
+set 9 64 1 deck
+set 3 64 2 wall
+set 4 64 2 wall
+set 5 64 2 wall
+set 6 64 2 wall
+set 7 64 2 wall
+set 8 64 2 wall
+set 9 64 2 wall
+set 10 64 2 deck
+set 0 64 3 wall
+set 1 64 3 wall
+set 2 64 3 wall
+set 3 64 3 wall
+set 8 64 3 wall
+set 10 64 3 deck
+set 8 64 4 wall
+set 10 64 4 deck
+set 8 64 5 wall
+set 10 64 5 deck
+set 8 64 6 wall
+set 10 64 6 deck
+set 7 64 7 wall
+set 8 64 7 wall
+set 10 64 7 deck
+set 7 64 8 wall
+set 10 64 8 deck
+set 7 64 9 wall
+set 10 64 9 deck
+set 7 64 10 wall
+set 10 64 10 deck
+set 8 65 1 wall
+set 3 65 2 wall
+set 4 65 2 wall
+set 5 65 2 wall
+set 6 65 2 wall
+set 7 65 2 wall
+set 8 65 2 wall
+set 9 65 2 wall
+set 0 65 3 wall
+set 1 65 3 wall
+set 2 65 3 wall
+set 3 65 3 wall
+set 8 65 3 wall
+set 8 65 4 wall
+set 8 65 5 wall
+set 8 65 6 wall
+set 7 65 7 wall
+set 8 65 7 wall
+set 7 65 8 wall
+set 7 65 9 wall
+set 7 65 10 wall
+set 8 66 1 wall
+set 3 66 2 wall
+set 4 66 2 wall
+set 5 66 2 wall
+set 6 66 2 wall
+set 7 66 2 wall
+set 8 66 2 wall
+set 9 66 2 wall
+set 0 66 3 wall
+set 1 66 3 wall
+set 2 66 3 wall
+set 3 66 3 wall
+set 8 66 3 wall
+set 8 66 4 wall
+set 8 66 5 wall
+set 8 66 6 wall
+set 7 66 7 wall
+set 8 66 7 wall
+set 7 66 8 wall
+set 7 66 9 wall
+set 7 66 10 wall
+set 8 67 1 wall
+set 3 67 2 wall
+set 4 67 2 wall
+set 5 67 2 wall
+set 6 67 2 wall
+set 7 67 2 wall
+set 8 67 2 wall
+set 9 67 2 wall
+set 0 67 3 wall
+set 1 67 3 wall
+set 2 67 3 wall
+set 3 67 3 wall
+set 8 67 3 wall
+set 8 67 4 wall
+set 8 67 5 wall
+set 8 67 6 wall
+set 7 67 7 wall
+set 8 67 7 wall
+set 7 67 8 wall
+set 7 67 9 wall
+set 7 67 10 wall
+point lamps 0 0 64 2 east
+point lamps 5 5 64 2 east
+point lamps 10 9 64 3 east
+point lamps 15 8 64 5 south
+point lamps 20 8 64 10 south
+point posts 0 0 59 0 east
+point posts 3 3 61 0 east
+point posts 6 6 62 0 east
+point posts 9 8 64 1 east
+point posts 12 10 63 2 south
+point posts 15 10 62 5 south
+point posts 18 10 60 8 south

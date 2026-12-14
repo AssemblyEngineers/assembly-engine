@@ -1,0 +1,192 @@
+package org.assemblyengine.engine.registry;
+
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.language.Kinds;
+import org.assemblyengine.engine.plan.core.Conditions;
+import org.assemblyengine.engine.plan.core.Reports;
+import org.assemblyengine.engine.plan.core.Rules;
+import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.SettingsDeclaration;
+
+/// The load gave no finding.
+///
+/// @param registrations each element kind each component registered, by name and then component id
+///   in code point order
+/// @param components the id of each component the lock locks, in code point order, which a site's
+///   `uses` may name
+/// @param families each family of each block pack, as a read gives them
+/// @param conditions the terminal-seam and captured-support conditions the components declared, in
+///   code point order of the component ids and then in the order each declared them
+/// @param rules the rules the components registered, in code point order of the component ids, then
+///   of the element kinds, then of the rule names
+/// @param reports the report contributors the components registered, in code point order of the
+///   component ids and then of the contributor names
+/// @param roles the name of each role each component registered, by component id, for the
+///   components that registered any, which an `owns` block may list
+/// @param settings the group of settings each component that declared one registered, by component
+///   id, which a `settings` block is named for
+/// @param libraries the `uses` of each locked library by the path of its directory relative to the
+///   site, `.ae/libraries/<digest>`, which governs its design files
+/// @param lockBytes the bytes the load parsed, or empty when the lock was absent
+/// @param jarBytes the exact bytes checked for each jar, by path
+/// @param fingerprints the component fingerprints from the lock this load registered, when captured
+public record Loaded(
+    List<Registration> registrations,
+    List<String> components,
+    List<Family> families,
+    Conditions conditions,
+    List<Rules.Registered> rules,
+    List<Reports.Registered> reports,
+    Map<String, Set<String>> roles,
+    Map<String, SettingsDeclaration> settings,
+    Map<String, List<String>> libraries,
+    Optional<byte[]> lockBytes,
+    Map<String, byte[]> jarBytes,
+    Optional<Map<String, Fingerprint>> fingerprints,
+    Map<String, EditorResult.LibraryCapture> capturedLibraries) {
+  /// Copies the registrations, the ids, the families, the rules, the contributors, the roles, the
+  /// groups of settings and the libraries.
+  public Loaded {
+    registrations = List.copyOf(registrations);
+    components = List.copyOf(components);
+    families = List.copyOf(families);
+    rules = List.copyOf(rules);
+    reports = List.copyOf(reports);
+    roles = inCodePointOrder(roles);
+    settings = inCodePointOrder(settings);
+    libraries = inCodePointOrder(libraries);
+    lockBytes = lockBytes.map(byte[]::clone);
+    jarBytes = Collections.unmodifiableSortedMap(new TreeMap<>(copyBytes(jarBytes)));
+    fingerprints = fingerprints.map(Loaded::inCodePointOrder);
+    capturedLibraries = inCodePointOrder(capturedLibraries);
+  }
+
+  /// A load constructed without captured component fingerprints.
+  public Loaded(
+      List<Registration> registrations,
+      List<String> components,
+      List<Family> families,
+      Conditions conditions,
+      List<Rules.Registered> rules,
+      List<Reports.Registered> reports,
+      Map<String, Set<String>> roles,
+      Map<String, SettingsDeclaration> settings,
+      Map<String, List<String>> libraries,
+      Optional<byte[]> lockBytes,
+      Map<String, byte[]> jarBytes) {
+    this(
+        registrations,
+        components,
+        families,
+        conditions,
+        rules,
+        reports,
+        roles,
+        settings,
+        libraries,
+        lockBytes,
+        jarBytes,
+        Optional.empty(),
+        Map.of());
+  }
+
+  @Override
+  public Optional<byte[]> lockBytes() {
+    return lockBytes.map(byte[]::clone);
+  }
+
+  @Override
+  public Map<String, byte[]> jarBytes() {
+    return Collections.unmodifiableSortedMap(new TreeMap<>(copyBytes(jarBytes)));
+  }
+
+  /// Copies the captured bytes in path order.
+  private static SortedMap<String, byte[]> copyBytes(Map<String, byte[]> bytes) {
+    var copy = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
+    bytes.forEach((path, value) -> copy.put(path, value.clone()));
+    return Collections.unmodifiableSortedMap(copy);
+  }
+
+  private static <V> Map<String, V> inCodePointOrder(Map<String, V> map) {
+    var copy = new TreeMap<String, V>(CodePointOrder.INSTANCE);
+    copy.putAll(map);
+    return Collections.unmodifiableSortedMap(copy);
+  }
+
+  /// What binding knows of the load: each locked component, and the members and value types of each
+  /// element kind it registered.
+  public Kinds kinds() {
+    var byComponent =
+        new TreeMap<String, Map<String, Map<String, Kinds.Declared>>>(CodePointOrder.INSTANCE);
+    components.forEach(id -> byComponent.put(id, new TreeMap<>(CodePointOrder.INSTANCE)));
+
+    for (Registration registration : registrations) {
+      // The editor lists a kind's members in the order the kind declares them.
+      var members = new LinkedHashMap<String, Kinds.Declared>();
+      registration.members().forEach(member -> members.put(member.name().text(), declared(member)));
+
+      // A part element names its host and its slot beside the members its kind declares, which
+      // the registry refuses a part kind for declaring itself.
+      if (registration.isPartKind()) {
+        members.put(Lowers.Parts.HOST, Kinds.Declared.required(Kinds.Type.ELEMENT));
+        members.put(Lowers.Parts.SLOT, Kinds.Declared.required(Kinds.Type.SLOT));
+      }
+
+      ComponentRegistry.known(byComponent, registration.component())
+          .put(registration.name(), members);
+    }
+
+    var groups = new TreeMap<String, Kinds.Group>(CodePointOrder.INSTANCE);
+    settings.forEach((component, declaration) -> {
+      var members = new LinkedHashMap<String, Kinds.Declared>();
+      declaration.members().forEach(member -> members.put(member.name().text(), declared(member)));
+      groups.put(component, new Kinds.Group(declaration.group().text(), members));
+    });
+
+    return new Kinds(byComponent, roles, libraries, groups);
+  }
+
+  /// A member as binding and the editor see it.
+  private static Kinds.Declared declared(Member member) {
+    return new Kinds.Declared(
+        type(member),
+        member.presence() == Member.Presence.OPTIONAL,
+        member.choices(),
+        member.fields().stream()
+            .map(field ->
+                new Kinds.Field(
+                    field.name().text(),
+                    type(field),
+                    field.presence() == Member.Presence.OPTIONAL,
+                    field.choices()))
+            .toList(),
+        member.dataFileKind() == Member.DataFileKind.SOLVED);
+  }
+
+  /// The type of a member's value as binding and the editor name it.
+  private static Kinds.Type type(Member member) {
+    return switch (member.type()) {
+      case BOX -> Kinds.Type.BOX;
+      case INTEGER -> Kinds.Type.INTEGER;
+      case RESOURCE_ID -> Kinds.Type.RESOURCE_ID;
+      case ELEMENT -> Kinds.Type.ELEMENT;
+      case DATA_FILE -> Kinds.Type.DATA_FILE;
+      case POSITIONS -> Kinds.Type.POSITIONS;
+      case CHOICE -> Kinds.Type.CHOICE;
+      case RECORDS -> Kinds.Type.RECORDS;
+      case NUMBER -> Kinds.Type.NUMBER;
+      case ELEMENTS -> Kinds.Type.ELEMENTS;
+      case INTEGERS -> Kinds.Type.INTEGERS;
+    };
+  }
+}

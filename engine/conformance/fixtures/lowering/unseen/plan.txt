@@ -1,0 +1,14 @@
+element alpha
+element beta
+element cap
+element delta
+element floor
+element gamma
+element zeta
+role core:base body false
+role shapes:body body false
+clear 4 -2 4 minecraft:stone - -
+clear 4 -1 4 minecraft:stone - -
+write 8 -1 8 minecraft:grass_block[snowy=false] minecraft:stone floor core:base
+write 8 0 8 minecraft:oak_fence[east=false,north=false,south=false,waterlogged=false,west=false] minecraft:air gamma shapes:body
+write 6 2 6 minecraft:stone minecraft:air cap core:base

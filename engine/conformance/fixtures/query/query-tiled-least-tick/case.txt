@@ -1,0 +1,23 @@
+== shows
+The tick of a manifest is the least of its tiles' ticks, here the second tile's, so it is neither the first tile's tick nor the greatest (R-QUERY-15, R-QUERY-20).
+== command
+query
+--snapshot
+d744
+--min
+14,0,0
+--max
+17,0,0
+== site
+manifest d744
+snapshot e1e2
+snapshot a8fa
+== exit
+0
+== stdout
+snapshot: sha256:d74447fa0dfc76ada04b867f9ed2bc576464c49d83e12b590059b7d7b3ea7875
+dimension: minecraft:overworld
+tick: 1000
+cells: 4, unknown: 0
+x=14..15 y=0 z=0: minecraft:stone
+x=16..17 y=0 z=0: minecraft:dirt

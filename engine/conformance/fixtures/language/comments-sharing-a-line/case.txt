@@ -1,0 +1,6 @@
+valid
+Comments that share a line with a token: after a block's `{`, after a box's `{`, after a
+member, after the `}` of a box, and after the `}` of a top-level block followed by another
+block. Each moves to a line of its own, placed like any other comment: one after a `{` is
+inside its braces, and one after a top-level block's `}` is a top-level item, so the blank
+line comes before it. Verifies `R-LANG-23`.

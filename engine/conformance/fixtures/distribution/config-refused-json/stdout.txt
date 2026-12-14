@@ -1,0 +1,2 @@
+{"command":"component add","event":"started","id":"fixture.bedrock"}
+{"event":"refused","findings":[{"cause":"config_not_a_value","code":"AE8019","message":"The distribution {config}/bad.json cannot be used: config_not_a_value.","name":"{config}/bad.json","path":"{config}/bad.json"}]}

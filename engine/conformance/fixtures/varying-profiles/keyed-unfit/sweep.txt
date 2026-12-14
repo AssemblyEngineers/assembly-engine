@@ -1,0 +1,8 @@
+walked
+corner 0 64 0 0
+corner 8 64 0 0
+corner 8 64 8 0
+key fraction 0/1
+section 0 0 0 deck deck
+key fraction 1/1
+section 9 0 0 deck deck

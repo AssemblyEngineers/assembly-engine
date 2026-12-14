@@ -1,0 +1,12 @@
+bare | [{"step":"4","box":{"min":[0,0,0],"max":[2,3,4]}}] | same
+explicit | [{"face":"west","slope":"2/6","shape":"contour","width":"16.500","step":"4","box":{"min":[0,0,0],"max":[2,3,4]}},{"shape":"axis","step":"4","box":{"min":[0,0,0],"max":[2,3,4]}}] | same
+bare | [{"step":"4","box":{"min":[0,0,0],"max":[2,3,4]},"slope":null}] | invalid
+bare | [{"step":"4","box":{"min":[0,0,0],"max":[2,3,4]},"extra":"0"}] | invalid
+bare | [{"box":{"min":[0,0,0],"max":[2,3,4]}}] | invalid
+bare | [{"step":4,"box":{"min":[0,0,0],"max":[2,3,4]}}] | invalid
+bare | [{"step":"4","box":{"min":[0,0,0],"max":[2,3,4]},"slope":"1/0"}] | invalid
+bare | [{"step":"4","box":{"min":[0,0,0],"max":[2,3,4]},"face":"West"}] | invalid
+bare | [{"step":"4","box":{"min":[3,0,0],"max":[2,3,4]}}] | invalid
+bare | [{"step":"4","box":{"min":[0,4,0],"max":[2,3,4]}}] | invalid
+bare | [{"step":"4","box":{"min":[0,0,5],"max":[2,3,4]}}] | invalid
+bare | [{"step":"4","box":{"min":[0,0,0],"max":[2,3,4]},"shape":"spiral"}] | invalid

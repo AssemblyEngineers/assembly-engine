@@ -1,0 +1,82 @@
+station 0 0 64 0 north
+station 1 0 64 -1 north
+station 2 -1 64 -1 north
+station 3 -1 64 -2 north
+station 4 -1 64 -3 north
+station 5 -1 64 -4 north
+station 6 -2 64 -4 north
+station 7 -2 64 -5 north
+station 8 -2 64 -6 north
+station 9 -3 64 -6 north
+station 10 -3 64 -7 north
+station 11 -3 64 -8 north
+station 12 -3 64 -9 north
+station 13 -3 64 -10 north
+station 14 -3 64 -11 east
+station 15 -2 64 -11 east
+station 16 -1 64 -11 east
+station 17 0 64 -11 east
+station 18 0 64 -12 east
+station 19 1 64 -12 east
+station 20 2 64 -12 east
+station 21 2 64 -13 east
+station 22 3 64 -13 north
+station 23 3 64 -14 north
+station 24 3 64 -15 north
+station 25 4 64 -15 north
+station 26 4 64 -16 north
+station 27 4 64 -17 north
+station 28 4 64 -18 north
+station 29 4 64 -19 north
+station 30 4 64 -20 north
+station 31 3 64 -20 north
+station 32 3 64 -21 north
+station 33 3 64 -22 north
+station 34 3 64 -23 north
+station 35 2 64 -23 north
+station 36 2 64 -24 north
+set 2 64 -24 deck
+set 2 64 -23 deck
+set 3 64 -23 deck
+set 3 64 -22 deck
+set 3 64 -21 deck
+set 3 64 -20 deck
+set 4 64 -20 deck
+set 4 64 -19 deck
+set 4 64 -18 deck
+set 4 64 -17 deck
+set 4 64 -16 deck
+set 3 64 -15 deck
+set 4 64 -15 deck
+set 3 64 -14 deck
+set 2 64 -13 deck
+set 3 64 -13 deck
+set 0 64 -12 deck
+set 1 64 -12 deck
+set 2 64 -12 deck
+set -3 64 -11 deck
+set -2 64 -11 deck
+set -1 64 -11 deck
+set 0 64 -11 deck
+set -3 64 -10 deck
+set -3 64 -9 deck
+set -3 64 -8 deck
+set -3 64 -7 deck
+set -3 64 -6 deck
+set -2 64 -6 deck
+set -2 64 -5 deck
+set -2 64 -4 deck
+set -1 64 -4 deck
+set -1 64 -3 deck
+set -1 64 -2 deck
+set -1 64 -1 deck
+set 0 64 -1 deck
+set 0 64 0 deck
+point lamps 0 2 64 0 north
+point lamps 5 1 64 -4 north
+point lamps 10 -1 64 -7 north
+point lamps 15 -2 64 -9 east
+point lamps 20 2 64 -10 east
+point lamps 25 6 64 -15 north
+point lamps 30 6 64 -20 north
+point lamps 35 4 64 -23 north

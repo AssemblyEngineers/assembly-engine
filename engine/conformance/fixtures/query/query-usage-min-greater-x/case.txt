@@ -1,0 +1,14 @@
+== shows
+A lowest corner whose x is greater than the highest corner's x is invalid_value, though the other axes are in order (R-QUERY-3, R-QUERY-12, R-QUERY-13).
+== command
+query
+--snapshot
+a04f
+--min
+2,0,0
+--max
+1,1,1
+== exit
+2
+== stderr
+AE1003 invalid_value: The command line is not accepted: invalid_value.

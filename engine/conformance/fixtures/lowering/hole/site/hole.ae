@@ -1,0 +1,18 @@
+beacon alpha {
+  at = {
+    min = [12, -1, 12]
+    max = [12, -1, 12]
+  }
+}
+
+pit beta {
+  on = 0
+}
+
+lamp zeta {
+  at = {
+    min = [12, 5, 12]
+    max = [12, 5, 12]
+  }
+  pass = "minecraft:dirt"
+}

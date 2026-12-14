@@ -1,0 +1,4 @@
+invalid
+Names are lowercase letters, digits and underscores, starting with a letter. An uppercase
+letter and a hyphen in a block's name each stop the file at that character. Verifies
+`R-LANG-5`, `R-LANG-6`.

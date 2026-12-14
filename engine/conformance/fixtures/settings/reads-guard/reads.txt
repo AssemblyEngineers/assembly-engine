@@ -1,0 +1,3 @@
+route3 lowerer setting(min_radius).hashCode() | 0
+route3 lowerer setting(min_radius).toString() | setting
+route3 lowerer setting(width).hashCode() | 0

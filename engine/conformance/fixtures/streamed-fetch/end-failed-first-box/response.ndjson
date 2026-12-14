@@ -1,0 +1,1 @@
+{"end":{"failure":{"code":"fault","message":"A chunk section holds a state the registry does not list.","places":[{"member":"/boxes/0"}],"unlisted":0},"frames":0,"outcome":"failed"}}

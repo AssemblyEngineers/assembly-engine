@@ -1,0 +1,1 @@
+An id the store has no receipt for is AE6010 unknown, placed at a receipt directory that does not exist.

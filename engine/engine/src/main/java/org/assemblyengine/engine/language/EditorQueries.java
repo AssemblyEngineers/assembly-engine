@@ -1,0 +1,731 @@
+package org.assemblyengine.engine.language;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.core.EditorQuery;
+import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.language.EditorSyntax.Block;
+import org.assemblyengine.engine.language.EditorSyntax.Document;
+import org.assemblyengine.engine.language.EditorSyntax.Member;
+import org.assemblyengine.engine.language.syntax.Tokens;
+import org.assemblyengine.engine.language.syntax.Tokens.Token;
+import org.jspecify.annotations.Nullable;
+
+/// Answers editor requests only from a compile's captured inputs and metadata.
+public final class EditorQueries {
+  private final EditorResult result;
+  private final Map<String, Document> documents;
+  private final List<String> siteUses;
+
+  /// Builds an index of the effective source bytes of one compile.
+  public EditorQueries(EditorResult result) {
+    this.result = result;
+    var read = new TreeMap<String, Document>(CodePointOrder.INSTANCE);
+    result
+        .sources()
+        .forEach((path, source) -> read.put(path, EditorSyntax.read(path, source.bytes())));
+    documents = Collections.unmodifiableMap(read);
+    siteUses = Optional.ofNullable(read.get("site.ae")).map(EditorQueries::uses).orElse(List.of());
+  }
+
+  /// Gives the binder's declared type of a kernel member.
+  public static Optional<String> kernelMemberType(String kind, String member) {
+    return Binder.editorMemberType(kind, member);
+  }
+
+  /// The recovered syntax of each captured source, by path.
+  Map<String, Document> documents() {
+    return documents;
+  }
+
+  /// The compile these queries answer from.
+  EditorResult result() {
+    return result;
+  }
+
+  /// Formats a captured source without writing it.
+  public Optional<String> format(String path) {
+    EditorResult.Source source = result.sources().get(path);
+    if (source == null) return Optional.empty();
+    return switch (Formatter.format(path, source.bytes())) {
+      case Outcome.Done<CanonicalText> done -> Optional.of(done.value().text());
+      case Outcome.Refused<CanonicalText> _ -> Optional.empty();
+    };
+  }
+
+  /// Lists complete, named top-level elements in source order.
+  public List<EditorQuery.Symbol> symbols(String path) {
+    Document document = documents.get(path);
+    if (document == null) return List.of();
+    return document.blocks().stream()
+        .filter(block -> block.complete() && element(path, block).isPresent())
+        .map(block ->
+            new EditorQuery.Symbol(
+                block.name().spelling(), range(path, block.kind().start(), block.end())))
+        .toList();
+  }
+
+  /// Offers names appropriate to the cursor's recovered header, member or value.
+  public List<EditorQuery.Completion> completion(String path, int offset) {
+    Document document = documents.get(path);
+    if (document == null || offset < 0 || offset > document.source().length()) return List.of();
+    var cursor = new Cursor(document, offset, tokenAt(document, offset));
+    if (cursor.suppressesCompletion()) return List.of();
+
+    var items = new TreeMap<String, EditorQuery.Completion>(CodePointOrder.INSTANCE);
+    if (!path.equals(Language.SITE_FILE) && inSettingsName(document, offset)) {
+      String prefix = prefix(document, offset, Tokens.Kind.NAME);
+      groups(path)
+          .forEach(group ->
+              add(
+                  items,
+                  prefix,
+                  group.name(),
+                  EditorQuery.CompletionKind.BLOCK,
+                  group.component()));
+    } else {
+      Optional<Block> enclosing = cursor.enclosingBlock();
+      if (enclosing.isEmpty() || offset <= enclosing.get().kind().end()) {
+        if (enclosing.isEmpty() && !header(document, offset)) return List.of();
+        if (cursor.acceptsName()) completeHeader(path, cursor, items);
+      } else if (offset > enclosing.get().open()) {
+        completeBody(path, enclosing.get(), cursor, items);
+      }
+    }
+    return List.copyOf(items.values());
+  }
+
+  /// A cursor may sit just past a token or an incomplete block while its value is being typed.
+  private record Cursor(Document document, int offset, Optional<Token> under) {
+    /// A comment reaching the end of the document still owns the insertion point.
+    boolean suppressesCompletion() {
+      if (under.isPresent()) {
+        Token token = under.get();
+        return token.kind() == Tokens.Kind.COMMENT || token.spelling().equals("}");
+      }
+      return atEnd()
+          && document.tokens().stream()
+              .anyMatch(token -> token.kind() == Tokens.Kind.COMMENT && token.end() == offset);
+    }
+
+    boolean acceptsName() {
+      return under.isEmpty() || under.get().kind() == Tokens.Kind.NAME;
+    }
+
+    private boolean atEnd() {
+      return offset == document.source().length();
+    }
+
+    /// A missing closing brace keeps the last block open at the end of the document.
+    Optional<Block> enclosingBlock() {
+      return document.blocks().stream()
+          .filter(block ->
+              block.kind().start() <= offset
+                  && (offset < block.end()
+                      || (!block.complete() && offset == block.end() && atEnd())))
+          .findFirst();
+    }
+
+    /// Empty values stop before the next field. An unfinished record list owns its trailing space.
+    boolean inValue(Block block, int index, @Nullable String type) {
+      Member member = block.members().get(index);
+      if (offset < member.valueStart()) return false;
+      if (member.value().isEmpty()) {
+        int end = nextMemberOrEnd(block, index);
+        return offset < end || (offset == end && end == block.end());
+      }
+      return offset <= member.value().getLast().end()
+          || ("RECORDS".equals(type) && unclosed(member));
+    }
+  }
+
+  /// Kernel kinds are always available. Other kinds require a component visible to this file.
+  private void completeHeader(
+      String path, Cursor cursor, Map<String, EditorQuery.Completion> items) {
+    String prefix = prefix(cursor.document(), cursor.offset(), Tokens.Kind.NAME);
+    for (String kind : Binder.editorKinds(path))
+      add(items, prefix, kind, EditorQuery.CompletionKind.BLOCK, "kernel");
+    if (path.equals(Language.SITE_FILE)) return;
+    var components = used(path);
+    for (EditorResult.Kind kind :
+        result.metadata().stream().flatMap(metadata -> metadata.kinds().stream()).toList()) {
+      if (components.contains(kind.component()))
+        add(items, prefix, kind.name(), EditorQuery.CompletionKind.BLOCK, kind.component());
+    }
+  }
+
+  /// A recovered value takes precedence over field names even when its type is unknown.
+  private void completeBody(
+      String path, Block block, Cursor cursor, Map<String, EditorQuery.Completion> items) {
+    Map<String, String> fields = members(path, block);
+    var assigned = new TreeSet<String>(CodePointOrder.INSTANCE);
+    for (int i = 0; i < block.members().size(); i++) {
+      Member member = block.members().get(i);
+      assigned.add(member.name().spelling());
+      String type = fields.get(member.name().spelling());
+      if (cursor.inValue(block, i, type)) {
+        if (type != null) completeValue(path, block, member, type, cursor, items);
+        return;
+      }
+    }
+    if (!cursor.acceptsName()) return;
+    String prefix = prefix(cursor.document(), cursor.offset(), Tokens.Kind.NAME);
+    fields.forEach((name, type) -> {
+      if (!assigned.contains(name)) {
+        add(items, prefix, name, EditorQuery.CompletionKind.MEMBER, type);
+      }
+    });
+  }
+
+  /// The declared member type selects the candidate vocabulary and its prefix rules.
+  private void completeValue(
+      String path,
+      Block block,
+      Member member,
+      String type,
+      Cursor cursor,
+      Map<String, EditorQuery.Completion> items) {
+    Document document = cursor.document();
+    int offset = cursor.offset();
+    String prefix = valuePrefix(document, offset);
+    if ("RESOURCE_ID".equals(type)) {
+      result
+          .metadata()
+          .ifPresent(metadata ->
+              metadata
+                  .blockIds()
+                  .forEach(id ->
+                      add(
+                          items,
+                          prefix,
+                          id,
+                          EditorQuery.CompletionKind.RESOURCE_ID,
+                          "RESOURCE_ID")));
+    } else if ("ELEMENT".equals(type) || ("ELEMENTS".equals(type) && inName(member, offset))) {
+      elementHeaders()
+          .forEach(declaration ->
+              add(
+                  items,
+                  prefix,
+                  declaration.block().name().spelling(),
+                  EditorQuery.CompletionKind.ELEMENT,
+                  declaration.block().kind().spelling()));
+    } else if ("CHOICE".equals(type)) {
+      choices(path, block)
+          .getOrDefault(member.name().spelling(), List.of())
+          // A choice offers every one of its words, whatever of one is typed.
+          .forEach(word -> add(items, "", word, EditorQuery.CompletionKind.CHOICE, "CHOICE"));
+    } else if ("RECORDS".equals(type)) {
+      recordCompletion(
+          document,
+          member,
+          offset,
+          recordFields(path, block).getOrDefault(member.name().spelling(), List.of()),
+          items);
+    }
+  }
+
+  /// Whether the cursor is inside a string of the member's value, after its opening quote and not
+  /// after its closing one, or in a word of it, from its first character to the one after its last.
+  private static boolean inName(Member member, int offset) {
+    return member.value().stream()
+        .anyMatch(token ->
+            (token.kind() == Tokens.Kind.STRING
+                    && token.start() < offset
+                    && offset <= (completeString(token) ? token.end() - 1 : token.end()))
+                || (token.kind() == Tokens.Kind.NAME
+                    && token.start() <= offset
+                    && offset <= token.end()));
+  }
+
+  /// The words and strings of a member's value that may name an element: the one token of a member
+  /// of type `ELEMENT`, and the tokens of the list of a member of type `ELEMENTS`, which sit
+  /// directly in the list. A string that is not complete names nothing.
+  static List<Token> elementNames(String type, Member member) {
+    if ("ELEMENT".equals(type)) {
+      return member.value().size() == 1 ? member.value() : List.of();
+    }
+    if (!"ELEMENTS".equals(type)) return List.of();
+
+    var names = new ArrayList<Token>();
+    int depth = 0;
+    for (Token token : member.value()) {
+      String text = token.spelling();
+      if (text.equals("[") || text.equals("{")) depth++;
+      if (text.equals("]") || text.equals("}")) depth--;
+      if (depth == 1 && (token.kind() == Tokens.Kind.STRING || token.kind() == Tokens.Kind.NAME)) {
+        names.add(token);
+      }
+    }
+    return names;
+  }
+
+  /// The name a token holds when it is a word or a complete string.
+  static Optional<String> named(Token token) {
+    if (token.kind() == Tokens.Kind.NAME) return Optional.of(token.spelling());
+    return completeString(token) ? Optional.of(string(token)) : Optional.empty();
+  }
+
+  /// Whether the cursor is in the name of a `settings` block: after the type, with at most the part
+  /// of the name typed so far between them, and before the opening brace.
+  private static boolean inSettingsName(Document document, int offset) {
+    List<Token> before =
+        document.tokens().stream()
+            .filter(token -> token.kind() != Tokens.Kind.COMMENT && token.start() < offset)
+            .toList();
+    if (before.isEmpty()) return false;
+
+    Token last = before.getLast();
+    boolean naming = last.kind() == Tokens.Kind.NAME && last.end() >= offset && before.size() > 1;
+    Token type = naming ? before.get(before.size() - 2) : last;
+    return (naming || offset > type.end())
+        && type.kind() == Tokens.Kind.NAME
+        && type.spelling().equals(BuiltIn.SETTINGS.type())
+        && header(document, type.end());
+  }
+
+  /// Whether the value of a member opens more braces and brackets than it closes.
+  private static boolean unclosed(Member member) {
+    int depth = 0;
+    for (Token token : member.value()) {
+      String text = token.spelling();
+      if (text.equals("{") || text.equals("[")) depth++;
+      if (text.equals("}") || text.equals("]")) depth--;
+    }
+    return depth > 0;
+  }
+
+  /// Offers, inside a record of a member of type `RECORDS`, the fields the record does not hold
+  /// yet, or the words of a field of type `CHOICE` whose value the cursor is in. A cursor anywhere
+  /// else in the value, such as between two records or inside a box field, offers nothing.
+  private static void recordCompletion(
+      Document document,
+      Member member,
+      int offset,
+      List<EditorResult.Field> declared,
+      Map<String, EditorQuery.Completion> items) {
+    List<Token> before = member.value().stream().filter(token -> token.start() < offset).toList();
+
+    int start = openRecord(before);
+    if (start < 0) return;
+    Optional<String> active = activeField(before, start, offset);
+    if (active.isPresent()) {
+      String field = active.get();
+      declared.stream()
+          .filter(candidate -> candidate.name().equals(field))
+          .flatMap(candidate -> candidate.choices().stream())
+          .forEach(word -> add(items, "", word, EditorQuery.CompletionKind.CHOICE, "CHOICE"));
+      return;
+    }
+
+    String prefix = prefix(document, offset, Tokens.Kind.NAME);
+    Set<String> held = assignedFields(before, start);
+    declared.stream()
+        .filter(candidate -> !held.contains(candidate.name()))
+        .forEach(candidate ->
+            add(
+                items,
+                prefix,
+                candidate.name(),
+                EditorQuery.CompletionKind.MEMBER,
+                candidate.type()));
+  }
+
+  /// Returns the brace just inside the list, or -1 between rows or inside a nested value.
+  private static int openRecord(List<Token> before) {
+    // The record the cursor is in is the innermost open brace, when the list is the only thing
+    // open around it.
+    var open = new ArrayList<Integer>();
+    for (int i = 0; i < before.size(); i++) {
+      String text = before.get(i).spelling();
+      if (text.equals("{") || text.equals("[")) open.add(i);
+      if ((text.equals("}") || text.equals("]")) && !open.isEmpty()) open.removeLast();
+    }
+    if (open.size() != 2 || !before.get(open.getLast()).spelling().equals("{")) return -1;
+    return open.getLast();
+  }
+
+  /// Only assignments at the row's own depth hide a field from further suggestions.
+  private static Set<String> assignedFields(List<Token> before, int start) {
+    var held = new TreeSet<String>(CodePointOrder.INSTANCE);
+    int depth = 0;
+    for (int i = start + 1; i < before.size(); i++) {
+      String text = before.get(i).spelling();
+      if (text.equals("{") || text.equals("[")) depth++;
+      if (text.equals("}") || text.equals("]")) depth--;
+      if (depth == 0
+          && before.get(i).kind() == Tokens.Kind.NAME
+          && i + 1 < before.size()
+          && before.get(i + 1).spelling().equals("=")) {
+        held.add(text);
+      }
+    }
+
+    return held;
+  }
+
+  /// A partial word or quoted string after an equals sign still belongs to the same field.
+  private static Optional<String> activeField(List<Token> before, int start, int offset) {
+    int last = before.size() - 1;
+    boolean partial =
+        before.get(last).kind() == Tokens.Kind.STRING
+            || (before.get(last).kind() == Tokens.Kind.NAME
+                && last > 0
+                && before.get(last - 1).spelling().equals("="));
+    if (last > start && partial && before.get(last).end() >= offset) {
+      last--;
+    }
+    boolean inValue =
+        last - 1 > start
+            && before.get(last).spelling().equals("=")
+            && before.get(last - 1).kind() == Tokens.Kind.NAME;
+    return inValue ? Optional.of(before.get(last - 1).spelling()) : Optional.empty();
+  }
+
+  /// Whether the cursor is at the first name of a new top-level header.
+  static boolean header(Document document, int offset) {
+    int previous =
+        document.blocks().stream()
+            .filter(Block::complete)
+            .filter(block -> block.end() <= offset)
+            .mapToInt(Block::end)
+            .max()
+            .orElse(0);
+    List<Token> since =
+        document.tokens().stream()
+            .filter(token ->
+                token.kind() != Tokens.Kind.COMMENT
+                    && token.start() >= previous
+                    && token.start() < offset)
+            .toList();
+    return since.isEmpty()
+        || (since.size() == 1
+            && since.getFirst().kind() == Tokens.Kind.NAME
+            && offset <= since.getFirst().end());
+  }
+
+  /// The end of an empty value, before the next recovered member or the block end.
+  private static int nextMemberOrEnd(Block block, int index) {
+    if (index + 1 < block.members().size()) return block.members().get(index + 1).name().start();
+    return block.complete() ? block.end() - 1 : block.end();
+  }
+
+  /// Adds one matching completion, retaining the first occurrence of a label.
+  private static void add(
+      Map<String, EditorQuery.Completion> items,
+      String prefix,
+      String label,
+      EditorQuery.CompletionKind kind,
+      String detail) {
+    if (label.startsWith(prefix))
+      items.putIfAbsent(label, new EditorQuery.Completion(label, kind, detail));
+  }
+
+  /// The characters of the word or the string the cursor is in that stand before it, and none when
+  /// nothing is written yet at the cursor.
+  private static String valuePrefix(Document document, int offset) {
+    String word = prefix(document, offset, Tokens.Kind.NAME);
+    return word.isEmpty() ? prefix(document, offset, Tokens.Kind.STRING) : word;
+  }
+
+  /// Reads the part of a token before the cursor, excluding a string's opening quote.
+  private static String prefix(Document document, int offset, Tokens.Kind kind) {
+    return document.tokens().stream()
+        .filter(token -> token.kind() == kind && token.start() <= offset && offset <= token.end())
+        .findFirst()
+        .map(token -> {
+          int count =
+              Math.min(
+                  offset - token.start(),
+                  token.spelling().codePointCount(0, token.spelling().length()));
+          String text =
+              token.spelling().substring(0, token.spelling().offsetByCodePoints(0, count));
+          return kind == Tokens.Kind.STRING && text.startsWith("\"") ? text.substring(1) : text;
+        })
+        .orElse("");
+  }
+
+  /// Returns the unique declaration for a typed element reference.
+  public List<EditorQuery.Range> definition(String path, int offset) {
+    Optional<Declaration> declaration = selected(path, offset, EditorQuery.Declaration.OMIT);
+    return declaration
+        .map(value ->
+            List.of(range(value.path(), value.block().kind().start(), value.block().end())))
+        .orElse(List.of());
+  }
+
+  /// Returns all typed references to the selected unambiguous declaration.
+  public List<EditorQuery.Range> references(
+      String path, int offset, EditorQuery.Declaration include) {
+    Optional<Declaration> selected = selected(path, offset, EditorQuery.Declaration.INCLUDE);
+    if (selected.isEmpty()) return List.of();
+
+    Declaration declaration = selected.orElseThrow();
+    String name = declaration.block().name().spelling();
+    var locations = new ArrayList<EditorQuery.Range>();
+    if (include == EditorQuery.Declaration.INCLUDE) {
+      Token token = declaration.block().name();
+      locations.add(range(declaration.path(), token.start(), token.end()));
+    }
+
+    documents.forEach((file, document) ->
+        document
+            .blocks()
+            .forEach(block -> {
+              Map<String, String> fields = members(file, block);
+              block.members().stream()
+                  .flatMap(member ->
+                      elementNames(fields.getOrDefault(member.name().spelling(), ""), member)
+                          .stream())
+                  .filter(token -> named(token).filter(name::equals).isPresent())
+                  .forEach(token -> locations.add(range(file, token.start(), token.end())));
+            }));
+    return locations.stream()
+        .distinct()
+        .sorted(
+            Comparator.comparing(EditorQuery.Range::path, CodePointOrder.INSTANCE)
+                .thenComparingInt(EditorQuery.Range::start))
+        .toList();
+  }
+
+  /// A declaration and the document that contains it.
+  record Declaration(String path, Block block) {}
+
+  /// Lists complete declarations from all captured files.
+  private List<Declaration> declarations() {
+    return elementHeaders().stream().filter(value -> value.block().complete()).toList();
+  }
+
+  /// Lists recovered element headers, including a block still being written.
+  List<Declaration> elementHeaders() {
+    return documents.entrySet().stream()
+        .flatMap(entry ->
+            entry.getValue().blocks().stream()
+                .filter(block -> element(entry.getKey(), block).isPresent())
+                .map(block -> new Declaration(entry.getKey(), block)))
+        .toList();
+  }
+
+  /// Resolves a typed reference or, when requested, a declaration name without guessing duplicates.
+  private Optional<Declaration> selected(
+      String path, int offset, EditorQuery.Declaration allowDeclaration) {
+    Document document = documents.get(path);
+    if (document == null) return Optional.empty();
+    Optional<Token> selected = tokenAt(document, offset);
+    if (selected.isEmpty()) return Optional.empty();
+
+    Token token = selected.orElseThrow();
+    String name = null;
+    for (Block block : document.blocks()) {
+      if (allowDeclaration == EditorQuery.Declaration.INCLUDE
+          && block.name().equals(token)
+          && element(path, block).isPresent()) name = token.spelling();
+      Map<String, String> fields = members(path, block);
+      for (Member member : block.members()) {
+        if (elementNames(fields.getOrDefault(member.name().spelling(), ""), member)
+            .contains(token)) {
+          name = named(token).orElse(name);
+        }
+      }
+    }
+    if (name == null) return Optional.empty();
+
+    String target = name;
+    List<Declaration> matches =
+        declarations().stream()
+            .filter(value -> value.block().name().spelling().equals(target))
+            .toList();
+    return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
+  }
+
+  /// Returns a finding's explanation, or what the block type, member, value or element at a
+  /// code-point offset is.
+  public Optional<EditorQuery.Hover> hover(String path, int offset) {
+    return new HoverDocs(this).at(path, offset);
+  }
+
+  /// Finds a finding's code-point offset in its source.
+  static int offset(Document document, Place.Position position) {
+    for (int i = 0; i <= document.source().length(); i++) {
+      var point = document.source().lineColumn(i);
+      if (point.line() == position.line() && point.column() == position.column()) return i;
+    }
+    return document.source().length();
+  }
+
+  static Optional<Token> tokenAt(Document document, int offset) {
+    return document.tokens().stream()
+        .filter(t -> t.start() <= offset && offset < t.end())
+        .findFirst();
+  }
+
+  private static EditorQuery.Range range(String path, int start, int end) {
+    return new EditorQuery.Range(path, start, end);
+  }
+
+  /// The visible owner of an unambiguous kind.
+  Optional<String> component(String path, String kind) {
+    if (Binder.editorKinds(path).contains(kind)) return Optional.of("kernel");
+    if (path.equals(Language.SITE_FILE)) return Optional.empty();
+    List<String> used = used(path);
+    List<String> components =
+        result.metadata().stream()
+            .flatMap(metadata -> metadata.kinds().stream())
+            .filter(registered ->
+                registered.name().equals(kind) && used.contains(registered.component()))
+            .map(EditorResult.Kind::component)
+            .distinct()
+            .toList();
+    return components.size() == 1 ? Optional.of(components.getFirst()) : Optional.empty();
+  }
+
+  /// The declared members of an unambiguous block kind, or of the group a `settings` block is named
+  /// for.
+  Map<String, String> members(String path, Block block) {
+    String kind = block.kind().spelling();
+    if (Binder.editorKinds(path).contains(kind)) {
+      return group(path, block)
+          .map(EditorResult.Group::members)
+          .orElseGet(() -> Binder.editorMembers(kind));
+    }
+    return registered(path, block).map(EditorResult.Kind::editableMembers).orElse(Map.of());
+  }
+
+  /// The words of each member of type `CHOICE` of an unambiguous extension kind or of a group, in
+  /// the order they are declared.
+  Map<String, List<String>> choices(String path, Block block) {
+    return registered(path, block)
+        .map(EditorResult.Kind::choices)
+        .or(() -> group(path, block).map(EditorResult.Group::choices))
+        .orElse(Map.of());
+  }
+
+  /// The fields of each member of type `RECORDS` of an unambiguous extension kind or of a group, in
+  /// the order they are declared.
+  Map<String, List<EditorResult.Field>> recordFields(String path, Block block) {
+    return registered(path, block)
+        .map(EditorResult.Kind::fields)
+        .or(() -> group(path, block).map(EditorResult.Group::fields))
+        .orElse(Map.of());
+  }
+
+  /// The members of an unambiguous block kind or of a group that a block may leave out.
+  Set<String> optional(String path, Block block) {
+    String kind = block.kind().spelling();
+    if (Binder.editorKinds(path).contains(kind)) {
+      return group(path, block)
+          .map(EditorResult.Group::optional)
+          .orElseGet(() -> Binder.editorOptionalMembers(kind));
+    }
+    return registered(path, block).map(EditorResult.Kind::optional).orElse(Set.of());
+  }
+
+  /// The groups of settings that the components a file uses declared, in code point order of the
+  /// ids of the components, so that the first of a name is the one with the first id.
+  List<EditorResult.Group> groups(String path) {
+    List<String> used = used(path);
+    return result.metadata().stream()
+        .flatMap(metadata -> metadata.groups().stream())
+        .filter(group -> used.contains(group.component()))
+        .sorted(Comparator.comparing(EditorResult.Group::component, CodePointOrder.INSTANCE))
+        .toList();
+  }
+
+  /// The group a `settings` block is named for, when exactly one component the file uses declared a
+  /// group of that name.
+  Optional<EditorResult.Group> group(String path, Block block) {
+    if (!block.kind().spelling().equals(BuiltIn.SETTINGS.type())) return Optional.empty();
+    List<EditorResult.Group> declared =
+        groups(path).stream()
+            .filter(group -> group.name().equals(block.name().spelling()))
+            .toList();
+    return declared.size() == 1 ? Optional.of(declared.getFirst()) : Optional.empty();
+  }
+
+  /// The extension kind a block is of, when exactly one component the file uses registers it.
+  Optional<EditorResult.Kind> registered(String path, Block block) {
+    String kind = block.kind().spelling();
+    Optional<String> owner = component(path, kind);
+    if (owner.isEmpty()) return Optional.empty();
+    return result.metadata().stream()
+        .flatMap(metadata -> metadata.kinds().stream())
+        .filter(registered ->
+            registered.name().equals(kind) && registered.component().equals(owner.orElseThrow()))
+        .findFirst();
+  }
+
+  /// Only cells and extension blocks are named elements.
+  Optional<String> element(String path, Block block) {
+    return component(path, block.kind().spelling())
+        .filter(owner -> !owner.equals("kernel") || block.kind().spelling().equals("cells"));
+  }
+
+  /// The components visible to a file, including a library's own uses.
+  List<String> used(String path) {
+    return result.metadata().stream()
+        .flatMap(metadata -> metadata.libraries().entrySet().stream())
+        .filter(entry -> path.startsWith(entry.getKey() + "/"))
+        .map(Map.Entry::getValue)
+        .findFirst()
+        .orElse(siteUses);
+  }
+
+  /// Reads complete uses lists from the first site block.
+  private static List<String> uses(Document document) {
+    return document.blocks().stream()
+        .filter(block -> block.kind().spelling().equals("site"))
+        .findFirst()
+        .stream()
+        .flatMap(block -> block.members().stream())
+        .filter(member -> member.name().spelling().equals("uses"))
+        .filter(member -> stringList(member.value()))
+        .flatMap(member -> member.value().stream())
+        .filter(EditorQueries::completeString)
+        .map(EditorQueries::string)
+        .toList();
+  }
+
+  /// A uses value is a complete list of strings separated by commas.
+  private static boolean stringList(List<Token> tokens) {
+    if (tokens.size() < 2
+        || !tokens.getFirst().spelling().equals("[")
+        || !tokens.getLast().spelling().equals("]")) return false;
+    for (int i = 1; i < tokens.size() - 1; i++) {
+      if (i % 2 == 1 ? !completeString(tokens.get(i)) : !tokens.get(i).spelling().equals(","))
+        return false;
+    }
+    return tokens.size() % 2 == 1 || tokens.size() == 2;
+  }
+
+  /// A string ends only at an unescaped closing quote.
+  static boolean completeString(Token token) {
+    String text = token.spelling();
+    if (token.kind() != Tokens.Kind.STRING || text.length() < 2 || !text.endsWith("\""))
+      return false;
+    int slashes = 0;
+    for (int i = text.length() - 2; i >= 0 && text.charAt(i) == '\\'; i--) slashes++;
+    return slashes % 2 == 0;
+  }
+
+  /// Decodes the two escapes the language permits in a complete string.
+  static String string(Token token) {
+    String text = token.spelling();
+    var value = new StringBuilder();
+    for (int i = 1; i < text.length() - 1; i++) {
+      char c = text.charAt(i);
+      if (c == '\\' && i + 1 < text.length() - 1) c = text.charAt(++i);
+      value.append(c);
+    }
+    return value.toString();
+  }
+}

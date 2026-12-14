@@ -1,0 +1,1 @@
+A misnamed manifest and a journal that is not a journal would each stop prune. The manifests are checked before the journals, so the finding is AE8017 misnamed. Verifies R-TILE-43.

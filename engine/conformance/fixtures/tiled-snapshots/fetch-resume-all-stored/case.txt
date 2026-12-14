@@ -1,0 +1,1 @@
+The process was stopped after the last tile was stored and before the manifest was written. A resumed fetch sends GET /v1/info and no stream request, writes the manifest of the two tiles and removes the journal. Verifies R-TILE-13, R-TILE-15 and R-TILE-53.

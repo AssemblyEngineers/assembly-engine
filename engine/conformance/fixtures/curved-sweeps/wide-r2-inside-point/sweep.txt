@@ -1,0 +1,8 @@
+corner 0 64 0 0
+corner 10 64 0 2
+corner 10 64 10 0
+section -4 0 a
+section -2 0 b
+section 0 0 d
+section 2 0 f
+section 4 0 h

@@ -1,0 +1,4 @@
+kind plot
+member lots RECORDS required
+field lots area BOX required
+field lots owner RESOURCE_ID required

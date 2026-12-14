@@ -1,0 +1,10 @@
+component example.transport
+group transport
+setting limit INTEGER optional
+setting grade INTEGER optional
+kind route
+component example.earthworks
+group earthworks
+setting limit INTEGER optional
+setting depth INTEGER optional
+kind dig

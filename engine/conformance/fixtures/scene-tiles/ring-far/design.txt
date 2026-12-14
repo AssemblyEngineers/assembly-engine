@@ -1,0 +1,11 @@
+compile 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+element a
+element b
+cell 63 70 10 a minecraft:stone
+cell 0 70 10 a minecraft:stone
+cell 10 70 63 a minecraft:stone
+cell 10 70 0 a minecraft:stone
+cell 65 70 10 b minecraft:stone
+cell -2 70 10 b minecraft:stone
+cell 10 70 65 b minecraft:stone
+cell 10 70 -2 b minecraft:stone

@@ -1,0 +1,17 @@
+== shows
+Two paths are the same once `.` and `..` are taken out, so `./sub/../client.jar` is the client jar, and the finding names `--out` as it was written (R-ASSETS-21).
+== exit
+1
+== stdout
+AE7020 output_is_input: The asset input ./sub/../client.jar cannot be used: output_is_input.
+== findings
+AE7020 output_is_input - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--out
+./sub/../client.jar

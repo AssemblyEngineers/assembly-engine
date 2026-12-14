@@ -1,0 +1,2 @@
+base fixture.legacyread
+route fixture.legacyread

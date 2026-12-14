@@ -1,0 +1,56 @@
+{
+  "fixture.rival": {
+    "settings": {
+      "group": "terrain",
+      "members": [
+        {"name":"sea_level","type":"INTEGER","optional":true}
+      ]
+    }
+  },
+  "fixture.survey": {
+    "settings": {
+      "group": "section",
+      "members": [
+        {"name":"floor","type":"INTEGER"},
+        {"name":"ceiling","type":"INTEGER"},
+        {"name":"note","type":"RESOURCE_ID","optional":true}
+      ]
+    }
+  },
+  "fixture.terrain": {
+    "settings": {
+      "group": "terrain",
+      "members": [
+        {"name":"sea_level","type":"INTEGER","optional":true},
+        {"name":"grade","type":"NUMBER","optional":true},
+        {"name":"edge","type":"CHOICE","optional":true,"words":["open","closed"]},
+        {"name":"surface","type":"RESOURCE_ID","optional":true},
+        {"name":"depth","type":"INTEGER","optional":true}
+      ],
+      "presentation": {
+        "groups": [{"id":"levels","label":"Levels"}],
+        "members": [
+          {"name":"sea_level","facts":{"label":"Sea level","description":"Y coordinate of the top water block.","unit":"blocks","group":"levels","minimum":-64,"maximum":319,"default":63}},
+          {"name":"grade","facts":{"default":"3/2"}},
+          {"name":"edge","facts":{"choices":[{"word":"open","label":"Open"},{"word":"closed","label":"Closed"}],"default":"closed"}}
+        ]
+      }
+    },
+    "pad": {
+      "members": [
+        {"name":"area","type":"BOX"},
+        {"name":"level","type":"INTEGER","optional":true},
+        {"name":"rim","type":"CHOICE","optional":true,"words":["closed","open","ajar"]},
+        {"name":"trim","type":"CHOICE","optional":true,"words":["closed"]},
+        {"name":"base","type":"INTEGER","optional":true}
+      ],
+      "presentation": {
+        "members": [
+          {"name":"level","facts":{"coordinate":"y","inherits":"sea_level"}},
+          {"name":"rim","facts":{"inherits":"edge"}},
+          {"name":"base","facts":{"inherits":"depth"}}
+        ]
+      }
+    }
+  }
+}

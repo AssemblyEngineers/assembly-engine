@@ -1,0 +1,21 @@
+== shows
+The top layer is the lowest y plus the height minus one, not the height minus one: in a snapshot that starts at y -16 with 32 layers the top is y 15, and y 16 is unknown (R-QUERY-17).
+== command
+query
+--snapshot
+5af2
+--min
+-1,15,-1
+--max
+-1,16,-1
+== site
+snapshot 5af2
+== exit
+0
+== stdout
+snapshot: sha256:5af2367d5cfedb54c9a4053902d265c8523ce24c9c96d181edea3984648d2915
+dimension: minecraft:the_end
+tick: 500
+cells: 2, unknown: 1
+x=-1..-1 y=15 z=-1: minecraft:air
+x=-1..-1 y=16 z=-1: unknown

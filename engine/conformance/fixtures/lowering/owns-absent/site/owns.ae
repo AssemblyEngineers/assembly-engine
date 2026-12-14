@@ -1,0 +1,32 @@
+ranked alpha {
+  at = {
+    min = [0, -1, 2]
+    max = [0, -1, 2]
+  }
+}
+
+piece beta {
+  at = {
+    min = [2, -1, 2]
+    max = [2, -1, 2]
+  }
+  block = "minecraft:dirt"
+  role = 0
+}
+
+cells wall {
+  box = {
+    min = [0, -1, 4]
+    max = [1, -1, 4]
+  }
+  block = "minecraft:bedrock"
+}
+
+piece post {
+  at = {
+    min = [1, -1, 4]
+    max = [2, -1, 4]
+  }
+  block = "minecraft:dirt"
+  role = 0
+}

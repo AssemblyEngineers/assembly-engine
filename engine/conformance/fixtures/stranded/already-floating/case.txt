@@ -1,0 +1,6 @@
+# R-STRAND-5
+box -16 0 -16 15 31 15
+floor 0
+cell 0 2 0 stone
+cell 1 2 0 stone
+remove 1 2 0

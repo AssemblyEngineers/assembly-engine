@@ -1,0 +1,8 @@
+settings transport {
+  min_radius = 48
+}
+
+settings transport {
+  min_radius = 50
+  speed = 1
+}

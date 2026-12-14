@@ -1,0 +1,14 @@
+{
+  "compile": {
+    "counts":{"errors":1,"warnings":0,"pendingSolves":0},
+    "findings":[
+      {"code":"AE3003","cause":"refused","message":"route cannot be lowered: refused: re-solve route","name":"route","path":"routes.ae","line":1,"column":7,"standing":"error"}
+    ]
+  },
+  "diagnostics":[
+    {"code":"AE3003","severity":1,"source":"ae","range":{"start":{"line":0,"character":6},"end":{"line":0,"character":11}},"data":{"catalogMessage":"route cannot be lowered: refused: re-solve route","cause":"refused","name":"route","line":1,"column":7}}
+  ],
+  "elements":[{"name":"route","lowered":false,"runs":[]}],
+  "plan":null,
+  "solveAdmitted":true
+}

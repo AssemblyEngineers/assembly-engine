@@ -1,0 +1,1 @@
+A manifest of three tiles read at the ticks 200, 100 and 300 has the tick 100, the least. A snapshot check that compares it with the end of an apply sees the oldest tile, so the finding early_snapshot stays conservative. Verifies R-TILE-22 and R-TILE-33.

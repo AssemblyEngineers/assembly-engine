@@ -1,0 +1,6 @@
+{
+  "components": {
+    "fixture.bytebuffer": "sha256:9aab24dc43ddd4b6e48aa1c119a5e1fe6a33de3298220b86acd8b48be9170ee5"
+  },
+  "libraries": {}
+}

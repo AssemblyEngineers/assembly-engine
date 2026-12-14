@@ -1,0 +1,6 @@
+element ec
+element mm
+element zz
+role composed:body body false
+write 2 0 2 minecraft:dirt minecraft:air zz composed:body
+write 2 1 2 minecraft:bedrock minecraft:air ec composed:body

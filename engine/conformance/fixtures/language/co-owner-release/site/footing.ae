@@ -1,0 +1,11 @@
+cells keeper {
+  box = {
+    min = [0, 0, 0]
+    max = [0, 0, 0]
+  }
+  block = "minecraft:stone"
+}
+
+owns keeper {
+  roles = ["shapes:glaze"]
+}

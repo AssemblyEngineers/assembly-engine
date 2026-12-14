@@ -1,0 +1,1 @@
+A refusal as a JSON stream, made with no time limit: the started event, then the refused event with its finding, exit status 1 and nothing written. `refused-json-within-limit` is held to these bytes (R-TLIMIT-8).

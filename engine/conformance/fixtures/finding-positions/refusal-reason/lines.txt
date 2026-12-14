@@ -1,0 +1,5 @@
+AE3003 refused at knob.ae:1:5: knob cannot be lowered: refused: a peg fits no post
+AE3003 refused at lintel.ae:1:8: lintel cannot be lowered: refused: span must be at least 2 cells
+AE3003 refused at post.ae:1:6: post cannot be lowered: refused.
+AE3003 dependency at rail.ae:1:6: rail cannot be lowered: dependency.
+AE3003 refused at stub.ae:1:6: stub cannot be lowered: refused.

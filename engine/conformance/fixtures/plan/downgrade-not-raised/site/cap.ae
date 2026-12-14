@@ -1,0 +1,12 @@
+cells cap {
+  box = {
+    min = [9, 0, 12]
+    max = [9, 0, 12]
+  }
+  block = "minecraft:bedrock"
+}
+
+downgrade cap {
+  code = "AE4171"
+  reason = "Bedrock needs nothing to lean on."
+}

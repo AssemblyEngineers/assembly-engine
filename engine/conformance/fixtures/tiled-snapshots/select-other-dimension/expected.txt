@@ -1,0 +1,16 @@
+select 2d9f89
+selected manifest 2d9f8991d050194870efeeca4972b09ae95aaea548d20dbe75a8749220aa3c5d
+tick 130
+tiles 1
+chunks 1
+other dimension
+view sha256:59bda2757aece06ca930e5674d2d568e32708efb5a858c236c81554ec1a3572e
+cell 160,0,0 unknown
+select d5d7f4
+selected snapshot d5d7f45f718c67df760f3dc6ebea366977e6c88f7a643aab036f970d6e5dd0e9
+tick 130
+chunks 1
+other dimension
+view sha256:59bda2757aece06ca930e5674d2d568e32708efb5a858c236c81554ec1a3572e
+cell 160,0,0 unknown
+views agree

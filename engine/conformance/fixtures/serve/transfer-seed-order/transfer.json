@@ -1,0 +1,14 @@
+{
+  "prior": {"version":1,"checkpoint":"old","binding":"old-binding","scene":{"version":1,"cells":[[0,0,0,"stone"]]},"accepted":{"buffers":[{"uri":"file:///z.ae","version":7,"text":"z"},{"uri":"file:///a.ae","version":2,"text":"a"},{"uri":"file:///m.ae","version":4,"text":"m"}],"context":"overworld","published":["file:///z.ae","file:///a.ae","file:///m.ae"],"resync":["file:///z.ae","file:///a.ae","file:///m.ae"]}},
+  "candidate": {"version":1,"checkpoint":"new","binding":"new-binding","scene":{"version":1,"cells":[[1,0,0,"dirt"]]},"accepted":{"buffers":[{"uri":"file:///z.ae","version":7,"text":"z"},{"uri":"file:///a.ae","version":2,"text":"a"},{"uri":"file:///m.ae","version":4,"text":"m"}],"context":"overworld","published":["file:///z.ae","file:///a.ae","file:///m.ae"],"resync":["file:///z.ae","file:///a.ae","file:///m.ae"]}},
+  "scenarios": [
+    {"name":"seed-order","direction":"seed","identity":"new","seconds":37,"requests":[],"carried":["didChange:z","didSave:a","didSave:m"],"pending":["file:///z.ae","file:///a.ae","file:///m.ae"],"fresh":["file:///z.ae","file:///a.ae","file:///m.ae"],
+      "steps":[{"kind":"piece","identity":"new","ordinal":0,"bodyBytes":512,"metadataBytes":64},{"kind":"input","id":"later-1"},{"kind":"piece","identity":"new","ordinal":1,"bodyBytes":128,"metadataBytes":64},{"kind":"complete","identity":"new","count":2,"encodedBytes":64},{"kind":"publish"},{"kind":"input","id":"later-2"}],
+      "expected":{"retained":"candidate","ready":true,"attempts":1,"events":[
+        {"event":"restored","checkpoint":"new"},
+        {"event":"carried","id":"didChange:z"},{"event":"carried","id":"didSave:a"},{"event":"carried","id":"didSave:m"},
+        {"event":"resynchronized","id":"file:///z.ae"},{"event":"resynchronized","id":"file:///a.ae"},{"event":"resynchronized","id":"file:///m.ae"},
+        {"event":"fresh-resynchronization","id":"file:///z.ae"},{"event":"fresh-resynchronization","id":"file:///a.ae"},{"event":"fresh-resynchronization","id":"file:///m.ae"},
+        {"event":"ready"},{"event":"input","id":"later-1"},{"event":"input","id":"later-2"}]}}
+  ]
+}

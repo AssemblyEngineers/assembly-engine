@@ -1,0 +1,1 @@
+Completion in a block header offers settings among the kernel block types, with kind 7 and the detail kernel, beside the kinds of the used components with the id of their component, and offers no kind of a component the site's uses leaves out. Verifies R-SET-28.

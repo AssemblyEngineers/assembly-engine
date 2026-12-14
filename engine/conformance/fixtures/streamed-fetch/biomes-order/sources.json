@@ -1,0 +1,1 @@
+{"chunks":[{"chunk":[0,0],"record":{"block":"minecraft:stone","default":"minecraft:swamp","spots":[{"at":[1,0,0],"biome":"example:ember_waste"},{"at":[0,0,1],"biome":"minecraft:plains"},{"at":[0,1,0],"biome":"minecraft:desert"},{"at":[3,2,3],"biome":"minecraft:dark_forest"}]}}]}

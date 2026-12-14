@@ -1,0 +1,1 @@
+A region across the origin whose y bounds lie far below the snapshot: the floor of a negative coordinate divided by 64 is tile -1, the four tiles come in ascending z and then x, the y bounds change nothing, and a model whose texture is written with no namespace gives it the namespace minecraft. Verifies R-SCENE-9, R-SCENE-10 and R-SCENE-38.

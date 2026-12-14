@@ -1,0 +1,1 @@
+A fixed profile with a section whose bottom, 3, is above its top, 1: the sweep gets `AE3003`, `inverted_run`, and sets no cell (`R-LOWER-408`).

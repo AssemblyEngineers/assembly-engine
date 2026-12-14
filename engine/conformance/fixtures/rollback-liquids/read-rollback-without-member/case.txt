@@ -1,0 +1,1 @@
+The rollback receipt of an apply receipt written before the rule, which has no rollback_order, with its units in plain reverse order: the water, the slab and the lantern. A reader holds the units to the reverse of the named request when the named receipt has no member, so the receipt is accepted. Verifies R-RESTORE-15.

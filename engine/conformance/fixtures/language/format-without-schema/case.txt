@@ -1,0 +1,5 @@
+invalid
+Canonical form reads no schema. A file with an unknown member, a string holding escapes and
+a non-ASCII letter, and a block of a type the contract does not accept still has a canonical
+form, while compiling refuses both the member and the block. Verifies `R-LANG-12`,
+`R-LANG-13`, `R-LANG-23`, `R-LANG-29`.

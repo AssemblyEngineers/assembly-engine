@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Language server context",
+  "description": "The result of ae/context and ae/setContext: the stored files the session compiles against.",
+  "type": "object",
+  "required": ["generation", "snapshot", "registry"],
+  "additionalProperties": false,
+  "properties": {
+    "generation": {"type": "integer", "minimum": 0},
+    "snapshot": {"$ref": "#/$defs/choice"},
+    "registry": {"$ref": "#/$defs/choice"}
+  },
+  "$defs": {
+    "choice": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "required": ["selector", "origin"],
+          "additionalProperties": false,
+          "properties": {
+            "selector": {"type": "string", "pattern": "^[0-9a-f]{1,64}$"},
+            "origin": {"enum": ["command_line", "initialization", "client"]}
+          }
+        }
+      ]
+    }
+  }
+}

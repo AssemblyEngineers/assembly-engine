@@ -1,0 +1,5 @@
+fixture.apex fixture.base.api.Grade fixture.base apex_grade
+fixture.apex fixture.left.api.Via fixture.left apex_left_grade
+fixture.apex fixture.right.api.Via fixture.right apex_right_grade
+fixture.left fixture.base.api.Grade fixture.base left_grade
+fixture.right fixture.base.api.Grade fixture.base right_grade

@@ -1,0 +1,1 @@
+A fraction has no layout inside it: 1 / 2 is refused at the slash. Verifies R-NUM-3.

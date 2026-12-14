@@ -1,0 +1,1 @@
+A record field of type INTEGERS is refused with field_type, in an element kind and in a group of settings, while an integer field registers. Verifies `R-INTS-16`.

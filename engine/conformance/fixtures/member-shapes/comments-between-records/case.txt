@@ -1,0 +1,1 @@
+Comments between the records of a list are accepted, and the canonical form keeps both after the comma of the first record. Verifies R-SHAPE-6 and R-SHAPE-8.

@@ -1,0 +1,83 @@
+package org.assemblyengine.lsp;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Optional;
+import java.util.OptionalInt;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonNull;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.core.EditorQuery.Declaration;
+import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.EditorResult.Source;
+import org.assemblyengine.lsp.LspSession.Failure;
+import org.assemblyengine.lsp.LspSession.Reply;
+import org.assemblyengine.lsp.LspSession.Success;
+import org.assemblyengine.lsp.SourcePositions.Position;
+
+/// Projects standard editor requests against one captured compile.
+final class EditorRequests {
+  private EditorRequests() {}
+
+  /// A validated document path and optional position or reference context.
+  record Query(String path, Optional<Position> position, Declaration declaration) {}
+
+  /// Runs a validated request on the exact source and metadata captured by the compile, writing a
+  /// hover in the markup the client prefers.
+  static Reply answer(
+      String method,
+      Query query,
+      EditorWorkspace workspace,
+      EditorResult result,
+      Initialize.Markup markup) {
+    Source source = result.sources().get(query.path());
+    if (source == null) {
+      return invalid();
+    }
+    var projection = new EditorProjection(result.sources(), workspace::uri, workspace.encoding());
+    Engine engine = workspace.engine();
+    if (method.equals("textDocument/documentSymbol")) {
+      return new Success(projection.symbols(engine.editorSymbols(result, query.path())));
+    }
+    if (method.equals("textDocument/formatting")) {
+      JsonValue edits =
+          engine
+              .editorFormat(result, query.path())
+              .<JsonValue>map(text -> projection.format(query.path(), text))
+              .orElseGet(() -> new JsonArray(java.util.List.of()));
+      return new Success(edits);
+    }
+
+    String text = new String(source.bytes(), StandardCharsets.UTF_8);
+    var positions = new SourcePositions(text, workspace.encoding());
+    OptionalInt offset = positions.offsetAt(query.position().orElseThrow());
+    if (offset.isEmpty()) {
+      return invalid();
+    }
+    int codePoints = text.codePointCount(0, offset.orElseThrow());
+    return switch (method) {
+      case "textDocument/completion" ->
+          new Success(
+              projection.completion(engine.editorCompletion(result, query.path(), codePoints)));
+      case "textDocument/hover" ->
+          new Success(
+              engine
+                  .editorHover(result, query.path(), codePoints)
+                  .<JsonValue>map(hover -> projection.hover(hover, markup))
+                  .orElse(JsonNull.NULL));
+      case "textDocument/definition" ->
+          new Success(
+              projection.locations(engine.editorDefinition(result, query.path(), codePoints)));
+      case "textDocument/references" ->
+          new Success(
+              projection.locations(
+                  engine.editorReferences(result, query.path(), codePoints, query.declaration())));
+      default -> throw new IllegalArgumentException("unrecognized editor method: " + method);
+    };
+  }
+
+  /// Produces the shared error for a document or position that cannot be queried.
+  static Failure invalid() {
+    return new Failure(-32602, "Invalid params");
+  }
+}

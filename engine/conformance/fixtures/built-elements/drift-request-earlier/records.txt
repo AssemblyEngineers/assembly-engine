@@ -1,0 +1,1 @@
+hall|0,0,0|r-000000000002|minecraft:chest[facing=north]{Items=a}|minecraft:chest[facing=north]{Items=b}

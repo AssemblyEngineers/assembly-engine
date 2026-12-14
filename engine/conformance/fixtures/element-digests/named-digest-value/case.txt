@@ -1,0 +1,1 @@
+The digest of an element a name in a member names covers its members and an empty list of data files, so it differs from the element's own digest. Verifies R-DIGEST-19.

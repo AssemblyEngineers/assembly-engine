@@ -1,0 +1,1 @@
+A walked straight path whose last corner lies 33554433 cells from 0, one past the bound. Verifies `R-LOWER-379` and `R-LOWER-389`.

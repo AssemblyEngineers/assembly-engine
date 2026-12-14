@@ -1,0 +1,1 @@
+A block with comments before, between and after its members has the digest of the same block with none. Verifies R-DIGEST-4.

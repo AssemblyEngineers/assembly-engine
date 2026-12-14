@@ -1,0 +1,2 @@
+`ae --json fmt --check` on a file that would change ends its stream with a refused event whose
+finding has a path and no line or column, and exits with status 1.

@@ -1,0 +1,1 @@
+A server that servers.json marks as a sandbox but gives the port of a server it does not mark as one is that server under another name: servers.json holds no host, so it is refused before any request, and the live mod it reaches receives none.

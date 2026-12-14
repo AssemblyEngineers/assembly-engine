@@ -1,0 +1,2 @@
+{"code":"AE8099","command":"explain","event":"started"}
+{"event":"refused","findings":[{"cause":"unknown","code":"AE8013","message":"The finding code AE8099 is not in the catalog.","name":"AE8099"}]}

@@ -1,0 +1,4 @@
+route3 lowerer setting(limit).integer() | 6
+dig1 lowerer setting(limit).integer() | 9
+route3 lowerer setting(depth) | IllegalArgumentException
+dig1 lowerer setting(grade) | IllegalArgumentException

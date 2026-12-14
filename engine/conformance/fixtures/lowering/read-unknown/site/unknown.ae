@@ -1,0 +1,19 @@
+shadow echo {
+  mode = 0
+  on = ghost
+}
+
+statue ghost {
+  on = nobody
+}
+
+statue idol {
+  on = lantern
+}
+
+beacon lantern {
+  at = {
+    min = [10, 0, 10]
+    max = [10, 0, 10]
+  }
+}

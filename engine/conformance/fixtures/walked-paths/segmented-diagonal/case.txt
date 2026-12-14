@@ -1,0 +1,1 @@
+The corners of `walked-diagonal`, made segmented: the cells of section 6.2, whose diagonal steps touch only by an edge, each section moved whole cells toward the segment's right, as a sweep of no radius has today. Verifies `R-LOWER-380`, `R-LOWER-381` and `R-LOWER-396`.

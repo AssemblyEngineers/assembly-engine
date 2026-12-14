@@ -1,0 +1,6 @@
+invalid
+A `cells` element with an unknown member in its box, its block written under the wrong name,
+and a `bounds` member, which only a `site` block has. Each unknown member gets a finding at its
+name, and the element, which lacks `block`, gets one at its type. Nothing inside an unknown
+member's value is checked, so the box `bounds` holds raises nothing for its missing `max`.
+Verifies `R-LANG-13`, `R-LANG-14`, `R-LANG-31`.

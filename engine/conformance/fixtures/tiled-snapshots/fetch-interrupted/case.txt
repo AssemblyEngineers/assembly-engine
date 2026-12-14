@@ -1,0 +1,1 @@
+The connection ends after two of three frames with no end frame: the mod closed it after a write stalled for 60 seconds, or the server was stopping. The stream is one with no end frame, so the fetch ends with AE6017 unfinished. Both tiles are stored, no manifest is written, and the journal lists the two in key order for the request. Verifies R-TILE-7, R-TILE-11 and R-TILE-12.

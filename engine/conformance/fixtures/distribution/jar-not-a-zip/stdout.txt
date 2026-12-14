@@ -1,0 +1,1 @@
+AE8020 not_a_component: The component fixture.broken cannot be added: not_a_component.

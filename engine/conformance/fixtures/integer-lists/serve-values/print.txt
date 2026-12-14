@@ -1,0 +1,14 @@
+a | radius | [3,0,5] | [3, 0, 5]
+a | radius | [] | []
+a | radius | [-9223372036854775808,9223372036854775807] | [-9223372036854775808, 9223372036854775807]
+a | radius | 3 | invalid
+a | radius | ["3"] | invalid
+a | radius | [1.5] | unreadable
+a | radius | [1.0] | unreadable
+a | radius | [1e2] | unreadable
+a | radius | [-0] | [0]
+a | radius | [[3]] | invalid
+a | radius | [9223372036854775808] | unreadable
+a | radius | [-9223372036854775809] | unreadable
+a | radius | null | required
+a | offsets | null | omitted

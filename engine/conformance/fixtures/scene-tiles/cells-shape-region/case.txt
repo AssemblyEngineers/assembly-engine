@@ -1,0 +1,1 @@
+A design cells request with a member it does not take and a region whose min is past its max: the shape is checked first, so the request is refused as invalid parameters with no finding. Verifies R-SCENE-54.

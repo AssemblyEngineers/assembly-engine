@@ -1,0 +1,1 @@
+`--time-limit +5s` is a usage error: a plus sign is a sign too, and the range alone would not refuse it, since 5s is within the range (R-TLIMIT-2, R-TLIMIT-3).

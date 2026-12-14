@@ -1,0 +1,2 @@
+blocking: true
+deck|0|AE3003 terminal_inward|-

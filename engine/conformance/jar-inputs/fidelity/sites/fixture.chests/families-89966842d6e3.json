@@ -1,0 +1,10 @@
+{
+  "minecraft:barrel": {
+    "mask": {"properties": [], "fields": [["Items"]], "transition": []},
+    "default_payload": "CgAACQAFSXRlbXMAAAAAAAgABExvY2sAAAA="
+  },
+  "minecraft:chest": {
+    "mask": {"properties": [], "fields": [["Items"]], "transition": []},
+    "default_payload": "CgAACQAFSXRlbXMAAAAAAAA="
+  }
+}

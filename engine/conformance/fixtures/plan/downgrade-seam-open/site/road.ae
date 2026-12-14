@@ -1,0 +1,15 @@
+lane road {
+  from = {
+    min = [3, 0, 12]
+    max = [3, 0, 12]
+  }
+  to = {
+    min = [8, 0, 12]
+    max = [8, 0, 12]
+  }
+}
+
+downgrade road {
+  code = "AE4170"
+  reason = "Both ends meet the \"old\" road, which the next site builds."
+}

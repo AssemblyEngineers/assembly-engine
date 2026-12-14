@@ -1,0 +1,10 @@
+AE4170 physical.terminal_seam
+severity: error
+owner: kernel
+downgradable: yes
+causes: open_seam
+message: The cells of {name} leave a seam with nothing to meet.
+remedy: Set the seam cell, the cell one step past the end of the sweep or the cell one step from the position of a Form.Terminal toward its facing, to a block the component's seam condition lists or to a cell of an element of a kind it lists, or move the end of the sweep or the terminal to one. A road that ends in the open when its component requires a junction or a wall there raises the finding.
+explanation: A component declares a terminal-seam condition for an element kind of its own with Registry.seamCondition: a list of element kinds and a list of block ids, not both empty. Each end of each sweep that an element of the kind lowers to, the first and the last anchor of its path, is a terminal, and so is each Form.Terminal its lowerer returns. For each section of the sweep's profile, the seam cell is the cell the section reaches at the terminal, one step on along the direction the segment at that end faces, or back from the first end. For a Form.Terminal, the seam cell is the cell one step from its position toward its facing. In the world once the plan is written, the seam cell must be owned by an element of a listed kind, or hold a listed block, and a seam cell outside the site's bounds does neither. open_seam is a seam cell that does not. Each element gets one finding however many seam cells and conditions it breaks. The element keeps its cells, and a plan that has the finding blocks unless a downgrade block of the element names AE4170 with a reason, which makes it a warning the plan records in downgrades.json. ae check does not evaluate the condition.
+example:
+  registry.seamCondition(new SeamCondition(new Name("rail"), List.of(new Name("junction")), List.of("minecraft:stone_bricks")));

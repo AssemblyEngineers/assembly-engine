@@ -1,0 +1,2 @@
+Assumes AE3003 cycle (R-LOWER-88).
+The design binds. The part names itself as host. Both requests return stale members from that checkpoint. Cells show the box, block, adopt and in_place facts. The part shows its host and slot facts alongside its unannotated mode. Verifies `R-SERVE-157`, `R-LSP-24` and `R-SERVE-33`.

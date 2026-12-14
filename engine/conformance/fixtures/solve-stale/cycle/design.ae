@@ -1,0 +1,19 @@
+carried a {
+  on = b
+}
+
+carried b {
+  on = a
+}
+
+carried c {
+  on = a
+}
+
+carried d {
+  on = d
+}
+
+road e {
+  width = 4
+}

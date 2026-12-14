@@ -1,0 +1,4 @@
+scree 0 solid 12 0 4 13 0 4 shapes:earth earth false piece minecraft:stone yielding
+spire 0 solid 12 0 4 12 1 4 shapes:body body false a minecraft:stone
+spire 1 stamp ground(at(12,2,4),minecraft:bedrock) 0 0 1 0 shapes:body body false b minecraft:grass_block
+watch 0 cell 14 1 4 shapes:body body false shadow minecraft:stone

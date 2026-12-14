@@ -1,0 +1,15 @@
+{
+  "components": {
+    "fixture.checked": "sha256:b298decc445275aec1851911aa09d62aa76e521ed606f6061cb3c31a4c933239",
+    "fixture.doubled": "sha256:1fcbcdf1d04d407d5e9e81f74b1febdbb366a58901138e82a8b4f3dbe69ee732",
+    "fixture.garbled": "sha256:9d9df168cf9f510038fdc0e905d6d3ab25fbdd7c1510cd755cc0d4cd1b215e03",
+    "fixture.manifested": "sha256:276bcb41a16eb656fff33972b4533921cbcdcfacff7a466e90a331cc20825fae",
+    "fixture.pathed": "sha256:db8207089427f8587f6e2c7d465ab406e9590cdcb01f04cb7acb8bb3638305dc",
+    "fixture.renamed": "sha256:9fc8aed7eee6bc8c20b5538d7ff70755644c2c0c0fda566cf51458dbe7ef3fff",
+    "fixture.repeated": "sha256:98ef8c742796bd52e8adef76b8aef02c9958bb3689c4d881b0e5f731410f01df",
+    "fixture.sound": "sha256:a274cc054da700b692b47e9fe36c65823f39cf1bac78c30778cad8aef77952ab",
+    "fixture.swollen": "sha256:2fb9c05459bb0d3d13c2a2dabdaf40bbb1608bddd303dbdab4af70e05650963f",
+    "fixture.versioned": "sha256:59d7b506e5e784da3a6c8a42b1cfa90b9dca15258a417570c684da961f13c83f"
+  },
+  "libraries": {}
+}

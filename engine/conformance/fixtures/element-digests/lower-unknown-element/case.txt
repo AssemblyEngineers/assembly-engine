@@ -1,0 +1,1 @@
+An element whose digest read names an element the site does not have gets `unknown_read` and its lowerer is not called, and the elements that read it get `dependency`, one after another. An element that reads nothing is lowered. Verifies R-DIGEST-13, R-DIGEST-14.

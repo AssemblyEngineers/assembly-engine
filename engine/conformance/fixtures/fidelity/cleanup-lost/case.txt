@@ -1,0 +1,1 @@
+The readback passes and the restore is answered, and the answer to the lookup that follows the cleanup is lost. Apply has sent the run's restore, so it sends no other request, and the apply ends in an I/O failure with no finding and no record (R-FIDELITY-38).

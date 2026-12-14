@@ -1,0 +1,206 @@
+import org.gradle.api.JavaVersion
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.tasks.compile.JavaCompile
+import org.gradle.jvm.toolchain.JavaLanguageVersion
+import org.gradle.plugins.ide.eclipse.model.AbstractClasspathEntry
+import org.gradle.plugins.ide.eclipse.model.Container
+import org.gradle.plugins.ide.eclipse.model.EclipseModel
+import org.gradle.plugins.ide.eclipse.model.ProjectDependency
+import org.gradle.plugins.ide.eclipse.model.SourceFolder
+
+// Import-only projects let JDT keep production modules and classpath-based tests separate.
+// Normal builds do not load this script. Do not run repository gates with this init script.
+def engineDirectory = (gradle.ext.has('assemblyIdeEngineDirectory')
+    ? gradle.ext.assemblyIdeEngineDirectory
+    : new File(initscript.sourceFile.parentFile.parentFile, 'engine')).canonicalFile
+def testProjects = [:]
+def testDependencies = [:]
+
+gradle.settingsEvaluated { settings ->
+    if (settings.rootDir.canonicalFile != engineDirectory) {
+        return
+    }
+    settings.rootProject.children.toList().sort { it.path }.each { owner ->
+        ['test', 'testFixtures', 'conformance'].each { sourceSet ->
+            if (new File(owner.projectDir, "src/${sourceSet}").isDirectory()) {
+                String name = "zed-${owner.name}-${sourceSet}"
+                def directory = new File(engineDirectory.parentFile, ".zed/gradle-projects/${name}")
+                directory.mkdirs()
+                settings.include(name)
+                settings.project(":${name}").projectDir = directory
+                testProjects[':' + name] = [owner: owner.path, sourceSet: sourceSet]
+            }
+        }
+    }
+}
+
+gradle.beforeProject { project ->
+    project.plugins.withId('java') {
+        project.pluginManager.apply('eclipse')
+    }
+    if (project.rootDir.canonicalFile == engineDirectory && testProjects.containsKey(project.path)) {
+        project.pluginManager.apply('java')
+    }
+    project.plugins.withId('eclipse') {
+        project.plugins.withId('java') {
+            project.extensions.getByType(EclipseModel).classpath.file.whenMerged { model ->
+                // Compiler plug-ins need the same javac exports in the editor as in Gradle.
+                def prefix = '--add-exports='
+                def exports = project.tasks.named('compileJava', JavaCompile).get()
+                    .options.compilerArgs.findAll { it.startsWith(prefix) }
+                    .collect { it.substring(prefix.length()) }
+                if (!exports.empty) {
+                    model.entries.findAll { entry ->
+                        entry instanceof Container &&
+                            entry.path.startsWith('org.eclipse.jdt.launching.JRE_CONTAINER/')
+                    }.each { entry ->
+                        def existing = entry.entryAttributes['add-exports']
+                        def combined = (existing ? existing.split(':').toList() : []) + exports
+                        entry.entryAttributes['add-exports'] = combined.unique().join(':')
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Gradle 9 requires the owner's lock even when resolving an IDE-only dependency model.
+// This bridge uses the pinned Gradle wrapper's ProjectState API after all projects evaluate.
+gradle.projectsEvaluated {
+    if (gradle.rootProject.projectDir.canonicalFile != engineDirectory) {
+        return
+    }
+    gradle.rootProject.subprojects.findAll { owner ->
+        owner.plugins.hasPlugin('java') && !testProjects.containsKey(owner.path)
+    }.each { owner ->
+      owner.getOwner().applyToMutableState { lockedOwner ->
+        testProjects.findAll { path, description -> description.owner == owner.path }
+            .each { path, description ->
+                def sources = owner.sourceSets.getByName(description.sourceSet)
+                def classpath = owner.eclipse.classpath
+                def originalSources = classpath.sourceSets
+                def originalConfigurations = classpath.plusConfigurations
+                def originalFolders = classpath.classFolders
+                def configurations = [
+                    owner.configurations.getByName(sources.compileClasspathConfigurationName),
+                    owner.configurations.getByName(sources.runtimeClasspathConfigurationName)
+                ]
+                try {
+                    classpath.sourceSets = [sources]
+                    classpath.plusConfigurations = configurations
+                    classpath.classFolders = []
+                    def entries = classpath.resolveDependencies().findAll { entry ->
+                        !(entry instanceof SourceFolder) && !(entry instanceof Container) &&
+                            entry.kind != 'output'
+                    }
+                    def fixtures = new LinkedHashSet()
+                    configurations.each { configuration ->
+                        configuration.incoming.artifacts.artifacts.each { artifact ->
+                            def component = artifact.id.componentIdentifier
+                            if (component instanceof ProjectComponentIdentifier &&
+                                artifact.variant.capabilities.any { it.name.endsWith('-test-fixtures') }) {
+                                fixtures.add(component.projectPath)
+                            }
+                        }
+                    }
+                    testDependencies[path] = [entries: entries, fixtures: fixtures]
+                } finally {
+                    classpath.sourceSets = originalSources
+                    classpath.plusConfigurations = originalConfigurations
+                    classpath.classFolders = originalFolders
+                }
+            }
+      }
+    }
+}
+
+gradle.projectsEvaluated {
+    if (gradle.rootProject.projectDir.canonicalFile != engineDirectory) {
+        return
+    }
+    def root = gradle.rootProject
+    root.subprojects.findAll { !testProjects.containsKey(it.path) && it.plugins.hasPlugin('java') }
+        .each { owner ->
+            def main = owner.sourceSets.main
+            def classpath = owner.eclipse.classpath
+            classpath.sourceSets = [main]
+            classpath.plusConfigurations = [
+                owner.configurations.getByName(main.compileClasspathConfigurationName),
+                owner.configurations.getByName(main.runtimeClasspathConfigurationName)
+            ]
+            classpath.testSourceSets.set([])
+            classpath.testConfigurations.set([])
+            classpath.containsTestFixtures.set(false)
+        }
+
+    testProjects.each { path, description ->
+        def project = root.project(path)
+        def owner = root.project(description.owner)
+        def sources = owner.sourceSets.getByName(description.sourceSet)
+        def compile = owner.tasks.named(sources.compileJavaTaskName, JavaCompile).get()
+        def level = compile.options.release.getOrElse(25)
+        project.java.toolchain.languageVersion.set(JavaLanguageVersion.of(25))
+        project.java.sourceCompatibility = JavaVersion.toVersion(level)
+        project.java.targetCompatibility = JavaVersion.toVersion(level)
+
+        def dependencies = testDependencies[path]
+        if (dependencies == null) {
+            throw new GradleException("No IDE dependency model captured for ${path}")
+        }
+        def classpath = project.eclipse.classpath
+        classpath.sourceSets = []
+        classpath.plusConfigurations = []
+        classpath.minusConfigurations = []
+        classpath.classFolders = []
+        classpath.testSourceSets.set([])
+        classpath.testConfigurations.set([])
+        classpath.containsTestFixtures.set(false)
+
+        def folders = []
+        sources.allSource.srcDirTrees.toList().sort { it.dir.absolutePath }.eachWithIndex { tree, index ->
+            if (tree.dir.isDirectory()) {
+                String alias = "source-${index}"
+                project.eclipse.project.linkedResource(
+                    name: alias, type: '2', location: tree.dir.absolutePath)
+                def folder = new SourceFolder(alias, 'bin/main')
+                folder.dir = tree.dir
+                folder.name = alias
+                folder.includes = tree.patterns.includes.toList().sort()
+                folder.excludes = tree.patterns.excludes.toList().sort()
+                folders.add(folder)
+            }
+        }
+
+        classpath.file.whenMerged { model ->
+            model.entries.removeAll { entry ->
+                !(entry instanceof Container) && entry.kind != 'output'
+            }
+            model.entries.addAll(0, folders)
+            model.entries.addAll(dependencies.entries)
+
+            def references = new LinkedHashSet()
+            references.add('/' + owner.eclipse.project.name)
+            dependencies.fixtures.each { ownerPath ->
+                def fixture = testProjects.find { key, value ->
+                    value.owner == ownerPath && value.sourceSet == 'testFixtures'
+                }
+                if (fixture != null && fixture.key != path) {
+                    references.add('/' + root.project(fixture.key).eclipse.project.name)
+                }
+            }
+            references.each { reference ->
+                if (!model.entries.any { it instanceof ProjectDependency && it.path == reference }) {
+                    model.entries.add(new ProjectDependency(reference))
+                }
+            }
+            // The entire synthetic project is a test scope, compiled in the unnamed module.
+            model.entries.each { entry ->
+                if (entry instanceof AbstractClasspathEntry) {
+                    entry.entryAttributes.remove('module')
+                    entry.entryAttributes.remove('test')
+                    entry.entryAttributes.remove('without_test_code')
+                }
+            }
+        }
+    }
+}

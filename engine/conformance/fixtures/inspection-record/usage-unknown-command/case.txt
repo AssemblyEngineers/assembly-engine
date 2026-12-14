@@ -1,0 +1,1 @@
+receipt has one command, note, so show is not a command.

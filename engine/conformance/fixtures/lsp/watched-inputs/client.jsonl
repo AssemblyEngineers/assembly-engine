@@ -1,0 +1,10 @@
+{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-32"]}},"rootUri":"file:///site"}}
+{"jsonrpc":"2.0","method":"initialized","params":{}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"languageId":"ae","text":"cells floor {\n  box = { min = [0, 0, 0] max = [1, 0, 0] }\n  block = \"minecraft:stone\"\n}\n","uri":"file:///site/floor.ae","version":1}}}
+{"id":2,"jsonrpc":"2.0","method":"ae/elements"}
+{"jsonrpc":"2.0","method":"workspace/didChangeWatchedFiles","params":{"changes":[{"type":1,"uri":"file:///site/data/new.txt"}]}}
+{"id":3,"jsonrpc":"2.0","method":"ae/elements"}
+{"jsonrpc":"2.0","method":"workspace/didChangeWatchedFiles","params":{"changes":[{"type":2,"uri":"file:///site/ae.lock"}]}}
+{"id":4,"jsonrpc":"2.0","method":"ae/elements"}
+{"jsonrpc":"2.0","method":"workspace/didChangeWatchedFiles","params":{"changes":[{"type":3,"uri":"file:///site/.ae/components/1b9c553d1bcfdda0547a9b1ef538352d366a01101904f32f6a146433b426b67a.jar"}]}}
+{"id":5,"jsonrpc":"2.0","method":"ae/elements"}

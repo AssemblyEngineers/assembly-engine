@@ -1,0 +1,1 @@
+fence|0,0,0|r-000000000001|minecraft:oak_fence[east=false,north=false,south=false,west=false]|minecraft:oak_fence[east=true,north=false,south=false,west=false]

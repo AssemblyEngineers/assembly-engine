@@ -1,0 +1,27 @@
+echo ant {
+  at = {
+    min = [1, 0, 2]
+    max = [3, 0, 2]
+  }
+  on = mid
+}
+
+slab mid {
+  at = {
+    min = [1, 0, 2]
+    max = [3, 0, 2]
+  }
+  block = "minecraft:stone"
+  role = 1
+  sets = 0
+}
+
+slab zap {
+  at = {
+    min = [2, 0, 2]
+    max = [2, 0, 2]
+  }
+  block = "minecraft:dirt"
+  role = 0
+  sets = 0
+}

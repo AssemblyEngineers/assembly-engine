@@ -1,0 +1,14 @@
+== shows
+A coordinate past the largest 32-bit integer on y of the highest corner is invalid_value (R-QUERY-3, R-QUERY-12, R-QUERY-13).
+== command
+query
+--snapshot
+a04f
+--min
+0,0,0
+--max
+0,2147483648,0
+== exit
+2
+== stderr
+AE1003 invalid_value: The command line is not accepted: invalid_value.

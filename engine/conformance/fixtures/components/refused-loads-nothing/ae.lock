@@ -1,0 +1,7 @@
+{
+  "components": {
+    "fixture.absent": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "fixture.loud": "sha256:0751c92af00c7e8a3369e7517fefeffe3ccaec2d35f6657e01e720f60060d576"
+  },
+  "libraries": {}
+}

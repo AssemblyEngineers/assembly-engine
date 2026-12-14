@@ -1,0 +1,18 @@
+missing_command index
+unknown_option index --json
+unknown_option index -v
+unknown_command index check
+unknown_command index Verify
+unexpected_argument index verify now
+unexpected_argument --json index verify --json
+missing_command --json index
+missing_option index diff
+missing_option index accept-drift
+missing_option index diff --snapshot
+unexpected_argument index diff now
+unexpected_argument index accept-drift --snapshot 34901d16 now
+unexpected_argument index diff --snapshot 34901d16 --snapshot 34901d16
+unknown_option index diff --receipt r-000000000001
+unknown_option index accept-drift --snapshot 3490ZZ --json
+invalid_value index diff --snapshot 3490ZZ
+invalid_value --json index accept-drift --snapshot sha256:

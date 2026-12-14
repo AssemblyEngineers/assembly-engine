@@ -1,0 +1,23 @@
+route a {
+  grade = 6.250
+}
+
+route b {
+  grade = 6.25
+}
+
+route c {
+  grade = 2/12
+}
+
+route d {
+  grade = 1/6
+}
+
+route e {
+  grade = 0.5
+}
+
+route f {
+  grade = 1/2
+}

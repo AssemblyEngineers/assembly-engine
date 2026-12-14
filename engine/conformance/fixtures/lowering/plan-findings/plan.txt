@@ -1,0 +1,14 @@
+element clean
+element entity
+element many
+element odd_property
+element odd_value
+element outside
+element overlap
+element shielded
+element slab
+element unknown
+element unlisted
+role shapes:body body false
+write 9 0 5 minecraft:dirt minecraft:air clean shapes:body
+conflict 4 0 5 overlap slab

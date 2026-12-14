@@ -1,0 +1,4 @@
+AE4090 newly_floating at arch.ae:1:7: The cells of arch leave a component of blocks with no support.
+AE4090 newly_floating at doorway.ae:1:7: The cells of hollow leave a component of blocks with no support.
+AE4090 newly_floating at doorway.ae:1:7: The cells of hollow leave a component of blocks with no support.
+AE5004 unwritten_dependent at doorway.ae:1:7: The cells of hollow change the support of a block the plan does not write.

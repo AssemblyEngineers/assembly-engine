@@ -1,0 +1,12 @@
+element cap
+element ec
+element mm
+element ow
+element pp
+element zeta
+role composed:body body false
+role composed:shell envelope false
+role core:base body false
+write 5 0 2 minecraft:stone minecraft:air pp composed:shell
+write 5 1 2 minecraft:stone minecraft:air ow composed:body
+write 5 3 2 minecraft:stone minecraft:air cap core:base

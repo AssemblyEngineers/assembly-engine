@@ -1,0 +1,4 @@
+compile aa: load snapshot aa01
+compile cc: load snapshot cc01
+compile aa: load snapshot aa01
+compile aa: reuse

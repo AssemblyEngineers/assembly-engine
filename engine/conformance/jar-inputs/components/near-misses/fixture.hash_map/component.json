@@ -1,0 +1,7 @@
+{
+  "id": "fixture.hash_map",
+  "api": "0.5.1",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.hash_map.Entry"
+}

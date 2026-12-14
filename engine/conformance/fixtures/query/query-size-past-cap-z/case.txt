@@ -1,0 +1,16 @@
+== shows
+One cell more than the bound along z alone is AE8024 too_large (R-QUERY-14).
+== command
+query
+--snapshot
+a04f
+--min
+0,0,0
+--max
+0,0,262144
+== site
+snapshot a04f
+== exit
+1
+== stdout
+AE8024 too_large: The query 0,0,0..0,0,262144 reads too many cells: too_large.

@@ -1,0 +1,1 @@
+A stale downgrade produces a catalog warning with severity 2 while planning completes. Verifies `R-LSP-128`, `R-LSP-130`, `R-LSP-57`, `R-LSP-117`.

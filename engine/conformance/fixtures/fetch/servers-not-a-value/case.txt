@@ -1,0 +1,1 @@
+A servers.json that is not a JSON value is refused, and no server is contacted.

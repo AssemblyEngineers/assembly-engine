@@ -1,0 +1,7 @@
+cells reach {
+  box = {
+    min = [2, 0, 12]
+    max = [2, 0, 12]
+  }
+  block = "minecraft:oak_leaves"
+}

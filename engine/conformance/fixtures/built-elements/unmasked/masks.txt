@@ -1,0 +1,2 @@
+site|minecraft:chest|-|Items|-
+site|minecraft:cobblestone_wall|east,north,south,west|-|-

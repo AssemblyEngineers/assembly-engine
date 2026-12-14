@@ -1,0 +1,5 @@
+invalid
+A design file, given as hex, whose block id holds the byte `ff`, which is never part of UTF-8.
+The finding is at that byte, counted as a column after the characters before it on its line.
+The file also has an integer out of range, which raises nothing, because a file that is not
+UTF-8 gets no other finding. Verifies `R-LANG-4`, `R-LANG-8`.

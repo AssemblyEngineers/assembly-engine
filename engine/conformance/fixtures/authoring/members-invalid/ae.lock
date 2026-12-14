@@ -1,0 +1,8 @@
+{
+  "components": {
+    "fixture.loose_authoring": "sha256:79189137012d58dccf38c8d21ff79e715461f86779d2ea98d9a40b9831c26516",
+    "fixture.loose_studio": "sha256:4ccc3adb4841bd2a792220c4d9678a6d01da62a2f8175fc08cce6126acbca1ab",
+    "fixture.well_formed": "sha256:041276395a17936dbb5c6d49fd862507a3c3e32886bac97bb90a1da0df14d85d"
+  },
+  "libraries": {}
+}

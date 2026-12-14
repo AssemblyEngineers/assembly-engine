@@ -1,0 +1,3 @@
+A member written with a colon, as in JSON or YAML, instead of `=`. No stored file is selected.
+base: one-box
+inputs: none

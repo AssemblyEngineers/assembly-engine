@@ -1,0 +1,11 @@
+component example.transport
+group transport
+setting min_radius INTEGER required
+setting depth INTEGER required
+setting spare INTEGER optional
+kind route
+kind marker empty
+component example.ramps library
+group ramps
+setting grade INTEGER required
+kind ramp

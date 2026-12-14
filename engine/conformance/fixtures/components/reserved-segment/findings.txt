@@ -1,0 +1,3 @@
+AE8006 reserved_segment .ae/components/0000000000000000000000000000000000000000000000000000000000000000.jar fixture.kernel
+AE8006 reserved_segment .ae/components/248c50c61d74647f49fbd3b8ae3b353c882047c83dfbf000f54275b19f53d294.jar other.core
+AE8006 reserved_segment .ae/components/aeb398cbca9f7dfa29a08682792d9bec10cb6b318d3f954d8fb8ac45e823dbb1.jar fixture.core

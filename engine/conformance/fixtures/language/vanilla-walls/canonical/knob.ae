@@ -1,0 +1,4 @@
+cells knob {
+  box = { min = [10, 1, 8] max = [10, 1, 8] }
+  block = "minecraft:cobblestone_wall"
+}

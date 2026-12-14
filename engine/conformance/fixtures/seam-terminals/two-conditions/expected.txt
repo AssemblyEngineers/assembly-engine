@@ -1,0 +1,6 @@
+blocking: true
+a_deck|4|AE4172 no_seam|-
+b_deck|4|AE4170 open_seam|4,0,5
+c_deck|4|-|4,0,10
+span_b|1|-|-
+span_c|1|-|-

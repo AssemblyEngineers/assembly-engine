@@ -1,0 +1,30 @@
+{"id":"authoring-surface","requirements":[19,20,21],"verifies":["R-JOB-19"],"phase":"api","level":"0.2.0","methods":["storeNames","storeFile"],"record":"StoreFile","compatibility":"empty list"}
+{"id":"missing-store-and-legacy-result","requirements":[19,20,5,28],"phase":"job","before":{},"writes":{},"reads":false,"expected":{"status":"plain","files":[]}}
+{"id":"read-only-empty-store","requirements":[20,5,25,28,31],"phase":"job","before":{},"writes":{},"reads":true,"expected":{"status":"offered","files":[],"fingerprint":"sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"}}
+{"id":"replacement-and-creation","requirements":[20,22,5,6,25,27,28,31,16,24],"phase":"job","before":{"index":"","ground.bin":"old","rail/ground.bin":"old owned"},"writes":{"rail/ground.bin":"new","ground.bin":"replacement","a.bin":""},"reads":true,"expected":{"status":"offered","files":["a.bin","ground.bin","rail/ground.bin"],"fingerprint":"sha256:5bda90dc048f5b8599990d8d5292e7efd7af3b11ffdadd7061fe2b0083fcae63"}}
+{"id":"write-only-is-guarded","requirements":[22,25,27,28],"phase":"job","before":{"ground.bin":"old"},"writes":{"ground.bin":"new"},"reads":false,"expected":{"status":"offered","files":["ground.bin"],"fingerprint":"sha256:ef95ac57276132a13455edf00d81ce449a8e189ac380d89bd249aebb87b50470"}}
+{"id":"same-bytes-and-name-order","requirements":[20,25,10],"phase":"job","before":{"z.dat":"λ","a.dat":"unix\n"},"after":{"a.dat":"unix\n","z.dat":"λ"},"writes":{},"reads":true,"expected":{"status":"offered","files":[],"fingerprint":"sha256:dfe9d3a3e02602e8cae0411a0d6cf18a68ee09b6f9a561df1e445e7c9a19370f"}}
+{"id":"changed-bytes-refuse","requirements":[6,25,27,10],"phase":"job","before":{"ground.bin":"old","rail/ground.bin":"untouched"},"after":{"ground.bin":"old","rail/ground.bin":"new"},"writes":{"ground.bin":"result"},"reads":true,"expected":{"status":"store_modified","files":["ground.bin"]}}
+{"id":"added-file-refuses","requirements":[20,6,25,10],"phase":"job","before":{},"after":{"new":""},"writes":{},"reads":true,"expected":{"status":"store_modified","files":[]}}
+{"id":"removed-file-refuses","requirements":[6,25,10],"phase":"job","before":{"ground.bin":"old"},"after":{},"writes":{},"reads":true,"expected":{"status":"store_modified","files":[]}}
+{"id":"read-never-called","requirements":[25,28],"phase":"job","before":{"old":"a"},"after":{"old":"b"},"writes":{},"reads":false,"expected":{"status":"plain","files":[]}}
+{"id":"stopped-no-companions","requirements":[27,31],"phase":"job","before":{"old":"a"},"writes":{},"reads":true,"outcome":"stopped","expected":{"status":"stopped","files":[]}}
+{"id":"failed-no-companions","requirements":[6,27],"phase":"job","before":{"old":"a"},"writes":{},"reads":true,"outcome":"failed","expected":{"status":"failed","files":[]}}
+{"id":"cancelled-no-companions","requirements":[27,31],"phase":"job","before":{"old":"a"},"writes":{"ground":"b"},"reads":true,"outcome":"cancelled","expected":{"status":"cancelled","files":[]}}
+{"id":"flat-regular-filenames","requirements":[21,22],"phase":"validation","names":["a","ground_01.bin","z._"],"valid":true}
+{"id":"traversal-filename","requirements":[19,21,22],"phase":"validation","names":["../ground"],"valid":false}
+{"id":"nested-filename","requirements":[21,22],"phase":"validation","names":["ground","region/ground","other/ground"],"valid":true}
+{"id":"absolute-filename","requirements":[21,22],"phase":"validation","names":["/ground"],"valid":false}
+{"id":"backslash-filename","requirements":[21,22],"phase":"validation","names":["region\\ground"],"valid":false}
+{"id":"duplicate-filename","requirements":[21,22],"phase":"validation","names":["rail/same","rail/same"],"valid":false}
+{"id":"count-at-limit","requirements":[21,5],"phase":"validation","count":1024,"sizes":[0],"valid":true}
+{"id":"count-over-limit","requirements":[21,5],"phase":"validation","count":1025,"sizes":[0],"valid":false}
+{"id":"bytes-at-limit","requirements":[21,5],"phase":"validation","count":4,"sizes":[67108864,67108864,67108864,67108864],"valid":true}
+{"id":"file-bytes-over-limit","requirements":[21,5],"phase":"validation","count":1,"sizes":[67108865],"valid":false}
+{"id":"total-bytes-over-limit","requirements":[21,5,6],"phase":"validation","count":5,"sizes":[67108864,67108864,67108864,67108864,1],"valid":false}
+{"id":"planning-isolation","requirements":[8,23],"phase":"planner","before":{"ground.bin":"old","rail/ground.bin":"first"},"after":{"ground.bin":"old","rail/ground.bin":"second"},"unchanged":["editor snapshot identity","element digest","envelope","plan"]}
+{"id":"misplaced-component-store","requirements":[17],"verifies":["R-SERVE-143"],"phase":"misplaced","directory":".ae/stores/fixture.infrastructure","finding":{"code":"AE8027","cause":"not_accepted","name":"fixture.infrastructure","message":"Move .ae/stores/fixture.infrastructure/ to data/stores/fixture.infrastructure/ by hand."}}
+{"id":"store-is-not-raw-data","requirements":[18],"phase":"raw","path":"stores/fixture.infrastructure/ground.bin","code":"AE2340","cause":"missing"}
+{"id":"orphan-owner-directory","requirements":[23,26],"phase":"orphan","directory":"data/stores/fixture.infrastructure/renamed/","finding":{"code":"AE8028","cause":"not_accepted","name":"data/stores/fixture.infrastructure/renamed/","message":"Orphan solver store data/stores/fixture.infrastructure/renamed/: rename the element back or deliberately delete the directory."}}
+{"id":"element-name-is-a-component-file","requirements":[22,23],"phase":"job","before":{"rail":"component wide"},"writes":{"rail":"still component wide"},"reads":false,"expected":{"status":"offered","files":["rail"],"fingerprint":"sha256:7e4628e0c1f3627a0d255ed874d11c837c4a63d57453b2dead5a71e9211b41df"}}
+{"id":"deeper-filename","requirements":[19,21,22],"phase":"validation","names":["region/deeper/ground"],"valid":false}

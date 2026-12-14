@@ -1,0 +1,1 @@
+A region of one cell at 30000000 on each axis, the greatest coordinate: it is answered, with the tile (468750, 468750) and the cells of its columns unknown. Verifies R-SCENE-17 and R-SCENE-26.

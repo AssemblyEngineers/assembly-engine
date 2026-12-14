@@ -1,0 +1,7 @@
+route route3 {}
+
+flat flat1 {}
+
+settings transport {
+  min_radius = 48
+}

@@ -1,0 +1,200 @@
+package org.assemblyengine.engine.plan;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.regex.Pattern;
+import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.language.Site;
+import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.reader.Abort;
+import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.reader.Refusal;
+import org.assemblyengine.engine.schema.PositionJson;
+import org.assemblyengine.engine.schema.Tree;
+import org.assemblyengine.sync.protocol.Box;
+import org.assemblyengine.sync.protocol.Position;
+
+/// The site's protections file, `.ae/protections.json`, which `ae plan` writes from the site's
+/// `protection` blocks and `ae apply` reads, never the design files. It names the site by its
+/// `site` block, which is how a server that holds the lists of several sites tells them apart.
+public final class ProtectionsFile {
+  /// Where the file is, relative to the site, with `/` between names.
+  public static final String PATH = ".ae/protections.json";
+
+  private static final String DIRECTORY = ".ae";
+  private static final List<String> MEMBERS = List.of("protections", "site");
+  private static final List<String> BOX_MEMBERS = List.of("dimension", "max", "min");
+  // The name of a `site` block, no longer than the protocol allows a site id to be.
+  private static final Pattern SITE_NAME = Pattern.compile("[a-z][a-z0-9_]{0,4095}");
+  private static final String SITE_NAME_RULE =
+      "must be a name of 1 to 4096 lowercase letters, digits and underscores that starts with a"
+          + " letter";
+
+  private ProtectionsFile() {}
+
+  /// What the file holds.
+  ///
+  /// @param site the name of the site's `site` block
+  /// @param boxes the site's protections, in ascending order of their `min` corner's y, then z,
+  ///   then x
+  public record Content(String site, List<Box> boxes) {
+    /// Copies the boxes.
+    public Content {
+      boxes = List.copyOf(boxes);
+    }
+  }
+
+  /// The bytes of the file for a compiled site: canonical JSON with the name of the site's `site`
+  /// block and its protections in the order the site holds them.
+  static byte[] of(Site site) {
+    var boxes = new ArrayList<JsonValue>();
+    for (var box : site.protections()) {
+      var members = new LinkedHashMap<String, JsonValue>();
+      members.put("dimension", new JsonString(site.dimension()));
+      members.put("max", PositionJson.write(box.max()));
+      members.put("min", PositionJson.write(box.min()));
+      boxes.add(new JsonObject(members));
+    }
+
+    var root = new LinkedHashMap<String, JsonValue>();
+    root.put("protections", new JsonArray(boxes));
+    root.put("site", new JsonString(site.name()));
+
+    return CanonicalJson.write(new JsonObject(root));
+  }
+
+  /// Writes the file under a scratch name and moves it into place, so no reader finds part of it.
+  static void write(Path site, byte[] bytes) throws EngineIoException {
+    Path directory = site.resolve(DIRECTORY);
+    try {
+      Files.createDirectories(directory);
+      Path scratch = SiteDirectory.createScratchFile(directory, "protections");
+
+      try {
+        Files.write(scratch, bytes);
+        Files.move(
+            scratch,
+            site.resolve(PATH),
+            StandardCopyOption.ATOMIC_MOVE,
+            StandardCopyOption.REPLACE_EXISTING);
+      } catch (IOException e) {
+        try {
+          Files.deleteIfExists(scratch);
+        } catch (IOException cleanup) {
+          e.addSuppressed(cleanup);
+        }
+
+        throw e;
+      }
+    } catch (IOException e) {
+      throw new EngineIoException(PATH, "writing the protections", e);
+    }
+  }
+
+  /// Reads the site's file and checks its members, the name of its site and the order of its boxes,
+  /// and that no two of its boxes share a cell, which the language guarantees of the blocks it is
+  /// written from.
+  public static Reading<Content> read(Path site) throws EngineIoException {
+    byte[] bytes;
+    try {
+      bytes = Files.readAllBytes(site.resolve(PATH));
+    } catch (NoSuchFileException e) {
+      return refused(Cause.MISSING, PATH + " does not exist");
+    } catch (IOException e) {
+      throw new EngineIoException(PATH, "reading the protections", e);
+    }
+
+    JsonValue value;
+    switch (CanonicalJson.read(bytes)) {
+      case ReadResult.Refused _ -> {
+        return refused(Cause.NOT_CANONICAL, PATH + " is not canonical JSON");
+      }
+      case ReadResult.Accepted accepted -> value = accepted.value();
+    }
+
+    try {
+      Tree root = Tree.of(value, Cause.INVALID_MEMBERS, PATH);
+      root.object(MEMBERS, List.of());
+
+      String name = root.member("site").string(SITE_NAME, SITE_NAME_RULE);
+      return new Reading.Accepted<>(new Content(name, boxes(root.member("protections"))));
+    } catch (Abort e) {
+      return new Reading.Refused<>(e.refusal());
+    }
+  }
+
+  private static Reading<Content> refused(Cause cause, String reason) {
+    return new Reading.Refused<>(new Refusal(cause, reason));
+  }
+
+  /// The boxes of the file's `protections` member, which must be in the order the site holds its
+  /// protections and share no cell.
+  private static List<Box> boxes(Tree protections) {
+    List<Tree> listed = protections.array();
+    var boxes = new ArrayList<Box>();
+
+    for (Tree node : listed) {
+      Tree box = node.object(BOX_MEMBERS, List.of());
+      String dimension = box.member("dimension").resourceId();
+      Position min = box.member("min").position();
+      Position max = box.member("max").position();
+
+      if (!(min.x() <= max.x() && min.y() <= max.y() && min.z() <= max.z())) {
+        throw box.mismatch("must have a min that exceeds its max on no axis");
+      }
+
+      for (Box other : boxes) {
+        if (overlaps(other, dimension, min, max)) {
+          throw box.mismatch("must share no cell with another box");
+        }
+      }
+
+      if (!boxes.isEmpty()) {
+        if (!ascending(boxes.getLast().min(), min)) {
+          throw box.mismatch("must come after the box before it by y, z, x");
+        }
+      }
+
+      boxes.add(new Box(dimension, min, max));
+    }
+
+    return boxes;
+  }
+
+  /// Whether the box shares a cell with the box in the dimension from `min` to `max`.
+  private static boolean overlaps(Box box, String dimension, Position min, Position max) {
+    return box.dimension().equals(dimension)
+        && box.min().x() <= max.x()
+        && min.x() <= box.max().x()
+        && box.min().y() <= max.y()
+        && min.y() <= box.max().y()
+        && box.min().z() <= max.z()
+        && min.z() <= box.max().z();
+  }
+
+  /// Whether `after` comes strictly after `before` by y, then z, then x.
+  private static boolean ascending(Position before, Position after) {
+    if (before.y() != after.y()) {
+      return before.y() < after.y();
+    }
+
+    if (before.z() != after.z()) {
+      return before.z() < after.z();
+    }
+
+    return before.x() < after.x();
+  }
+}

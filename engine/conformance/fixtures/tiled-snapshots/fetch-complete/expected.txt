@@ -1,0 +1,11 @@
+info
+ask 3
+0,0,1,1
+2,0,1,1
+4,0,1,1
+reused 0
+result complete
+snapshot 96f6a6ced65df5d41cf2eaf1d0dfb5c2eae556c5ef15e4cd4ff933fa258df046
+snapshot 2a31bb86b10173ddf7d4088ad2faa58ea8dcddce02574a2da30b9ca9775da1a0
+snapshot 65b10ac2d67b8ca3f9c60ef17c158dcdc1fabc40408fb4e5315d979e9845a58f
+manifest 08ce3e6fc5254925f6b6aad98e843da410d6ebeb43bfba56aa64d5b49868827b

@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+
+java=$1
+module_path=$2
+shift 2
+
+command=${1:-}
+if [ "$command" = --json ]; then
+  command=${2:-}
+fi
+
+set -- --module-path "$module_path" --module org.assemblyengine.cli/org.assemblyengine.cli.Main "$@"
+if [ "$command" = plan ]; then
+  set -- "-Xmx${AE_PLAN_MAX_HEAP:-6g}" "$@"
+elif [ "$command" = solve ]; then
+  set -- --enable-native-access=org.assemblyengine.cli "$@"
+fi
+exec "$java" "$@"

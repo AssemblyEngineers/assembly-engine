@@ -1,0 +1,22 @@
+statue bust {
+  on = podium
+}
+
+beacon cairn {
+  at = {
+    min = [6, 0, 6]
+    max = [6, 0, 6]
+  }
+}
+
+plinth podium {
+  at = {
+    min = [2, 0, 2]
+    max = [2, 1, 2]
+  }
+  level = 2
+}
+
+owns podium {
+  roles = ["shapes:surface"]
+}

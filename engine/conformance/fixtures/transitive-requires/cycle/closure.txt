@@ -1,0 +1,3 @@
+fixture.north fixture.south
+fixture.outer fixture.north,fixture.south
+fixture.south fixture.north

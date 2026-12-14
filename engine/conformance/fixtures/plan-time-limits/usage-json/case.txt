@@ -1,0 +1,1 @@
+A usage error with `--json` is the same line on standard error and no event, not even started (R-TLIMIT-2, R-TLIMIT-3).

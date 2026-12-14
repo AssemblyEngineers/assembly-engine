@@ -1,0 +1,5 @@
+AE2004 unsupported_adoption floor.ae 7:11
+AE2003 duplicate post.ae 7:3 adopt
+AE2003 duplicate post.ae 8:3 adopt
+AE2004 quoted_word post.ae 8:11
+AE2004 wrong_type wall.ae 7:11

@@ -1,0 +1,36 @@
+{
+  "minecraft:oak_fence": {
+    "mask": {"properties": ["east", "north"], "fields": [], "transition": []},
+    "connections": {
+      "east": {
+        "direction": "east",
+        "connected": "true",
+        "unconnected": "false",
+        "neighbors": [{"block": "minecraft:oak_fence"}]
+      },
+      "south": {
+        "direction": "south",
+        "connected": "true",
+        "unconnected": "false",
+        "neighbors": [{"block": "minecraft:oak_fence"}]
+      },
+      "west": {
+        "direction": "west",
+        "connected": "true",
+        "unconnected": "false",
+        "neighbors": [{"block": "minecraft:oak_fence"}]
+      }
+    }
+  },
+  "minecraft:spruce_fence": {
+    "mask": {"properties": ["east", "north", "south", "west"], "fields": [], "transition": []},
+    "connections": {
+      "east": {
+        "direction": "east",
+        "connected": "true",
+        "unconnected": "false",
+        "neighbors": [{"block": "minecraft:spruce_fence"}]
+      }
+    }
+  }
+}

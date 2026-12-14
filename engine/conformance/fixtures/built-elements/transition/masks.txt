@@ -1,0 +1,4 @@
+site|minecraft:chest|-|-|minecraft:trapped_chest
+site|minecraft:dirt|-|-|minecraft:grass_block
+site|minecraft:grass_block|snowy|-|minecraft:dirt
+site|minecraft:trapped_chest|-|Items|minecraft:chest

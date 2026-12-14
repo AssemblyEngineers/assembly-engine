@@ -1,0 +1,2 @@
+{"command":"index diff","event":"started","snapshot":"3"}
+{"event":"finished","findings":[{"cause":"ambiguous","code":"AE8003","message":"The stored file 3 cannot be used: ambiguous.","name":"3"}],"verdict":"not_checked"}

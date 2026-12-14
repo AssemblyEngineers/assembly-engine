@@ -1,0 +1,15 @@
+== shows
+A second --max with no value is unexpected_argument, not missing_option (R-QUERY-3, R-QUERY-12).
+== command
+query
+--snapshot
+a04f
+--min
+0,0,0
+--max
+1,1,1
+--max
+== exit
+2
+== stderr
+AE1003 unexpected_argument: The command line is not accepted: unexpected_argument.

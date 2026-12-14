@@ -1,0 +1,3 @@
+`--help` right after `--snapshot` is the value of `--snapshot`, not a request for help, so the line
+is read as R-INDEX-94 reads it: the value is no digest, a usage error `AE1003 invalid_value` with
+exit status 2 (R-HELP-1, R-INDEX-94).

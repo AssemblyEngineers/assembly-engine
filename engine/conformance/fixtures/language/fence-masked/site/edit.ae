@@ -1,0 +1,7 @@
+cells edit {
+  box = {
+    min = [9, 0, 3]
+    max = [9, 0, 3]
+  }
+  block = "minecraft:stone"
+}

@@ -1,0 +1,1 @@
+A design cells request in a session where no compile has bound is refused with no_design. Verifies R-SCENE-21.

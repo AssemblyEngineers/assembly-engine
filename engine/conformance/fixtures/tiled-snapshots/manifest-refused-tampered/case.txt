@@ -1,0 +1,1 @@
+The last tile of a manifest is a file of the right name whose bytes were changed after they were stored: its tick is 1001. Its name is not its digest any more, so the reader refuses the tile and with it the manifest. Verifies R-TILE-23, R-TILE-25 and R-TILE-30.

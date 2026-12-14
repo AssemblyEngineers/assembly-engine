@@ -1,0 +1,4 @@
+a_deck|deck|bridge/-|-|a_deck.ae:1:6
+b_deck|deck|bridge/-|-|b_deck.ae:1:6
+bad|bridge|-|-|bad.ae:1:6
+held|bridge|-|AE5001|held.ae:1:6

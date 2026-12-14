@@ -1,0 +1,4 @@
+downgrade floor {
+  code = "AE4170"
+  reason = "This floor ends at the site boundary by design."
+}

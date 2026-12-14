@@ -1,0 +1,12 @@
+AE5001 block_entity cases.ae 10:8 entity
+AE5001 block_entity cases.ae 19:8 many
+AE5001 protected cases.ae 19:8 many
+AE5001 unknown_content cases.ae 19:8 many
+AE5001 invalid_state cases.ae 28:8 odd_property
+AE5001 invalid_state cases.ae 36:8 odd_value
+AE5001 outside_bounds cases.ae 44:8 outside
+AE3004 structure cases.ae 53:8 overlap
+AE3004 structure cases.ae 62:7 slab
+AE5001 protected cases.ae 70:8 shielded
+AE5001 unknown_content cases.ae 79:8 unknown
+AE5001 unlisted_block cases.ae 88:8 unlisted

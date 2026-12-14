@@ -1,0 +1,2 @@
+{"command":"index verify","event":"started"}
+{"event":"refused","findings":[{"cause":"inconsistent","code":"AE5003","message":"The ownership index is invalid: two members of a table have one id (inconsistent).","name":"two members of a table have one id","path":"index/manifest.json"}]}

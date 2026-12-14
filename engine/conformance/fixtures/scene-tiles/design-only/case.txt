@@ -1,0 +1,1 @@
+The design layer alone over a compile whose design holds one written run: the same tile of the design layer as in the case of both layers, with other design cells, has another key, and the result is not stale and has no versions. Verifies R-SCENE-4 and R-SCENE-24.

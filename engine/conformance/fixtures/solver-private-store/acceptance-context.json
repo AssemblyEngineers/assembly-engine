@@ -1,0 +1,11 @@
+{
+  "job": ".ae/jobs/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "design": "design.ae",
+  "element": "hill",
+  "member": "answer",
+  "component": "org.example.solver",
+  "initial": {
+    "design.ae": "old design",
+    "data/stores/org.example.solver/ground.bin": "old store"
+  }
+}

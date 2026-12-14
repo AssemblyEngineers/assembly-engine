@@ -1,0 +1,31 @@
+element route3
+member solved DATA_FILE
+start
+cancelled false
+progress 3 10 sent
+cancel
+progress 4 10 dropped
+cancelled true
+returns solution solved 1
+gives ended
+start
+cancelled false
+cancel
+progress -5 - IllegalArgumentException
+cancelled true
+throws java.lang.InterruptedException
+gives ended
+start
+progress 1 - sent
+cancel
+returns stopped 2
+gives ended
+start
+cancel
+hangs
+gives nothing
+start
+cancelled false
+progress 9 9 sent
+returns stopped 0
+gives stopped 0

@@ -1,0 +1,3 @@
+q lowered
+r lowered
+order: q r

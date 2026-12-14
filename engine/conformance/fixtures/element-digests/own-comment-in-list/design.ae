@@ -1,0 +1,13 @@
+route a {
+  points = [[0, 64, 0], [8, 64, 0]]
+  width = 4
+}
+
+route b {
+  points = [ # west end first
+    [0, 64, 0],
+    # then the east end
+    [8, 64, 0]
+  ]
+  width = 4
+}

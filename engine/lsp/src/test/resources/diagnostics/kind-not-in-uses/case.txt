@@ -1,0 +1,3 @@
+Blocks of a kind whose component is locked but missing from the site's `uses`.
+base: shapes
+inputs: none

@@ -1,0 +1,6 @@
+kind route
+member width INTEGER required
+kind reader
+member arms ELEMENTS required
+read arms digest
+lowerer arms reads

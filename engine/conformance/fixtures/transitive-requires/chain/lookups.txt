@@ -1,0 +1,3 @@
+fixture.infrastructure fixture.earthworks.api.Grade fixture.earthworks infrastructure_grade
+fixture.transport fixture.earthworks.api.Grade fixture.earthworks transport_grade
+fixture.transport fixture.infrastructure.api.Link fixture.infrastructure transport_link

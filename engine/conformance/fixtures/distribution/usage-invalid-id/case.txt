@@ -1,0 +1,1 @@
+A word that is not a component id. Verifies R-DIST-9, R-DIST-10.

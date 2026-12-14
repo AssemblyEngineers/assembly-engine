@@ -1,0 +1,3 @@
+AE8004 unlisted_block at .ae/plans/p-fa33de085ac59a25: The block minecraft:air is not registered on the server as the plan was compiled against: unlisted_block.
+AE8004 differs at .ae/plans/p-fa33de085ac59a25: The block minecraft:chest is not registered on the server as the plan was compiled against: differs.
+AE8004 differs at .ae/plans/p-fa33de085ac59a25: The block minecraft:stone is not registered on the server as the plan was compiled against: differs.

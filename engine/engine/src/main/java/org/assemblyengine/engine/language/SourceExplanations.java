@@ -1,0 +1,893 @@
+package org.assemblyengine.engine.language;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.Explanation;
+import org.assemblyengine.engine.core.Explanation.Category;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.language.EditorSyntax.Block;
+import org.assemblyengine.engine.language.EditorSyntax.Document;
+import org.assemblyengine.engine.language.EditorSyntax.Member;
+import org.assemblyengine.engine.language.Explainer.Located;
+import org.assemblyengine.engine.language.syntax.Tokens;
+import org.assemblyengine.engine.language.syntax.Tokens.Token;
+
+/// Explains the findings of reading and binding design files: syntax, block types, members, element
+/// names, `uses` and data files.
+final class SourceExplanations {
+  private SourceExplanations() {}
+
+  /// `AE1001`: the file cannot be read as the language.
+  static void syntax(Explainer explainer, Draft draft, Located at) {
+    draft.reference("contracts/language.ebnf");
+    Cause cause = draft.finding().cause();
+    String expectation = draft.finding() instanceof Finding.Plain plain ? plain.expectation() : "";
+    if (cause == Cause.UNEXPECTED_CHARACTER && !expectation.isEmpty()) {
+      return;
+    }
+
+    if (cause == Cause.INVALID_ENCODING) {
+      draft
+          .summary(
+              "`"
+                  + at.path()
+                  + "` is not valid UTF-8 at the place shown, so none of it can be read as a"
+                  + " design.")
+          .fact("file", at.path())
+          .step(
+              "Save the file as UTF-8. The check reads the file on disk, so an open editor buffer"
+                  + " that looks right does not clear this finding until it is saved.");
+      return;
+    }
+    if (at.document().isEmpty()) return;
+
+    Document document = at.document().orElseThrow();
+    List<Token> before = significantBefore(document, at.offset());
+    if (cause == Cause.UNEXPECTED_END) {
+      unexpectedEnd(explainer, draft, at, document, before);
+      if (!expectation.isEmpty()) {
+        draft.summary(expectation);
+      }
+    } else if (cause == Cause.UNEXPECTED_CHARACTER) {
+      unexpectedCharacter(explainer, draft, at, before);
+    } else if (cause == Cause.INTEGER_OUT_OF_RANGE) {
+      String spelling = at.token().map(Token::spelling).orElse("the integer");
+      draft
+          .summary(
+              "`"
+                  + spelling
+                  + "` is too large: integers in a design must fit in 64 bits, from"
+                  + " -9223372036854775808 to 9223372036854775807.")
+          .fact("integer", spelling)
+          .step("Use a value in that range. Coordinates and counts in a site are far smaller.");
+    }
+  }
+
+  /// `AE1004`: a decimal or a fraction that does not fit, or a fraction with no value.
+  static void number(Draft draft, Located at) {
+    String spelling = at.token().map(Token::spelling).orElse("the number");
+    draft.fact("number", spelling);
+    if (draft.finding().cause() == Cause.ZERO_DENOMINATOR) {
+      draft
+          .summary("A fraction cannot have 0 as its denominator, so it has no value.")
+          .step("Write a denominator from 1 up, or write the value as a decimal or an integer.");
+      return;
+    }
+
+    draft
+        .summary(
+            "`"
+                + spelling
+                + "` does not fit: a number in a design must reduce to a numerator and a"
+                + " denominator of 64 bits, and none of its parts may have more than 256 digits.")
+        .step("Use a number in that range. Coordinates and ratios in a site are far smaller.");
+  }
+
+  /// The file ends inside a block, a list or a member.
+  private static void unexpectedEnd(
+      Explainer explainer, Draft draft, Located at, Document document, List<Token> before) {
+    Optional<Token> last = before.isEmpty() ? Optional.empty() : Optional.of(before.getLast());
+    if (last.isPresent() && last.orElseThrow().spelling().equals("=")) {
+      String member = before.size() > 1 ? before.get(before.size() - 2).spelling() : "a member";
+      draft
+          .summary(
+              "`"
+                  + at.path()
+                  + "` ends right after `"
+                  + member
+                  + " =`, where the member's value should be.")
+          .fact("member", member)
+          .step("Write the value of `" + member + "`, or remove the unfinished member.");
+      return;
+    }
+
+    Deque<Token> open = unclosed(before);
+    if (open.isEmpty()) {
+      draft
+          .summary(
+              "`"
+                  + at.path()
+                  + "` ends in the middle of a block header. A block is written `kind name {"
+                  + " ... }`.")
+          .step("Finish the header with its name and `{`, and close the block with `}`.");
+      return;
+    }
+
+    Token outer = open.getLast();
+    Optional<Block> block =
+        document.blocks().stream().filter(b -> b.open() == outer.start()).findFirst();
+    String what = block.map(Explainer::label).orElse("a block");
+    int line = explainer.line(at.path(), outer.start());
+    draft
+        .summary(
+            "`"
+                + at.path()
+                + "` ends before "
+                + what
+                + " is closed: the `{` on line "
+                + line
+                + " has no matching `}`.")
+        .fact("open_line", String.valueOf(line))
+        .fact("unclosed", String.valueOf(open.size()))
+        .related(
+            Explainer.range(at.path(), outer.start(), outer.end()), "This `{` is never closed.")
+        .step(
+            "Add the missing `"
+                + closer(open.getFirst())
+                + "`"
+                + (open.size() > 1 ? " and the " + (open.size() - 1) + " after it" : "")
+                + " where "
+                + what
+                + " should end. Only you know where that is, so no edit is offered.");
+  }
+
+  /// A character the grammar does not allow where it stands.
+  private static void unexpectedCharacter(
+      Explainer explainer, Draft draft, Located at, List<Token> before) {
+    String written = explainer.slice(at.path(), at.offset(), at.offset() + 1);
+    int codePoint = written.isEmpty() ? 0 : written.codePointAt(0);
+    String shown = visible(codePoint) ? "`" + written + "`" : codePointName(codePoint);
+    Optional<Token> previous = before.isEmpty() ? Optional.empty() : Optional.of(before.getLast());
+    Context context = context(before);
+    draft.fact("character", shown).fact("expected", context.expected());
+
+    if (written.equals(":") && context == Context.MEMBER && previous.isPresent()) {
+      String member = previous.orElseThrow().spelling();
+      draft
+          .summary(
+              "Members are written with `=`, so `" + member + ":` should be `" + member + " =`.")
+          .fix(
+              new Explanation.Fix(
+                  "Write `" + member + " =` instead of `" + member + ":`",
+                  "Only the separator changes; the member and its value stay as written.",
+                  List.of(
+                      new Explanation.Edit(
+                          Explainer.range(at.path(), previous.orElseThrow().end(), at.offset() + 1),
+                          " =")),
+                  true));
+      return;
+    }
+    if ((written.equals(";") || written.equals(",")) && context == Context.MEMBER) {
+      draft
+          .summary(
+              shown
+                  + " does not separate members. Members of a block are separated by line breaks.")
+          .fix(
+              new Explanation.Fix(
+                  "Remove " + shown,
+                  "Nothing else changes; the members stay as written.",
+                  List.of(
+                      new Explanation.Edit(
+                          Explainer.range(at.path(), at.offset(), at.offset() + 1), "")),
+                  true));
+      return;
+    }
+    if (written.equals("'")) {
+      draft
+          .summary(
+              "Strings are written in double quotes, such as `\"minecraft:stone\"`; `'` is not a quote here.")
+          .step("Replace both single quotes of the string with double quotes.");
+      return;
+    }
+
+    String after =
+        previous
+            .map(token -> " after `" + token.spelling() + "`")
+            .orElse(" at the start of the file");
+    draft
+        .summary(
+            shown
+                + " cannot appear here"
+                + after
+                + ": the language expects "
+                + context.expected()
+                + ".")
+        .step(
+            visible(codePoint)
+                ? "Remove or replace " + shown + "."
+                : "Delete the invisible character "
+                    + shown
+                    + "; it often arrives by copying text.");
+  }
+
+  /// What the grammar expects after the tokens read so far.
+  private enum Context {
+    TOP("a block header such as `cells floor {`"),
+    MEMBER("a member such as `block = \"minecraft:stone\"`, or `}` to close the block"),
+    VALUE("a value: an integer, a string in double quotes, a list `[...]` or a record `{...}`"),
+    ITEM("a list item, `,` or `]`");
+
+    private final String expected;
+
+    Context(String expected) {
+      this.expected = expected;
+    }
+
+    String expected() {
+      return expected;
+    }
+  }
+
+  /// Judges the context from the open brackets and the last token before the position.
+  private static Context context(List<Token> before) {
+    if (!before.isEmpty() && before.getLast().spelling().equals("=")) return Context.VALUE;
+    Deque<Token> open = unclosed(before);
+    if (open.isEmpty()) return Context.TOP;
+    return open.getFirst().spelling().equals("[") ? Context.ITEM : Context.MEMBER;
+  }
+
+  /// The brackets still open after the tokens, innermost first.
+  private static Deque<Token> unclosed(List<Token> tokens) {
+    Deque<Token> open = new ArrayDeque<>();
+    for (Token token : tokens) {
+      switch (token.spelling()) {
+        case "{", "[" -> open.push(token);
+        case "}", "]" -> {
+          if (!open.isEmpty()) open.pop();
+        }
+        default -> {}
+      }
+    }
+    return open;
+  }
+
+  private static String closer(Token open) {
+    return open.spelling().equals("[") ? "]" : "}";
+  }
+
+  /// The tokens before an offset, without comments.
+  private static List<Token> significantBefore(Document document, int offset) {
+    return document.tokens().stream()
+        .filter(token -> token.kind() != Tokens.Kind.COMMENT && token.end() <= offset)
+        .toList();
+  }
+
+  private static boolean visible(int codePoint) {
+    return codePoint > 0x20 && codePoint < 0x7f;
+  }
+
+  /// A code point as `U+00A0`, so an invisible character can be found and named.
+  private static String codePointName(int codePoint) {
+    String hex = Integer.toHexString(codePoint).toUpperCase(Locale.ROOT);
+    return "the character U+" + "0".repeat(Math.max(0, 4 - hex.length())) + hex;
+  }
+
+  /// `AE2001`: `site.ae` is missing, empty of a site block, or holds several.
+  static void siteFile(Explainer explainer, Draft draft, Located at) {
+    String example =
+        "site hall {\n  language = 1\n  dimension = \"minecraft:overworld\"\n  bounds = {\n"
+            + "    min = [0, 0, 0]\n    max = [15, 15, 15]\n  }\n}";
+    Cause cause = draft.finding().cause();
+    if (cause == Cause.MISSING) {
+      draft
+          .summary(
+              "The site has no `site.ae`. Every site needs one, holding the site block that gives"
+                  + " its language version, dimension and bounds.")
+          .step("Create `site.ae` in the site directory with one site block.", example);
+    } else if (cause == Cause.NO_SITE_BLOCK) {
+      draft
+          .summary("`site.ae` holds no site block, so the site has no dimension or bounds.")
+          .step("Add one site block to `site.ae`.", example);
+    } else if (cause == Cause.SEVERAL_SITE_BLOCKS) {
+      draft
+          .summary(
+              "`site.ae` holds more than one site block; a site has exactly one, so the engine"
+                  + " cannot tell which bounds apply.")
+          .step("Keep the site block you mean and delete the others.");
+    }
+  }
+
+  /// `AE2002`: a block type the file does not accept.
+  static void blockType(Explainer explainer, Draft draft, Located at) {
+    String type = ((Finding.Named) draft.finding()).name();
+    draft.fact("block_type", type).fact("file", at.path());
+    if (draft.finding().cause() == Cause.AMBIGUOUS) {
+      List<String> owners = registeredBy(explainer, type, explainer.queries().used(at.path()));
+      draft
+          .summary(
+              "`"
+                  + type
+                  + "` is registered by "
+                  + String.join(" and ", quoted(owners))
+                  + ", which the site uses together, so no single kind can be chosen for it.")
+          .fact("components", String.join(", ", owners))
+          .step(
+              "Keep only one of "
+                  + String.join(", ", quoted(owners))
+                  + " in `uses` in `site.ae`,"
+                  + " or move the blocks that need the other into a library that uses it.");
+      return;
+    }
+
+    if (at.path().equals(Language.SITE_FILE)) {
+      draft
+          .summary("`site.ae` holds only the site block, so a `" + type + "` block cannot be here.")
+          .step(
+              "Move this block to a design file, such as `"
+                  + at.block().map(b -> b.name().spelling()).orElse(type)
+                  + ".ae`.");
+      return;
+    }
+    if (type.equals("site")) {
+      draft
+          .summary("The site block belongs in `site.ae`, not in a design file.")
+          .step("Move it to `site.ae`, or remove it if `site.ae` already has one.");
+      return;
+    }
+
+    List<String> unused = registeredBy(explainer, type, List.of());
+    unused.removeAll(explainer.queries().used(at.path()));
+    if (!unused.isEmpty()) {
+      unusedComponent(explainer, draft, type, unused);
+      return;
+    }
+
+    Set<String> visible = visibleKinds(explainer, at.path());
+    Optional<String> near = Near.single(type, visible);
+    draft.summary(
+        "`"
+            + type
+            + "` is not a block type here: it is neither a kernel block type nor a kind of a"
+            + " component this file uses.");
+    draft.fact("visible_block_types", String.join(", ", visible));
+    if (near.isPresent() && at.block().isPresent()) {
+      Token kind = at.block().orElseThrow().kind();
+      String fixed = near.orElseThrow();
+      draft
+          .summary("`" + type + "` is not a block type here. Did you mean `" + fixed + "`?")
+          .step("Change `" + type + "` to `" + fixed + "`.")
+          .fix(
+              new Explanation.Fix(
+                  "Change `" + type + "` to `" + fixed + "`",
+                  "The block becomes a `" + fixed + "` block, with the members that type declares.",
+                  List.of(
+                      new Explanation.Edit(
+                          Explainer.range(at.path(), kind.start(), kind.end()), fixed)),
+                  true));
+    }
+    draft.step(
+        "Use one of the block types this file accepts: "
+            + String.join(", ", quoted(List.copyOf(visible)))
+            + ". A kind of another component becomes available once its id is in `uses` in"
+            + " `site.ae` and the component is locked in `ae.lock`.");
+  }
+
+  /// The block's kind belongs to a locked component that the file does not use.
+  private static void unusedComponent(
+      Explainer explainer, Draft draft, String type, List<String> unused) {
+    String component = unused.getFirst();
+    draft
+        .summary(
+            "`"
+                + type
+                + "` is a kind of `"
+                + component
+                + "`, which is locked but not in the site's `uses`, so this file cannot use it.")
+        .fact("component", component);
+    Optional<Block> site = siteBlock(explainer);
+    Optional<Member> uses =
+        site.flatMap(block ->
+            block.members().stream()
+                .filter(m -> m.name().spelling().equals(Language.USES))
+                .findFirst());
+    String step = "Add `\"" + component + "\"` to `uses` in `site.ae`.";
+    if (unused.size() > 1) {
+      draft.step(
+          step.replace("`\"" + component + "\"`", "one of " + String.join(", ", quoted(unused)))
+              + " Several locked components register `"
+              + type
+              + "`, so choose the one you mean.");
+      return;
+    }
+    draft.step(step);
+    if (uses.isPresent() && !uses.orElseThrow().value().isEmpty()) {
+      Token close = uses.orElseThrow().value().getLast();
+      boolean empty = uses.orElseThrow().value().size() == 2;
+      draft.fix(
+          new Explanation.Fix(
+              "Add `" + component + "` to the site's uses",
+              "Every design file of the site can then use the kinds `" + component + "` registers.",
+              List.of(
+                  new Explanation.Edit(
+                      Explainer.range(Language.SITE_FILE, close.start(), close.start()),
+                      (empty ? "" : ", ") + "\"" + component + "\"")),
+              true));
+    }
+  }
+
+  /// The site block of `site.ae`, when it was recovered.
+  private static Optional<Block> siteBlock(Explainer explainer) {
+    Document site = explainer.queries().documents().get(Language.SITE_FILE);
+    if (site == null) return Optional.empty();
+    return site.blocks().stream().filter(b -> b.kind().spelling().equals("site")).findFirst();
+  }
+
+  /// The components that register a kind, optionally among a set of components.
+  private static List<String> registeredBy(Explainer explainer, String kind, List<String> among) {
+    var owners = new ArrayList<String>();
+    explainer.result().metadata().stream()
+        .flatMap(metadata -> metadata.kinds().stream())
+        .filter(k -> k.name().equals(kind))
+        .map(EditorResult.Kind::component)
+        .filter(component -> among.isEmpty() || among.contains(component))
+        .distinct()
+        .forEach(owners::add);
+    return owners;
+  }
+
+  /// The block types a file accepts: the kernel's, then those of the components it uses, each group
+  /// in code point order.
+  private static Set<String> visibleKinds(Explainer explainer, String path) {
+    var kernel = new TreeSet<String>(CodePointOrder.INSTANCE);
+    kernel.addAll(Binder.editorKinds(path));
+    var components = new TreeSet<String>(CodePointOrder.INSTANCE);
+    if (!path.equals(Language.SITE_FILE)) {
+      List<String> used = explainer.queries().used(path);
+      explainer.result().metadata().stream()
+          .flatMap(metadata -> metadata.kinds().stream())
+          .filter(kind -> used.contains(kind.component()))
+          .forEach(kind -> components.add(kind.name()));
+    }
+    var visible = new LinkedHashSet<String>(kernel);
+    visible.addAll(components);
+    return visible;
+  }
+
+  /// `AE2003`: a member that is unknown, missing or repeated.
+  static void member(Explainer explainer, Draft draft, Located at) {
+    String name = ((Finding.Named) draft.finding()).name();
+    draft.fact("member", name);
+    if (at.block().isEmpty()) return;
+
+    Block block = at.block().orElseThrow();
+    Cause kind = draft.finding().cause();
+    Optional<Explainer.RecordContext> record =
+        kind == Cause.MISSING ? explainer.recordAtBrace(at) : explainer.recordAtField(at);
+    if (record.isPresent()) {
+      recordField(draft, block, record.orElseThrow(), name, kind);
+      return;
+    }
+
+    // A finding inside a member's value, where that value is a record, is about the box's own
+    // `min` and `max`, not about the block's members.
+    boolean inBox =
+        at.member().isPresent()
+            && at.offset() >= at.member().orElseThrow().name().end()
+            && at.member().orElseThrow().value().stream().anyMatch(t -> t.spelling().equals("{"));
+    Map<String, String> declared =
+        inBox ? Binder.editorBoxMembers() : explainer.queries().members(at.path(), block);
+    String owner =
+        inBox
+            ? "The box `"
+                + at.member().orElseThrow().name().spelling()
+                + "` of "
+                + Explainer.label(block)
+            : Explainer.label(block);
+    draft
+        .fact("block", Explainer.label(block).replace("`", ""))
+        .fact("declared_members", describe(declared));
+
+    Cause cause = draft.finding().cause();
+    if (cause == Cause.UNKNOWN) {
+      unknownMember(draft, at, owner, name, declared);
+    } else if (cause == Cause.MISSING) {
+      missingMember(explainer, draft, at, block, owner, name, declared);
+    } else if (cause == Cause.DUPLICATE) {
+      duplicateMember(explainer, draft, at, block, owner, name);
+    }
+  }
+
+  /// A field of a record in a list that is unknown, missing or repeated. The record is the one the
+  /// finding is placed in, and its fields are the ones its member declares.
+  private static void recordField(
+      Draft draft, Block block, Explainer.RecordContext record, String name, Cause cause) {
+    var declared = new LinkedHashMap<String, String>();
+    record.fields().forEach(field -> declared.put(field.name(), field.type()));
+    String owner = record.subject(block);
+    draft
+        .fact("block", Explainer.label(block).replace("`", ""))
+        .fact("declared_fields", describe(declared));
+
+    if (cause == Cause.UNKNOWN) {
+      draft
+          .summary(
+              owner + " has no field `" + name + "`; it takes only " + describe(declared) + ".")
+          .step("Remove `" + name + "`, or rename it to one of the fields the record takes.");
+    } else if (cause == Cause.MISSING) {
+      String type = declared.getOrDefault(name, "");
+      draft
+          .summary(owner + " is missing `" + name + "`, " + Explainer.typeText(type) + ".")
+          .fact("expected_type", type)
+          .step(
+              "Add `"
+                  + name
+                  + " = "
+                  + Explainer.exampleValue(type).replace("\n", " ").replaceAll(" +", " ")
+                  + "` to the record, with the value you mean.");
+    } else if (cause == Cause.DUPLICATE) {
+      draft
+          .summary(
+              owner
+                  + " gives `"
+                  + name
+                  + "` more than once, so it does not say which value applies.")
+          .step("Keep the `" + name + "` you mean in the record and delete the others.");
+    }
+  }
+
+  /// A member the block's type does not declare.
+  private static void unknownMember(
+      Draft draft, Located at, String owner, String name, Map<String, String> declared) {
+    Optional<String> near = Near.single(name, declared.keySet());
+    String takes = declared.isEmpty() ? "no members" : "only " + describe(declared);
+    draft.summary(owner + " has no member `" + name + "`; it takes " + takes + ".");
+    draft.detail(
+        "An unknown member is refused rather than ignored, so a misspelled name cannot silently"
+            + " leave out part of a design.");
+    if (near.isPresent() && at.token().isPresent()) {
+      Token token = at.token().orElseThrow();
+      String fixed = near.orElseThrow();
+      draft
+          .summary(
+              owner
+                  + " has no member `"
+                  + name
+                  + "`. Did you mean `"
+                  + fixed
+                  + "`, "
+                  + Explainer.typeText(declared.getOrDefault(fixed, ""))
+                  + "?")
+          .fix(
+              new Explanation.Fix(
+                  "Rename `" + name + "` to `" + fixed + "`",
+                  "The value written for `" + name + "` becomes the value of `" + fixed + "`.",
+                  List.of(
+                      new Explanation.Edit(
+                          Explainer.range(at.path(), token.start(), token.end()), fixed)),
+                  true));
+      return;
+    }
+    draft.step("Remove `" + name + "`, or rename it to one of the members the block takes.");
+  }
+
+  /// A required member the block leaves out.
+  private static void missingMember(
+      Explainer explainer,
+      Draft draft,
+      Located at,
+      Block block,
+      String owner,
+      String name,
+      Map<String, String> declared) {
+    String type = declared.getOrDefault(name, "");
+    draft
+        .summary(owner + " is missing `" + name + "`, " + Explainer.typeText(type) + ".")
+        .fact("expected_type", type);
+    Optional<Member> misspelled =
+        block.members().stream()
+            .filter(m -> !declared.containsKey(m.name().spelling()))
+            .filter(
+                m -> Near.single(m.name().spelling(), declared.keySet()).equals(Optional.of(name)))
+            .findFirst();
+    if (misspelled.isPresent()) {
+      misspelledMember(explainer, draft, at, owner, name, misspelled.orElseThrow());
+      return;
+    }
+    Optional<EditorResult.Kind> kind = explainer.kind(at.path(), block);
+    kind.flatMap(EditorResult.Kind::docs)
+        .map(docs -> docs.members().get(name))
+        .ifPresent(text -> draft.detail("`" + name + "`: " + text));
+    String example =
+        explainer.slice(at.path(), block.kind().start(), block.end() - 1).stripTrailing()
+            + "\n  "
+            + name
+            + " = "
+            + Explainer.exampleValue(type)
+            + "\n}";
+    draft.step(
+        "Add `"
+            + name
+            + "` with the value you mean. The value shown is a placeholder: no edit is"
+            + " offered because only you know what it should be.",
+        example);
+  }
+
+  /// A missing member that the block does hold, misspelled: the unknown member is the root cause,
+  /// and renaming it clears both findings.
+  private static void misspelledMember(
+      Explainer explainer, Draft draft, Located at, String owner, String name, Member typo) {
+    String written = typo.name().spelling();
+    int line = explainer.line(at.path(), typo.name().start());
+    draft
+        .summary(
+            owner
+                + " is missing `"
+                + name
+                + "`, and `"
+                + written
+                + "` on line "
+                + line
+                + " looks like `"
+                + name
+                + "` misspelled.")
+        .fact("misspelled_as", written)
+        .step(
+            "Rename `"
+                + written
+                + "` to `"
+                + name
+                + "`; that clears this finding and the one on `"
+                + written
+                + "`.")
+        .fix(
+            new Explanation.Fix(
+                "Rename `" + written + "` to `" + name + "`",
+                "The value written for `" + written + "` becomes the value of `" + name + "`.",
+                List.of(
+                    new Explanation.Edit(
+                        Explainer.range(at.path(), typo.name().start(), typo.name().end()), name)),
+                true));
+    explainer.result().findings().stream()
+        .map(EditorResult.Diagnostic::finding)
+        .filter(f ->
+            f.code() == Code.MEMBER
+                && f.cause() == Cause.UNKNOWN
+                && f instanceof Finding.Named named
+                && named.name().equals(written))
+        .findFirst()
+        .ifPresent(draft::root);
+  }
+
+  /// A member written more than once.
+  private static void duplicateMember(
+      Explainer explainer, Draft draft, Located at, Block block, String owner, String name) {
+    List<Member> all =
+        block.members().stream().filter(m -> m.name().spelling().equals(name)).toList();
+    var lines = new ArrayList<String>();
+    for (Member member : all) {
+      int line = explainer.line(at.path(), member.name().start());
+      String value =
+          member.value().isEmpty()
+              ? "nothing"
+              : explainer.slice(
+                  at.path(), member.value().getFirst().start(), Explainer.memberEnd(member));
+      lines.add("line " + line + " says `" + value.replace("\n", " ") + "`");
+      if (member.name().start() != at.offset()) {
+        draft.related(
+            Explainer.range(at.path(), member.name().start(), member.name().end()),
+            "`" + name + "` is also given here.");
+      }
+    }
+    draft
+        .summary(
+            owner
+                + " gives `"
+                + name
+                + "` "
+                + all.size()
+                + " times, so the design does not say which value applies: "
+                + String.join("; ", lines)
+                + ".")
+        .fact("occurrences", String.valueOf(all.size()))
+        .step(
+            "Keep the `"
+                + name
+                + "` you mean and delete the others. This is your choice, so no edit is offered.");
+  }
+
+  /// `AE2005`: two blocks share a name.
+  static void duplicateElement(Explainer explainer, Draft draft, Located at) {
+    String name = ((Finding.Named) draft.finding()).name();
+    List<EditorQueries.Declaration> all = explainer.declarations().getOrDefault(name, List.of());
+    var places = new ArrayList<String>();
+    for (EditorQueries.Declaration declaration : all) {
+      Token token = declaration.block().name();
+      places.add(
+          Explainer.label(declaration.block())
+              + " in `"
+              + declaration.path()
+              + "` line "
+              + explainer.line(declaration.path(), token.start()));
+      if (!(declaration.path().equals(at.path()) && token.start() == at.offset())) {
+        draft.related(
+            Explainer.range(declaration.path(), token.start(), token.end()),
+            "Also named `" + name + "`.");
+      }
+    }
+    draft
+        .summary(
+            "More than one block is named `"
+                + name
+                + "`"
+                + (places.isEmpty() ? "" : ": " + String.join(" and ", places))
+                + ". Element names are shared by all design files, so a reference to `"
+                + name
+                + "` would be ambiguous.")
+        .fact("name", name)
+        .step(
+            "Rename all but one of them, and update any member that names the renamed element."
+                + " The new name is your choice, so no edit is offered.");
+  }
+
+  /// `AE2006`: a component in `uses` that is repeated or not locked.
+  static void uses(Explainer explainer, Draft draft, Located at) {
+    String id = ((Finding.Named) draft.finding()).name();
+    draft.fact("component", id).reference("contracts/schemas/lock.schema.json");
+    if (draft.finding().cause() == Cause.DUPLICATE) {
+      draft
+          .summary("`" + id + "` is listed in `uses` more than once.")
+          .step("Remove the repeated `\"" + id + "\"` from `uses`.");
+      return;
+    }
+
+    List<String> locked =
+        explainer.result().metadata().stream()
+            .flatMap(metadata -> metadata.kinds().stream())
+            .map(EditorResult.Kind::component)
+            .distinct()
+            .toList();
+    draft
+        .category(Category.ENVIRONMENT)
+        .summary(
+            "The site uses `"
+                + id
+                + "`, but `ae.lock` does not lock it, so its jar is never loaded and its kinds"
+                + " are unavailable.")
+        .fact("locked_components", String.join(", ", locked));
+    Optional<String> near = Near.single(id, locked);
+    if (near.isPresent() && at.token().isPresent()) {
+      Token token = at.token().orElseThrow();
+      draft
+          .category(Category.SOURCE)
+          .summary(
+              "The site uses `"
+                  + id
+                  + "`, which `ae.lock` does not lock. Did you mean `"
+                  + near.orElseThrow()
+                  + "`, which it does?")
+          .fix(
+              new Explanation.Fix(
+                  "Use `" + near.orElseThrow() + "` instead of `" + id + "`",
+                  "The site uses the locked component `" + near.orElseThrow() + "` and its kinds.",
+                  List.of(
+                      new Explanation.Edit(
+                          Explainer.range(at.path(), token.start(), token.end()),
+                          "\"" + near.orElseThrow() + "\"")),
+                  true));
+      return;
+    }
+    draft.step(
+        "Lock the component: add `\""
+            + id
+            + "\": \"sha256:<jar digest>\"` under `components` in `ae.lock` and put its jar in"
+            + " `.ae/components/`. If you did not mean to use it, remove it from `uses`.");
+  }
+
+  /// `AE2320` and `AE2470`: an `owns` or `downgrade` block that names no element.
+  static void namedElement(Explainer explainer, Draft draft, Located at) {
+    if (draft.finding().cause() != Cause.UNKNOWN_ELEMENT) return;
+    String name = ((Finding.Named) draft.finding()).name();
+    Set<String> elements = explainer.declarations().keySet();
+    Optional<String> near = Near.single(name, elements);
+    String block = at.block().map(Explainer::label).orElse("This block");
+    draft
+        .summary(
+            block + " names `" + name + "`, but no design file declares an element of that name.")
+        .fact("name", name);
+    if (near.isPresent() && at.block().isPresent()) {
+      Token token = at.block().orElseThrow().name();
+      draft
+          .summary(
+              block
+                  + " names `"
+                  + name
+                  + "`, which no design file declares. Did you mean `"
+                  + near.orElseThrow()
+                  + "`?")
+          .fix(
+              new Explanation.Fix(
+                  "Change `" + name + "` to `" + near.orElseThrow() + "`",
+                  "The block applies to the element `" + near.orElseThrow() + "`.",
+                  List.of(
+                      new Explanation.Edit(
+                          Explainer.range(at.path(), token.start(), token.end()),
+                          near.orElseThrow())),
+                  true));
+    }
+  }
+
+  /// `AE2340`: a data file that is missing or named by a malformed path.
+  static void dataFile(Explainer explainer, Draft draft, Located at) {
+    String path = ((Finding.Named) draft.finding()).name();
+    draft.fact("data_file", path);
+    if (draft.finding().cause() == Cause.MALFORMED_PATH) {
+      draft
+          .summary(
+              "`"
+                  + path
+                  + "` is not a data file path. A path names a file under `data/` with lower case"
+                  + " segments joined by `/`, such as `\"terrain/heights.json\"`, with no `..`, no"
+                  + " leading `/` and no hidden segment.")
+          .step("Write the path relative to `data/`.");
+      return;
+    }
+
+    List<String> present =
+        explainer.result().inputs().orElse(List.of()).stream()
+            .filter(input -> input.kind().equals("data") && input.digest().isPresent())
+            .map(EditorResult.Input::path)
+            .map(p -> p.startsWith("data/") ? p.substring(5) : p)
+            .toList();
+    draft
+        .category(Category.ENVIRONMENT)
+        .summary("`" + path + "` names `data/" + path + "`, which does not exist.")
+        .fact("data_files", String.join(", ", present));
+    Optional<String> near = Near.single(path, present);
+    if (near.isPresent() && at.token().isPresent()) {
+      Token token = at.token().orElseThrow();
+      draft
+          .category(Category.SOURCE)
+          .summary(
+              "`data/"
+                  + path
+                  + "` does not exist. Did you mean `"
+                  + near.orElseThrow()
+                  + "`, which does?")
+          .fix(
+              new Explanation.Fix(
+                  "Use `" + near.orElseThrow() + "`",
+                  "The element reads `data/" + near.orElseThrow() + "`.",
+                  List.of(
+                      new Explanation.Edit(
+                          Explainer.range(at.path(), token.start(), token.end()),
+                          "\"" + near.orElseThrow() + "\"")),
+                  true));
+      return;
+    }
+    draft.step("Create `data/" + path + "` in the site, or name a file that exists under `data/`.");
+  }
+
+  /// Members as `name` (type), in declaration order.
+  private static String describe(Map<String, String> declared) {
+    var parts = new ArrayList<String>();
+    declared.forEach((name, type) -> parts.add("`" + name + "` (" + type + ")"));
+    return String.join(", ", parts);
+  }
+
+  private static List<String> quoted(List<String> names) {
+    return names.stream().map(name -> "`" + name + "`").toList();
+  }
+}

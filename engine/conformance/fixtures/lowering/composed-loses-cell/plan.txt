@@ -1,0 +1,10 @@
+element ant
+element mid
+element zap
+role composed:body body false
+role composed:shell envelope false
+write 1 0 2 minecraft:stone minecraft:air mid composed:shell
+write 2 0 2 minecraft:dirt minecraft:air zap composed:body
+write 3 0 2 minecraft:stone minecraft:air mid composed:shell
+write 1 1 2 minecraft:stone minecraft:air ant composed:body
+write 3 1 2 minecraft:stone minecraft:air ant composed:body

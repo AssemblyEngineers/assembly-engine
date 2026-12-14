@@ -1,0 +1,21 @@
+== shows
+A 400 invalid_json refusal of the info route is the finding AE6001 with the cause invalid_json (R-QUERY-5, R-QUERY-9).
+== command
+info
+--servers
+servers.json
+--server
+main
+== servers
+{"main": {"key": "Zml4dHVyZS1rZXk=", "port": {port}, "sandbox": false, "sites": ["{site}"]}}
+== status
+400
+== answer
+{"code":"invalid_json","message":"The request is not canonical JSON.","places":[],"unlisted":0}
+== request
+GET /v1/info
+Authorization: Bearer Zml4dHVyZS1rZXk=
+== exit
+1
+== stdout
+AE6001 invalid_json: The server refused the request: invalid_json.

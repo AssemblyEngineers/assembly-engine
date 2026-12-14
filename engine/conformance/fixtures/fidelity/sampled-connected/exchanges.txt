@@ -1,0 +1,13 @@
+live GET /v1/info - 200 ../sync-protocol/info/response.json
+sandbox GET /v1/info - 200 ../sync-protocol/info/response.json
+sandbox GET /v1/registry - 200 ../plan-directory/chest-payload/.ae/registry/0fd2c7aea8b8fe911e218e2fc73dfbda98a8421aa3bb9d315ae9e4d4804c40e0.json
+sandbox GET /v1/info - 200 ../sync-protocol/info/response.json
+sandbox GET /v1/snapshot?dimension=minecraft%3Aoverworld&cx=-1875&cz=-1875&count_x=1&count_z=1 - 200 answers/snapshot-air.json
+sandbox POST /v1/transactions answers/connected-request.json 202 answers/connected-run-queued.json
+sandbox GET /v1/transactions/tx-9571b45150c2a3c4e8253c2d8a0292b466bff72023585cff6a996922c2ae114d - 200 answers/connected-run-done.json
+sandbox GET /v1/snapshot?dimension=minecraft%3Aoverworld&cx=-1875&cz=-1875&count_x=1&count_z=1 - 200 answers/snapshot-early.json
+sandbox GET /v1/snapshot?dimension=minecraft%3Aoverworld&cx=-1875&cz=-1875&count_x=1&count_z=1 - 200 answers/snapshot-chest.json
+sandbox POST /v1/transactions/tx-9571b45150c2a3c4e8253c2d8a0292b466bff72023585cff6a996922c2ae114d/restore - 202 answers/connected-restore-restoring.json
+sandbox GET /v1/transactions/tx-9571b45150c2a3c4e8253c2d8a0292b466bff72023585cff6a996922c2ae114d - 200 answers/connected-run-restored.json
+sandbox GET /v1/info - 200 answers/info-reread.json
+sandbox PUT /v1/protections answers/protections.json 409 ../sync-protocol/protections-stale-version/response.json

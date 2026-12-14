@@ -1,0 +1,2 @@
+alpha first accepted
+alpha second refused

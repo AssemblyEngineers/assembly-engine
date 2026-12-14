@@ -1,0 +1,7 @@
+shows R-GFILL-4 R-GFILL-7 R-GFILL-9 R-GFILL-10
+snapshot minecraft:air minecraft:bricks
+source ridge.ae 13 17
+guard 0 1 earth fill a minecraft:dirt minecraft:air
+peer 1 1 minecraft:stone
+write 0 minecraft:air minecraft:dirt fill guard:fill
+write 1 minecraft:bricks minecraft:stone peer core:base

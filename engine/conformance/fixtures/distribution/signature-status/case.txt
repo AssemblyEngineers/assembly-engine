@@ -1,0 +1,1 @@
+The host answers index.json.sig with 500: the index is unsigned, whatever the status. Verifies R-DIST-16.

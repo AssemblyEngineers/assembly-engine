@@ -1,0 +1,11 @@
+route a {
+  width = 4
+}
+
+route b {
+  width = 5
+}
+
+reader q {
+  arms = [a, nobody, b]
+}

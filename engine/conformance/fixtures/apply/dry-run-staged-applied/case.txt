@@ -1,0 +1,1 @@
+A dry run of the plan of staged-door-and-floor whose every stage is applied, as the receipt fixture applied-staged has it, is refused as AE5002 applied in the place where the apply is refused, with the same finding line and exit status, after the infos and before the registry request (R-APPLY-18, R-RCPT-168). It takes no lock and leaves the site as it was (R-APPLY-19).

@@ -1,0 +1,1 @@
+A record value that holds a comment stays one member to a line although its one-line form would fit. A comment after a record's closing brace on the same line is outside the record, so the record is written on one line and the comment on a line of its own. Verifies `R-WORD-3`.

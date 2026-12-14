@@ -1,0 +1,19 @@
+== shows
+A texture one byte past the bound refuses the run, naming the pack and the entry (R-ASSETS-19).
+== exit
+1
+== stdout
+AE7020 entry_too_large: The asset input p.zip!/assets/minecraft/textures/block/big.png cannot be used: entry_too_large.
+== findings
+AE7020 entry_too_large - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--pack
+p.zip
+--out
+out.zip

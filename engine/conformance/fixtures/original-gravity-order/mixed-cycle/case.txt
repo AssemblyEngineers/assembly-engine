@@ -1,0 +1,2 @@
+R-OGRAV-1 R-OGRAV-2
+A synthetic ordinary hold from the water unit to the torch conflicts with the gravity edge.

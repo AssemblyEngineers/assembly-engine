@@ -1,0 +1,8 @@
+pillar stub {
+  base = "minecraft:stone"
+  body = {
+    min = [5, -3, 5]
+    max = [5, -2, 5]
+  }
+  lift = 1
+}

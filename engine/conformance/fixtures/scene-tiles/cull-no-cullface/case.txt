@@ -1,0 +1,1 @@
+A poppy beside stone: the poppy's quads have no cullface and are never left out, and the poppy covers no side of its cell, so stone keeps its face toward it. Verifies R-SCENE-44 and R-SCENE-47.

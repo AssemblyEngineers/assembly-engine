@@ -1,0 +1,8 @@
+{
+  "id": "fixture.twin_a",
+  "api": "0.5.0",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.twin_a.Entry",
+  "authoring": {"api": "0.2.0", "entry": "fixture.twin_a.authoring.Tools", "exports": []}
+}

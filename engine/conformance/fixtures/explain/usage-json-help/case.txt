@@ -1,0 +1,1 @@
+With `--json`, `--help` is read as any other option, so `explain --help` is `unknown_option` and prints no help.

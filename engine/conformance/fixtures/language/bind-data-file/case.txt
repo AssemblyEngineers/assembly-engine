@@ -1,0 +1,9 @@
+invalid
+Each way the `data` member of a `reader` element, declared as a data file, is refused. Eight paths
+are malformed and each gets `malformed_path` at its opening quote: an empty one, `..` as a segment,
+an upper case letter, an empty segment, a second dot, a trailing `/`, a leading `/`, and a segment
+that starts with an underscore. Three well formed paths name no regular file and get `missing`:
+`data/roads/curve.txt`, which is looked for as `data/data/roads/curve.txt`, `roads/gone.txt`, and
+`roads`, which is a directory. An integer gets `wrong_type` from the kernel's rule for the type of
+a value and no finding of its own, and the last element names a file that exists and gets nothing.
+Verifies `R-LANG-2`, `R-LANG-16`, `R-LANG-128`, `R-LANG-129`.

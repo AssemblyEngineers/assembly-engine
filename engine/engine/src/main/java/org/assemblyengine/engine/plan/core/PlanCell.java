@@ -1,0 +1,43 @@
+package org.assemblyengine.engine.plan.core;
+
+import java.util.Comparator;
+import java.util.Optional;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.world.Coordinates;
+
+/// A cell of a plan's cell files: one the plan writes, one it confirms in place, or one whose
+/// contenders conflict.
+public sealed interface PlanCell permits WriteCell, ConfirmCell, ConflictCell {
+  /// Ascending order of y, then of z, then of x: the order of a cell file and of a snapshot's
+  /// cells.
+  Comparator<PlanCell> BOTTOM_UP = Comparator.comparing(PlanCell::at, Coordinates.BOTTOM_UP);
+
+  /// The cell.
+  Position at();
+
+  /// The element that owns the cell and the role it owns it under, empty for a written cell no
+  /// element owns and for a conflict, which has no owner.
+  default Optional<Owner> owned() {
+    return switch (this) {
+      case WriteCell write -> write.owner();
+      case ConfirmCell confirm -> Optional.of(confirm.owner());
+      case ConflictCell _ -> Optional.empty();
+    };
+  }
+
+  /// The element that owns a cell and the role it owns it under.
+  ///
+  /// @param element the element's name
+  /// @param role the role
+  record Owner(String element, Role role) {}
+
+  /// A role: its name `<last id segment>:<name>`, its spatial class and its scoped flag.
+  ///
+  /// @param name the role's name
+  /// @param spatialClass the spatial class it declares, such as `body`
+  /// @param scoped whether it is scoped
+  record Role(String name, String spatialClass, boolean scoped) {
+    /// The kernel's one role, which a `cells` element owns its cells under.
+    public static final Role BASE = new Role("core:base", "body", false);
+  }
+}

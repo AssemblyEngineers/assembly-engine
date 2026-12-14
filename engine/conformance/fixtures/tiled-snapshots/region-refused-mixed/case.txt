@@ -1,0 +1,1 @@
+A line that gives --region and a box option of the single-box form is a usage error with the cause unknown_option, which names no option. The option is found before any region value is read, so a line whose region is also not valid has the same cause. Verifies R-TILE-48.

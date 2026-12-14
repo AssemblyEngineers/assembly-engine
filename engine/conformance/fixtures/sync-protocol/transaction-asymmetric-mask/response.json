@@ -1,0 +1,1 @@
+{"code":"invalid_members","message":"A mask lists a transition to a block whose mask does not list one back.","places":[{"member":"/masks/minecraft:grass_block/transition/0"}],"unlisted":0}

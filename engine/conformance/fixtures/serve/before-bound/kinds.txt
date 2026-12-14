@@ -1,0 +1,6 @@
+component fixture.gate
+kind deck
+member span BOX required
+member grade NUMBER required
+member piers RECORDS required
+field at INTEGER

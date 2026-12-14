@@ -1,0 +1,2 @@
+AE5001 lone_half at tuft.ae:1:7: The cells of tuft cannot be planned: lone_half.
+planned: .ae/plans/p-4ac7b0765915b5ec

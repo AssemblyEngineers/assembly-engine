@@ -1,0 +1,1 @@
+A redirect to a path the host serves is not followed: the host receives one request. Verifies R-DIST-16.

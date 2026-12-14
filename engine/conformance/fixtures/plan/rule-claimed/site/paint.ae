@@ -1,0 +1,7 @@
+cells paint {
+  box = {
+    min = [10, 0, 1]
+    max = [10, 0, 1]
+  }
+  block = "minecraft:stone"
+}

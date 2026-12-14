@@ -1,0 +1,8 @@
+solver test.chain lay carried earthwork road
+accepted bridge
+accepted cut
+accepted trunk
+owner test.chain bridge
+stages trunk index
+stages bridge index
+stages bridge bridge/span

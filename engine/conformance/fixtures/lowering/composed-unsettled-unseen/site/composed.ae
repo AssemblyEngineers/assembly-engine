@@ -1,0 +1,51 @@
+echo ec {
+  at = {
+    min = [5, 0, 2]
+    max = [5, 1, 2]
+  }
+  on = mm
+}
+
+slab mm {
+  at = {
+    min = [5, 1, 2]
+    max = [5, 1, 2]
+  }
+  block = "minecraft:stone"
+  role = 1
+  sets = 0
+}
+
+echo ow {
+  at = {
+    min = [5, 0, 2]
+    max = [5, 1, 2]
+  }
+  on = pp
+}
+
+slab pp {
+  at = {
+    min = [5, 0, 2]
+    max = [5, 0, 2]
+  }
+  block = "minecraft:stone"
+  role = 1
+  sets = 0
+}
+
+lamp zeta {
+  at = {
+    min = [5, 5, 2]
+    max = [5, 5, 2]
+  }
+  pass = "minecraft:dirt"
+}
+
+cells cap {
+  box = {
+    min = [5, 3, 2]
+    max = [5, 3, 2]
+  }
+  block = "minecraft:stone"
+}

@@ -1,0 +1,2 @@
+`ae` with no arguments is a usage error: one finding line on standard error, nothing on standard
+output, and exit status 2.

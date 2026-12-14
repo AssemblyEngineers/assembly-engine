@@ -1,0 +1,6 @@
+# R-STRAND-3
+box 0 0 0 15 15 15
+floor 0
+remove 17 0 0
+remove 16 0 0
+error Unknown cell at 16,0,0

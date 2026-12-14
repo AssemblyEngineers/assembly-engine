@@ -1,0 +1,1 @@
+The value of a setting is held to its type: a decimal or a fraction for an integer setting is wrong_type although its value is whole, a string for a number is wrong_type, a string that is no resource id is malformed_resource_id, a word outside a choice is unsupported_choice, and a list for a box and a fraction for a list of positions are wrong_type. Verifies R-SET-7.

@@ -1,0 +1,1 @@
+The run's 202 is a transaction state for another key, so not a state of the run: AE6005 invalid_members (R-FIDELITY-30), and apply sends no lookup of either id (R-FIDELITY-20).

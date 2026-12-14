@@ -1,0 +1,10 @@
+route a {
+  width = 4
+  after = b
+  other = b
+  arms = [b, b]
+}
+
+route b {
+  width = 4
+}

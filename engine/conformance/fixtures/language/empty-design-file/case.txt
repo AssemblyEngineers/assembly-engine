@@ -1,0 +1,4 @@
+valid
+A design file may hold no blocks. A file of only spaces and line feeds, and a file of zero
+bytes, are both valid, and the canonical form of each is zero bytes. Verifies `R-LANG-5`,
+`R-LANG-23`.

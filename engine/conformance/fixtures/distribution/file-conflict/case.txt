@@ -1,0 +1,1 @@
+Two jars of one component with different bytes: the second is refused as locked. Verifies R-DIST-25, R-DIST-34.

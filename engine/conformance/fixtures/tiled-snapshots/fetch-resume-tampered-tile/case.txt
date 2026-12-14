@@ -1,0 +1,1 @@
+The journal lists two tiles, and the file of the second has the right name, box and dimension but its bytes were changed after it was stored (its tick is 101). The reader of stored snapshots refuses it, so a resumed fetch names that box again. Verifies R-TILE-13.

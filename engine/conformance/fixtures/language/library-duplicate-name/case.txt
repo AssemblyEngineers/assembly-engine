@@ -1,0 +1,6 @@
+invalid
+A locked library that uses no component, whose `floor.ae` has a `cells` element `floor`, as the
+site's own `floor.ae` does. The two count as elements of one site, so each gets `duplicate_name`
+at its name. The library's `site.ae` is one of its design files, so the `site` block in it gets
+`not_accepted` at its type, and the site still has its one `site` block. Verifies `R-LANG-12`,
+`R-LANG-20`, `R-LANG-120`, `R-LANG-123`.

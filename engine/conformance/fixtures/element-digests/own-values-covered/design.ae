@@ -1,0 +1,17 @@
+route p {
+  width = 4
+}
+
+route q {
+  width = 5
+}
+
+route r {
+  width = 4
+  after = p
+}
+
+route s {
+  width = 4
+  after = q
+}

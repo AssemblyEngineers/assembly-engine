@@ -1,0 +1,1 @@
+A lock with no libraries member does not match its schema. Verifies R-DIST-14.

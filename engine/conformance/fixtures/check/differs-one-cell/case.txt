@@ -1,0 +1,1 @@
+A snapshot read after the apply in which the cell at 5,0,5 holds air: it is the one write cell of the applied plan that differs.

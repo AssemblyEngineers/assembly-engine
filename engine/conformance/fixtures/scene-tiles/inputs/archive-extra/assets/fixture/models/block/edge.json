@@ -1,0 +1,1 @@
+{"elements": [{"from": [0, 0, 0], "to": [16, 16, 16], "faces": {"up": {"texture": "#all", "uv": [-1000000, 0, 1000000, 16]}}}, {"from": [2, 2, 2], "to": [14, 14, 14], "rotation": {"origin": [1000000, 8, 8], "axis": "z", "angle": 22.5}, "faces": {"south": {"texture": "#all"}}}], "textures": {"all": "minecraft:block/stone"}}

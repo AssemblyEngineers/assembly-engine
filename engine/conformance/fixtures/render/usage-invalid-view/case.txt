@@ -1,0 +1,1 @@
+A view is a Name of language.ebnf, so a value with an upper case letter is a usage error before any plan is read (R-RNDR-1).

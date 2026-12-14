@@ -1,0 +1,1 @@
+has tells whether the block holds an optional number member, and number of one the block leaves out throws IllegalStateException without refusing the element, as every typed read of an absent member does. has of a required member throws IllegalArgumentException. Verifies R-NUM-20.

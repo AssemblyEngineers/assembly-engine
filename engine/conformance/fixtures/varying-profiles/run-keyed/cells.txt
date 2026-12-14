@@ -1,0 +1,129 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 2 64 0 east
+station 3 3 64 0 east
+station 4 4 64 0 east
+station 5 5 64 0 east
+station 6 6 64 0 east
+station 7 7 64 0 east
+station 8 8 64 0 east
+station 9 9 64 0 east
+station 10 10 64 0 east
+station 11 11 64 0 east
+station 12 12 64 0 east
+station 13 13 64 0 east
+station 14 14 64 0 east
+station 15 15 64 0 east
+station 16 16 64 0 east
+place 0 0 0 0 0 deck deck 0 64 0
+place 0 1 0 -6 -1 fill spandrel 0 63 0
+place 1 0 0 0 0 deck deck 1 64 0
+place 1 1 0 -5 -1 fill spandrel 1 63 0
+place 2 0 0 0 0 deck deck 2 64 0
+place 2 1 0 -5 -1 fill spandrel 2 63 0
+place 3 0 0 0 0 deck deck 3 64 0
+place 3 1 0 -4 -1 fill spandrel 3 63 0
+place 4 0 0 0 0 deck deck 4 64 0
+place 4 1 0 -3 -1 fill spandrel 4 63 0
+place 5 0 0 0 0 deck deck 5 64 0
+place 5 1 0 -3 -1 fill spandrel 5 63 0
+place 6 0 0 0 0 deck deck 6 64 0
+place 6 1 0 -2 -1 fill spandrel 6 63 0
+place 7 0 0 0 0 deck deck 7 64 0
+place 7 1 0 -2 -1 fill spandrel 7 63 0
+place 8 0 0 0 0 deck deck 8 64 0
+place 8 1 0 -1 -1 fill spandrel 8 63 0
+place 9 0 0 0 0 deck deck 9 64 0
+place 9 1 0 -2 -1 fill spandrel 9 63 0
+place 10 0 0 0 0 deck deck 10 64 0
+place 10 1 0 -2 -1 fill spandrel 10 63 0
+place 11 0 0 0 0 deck deck 11 64 0
+place 11 1 0 -3 -1 fill spandrel 11 63 0
+place 12 0 0 0 0 deck deck 12 64 0
+place 12 1 0 -3 -1 fill spandrel 12 63 0
+place 13 0 0 0 0 deck deck 13 64 0
+place 13 1 0 -4 -1 fill spandrel 13 63 0
+place 14 0 0 0 0 deck deck 14 64 0
+place 14 1 0 -5 -1 fill spandrel 14 63 0
+place 15 0 0 0 0 deck deck 15 64 0
+place 15 1 0 -5 -1 fill spandrel 15 63 0
+place 16 0 0 0 0 deck deck 16 64 0
+place 16 1 0 -6 -1 fill spandrel 16 63 0
+set 0 58 0 fill
+set 16 58 0 fill
+set 0 59 0 fill
+set 1 59 0 fill
+set 2 59 0 fill
+set 14 59 0 fill
+set 15 59 0 fill
+set 16 59 0 fill
+set 0 60 0 fill
+set 1 60 0 fill
+set 2 60 0 fill
+set 3 60 0 fill
+set 13 60 0 fill
+set 14 60 0 fill
+set 15 60 0 fill
+set 16 60 0 fill
+set 0 61 0 fill
+set 1 61 0 fill
+set 2 61 0 fill
+set 3 61 0 fill
+set 4 61 0 fill
+set 5 61 0 fill
+set 11 61 0 fill
+set 12 61 0 fill
+set 13 61 0 fill
+set 14 61 0 fill
+set 15 61 0 fill
+set 16 61 0 fill
+set 0 62 0 fill
+set 1 62 0 fill
+set 2 62 0 fill
+set 3 62 0 fill
+set 4 62 0 fill
+set 5 62 0 fill
+set 6 62 0 fill
+set 7 62 0 fill
+set 9 62 0 fill
+set 10 62 0 fill
+set 11 62 0 fill
+set 12 62 0 fill
+set 13 62 0 fill
+set 14 62 0 fill
+set 15 62 0 fill
+set 16 62 0 fill
+set 0 63 0 fill
+set 1 63 0 fill
+set 2 63 0 fill
+set 3 63 0 fill
+set 4 63 0 fill
+set 5 63 0 fill
+set 6 63 0 fill
+set 7 63 0 fill
+set 8 63 0 fill
+set 9 63 0 fill
+set 10 63 0 fill
+set 11 63 0 fill
+set 12 63 0 fill
+set 13 63 0 fill
+set 14 63 0 fill
+set 15 63 0 fill
+set 16 63 0 fill
+set 0 64 0 deck
+set 1 64 0 deck
+set 2 64 0 deck
+set 3 64 0 deck
+set 4 64 0 deck
+set 5 64 0 deck
+set 6 64 0 deck
+set 7 64 0 deck
+set 8 64 0 deck
+set 9 64 0 deck
+set 10 64 0 deck
+set 11 64 0 deck
+set 12 64 0 deck
+set 13 64 0 deck
+set 14 64 0 deck
+set 15 64 0 deck
+set 16 64 0 deck

@@ -1,0 +1,1 @@
+A stair turned a quarter turn about y with stone on its south and its east: a face whose model names the east for its cullface is judged against the south after the turn, so the stone on the south hides it, and the stone on the east hides the faces whose model names the north. Verifies R-SCENE-32 and R-SCENE-44.

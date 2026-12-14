@@ -1,0 +1,1 @@
+A kept value that is not a digest, with --json: a usage error emits no event, so standard output is empty, the command ends with exit status 2 and nothing is removed. Verifies R-SCENE-66.

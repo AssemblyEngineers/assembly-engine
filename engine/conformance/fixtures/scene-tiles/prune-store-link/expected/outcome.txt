@@ -1,0 +1,2 @@
+AE7007 store_is_link: The scene store cannot be pruned: store_is_link.
+exit 1

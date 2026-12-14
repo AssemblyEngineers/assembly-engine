@@ -1,0 +1,25 @@
+# Diagnostics coalesce by uri, the status by one key and moves by session, handle and index, each
+# newer one going to the end, and responses stay.
+client request 1 textDocument/hover 100
+client request 2 textDocument/hover 100
+compile takes
+compile takes
+compile publishes a.ae
+compile publishes b.ae
+compile status
+= client textDocument/publishDiagnostics a.ae | textDocument/publishDiagnostics b.ae | ae/status
+compile answers 1
+compile publishes a.ae
+compile publishes b.ae
+compile status
+= client #1 result | textDocument/publishDiagnostics a.ae | textDocument/publishDiagnostics b.ae | ae/status
+compile answers 2
+= client #1 result | textDocument/publishDiagnostics a.ae | textDocument/publishDiagnostics b.ae | ae/status | #2 result
+= compile-number 2
+client request 3 ae/tool/begin 100
+worker takes
+worker answers 3
+client notify ae/tool/move 100 session=1 handle=corner index=0
+client notify ae/tool/move 100 session=1 handle=corner index=1
+client notify ae/tool/move 100 session=1 handle=corner index=0
+= worker ae/tool/move 1/corner/1 | ae/tool/move 1/corner/0

@@ -1,0 +1,1 @@
+A member of type NUMBER takes an integer, a fraction and a decimal, and a member of type INTEGER takes an integer. The design binds without a finding. Verifies R-NUM-13.

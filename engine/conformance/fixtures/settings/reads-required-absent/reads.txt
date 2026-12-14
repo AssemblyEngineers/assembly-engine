@@ -1,0 +1,14 @@
+route3 lowerer setting(min_radius).has() | IllegalArgumentException
+route3 lowerer setting(spare).integer() | IllegalStateException
+route3 lowerer setting(min_radius).integer() | IllegalStateException
+route3 lowerer setting(depth).integer() | IllegalStateException
+route4 lowerer setting(min_radius).resourceId() | IllegalArgumentException
+route4 rule setting(min_radius).resourceId() | IllegalArgumentException
+route4 report setting(depth).resourceId() | IllegalArgumentException
+route5 rule setting(min_radius).integer() | IllegalStateException
+route6 lowerer setting(depth).integer() | IllegalStateException
+route6 lowerer setting(min_radius).integer() | IllegalStateException
+route7 report setting(depth).integer() | IllegalStateException
+route8 rule setting(depth).integer() | IllegalStateException
+route8 report setting(min_radius).integer() | IllegalStateException
+ramp1 lowerer setting(grade).integer() | IllegalStateException

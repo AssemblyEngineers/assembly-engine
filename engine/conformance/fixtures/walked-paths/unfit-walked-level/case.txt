@@ -1,0 +1,1 @@
+A walked path with no radius whose corners differ in height. A walked path is level, whatever its radii, so it is unfit, while a segmented one would climb as section 6.2 gives. Verifies `R-LOWER-379` and `R-LOWER-389`.

@@ -1,0 +1,89 @@
+package org.assemblyengine.cli;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Predicate;
+import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.core.UsageCause;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.Parameters;
+
+/// `ae receipt note`: writes the inspection record of a plan of the site, saying who looked at
+/// which of its renders, which a live apply's gate then reads, or with `--rollback` the record a
+/// live rollback's gate reads. It reads the plan and the renders, sends no request, loads no
+/// extension code and writes no file but the record.
+@Command(
+    name = "note",
+    description = "Notes who looked at which renders of a plan, for a live apply or rollback.",
+    // The plan comes first; picocli would write it after the options.
+    // Wrapped, so that no line of the help is wider than the 80 columns it wraps at.
+    customSynopsis = {
+      "ae receipt note <plan> [--rollback] --by <name> --render <path>",
+      "                [--render <path>]... [--help]"
+    },
+    preprocessor = ArgumentOrder.Arguments.class)
+final class ReceiptNoteCommand implements SiteCommand {
+  @Parameters(
+      index = "0",
+      paramLabel = "<plan>",
+      converter = Form.PlanId.class,
+      description = "The plan: p- and its id in full.")
+  String plan;
+
+  @Option(
+      names = "--by",
+      required = true,
+      paramLabel = "<name>",
+      description = "Who looked at the renders.")
+  String by;
+
+  @Option(
+      names = "--render",
+      required = true,
+      // One value after each `--render`, so the next option is never read as a render.
+      arity = "1",
+      paramLabel = "<path>",
+      description = "A render of the plan that was looked at. Given once for each render.")
+  List<String> renders;
+
+  @Option(
+      names = "--rollback",
+      description = "The note is for the rollback of the plan: its before images.")
+  boolean rollback;
+
+  /// The cause of a usage error that only the whole command line shows: a name or a render path
+  /// outside its form, then a render given twice.
+  @Override
+  public Optional<UsageCause> usage() {
+    Predicate<String> render =
+        rollback
+            ? path -> Engine.isRollbackNoteRender(plan, path)
+            : path -> Engine.isNoteRender(plan, path);
+    if (!Engine.isNoteName(by) || !renders.stream().allMatch(render)) {
+      return Optional.of(UsageCause.INVALID_VALUE);
+    }
+    if (renders.stream().distinct().count() != renders.size()) {
+      return Optional.of(UsageCause.UNEXPECTED_ARGUMENT);
+    }
+    return Optional.empty();
+  }
+
+  /// Runs the command for the note and returns how it ended, after emitting the event that says so.
+  @Override
+  public ExitCode run(Path site, EventSink events) {
+    events.emit(new Event.NoteStarted(plan));
+    return SiteCommand.reportingFailure(
+        events,
+        () -> {
+          var engine = new Engine(site);
+          var outcome =
+              rollback
+                  ? engine.noteRollback(plan, by, List.copyOf(renders))
+                  : engine.note(plan, by, List.copyOf(renders));
+          return SiteCommand.finish(
+              events, outcome, noted -> new Event.Noted(noted.path(), noted.planId()));
+        });
+  }
+}

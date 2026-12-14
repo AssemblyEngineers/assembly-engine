@@ -1,0 +1,3 @@
+GET /central/v1/index.json
+GET /central/v1/index.json.sig
+GET /central/v1/components/b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8.jar

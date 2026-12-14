@@ -1,0 +1,9 @@
+walked
+corner 0 64 0 0
+corner 8 64 4 0
+key fraction 0/1
+section 2 0 0 wall+r right
+section -2 0 0 wall+l left
+key fraction 1/2
+section 2 0 0 wall+r right
+section -2 0 0 wall+l left

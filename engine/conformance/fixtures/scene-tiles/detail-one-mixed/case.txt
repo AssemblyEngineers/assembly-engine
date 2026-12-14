@@ -1,0 +1,1 @@
+The same world at detail 1: the grass block loses its overlay, the slab, the stair and the poppy are not drawn, the fallback stays, and the stone beside the block of two cubes keeps its face toward it, since only the first cube covers that cell at this detail. Verifies R-SCENE-4 and R-SCENE-48.

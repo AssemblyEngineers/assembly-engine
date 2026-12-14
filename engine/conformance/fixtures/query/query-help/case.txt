@@ -1,0 +1,16 @@
+== shows
+ae query --help prints the help of the command on standard output and exits 0 (R-QUERY-25, R-HELP-1, R-HELP-2).
+== command
+query
+--help
+== exit
+0
+== stdout
+Usage: ae query --snapshot <hash> --min <x,y,z> --max <x,y,z> [--help]
+Prints the cells of a box from a stored snapshot, as runs along x.
+It reads only the snapshot, and reaches no server.
+      --snapshot <hash>   The stored snapshot or manifest, by a prefix of its
+                            hash.
+      --min <x,y,z>       The lowest corner of the box, in cells.
+      --max <x,y,z>       The highest corner of the box, in cells.
+      --help              Print this help, and run nothing. Not with --json.

@@ -1,0 +1,1 @@
+A zero has no sign, so the numerator of a fraction is not -0: -0/5 is refused at the slash, since -0 can still begin -0.5. Verifies R-NUM-3.

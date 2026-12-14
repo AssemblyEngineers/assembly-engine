@@ -1,0 +1,1 @@
+The digest of an element is the SHA-256 digest of the canonical JSON of its members' texts, read as 64 hexadecimal digits. Verifies R-DIGEST-3.

@@ -1,0 +1,13 @@
+route transport {}
+
+settings transport {
+  min_radius = 48
+}
+
+settings settings {
+  level = 1
+}
+
+settings cells {
+  level = 2
+}

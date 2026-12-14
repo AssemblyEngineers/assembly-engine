@@ -1,0 +1,1 @@
+A plan whose order.json holds no unit, the plan of a site with no element that writes a cell, is refused at step 1 with R-RCPT-46 before any request, and no receipt is written, since a request holds at least one unit (R-RCPT-11).

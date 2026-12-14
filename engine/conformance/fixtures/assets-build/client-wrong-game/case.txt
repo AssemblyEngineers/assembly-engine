@@ -1,0 +1,17 @@
+== shows
+A client jar whose `id` is `1.20.1` is not the jar of `--game 1.20`, though the version starts as the id does, and is refused with `wrong_game` (R-ASSETS-12).
+== exit
+1
+== stdout
+AE7020 wrong_game: The asset input client.jar cannot be used: wrong_game.
+== findings
+AE7020 wrong_game - -
+== command
+assets
+build
+--game
+1.20
+--client
+client.jar
+--out
+out.zip

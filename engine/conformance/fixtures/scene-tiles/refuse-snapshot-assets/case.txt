@@ -1,0 +1,1 @@
+A selector that names no stored snapshot and an archive that is missing: the snapshot is checked before the archive, so the refusal names the snapshot. Verifies R-SCENE-12 and R-SCENE-19.

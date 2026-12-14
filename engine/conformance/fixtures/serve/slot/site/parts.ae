@@ -1,0 +1,6 @@
+bollard post {
+  block = "minecraft:stone"
+  mode = 1
+  on = missing_host
+  slot = rail_2
+}

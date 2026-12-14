@@ -1,0 +1,14 @@
+== shows
+A box that is too large is refused for its size before the selector is looked up, so a site with no snapshot and a selector that names none still gives AE8024 (R-QUERY-14).
+== command
+query
+--snapshot
+0000
+--min
+0,0,0
+--max
+999999,0,0
+== exit
+1
+== stdout
+AE8024 too_large: The query 0,0,0..999999,0,0 reads too many cells: too_large.

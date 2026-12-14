@@ -1,0 +1,18 @@
+element alpha
+element beta
+element delta
+role core:base body false
+role shapes:body body false
+role shapes:earth earth false
+role shapes:surface surface true
+write 0 -1 1 minecraft:dirt minecraft:stone alpha shapes:body
+write 1 -1 1 minecraft:grass_block[snowy=true] minecraft:stone alpha shapes:surface
+write 2 -1 1 minecraft:grass_block[snowy=false] minecraft:stone alpha shapes:body
+write 3 -1 1 minecraft:bedrock minecraft:stone alpha shapes:body
+write 4 -1 1 minecraft:dirt minecraft:stone alpha shapes:body
+write 5 -1 1 minecraft:dirt minecraft:stone alpha shapes:body
+clear 6 -1 1 minecraft:stone - -
+clear 7 -1 1 minecraft:stone - -
+write 8 -1 1 minecraft:dirt minecraft:stone alpha shapes:earth
+write 10 0 3 minecraft:stone minecraft:air beta shapes:body
+write 12 0 3 minecraft:stone minecraft:air delta core:base

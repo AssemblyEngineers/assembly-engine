@@ -1,0 +1,2 @@
+hall|0,0,0|r-000000000003|minecraft:chest[facing=north]{Items=a}|minecraft:chest[facing=north]{Items=b}
+lawn|1,0,0|r-000000000003|minecraft:grass_block[snowy=false]|minecraft:grass_block[snowy=true]

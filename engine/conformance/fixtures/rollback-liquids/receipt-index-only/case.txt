@@ -1,0 +1,1 @@
+An index-only apply receipt, which sent no transaction and names a dimension instead of a request, with rollback_order [0]. It has no units to order, so the member is refused, and without it the receipt is valid. Verifies R-RESTORE-5.

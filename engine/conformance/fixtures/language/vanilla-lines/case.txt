@@ -1,0 +1,7 @@
+valid
+A site of eleven elements in three lines: a fence of three cells with a fence gate beside it, a post
+of one fence cell beside a stone, a pane of three cells with iron bars beside it and a wall of one
+cell on its other side, and a wall of three cells with a pane beside it on one side and, on the
+other, a fence gate and a second wall. The language gives a block no meaning, so the site compiles
+with no finding. Every file is already in canonical form, so formatting leaves it unchanged.
+Verifies `R-LANG-12`, `R-LANG-22`, `R-LANG-24`.

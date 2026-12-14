@@ -1,0 +1,38 @@
+bridge alpha {
+  from = 0
+  to = 0
+}
+
+bridge beta {
+  from = 2
+  to = 2
+}
+
+beacon clean {
+  at = {
+    min = [2, 0, 2]
+    max = [2, 0, 2]
+  }
+}
+
+bridge delta {
+  from = 1
+  to = 6
+}
+
+bridge gamma {
+  from = 1
+  to = 1
+}
+
+bridge post {
+  from = 5
+  to = 5
+}
+
+refusing stub {}
+
+bridge zeta {
+  from = 3
+  to = 3
+}

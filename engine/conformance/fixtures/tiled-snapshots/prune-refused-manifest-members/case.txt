@@ -1,0 +1,1 @@
+A manifest named by its digest with a member the schema does not have is canonical JSON and not a manifest. Prune stops with AE8017 invalid_members and removes nothing. Verifies R-TILE-43.

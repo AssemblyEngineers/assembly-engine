@@ -1,0 +1,11 @@
+[
+  {"id":"level","element":"shelf","accessor":"integerOrSetting","member":"level"},
+  {"id":"rim","element":"shelf","accessor":"choiceOrSetting","member":"rim"},
+  {"id":"base","element":"shelf","accessor":"integerOrSetting","member":"base"},
+  {"id":"area","element":"shelf","accessor":"integerOrSetting","member":"area"},
+  {"id":"sea-level","element":"shelf","accessor":"integerOrDefault","setting":"sea_level"},
+  {"id":"grade","element":"shelf","accessor":"numberOrDefault","setting":"grade"},
+  {"id":"edge","element":"shelf","accessor":"choiceOrDefault","setting":"edge"},
+  {"id":"depth","element":"shelf","accessor":"integerOrDefault","setting":"depth"},
+  {"id":"grade-as-integer","element":"shelf","accessor":"integerOrDefault","setting":"grade"}
+]

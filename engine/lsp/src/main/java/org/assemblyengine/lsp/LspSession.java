@@ -1,0 +1,421 @@
+package org.assemblyengine.lsp;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.Optional;
+import java.util.Queue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicReference;
+import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonNull;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.canonical.json.ReadResult;
+
+/// Runs one framed JSON-RPC session while editor operations complete asynchronously.
+final class LspSession {
+  private final Channel channel;
+  private final Operations operations;
+  private final PendingRequests requests = new PendingRequests();
+  private final AtomicReference<OutputState> outputState = new AtomicReference<>(new Healthy());
+  private final Queue<CompletableFuture<?>> callbacks = new ConcurrentLinkedQueue<>();
+  private State state = State.NEW;
+  private boolean awaitingActivation;
+  private volatile boolean ended;
+
+  /// A session that reads framed messages from `input` and writes them to `output`.
+  LspSession(InputStream input, OutputStream output, Operations operations) {
+    this(new Framed(input, new LspTransport(input, output)), operations);
+  }
+
+  LspSession(Channel channel, Operations operations) {
+    this.channel = channel;
+    this.operations = operations;
+  }
+
+  /// Where a session reads what its client sends and writes what it sends the client.
+  interface Channel {
+    /// Reads the next input, or empty when the client's stream has ended.
+    Optional<Input> read() throws IOException;
+
+    /// Writes one complete protocol message.
+    void write(JsonObject message) throws IOException;
+
+    /// Ends the client's stream, so a reader waiting on it returns.
+    void close() throws IOException;
+  }
+
+  /// One input of a session.
+  sealed interface Input permits Frame, Begin, Resynchronize, Activate {}
+
+  /// A framed message, read as JSON or refused.
+  record Frame(ReadResult body) implements Input {}
+
+  /// Starts a session whose `initialize` request another process answered, with the selection that
+  /// request made.
+  ///
+  /// @param initialized whether the client has also sent `initialized`
+  /// @param restart where an ended session left off, for a session that takes its place
+  record Begin(Initialize.Selection selection, boolean initialized, Optional<Restart> restart)
+      implements Input {}
+
+  /// Requires fresh text without sending another parse error to the client.
+  record Resynchronize() implements Input {}
+
+  /// Starts compilation after replay.
+  record Activate() implements Input {}
+
+  /// The channel of a session that reads and writes framed messages itself.
+  private record Framed(InputStream input, LspTransport transport) implements Channel {
+    @Override
+    public Optional<Input> read() throws IOException {
+      return transport.read().map(message -> new Frame(message.body()));
+    }
+
+    @Override
+    public void write(JsonObject message) throws IOException {
+      transport.write(message);
+    }
+
+    @Override
+    public void close() throws IOException {
+      input.close();
+    }
+  }
+
+  /// The editor work supplied by the session's Engine integration.
+  interface Operations {
+    /// Selects the site's Engine after a valid initialize request.
+    void initialize(Initialize.Selection selection, Output output) throws IOException;
+
+    /// Takes up where an ended session left off, after [#initialize] and before the first compile.
+    default void restore(Restart restart) throws IOException {}
+
+    /// Starts the first compile after the client is initialized.
+    void initialized() throws IOException;
+
+    /// Applies an editor notification without producing a response.
+    void notification(Call call) throws IOException;
+
+    /// Starts a recognized request, or returns empty for an unknown method.
+    Optional<CompletableFuture<Reply>> request(Call call) throws IOException;
+
+    /// Requires fresh full text for the open buffers.
+    void resynchronize() throws IOException;
+
+    /// Whether any open buffer still needs fresh text.
+    boolean resynchronizing();
+
+    /// Whether this session accepts scene requests.
+    default boolean acceptsSceneRequests() {
+      return false;
+    }
+  }
+
+  /// Writes a server notification on the session's framed output.
+  interface Output {
+    /// Publishes one complete protocol message.
+    void send(JsonObject message) throws IOException;
+  }
+
+  /// A method and its optional JSON parameters.
+  record Call(String method, Optional<JsonValue> params) {}
+
+  /// An editor request's successful result or protocol error.
+  sealed interface Reply permits Success, Failure {}
+
+  /// The result of an editor request.
+  record Success(JsonValue value) implements Reply {}
+
+  /// A protocol error for an editor request, with structured data when the client can act on it.
+  record Failure(int code, String message, Optional<JsonValue> data) implements Reply {
+    /// An error with no data.
+    Failure(int code, String message) {
+      this(code, message, Optional.empty());
+    }
+
+    /// The complete error response for a request id.
+    JsonObject response(JsonValue id) {
+      return data.map(value -> JsonRpc.error(id, code, message, value))
+          .orElseGet(() -> JsonRpc.error(id, code, message));
+    }
+  }
+
+  /// Session states relevant to lifecycle requests.
+  private enum State {
+    NEW,
+    INITIALIZING,
+    ACTIVE,
+    SHUTDOWN
+  }
+
+  /// Whether asynchronous output has failed.
+  private sealed interface OutputState permits Healthy, OutputFailed {}
+
+  /// Output has not failed.
+  private record Healthy() implements OutputState {}
+
+  /// The first asynchronous output failure.
+  private record OutputFailed(IOException failure) implements OutputState {}
+
+  /// Reads until exit or EOF, returning the process status required by the lifecycle.
+  int run() throws IOException {
+    try {
+      while (true) {
+        Optional<Input> input = channel.read();
+        if (input.isEmpty()) {
+          if (outputState.get() instanceof OutputFailed failed) {
+            throw failed.failure();
+          }
+          return state == State.SHUTDOWN ? 0 : 1;
+        }
+        boolean exit =
+            switch (input.orElseThrow()) {
+              case Frame(ReadResult.Refused _) -> {
+                parseError();
+                yield false;
+              }
+              case Frame(ReadResult.Accepted accepted) -> dispatch(JsonRpc.read(accepted.value()));
+              case Begin begin -> {
+                begin(begin);
+                yield false;
+              }
+              case Resynchronize _ -> {
+                operations.resynchronize();
+                yield false;
+              }
+              case Activate _ -> {
+                activate();
+                yield false;
+              }
+            };
+        if (exit) {
+          return state == State.SHUTDOWN ? 0 : 1;
+        }
+      }
+    } catch (IOException failure) {
+      if (outputState.get() instanceof OutputFailed failed) {
+        throw failed.failure();
+      }
+      throw failure;
+    } finally {
+      finishSession();
+    }
+  }
+
+  /// Dispatches an envelope and reports whether the client requested exit.
+  private boolean dispatch(JsonRpc.Incoming incoming) throws IOException {
+    return switch (incoming) {
+      case JsonRpc.Invalid _ -> {
+        channel.write(JsonRpc.error(JsonNull.NULL, -32600, "Invalid Request"));
+        yield false;
+      }
+      case JsonRpc.Request request -> {
+        request(request);
+        yield false;
+      }
+      case JsonRpc.Notification notification -> notification(notification);
+    };
+  }
+
+  /// Handles lifecycle requests before handing editor methods to the Engine integration.
+  private void request(JsonRpc.Request request) throws IOException {
+    JsonValue id = request.id();
+    if (state == State.SHUTDOWN) {
+      channel.write(JsonRpc.error(id, -32600, "Invalid Request"));
+    } else if (request.method().equals("initialize")) {
+      initialize(request);
+    } else if (state == State.NEW) {
+      channel.write(JsonRpc.error(id, -32002, "Server not initialized"));
+    } else if (request.method().equals("shutdown")) {
+      state = State.SHUTDOWN;
+      channel.write(JsonRpc.result(id, JsonNull.NULL));
+    } else if (operations.resynchronizing()
+        && (isEditorMethod(request.method())
+            || (operations.acceptsSceneRequests() && isSceneMethod(request.method())))) {
+      channel.write(JsonRpc.error(id, -32801, "Content modified"));
+    } else {
+      editorRequest(request);
+    }
+  }
+
+  /// Validates the workspace before accepting the first initialize request.
+  private void initialize(JsonRpc.Request request) throws IOException {
+    if (state != State.NEW) {
+      channel.write(JsonRpc.error(request.id(), -32600, "Invalid Request"));
+      return;
+    }
+    Optional<Initialize.Selection> selection = request.params().flatMap(Initialize::read);
+    if (selection.isEmpty()) {
+      channel.write(JsonRpc.error(request.id(), -32602, "Invalid params"));
+      return;
+    }
+    Initialize.Selection accepted = selection.orElseThrow();
+    operations.initialize(accepted, this::sendNotification);
+    state = State.INITIALIZING;
+    channel.write(JsonRpc.result(request.id(), Initialize.result(accepted.encoding())));
+  }
+
+  /// Starts a session whose `initialize` request another process answered, writing nothing, from
+  /// where an ended session left off when it takes that one's place, and makes it active when the
+  /// client has also sent `initialized`.
+  private void begin(Begin begin) throws IOException {
+    operations.initialize(begin.selection(), this::sendNotification);
+    if (begin.restart().isPresent()) {
+      operations.restore(begin.restart().orElseThrow());
+    }
+    state = State.INITIALIZING;
+    if (begin.initialized()) {
+      awaitingActivation = begin.restart().isPresent();
+      if (!awaitingActivation) {
+        operations.initialized();
+      }
+      state = State.ACTIVE;
+    }
+  }
+
+  /// Starts the already initialized replacement after its carried inputs have been acted on.
+  private void activate() throws IOException {
+    if (awaitingActivation) {
+      awaitingActivation = false;
+      operations.initialized();
+    }
+  }
+
+  /// Registers an asynchronous editor request so cancellation can win before its reply.
+  private void editorRequest(JsonRpc.Request request) throws IOException {
+    Optional<CompletableFuture<JsonObject>> response = requests.register(request.id());
+    if (response.isEmpty()) {
+      channel.write(JsonRpc.error(request.id(), -32600, "Invalid Request"));
+      return;
+    }
+    callbacks.removeIf(CompletableFuture::isDone);
+    callbacks.add(response.orElseThrow().thenAccept(this::writeAsync));
+    var call = new Call(request.method(), request.params());
+    Optional<CompletableFuture<Reply>> answer = operations.request(call);
+    if (answer.isEmpty()) {
+      requests.fail(request.id(), -32601, "Method not found");
+      return;
+    }
+    callbacks.add(
+        answer
+            .orElseThrow()
+            .handle((reply, failure) -> {
+              if (failure == null) {
+                finish(request.id(), reply);
+              } else {
+                failAsync(new IOException("editor request failed", failure));
+              }
+              return null;
+            }));
+  }
+
+  /// Only editor and custom requests are gated during buffer resynchronization.
+  private static boolean isEditorMethod(String method) {
+    return switch (method) {
+      case "textDocument/completion",
+          "textDocument/hover",
+          "textDocument/definition",
+          "textDocument/references",
+          "textDocument/documentSymbol",
+          "textDocument/formatting",
+          "textDocument/codeAction",
+          "ae/elements",
+          "ae/elementCells",
+          "ae/workspace/print",
+          "ae/status" ->
+          true;
+      default -> false;
+    };
+  }
+
+  private static boolean isSceneMethod(String method) {
+    return method.equals("ae/scene/designCells") || method.equals("ae/scene/tiles");
+  }
+
+  /// Maps an operation's result to the registered response exactly once.
+  private void finish(JsonValue id, Reply reply) {
+    switch (reply) {
+      case Success success -> requests.complete(id, success.value());
+      case Failure failure -> requests.fail(id, failure.response(id));
+    }
+  }
+
+  /// Handles lifecycle and cancellation notifications without blocking on editor requests.
+  private boolean notification(JsonRpc.Notification notification) throws IOException {
+    if (notification.method().equals("exit")) {
+      return true;
+    }
+    if (state == State.NEW || state == State.SHUTDOWN) {
+      return false;
+    }
+    if (notification.method().equals("initialized") && state == State.INITIALIZING) {
+      operations.initialized();
+      state = State.ACTIVE;
+    } else if (notification.method().equals("$/cancelRequest")) {
+      notification.params().ifPresent(this::cancel);
+    } else if (state == State.ACTIVE && !notification.method().equals("initialized")) {
+      operations.notification(new Call(notification.method(), notification.params()));
+    }
+    return false;
+  }
+
+  /// Ignores a cancellation whose parameters do not contain a valid request id.
+  private void cancel(JsonValue params) {
+    if (params instanceof JsonObject object) {
+      JsonValue id = object.members().get("id");
+      if (id instanceof JsonInteger || id instanceof JsonString || id instanceof JsonNull) {
+        requests.cancel(id);
+      }
+    }
+  }
+
+  /// A malformed body invalidates open-buffer synchronization for the entire session.
+  private void parseError() throws IOException {
+    operations.resynchronize();
+    channel.write(JsonRpc.error(JsonNull.NULL, -32700, "Parse error"));
+    channel.write(JsonRpc.notification("ae/resync"));
+  }
+
+  /// Propagates output failure to the reader by closing its input and retaining the cause.
+  private synchronized void writeAsync(JsonObject message) {
+    if (ended) {
+      return;
+    }
+    try {
+      channel.write(message);
+    } catch (IOException failure) {
+      failAsync(failure);
+    }
+  }
+
+  /// Forwards notification failures to both the publisher and the blocked reader.
+  private synchronized void sendNotification(JsonObject message) throws IOException {
+    if (ended) {
+      return;
+    }
+    try {
+      channel.write(message);
+    } catch (IOException failure) {
+      failAsync(failure);
+      throw failure;
+    }
+  }
+
+  private synchronized void finishSession() {
+    ended = true;
+  }
+
+  /// Wakes the reader when an asynchronous operation can no longer serve the session.
+  private void failAsync(IOException failure) {
+    outputState.updateAndGet(state -> state instanceof Healthy ? new OutputFailed(failure) : state);
+    try {
+      channel.close();
+    } catch (IOException closeFailure) {
+      failure.addSuppressed(closeFailure);
+    }
+  }
+}

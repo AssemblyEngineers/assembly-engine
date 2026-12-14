@@ -1,0 +1,29 @@
+# A begin queued ahead of two starts is served first. A begin the client sends after the starts and
+# before their responses is refused at once with the first start's request id, so it never waits in
+# the worker behind a solve. With two jobs running, a tool request names the first in code point
+# order, which here is the one started second.
+client request 1 ae/tool/begin 100
+client request 2 ae/job/start 100 component=fixture.gate element=steep snapshot=aaaa solver=profile
+client request 4 ae/job/start 100 component=fixture.gate element=crossing snapshot=aaaa solver=profile
+client request 3 ae/tool/begin 100
+= worker #1 ae/tool/begin | #2 ae/job/start | #4 ae/job/start
+= client #3 error -32803 Job running start=2
+worker takes
+worker answers 1
+worker takes
+worker answers 2
+= jobs 46ade70d63aa:running
+client request 5 ae/tool/list 50
+= client #3 error -32803 Job running start=2 | #1 result session=1 | #2 result job=46ade70d63aa | #5 error -32803 Job running 46ade70d63aa
+worker takes
+worker answers 4
+= jobs 10db0c200ad3:running 46ade70d63aa:running
+client request 6 ae/tool/commit 50 session=1
+= client #3 error -32803 Job running start=2 | #1 result session=1 | #2 result job=46ade70d63aa | #5 error -32803 Job running 46ade70d63aa | #4 result job=10db0c200ad3 | #6 error -32803 Job running 10db0c200ad3
+worker ends 10db0c200ad3 done
+worker ends 46ade70d63aa done
+client request 7 ae/tool/commit 50 session=1
+= worker #7 ae/tool/commit
+worker takes
+worker answers 7
+= sessions -

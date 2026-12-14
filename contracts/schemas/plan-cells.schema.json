@@ -1,0 +1,215 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Plan cell file",
+  "description": "The content of a cell file of a plan directory, cells/c.<cx>.<cz>.json: the cells of the plan in one chunk.",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "oneOf": [
+      { "$ref": "#/$defs/WriteCell" },
+      { "$ref": "#/$defs/ClearCell" },
+      { "$ref": "#/$defs/ConfirmCell" },
+      { "$ref": "#/$defs/ConflictCell" }
+    ]
+  },
+  "$defs": {
+    "ResourceId": {
+      "description": "A resource location, such as `minecraft:stone` or `minecraft:overworld`.",
+      "type": "string",
+      "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+      "maxLength": 256
+    },
+    "Name": {
+      "description": "A block state property name or value.",
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$",
+      "maxLength": 64
+    },
+    "Position": {
+      "description": "A cell, `[x, y, z]`.",
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "Content": {
+      "description": "What a cell holds: a block state and, for a block entity, its payload.",
+      "type": "object",
+      "required": ["block", "properties"],
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "$ref": "#/$defs/ResourceId"
+        },
+        "properties": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Name"
+          }
+        },
+        "payload": {
+          "type": "string",
+          "pattern": "^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$",
+          "minLength": 4
+        }
+      }
+    },
+    "Air": {
+      "description": "Air: the block `minecraft:air` with no property and no payload, which a clear cell writes and a write cell never does.",
+      "type": "object",
+      "required": ["block", "properties"],
+      "properties": {
+        "block": {
+          "const": "minecraft:air"
+        },
+        "properties": {
+          "type": "object",
+          "maxProperties": 0
+        }
+      },
+      "not": {
+        "required": ["payload"]
+      }
+    },
+    "ElementName": {
+      "description": "The name of an element, the second name of its `cells` block (`Name` in `../language.ebnf`).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "Owner": {
+      "description": "The element that owns a cell and the role it owns the cell under.",
+      "type": "object",
+      "required": ["element", "role"],
+      "additionalProperties": false,
+      "properties": {
+        "element": {
+          "$ref": "#/$defs/ElementName"
+        },
+        "role": {
+          "description": "A role, `<last id segment>:<name>`, such as `core:base`.",
+          "$ref": "#/$defs/ResourceId"
+        }
+      }
+    },
+    "WriteCell": {
+      "description": "A cell the plan writes to a content that is not air.",
+      "type": "object",
+      "required": ["at", "from", "kind", "owner", "to"],
+      "additionalProperties": false,
+      "dependentSchemas": {
+        "co_owners": {
+          "description": "A cell with no owner has no co-owner: they co-own it beside its owner.",
+          "properties": {
+            "owner": {
+              "$ref": "#/$defs/Owner"
+            }
+          }
+        }
+      },
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Position"
+        },
+        "kind": {
+          "const": "write"
+        },
+        "from": {
+          "description": "The content the stored snapshot gives the cell, which the sync protocol sends as `expect`.",
+          "$ref": "#/$defs/Content"
+        },
+        "owner": {
+          "description": "The cell's owner, or null for a cell no element owns.",
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/Owner" }]
+        },
+        "co_owners": {
+          "description": "The elements that co-own the cell beside its owner, present only for a cell that has a co-owner.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ElementName"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "to": {
+          "description": "The cell's planned content, which is not air: a cell planned to air is a clear cell.",
+          "$ref": "#/$defs/Content",
+          "not": {
+            "$ref": "#/$defs/Air"
+          }
+        }
+      }
+    },
+    "ClearCell": {
+      "description": "A cell the plan writes to air, its planned content, which its kind gives, so it has no `to`.",
+      "type": "object",
+      "required": ["at", "from", "kind", "owner"],
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Position"
+        },
+        "kind": {
+          "const": "clear"
+        },
+        "from": {
+          "description": "The content the stored snapshot gives the cell, which the sync protocol sends as `expect`.",
+          "$ref": "#/$defs/Content"
+        },
+        "owner": {
+          "description": "The cell's owner, such as the element of an envelope part of air, or null for a cell no element owns, such as the air of a clear.",
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/Owner" }]
+        }
+      }
+    },
+    "ConfirmCell": {
+      "description": "A cell an element adopts in place: the plan does not write it, and apply re-reads it before writing.",
+      "type": "object",
+      "required": ["at", "from", "kind", "owner"],
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Position"
+        },
+        "kind": {
+          "const": "confirm"
+        },
+        "from": {
+          "description": "The content the stored snapshot gives the cell, which is the content the design sets it to.",
+          "$ref": "#/$defs/Content"
+        },
+        "owner": {
+          "description": "The element that adopts the cell and the role it owns the cell under.",
+          "$ref": "#/$defs/Owner"
+        }
+      }
+    },
+    "ConflictCell": {
+      "description": "A cell whose contenders conflict: the plan writes nothing there, and a plan with one blocks.",
+      "type": "object",
+      "required": ["at", "elements", "kind"],
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Position"
+        },
+        "kind": {
+          "const": "conflict"
+        },
+        "elements": {
+          "description": "The names of the cell's contenders, in strictly ascending code point order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ElementName"
+          },
+          "minItems": 2,
+          "uniqueItems": true
+        }
+      }
+    }
+  }
+}

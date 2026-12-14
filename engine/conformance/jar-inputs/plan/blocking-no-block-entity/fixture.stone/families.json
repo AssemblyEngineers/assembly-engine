@@ -1,0 +1,6 @@
+{
+  "minecraft:stone": {
+    "mask": {"properties": [], "fields": [], "transition": []},
+    "default_payload": "CgAACQAFSXRlbXMAAAAAAAA="
+  }
+}

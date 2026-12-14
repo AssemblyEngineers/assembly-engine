@@ -1,0 +1,6 @@
+kind route
+member points POSITIONS required
+member width INTEGER required
+kind track
+member points POSITIONS required
+member width INTEGER required

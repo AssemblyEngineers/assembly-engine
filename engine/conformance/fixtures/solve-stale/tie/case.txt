@@ -1,0 +1,1 @@
+Two stale roads `p` and `q`, a carried element `a` on `q` and a carried element `b` on `p`. Whenever several elements are free to solve, the one with the least name comes next, so the order is `p`, `b`, `q`, `a`: neither the order of the names nor every root before every element that reads one. Verifies `R-SOLVE-26`, `R-SOLVE-30` and `R-SOLVE-36`.

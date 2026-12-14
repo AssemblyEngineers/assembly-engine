@@ -1,0 +1,1 @@
+A signed block pack declares minecraft:chest, which a locked pack declares too. The registry would refuse both packs, so the run is refused with a finding at each jar and nothing is written. Verifies R-DIST-29, R-DIST-30.

@@ -1,0 +1,3 @@
+top 79
+cell 96,63,87 minecraft:stone minecraft:water pair
+cell 96,64,87 minecraft:sand minecraft:stone pair

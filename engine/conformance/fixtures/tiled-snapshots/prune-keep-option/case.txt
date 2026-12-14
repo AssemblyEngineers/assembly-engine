@@ -1,0 +1,1 @@
+Two manifests with their tiles and no plan. A --keep with a prefix of the first keeps it and its four tiles, and the second manifest and its two tiles are removed. Verifies R-TILE-39, R-TILE-41 and R-TILE-42.

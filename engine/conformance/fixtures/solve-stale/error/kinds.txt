@@ -1,0 +1,7 @@
+kind carried
+member on ELEMENT required
+read on digest
+solved solved
+kind road
+member width INTEGER required
+solved solved

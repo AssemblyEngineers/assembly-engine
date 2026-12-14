@@ -1,0 +1,14 @@
+{
+  "elements": [
+    {
+      "from": [0, 0, 0],
+      "to": [16, 16, 16],
+      "faces": {
+        "north": {"texture": "minecraft:block/overlay", "cullface": "north"},
+        "south": {"texture": "minecraft:block/overlay", "cullface": "south"},
+        "west": {"texture": "minecraft:block/overlay", "cullface": "west"},
+        "east": {"texture": "minecraft:block/overlay", "cullface": "east"}
+      }
+    }
+  ]
+}

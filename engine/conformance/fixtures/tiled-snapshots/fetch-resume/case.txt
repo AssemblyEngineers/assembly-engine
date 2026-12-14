@@ -1,0 +1,1 @@
+The fetch of fetch-interrupted is made again with --resume. The journal lists two tiles whose files are there, so the request names only the third box. The manifest lists all three, and the journal is removed. Verifies R-TILE-13 and R-TILE-15.

@@ -1,0 +1,4 @@
+# exit with no shutdown before it, while a request waits.
+client request 1 textDocument/hover 100
+client notify exit 30
+= exit 1

@@ -1,0 +1,3 @@
+`ae --help` asks for help where the command word is due, so it prints the help of `ae`, which lists
+the commands, as plain text on standard output, with nothing on standard error, no event and exit
+status 0 (R-HELP-1, R-HELP-2, R-HELP-4).

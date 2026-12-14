@@ -1,0 +1,1 @@
+The run is refused with transaction_active, a cause of AE6006: AE6006 transaction_active, placed at the record path (R-FIDELITY-29). It is a finding of the run, so the sample ends with no lookup and no restore (R-FIDELITY-32).

@@ -1,0 +1,1 @@
+The chest's record path holds canonical JSON with the chest's record key and block but no readback or run, which the record schema refuses, so it is not a record of the family (R-FIDELITY-11): AE6013 invalid_record, placed at the record path, before any request of step 7 (R-FIDELITY-7).

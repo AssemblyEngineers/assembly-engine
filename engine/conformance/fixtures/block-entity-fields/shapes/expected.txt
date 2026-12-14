@@ -1,0 +1,11 @@
+reads:
+AE8010 invalid_members name_empty.jar name_empty
+AE8010 invalid_members name_not_string.jar name_not_string
+AE8010 invalid_members no_default_payload.jar no_default_payload
+AE8010 invalid_members not_list.jar not_list
+AE8010 invalid_members path_empty.jar path_empty
+AE8010 invalid_members path_not_list.jar path_not_list
+AE8010 invalid_members reserved_id.jar reserved_id
+AE8010 invalid_members reserved_x.jar reserved_x
+AE8010 invalid_members reserved_y.jar reserved_y
+AE8010 invalid_members reserved_z.jar reserved_z

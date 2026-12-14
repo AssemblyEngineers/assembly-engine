@@ -1,0 +1,17 @@
+== shows
+A `version.json` that is no JSON text is refused with `no_version` (R-ASSETS-11).
+== exit
+1
+== stdout
+AE7020 no_version: The asset input client.jar cannot be used: no_version.
+== findings
+AE7020 no_version - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--out
+out.zip

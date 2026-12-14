@@ -1,0 +1,3 @@
+`ae fmt` writes a list whose line is longer than 120 code points one item to a line, and leaves the
+short list in the same file on one line. Two files are read, one is rewritten, and the command
+finishes with exit status 0.

@@ -1,0 +1,3 @@
+blocking: true
+dot|1|AE4170 open_seam|-1,0,6;1,0,6
+tie|3|AE4170 open_seam|-1,0,0;3,0,2

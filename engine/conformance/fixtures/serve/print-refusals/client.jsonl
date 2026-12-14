@@ -1,0 +1,37 @@
+{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-32"]}},"processId":null,"rootUri":"file:///site"}}
+{"jsonrpc":"2.0","method":"initialized","params":{}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"languageId":"ae","text":"deck crossing {\n  span = {\n    min = [3, 5, 1]\n    max = [8, 5, 6]\n  }\n  grade = 6.25\n  piers = []\n}\n","uri":"file:///site/decks.ae","version":1}}}
+{"id":2,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"grade","snapshot":"0000000000000000000000000000000000000000000000000000000000000000","target":{"path":"decks.ae","start":{"character":0,"line":3}},"value":"7"}}
+{"id":3,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"nothing","target":{"path":".ae/libraries/7d726a35c7755d04b8a8ba6bb9e976447e6e04055962d68d498d8429e6afa287/walls.ae","start":{"character":0,"line":0}},"value":1}}
+{"id":4,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"box","target":{"path":".ae/libraries/7d726a35c7755d04b8a8ba6bb9e976447e6e04055962d68d498d8429e6afa287/walls.ae","start":{"character":0,"line":0}},"value":null}}
+{"id":5,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"box","target":{"path":".ae/libraries/7d726a35c7755d04b8a8ba6bb9e976447e6e04055962d68d498d8429e6afa287/walls.ae","start":{"character":0,"line":0}},"value":{"max":[1],"min":[0,0,0]}}}
+{"id":6,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"slope","target":{"group":"nothing"},"value":"1"}}
+{"id":7,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"nothing","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":"1"}}
+{"id":8,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"grade","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":null}}
+{"id":9,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"span","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":{"max":[8,5],"min":[3,5,1]}}}
+{"id":10,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"waypoints","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":[[1,2]]}}
+{"id":11,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"grade","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":"6.25.1"}}
+{"id":12,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"lift","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":"1/0"}}
+{"id":13,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"owner","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":"Town:Hall"}}
+{"id":14,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"mode","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":"flying"}}
+{"id":15,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"piers","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":[{"at":4}]}}
+{"id":16,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"arms","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":["Bad"]}}
+{"id":17,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"profile","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":"../x"}}
+{"id":18,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"after","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":"Crossing"}}
+{"id":19,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"clearance","target":{"group":"corridor"},"value":"3"}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"contentChanges":[{"text":"deck crossing {\n  span = {\n    min = [3, 5, 1]\n    max = [8, 5, 6]\n  }\n  grade = 6.25 6.5\n  piers = []\n}\n"}],"textDocument":{"uri":"file:///site/decks.ae","version":2}}}
+{"id":20,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"grade","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":"7"}}
+{"id":21,"jsonrpc":"2.0","method":"ae/workspace/members","params":{"path":"decks.ae","start":{"character":0,"line":0}}}
+{"id":24,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"grade","target":{"path":"decks.ae","start":{"character":0,"line":5}},"value":"7"}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"contentChanges":[{"text":"deck crossing {\n  span = {\n    min = [3, 5, 1]\n    max = [8, 5, 6]\n  }\n  grade = 6.5\n  piers = []\n}\n"}],"textDocument":{"uri":"file:///site/decks.ae","version":3}}}
+{"id":23,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"piers","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":[{"at":4,"height":2,"style":"plain","width":1}]}}
+{"id":25,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"grade","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":"1/9223372036854775808"}}
+{"id":26,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"lift","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":"0.1234567890123456789012"}}
+{"id":27,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"grade","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":"99999999999999999999"}}
+{"id":28,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"lift","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":"0.50000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}}
+{"id":29,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"grade","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":"9223372036854775807"}}
+{"id":30,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"lift","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":"1/9223372036854775807"}}
+{"id":31,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"lift","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":"0.5000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}}
+{"id":32,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"profile","target":{"path":"decks.ae","start":{"character":0,"line":0}},"value":"missing.bin"}}
+{"id":22,"jsonrpc":"2.0","method":"shutdown"}
+{"jsonrpc":"2.0","method":"exit"}

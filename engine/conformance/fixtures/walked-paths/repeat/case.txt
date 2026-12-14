@@ -1,0 +1,1 @@
+A walked path with no radius and one sharp turn, laid twice: `again.txt` is a second run, byte for byte the first. Verifies `R-LOWER-387` and `R-LOWER-396`.

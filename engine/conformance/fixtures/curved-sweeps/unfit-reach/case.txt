@@ -1,0 +1,1 @@
+A curved path with a corner farther than 33554432 cells from 0 cannot be laid. Verifies `R-LOWER-379` and `R-LOWER-389`.

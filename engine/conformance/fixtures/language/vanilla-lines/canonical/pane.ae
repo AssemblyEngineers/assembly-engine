@@ -1,0 +1,4 @@
+cells pane {
+  box = { min = [2, 0, 5] max = [4, 0, 5] }
+  block = "minecraft:glass_pane"
+}

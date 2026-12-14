@@ -1,0 +1,163 @@
+# Distribution fixtures
+
+These conformance fixtures cover `ae component add`. A case gives the command line, the site it runs in, the files a fake host serves, its requests, standard output, standard error, exit status, finding lines and the files it writes. Every file here is exact bytes, so `.gitattributes` turns off line-ending conversion for the directory.
+
+`engine/tools/DistributionFixtures.java` specifies the case files and signatures. The test build materializes the jars from the component jars of `transitive-requires` and the two block packs of `block-packs/shared-family`. Each sound copy has the zip file comment `assembly engine distribution fixture`. The corruption cases keep the changes their rows specify, including wrong lengths, flipped bytes and bytes that are not a zip file. The index, signatures, locks and expected outputs retain their literal byte assertions.
+
+## Keys
+
+The signatures are made by three Ed25519 keys for the fixtures only. Each private key is the SHA-256 digest of a phrase in the tool, so anyone can sign as them and no machine trusts them unless its distribution file lists them. The base site's `distribution.json` lists the first key. The second key and the third, a key no case lists as a signer of the base index, are listed by the cases that need a different set of keys. They are not keys of the project, and no key of the project exists yet.
+
+## Layout
+
+`base/site/` is a site directory with an empty `ae.lock`. `base/config/` is a directory outside the site that holds a `distribution.json` whose address holds `{port}`, and a command names it as `{config}/distribution.json`. `base/served/` is the directory the fake host serves: `index.json`, `index.json.sig` and `components/<digest>.jar` for each jar. The base index lists, among others, `fixture.earthworks` with the versions 1.9.0, 1.10.0 and 1.2.0 in that order, `fixture.mislabeled`, which lists the jar of `fixture.bedrock`, `fixture.chests`, a block pack that declares a block another pack of the fixtures declares, and `fixture.broken`, whose bytes are not a zip file.
+
+Every directory but `base` is a case. A case is a directory holding:
+
+| Entry | Holds |
+|---|---|
+| `case.txt` | What the case shows, citing the requirements it verifies |
+| `command.txt` | The arguments after `ae`, one per line |
+| `site/` | Files laid over `base/site/` before the run; absent when the base is enough |
+| `served/` | Files laid over `base/served/`, at the paths the fake host serves them; absent when the base is enough |
+| `config/` | Files laid over `base/config/`; absent when the base is enough |
+| `site-removed.txt` | Paths of `base/site/` the site does not have, one per line; absent when the base is enough |
+| `removed.txt` | Paths of `base/served/` the fake host does not serve, one per line; it answers 404 |
+| `statuses.txt` | Paths the fake host answers with a status and an empty body, each as the path, a space and the status, and for a redirect a space and a `Location` that points at a path the host serves |
+| `hangs.txt` | Paths the fake host accepts a request for and never answers |
+| `endless.txt` | Paths the fake host answers with the bytes of its file and then goes on sending without end |
+| `closes.txt` | Lines of a path and a count: the fake host reads each of its first requests for the path, as many as the count, and closes the connection with no status line; it answers the later ones as it answers any path |
+| `during.txt` and `during/` | Lines of a path and a site file: when the fake host receives a request for the path, the test replaces that file of the site with the one under `during/`, and the replaced file is what the run's site was from then on |
+| `requests.txt` | The requests the fake host must receive, in order, each as `GET` and the path; absent when the command must send none |
+| `stdout.txt` | Standard output, byte for byte; absent when empty |
+| `stderr.txt` | Standard error, byte for byte; absent when empty |
+| `exit.txt` | The exit status |
+| `findings.txt` | For a case that prints finding lines or a usage error, the findings in order: code, cause, path or `-`, line:column or `-` |
+| `written.txt` | The files the run creates or replaces, in the order it writes them; absent when the run writes nothing |
+| `lock.txt` | The bytes of `ae.lock` after the run; present exactly when `ae.lock` is in `written.txt` |
+
+A conformance test starts a fake host on a free port of 127.0.0.1 for each case, serving `base/served/` with the case's changes, runs the command in a copy of `base/site/` with the case's `site/` laid over it, and compares everything above. Where a file holds `{port}`, the test writes the fake host's port, `{closed}` is a port nothing listens on, and `{config}` is the absolute path of a directory outside the copy that holds `base/config/` with the case's `config/` laid over it. A case that writes a jar has the bytes of the jar among the files it was served or given, found by the digest in `written.txt`.
+
+The test compares the whole site before and after the run. A file `written.txt` names counts as named, and so does each directory that holds one, such as `.ae/` and `.ae/components/`. A file or directory the run leaves behind that is not named fails the case, a refused or failed run included, with one exception: `.ae/components.lock`, the lock file of a run, may stay, and so may the `.ae/` directory that holds it. A refused or failed run leaves the site as it began, except that a jar whose bytes have the fingerprint of its path may remain.
+
+Only the requests are compared, not the order in which the host's answers arrive. The fake host answers 404 for a path it does not serve. The two cases of `hangs.txt` need the run to give up on a read that brings no byte, with a limit of 120 seconds, so a test of an implementation may shorten that limit through a hook of its own for them. The connect limit of 30 seconds has no case, since a fake host on the loopback cannot refuse to complete a connection.
+
+Durability of the jars and of `ae.lock` before the rename is held by the implementation's own test, since a finished run leaves no trace of it.
+
+## Cases
+
+| Case | Requirements | What it shows |
+|---|---|---|
+| `usage-second-id` | `R-DIST-7`, `R-DIST-10` | A second id is an unexpected argument. |
+| `usage-distribution-twice` | `R-DIST-7`, `R-DIST-10` | --distribution twice is an unexpected argument. |
+| `usage-version-twice` | `R-DIST-7`, `R-DIST-10` | --version twice is an unexpected argument. |
+| `usage-version-twice-without-value` | `R-DIST-7`, `R-DIST-10` | A second --version with no word after it is an unexpected argument, not a missing option. |
+| `usage-distribution-without-value` | `R-DIST-7`, `R-DIST-10` | --distribution with no word after it is a missing option. |
+| `usage-version-without-value` | `R-DIST-7`, `R-DIST-10` | --version with no word after it is a missing option. |
+| `usage-file-without-value` | `R-DIST-7`, `R-DIST-10` | --file with no word after it is a missing option. |
+| `usage-unknown-option` | `R-DIST-7`, `R-DIST-10` | An option the command does not take. |
+| `usage-id-and-file` | `R-DIST-8`, `R-DIST-10` | An id and --file together are an unexpected argument. |
+| `usage-file-and-distribution` | `R-DIST-8`, `R-DIST-10` | --file with --distribution is an unexpected argument. |
+| `usage-file-and-version` | `R-DIST-8`, `R-DIST-10` | --file with --version is an unexpected argument. |
+| `usage-nothing-to-add` | `R-DIST-8`, `R-DIST-10` | Neither an id nor --file is a missing option. |
+| `usage-id-without-distribution` | `R-DIST-8`, `R-DIST-10` | An id with no --distribution is a missing option. |
+| `usage-invalid-id` | `R-DIST-9`, `R-DIST-10` | A word that is not a component id. |
+| `usage-invalid-version` | `R-DIST-9`, `R-DIST-10` | A version with two numbers. |
+| `usage-version-leading-zero` | `R-DIST-9`, `R-DIST-10` | A version with a leading zero. |
+| `usage-option-as-value` | `R-DIST-7`, `R-DIST-9`, `R-DIST-10` | --version takes the next word as its value, whatever it is, so --distribution here is a bad version and not an option. |
+| `usage-help-as-value` | `R-DIST-9`, `R-DIST-10` | --version takes --help as its value, so the line is a bad version and not a request for help. |
+| `usage-earliest-word-id` | `R-DIST-7`, `R-DIST-9`, `R-DIST-10` | A bad id before an unknown option: the earliest word decides. |
+| `usage-earliest-word-option` | `R-DIST-7`, `R-DIST-9`, `R-DIST-10` | An unknown option before a bad id: the earliest word decides. |
+| `usage-second-id-invalid` | `R-DIST-7`, `R-DIST-10` | A second id that is not a component id is still an unexpected argument, not an invalid value. |
+| `usage-json` | `R-DIST-10` | A usage error with --json prints the line on standard error and no event. |
+| `usage-before-lock` | `R-DIST-10`, `R-DIST-13` | A usage error with a lock the registry refuses: the usage error comes first. |
+| `usage-component-alone` | `R-DIST-11` | ae component with no word after it. |
+| `usage-component-unknown` | `R-DIST-11` | ae component followed by a word that is not add. |
+| `help-add` | `R-DIST-12` | The help of ae component add: both usage lines, then the three options. |
+| `help-component` | `R-DIST-12` | The help of ae component lists add. |
+| `config-not-a-value` | `R-DIST-1`, `R-DIST-39` | A distribution file that is not a JSON text: refused, named and placed by the file as written, and no request is sent. |
+| `config-invalid-members` | `R-DIST-2` | A distribution file with no key does not match its schema. |
+| `config-small-order-key` | `R-DIST-2` | A distribution file that lists the all-zero key, an encoding of a point of small order, does not match its schema: refused before any request, since a signature under that key needs no private key. |
+| `config-index-without-slash` | `R-DIST-2` | An address that does not end in a slash does not match the schema. |
+| `config-missing` | `R-DIST-35`, `R-DIST-38` | A distribution file that cannot be read is an I/O failure at its path, with exit status 4. |
+| `config-refused-json` | `R-DIST-36`, `R-DIST-39` | A distribution file refused, as a JSON stream: the finding carries its place. |
+| `add-one` | `R-DIST-15`, `R-DIST-31`, `R-DIST-32`, `R-DIST-37`, `R-DIST-38` | A component with no requirement is requested, checked and stored by its digest, and ae.lock names it. The requests are the index, its signature and the jar, in that order. |
+| `add-json` | `R-DIST-36` | The same run as a JSON event stream: started with the id, then finished with the component added and nothing unchanged. |
+| `add-highest-version` | `R-DIST-20` | Without --version the highest version is added, compared as numbers. fixture.earthworks lists 1.9.0, then 1.10.0, then 1.2.0, so the highest is neither the first nor the last listed and not the highest as text. |
+| `add-version` | `R-DIST-20`, `R-DIST-22` | --version names a lower version than the highest. Its jar requires fixture.bedrock, which is added after it at its only version. |
+| `add-chain` | `R-DIST-22`, `R-DIST-31` | A component that requires one that requires another adds all three, each jar fetched after the one that names it, and each required component at its highest version. |
+| `add-diamond` | `R-DIST-22` | fixture.apex requires fixture.left and fixture.right, which both require fixture.base. The walk is breadth first, so fixture.base comes after both, and it is fetched once. |
+| `add-cycle` | `R-DIST-22` | fixture.north and fixture.south require each other. Each is added once, and the walk ends when it meets a component it has. |
+| `add-keeps-lock` | `R-DIST-32` | The lock the run reads is kept: every component and library it names stays, a component sorting before the new one and one sorting after it, and the file is written in canonical layout whatever layout it had. |
+| `add-no-lock` | `R-DIST-32` | A site with no ae.lock gets one that names the added component alone, with no library. |
+| `add-prefix` | `R-DIST-15` | The address of the distribution file has a path, and every request is that path followed by the name. |
+| `add-second-key` | `R-DIST-6` | The distribution file lists two keys and the second one signed the index. |
+| `add-index-at-limit` | `R-DIST-18` | An index of exactly 1,048,576 bytes is read. |
+| `dependency-locked` | `R-DIST-23` | fixture.transport requires fixture.infrastructure, which the lock names already, at a fingerprint the index does not list. It is not fetched, replaced or refused, and its own requirement, fixture.earthworks, is not walked into. |
+| `unchanged` | `R-DIST-24`, `R-DIST-38` | The lock names the component with the fingerprint of the chosen version and the site holds the jar. No jar is fetched, nothing is written, and the run finishes with the id unchanged. |
+| `unchanged-json` | `R-DIST-36`, `R-DIST-24` | The same run as a JSON stream: nothing added and the id unchanged. |
+| `unchanged-version` | `R-DIST-24`, `R-DIST-20` | --version names a lower version than the highest and the lock names that version, with its jar in the site: unchanged, where the highest version would be a different fingerprint. |
+| `restore-missing-jar` | `R-DIST-24`, `R-DIST-31` | The lock names the component as chosen, but the site lost its jar: the jar is fetched, checked and stored again, and the component is met as added. |
+| `restore-mismatched-jar` | `R-DIST-24`, `R-DIST-31` | The file at the jar's path has other bytes than the lock's fingerprint: the jar is fetched and replaces it. |
+| `locked-other` | `R-DIST-25`, `R-DIST-30` | The lock names the component with another fingerprint. The run is refused and the lock is never changed for a component it names. |
+| `unknown-component` | `R-DIST-21`, `R-DIST-30` | An id the index does not list. |
+| `unknown-version` | `R-DIST-21` | A version the index does not list for an id it lists. |
+| `unknown-dependency` | `R-DIST-22`, `R-DIST-30`, `R-DIST-39` | The jar requires fixture.ghost, which the index does not list. The first jar was fetched, nothing is stored, and the finding names the required id. |
+| `index-unavailable` | `R-DIST-16`, `R-DIST-39` | The host answers index.json with 404. The finding is named by the address, and no other request is sent. |
+| `index-status` | `R-DIST-16` | The host answers index.json with 500: any status but 200 is unavailable. |
+| `index-redirect` | `R-DIST-16` | A redirect to a path the host serves is not followed: the host receives one request. |
+| `signature-status` | `R-DIST-16` | The host answers index.json.sig with 500: the index is unsigned, whatever the status. |
+| `jar-status` | `R-DIST-16` | The host answers a jar with 503: unavailable, whatever the status. |
+| `signature-unavailable` | `R-DIST-16` | The host answers index.json.sig with 404: the index is unsigned. |
+| `jar-unavailable` | `R-DIST-16`, `R-DIST-30` | The host does not serve a jar the index lists, with an AE8020 finding named by the component. |
+| `connection-refused` | `R-DIST-17`, `R-DIST-38` | Nothing listens at the address: an I/O failure at the address requested, with exit status 4. |
+| `connection-refused-json` | `R-DIST-36`, `R-DIST-17` | The same I/O failure as a JSON stream. |
+| `index-over-limit` | `R-DIST-18` | An index of 1,048,577 bytes is refused as too large before it is verified or read, and the signature is not requested. |
+| `signature-wrong-key` | `R-DIST-6`, `R-DIST-39` | The index is signed, but by a key the distribution file does not list. |
+| `signature-tampered` | `R-DIST-6` | The host serves an index that differs from the one the signature covers by one character. |
+| `signature-uppercase` | `R-DIST-5` | The signature in uppercase hexadecimal digits. |
+| `signature-no-line-feed` | `R-DIST-5` | The signature with no line feed after it. |
+| `signature-extra-bytes` | `R-DIST-5` | The signature followed by a second line feed, however well it would verify. |
+| `signature-before-parse` | `R-DIST-19`, `R-DIST-13` | An index that is not JSON and that no listed key signed: the signature is refused first. |
+| `index-not-json` | `R-DIST-3`, `R-DIST-19` | An index that is not JSON, signed by a listed key. |
+| `index-duplicate-key` | `R-DIST-3` | A signed index that is a JSON text but not a value, because it repeats a key. |
+| `index-other-format` | `R-DIST-4` | A signed index of another format number does not match the schema. |
+| `index-size-out-of-range` | `R-DIST-4` | A signed index that gives a jar a length above 134,217,728. |
+| `jar-wrong-size` | `R-DIST-26`, `R-DIST-30` | A jar shorter than the index says. Its fingerprint is wrong too, but the length is checked first. |
+| `jar-longer-than-listed` | `R-DIST-26` | A jar one byte longer than the index says is refused on its length too. |
+| `jar-fingerprint-mismatch` | `R-DIST-27` | A jar of the right length with one byte changed. |
+| `jar-not-a-zip` | `R-DIST-28` | The index lists bytes that are not a zip file, with the right length and fingerprint. |
+| `jar-id-differs` | `R-DIST-29`, `R-DIST-30` | The index lists the jar of fixture.bedrock as fixture.mislabeled. The registry's check of the new lock refuses it as wrong_id, placed at the jar, and nothing is written. |
+| `later-jar-fails` | `R-DIST-27`, `R-DIST-30` | The second jar of a walk does not match its fingerprint. The first was fetched, and nothing is stored and no lock is written. |
+| `unknown-dependency-after-listed` | `R-DIST-13`, `R-DIST-15`, `R-DIST-22` | fixture.apex requires fixture.left, which the index lists, and then fixture.right, which it does not. The unlisted one is refused as soon as the jar of fixture.apex is checked, before any request for fixture.left, whose jar the host does not serve. |
+| `add-highest-patch` | `R-DIST-20` | Two versions that differ only in the patch number: 1.10.10 is higher than 1.10.2, though not as text. |
+| `add-highest-major` | `R-DIST-20` | Two versions that differ in the major number: 2.0.0 is higher than 1.9.0, whatever their minor numbers are. |
+| `pack-shared-family` | `R-DIST-29`, `R-DIST-30` | A signed block pack declares minecraft:chest, which a locked pack declares too. The registry would refuse both packs, so the run is refused with a finding at each jar and nothing is written. |
+| `pack-shared-family-after-finding` | `R-DIST-29` | The lock already has a finding of the registry (fixture.mislabeled names a jar of another id). The block pack checks run only once the lock and its components have none, so the colliding pack adds no finding and the run goes on. |
+| `jar-id-differs-twice` | `R-DIST-29` | Two ids that the index lists with one jar, both reached by the walk: the registry's wrong_id is given for each, at the one place, and both are shown. |
+| `file-locked-other` | `R-DIST-25`, `R-DIST-34` | A jar given with --file whose id the lock names with another fingerprint is refused as locked: the lock is never changed for a component it names. |
+| `file-two-refused` | `R-DIST-29` | Two jars that each require a component the lock lacks: both findings are given, in the order of the registry, placed at their jars. |
+| `file-mixed` | `R-DIST-34`, `R-DIST-37` | Three jars from disk: the first and the last are in the lock already and met as unchanged, the one between them is added. The lines come in the order of the command line. |
+| `file-mixed-json` | `R-DIST-34`, `R-DIST-36` | The same run as a JSON stream: started lists the files in the order given, finished lists the unchanged ids in the order met. |
+| `file-restored` | `R-DIST-34`, `R-DIST-31` | A jar given with --file that the lock names, but whose file the site lost: it is stored again and met as added. |
+| `signature-crlf` | `R-DIST-5` | The signature followed by a carriage return and a line feed. |
+| `index-not-utf8` | `R-DIST-3` | A signed index with a byte that is not UTF-8 is not a value. The signature is checked over the bytes served, not over text decoded from them. |
+| `signature-endless` | `R-DIST-5` | The host answers index.json.sig with its bytes and then goes on without end: the run reads 130 bytes at most and refuses the signature. |
+| `index-endless` | `R-DIST-18` | The host answers index.json without end: the run stops at 1,048,577 bytes and refuses it as too large. |
+| `index-hangs` | `R-DIST-40` | The host accepts the request for index.json and never answers: the run ends as an I/O failure with a time-out. |
+| `jar-hangs` | `R-DIST-40` | The host never answers the request for a jar: the same time-out, with nothing written. |
+| `connection-closed-twice` | `R-DIST-15`, `R-DIST-17` | The host reads the request for index.json and closes the connection with no status line, both times: the same GET is sent once more and not a third time, and the run ends as an I/O failure. |
+| `connection-closed-once` | `R-DIST-15`, `R-DIST-17` | The host closes the connection of the first request for index.json with no status line and answers the second: the run goes on, with the requests of a run that was never interrupted after the repeated one. |
+| `lock-changed-during` | `R-DIST-41` | A person edits ae.lock while the second of two jars is downloading. Just before the lock is moved into place its bytes differ from those read at the start, so the run writes no ae.lock and is refused, named by the first component it met. |
+| `lock-not-a-value` | `R-DIST-14` | A lock that is not a JSON text is refused with the registry's finding before the distribution file is read. |
+| `lock-invalid-members` | `R-DIST-14` | A lock with no libraries member does not match its schema. |
+| `lock-before-config` | `R-DIST-13`, `R-DIST-14` | A refused lock and a distribution file that cannot be read: the lock is refused first. |
+| `file-add` | `R-DIST-31`, `R-DIST-32`, `R-DIST-33`, `R-DIST-34` | Three jars from disk, in an order that is not the lock's: no request, no distribution file, ids from the component.json of each jar, jars stored in the order given, and the lock in code point order. |
+| `file-unknown-requirement` | `R-DIST-29`, `R-DIST-33` | A jar that requires a component the lock does not name: the registry's check of the new lock refuses it, and the second form does not look for the requirement. |
+| `file-not-a-jar` | `R-DIST-28`, `R-DIST-39` | A file that is not a zip file is refused, named by its path as written. |
+| `file-missing` | `R-DIST-35` | A jar that cannot be read is an I/O failure at its path. |
+| `file-same-component-twice` | `R-DIST-34` | Two files of the same bytes: the second adds nothing and is unchanged. |
+| `file-unchanged` | `R-DIST-34` | A jar the lock names already, with its fingerprint, and the site holds it: nothing is written. |
+| `file-conflict` | `R-DIST-25`, `R-DIST-34` | Two jars of one component with different bytes: the second is refused as locked. |
+| `file-json` | `R-DIST-36` | A jar from disk as a JSON stream: started lists the files as written. |
+| `refused-json` | `R-DIST-36`, `R-DIST-38` | A refusal as a JSON stream: started with the id, then refused with the finding, which has no place. |

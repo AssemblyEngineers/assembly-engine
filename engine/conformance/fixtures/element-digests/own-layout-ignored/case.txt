@@ -1,0 +1,1 @@
+Two blocks that hold the same members and differ only in spaces and line breaks have one digest. Verifies R-DIGEST-4.

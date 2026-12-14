@@ -1,0 +1,1 @@
+A fetch and a plan are both running, each holding its lock. Prune tries the fetch lock before the plan lock, so the finding is AE8023 fetch_running, though the case gives the plan's lock first. Verifies R-TILE-52.

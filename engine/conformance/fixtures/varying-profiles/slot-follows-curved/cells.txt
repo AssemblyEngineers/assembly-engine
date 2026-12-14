@@ -1,0 +1,120 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 2 64 0 east
+station 3 3 64 0 east
+station 4 4 64 0 east
+station 5 5 64 0 east
+station 6 6 64 0 east
+station 7 7 64 0 east
+station 8 8 64 0 east
+station 9 8 64 1 east
+station 10 9 64 1 east
+station 11 9 64 2 south
+station 12 10 64 2 south
+station 13 10 64 3 south
+station 14 10 64 4 south
+station 15 10 64 5 south
+station 16 10 64 6 south
+station 17 10 64 7 south
+station 18 10 64 8 south
+station 19 10 64 9 south
+station 20 10 64 10 south
+place 0 0 0 0 0 deck deck 0 64 0
+place 0 1 0 2 2 rail rail 0 66 0
+place 1 0 0 0 0 deck deck 1 64 0
+place 1 1 0 2 2 rail rail 1 66 0
+place 2 0 0 0 0 deck deck 2 64 0
+place 2 1 0 2 2 rail rail 2 66 0
+place 3 0 0 0 0 deck deck 3 64 0
+place 3 1 0 3 3 rail rail 3 67 0
+place 4 0 0 0 0 deck deck 4 64 0
+place 4 1 0 3 3 rail rail 4 67 0
+place 5 0 0 0 0 deck deck 5 64 0
+place 5 1 0 3 3 rail rail 5 67 0
+place 6 0 0 0 0 deck deck 6 64 0
+place 6 1 0 3 3 rail rail 6 67 0
+place 7 0 0 0 0 deck deck 7 64 0
+place 7 1 0 3 3 rail rail 7 67 0
+place 8 0 0 0 0 deck deck 8 64 0
+place 8 1 0 4 4 rail rail 8 68 0
+place 9 0 0 0 0 deck deck 8 64 1
+place 9 1 0 4 4 rail rail 8 68 1
+place 10 0 0 0 0 deck deck 9 64 1
+place 10 1 0 4 4 rail rail 9 68 1
+place 11 0 0 0 0 deck deck 9 64 2
+place 11 1 0 4 4 rail rail 9 68 2
+place 12 0 0 0 0 deck deck 10 64 2
+place 12 1 0 4 4 rail rail 10 68 2
+place 13 0 0 0 0 deck deck 10 64 3
+place 13 1 0 5 5 rail rail 10 69 3
+place 14 0 0 0 0 deck deck 10 64 4
+place 14 1 0 5 5 rail rail 10 69 4
+place 15 0 0 0 0 deck deck 10 64 5
+place 15 1 0 5 5 rail rail 10 69 5
+place 16 0 0 0 0 deck deck 10 64 6
+place 16 1 0 5 5 rail rail 10 69 6
+place 17 0 0 0 0 deck deck 10 64 7
+place 17 1 0 5 5 rail rail 10 69 7
+place 18 0 0 0 0 deck deck 10 64 8
+place 18 1 0 6 6 rail rail 10 70 8
+place 19 0 0 0 0 deck deck 10 64 9
+place 19 1 0 6 6 rail rail 10 70 9
+place 20 0 0 0 0 deck deck 10 64 10
+place 20 1 0 6 6 rail rail 10 70 10
+set 0 64 0 deck
+set 1 64 0 deck
+set 2 64 0 deck
+set 3 64 0 deck
+set 4 64 0 deck
+set 5 64 0 deck
+set 6 64 0 deck
+set 7 64 0 deck
+set 8 64 0 deck
+set 8 64 1 deck
+set 9 64 1 deck
+set 9 64 2 deck
+set 10 64 2 deck
+set 10 64 3 deck
+set 10 64 4 deck
+set 10 64 5 deck
+set 10 64 6 deck
+set 10 64 7 deck
+set 10 64 8 deck
+set 10 64 9 deck
+set 10 64 10 deck
+set 0 66 0 rail
+set 1 66 0 rail
+set 2 66 0 rail
+set 3 66 0 rail
+set 3 67 0 rail
+set 4 67 0 rail
+set 5 67 0 rail
+set 6 67 0 rail
+set 7 67 0 rail
+set 8 67 0 rail
+set 8 68 0 rail
+set 8 68 1 rail
+set 9 68 1 rail
+set 9 68 2 rail
+set 10 68 2 rail
+set 10 68 3 rail
+set 10 69 3 rail
+set 10 69 4 rail
+set 10 69 5 rail
+set 10 69 6 rail
+set 10 69 7 rail
+set 10 69 8 rail
+set 10 70 8 rail
+set 10 70 9 rail
+set 10 70 10 rail
+point lamps 0 0 67 1 east
+point lamps 2 2 67 1 east
+point lamps 4 4 68 1 east
+point lamps 6 6 68 1 east
+point lamps 8 8 69 1 east
+point lamps 10 9 69 2 east
+point lamps 12 9 69 2 south
+point lamps 14 9 70 4 south
+point lamps 16 9 70 6 south
+point lamps 18 9 71 8 south
+point lamps 20 9 71 10 south

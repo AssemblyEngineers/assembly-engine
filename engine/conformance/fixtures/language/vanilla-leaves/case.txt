@@ -1,0 +1,7 @@
+valid
+A site of thirteen elements in five groups: a log with one leaf on it, a log with a ring of four
+leaves around it, a row of five leaves that runs east from the ring's east leaf, three leaves
+around the log and the two leaves a world already holds there, and a log with a bough of leaves
+over a gap and a leaf under the bough. The language gives a block no meaning, so the site compiles with
+no finding. Every file is already in canonical form, so formatting leaves it unchanged.
+Verifies `R-LANG-12`, `R-LANG-22`, `R-LANG-24`.

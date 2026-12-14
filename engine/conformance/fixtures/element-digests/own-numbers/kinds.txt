@@ -1,0 +1,2 @@
+kind route
+member grade NUMBER required

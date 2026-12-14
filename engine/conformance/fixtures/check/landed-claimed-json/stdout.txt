@@ -1,0 +1,2 @@
+{"command":"check","event":"started","receipt_id":"r-000000000001","snapshot":"fd3b"}
+{"cells_claimed":2,"cells_judged":1,"event":"finished","not_checked":[],"plan_id":"p-992437b4bcb6525f","receipt_id":"r-000000000001","verdict":"landed"}

@@ -1,0 +1,36 @@
+#!/bin/sh
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+engine="$root/engine"
+
+# Keep the caller's site directory and credentials out of the build process.
+build_cli() (
+  cd "$engine"
+  set -- env -i "HOME=$HOME" "PATH=$PATH"
+  if [ -n "${JAVA_HOME:-}" ]; then
+    set -- "$@" "JAVA_HOME=$JAVA_HOME"
+  fi
+  if [ -n "${JAVA_HOME_17:-}" ]; then
+    set -- "$@" "JAVA_HOME_17=$JAVA_HOME_17"
+  fi
+  if [ -n "${JAVA_HOME_25:-}" ]; then
+    set -- "$@" "JAVA_HOME_25=$JAVA_HOME_25"
+  fi
+  if [ -n "${GRADLE_USER_HOME:-}" ]; then
+    set -- "$@" "GRADLE_USER_HOME=$GRADLE_USER_HOME"
+  fi
+  "$@" ./gradlew -q \
+    :cli:jar :engine:jar :lsp:jar :serve:jar :workspace:jar :canonical-json:jar :extension-api:jar \
+    :authoring:jar :authoring-api:jar :sync-protocol:jar :world:jar :cli:libraryJars >&2
+)
+
+build_cli
+
+java=java
+if [ -n "${JAVA_HOME:-}" ]; then
+  java="$JAVA_HOME/bin/java"
+fi
+exec "$root/bin/ae-java" "$java" \
+  "$engine/cli/build/libs:$engine/engine/build/libs:$engine/lsp/build/libs:$engine/serve/build/libs:$engine/workspace/build/libs:$engine/canonical-json/build/libs:$engine/extension-api/build/libs:$engine/authoring/build/libs:$engine/authoring-api/build/libs:$engine/sync-protocol/build/libs:$engine/world/build/libs:$engine/cli/build/library-jars" \
+  "$@"

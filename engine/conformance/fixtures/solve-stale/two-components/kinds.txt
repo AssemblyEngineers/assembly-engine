@@ -1,0 +1,13 @@
+kind carried
+member on ELEMENT required
+read on digest
+solved solved
+kind earthwork
+member road ELEMENT required
+member carried ELEMENT required
+read road digest
+read carried digest
+solved solved
+kind road
+member width INTEGER required
+solved solved

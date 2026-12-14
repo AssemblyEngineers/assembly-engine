@@ -1,0 +1,1 @@
+Prune with a dry run removes nothing and reports the file it would remove. Verifies R-SCENE-69.

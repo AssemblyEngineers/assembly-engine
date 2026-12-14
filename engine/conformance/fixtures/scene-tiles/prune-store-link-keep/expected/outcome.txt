@@ -1,0 +1,3 @@
+{"command":"prune scene","event":"started"}
+{"event":"refused","findings":[{"cause":"store_is_link","code":"AE7007","message":"The scene store cannot be pruned: store_is_link."}]}
+exit 1

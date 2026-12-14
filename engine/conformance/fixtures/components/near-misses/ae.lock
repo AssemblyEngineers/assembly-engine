@@ -1,0 +1,12 @@
+{
+  "components": {
+    "fixture.hash_map": "sha256:edfcabd30d155181c2b8527a4e2363d973679d30b861142805a2ddd612ab6559",
+    "fixture.integer_box": "sha256:62ee18c1b7cf95c1e08f6809f47d3d34f4cf7a4c03b0bf37d7c0baecb671dd0e",
+    "fixture.map_entries": "sha256:1d81772ac4a4fc9228a9fd416b592c852f7fdb0cf59e58b91db71e5a6181065b",
+    "fixture.math_root": "sha256:d817a64e8d0d33b657fa1600f10ee12c02eca75f081659a3bd11c45fc67743f6",
+    "fixture.own_enum": "sha256:3beae6f811bb1d63ff767c55c5e315665a8fce4f37b2df88370892da72ad42b7",
+    "fixture.own_record": "sha256:2b87a45d6f57d34973fee33a331cd929da2ccc480bdb3d3c5cc48b2fb0ff19d3",
+    "fixture.strict_random": "sha256:b0e2ff733c60d7bf7a995edd62a6f337751d6b9d224386d624b9f7d2e3959f56"
+  },
+  "libraries": {}
+}

@@ -1,0 +1,1 @@
+{"bounds":[[0,0,0],[9,8,7]],"groups":[["a.comp","a",true,[["empty","POSITIONS","OPTIONAL",[],[],["present",[]]],["width","NUMBER","OPTIONAL",[],[],["present",[1,2]]]]],["z.comp","z",false,[["optional","RESOURCE_ID","OPTIONAL",[],[],["absent"]]]]],"member":"route","protections":[["a",[[3,3,3],[4,4,4]]],["z",[[1,1,1],[2,2,2]]]]}

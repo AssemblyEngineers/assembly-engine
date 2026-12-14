@@ -1,0 +1,1 @@
+An optional integers member the block leaves out is absent: has gives false and integers throws IllegalStateException, and the same holds for a setting the site writes no settings block for. Verifies `R-INTS-11` and `R-INTS-12`.

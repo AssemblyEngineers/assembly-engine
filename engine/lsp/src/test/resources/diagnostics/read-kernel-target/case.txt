@@ -1,0 +1,3 @@
+The example from the brief: `shadow` reads the `shapes:body` facet of the element its `on` names, and `bust` names `floor`, a `cells` block, which publishes no facets. No stored file is selected, so this is found before any world is chosen; `podium` is offered because it passes the same check lowering applies.
+base: shapes
+inputs: none

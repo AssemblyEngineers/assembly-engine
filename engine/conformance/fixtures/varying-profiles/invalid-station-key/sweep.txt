@@ -1,0 +1,4 @@
+corner 0 64 0 0
+corner 8 64 0 0
+key station -1
+section 0 0 0 a s

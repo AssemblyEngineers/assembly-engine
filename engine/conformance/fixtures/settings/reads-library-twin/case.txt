@@ -1,0 +1,1 @@
+A component that only a library uses can register a group of the name of a used component's group. The site's block is for the used component's group alone, so a library element of the other component reads every setting as absent although the site holds a block of that name. Verifies R-SET-16.

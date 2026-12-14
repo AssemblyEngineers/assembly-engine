@@ -1,0 +1,1 @@
+A segmented sweep with a sharp turn back, its sections at -2 and -1. The two lines, moved whole cells from the segments, close in the column (5, 3) at the turn, a hole of the band of their run beside the stations there, with the offset -1. So the hole takes `edge`, the part of the section at -1 (`R-LOWER-428`).

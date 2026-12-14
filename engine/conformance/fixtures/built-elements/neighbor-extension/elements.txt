@@ -1,0 +1,2 @@
+bridge|extension|no|yes|yes|-|bridge.ae:1:8
+lamp|extension|no|yes|yes|-|lamp.ae:1:6

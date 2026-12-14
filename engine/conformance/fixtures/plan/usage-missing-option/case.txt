@@ -1,0 +1,1 @@
+A plan without one of its options is a usage error: both are required, and there is no default source and no latest.

@@ -1,0 +1,6 @@
+plain far_stone {
+  at = {
+    min = [6, 0, 2]
+    max = [6, 0, 2]
+  }
+}

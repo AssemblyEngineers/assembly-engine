@@ -1,0 +1,3 @@
+Two design files declare an element of the same name.
+base: one-box
+inputs: none

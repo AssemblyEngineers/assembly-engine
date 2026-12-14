@@ -1,0 +1,1 @@
+A comment may stand before the comma that follows an item, in a list of scalars and in a list of records, and the canonical form moves the comma ahead of the comment so that the comment is on a line of its own after the comma of the item before it. Verifies R-SHAPE-4, R-SHAPE-6 and R-SHAPE-8.

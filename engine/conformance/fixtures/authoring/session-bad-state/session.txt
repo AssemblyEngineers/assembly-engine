@@ -1,0 +1,11 @@
+begin unknown_handle
+move refused
+scratch called
+move called
+insert index_gap
+commit refused
+begin called
+remove unknown_handle
+cancel refused
+scratch called
+cancel called

@@ -1,0 +1,12 @@
+carried bridge {
+  on = trunk
+}
+
+earthwork cut {
+  road = trunk
+  carried = bridge
+}
+
+road trunk {
+  width = 5
+}

@@ -1,0 +1,1 @@
+A 200 answer that is canonical JSON but does not match the registry dump schema is not stored.

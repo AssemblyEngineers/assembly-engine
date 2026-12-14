@@ -1,0 +1,4 @@
+post|3,0,0|minecraft:oak_fence[waterlogged=false]|minecraft:air|-
+wall|1,0,2|minecraft:stone|minecraft:air|lever
+lever|1,0,1|minecraft:lever[face=wall,facing=south,powered=false]|minecraft:air|-
+slab|0,0,0|minecraft:oak_slab[type=bottom,waterlogged=false]|minecraft:air|-

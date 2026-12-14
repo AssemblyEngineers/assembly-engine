@@ -1,0 +1,10 @@
+component example.transport
+group transport
+setting min_radius INTEGER optional
+kind route
+component example.north
+group shared
+setting width INTEGER optional
+component example.south
+group shared
+setting depth INTEGER optional

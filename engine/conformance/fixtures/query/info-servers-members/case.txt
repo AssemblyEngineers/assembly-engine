@@ -1,0 +1,14 @@
+== shows
+A servers.json whose server lacks its port does not match the schema: AE8001 invalid_members, and no request is sent (R-QUERY-4).
+== command
+info
+--servers
+servers.json
+--server
+main
+== servers
+{"main": {"key": "Zml4dHVyZS1rZXk=", "sandbox": false, "sites": ["{site}"]}}
+== exit
+1
+== stdout
+AE8001 invalid_members at servers.json: servers.json is not accepted: invalid_members.

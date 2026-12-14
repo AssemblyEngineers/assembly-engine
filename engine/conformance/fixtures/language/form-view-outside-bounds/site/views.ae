@@ -1,0 +1,31 @@
+cells floor {
+  box = {
+    min = [0, 0, 0]
+    max = [15, 0, 15]
+  }
+  block = "minecraft:stone"
+}
+
+view high {
+  look = iso
+  box = {
+    min = [0, 0, 0]
+    max = [15, 16, 15]
+  }
+}
+
+view west {
+  box = {
+    min = [-1, 0, 0]
+    max = [7, 3, 7]
+  }
+  look = top
+}
+
+view whole {
+  look = top
+  box = {
+    min = [0, 0, 0]
+    max = [15, 15, 15]
+  }
+}

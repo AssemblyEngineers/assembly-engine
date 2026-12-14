@@ -1,0 +1,9 @@
+corner 0 64 0 0
+corner 10 64 0 4
+corner 10 64 10 0
+section 0 0 0 chord bottom
+section 0 4 4 chord top
+slot lamps 0 1 5 top
+brace bottom 0 0 top 0 0 4 8 0 bf bg bd bs
+brace bottom 0 0 top 0 0 -4 8 8 bf bg bd bs
+brace bottom 0 0 top 0 0 0 4 2 bf bg bd bs

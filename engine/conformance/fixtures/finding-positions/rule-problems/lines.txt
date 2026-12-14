@@ -1,0 +1,5 @@
+AE4360 failed at deck.ae:1:6: fixture.positioned/grounded: no support
+AE4360 failed at deck.ae:1:6: fixture.positioned/grounded: no support
+AE4360 failed at deck.ae:1:6: fixture.positioned/grounded: nothing under the cell
+AE4360 failed at deck.ae:1:6: fixture.positioned/grounded: nothing under the cell
+AE4360 failed at deck.ae:1:6: fixture.positioned/grounded: nothing under the cell

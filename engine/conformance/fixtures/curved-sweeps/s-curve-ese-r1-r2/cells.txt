@@ -1,0 +1,91 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 1 64 1 east
+station 3 2 64 1 east
+station 4 3 64 1 east
+station 5 4 64 1 east
+station 6 4 64 2 east
+station 7 5 64 2 east
+station 8 6 64 2 east
+station 9 6 64 3 east
+station 10 7 64 3 east
+station 11 8 64 3 east
+station 12 9 64 3 east
+station 13 9 64 4 east
+station 14 10 64 4 south
+station 15 10 64 5 south
+station 16 9 64 5 south
+station 17 9 64 6 south
+station 18 9 64 7 south
+station 19 9 64 8 south
+station 20 8 64 8 south
+station 21 8 64 9 south
+station 22 8 64 10 south
+station 23 7 64 10 south
+station 24 7 64 11 south
+station 25 7 64 12 south
+station 26 7 64 13 south
+station 27 7 64 14 south
+station 28 7 64 15 east
+station 29 8 64 15 east
+station 30 9 64 15 east
+station 31 10 64 15 east
+station 32 10 64 16 east
+station 33 11 64 16 east
+station 34 12 64 16 east
+station 35 12 64 17 east
+station 36 13 64 17 east
+station 37 14 64 17 east
+station 38 15 64 17 east
+station 39 15 64 18 east
+station 40 16 64 18 east
+set 0 64 0 deck
+set 1 64 0 deck
+set 1 64 1 deck
+set 2 64 1 deck
+set 3 64 1 deck
+set 4 64 1 deck
+set 4 64 2 deck
+set 5 64 2 deck
+set 6 64 2 deck
+set 6 64 3 deck
+set 7 64 3 deck
+set 8 64 3 deck
+set 9 64 3 deck
+set 9 64 4 deck
+set 10 64 4 deck
+set 9 64 5 deck
+set 10 64 5 deck
+set 9 64 6 deck
+set 9 64 7 deck
+set 8 64 8 deck
+set 9 64 8 deck
+set 8 64 9 deck
+set 7 64 10 deck
+set 8 64 10 deck
+set 7 64 11 deck
+set 7 64 12 deck
+set 7 64 13 deck
+set 7 64 14 deck
+set 7 64 15 deck
+set 8 64 15 deck
+set 9 64 15 deck
+set 10 64 15 deck
+set 10 64 16 deck
+set 11 64 16 deck
+set 12 64 16 deck
+set 12 64 17 deck
+set 13 64 17 deck
+set 14 64 17 deck
+set 15 64 17 deck
+set 15 64 18 deck
+set 16 64 18 deck
+point lamps 0 0 64 2 east
+point lamps 5 4 64 3 east
+point lamps 10 7 64 5 east
+point lamps 15 8 64 5 south
+point lamps 20 6 64 8 south
+point lamps 25 5 64 12 south
+point lamps 30 9 64 17 east
+point lamps 35 12 64 19 east
+point lamps 40 16 64 20 east

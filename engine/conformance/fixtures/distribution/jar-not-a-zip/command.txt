@@ -1,0 +1,5 @@
+component
+add
+fixture.broken
+--distribution
+{config}/distribution.json

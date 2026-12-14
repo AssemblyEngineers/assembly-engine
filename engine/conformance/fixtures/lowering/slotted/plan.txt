@@ -1,0 +1,48 @@
+element causeway
+element cleat
+element fender
+element quay
+element stake
+element verge
+role shapes:body body false
+write 9 0 1 minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] minecraft:air cleat shapes:body
+write 8 0 2 minecraft:dirt minecraft:air causeway shapes:body
+write 9 0 2 minecraft:stone minecraft:air cleat shapes:body
+write 8 0 3 minecraft:dirt minecraft:air causeway shapes:body
+write 8 0 4 minecraft:dirt minecraft:air causeway shapes:body
+write 9 0 4 minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] minecraft:air cleat shapes:body
+write 12 0 4 minecraft:dirt minecraft:air quay shapes:body
+write 13 0 4 minecraft:dirt minecraft:air quay shapes:body
+write 14 0 4 minecraft:dirt minecraft:air quay shapes:body
+write 8 0 5 minecraft:dirt minecraft:air causeway shapes:body
+write 9 0 5 minecraft:stone minecraft:air cleat shapes:body
+write 12 0 5 minecraft:dirt minecraft:air quay shapes:body
+write 8 0 6 minecraft:dirt minecraft:air causeway shapes:body
+write 12 0 6 minecraft:dirt minecraft:air quay shapes:body
+write 8 0 7 minecraft:dirt minecraft:air causeway shapes:body
+write 2 0 8 minecraft:dirt minecraft:air causeway shapes:body
+write 3 0 8 minecraft:dirt minecraft:air causeway shapes:body
+write 4 0 8 minecraft:dirt minecraft:air causeway shapes:body
+write 5 0 8 minecraft:dirt minecraft:air causeway shapes:body
+write 6 0 8 minecraft:dirt minecraft:air causeway shapes:body
+write 7 0 8 minecraft:dirt minecraft:air causeway shapes:body
+write 8 0 8 minecraft:dirt minecraft:air causeway shapes:body
+write 0 0 9 minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] minecraft:air stake shapes:body
+write 2 0 9 minecraft:stone minecraft:air cleat shapes:body
+write 3 0 9 minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false] minecraft:air cleat shapes:body
+write 5 0 9 minecraft:stone minecraft:air cleat shapes:body
+write 6 0 9 minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false] minecraft:air cleat shapes:body
+write 8 0 9 minecraft:stone minecraft:air cleat shapes:body
+write 9 0 9 minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false] minecraft:air cleat shapes:body
+write 0 0 10 minecraft:stone minecraft:air stake shapes:body
+write 0 0 11 minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] minecraft:air stake shapes:body
+write 0 0 12 minecraft:stone minecraft:air stake shapes:body
+write 0 0 13 minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] minecraft:air stake shapes:body
+write 0 0 14 minecraft:stone minecraft:air stake shapes:body
+write 11 1 4 minecraft:oak_stairs[facing=west,half=bottom,shape=straight,waterlogged=false] minecraft:air fender shapes:body
+write 12 1 4 minecraft:bedrock minecraft:air fender shapes:body
+write 13 1 4 minecraft:bedrock minecraft:air fender shapes:body
+write 14 1 4 minecraft:bedrock minecraft:air fender shapes:body
+write 12 1 5 minecraft:bedrock minecraft:air fender shapes:body
+write 12 1 6 minecraft:bedrock minecraft:air fender shapes:body
+write 12 1 7 minecraft:oak_stairs[facing=south,half=bottom,shape=straight,waterlogged=false] minecraft:air fender shapes:body

@@ -1,0 +1,1 @@
+Lava at the source, level 2 and level 4: the heights of the table, the still texture below and above, the flowing texture on the sides and the tint of no color. Verifies R-SCENE-77, R-SCENE-79, R-SCENE-82 and R-SCENE-93.

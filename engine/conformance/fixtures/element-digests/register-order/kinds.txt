@@ -1,0 +1,4 @@
+kind route
+member width INTEGER required
+read width digest
+read width digest

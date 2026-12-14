@@ -1,0 +1,39 @@
+ridge a {
+  radius = 3
+}
+
+ridge b {
+  radius = 1.5
+}
+
+ridge c {
+  radius = 1/2
+}
+
+ridge d {
+  radius = "3"
+}
+
+ridge e {
+  radius = three
+}
+
+ridge f {
+  radius = {}
+}
+
+ridge g {
+  radius = [3, "0"]
+}
+
+ridge h {
+  radius = [3, zero]
+}
+
+ridge i {
+  radius = [3, [0]]
+}
+
+ridge j {
+  radius = [{}]
+}

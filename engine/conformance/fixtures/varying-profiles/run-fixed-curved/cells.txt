@@ -1,0 +1,126 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 2 64 0 east
+station 3 3 64 0 east
+station 4 4 64 0 east
+station 5 5 64 0 east
+station 6 6 64 0 east
+station 7 7 64 0 east
+station 8 8 64 0 east
+station 9 8 64 1 east
+station 10 9 64 1 east
+station 11 9 64 2 south
+station 12 10 64 2 south
+station 13 10 64 3 south
+station 14 10 64 4 south
+station 15 10 64 5 south
+station 16 10 64 6 south
+station 17 10 64 7 south
+station 18 10 64 8 south
+station 19 10 64 9 south
+station 20 10 64 10 south
+set 0 64 -3 kerb
+set 1 64 -3 kerb
+set 2 64 -3 kerb
+set 3 64 -3 kerb
+set 4 64 -3 kerb
+set 5 64 -3 kerb
+set 6 64 -3 kerb
+set 7 64 -3 kerb
+set 8 64 -3 kerb
+set 9 64 -3 kerb
+set 9 64 -2 kerb
+set 10 64 -2 kerb
+set 10 64 -1 kerb
+set 11 64 -1 kerb
+set 0 64 0 deck
+set 1 64 0 deck
+set 2 64 0 deck
+set 3 64 0 deck
+set 4 64 0 deck
+set 5 64 0 deck
+set 6 64 0 deck
+set 7 64 0 deck
+set 8 64 0 deck
+set 11 64 0 kerb
+set 12 64 0 kerb
+set 8 64 1 deck
+set 9 64 1 deck
+set 12 64 1 kerb
+set 13 64 1 kerb
+set 9 64 2 deck
+set 10 64 2 deck
+set 13 64 2 kerb
+set 10 64 3 deck
+set 13 64 3 kerb
+set 10 64 4 deck
+set 13 64 4 kerb
+set 10 64 5 deck
+set 13 64 5 kerb
+set 10 64 6 deck
+set 13 64 6 kerb
+set 10 64 7 deck
+set 13 64 7 kerb
+set 10 64 8 deck
+set 13 64 8 kerb
+set 10 64 9 deck
+set 13 64 9 kerb
+set 10 64 10 deck
+set 13 64 10 kerb
+set 0 65 -3 kerb
+set 1 65 -3 kerb
+set 2 65 -3 kerb
+set 3 65 -3 kerb
+set 4 65 -3 kerb
+set 5 65 -3 kerb
+set 6 65 -3 kerb
+set 7 65 -3 kerb
+set 8 65 -3 kerb
+set 9 65 -3 kerb
+set 9 65 -2 kerb
+set 10 65 -2 kerb
+set 10 65 -1 kerb
+set 11 65 -1 kerb
+set 11 65 0 kerb
+set 12 65 0 kerb
+set 12 65 1 kerb
+set 13 65 1 kerb
+set 13 65 2 kerb
+set 0 65 3 wall
+set 1 65 3 wall
+set 2 65 3 wall
+set 3 65 3 wall
+set 4 65 3 wall
+set 5 65 3 wall
+set 6 65 3 wall
+set 7 65 3 wall
+set 13 65 3 kerb
+set 7 65 4 wall
+set 13 65 4 kerb
+set 7 65 5 wall
+set 13 65 5 kerb
+set 7 65 6 wall
+set 13 65 6 kerb
+set 7 65 7 wall
+set 13 65 7 kerb
+set 7 65 8 wall
+set 13 65 8 kerb
+set 7 65 9 wall
+set 13 65 9 kerb
+set 7 65 10 wall
+set 13 65 10 kerb
+set 0 66 3 wall
+set 1 66 3 wall
+set 2 66 3 wall
+set 3 66 3 wall
+set 4 66 3 wall
+set 5 66 3 wall
+set 6 66 3 wall
+set 7 66 3 wall
+set 7 66 4 wall
+set 7 66 5 wall
+set 7 66 6 wall
+set 7 66 7 wall
+set 7 66 8 wall
+set 7 66 9 wall
+set 7 66 10 wall

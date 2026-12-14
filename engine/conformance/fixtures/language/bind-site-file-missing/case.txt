@@ -1,0 +1,3 @@
+invalid
+A site with a design file and no `site.ae`. The finding names the missing file and has no
+line or column. Verifies `R-LANG-9`.

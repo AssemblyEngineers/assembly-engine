@@ -1,0 +1,1 @@
+An empty list with a comment is written as the bracket, the comment and the closing bracket on three lines. Verifies R-SHAPE-6 and R-SHAPE-8.

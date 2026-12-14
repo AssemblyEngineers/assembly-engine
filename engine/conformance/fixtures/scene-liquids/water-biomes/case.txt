@@ -1,0 +1,1 @@
+Water in the biomes of a registry dump: a source in a swamp, one in a cherry grove, a waterlogged slab in the swamp, and kelp in a biome the dump does not list. Each water quad takes the water color of the biome of its cell, and the cell of the unlisted biome takes the plains water. Verifies R-SCENE-92.

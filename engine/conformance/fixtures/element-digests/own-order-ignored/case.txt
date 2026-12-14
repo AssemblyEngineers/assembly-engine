@@ -1,0 +1,1 @@
+Two blocks that hold the same members in another order have one digest. Verifies R-DIGEST-5.

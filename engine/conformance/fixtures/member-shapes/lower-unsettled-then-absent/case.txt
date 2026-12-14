@@ -1,0 +1,1 @@
+A lowerer that reads a facet that comes out unsettled and then reads through an optional element the design left out keeps unsettled_facet: the first refusal stands and the later read changes nothing. Verifies R-SHAPE-42.

@@ -1,0 +1,40 @@
+# R-STRAND-5 R-STRAND-8
+box -32 0 -32 47 31 31
+floor 0
+cell 0 0 0 stone
+cell 0 1 0 stone
+cell 1 1 0 stone
+cell 2 1 0 stone
+cell 3 1 0 stone
+cell 4 1 0 stone
+cell 5 1 0 stone
+cell 6 1 0 stone
+cell 7 1 0 stone
+cell 8 1 0 stone
+cell 9 1 0 stone
+cell 10 1 0 stone
+cell 11 1 0 stone
+cell 12 1 0 stone
+cell 13 1 0 stone
+cell 14 1 0 stone
+cell 15 1 0 stone
+cell 16 1 0 stone
+cell 17 1 0 stone
+remove 0 1 0
+expect 1 1 0
+expect 2 1 0
+expect 3 1 0
+expect 4 1 0
+expect 5 1 0
+expect 6 1 0
+expect 7 1 0
+expect 8 1 0
+expect 9 1 0
+expect 10 1 0
+expect 11 1 0
+expect 12 1 0
+expect 13 1 0
+expect 14 1 0
+expect 15 1 0
+expect 16 1 0
+expect 17 1 0

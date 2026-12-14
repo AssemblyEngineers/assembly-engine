@@ -1,0 +1,38 @@
+# A queued start overlaps both a pending control and buffers awaiting full text.
+client notify textDocument/didOpen 1 uri=a
+compile takes
+client request 1 ae/job/start 100 component=fixture.gate element=steep snapshot=aaaa solver=profile
+client garbage 1
+client request 2 ae/tool/list 1
+client request 3 ae/tool/begin 1
+client notify ae/tool/move 1 session=1 handle=corner index=0
+= worker #1 ae/job/start
+= client #null error -32700 Parse error | ae/resync | #2 error -32801 Content modified | #3 error -32801 Content modified
+compile takes
+= waiting a
+client request 4 ae/tool/list 1
+client request 5 ae/tool/begin 1
+= client #null error -32700 Parse error | ae/resync | #2 error -32801 Content modified | #3 error -32801 Content modified | #4 error -32801 Content modified | #5 error -32801 Content modified
+client notify textDocument/didChange 1 uri=a full=yes
+compile takes
+= waiting -
+client request 6 ae/tool/list 1
+= client #null error -32700 Parse error | ae/resync | #2 error -32801 Content modified | #3 error -32801 Content modified | #4 error -32801 Content modified | #5 error -32801 Content modified | #6 error -32803 Job running start=1
+worker takes
+worker answers 1
+= jobs 46ade70d63aa:running
+client garbage 1
+client request 7 ae/tool/list 1
+client request 8 ae/tool/begin 1
+client notify ae/tool/move 1 session=1 handle=corner index=0
+= worker -
+= client #null error -32700 Parse error | ae/resync | #2 error -32801 Content modified | #3 error -32801 Content modified | #4 error -32801 Content modified | #5 error -32801 Content modified | #6 error -32803 Job running start=1 | #1 result job=46ade70d63aa | #null error -32700 Parse error | ae/resync | #7 error -32801 Content modified | #8 error -32801 Content modified
+compile takes
+= waiting a
+client request 9 ae/tool/list 1
+client request 10 ae/tool/begin 1
+= client #null error -32700 Parse error | ae/resync | #2 error -32801 Content modified | #3 error -32801 Content modified | #4 error -32801 Content modified | #5 error -32801 Content modified | #6 error -32803 Job running start=1 | #1 result job=46ade70d63aa | #null error -32700 Parse error | ae/resync | #7 error -32801 Content modified | #8 error -32801 Content modified | #9 error -32801 Content modified | #10 error -32801 Content modified
+client notify textDocument/didChange 1 uri=a full=yes
+compile takes
+client request 11 ae/tool/begin 1
+= client #null error -32700 Parse error | ae/resync | #2 error -32801 Content modified | #3 error -32801 Content modified | #4 error -32801 Content modified | #5 error -32801 Content modified | #6 error -32803 Job running start=1 | #1 result job=46ade70d63aa | #null error -32700 Parse error | ae/resync | #7 error -32801 Content modified | #8 error -32801 Content modified | #9 error -32801 Content modified | #10 error -32801 Content modified | #11 error -32803 Job running 46ade70d63aa

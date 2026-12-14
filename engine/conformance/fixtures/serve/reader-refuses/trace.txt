@@ -1,0 +1,15 @@
+# Requests for the worker before initialize and while open documents resynchronize are answered by
+# the reader, so no worker starts for them.
+uninitialized
+client request 1 ae/tool/list 60
+= client #1 error -32002 Server not initialized
+= started worker 0
+client request 2 initialize 200
+client garbage 30
+client request 3 ae/job/list 60
+= client #1 error -32002 Server not initialized | #2 result | #null error -32700 Parse error | ae/resync | #3 error -32801 Content modified
+= started worker 0
+compile takes
+client request 4 ae/job/list 60
+= worker #4 ae/job/list
+= started worker 1

@@ -1,0 +1,53 @@
+element arrow
+element bank
+element beam
+element bed
+element bog
+element cut
+element duct
+element dune
+element heap
+element hill
+element knoll
+element lane
+element mound
+element pipe
+element pit
+element road
+element tube
+element tunnel
+element wall
+element zebra
+role core:base body false
+role shapes:body body false
+role shapes:earth earth false
+role shapes:envelope envelope false
+role shapes:overlay overlay false
+role shapes:surface surface true
+write 1 -1 2 minecraft:bedrock minecraft:stone wall core:base
+write 2 -1 2 minecraft:dirt minecraft:stone hill shapes:earth
+clear 3 -1 2 minecraft:stone tunnel shapes:envelope
+write 4 -1 2 minecraft:grass_block[snowy=false] minecraft:stone beam shapes:body
+write 6 -1 2 minecraft:dirt minecraft:stone duct shapes:envelope
+write 7 -1 2 minecraft:dirt minecraft:stone duct shapes:envelope
+write 8 -1 2 minecraft:grass_block[snowy=false] minecraft:stone knoll shapes:earth
+write 9 -1 2 minecraft:dirt minecraft:stone mound shapes:earth
+write 10 -1 2 minecraft:dirt minecraft:stone mound shapes:earth
+clear 11 -1 2 minecraft:stone - -
+clear 12 -1 2 minecraft:stone - -
+write 13 -1 2 minecraft:dirt minecraft:stone bank shapes:earth
+write 1 -1 4 minecraft:grass_block[snowy=false] minecraft:stone bed shapes:earth
+write 2 -1 4 minecraft:grass_block[snowy=false] minecraft:stone bed shapes:earth
+write 3 -1 4 minecraft:dirt minecraft:stone bog shapes:earth
+clear 9 -1 4 minecraft:stone pipe shapes:envelope
+clear 10 -1 4 minecraft:stone pipe shapes:envelope
+clear 11 -1 4 minecraft:stone tube shapes:envelope
+write 12 -1 4 minecraft:dirt minecraft:stone dune shapes:earth
+write 13 -1 4 minecraft:dirt minecraft:stone dune shapes:earth
+write 14 -1 4 minecraft:dirt minecraft:stone heap shapes:earth
+write 1 -1 6 minecraft:grass_block[snowy=false] minecraft:stone road shapes:surface
+write 2 -1 6 minecraft:dirt minecraft:stone arrow shapes:overlay road
+write 3 -1 6 minecraft:grass_block[snowy=false] minecraft:stone road shapes:surface
+write 5 -1 6 minecraft:grass_block[snowy=false] minecraft:stone lane shapes:surface
+write 6 -1 6 minecraft:bedrock minecraft:stone zebra shapes:overlay lane
+write 7 -1 6 minecraft:grass_block[snowy=false] minecraft:stone lane shapes:surface

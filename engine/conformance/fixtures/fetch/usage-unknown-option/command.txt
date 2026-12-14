@@ -1,0 +1,8 @@
+fetch
+registry
+--servers
+servers.json
+--server
+main
+--foo
+x

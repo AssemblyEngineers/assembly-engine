@@ -1,0 +1,15 @@
+== shows
+The value of every option other than `--game` must not be empty, so an empty `--client` is `invalid_value` (R-ASSETS-4, R-ASSETS-5, R-ASSETS-6).
+== command
+assets
+build
+--game
+1.20.1
+--client
+
+--out
+o.zip
+== exit
+2
+== stderr
+AE1003 invalid_value: The command line is not accepted: invalid_value.

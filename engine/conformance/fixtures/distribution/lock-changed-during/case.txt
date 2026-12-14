@@ -1,0 +1,1 @@
+A person edits ae.lock while the second of two jars is downloading. Just before the lock is moved into place its bytes differ from those read at the start, so the run writes no ae.lock and is refused, named by the first component it met. Verifies R-DIST-41.

@@ -1,0 +1,3 @@
+invalid
+Two integers one past each end of the signed 64-bit range. The file matches the grammar, and
+each integer out of range gets a finding at its first character. Verifies `R-LANG-7`.

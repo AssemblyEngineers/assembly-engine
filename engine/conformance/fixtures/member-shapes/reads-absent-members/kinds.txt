@@ -1,0 +1,13 @@
+kind junction
+member arms ELEMENTS optional
+member via ELEMENT optional
+member mode CHOICE optional a b
+member rows RECORDS optional
+field rows from INTEGER required
+member weight INTEGER optional
+read arms facet shapes:frame
+read via facet shapes:frame
+read via feature size
+read via composed shapes:frame
+read arms feature size
+read arms composed shapes:frame

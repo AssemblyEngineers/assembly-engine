@@ -1,0 +1,1 @@
+{"code":-32602,"data":{"finding":{"cause":"model_number","code":"AE7006","message":"The scene request ae/scene/tiles cannot be answered: model_number.","name":"ae/scene/tiles"}},"message":"Invalid params"}

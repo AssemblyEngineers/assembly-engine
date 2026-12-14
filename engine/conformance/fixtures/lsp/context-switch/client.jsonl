@@ -1,0 +1,13 @@
+{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{"experimental":{"ae":{"status":true}}},"initializationOptions":{"ae":{"context":{"registry":"0fd2"}}},"processId":null,"rootUri":"file:///site"}}
+{"jsonrpc":"2.0","method":"initialized","params":{}}
+{"id":2,"jsonrpc":"2.0","method":"ae/setContext","params":{"snapshot":"ffff"}}
+{"id":3,"jsonrpc":"2.0","method":"ae/context"}
+{"id":4,"jsonrpc":"2.0","method":"ae/setContext","params":{"snapshot":"sha256:bda5"}}
+{"id":5,"jsonrpc":"2.0","method":"ae/elements"}
+{"id":6,"jsonrpc":"2.0","method":"ae/setContext","params":{"snapshot":"bda553f67f242b910b86c6b2b82363ecbf609b26942769601719cf945125a3a7"}}
+{"id":7,"jsonrpc":"2.0","method":"ae/setContext","params":{"registry":null}}
+{"id":8,"jsonrpc":"2.0","method":"ae/setContext","params":{}}
+{"id":9,"jsonrpc":"2.0","method":"ae/context","params":{}}
+{"id":10,"jsonrpc":"2.0","method":"ae/setContext","params":{"registry":"0fd2c7ae"}}
+{"id":11,"jsonrpc":"2.0","method":"shutdown"}
+{"jsonrpc":"2.0","method":"exit"}

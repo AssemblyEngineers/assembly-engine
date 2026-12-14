@@ -1,0 +1,1 @@
+A segmented path out along x and straight back, the band from -1 to 1. Going out, the line at -1 is the row at z -1 and the line at 1 the row at z 1; coming back, each is the other's row. So every cell of either row is on the lines at -1 and 1, of one size, and takes -1, the negative one (`R-LOWER-425`).

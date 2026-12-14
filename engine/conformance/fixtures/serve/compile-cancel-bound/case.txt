@@ -1,0 +1,1 @@
+A change fills the compile queue to exactly 64 MiB while the compile process holds a hover, and a cancel of that hover overflows it. The replacement receives the queued change and the client is asked to resynchronize. Verifies `R-SERVE-18`, `R-SERVE-20`, `R-SERVE-94`.

@@ -1,0 +1,1 @@
+`settings.ae` holds another group's block and ends in a line feed. A first write of a choice appends a block after one more line feed, and its text is the quoted word: R-SETTINGUI-8, R-SETTINGUI-9, R-SETTINGUI-10.

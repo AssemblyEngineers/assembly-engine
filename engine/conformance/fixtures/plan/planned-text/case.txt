@@ -1,0 +1,1 @@
+A plan against the full digest of a stored snapshot and of a stored registry dump is written, and the command prints its path.

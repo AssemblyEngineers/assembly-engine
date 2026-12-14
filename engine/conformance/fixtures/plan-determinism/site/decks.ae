@@ -1,0 +1,22 @@
+deck crossing {
+  span = {min = [3, 5, 1] max = [8, 5, 6]}
+  grade = 6.250
+  lift = 0.50
+  waypoints = [[3, 6, 1], [4, 6, 1], [5, 6, 1], [6, 6, 1], [7, 6, 1], [8, 6, 1], [3, 6, 6], [4, 6, 6], [5, 6, 6], [6, 6, 6], [7, 6, 6], [8, 6, 6], [5, 6, 2], [6, 6, 2]]
+  owner = "town:hall"
+  mode = viaduct
+  profile = "crossing.bin"
+  piers = [{at = 4 height = 2 style = plain}, {at = 7 height = 1 style = ribbed}, {at = 4 height = 1 style = plain}]
+  arms = [west_abut, east_abut]
+}
+
+deck   steep{
+  span = {min = [3, 3, 7] max = [8, 3, 9]}
+  grade = 19/2
+      lift = 2/4
+  mode = tunnel
+  after = crossing
+  piers = [{at = 5 height = 2 style = ribbed}]
+}
+
+tail loose {}

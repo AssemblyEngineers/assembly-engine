@@ -1,0 +1,3 @@
+# R-STRAND-1 R-STRAND-11
+missing-registry
+start-error -32801 Content modified

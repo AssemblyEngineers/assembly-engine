@@ -1,0 +1,5 @@
+settings transport {
+  pace = slow
+  lighting = "lamps"
+  paving = gravel
+}

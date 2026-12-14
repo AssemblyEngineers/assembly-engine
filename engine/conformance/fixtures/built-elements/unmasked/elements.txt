@@ -1,0 +1,4 @@
+crates|cells|no|no|no|-|crates.ae:1:7
+plinth|cells|no|no|no|-|plinth.ae:1:7
+stairs|cells|no|no|no|-|stairs.ae:1:7
+wall|cells|no|no|no|-|wall.ae:1:6

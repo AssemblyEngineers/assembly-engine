@@ -1,0 +1,12 @@
+route a {
+  width = 4
+  after = z
+}
+
+route m {
+  width = 4
+}
+
+route z {
+  width = 4
+}

@@ -1,0 +1,5 @@
+plot north {
+  lots = [
+    { area = { min = [5, 0, 0] max = [1, 0, 0] } owner = "Bad Id" }
+  ]
+}

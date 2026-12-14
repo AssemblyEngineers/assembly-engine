@@ -1,0 +1,2 @@
+wall|3,0,0|minecraft:stone|minecraft:air|-
+inlet|0,0,0|minecraft:air;minecraft:water|minecraft:oak_door[half=lower];minecraft:oak_door[half=upper]|-

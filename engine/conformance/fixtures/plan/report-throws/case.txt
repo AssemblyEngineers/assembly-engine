@@ -1,0 +1,1 @@
+On the site of the report fixtures, the bomb boom has a contributor that throws an IllegalStateException. The exception is no finding: it aborts the compile with no plan, and the command ends with an engine fault, exit status 3, naming the exception (R-LOWER-337, R-LOWER-336, architecture 8.8). A plan that swallowed the exception would be written, with no file for bomb.

@@ -1,0 +1,5 @@
+bank|3,0,0|minecraft:stone|minecraft:air|-
+pool|4,0,0|minecraft:water[level=0]|minecraft:air|-
+lantern|0,1,0|minecraft:lantern[hanging=false]|minecraft:air|slab
+slab|0,0,0|minecraft:oak_slab[type=top,waterlogged=true]|minecraft:air|-
+lake|8,0,0|minecraft:water[level=0]|minecraft:air|-

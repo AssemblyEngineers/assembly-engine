@@ -1,0 +1,2 @@
+bridge|cells|no|no|no|-|bridge.ae:1:7
+floor|cells|no|no|no|-|floor.ae:1:7

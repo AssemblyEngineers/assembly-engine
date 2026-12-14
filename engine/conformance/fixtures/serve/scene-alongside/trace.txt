@@ -1,0 +1,29 @@
+# The compile process takes a tiles request and, while it builds the tiles, takes every message
+# behind it: a second tiles request, a cell read, a status and a change. It answers each request
+# when its own work is done, so the later ones reach the client first.
+client request 1 ae/scene/tiles 400
+compile takes
+= taken compile 1
+client request 2 ae/scene/tiles 400
+client request 3 ae/scene/designCells 200
+client request 4 ae/status 40
+client notify textDocument/didChange 300
+= compile #2 ae/scene/tiles | #3 ae/scene/designCells | #4 ae/status | textDocument/didChange
+compile takes
+compile takes
+compile takes
+compile takes
+= compile -
+= taken compile 1,2,3,4
+compile answers 4 100
+compile answers 3 300
+= client #4 result | #3 result
+client reads
+client reads
+= client -
+compile answers 2 900
+= client #2 result
+= taken compile 1
+compile answers 1 900
+= client #2 result | #1 result
+= taken compile -

@@ -1,0 +1,36 @@
+{
+  "minecraft:grass_block": {
+    "mask": {
+      "fields": [],
+      "properties": [],
+      "transition": []
+    },
+    "merge": [
+      "snowy"
+    ]
+  },
+  "minecraft:oak_fence": {
+    "mask": {
+      "fields": [],
+      "properties": [],
+      "transition": []
+    },
+    "merge": [
+      "east",
+      "north",
+      "south",
+      "waterlogged",
+      "west"
+    ]
+  },
+  "minecraft:oak_stairs": {
+    "mask": {
+      "fields": [],
+      "properties": [],
+      "transition": []
+    },
+    "merge": [
+      "waterlogged"
+    ]
+  }
+}

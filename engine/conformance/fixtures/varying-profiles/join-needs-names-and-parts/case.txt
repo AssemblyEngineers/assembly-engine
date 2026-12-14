@@ -1,0 +1,1 @@
+Three keys of one section each, whose heights would interpolate: the first two differ only in the part's variant and the last two only in the section's name, so no two are joined and each holds until the next, a step at station 4 and at station 8 (`R-LOWER-403`).

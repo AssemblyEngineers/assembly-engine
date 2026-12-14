@@ -1,0 +1,21 @@
+== shows
+Two entries past the bound are two findings, in the order of the entry names, and the entries together are past the total bound as well, which is not reported while an entry is too large (R-ASSETS-19, R-ASSETS-20).
+== exit
+1
+== stdout
+AE7020 entry_too_large: The asset input p.zip!/assets/minecraft/textures/block/a.png cannot be used: entry_too_large.
+AE7020 entry_too_large: The asset input p.zip!/assets/minecraft/textures/block/b.png cannot be used: entry_too_large.
+== findings
+AE7020 entry_too_large - -
+AE7020 entry_too_large - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--pack
+p.zip
+--out
+out.zip

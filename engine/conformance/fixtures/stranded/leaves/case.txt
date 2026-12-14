@@ -1,0 +1,28 @@
+# R-STRAND-7 R-STRAND-8
+box -16 0 -16 15 31 15
+floor 0
+cell 0 0 0 stone
+cell 1 0 0 stone
+cell 2 0 0 stone
+cell 3 0 0 stone
+cell 4 0 0 stone
+cell 5 0 0 stone
+cell 6 0 0 stone
+cell 7 0 0 stone
+cell 1 0 1 stone
+cell 0 1 0 log
+cell 1 1 0 leaf
+cell 2 1 0 leaf
+cell 3 1 0 leaf
+cell 4 1 0 leaf
+cell 5 1 0 leaf
+cell 6 1 0 leaf
+cell 7 1 0 leaf
+cell 1 1 1 kept
+remove 0 1 0
+expect 1 1 0
+expect 2 1 0
+expect 3 1 0
+expect 4 1 0
+expect 5 1 0
+expect 6 1 0

@@ -1,0 +1,1 @@
+With --rollback, a render whose image is not before is invalid_value (R-REVIEW-10, R-REVIEW-12).

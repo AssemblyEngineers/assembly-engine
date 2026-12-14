@@ -1,0 +1,7 @@
+a_deck|deck|bridge/minecraft:stone|-|a_deck.ae:1:6
+b_deck|deck|bridge/minecraft:stone|-|b_deck.ae:1:6
+c_deck|deck|bridge/minecraft:stone|-|c_deck.ae:1:6
+d_deck|deck|bridge/minecraft:stone|-|d_deck.ae:1:6
+e_deck|deck|bridge/minecraft:stone|-|e_deck.ae:1:6
+f_deck|deck|bridge/minecraft:stone|-|f_deck.ae:1:6
+road|road|-|-|road.ae:1:6

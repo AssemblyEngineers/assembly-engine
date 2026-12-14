@@ -1,0 +1,10 @@
+track causeway {
+  start = {
+    min = [2, 0, 4]
+    max = [2, 0, 4]
+  }
+  end = {
+    min = [10, 0, 4]
+    max = [10, 0, 4]
+  }
+}

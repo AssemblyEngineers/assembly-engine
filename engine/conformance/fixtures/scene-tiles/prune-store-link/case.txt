@@ -1,0 +1,1 @@
+A site whose .ae/scene is a symbolic link to another folder, which holds a tile and a scratch file: prune is refused with store_is_link, prints its finding line and ends with exit status 1, and removes nothing behind the link. Verifies R-SCENE-75 and R-SCENE-76.

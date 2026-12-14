@@ -1,0 +1,2 @@
+a_empty|cell|10,0,0|body|roadmarks:marker|facing=north|{}
+b_lane|solid|0,0,0|2,0,0|body|roadmarks:marker|facing=north|{"lanes":[3],"meta":{"tint":9},"style":"dashed"}

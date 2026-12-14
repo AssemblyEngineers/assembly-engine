@@ -1,0 +1,1 @@
+The Setting a component receives is the engine's guarded proxy, which has the hash code 0 and the text setting, whichever setting it is of. Verifies R-SET-19.

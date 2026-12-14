@@ -1,0 +1,1 @@
+A layer named twice is refused. Verifies R-SCENE-16.

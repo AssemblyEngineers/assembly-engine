@@ -1,0 +1,267 @@
+package org.assemblyengine.cli;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.concurrent.ExecutionException;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.DigestPrefix;
+import org.assemblyengine.engine.core.EditorInputs;
+import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.EngineFault;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.lsp.StandaloneCapture;
+import org.assemblyengine.serve.JobLedger;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.Parameters;
+
+/// Runs one solver from a saved-site capture and retains its proposed result, or with `--stale`
+/// runs every pending element's solver and retains the proposals as one review set.
+@Command(
+    name = "solve",
+    description = "Runs one solver and saves its result for review.",
+    customSynopsis =
+        "ae solve <element> --component <id> --solver <name> | --stale [--snapshot <hash>] [--registry <hash>] [--help]",
+    preprocessor = ArgumentOrder.SolveArguments.class)
+final class SolveCommand implements SiteCommand {
+  private final ChildStart childStart;
+
+  /// Starts the worker for one saved-site capture.
+  @FunctionalInterface
+  interface ChildStart {
+    /// Starts the worker in the site directory.
+    Process start(Path site, EditorInputs inputs) throws IOException;
+  }
+
+  SolveCommand() {
+    this((site, inputs) -> new ChildLauncher(site, inputs).startStandalone());
+  }
+
+  SolveCommand(ChildStart childStart) {
+    this.childStart = childStart;
+  }
+
+  static final String HELP =
+      """
+      @|bold Usage:|@ ae solve (<element> --component <id> --solver <name> | --stale) [--snapshot <hash>] [--registry <hash>] [--help]
+      Runs one solver and saves its result for review.
+            --component <id>   The component that registers the solver.
+            --solver <name>    The solver to run.
+            --stale            Solve every pending element instead, as one review set.
+            --snapshot <hash>  The stored snapshot or manifest, by a hash prefix.
+            --registry <hash>  The stored registry dump, by a hash prefix.
+            --help             Print this help, and run nothing. Not with --json.
+      """;
+
+  @Parameters(
+      index = "0",
+      arity = "0..1",
+      paramLabel = "<element>",
+      converter = Form.Name.class,
+      hidden = true)
+  String element;
+
+  @Option(
+      names = "--component",
+      order = 0,
+      paramLabel = "<id>",
+      converter = Form.ComponentId.class,
+      description = "The component that registers the solver.")
+  String component;
+
+  @Option(
+      names = "--solver",
+      order = 1,
+      paramLabel = "<name>",
+      converter = Form.Name.class,
+      description = "The solver to run.")
+  String solver;
+
+  @Option(
+      names = "--stale",
+      order = 2,
+      description = "Solve every pending element instead, as one review set.")
+  boolean stale;
+
+  @Option(
+      names = "--snapshot",
+      order = 3,
+      paramLabel = "<hash>",
+      converter = Form.Digest.class,
+      description = "The stored snapshot or manifest, by a hash prefix.")
+  DigestPrefix snapshot;
+
+  @Option(
+      names = "--registry",
+      order = 4,
+      paramLabel = "<hash>",
+      converter = Form.Digest.class,
+      description = "The stored registry dump, by a hash prefix.")
+  DigestPrefix registry;
+
+  @Override
+  public ExitCode run(Path site, EventSink events) {
+    try {
+      var inputs = new EditorInputs(Optional.ofNullable(snapshot), Optional.ofNullable(registry));
+      if (stale) return new StaleSolve(childStart, inputs).run(site, events);
+      return solveOne(site, events, inputs);
+    } catch (IOException failure) {
+      events.emit(
+          new Event.Failed(
+              new Event.Fault.Io(site.toString(), Objects.toString(failure.getMessage(), ""))));
+      return ExitCode.IO;
+    } catch (ExecutionException failure) {
+      var fault = Faults.of(Objects.requireNonNullElse(failure.getCause(), failure));
+      events.emit(new Event.Failed(fault));
+      return fault.exitCode();
+    } catch (EngineFault failure) {
+      events.emit(new Event.Failed(Faults.of(failure)));
+      return ExitCode.ENGINE_FAULT;
+    } catch (IllegalArgumentException | IllegalStateException | NullPointerException failure) {
+      events.emit(new Event.Failed(Faults.of(failure)));
+      return ExitCode.ENGINE_FAULT;
+    } catch (InterruptedException failure) {
+      Thread.currentThread().interrupt();
+      events.emit(new Event.Failed(Faults.of(failure)));
+      return ExitCode.ENGINE_FAULT;
+    }
+  }
+
+  /// Runs the one solve the line names.
+  private ExitCode solveOne(Path site, EventSink events, EditorInputs inputs)
+      throws IOException, ExecutionException, InterruptedException {
+    events.emit(new Event.SolveStarted(element, component, solver));
+    var captured = StandaloneCapture.compile(site, inputs);
+    if (!SolveAdmission.admits(element, captured.result())) {
+      var findings =
+          captured.result().findings().stream()
+              .filter(diagnostic -> diagnostic.standing() != Finding.Standing.WARNING)
+              .map(diagnostic -> diagnostic.finding())
+              .toList();
+      events.emit(new Event.SolveRefused(findings, Optional.empty()));
+      return ExitCode.REFUSED;
+    }
+    if (captured.checkpoint().isEmpty()) return refuse(events, Cause.INCOMPLETE_CAPTURE);
+
+    return solve(
+        site,
+        events,
+        inputs,
+        captured.checkpoint().orElseThrow(),
+        captured.result().bound().orElseThrow().elements());
+  }
+
+  /// Sends the pinned checkpoint before allocating a job and holds ownership until worker exit.
+  private ExitCode solve(
+      Path site,
+      EventSink events,
+      EditorInputs inputs,
+      JsonObject checkpoint,
+      List<EditorResult.Element> elements)
+      throws IOException, InterruptedException {
+    Process child = childStart.start(site, inputs);
+    try (var pipe = new WorkerPipe(child)) {
+      pipe.send(
+          Map.of(
+              "checkpoint",
+              checkpoint,
+              "component",
+              new JsonString(component),
+              "element",
+              new JsonString(element),
+              "solver",
+              new JsonString(solver)));
+      JsonObject first = pipe.take();
+      if (first.members().get("refused") instanceof JsonString refused)
+        return refuse(events, Cause.valueOf(refused.value().toUpperCase(java.util.Locale.ROOT)));
+      String binding = ((JsonString) Objects.requireNonNull(first.members().get("ready"))).value();
+      var refusal = SolverStore.admission(site, component, elements);
+      if (refusal.isPresent()) {
+        events.emit(new Event.SolveRefused(List.of(refusal.orElseThrow()), Optional.empty()));
+        return ExitCode.REFUSED;
+      }
+
+      try (var ledger = JobLedger.open(site)) {
+        // The worker is reaped before the ownership lock is released.
+        try (var reaped = pipe) {
+          String job =
+              Fingerprint.of(
+                      new JsonObject(
+                          Map.of(
+                              "component",
+                              new JsonString(component),
+                              "solver",
+                              new JsonString(solver),
+                              "element",
+                              new JsonString(element),
+                              "snapshot",
+                              new JsonString(binding),
+                              "serve",
+                              new JsonInteger(ledger.number()))))
+                  .digits();
+          ledger.register(job);
+          pipe.send(Map.of("job", new JsonString(job)));
+          return await(reaped, ledger, events);
+        }
+      }
+    }
+  }
+
+  /// Emits progress and commits retention only after receiving a completed result.
+  private ExitCode await(WorkerPipe pipe, JobLedger ledger, EventSink events)
+      throws IOException, InterruptedException {
+    try {
+      while (true) {
+        JsonObject message = pipe.take();
+        if (message.members().get("done") instanceof JsonInteger done) {
+          var total = message.members().get("total");
+          events.emit(
+              new Event.SolveProgress(
+                  done.value(),
+                  total instanceof JsonInteger value
+                      ? OptionalLong.of(value.value())
+                      : OptionalLong.empty()));
+        } else if (message.members().get("result") instanceof JsonObject result) {
+          ledger.retain();
+          String outcome =
+              ((JsonString) Objects.requireNonNull(result.members().get("outcome"))).value();
+          if (outcome.equals("done")) {
+            events.emit(new Event.SolveFinished(result));
+            return ExitCode.FINISHED;
+          }
+          Cause cause = outcome.equals("stopped") ? Cause.STOPPED : Cause.SOLVER_FAILED;
+          events.emit(new Event.SolveRefused(List.of(finding(cause)), Optional.of(result)));
+          return ExitCode.REFUSED;
+        }
+      }
+    } catch (InterruptedException interrupted) {
+      if (pipe.cancel() == WorkerPipe.Cancellation.TIMED_OUT) {
+        events.emit(
+            new Event.Failed(
+                new Event.Fault.Engine("cancel_timeout", "worker did not end after cancellation")));
+        return ExitCode.ENGINE_FAULT;
+      }
+      return refuse(events, Cause.CANCELLED);
+    }
+  }
+
+  private ExitCode refuse(EventSink events, Cause cause) {
+    events.emit(new Event.SolveRefused(List.of(finding(cause)), Optional.empty()));
+    return ExitCode.REFUSED;
+  }
+
+  private Finding finding(Cause cause) {
+    return new Finding.Named(Code.SOLVE, cause, Place.NONE, element);
+  }
+}

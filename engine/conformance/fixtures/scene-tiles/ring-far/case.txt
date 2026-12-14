@@ -1,0 +1,1 @@
+The same tile with four more stone cells two steps outside its columns, one on each side: the ring ends one cell out, so the key is the key of the plain tile and the file is the same file. Verifies R-SCENE-4, R-SCENE-7 and R-SCENE-24.

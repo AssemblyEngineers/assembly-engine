@@ -1,0 +1,139 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 2 64 0 east
+station 3 3 64 0 east
+station 4 4 64 0 east
+station 5 5 64 0 east
+station 6 6 64 0 east
+station 7 7 64 0 east
+station 8 8 64 0 east
+station 9 9 64 0 east
+station 10 10 64 0 east
+station 11 11 64 0 east
+station 12 12 64 0 east
+station 13 13 64 0 east
+station 14 14 64 0 east
+station 15 15 64 0 east
+station 16 16 64 0 east
+place 0 0 0 0 0 deck deck 0 64 0
+place 0 1 0 8 8 cable cable 0 72 0
+place 1 0 0 0 0 deck deck 1 64 0
+place 1 1 0 7 7 cable cable 1 71 0
+place 2 0 0 0 0 deck deck 2 64 0
+place 2 1 0 7 7 cable cable 2 71 0
+place 3 0 0 0 0 deck deck 3 64 0
+place 3 1 0 6 6 cable cable 3 70 0
+place 4 0 0 0 0 deck deck 4 64 0
+place 4 1 0 5 5 cable cable 4 69 0
+place 5 0 0 0 0 deck deck 5 64 0
+place 5 1 0 4 4 cable cable 5 68 0
+place 6 0 0 0 0 deck deck 6 64 0
+place 6 1 0 4 4 cable cable 6 68 0
+place 7 0 0 0 0 deck deck 7 64 0
+place 7 1 0 3 3 cable cable 7 67 0
+place 8 0 0 0 0 deck deck 8 64 0
+place 8 1 0 2 2 cable cable 8 66 0
+place 9 0 0 0 0 deck deck 9 64 0
+place 9 1 0 3 3 cable cable 9 67 0
+place 10 0 0 0 0 deck deck 10 64 0
+place 10 1 0 4 4 cable cable 10 68 0
+place 11 0 0 0 0 deck deck 11 64 0
+place 11 1 0 4 4 cable cable 11 68 0
+place 12 0 0 0 0 deck deck 12 64 0
+place 12 1 0 5 5 cable cable 12 69 0
+place 13 0 0 0 0 deck deck 13 64 0
+place 13 1 0 6 6 cable cable 13 70 0
+place 14 0 0 0 0 deck deck 14 64 0
+place 14 1 0 7 7 cable cable 14 71 0
+place 15 0 0 0 0 deck deck 15 64 0
+place 15 1 0 7 7 cable cable 15 71 0
+place 16 0 0 0 0 deck deck 16 64 0
+place 16 1 0 8 8 cable cable 16 72 0
+brace 0 0 steep east 0 72 0 0 64 0
+brace 0 2 steep east 2 71 0 2 64 0
+brace 0 4 steep east 4 69 0 4 64 0
+brace 0 6 steep east 6 68 0 6 64 0
+brace 0 8 steep east 8 66 0 8 64 0
+brace 0 10 steep east 10 68 0 10 64 0
+brace 0 12 steep east 12 69 0 12 64 0
+brace 0 14 steep east 14 71 0 14 64 0
+brace 0 16 steep east 16 72 0 16 64 0
+set 0 64 0 deck
+set 1 64 0 deck
+set 2 64 0 deck
+set 3 64 0 deck
+set 4 64 0 deck
+set 5 64 0 deck
+set 6 64 0 deck
+set 7 64 0 deck
+set 8 64 0 deck
+set 9 64 0 deck
+set 10 64 0 deck
+set 11 64 0 deck
+set 12 64 0 deck
+set 13 64 0 deck
+set 14 64 0 deck
+set 15 64 0 deck
+set 16 64 0 deck
+set 0 65 0 bs east
+set 2 65 0 bs east
+set 4 65 0 bs east
+set 6 65 0 bs east
+set 8 65 0 bs east
+set 10 65 0 bs east
+set 12 65 0 bs east
+set 14 65 0 bs east
+set 16 65 0 bs east
+set 0 66 0 bs east
+set 2 66 0 bs east
+set 4 66 0 bs east
+set 6 66 0 bs east
+set 7 66 0 cable
+set 8 66 0 cable
+set 9 66 0 cable
+set 10 66 0 bs east
+set 12 66 0 bs east
+set 14 66 0 bs east
+set 16 66 0 bs east
+set 0 67 0 bs east
+set 2 67 0 bs east
+set 4 67 0 bs east
+set 6 67 0 cable
+set 7 67 0 cable
+set 9 67 0 cable
+set 10 67 0 cable
+set 12 67 0 bs east
+set 14 67 0 bs east
+set 16 67 0 bs east
+set 0 68 0 bs east
+set 2 68 0 bs east
+set 4 68 0 cable
+set 5 68 0 cable
+set 6 68 0 cable
+set 10 68 0 cable
+set 11 68 0 cable
+set 12 68 0 cable
+set 14 68 0 bs east
+set 16 68 0 bs east
+set 0 69 0 bs east
+set 2 69 0 bs east
+set 3 69 0 cable
+set 4 69 0 cable
+set 12 69 0 cable
+set 13 69 0 cable
+set 14 69 0 bs east
+set 16 69 0 bs east
+set 0 70 0 bs east
+set 2 70 0 cable
+set 3 70 0 cable
+set 13 70 0 cable
+set 14 70 0 cable
+set 16 70 0 bs east
+set 0 71 0 cable
+set 1 71 0 cable
+set 2 71 0 cable
+set 14 71 0 cable
+set 15 71 0 cable
+set 16 71 0 cable
+set 0 72 0 cable
+set 16 72 0 cable

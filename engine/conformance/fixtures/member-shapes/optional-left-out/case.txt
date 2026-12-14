@@ -1,0 +1,1 @@
+A design that leaves out the two optional members of its kind binds without a finding. Verifies R-SHAPE-10.

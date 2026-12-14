@@ -1,0 +1,1 @@
+Case 4 of the design's comparison, a structure type. The quotes of its family and of a support's part are removed, and each record of its lists is joined on one line, the support's footprint inside its record, while each list keeps one record to a line. Verifies `R-FIX-5`, `R-FIX-8`.

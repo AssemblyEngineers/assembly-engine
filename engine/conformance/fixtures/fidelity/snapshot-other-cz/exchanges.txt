@@ -1,0 +1,5 @@
+live GET /v1/info - 200 ../sync-protocol/info/response.json
+sandbox GET /v1/info - 200 ../sync-protocol/info/response.json
+sandbox GET /v1/registry - 200 ../plan-directory/chest-payload/.ae/registry/0fd2c7aea8b8fe911e218e2fc73dfbda98a8421aa3bb9d315ae9e4d4804c40e0.json
+sandbox GET /v1/info - 200 ../sync-protocol/info/response.json
+sandbox GET /v1/snapshot?dimension=minecraft%3Aoverworld&cx=-1875&cz=-1875&count_x=1&count_z=1 - 200 answers/snapshot-other-cz.json

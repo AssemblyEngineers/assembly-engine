@@ -1,0 +1,4 @@
+minecraft:oak_planks|plain|-
+roadmarks:bare|be|-
+roadmarks:marker|be|facing=north
+roadmarks:paint|plain|-

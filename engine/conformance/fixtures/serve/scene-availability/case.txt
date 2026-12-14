@@ -1,0 +1,1 @@
+Scene requests with matching retained identities distinguish omitted legacy availability, known no-lowering and an empty lowered design. Wrong identities, malformed parameters, invalid regions, snapshots and assets retain their precedence, and a world-only request ignores legacy design availability. Verifies `R-SERVE-95`, `R-SERVE-96`, `R-SERVE-97`, `R-SERVE-98`.

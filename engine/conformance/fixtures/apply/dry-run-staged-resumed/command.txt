@@ -1,0 +1,7 @@
+apply
+p-8711238223385171
+--servers
+servers.json
+--server
+sandbox
+--dry-run

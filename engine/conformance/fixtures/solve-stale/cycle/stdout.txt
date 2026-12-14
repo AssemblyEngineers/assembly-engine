@@ -1,0 +1,7 @@
+AE3003 cycle at design.ae:1:9: a cannot be lowered: cycle.
+AE3003 cycle at design.ae:5:9: b cannot be lowered: cycle.
+AE3003 dependency at design.ae:9:9: c cannot be lowered: dependency.
+AE3003 cycle at design.ae:13:9: d cannot be lowered: cycle.
+AE3005 stale at design.ae:17:6: The solved data for e is stale.
+AE8029 cycle: The pending solves cannot run: cycle for a, b.
+AE8029 cycle: The pending solves cannot run: cycle for d.

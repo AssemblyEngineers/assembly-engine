@@ -1,0 +1,1 @@
+Case 6 of the design's comparison, a bridge. The quotes of the two element names it holds are removed, and its data file path keeps them. Verifies `R-FIX-5`, `R-FIX-8`.

@@ -1,0 +1,19 @@
+[
+  {"id":"settings-absent","method":"ae/workspace/settings","params":{}},
+  {"id":"settings-false","method":"ae/workspace/settings","params":{"effective":false}},
+  {"id":"settings-true","method":"ae/workspace/settings","params":{"effective":true}},
+  {"id":"settings-null","method":"ae/workspace/settings","params":{"effective":null}},
+  {"id":"settings-one","method":"ae/workspace/settings","params":{"effective":1}},
+  {"id":"settings-text","method":"ae/workspace/settings","params":{"effective":"true"}},
+  {"id":"members-shelf","method":"ae/workspace/members","params":{"path":"pads.ae","start":{"line":0,"character":0}}},
+  {"id":"print-single","method":"ae/workspace/print","params":{"target":{"group":"terrain"},"member":"sea_level","value":64}},
+  {"id":"print-omission","method":"ae/workspace/print","params":{"target":{"group":"terrain"},"member":"sea_level","value":null}},
+  {"id":"print-stale","method":"ae/workspace/print","params":{"target":{"group":"terrain"},"member":"sea_level","value":64},"current":{"settings.ae":"settings terrain {\n  sea_level = 1\n}\n"}},
+  {"id":"print-unknown-group","method":"ae/workspace/print","params":{"target":{"group":"harbor"},"member":"depth","value":1}},
+  {"id":"print-batch","method":"ae/workspace/print","params":{"target":{"group":"section"},"members":{"ceiling":319,"floor":-64}}},
+  {"id":"print-batch-missing","method":"ae/workspace/print","params":{"target":{"group":"section"},"members":{"floor":-64}}},
+  {"id":"print-batch-unknown","method":"ae/workspace/print","params":{"target":{"group":"section"},"members":{"zeta":1,"alpha":2,"floor":0}}},
+  {"id":"print-batch-invalid","method":"ae/workspace/print","params":{"target":{"group":"section"},"members":{"ceiling":"high","floor":"low"}}},
+  {"id":"print-mixed","method":"ae/workspace/print","params":{"target":{"group":"section"},"member":"floor","value":0,"members":{"ceiling":1}}},
+  {"id":"print-null-member","method":"ae/workspace/print","params":{"target":{"group":"section"},"members":{"floor":null,"ceiling":1}}}
+]

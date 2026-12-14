@@ -1,0 +1,1 @@
+An integer keeps its own range where a number is declared: one past the end is integer_out_of_range of AE1001, and the same value written as a fraction is number_out_of_range of AE1004. The findings come in the order of their places. Verifies R-NUM-12.

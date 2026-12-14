@@ -1,0 +1,1 @@
+No unit writes a liquid: a slab and a fence both have waterlogged false, which holds no liquid, beside a lever on the wall that holds it back. The order is the one R-PLAN-58 and R-PLAN-59 gave, bottom up except that the wall goes before its lever, so the order.json bytes and the plan id are unchanged. Verifies R-WATER-2, R-WATER-3, R-WATER-4 and R-WATER-5.

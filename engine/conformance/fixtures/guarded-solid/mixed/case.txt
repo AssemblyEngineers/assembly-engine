@@ -1,0 +1,7 @@
+shows R-GFILL-4 R-GFILL-9 R-GFILL-10
+snapshot minecraft:air minecraft:bricks minecraft:grass_block[snowy=true] minecraft:water[level=4] minecraft:bricks
+guard 0 4 body fill a minecraft:dirt minecraft:air minecraft:grass_block minecraft:water
+guard 1 1 body fill a minecraft:stone minecraft:air
+write 0 minecraft:air minecraft:dirt fill guard:fill
+write 2 minecraft:grass_block[snowy=true] minecraft:dirt fill guard:fill
+write 3 minecraft:water[level=4] minecraft:dirt fill guard:fill

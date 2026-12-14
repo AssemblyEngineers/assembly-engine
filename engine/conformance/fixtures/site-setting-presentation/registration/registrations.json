@@ -1,0 +1,18 @@
+[
+  {"id":"kind-first","order":"kind-first"},
+  {"id":"settings-first","order":"settings-first"},
+  {"id":"coordinate-on-box","kind":"pad","members":[{"name":"area","facts":{"coordinate":"y"}}]},
+  {"id":"coordinate-on-setting","settings":true,"members":[{"name":"depth","facts":{"coordinate":"y"}}]},
+  {"id":"inherits-other-type","kind":"pad","members":[{"name":"level","facts":{"coordinate":"y","inherits":"grade"}}]},
+  {"id":"inherits-other-component","kind":"pad","members":[{"name":"level","facts":{"coordinate":"y","inherits":"floor"}}]},
+  {"id":"inherits-with-default","kind":"pad","members":[{"name":"level","facts":{"coordinate":"y","inherits":"sea_level","default":5}}]},
+  {"id":"inherits-on-box","kind":"pad","members":[{"name":"area","facts":{"inherits":"sea_level"}}]},
+  {"id":"inherits-uncovered-word","kind":"pad","members":[{"name":"trim","facts":{"inherits":"edge"}}]},
+  {"id":"setting-condition","settings":true,"members":[{"name":"grade","facts":{"default":"3/2","appliesWhen":{"member":"edge","words":["open"]}}}]},
+  {"id":"setting-singular","settings":true,"members":[{"name":"depth","facts":{"singular":"Depth"}}]},
+  {"id":"setting-fields","settings":true,"members":[{"name":"depth","facts":{},"fields":[{"name":"rise","facts":{"label":"Rise"}}]}]},
+  {"id":"setting-unknown-group","settings":true,"members":[{"name":"depth","facts":{"group":"heights"}}]},
+  {"id":"setting-default-type","settings":true,"members":[{"name":"grade","facts":{"default":2}}]},
+  {"id":"setting-text","settings":true,"members":[{"name":"depth","facts":{"label":" Depth"}}]},
+  {"id":"setting-display-group-twice","settings":true,"groups":[{"id":"levels","label":"Levels"},{"id":"levels","label":"Heights"}]}
+]

@@ -1,0 +1,27 @@
+# Tool sessions are counted from 1, one is open at a time, each ends by a commit or a cancel, and an
+# ended one is unknown.
+client request 1 ae/tool/begin 100
+client request 2 ae/tool/scratch 100
+worker takes
+worker takes
+worker answers 1
+worker answers 2
+= sessions 1
+client request 3 ae/tool/commit 50 session=1
+client request 4 ae/tool/scratch 100
+client request 5 ae/tool/commit 50 session=1
+worker takes
+worker takes
+worker takes
+worker answers 3
+worker answers 4
+worker answers 5
+= client #1 result session=1 | #2 error -32803 Session open | #3 result | #4 result session=2 | #5 error -32602 Unknown session
+= sessions 2
+client request 6 ae/tool/cancel 50 session=2
+worker takes
+worker answers 6
+client request 7 ae/tool/begin 100
+worker takes
+worker answers 7
+= sessions 3

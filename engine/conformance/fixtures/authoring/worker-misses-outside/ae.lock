@@ -1,0 +1,7 @@
+{
+  "components": {
+    "fixture.outsider": "sha256:b00692f0dbb0e9064f03ff9f94615292116d714dfab81d4e1926dcc55c08aa36",
+    "fixture.transport": "sha256:68bb7a8790b75bd3e7898deb6a8fb827d51be2b20a5897c982bad3a570d084af"
+  },
+  "libraries": {}
+}

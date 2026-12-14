@@ -1,0 +1,2 @@
+scratch|throw|none|start;call:scratch;error:Worker stopped:tool_failure;stopped:tool_failure:sessions=-
+scratch|ok|none|start;call:scratch,state;check:state,proposal;result:session=1

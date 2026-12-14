@@ -1,0 +1,1 @@
+A begin, a scratch, a move, an insert, a remove and a commit that throw each end their session: the move after the begin that threw and the commit after the commit that threw are refused, and so is the cancel after the move that threw, so the worker calls nothing of a session once a call of it throws. A begin after each starts a new session. Verifies R-AUTHOR-28.

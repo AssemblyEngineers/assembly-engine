@@ -1,0 +1,19 @@
+lap ant {
+  at = {
+    min = [6, -1, 1]
+    max = [6, -1, 1]
+  }
+  block = "minecraft:oak_fence"
+  role = 0
+  sets = 1
+}
+
+lap bee {
+  at = {
+    min = [6, -1, 1]
+    max = [6, -1, 1]
+  }
+  block = "minecraft:oak_fence"
+  role = 0
+  sets = 2
+}

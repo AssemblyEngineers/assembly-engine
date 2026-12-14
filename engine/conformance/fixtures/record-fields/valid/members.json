@@ -1,0 +1,27 @@
+{
+  "bare": {
+    "fields": [
+      {"name":"box","type":"BOX","words":null},
+      {"name":"step","type":"NUMBER","words":null},
+      {"name":"width","type":"NUMBER","presence":"optional","words":null},
+      {"name":"shape","type":"CHOICE","presence":"optional","words":["contour","axis"]},
+      {"name":"slope","type":"NUMBER","presence":"optional","words":null},
+      {"name":"face","type":"ELEMENT","presence":"optional","words":null}
+    ],
+    "value": [{"box":{"min":[0,0,0],"max":[2,3,4]},"step":"4"}]
+  },
+  "explicit": {
+    "fields": [
+      {"name":"box","type":"BOX","words":null},
+      {"name":"step","type":"NUMBER","words":null},
+      {"name":"width","type":"NUMBER","presence":"optional","words":null},
+      {"name":"shape","type":"CHOICE","presence":"optional","words":["contour","axis"]},
+      {"name":"slope","type":"NUMBER","presence":"optional","words":null},
+      {"name":"face","type":"ELEMENT","presence":"optional","words":null}
+    ],
+    "value": [
+      {"box":{"min":[0,0,0],"max":[2,3,4]},"step":"4","width":"16.5","shape":"contour","slope":"1/3","face":"west"},
+      {"box":{"min":[0,0,0],"max":[2,3,4]},"step":"4","shape":"axis"}
+    ]
+  }
+}

@@ -1,0 +1,1 @@
+A region that is exactly one cell of the grid is one tile of 1,024 chunks, the largest a tile can be, and a second region beside it that shares an edge with it and no chunk is allowed and gives a tile of its own. Verifies R-TILE-4.

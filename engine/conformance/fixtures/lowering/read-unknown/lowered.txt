@@ -1,0 +1,2 @@
+lantern 0 solid 10 0 10 10 0 10 shapes:body body false beacon minecraft:stone
+lantern 1 mark top at(10,1,10)

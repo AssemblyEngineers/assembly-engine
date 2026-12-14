@@ -1,0 +1,1 @@
+The sample of the marker family writes the default state with the default payload, and the game gives back a payload that differs in the masked Owner tag alone. The readback equals the sample content by the masks of the run, so the sample passes and the family is not refused. Verifies R-BEF-31.

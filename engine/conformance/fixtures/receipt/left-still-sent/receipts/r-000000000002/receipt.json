@@ -1,0 +1,1 @@
+{"kind":"rollback","left":[{"at":[1,0,0],"cause":"changed"}],"plan_id":"p-0d8de32b011a9134","receipt_id":"r-000000000002","request":"sha256:af8bbd7b0f7582e456579d5daab6022eca2c5fc79d25e8354e2af521c7463528","rolls_back":"r-000000000001","server":"live","state":"prepared"}

@@ -1,0 +1,1 @@
+A records member with no field, with a field that holds a data file or with two fields of one name is refused, and one whose fields are an integer, a number, an optional integer, a box, a resource id, a choice and an element name is accepted. Verifies R-SHAPE-34.

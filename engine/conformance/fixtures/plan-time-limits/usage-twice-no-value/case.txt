@@ -1,0 +1,1 @@
+`--time-limit` given twice is `unexpected_argument` even when the second has no value, so the line is not `missing_option` (R-TLIMIT-1, R-TLIMIT-3).

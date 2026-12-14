@@ -1,0 +1,1 @@
+Invalid workspace selection and missing or unsupported editor document parameters receive explicit errors; unknown initialization members are ignored. Verifies `R-LSP-78`, `R-LSP-79`, `R-LSP-80`, `R-LSP-82`, `R-LSP-83`.

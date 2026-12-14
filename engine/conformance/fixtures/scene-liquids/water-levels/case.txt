@@ -1,0 +1,1 @@
+Water at each level from 0 to 7 in a row, and a row of a falling level of 8 and of 15 and of levels that count as 0: no level, 16, 07 and abc. The height of each is the table's, and a falling level has the height of a source, with its top drawn. Verifies R-SCENE-79, R-SCENE-82 and R-SCENE-85.

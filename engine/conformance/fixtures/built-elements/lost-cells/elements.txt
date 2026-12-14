@@ -1,0 +1,2 @@
+building|extension|no|yes|yes|-|building.ae:1:10
+tunnel|extension|no|yes|yes|-|tunnel.ae:1:8

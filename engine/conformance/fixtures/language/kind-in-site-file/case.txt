@@ -1,0 +1,5 @@
+invalid
+An element of a used component's kind in `site.ae`, beside one in a design file. An element kind
+is allowed only in design files, so the block in `site.ae` gets `not_accepted` at its type and
+nothing inside it is checked, while the one in `pillar.ae` binds without a finding. Verifies
+`R-LANG-12`, `R-LANG-30`.

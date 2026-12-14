@@ -1,0 +1,116 @@
+brace 0 0 steep east 0 32 0 0 20 0
+brace 0 3 steep east 3 27 0 3 20 0
+brace 0 6 steep east 6 24 0 6 20 0
+brace 0 9 steep east 8 23 1 8 20 1
+brace 0 12 steep south 9 24 3 9 20 3
+brace 0 15 steep south 10 25 5 10 20 5
+brace 0 18 steep south 10 29 8 10 20 8
+brace 1 0 steep east 0 20 0 0 35 0
+brace 2 20 steep south 10 20 10 10 35 10
+set 0 20 0 tower_steep east
+set 1 20 0 deck
+set 2 20 0 deck
+set 3 20 0 hanger_steep east
+set 4 20 0 deck
+set 5 20 0 deck
+set 6 20 0 hanger_steep east
+set 7 20 0 deck
+set 7 20 1 deck
+set 8 20 1 hanger_steep east
+set 9 20 1 deck
+set 9 20 2 deck
+set 9 20 3 hanger_steep south
+set 10 20 3 deck
+set 10 20 4 deck
+set 10 20 5 hanger_steep south
+set 10 20 6 deck
+set 10 20 7 deck
+set 10 20 8 hanger_steep south
+set 10 20 9 deck
+set 10 20 10 tower_steep south
+set 0 21 0 tower_steep east
+set 3 21 0 hanger_steep east
+set 6 21 0 hanger_steep east
+set 8 21 1 hanger_steep east
+set 9 21 3 hanger_steep south
+set 10 21 5 hanger_steep south
+set 10 21 8 hanger_steep south
+set 10 21 10 tower_steep south
+set 0 22 0 tower_steep east
+set 3 22 0 hanger_steep east
+set 6 22 0 hanger_steep east
+set 8 22 1 hanger_steep east
+set 9 22 3 hanger_steep south
+set 10 22 5 hanger_steep south
+set 10 22 8 hanger_steep south
+set 10 22 10 tower_steep south
+set 0 23 0 tower_steep east
+set 3 23 0 hanger_steep east
+set 6 23 0 hanger_steep east
+set 7 23 0 cable
+set 7 23 1 cable
+set 8 23 1 hanger_steep east
+set 9 23 1 cable
+set 9 23 2 cable
+set 9 23 3 hanger_steep south
+set 10 23 5 hanger_steep south
+set 10 23 8 hanger_steep south
+set 10 23 10 tower_steep south
+set 0 24 0 tower_steep east
+set 3 24 0 hanger_steep east
+set 5 24 0 cable
+set 6 24 0 hanger_steep east
+set 7 24 0 cable
+set 9 24 2 cable
+set 9 24 3 hanger_steep south
+set 10 24 3 cable
+set 10 24 4 cable
+set 10 24 5 hanger_steep south
+set 10 24 8 hanger_steep south
+set 10 24 10 tower_steep south
+set 0 25 0 tower_steep east
+set 3 25 0 hanger_steep east
+set 4 25 0 cable
+set 5 25 0 cable
+set 10 25 4 cable
+set 10 25 5 hanger_steep south
+set 10 25 6 cable
+set 10 25 8 hanger_steep south
+set 10 25 10 tower_steep south
+set 0 26 0 tower_steep east
+set 3 26 0 hanger_steep east
+set 4 26 0 cable
+set 10 26 6 cable
+set 10 26 7 cable
+set 10 26 8 hanger_steep south
+set 10 26 10 tower_steep south
+set 0 27 0 tower_steep east
+set 2 27 0 cable
+set 3 27 0 hanger_steep east
+set 10 27 7 cable
+set 10 27 8 hanger_steep south
+set 10 27 10 tower_steep south
+set 0 28 0 tower_steep east
+set 2 28 0 cable
+set 10 28 8 hanger_steep south
+set 10 28 10 tower_steep south
+set 0 29 0 tower_steep east
+set 1 29 0 cable
+set 2 29 0 cable
+set 10 29 8 hanger_steep south
+set 10 29 9 cable
+set 10 29 10 tower_steep south
+set 0 30 0 tower_steep east
+set 1 30 0 cable
+set 10 30 9 cable
+set 10 30 10 tower_steep south
+set 0 31 0 tower_steep east
+set 10 31 10 tower_steep south
+set 0 32 0 tower_steep east
+set 10 32 10 tower_steep south
+set 0 33 0 tower_steep east
+set 10 33 10 tower_steep south
+set 0 34 0 tower_steep east
+set 10 34 10 tower_steep south
+set 0 35 0 tower_steep east
+set 10 35 10 tower_steep south

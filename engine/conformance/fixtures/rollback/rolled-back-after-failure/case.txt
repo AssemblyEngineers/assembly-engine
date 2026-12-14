@@ -1,0 +1,1 @@
+A rollback that ended failed blocks nothing: a second rollback of the same receipt is the store's third receipt, expires 600 ticks after this info, and leaves the receipt fixture rollback-retried.

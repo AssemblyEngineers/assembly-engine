@@ -1,0 +1,9 @@
+shadow mirror {
+  mode = 0
+  on = pane
+}
+
+shadow pane {
+  mode = 0
+  on = mirror
+}

@@ -1,0 +1,1 @@
+fixture.apex requires fixture.left, which the index lists, and then fixture.right, which it does not. The unlisted one is refused as soon as the jar of fixture.apex is checked, before any request for fixture.left, whose jar the host does not serve. Verifies R-DIST-13, R-DIST-15, R-DIST-22.

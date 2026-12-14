@@ -1,0 +1,17 @@
+count(arms) | 2
+element(arms, 0) | north_road
+element(arms, 1) | east_road
+element(arms, 2) | IllegalArgumentException
+element(arms) | IllegalArgumentException
+element(null, 0) | NullPointerException
+element(via) | IllegalStateException refused
+facet(arms, 1, shapes:frame) | served
+feature(arms, 0, size) | served
+facet(arms, 2, shapes:frame) | IllegalArgumentException
+facet(arms, shapes:frame) | IllegalArgumentException
+facet(arms, 0, shapes:other) | IllegalArgumentException
+composedFacet(arms, 0, shapes:frame) | IllegalArgumentException
+facet(arms, 0, null) | NullPointerException
+composedFacet(via, shapes:frame) | IllegalStateException refused
+facet(via, shapes:frame) | IllegalArgumentException
+composedFacet(via, 0, shapes:frame) | IllegalArgumentException

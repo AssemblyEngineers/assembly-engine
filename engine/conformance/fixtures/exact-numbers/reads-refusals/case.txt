@@ -1,0 +1,1 @@
+number throws IllegalArgumentException for a member of another type and one the kind does not declare, and NullPointerException for a null name; the typed reads throw IllegalArgumentException for a member of type NUMBER. Verifies R-NUM-19.

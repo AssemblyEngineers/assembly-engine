@@ -1,0 +1,12 @@
+bridge_type stacked_aqueduct {
+  family = arch
+  max_span = 12
+  supports = [
+    { part = pier footprint = { min = [0, 0, 0] max = [2, 0, 3] } every = 12 }
+  ]
+  shape = [
+    { at = 0 below_deck = 9 },
+    { at = 1/2 below_deck = 2 },
+    { at = 1 below_deck = 9 }
+  ]
+}

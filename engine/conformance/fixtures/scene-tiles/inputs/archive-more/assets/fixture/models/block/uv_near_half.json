@@ -1,0 +1,1 @@
+{"elements": [{"from": [0, 0, 0], "to": [16, 16, 16], "faces": {"up": {"texture": "#all", "uv": [0.0078124999999999999999, 0.0078124999999999999999, 16, 16]}}}], "textures": {"all": "minecraft:block/stone"}}

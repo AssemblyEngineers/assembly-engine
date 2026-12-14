@@ -1,0 +1,1 @@
+The blocks that the game fills with water and gives no waterlogged property: kelp has its model and water, kelp plant, seagrass and tall seagrass have no blockstate in the archive and so a fallback cube and water, and a bubble column has no quads of its own, only the water it holds. Verifies R-SCENE-77, R-SCENE-80 and R-SCENE-81.

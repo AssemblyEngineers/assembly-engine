@@ -1,0 +1,28 @@
+{
+  "prior": {"version":1,"checkpoint":"old","binding":"old-binding","scene":{"version":1,"cells":[[0,0,0,"stone"]]},"accepted":{"buffers":[{"uri":"file:///site.ae","version":6,"text":"later accepted"}],"context":"overworld","published":["file:///site.ae"],"resync":["file:///pending.ae"]}},
+  "candidate": {"version":1,"checkpoint":"new","binding":"new-binding","scene":{"version":1,"cells":[[1,0,0,"dirt"]]},"accepted":{"buffers":[{"uri":"file:///site.ae","version":5,"text":"captured"}],"context":"overworld","published":["file:///site.ae"],"resync":["file:///pending.ae"]}},
+  "scenarios": [
+    {"name":"resource-checkpoint","direction":"checkpoint","identity":"new","seconds":37,"requests":["taken","queued-1","queued-2"],"carried":[],"pending":[],"fresh":[],
+      "steps":[{"kind":"piece","identity":"new","ordinal":0,"bodyBytes":512,"metadataBytes":64},{"kind":"resource"},{"kind":"idle"},{"kind":"idle"}],
+      "expected":{"retained":"prior","ready":false,"attempts":1,"events":[
+        {"id":"taken","error":{"code":-32803,"message":"Compile stopped","data":{"reason":"resource"}}},
+        {"id":"queued-1","error":{"code":-32803,"message":"Compile stopped","data":{"reason":"resource"}}},
+        {"id":"queued-2","error":{"code":-32803,"message":"Compile stopped","data":{"reason":"resource"}}},
+        {"method":"ae/compile/stopped","params":{"reason":"resource","seconds":37,"versions":{"file:///site.ae":5}}}]}},
+    {"name":"resource-seed","direction":"seed","identity":"new","seconds":83,"requests":["taken","queued-1","queued-2"],"carried":["open-1"],"pending":["pending-1"],"fresh":["fresh-1"],
+      "steps":[{"kind":"piece","identity":"new","ordinal":0,"bodyBytes":512,"metadataBytes":64},{"kind":"complete","identity":"new","count":1,"encodedBytes":64},{"kind":"resource"},{"kind":"publish"},{"kind":"idle"}],
+      "expected":{"retained":"prior","ready":false,"attempts":1,"events":[
+        {"id":"taken","error":{"code":-32803,"message":"Compile stopped","data":{"reason":"resource"}}},
+        {"id":"queued-1","error":{"code":-32803,"message":"Compile stopped","data":{"reason":"resource"}}},
+        {"id":"queued-2","error":{"code":-32803,"message":"Compile stopped","data":{"reason":"resource"}}},
+        {"method":"ae/compile/stopped","params":{"reason":"resource","seconds":83,"versions":{"file:///site.ae":5}}}]}},
+    {"name":"resource-later-request","direction":"seed","identity":"new","seconds":37,"requests":["taken"],"carried":[],"pending":[],"fresh":[],
+      "steps":[{"kind":"resource"},{"kind":"idle"},{"kind":"idle"},{"kind":"request","id":"later"},{"kind":"resource"},{"kind":"idle"},{"kind":"idle"}],
+      "expected":{"retained":"prior","ready":false,"attempts":2,"events":[
+        {"id":"taken","error":{"code":-32803,"message":"Compile stopped","data":{"reason":"resource"}}},
+        {"method":"ae/compile/stopped","params":{"reason":"resource","seconds":37,"versions":{"file:///site.ae":5}}},
+        {"event":"attempt","request":"later"},
+        {"id":"later","error":{"code":-32803,"message":"Compile stopped","data":{"reason":"resource"}}},
+        {"method":"ae/compile/stopped","params":{"reason":"resource","seconds":37,"versions":{"file:///site.ae":6}}}]}}
+  ]
+}

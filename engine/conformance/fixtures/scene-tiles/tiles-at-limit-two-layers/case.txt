@@ -1,0 +1,1 @@
+A region of 5 by 5 tiles for both layers: the limit counts the tiles of a layer, so 50 tiles in all are answered. Verifies R-SCENE-18.

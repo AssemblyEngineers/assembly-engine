@@ -1,0 +1,5 @@
+element alpha
+element beta
+element zeta
+role shapes:body body false
+write 2 0 2 minecraft:stone minecraft:air zeta shapes:body

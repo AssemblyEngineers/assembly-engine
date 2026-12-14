@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ownership index manifest",
+  "description": "The index/manifest.json of a site: the element and role tables, their id counters, the fingerprint of every chunk file, and the receipt that last changed the index.",
+  "type": "object",
+  "required": ["elements", "files", "next_element", "next_role", "receipt", "roles"],
+  "additionalProperties": false,
+  "properties": {
+    "elements": {
+      "description": "The id of each element a merge gave one, by the element's name.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/ElementName"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Id"
+      }
+    },
+    "roles": {
+      "description": "The id, class and scoped flag of each role a merge gave one, by the role's name.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/ResourceId"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Role"
+      }
+    },
+    "next_element": {
+      "description": "The id the next element a merge adds is given.",
+      "$ref": "#/$defs/Counter"
+    },
+    "next_role": {
+      "description": "The id the next role a merge adds is given.",
+      "$ref": "#/$defs/Counter"
+    },
+    "files": {
+      "description": "The fingerprint of the bytes of every chunk file, by its path relative to index/.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/ChunkPath"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Fingerprint"
+      }
+    },
+    "receipt": {
+      "description": "The receipt whose change last wrote the index, which an acceptance of drift keeps.",
+      "type": "string",
+      "pattern": "^r-[0-9]{12}$"
+    }
+  },
+  "$defs": {
+    "Id": {
+      "description": "The number a record names an element or a role by.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483646
+    },
+    "Counter": {
+      "description": "The next id of a table, which only grows.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "ElementName": {
+      "description": "The name of an element, as a plan's manifest gives it.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "ResourceId": {
+      "description": "A role's name, `<last id segment>:<name>`.",
+      "type": "string",
+      "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+      "maxLength": 256
+    },
+    "Role": {
+      "description": "A role's id and what the plan that added it declared for it.",
+      "type": "object",
+      "required": ["class", "id", "scoped"],
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "enum": ["earth", "envelope", "body", "surface", "overlay", "edge", "fixture"]
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "scoped": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ChunkPath": {
+      "description": "`<namespace>/<path>/r.<rx>.<rz>/c.<cx>.<cz>.own`.",
+      "type": "string",
+      "pattern": "^[a-z0-9_.-]+/[a-z0-9_./-]+/r\\.(0|-?[1-9][0-9]*)\\.(0|-?[1-9][0-9]*)/c\\.(0|-?[1-9][0-9]*)\\.(0|-?[1-9][0-9]*)\\.own$"
+    },
+    "Fingerprint": {
+      "description": "A SHA-256 fingerprint written as `sha256:` followed by 64 lowercase hexadecimal digits.",
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  }
+}

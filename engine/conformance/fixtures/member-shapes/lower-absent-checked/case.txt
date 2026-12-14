@@ -1,0 +1,1 @@
+A lowerer that tests has and makes no read through the optional element member the design left out is lowered, and the element that names it as a publisher is lowered after it. So is an element whose kind has a lowerer that makes no read through its absent member. Verifies R-SHAPE-29.

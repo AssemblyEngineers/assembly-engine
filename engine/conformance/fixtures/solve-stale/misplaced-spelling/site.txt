@@ -1,0 +1,7 @@
+solver test.chain lay carried road
+accepted bridge
+accepted trunk
+locked bridge
+spelling data/Stores
+misplaced test.chain
+owner test.chain gone

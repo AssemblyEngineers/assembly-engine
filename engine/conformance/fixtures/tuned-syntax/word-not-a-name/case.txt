@@ -1,0 +1,1 @@
+A value without quotes that starts with an upper case letter is no word, since a word is a `Name`, so the file stops matching the grammar at that letter. Verifies `R-WORD-1`.

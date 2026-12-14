@@ -1,0 +1,1 @@
+A distribution file that is not a JSON text: refused, named and placed by the file as written, and no request is sent. Verifies R-DIST-1, R-DIST-39.

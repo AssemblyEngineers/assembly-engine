@@ -1,0 +1,25 @@
+cells floor {
+  box = {
+    min = [0, 0, 0]
+    max = [15, 0, 15]
+  }
+  block = "minecraft:stone"
+}
+
+pillar column {
+  base = "minecraft:stone_bricks"
+  body = {
+    min = [2, 1, 2]
+    max = [2, 40, 2]
+  }
+  height = 40
+}
+
+marker origin {}
+
+protection door {
+  box = {
+    min = [7, 1, 0]
+    max = [8, 2, 0]
+  }
+}

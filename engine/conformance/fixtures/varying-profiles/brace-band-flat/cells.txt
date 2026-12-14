@@ -1,0 +1,25 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 2 64 0 east
+station 3 3 64 0 east
+station 4 4 64 0 east
+station 5 5 64 0 east
+station 6 6 64 0 east
+station 7 7 64 0 east
+station 8 8 64 0 east
+brace 0 0 flat east 0 65 0 3 65 0
+brace 1 5 flat east 5 65 0 5 65 0
+set 0 64 0 deck
+set 1 64 0 deck
+set 2 64 0 deck
+set 3 64 0 deck
+set 4 64 0 deck
+set 5 64 0 deck
+set 6 64 0 deck
+set 7 64 0 deck
+set 8 64 0 deck
+set 0 65 0 bf east
+set 1 65 0 bf east
+set 2 65 0 bf east
+set 3 65 0 bf east
+set 5 65 0 bf east

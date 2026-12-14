@@ -1,0 +1,21 @@
+== shows
+A pack that is missing refuses the run alone, though the other pack would break the entry bound: the bounds are judged only when every source was read (R-ASSETS-22).
+== exit
+1
+== stdout
+AE7020 missing: The asset input missing.zip cannot be used: missing.
+== findings
+AE7020 missing - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--pack
+big.zip
+--pack
+missing.zip
+--out
+out.zip

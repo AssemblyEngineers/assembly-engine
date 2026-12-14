@@ -1,0 +1,72 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 2 64 0 east
+station 3 3 64 0 east
+station 4 4 64 0 east
+station 5 5 64 0 east
+station 6 6 64 0 east
+station 7 6 64 1 south
+station 8 6 64 2 south
+station 9 6 64 3 south
+station 10 6 64 4 south
+station 11 6 64 5 south
+station 12 6 64 6 south
+station 13 5 64 6 west
+station 14 4 64 6 west
+station 15 3 64 6 west
+station 16 2 64 6 west
+station 17 1 64 6 west
+station 18 0 64 6 west
+station 19 0 64 5 north
+station 20 0 64 4 north
+station 21 0 64 3 north
+station 22 0 64 2 north
+station 23 0 64 1 north
+station 24 0 64 0 north
+place 0 0 2 0 0 alpha rail 0 64 2
+place 1 0 2 0 0 alpha rail 1 64 2
+place 2 0 2 0 0 alpha rail 2 64 2
+place 3 0 2 0 0 alpha rail 3 64 2
+place 4 0 2 0 0 alpha rail 4 64 2
+place 5 0 2 0 0 alpha rail 4 64 2
+place 6 0 2 0 0 alpha rail 4 64 2
+place 7 0 2 0 0 alpha rail 4 64 2
+place 8 0 2 0 0 alpha rail 4 64 2
+place 9 0 2 0 0 alpha rail 4 64 3
+place 10 0 2 0 0 alpha rail 4 64 4
+place 11 0 2 0 0 alpha rail 4 64 4
+place 12 0 2 0 0 zeta rail 4 64 4
+place 13 0 2 0 0 zeta rail 4 64 4
+place 14 0 2 0 0 zeta rail 4 64 4
+place 15 0 2 0 0 zeta rail 3 64 4
+place 16 0 2 0 0 zeta rail 2 64 4
+place 17 0 2 0 0 zeta rail 2 64 4
+place 18 0 2 0 0 zeta rail 2 64 4
+place 19 0 2 0 0 zeta rail 2 64 4
+place 20 0 2 0 0 zeta rail 2 64 4
+place 21 0 2 0 0 zeta rail 2 64 3
+place 22 0 2 0 0 zeta rail 2 64 2
+place 23 0 2 0 0 zeta rail 2 64 1
+place 24 0 2 0 0 zeta rail 2 64 0
+set 2 64 0 zeta
+set 2 64 1 zeta
+set 0 64 2 alpha
+set 1 64 2 alpha
+set 2 64 2 zeta
+set 3 64 2 alpha
+set 4 64 2 alpha
+set 2 64 3 zeta
+set 3 64 3 zeta
+set 4 64 3 alpha
+set 2 64 4 zeta
+set 3 64 4 zeta
+set 4 64 4 zeta
+point post 0 0 65 2 east
+point post 3 3 65 2 east
+point post 6 4 65 2 east
+point post 9 4 65 3 south
+point post 12 4 65 4 south
+point post 15 3 65 4 west
+point post 18 2 65 4 west
+point post 21 2 65 3 north
+point post 24 2 65 0 north

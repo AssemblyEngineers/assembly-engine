@@ -1,0 +1,4 @@
+deck|terminal|3,0,0|east
+deck|solid|0,0,0|3,0,0
+deck|terminal|3,0,0|north
+deck|terminal|3,0,0|east

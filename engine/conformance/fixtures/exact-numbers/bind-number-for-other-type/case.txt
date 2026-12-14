@@ -1,0 +1,1 @@
+A decimal or a fraction in a member of another type is wrong_type: an integer member does not take 1.5, and a resource id does not take 1/2. Verifies R-NUM-14.

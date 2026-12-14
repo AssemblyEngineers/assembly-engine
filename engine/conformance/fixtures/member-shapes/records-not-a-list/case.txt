@@ -1,0 +1,1 @@
+A record that is the value itself, and a list of scalars, are each wrong_type at the value's first character, and the compile checks nothing inside them. Verifies R-SHAPE-12.

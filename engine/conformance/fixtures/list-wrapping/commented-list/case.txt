@@ -1,0 +1,1 @@
+A list that holds a comment is written on several lines whatever its length, and each inner list in it is judged by the line it is written on: the long one is wrapped and the short ones stay on a line. Verifies R-WRAP-7.

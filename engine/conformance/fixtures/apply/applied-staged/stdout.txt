@@ -1,0 +1,2 @@
+applied: receipts/r-000000000001
+applied: receipts/r-000000000002

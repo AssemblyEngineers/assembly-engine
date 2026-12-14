@@ -1,0 +1,1 @@
+A sandbox entry whose port is that of an entry not marked as a sandbox is refused whether or not that entry is its live server (R-APPLY-23): here the live server is live, an entry not marked as a sandbox that serves the sandbox's site (R-APPLY-13), on another port, and creative, which serves another site, is the server the sandbox is, so no request goes to either mod.

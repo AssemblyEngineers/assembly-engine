@@ -1,0 +1,3 @@
+{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{},"rootUri":"file:///site"}}
+{"jsonrpc":"2.0","method":"initialized","params":{}}
+{"id":2,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":20,"line":0},"textDocument":{"uri":"file:///site/emoji.ae"}}}

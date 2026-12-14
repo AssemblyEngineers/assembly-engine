@@ -1,0 +1,1 @@
+Exact dimension-limited live owner and co-owner selection against one captured receipt, including records outside snapshot and planned-cell coverage. Verifies `R-INDEX-190`, `R-INDEX-191`, `R-INDEX-73`, `R-INDEX-90`, `R-PLAN-270`, `R-PLAN-272`.

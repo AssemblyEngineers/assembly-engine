@@ -1,0 +1,1 @@
+An initialization whose context names a snapshot by a selector that is no digest is refused, and the client initializes again without it. Verifies `R-LSP-139`, `R-LSP-140`.

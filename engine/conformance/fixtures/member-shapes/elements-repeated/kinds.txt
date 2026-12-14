@@ -1,0 +1,3 @@
+kind junction
+member arms ELEMENTS required
+read arms facet shapes:frame

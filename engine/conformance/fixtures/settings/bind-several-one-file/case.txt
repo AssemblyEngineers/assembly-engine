@@ -1,0 +1,1 @@
+Two settings blocks for one group in one design file are several at the name of each, and each is still checked against the group, so the unknown setting of the second is found as well. Verifies R-SET-4.

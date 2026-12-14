@@ -1,0 +1,4 @@
+component fixture.shapes
+part bollard
+member block RESOURCE_ID required
+member mode INTEGER required

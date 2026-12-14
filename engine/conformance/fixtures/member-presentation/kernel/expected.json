@@ -1,0 +1,20 @@
+[
+  {
+    "compile":1,"snapshot":"e71595aae2ac0334504484b4df3223308ca3b7e3ff540a6acd98c913b961cb29","stale":true,"versions":{},
+    "element":{"component":"kernel","kind":"cells","name":"marker"},
+    "members":[
+      {"name":"box","type":"BOX","presence":"required","words":null,"fields":null,"value":{"min":[0,0,0],"max":[0,0,0]},"range":{"start":{"line":1,"character":8},"end":{"line":1,"character":43}},"label":"Box","description":"Inclusive corners of the volume to fill."},
+      {"name":"block","type":"RESOURCE_ID","presence":"required","words":null,"fields":null,"value":"minecraft:stone","range":{"start":{"line":2,"character":10},"end":{"line":2,"character":27}},"label":"Block","description":"Block that fills the volume."},
+      {"name":"adopt","type":"CHOICE","presence":"optional","words":["in_place"],"fields":null,"value":"in_place","range":{"start":{"line":3,"character":10},"end":{"line":3,"character":18}},"label":"Adoption","description":"Whether to take ownership of matching blocks already in place.","choices":[{"word":"in_place","label":"In place","description":"Adopt matching blocks without replacing them."}]}
+    ]
+  },
+  {
+    "compile":1,"snapshot":"e71595aae2ac0334504484b4df3223308ca3b7e3ff540a6acd98c913b961cb29","stale":true,"versions":{},
+    "element":{"component":"fixture.presentation","kind":"abutment","name":"post"},
+    "members":[
+      {"name":"mode","type":"INTEGER","presence":"required","words":null,"fields":null,"value":1,"range":{"start":{"line":7,"character":9},"end":{"line":7,"character":10}}},
+      {"name":"on","type":"ELEMENT","presence":"required","words":null,"fields":null,"value":"post","range":{"start":{"line":8,"character":7},"end":{"line":8,"character":11}},"label":"Host element","description":"Element whose sweep carries this part."},
+      {"name":"slot","type":"SLOT","presence":"required","words":null,"fields":null,"value":"base","range":{"start":{"line":9,"character":9},"end":{"line":9,"character":13}},"label":"Slot","description":"Slot on the host sweep where this part is placed."}
+    ]
+  }
+]

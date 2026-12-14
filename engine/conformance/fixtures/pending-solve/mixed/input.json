@@ -1,0 +1,15 @@
+{
+  "findings": [
+    {"id":"route","rule":"R-JOB-10","name":"route","line":1,"code":"AE3005","cause":"stale","message":"The solved data for route is stale.","standing":"error","eligible":true},
+    {"id":"damaged-dependency","rule":"R-JOB-10","name":"damaged","line":4,"code":"AE3003","cause":"dependency","message":"damaged cannot be lowered: dependency.","standing":"error","failed":["route"]},
+    {"id":"damaged-preflight","rule":"R-JOB-10","name":"damaged","line":4,"code":"AE3005","cause":"invalid","message":"The solved data for damaged is invalid.","standing":"error"},
+    {"id":"tie","rule":"R-LOWER-89","name":"tie","line":7,"code":"AE3003","cause":"dependency","message":"tie cannot be lowered: dependency.","standing":"error","failed":["damaged-preflight","route"]},
+    {"id":"gap","rule":"R-SHAPE-41","name":"gap","line":10,"code":"AE3003","cause":"dependency","message":"gap cannot be lowered: dependency.","standing":"error","otherFailure":true}
+  ],
+  "geometry": [
+    {"name":"route","lowered":false},
+    {"name":"damaged","lowered":false},
+    {"name":"tie","lowered":false},
+    {"name":"gap","lowered":false}
+  ]
+}

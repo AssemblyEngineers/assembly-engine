@@ -1,0 +1,5 @@
+invalid
+Two `view` blocks whose boxes leave the site's bounds, one past `max` on y and one below `min` on
+x with its `box` before its `look`. Each gets `AE3480`, not the `AE3001` of an element, at its
+`box` member's name. A view whose box equals the bounds lies inside them, and the `cells` element
+beside them gets nothing. Verifies `R-LANG-112`.

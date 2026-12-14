@@ -1,0 +1,1 @@
+A digest read and a read of a feature or of a facet through one member are three reads, not equal ones, so the kind is accepted. Verifies R-DIGEST-17.

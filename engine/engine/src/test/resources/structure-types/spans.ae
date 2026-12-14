@@ -1,0 +1,30 @@
+span arch_straight { type = arch path = [[0, 20, 0], [16, 20, 0]] }
+span arch_curved { type = arch path = [[0, 20, 0], [10, 20, 0], [10, 20, 10]] radius = 5 }
+span truss_straight { type = truss path = [[0, 20, 0], [16, 20, 0]] }
+span truss_curved { type = truss path = [[0, 20, 0], [10, 20, 0], [10, 20, 10]] radius = 5 }
+span suspension_straight { type = suspension path = [[0, 20, 0], [16, 20, 0]] }
+span suspension_curved { type = suspension path = [[0, 20, 0], [10, 20, 0], [10, 20, 10]] radius = 5 }
+span covered_bridge_straight { type = covered_bridge path = [[0, 20, 0], [16, 20, 0]] }
+span covered_bridge_curved {
+  type = covered_bridge
+  path = [[0, 20, 0], [10, 20, 0], [10, 20, 10]]
+  radius = 5
+}
+span flying_buttress_straight { type = flying_buttress path = [[0, 20, 0], [16, 20, 0]] }
+span flying_buttress_curved {
+  type = flying_buttress
+  path = [[0, 20, 0], [10, 20, 0], [10, 20, 10]]
+  radius = 5
+}
+span cable_stayed_fan_straight { type = cable_stayed_fan path = [[0, 20, 0], [16, 20, 0]] }
+span cable_stayed_fan_long { type = cable_stayed_fan path = [[0, 20, 0], [24, 20, 0]] }
+span cable_stayed_fan_curved {
+  type = cable_stayed_fan
+  path = [[0, 20, 0], [10, 20, 0], [10, 20, 10]]
+  radius = 5
+}
+
+ornament lamps_straight { on = arch_straight slot = parapet }
+ornament lamps_curved { on = arch_curved slot = parapet }
+ornament pinnacles_straight { on = flying_buttress_straight slot = pinnacle }
+ornament pinnacles_curved { on = flying_buttress_curved slot = pinnacle }

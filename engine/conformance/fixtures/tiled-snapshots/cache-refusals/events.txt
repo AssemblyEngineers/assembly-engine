@@ -1,0 +1,11 @@
+snapshot aa01 1
+snapshot aa02 1
+compile aa01
+snapshot aa03 1
+compile aa
+compile aa01
+remove aa01
+compile aa01
+snapshot aa01 1
+compile aa01
+compile ff

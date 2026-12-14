@@ -1,0 +1,13 @@
+bridge_type abutted {
+  supports = [
+    {
+      part = abutment
+      footprint = { min = [0, 0, 0] max = [4, 0, 6] }
+      at = start
+      cap = pier_cap
+      bearing = fixed
+      wing_walls = splayed
+      rail = parapet_end
+    }
+  ]
+}

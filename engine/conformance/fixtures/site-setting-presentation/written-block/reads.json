@@ -1,0 +1,9 @@
+[
+  {"id":"shelf-level","element":"shelf","accessor":"integerOrSetting","member":"level"},
+  {"id":"ledge-level","element":"ledge","accessor":"integerOrSetting","member":"level"},
+  {"id":"shelf-rim","element":"shelf","accessor":"choiceOrSetting","member":"rim"},
+  {"id":"ledge-rim","element":"ledge","accessor":"choiceOrSetting","member":"rim"},
+  {"id":"sea-level","element":"ledge","accessor":"integerOrDefault","setting":"sea_level"},
+  {"id":"grade","element":"ledge","accessor":"numberOrDefault","setting":"grade"},
+  {"id":"edge","element":"ledge","accessor":"choiceOrDefault","setting":"edge"}
+]

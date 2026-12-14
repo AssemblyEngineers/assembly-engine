@@ -1,0 +1,14 @@
+reader curve {
+  at = { min = [0, 0, 0] max = [3, 0, 3] }
+  data = "roads/curve.txt"
+}
+
+reader bend {
+  at = { min = [4, 0, 0] max = [7, 0, 3] }
+  data = "roads/curve.txt"
+}
+
+reader notes {
+  at = { min = [8, 0, 0] max = [11, 0, 3] }
+  data = "notes_2.v1"
+}

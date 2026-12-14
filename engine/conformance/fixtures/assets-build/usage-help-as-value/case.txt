@@ -1,0 +1,11 @@
+== shows
+`--help` right after `--game` is the value of `--game`, not a request for help, and it is no game version, so the line is `invalid_value` (R-ASSETS-4, R-ASSETS-5, R-ASSETS-6, R-HELP-1).
+== command
+assets
+build
+--game
+--help
+== exit
+2
+== stderr
+AE1003 invalid_value: The command line is not accepted: invalid_value.

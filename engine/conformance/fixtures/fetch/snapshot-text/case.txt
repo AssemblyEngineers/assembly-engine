@@ -1,0 +1,1 @@
+A snapshot is requested with the key and the box, and its answer is stored under its digest.

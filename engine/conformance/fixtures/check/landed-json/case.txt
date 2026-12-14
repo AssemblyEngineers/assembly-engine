@@ -1,0 +1,1 @@
+The same check as a JSON event stream, with the snapshot named by its full digest with sha256: before it.

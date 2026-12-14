@@ -1,0 +1,4 @@
+element aired
+element dug
+role core:base body false
+write 6 0 4 minecraft:dirt minecraft:air dug core:base

@@ -1,0 +1,161 @@
+package org.assemblyengine.lsp;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonBoolean;
+import org.assemblyengine.canonical.json.JsonNull;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.core.DigestPrefix;
+import org.assemblyengine.lsp.SourcePositions.Encoding;
+import org.assemblyengine.workspace.EditorContext;
+import org.junit.jupiter.api.Test;
+
+/// Tests initialization site and position encoding selection.
+class InitializeTest {
+  @Test
+  void selectsTheSingleFolderAndPrefersUtf32() {
+    var folder = new JsonObject(Map.of("uri", new JsonString("file:///site/folder")));
+    var general =
+        new JsonObject(
+            Map.of(
+                "positionEncodings",
+                new JsonArray(List.of(new JsonString("utf-16"), new JsonString("utf-32")))));
+    var params =
+        new JsonObject(
+            Map.of(
+                "rootUri",
+                new JsonString("file:///ignored"),
+                "workspaceFolders",
+                new JsonArray(List.of(folder)),
+                "capabilities",
+                new JsonObject(Map.of("general", general))));
+
+    assertEquals(
+        new Initialize.Selection(
+            Path.of("/site/folder"), Encoding.UTF32, EditorWorkspaceTest.PLAIN_CLIENT),
+        Initialize.read(params).orElseThrow());
+    assertEquals(
+        new JsonString("utf-32"),
+        ((JsonObject) Initialize.result(Encoding.UTF32).members().get("capabilities"))
+            .members()
+            .get("positionEncoding"));
+  }
+
+  @Test
+  void rejectsInvalidFolderListsAndNonFileUris() {
+    var empty =
+        new JsonObject(
+            Map.of(
+                "rootUri",
+                new JsonString("file:///site"),
+                "workspaceFolders",
+                new JsonArray(List.of())));
+    var nonFile = new JsonObject(Map.of("rootUri", new JsonString("https://example.com/site")));
+    var root = new JsonObject(Map.of("rootUri", new JsonString("file:///site")));
+
+    assertTrue(Initialize.read(empty).isEmpty());
+    assertTrue(Initialize.read(nonFile).isEmpty());
+    assertEquals(
+        new Initialize.Selection(
+            Path.of("/site"), Encoding.UTF16, EditorWorkspaceTest.PLAIN_CLIENT),
+        Initialize.read(root).orElseThrow());
+  }
+
+  @Test
+  void readsTheStartingContextMarkupAndStatusOptIn() {
+    var context =
+        new JsonObject(
+            Map.of("snapshot", new JsonString("sha256:bda5"), "registry", JsonNull.NULL));
+    var options = new JsonObject(Map.of("ae", new JsonObject(Map.of("context", context))));
+    var hover =
+        new JsonObject(
+            Map.of(
+                "contentFormat",
+                new JsonArray(List.of(new JsonString("markdown"), new JsonString("plaintext")))));
+    var capabilities =
+        new JsonObject(
+            Map.of(
+                "textDocument",
+                new JsonObject(Map.of("hover", hover)),
+                "experimental",
+                new JsonObject(Map.of("ae", new JsonObject(Map.of("status", JsonBoolean.TRUE))))));
+    var params =
+        new JsonObject(
+            Map.of(
+                "rootUri",
+                new JsonString("file:///site"),
+                "initializationOptions",
+                options,
+                "capabilities",
+                capabilities));
+
+    Initialize.Client client = Initialize.read(params).orElseThrow().client();
+
+    assertEquals(
+        new EditorContext.Request(
+            new EditorContext.Select(new DigestPrefix("bda5")), new EditorContext.Clear()),
+        client.context());
+    assertEquals(Initialize.Markup.MARKDOWN, client.hover());
+    assertEquals(EditorWorkspace.StatusNotifications.SEND, client.status());
+  }
+
+  @Test
+  void prefersPlaintextWhenTheClientListsItFirstAndRefusesAMalformedContext() {
+    var hover =
+        new JsonObject(
+            Map.of(
+                "contentFormat",
+                new JsonArray(List.of(new JsonString("plaintext"), new JsonString("markdown")))));
+    var plain =
+        new JsonObject(
+            Map.of(
+                "rootUri",
+                new JsonString("file:///site"),
+                "capabilities",
+                new JsonObject(Map.of("textDocument", new JsonObject(Map.of("hover", hover))))));
+    var badSelector =
+        new JsonObject(
+            Map.of(
+                "rootUri",
+                new JsonString("file:///site"),
+                "initializationOptions",
+                new JsonObject(
+                    Map.of(
+                        "ae",
+                        new JsonObject(
+                            Map.of(
+                                "context",
+                                new JsonObject(
+                                    Map.of("snapshot", new JsonString("not-a-digest")))))))));
+
+    assertEquals(
+        Initialize.Markup.PLAINTEXT, Initialize.read(plain).orElseThrow().client().hover());
+    assertTrue(Initialize.read(badSelector).isEmpty());
+  }
+
+  @Test
+  void retainsDotSegmentsThatMayFollowASymbolicLink() {
+    var root = new JsonObject(Map.of("rootUri", new JsonString("file:///site/link/../other")));
+
+    assertEquals(Path.of("/site/link/../other"), Initialize.read(root).orElseThrow().site());
+  }
+
+  @Test
+  void advertisesExactlyTheFixedCapabilities() {
+    String expected =
+        "{\"capabilities\":{\"codeActionProvider\":{\"codeActionKinds\":[\"quickfix\"]},\"completionProvider\":{},\"definitionProvider\":true,\"documentFormattingProvider\":true,\"documentSymbolProvider\":true,\"experimental\":{\"ae\":{\"context\":true,\"diagnosticDetails\":true,\"protocol\":1,\"status\":true}},\"hoverProvider\":true,\"positionEncoding\":\"utf-32\",\"referencesProvider\":true,\"textDocumentSync\":{\"change\":1,\"openClose\":true,\"save\":true}}}";
+    var accepted =
+        (ReadResult.Accepted) CanonicalJson.readValue(expected.getBytes(StandardCharsets.UTF_8));
+
+    assertEquals(accepted.value(), Initialize.result(Encoding.UTF32));
+  }
+}

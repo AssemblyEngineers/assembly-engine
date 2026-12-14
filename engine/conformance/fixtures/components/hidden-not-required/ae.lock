@@ -1,0 +1,8 @@
+{
+  "components": {
+    "fixture.base": "sha256:69ea000869ee568284943ede084bc3a3444ae6b0f964c8823db3552c716a62ff",
+    "fixture.other": "sha256:eb1b83aa73f762c97fe164a2f181cd26bb3d05cf697699c788aee5f7fcb23c63",
+    "fixture.probe": "sha256:989a2e3120aa4e1d756c94998cb55603f87a15f9d3c5ca5c2e39f6e2f269cab6"
+  },
+  "libraries": {}
+}

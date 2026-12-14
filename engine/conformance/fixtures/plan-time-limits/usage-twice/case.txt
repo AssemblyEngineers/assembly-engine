@@ -1,0 +1,1 @@
+`--time-limit` given twice is a usage error, whether or not the two values agree, so a run never has two limits (R-TLIMIT-1, R-TLIMIT-3).

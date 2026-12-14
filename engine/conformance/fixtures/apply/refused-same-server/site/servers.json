@@ -1,0 +1,1 @@
+{"live":{"key":"live-key","port":{live},"sandbox":false,"sites":["{site}"]},"sandbox":{"key":"sandbox-key","port":{live},"sandbox":true,"sites":["{site}"]}}

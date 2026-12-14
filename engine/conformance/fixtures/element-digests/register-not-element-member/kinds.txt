@@ -1,0 +1,8 @@
+kind route
+member width INTEGER required
+member solved DATA_FILE optional
+read width digest
+read solved digest
+kind track
+member width INTEGER required
+read nosuch digest

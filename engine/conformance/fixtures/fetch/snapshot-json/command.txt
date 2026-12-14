@@ -1,0 +1,17 @@
+--json
+fetch
+snapshot
+--count-z
+1
+--count-x
+4
+--cz
+0
+--cx
+0
+--dimension
+minecraft:overworld
+--server
+main
+--servers
+servers.json

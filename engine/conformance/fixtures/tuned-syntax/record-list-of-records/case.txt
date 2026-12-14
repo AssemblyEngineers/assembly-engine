@@ -1,0 +1,1 @@
+A record value that holds a list that holds a record is written one member to a line although its one-line form would fit, and the record in the list, decided again by its own line, is written on one line. Canonical form reads no schema, so the case is not bound. Verifies `R-WORD-3`, `R-WORD-6`.

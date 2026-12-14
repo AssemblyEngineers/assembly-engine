@@ -1,0 +1,1 @@
+A dry run asked for twice: a form other than the one the command has, so the command ends with exit status 2 and removes nothing. Verifies R-SCENE-66.

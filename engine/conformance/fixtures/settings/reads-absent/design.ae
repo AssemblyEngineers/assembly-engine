@@ -1,0 +1,8 @@
+route route3 {}
+
+dig dig1 {}
+
+settings transport {
+  min_radius = 48
+  width = 4
+}

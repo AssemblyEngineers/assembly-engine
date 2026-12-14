@@ -1,0 +1,1 @@
+The two halves of an oak door are one unit, written in one tick, so `--stage 1` fits it in no stage: the run is `AE5260` `unit_cells`, named by the `--stage` number, and writes no plan and no protections file (`R-PLAN-288`).

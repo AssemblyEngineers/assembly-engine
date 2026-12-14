@@ -1,0 +1,10 @@
+ranked alpha {
+  at = {
+    min = [0, -1, 2]
+    max = [6, -1, 2]
+  }
+}
+
+owns alpha {
+  roles = ["shapes:surface"]
+}

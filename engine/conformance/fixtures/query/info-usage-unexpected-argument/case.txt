@@ -1,0 +1,13 @@
+== shows
+A word where an option is due is unexpected_argument, with one finding line on standard error and no event (R-QUERY-2, R-QUERY-3).
+== command
+info
+--servers
+servers.json
+--server
+main
+extra
+== exit
+2
+== stderr
+AE1003 unexpected_argument: The command line is not accepted: unexpected_argument.

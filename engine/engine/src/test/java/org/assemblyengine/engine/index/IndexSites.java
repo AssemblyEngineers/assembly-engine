@@ -1,0 +1,337 @@
+package org.assemblyengine.engine.index;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.plan.core.PlanCell;
+import org.assemblyengine.engine.plan.directory.PlanReading;
+import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.receipt.ReceiptStore;
+import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.sync.protocol.Cell;
+import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.sync.protocol.Position;
+import org.assemblyengine.sync.protocol.Progress;
+import org.assemblyengine.sync.protocol.TransactionRequest;
+import org.assemblyengine.sync.protocol.TransactionState;
+
+/// Shared plans for index tests, and sites whose receipts the ownership index has merged: a plan
+/// made from a receipt's request, and the merge `ae apply` makes once the receipt is done.
+public final class IndexSites {
+  private static final String OVERWORLD = "minecraft:overworld";
+
+  private IndexSites() {}
+
+  static PlanReading.Accepted planOf(
+      String planId,
+      List<List<Cell>> units,
+      List<PlanReading.Confirm> confirms,
+      Set<String> elements,
+      Map<String, PlanCell.Role> roles,
+      Map<Position, PlanCell.Owner> owners) {
+    return planOf(planId, units, confirms, elements, roles, owners, Map.of());
+  }
+
+  static PlanReading.Accepted planOf(
+      String planId,
+      List<List<Cell>> units,
+      List<PlanReading.Confirm> confirms,
+      Set<String> elements,
+      Map<String, PlanCell.Role> roles,
+      Map<Position, PlanCell.Owner> owners,
+      Map<Position, List<String>> coOwners) {
+    return new PlanReading.Accepted(
+        planId,
+        OVERWORLD,
+        new PlanReading.Origin("sha256:" + "0".repeat(64), "sha256:" + "0".repeat(64)),
+        false,
+        new PlanReading.Cells(units, confirms, List.of(), new LinkedHashMap<>(owners), coOwners),
+        new TreeMap<>(),
+        new PlanReading.Declared(new TreeSet<>(elements), new TreeMap<>(roles)),
+        new PlanReading.Supports(List.of(), List.of()),
+        Optional.empty(),
+        new PlanReading.Releases(List.of(), 0),
+        List.of(),
+        List.of());
+  }
+
+  static Map<String, PlanCell.Role> base() {
+    return Map.of(PlanCell.Role.BASE.name(), PlanCell.Role.BASE);
+  }
+
+  static PlanCell.Owner owner(String element) {
+    return new PlanCell.Owner(element, PlanCell.Role.BASE);
+  }
+
+  static Map<String, PlanCell.Role> withScoped(String... scoped) {
+    var roles = new TreeMap<>(base());
+    for (String name : scoped) {
+      roles.put(name, scoped(name));
+    }
+    return roles;
+  }
+
+  /// The scoped role of class `surface` with the name.
+  static PlanCell.Role scoped(String name) {
+    return new PlanCell.Role(name, "surface", true);
+  }
+
+  /// A plan whose write cells are the request's cells, each owned by the element under `core:base`,
+  /// the kernel's role of class `body` that is not scoped.
+  public static PlanReading.Accepted plan(
+      String planId, TransactionRequest request, String element) {
+    var owners = new LinkedHashMap<Position, PlanCell.Owner>();
+    for (List<Cell> unit : request.units()) {
+      for (Cell cell : unit) {
+        owners.put(cell.at(), owner(element));
+      }
+    }
+    return plan(planId, request, owners);
+  }
+
+  /// A plan like [#plan(String, TransactionRequest, String)] that also adopts the cells `adopted`,
+  /// which hold stone, owning each under `core:base`.
+  public static PlanReading.Accepted adopting(
+      String planId, TransactionRequest request, String element, List<Position> adopted) {
+    var owners = new LinkedHashMap<Position, PlanCell.Owner>();
+    for (List<Cell> unit : request.units()) {
+      for (Cell cell : unit) {
+        owners.put(cell.at(), owner(element));
+      }
+    }
+
+    var stone = new Content.Plain("minecraft:stone", Map.of());
+    var confirms = new ArrayList<PlanReading.Confirm>();
+    for (Position at : adopted) {
+      owners.put(at, owner(element));
+      confirms.add(new PlanReading.Confirm(at, stone, element));
+    }
+    return plan(planId, request, confirms, owners);
+  }
+
+  /// A plan whose write cells are the request's cells and that owns none of them, so its merge only
+  /// retires the records of those cells.
+  public static PlanReading.Accepted unowned(String planId, TransactionRequest request) {
+    return plan(planId, request, Map.of());
+  }
+
+  /// A plan whose write cells are the request's cells, each owned by the element under the scoped
+  /// role `role` of class `surface`, so each is a scoped claim.
+  public static PlanReading.Accepted claiming(
+      String planId, TransactionRequest request, String element, String role) {
+    var owners = new LinkedHashMap<Position, PlanCell.Owner>();
+    for (List<Cell> unit : request.units()) {
+      for (Cell cell : unit) {
+        owners.put(cell.at(), new PlanCell.Owner(element, scoped(role)));
+      }
+    }
+    return new PlanReading.Accepted(
+        planId,
+        request.dimension(),
+        new PlanReading.Origin("sha256:" + "0".repeat(64), "sha256:" + "0".repeat(64)),
+        false,
+        new PlanReading.Cells(request.units(), List.of(), List.of(), owners, Map.of()),
+        new TreeMap<>(),
+        new PlanReading.Declared(
+            new TreeSet<>(List.of(element)), new TreeMap<>(Map.of(role, scoped(role)))),
+        new PlanReading.Supports(List.of(), List.of()),
+        Optional.empty(),
+        new PlanReading.Releases(List.of(), 0),
+        List.of(),
+        List.of());
+  }
+
+  /// The plan that also releases the elements: the same plan with `releases` in its manifest.
+  public static PlanReading.Accepted releasing(PlanReading.Accepted plan, List<String> releases) {
+    return releasing(plan, releases, 0);
+  }
+
+  /// The same, released through the receipt number given.
+  public static PlanReading.Accepted releasing(
+      PlanReading.Accepted plan, List<String> releases, long through) {
+    return new PlanReading.Accepted(
+        plan.planId(),
+        plan.dimension(),
+        plan.origin(),
+        plan.blocking(),
+        plan.cells(),
+        plan.families(),
+        plan.declared(),
+        plan.supports(),
+        plan.staging(),
+        new PlanReading.Releases(releases, through),
+        List.of(),
+        List.of());
+  }
+
+  private static PlanReading.Accepted plan(
+      String planId, TransactionRequest request, Map<Position, PlanCell.Owner> owners) {
+    return plan(planId, request, List.of(), owners);
+  }
+
+  // The plan's site has the elements that own its cells and no other.
+  private static PlanReading.Accepted plan(
+      String planId,
+      TransactionRequest request,
+      List<PlanReading.Confirm> confirms,
+      Map<Position, PlanCell.Owner> owners) {
+    var elements = new TreeSet<String>();
+    owners.values().forEach(owner -> elements.add(owner.element()));
+    return new PlanReading.Accepted(
+        planId,
+        request.dimension(),
+        new PlanReading.Origin("sha256:" + "0".repeat(64), "sha256:" + "0".repeat(64)),
+        false,
+        new PlanReading.Cells(request.units(), confirms, List.of(), owners, Map.of()),
+        new TreeMap<>(),
+        new PlanReading.Declared(elements, new TreeMap<>(base())),
+        new PlanReading.Supports(List.of(), List.of()),
+        Optional.empty(),
+        new PlanReading.Releases(List.of(), 0),
+        List.of(),
+        List.of());
+  }
+
+  /// Prepares an apply receipt of the plan with the request and completes it `done`, as a mod that
+  /// accepted its body and wrote each of its cells answers it. The index does not merge it.
+  public static StoredReceipt done(Path site, String planId, ReceiptStore.RequestBuilder request)
+      throws IOException {
+    return done(site, planId, List.of(), request);
+  }
+
+  /// The same, of a plan whose confirm cells are in the chunks `confirmChunks`, which the receipt
+  /// keeps.
+  public static StoredReceipt done(
+      Path site,
+      String planId,
+      List<StoredReceipt.ConfirmChunk> confirmChunks,
+      ReceiptStore.RequestBuilder request)
+      throws IOException {
+    return done(site, planId, confirmChunks, List.of(), request);
+  }
+
+  /// The same, of a plan whose releases retire records in the chunks `releaseChunks`, which the
+  /// receipt keeps.
+  public static StoredReceipt done(
+      Path site,
+      String planId,
+      List<StoredReceipt.ConfirmChunk> confirmChunks,
+      List<StoredReceipt.ConfirmChunk> releaseChunks,
+      ReceiptStore.RequestBuilder request)
+      throws IOException {
+    var store = new ReceiptStore(site);
+    StoredReceipt prepared =
+        store.prepare(
+            new ReceiptStore.ApplyInputs(
+                planId, "sandbox", confirmChunks, releaseChunks, List.of(), Optional.empty()),
+            request);
+
+    var recorded = new TransactionState.Request.Recorded(prepared.requestFingerprint());
+    long cells = prepared.request().cellCount();
+    var state =
+        new TransactionState(
+            prepared.sentRequest().key(), recorded, cells, cells, new Progress.Done(2));
+    return store.complete(prepared, new StoredReceipt.Status.Done(state));
+  }
+
+  /// Merges the done apply receipt with the plan, as `ae apply` does once the store holds it
+  /// `done`, and returns the receipt with its `index`.
+  public static StoredReceipt merge(Path site, StoredReceipt applied, PlanReading.Accepted plan)
+      throws IOException {
+    var store = new ReceiptStore(site);
+    var receipts = ((Reading.Accepted<List<StoredReceipt>>) store.read()).value();
+    try (IndexFiles.Lock lock = IndexFiles.lock(site)) {
+      List<StoredReceipt> current = IndexFiles.completePending(lock, site, store, receipts);
+      var view =
+          ((Reading.Accepted<IndexView>)
+                  IndexReader.part(site, current, IndexChange.chunks(plan, applied)))
+              .value();
+
+      List<StoredReceipt> merged =
+          IndexFiles.commit(lock, site, store, current, IndexChange.merge(view, applied, plan));
+      return merged.stream()
+          .filter(receipt -> receipt.id().equals(applied.id()))
+          .findFirst()
+          .orElseThrow();
+    }
+  }
+
+  /// Leaves the merge of the done apply receipt into an empty index as a stop after `pending.json`
+  /// reached its place does: the files are staged under `.ae/index/staged/`, none is in the index,
+  /// and the receipt has no `index`.
+  public static void leavePendingMerge(Path site, StoredReceipt done, PlanReading.Accepted plan)
+      throws IOException {
+    IndexChange change =
+        IndexChange.merge(
+            new IndexView(false, IndexManifest.empty(), new TreeMap<>(), List.of()), done, plan);
+    var files = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+    byte[] manifest = change.manifest().bytes();
+    files.put(IndexManifest.NAME, stage(site, manifest));
+    for (var chunk : change.chunks().entrySet()) {
+      files.put(chunk.getKey(), stage(site, ChunkFile.write(chunk.getValue())));
+    }
+
+    var pending = new StringBuilder("{\"after\":\"" + Fingerprint.of(manifest).text() + "\",");
+    pending.append("\"files\":{");
+    String separator = "";
+    for (var file : files.entrySet()) {
+      pending.append(separator).append('"').append(file.getKey()).append("\":\"");
+      pending.append(file.getValue()).append('"');
+      separator = ",";
+    }
+
+    pending.append("},\"receipt\":\"").append(done.id()).append("\"}");
+    Path file = site.resolve(IndexReader.PENDING);
+    Files.createDirectories(file.getParent());
+    Files.writeString(file, pending, StandardCharsets.UTF_8);
+  }
+
+  // Stages the bytes under `.ae/index/staged/` and returns their fingerprint.
+  private static String stage(Path site, byte[] bytes) throws IOException {
+    String print = Fingerprint.of(bytes).text();
+    Path file = site.resolve(".ae/index/staged/" + print.substring("sha256:".length()));
+    Files.createDirectories(file.getParent());
+    Files.write(file, bytes);
+
+    return print;
+  }
+
+  /// Gives the receipt the index that the manifest alone makes, as a change with no chunk file
+  /// does, so a test starts from tables that the merges it makes would not give. Returns the
+  /// receipt with its `index`.
+  public static StoredReceipt hold(Path site, StoredReceipt receipt, IndexManifest manifest)
+      throws IOException {
+    var store = new ReceiptStore(site);
+    var receipts = ((Reading.Accepted<List<StoredReceipt>>) store.read()).value();
+    try (IndexFiles.Lock lock = IndexFiles.lock(site)) {
+      List<StoredReceipt> current = IndexFiles.completePending(lock, site, store, receipts);
+      var change = IndexChange.of(manifest.with(manifest.files(), receipt.id()), new TreeMap<>());
+      return IndexFiles.commit(lock, site, store, current, change).stream()
+          .filter(held -> held.id().equals(receipt.id()))
+          .findFirst()
+          .orElseThrow();
+    }
+  }
+
+  /// The whole index of the site, which the reader must accept with the site's receipts.
+  public static IndexView view(Path site) throws IOException {
+    var receipts = ((Reading.Accepted<List<StoredReceipt>>) new ReceiptStore(site).read()).value();
+    return switch (IndexReader.whole(site, receipts)) {
+      case Reading.Accepted<IndexView> accepted -> accepted.value();
+      case Reading.Refused<IndexView> refused ->
+          throw new AssertionError(
+              refused.refusal().cause().text() + ": " + refused.refusal().reason());
+    };
+  }
+}

@@ -1,0 +1,1 @@
+{"box":{"count_x":1,"count_z":1,"cx":0,"cz":0},"chunks":[{"chunk":[0,0],"palette":[{"block":"minecraft:air","properties":{}},{"block":"fixture:over_origin_places","properties":{}},{"block":"minecraft:stone","properties":{}}],"runs":[0,273,1,1,2,1,0,3821],"status":"ok"}],"dimension":"minecraft:overworld","height":16,"min_y":0,"tick":1000}

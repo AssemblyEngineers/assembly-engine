@@ -1,0 +1,4 @@
+index
+diff
+--snapshot
+--help

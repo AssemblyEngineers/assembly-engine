@@ -1,0 +1,1 @@
+This case verifies `R-LSP-22`, `R-LSP-23`, `R-LSP-25`, `R-LSP-26`, `R-LSP-27`, `R-LSP-28`, `R-LSP-33`, `R-LSP-34`, `R-LSP-35`, `R-LSP-36`, `R-LSP-37`, `R-LSP-41`, `R-LSP-42`, `R-LSP-43`, `R-LSP-44`, `R-LSP-45`, `R-LSP-47`, `R-LSP-120`, `R-LSP-121`, `R-LSP-122`.

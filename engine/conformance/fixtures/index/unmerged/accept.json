@@ -1,0 +1,2 @@
+{"command":"index accept-drift","event":"started","snapshot":"0000"}
+{"event":"refused","findings":[{"cause":"unknown","code":"AE8003","message":"The stored file 0000 cannot be used: unknown.","name":"0000"}]}

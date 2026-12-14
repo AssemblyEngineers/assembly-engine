@@ -1,0 +1,1 @@
+`--time-limit` with no duration after it is a usage error, so no timer is armed (R-TLIMIT-1, R-TLIMIT-3).

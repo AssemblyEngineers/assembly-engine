@@ -1,0 +1,11 @@
+== shows
+The letters and digits of a game version are ASCII only, so an Arabic-Indic digit is `invalid_value` (R-ASSETS-4, R-ASSETS-5, R-ASSETS-6).
+== command
+assets
+build
+--game
+١.20
+== exit
+2
+== stderr
+AE1003 invalid_value: The command line is not accepted: invalid_value.

@@ -1,0 +1,1 @@
+A region of 5 by 5 tiles, the most a request may ask for in a layer: it is answered with the 25 tiles, of which only the first holds a quad. Verifies R-SCENE-18.

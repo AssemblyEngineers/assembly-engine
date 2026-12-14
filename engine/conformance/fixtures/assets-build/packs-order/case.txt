@@ -1,0 +1,25 @@
+== shows
+Packs are ordered as the options give them, not by name, so `a.zip`, given last, wins over `-b.zip`. A value that starts with `-` is the value of `--pack` (R-ASSETS-3, R-ASSETS-5, R-ASSETS-17).
+== exit
+0
+== stdout
+built: out.zip
+== archive
+sha256:130ac32a0b98191932ecb9f8d66e833efbf7898aa04b29a22edf913c176f1054
+assembly-assets.json {"game":"1.20.1","sources":[{"kind":"client","name":"client.jar","supplied":2},{"kind":"pack","name":"-b.zip","supplied":0},{"kind":"pack","name":"a.zip","supplied":1}]}
+assets/minecraft/blockstates/stone.json client blockstate of stone
+assets/minecraft/models/block/stone.json client model of stone
+assets/minecraft/textures/block/stone.png pack a texture of stone
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--pack
+-b.zip
+--pack
+a.zip
+--out
+out.zip

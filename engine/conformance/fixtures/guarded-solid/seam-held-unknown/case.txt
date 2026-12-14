@@ -1,0 +1,5 @@
+shows R-GFILL-5 R-GFILL-11
+snapshot minecraft:stone minecraft:air ?
+guard 1 2 body fill a minecraft:dirt minecraft:air
+check-seam
+terminal 1 WEST

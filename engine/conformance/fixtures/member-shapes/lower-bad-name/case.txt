@@ -1,0 +1,1 @@
+One name of a list that is no element stops the lowerer with unknown_read whatever the other names are, and a junction that reads the first one gets dependency. Verifies R-SHAPE-27 and R-SHAPE-28.

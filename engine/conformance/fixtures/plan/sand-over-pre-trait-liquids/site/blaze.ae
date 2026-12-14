@@ -1,0 +1,7 @@
+cells blaze {
+  box = {
+    min = [10, -1, 12]
+    max = [10, -1, 12]
+  }
+  block = "minecraft:fire"
+}

@@ -1,0 +1,1 @@
+A keyed wall whose bottom stays at 1 and whose top rises from 1 to 5, and a slot that follows it every 2 stations: each point is one above the wall's top at its station, not its bottom (`R-LOWER-410`).

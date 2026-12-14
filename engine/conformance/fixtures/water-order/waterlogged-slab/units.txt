@@ -1,0 +1,3 @@
+wall|2,0,0|minecraft:stone|minecraft:air|-
+slab|0,0,0|minecraft:oak_slab[type=bottom,waterlogged=true]|minecraft:air|-
+step|1,0,0|minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]|minecraft:air|-

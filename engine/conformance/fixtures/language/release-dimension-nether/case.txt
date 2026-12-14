@@ -1,0 +1,2 @@
+valid
+An empty site in its named dimension. Historical ownership does not add an element to the design. Verifies `R-LANG-37`.

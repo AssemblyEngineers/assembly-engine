@@ -1,0 +1,1 @@
+A list of element names binds without a finding, and may name an element more than once. Verifies R-SHAPE-15.

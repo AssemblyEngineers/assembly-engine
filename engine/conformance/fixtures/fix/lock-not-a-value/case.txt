@@ -1,0 +1,1 @@
+A site whose files have no syntax finding but whose lock is no JSON value. The run cannot bind the site, so it prints the finding of the lock, applies no fix, not even to the quoted choice, writes no file and exits with status 1. Verifies `R-FIX-4`.

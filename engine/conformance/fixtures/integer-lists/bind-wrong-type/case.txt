@@ -1,0 +1,1 @@
+An integer alone, a decimal, a fraction, a string, a word, a record, and a list that holds a string, a word, a list or a record are each no list of integers, and get wrong_type once at the value's first character. Verifies `R-INTS-3`.

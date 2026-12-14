@@ -1,0 +1,8 @@
+own={"name":"rail","width":2}
+named={"length":8,"name":"bridge"}
+own_data="0002ff"
+named_data="20abcd"
+setting=2
+bounds=[[0,0,0],[2,1,1]]
+protections=[["guard",[[0,0,0],[2,1,1]]]]
+world={"block":"minecraft:dirt","position":[2,64,-3],"snapshot":"b"}

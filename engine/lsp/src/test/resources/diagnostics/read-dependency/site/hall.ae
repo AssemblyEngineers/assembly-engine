@@ -1,0 +1,17 @@
+shadow bust {
+  mode = 0
+  on = floor
+}
+
+shadow echo {
+  mode = 0
+  on = bust
+}
+
+cells floor {
+  box = {
+    min = [0, 0, 0]
+    max = [15, 0, 15]
+  }
+  block = "minecraft:stone"
+}

@@ -1,0 +1,2 @@
+seam 5 64 0
+outside

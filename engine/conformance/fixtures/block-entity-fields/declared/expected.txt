@@ -1,0 +1,4 @@
+fingerprints:
+pack_1 roadmarks:bare sha256:91ea89687e228dae0ef5939d08a610114c08100cdf09013d03114dcc9e92f7e0
+pack_1 roadmarks:marker sha256:a1fe8494e51002b2194a037ca99f438e53d1fb0ce01c07b39aae79ee3ce8e9b0
+pack_1 roadmarks:plain_marker sha256:a1e2f8042490a4ff4788c4f6c8853dcd305a60f98648304b7327673b5490e395

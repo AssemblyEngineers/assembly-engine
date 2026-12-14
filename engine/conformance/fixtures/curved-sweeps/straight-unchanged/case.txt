@@ -1,0 +1,1 @@
+A path whose radii are all 0, with a leg on a diagonal, keeps the cells of straight segments: one cell a step along the longer axis, touching the next by an edge on the diagonal. Each section and slot point is moved toward the right of its own segment, so the corner is reached from both sides. Verifies `R-LOWER-79`, `R-LOWER-377`, `R-LOWER-380` and `R-LOWER-381`.

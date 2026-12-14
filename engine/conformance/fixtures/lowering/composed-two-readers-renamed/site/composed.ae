@@ -1,0 +1,53 @@
+echo bb {
+  at = {
+    min = [5, 2, 2]
+    max = [5, 2, 2]
+  }
+  on = sq
+}
+
+echo cc {
+  at = {
+    min = [5, 0, 2]
+    max = [5, 0, 2]
+  }
+  on = ss
+}
+
+echo zz {
+  at = {
+    min = [5, 1, 2]
+    max = [5, 1, 2]
+  }
+  on = sp
+}
+
+slab sp {
+  at = {
+    min = [5, 1, 2]
+    max = [5, 1, 2]
+  }
+  block = "minecraft:stone"
+  role = 1
+  sets = 0
+}
+
+slab sq {
+  at = {
+    min = [5, 2, 2]
+    max = [5, 2, 2]
+  }
+  block = "minecraft:stone"
+  role = 1
+  sets = 0
+}
+
+slab ss {
+  at = {
+    min = [5, 0, 2]
+    max = [5, 0, 2]
+  }
+  block = "minecraft:stone"
+  role = 1
+  sets = 0
+}

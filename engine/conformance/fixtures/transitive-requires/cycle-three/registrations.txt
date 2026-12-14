@@ -1,0 +1,3 @@
+bay_berth fixture.bay
+cove_anchor fixture.cove
+dock_buoy fixture.dock

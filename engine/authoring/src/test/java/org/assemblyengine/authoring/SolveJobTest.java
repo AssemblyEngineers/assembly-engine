@@ -1,0 +1,183 @@
+package org.assemblyengine.authoring;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import org.assemblyengine.authoring.api.Outcome;
+import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.Solver;
+import org.assemblyengine.authoring.api.SolverDeclaration;
+import org.assemblyengine.authoring.api.Stop;
+import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.engine.core.PartClasses;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+import org.junit.jupiter.api.Test;
+
+/// Pins a job where the job cases of the fixtures do not reach: the outcome given whole, the data
+/// file members a solution may name among several, a job that runs twice, and the summaries of a
+/// throw.
+class SolveJobTest {
+  private static final Name ROUTE = new Name("route3");
+  private static final Name SOLVED = new Name("solved");
+  private static final Name PREVIEW = new Name("preview");
+  private static final Box CELL = new Box(new Position(0, 0, 0), new Position(0, 0, 0));
+
+  private static JobEnd run(Solver solver, List<Name> dataFiles) {
+    return job(new ArrayList<>()).run(offered(solver), null, ROUTE, dataFiles);
+  }
+
+  private static OfferedSolver offered(Solver solver) {
+    return new OfferedSolver(
+        "fixture.roads",
+        new SolverDeclaration(new Name("solve"), List.of(new Name("route")), solver));
+  }
+
+  private static SolveJob job(List<String> sent) {
+    var loader =
+        new PartClassLoader(
+            "fixture.roads",
+            new PartClasses.Read(new TreeMap<>()),
+            SolveJobTest.class.getClassLoader());
+    var catalog =
+        new Catalog(
+            List.of("fixture.roads"),
+            List.of(),
+            List.of(),
+            new TreeMap<>(Map.of("fixture.roads", loader)),
+            new Calls());
+    return new SolveJob(
+        catalog,
+        (done, total) -> sent.add(done + " " + (total.isPresent() ? total.getAsLong() : "-")));
+  }
+
+  @Test
+  void aSolutionIsGivenWhole() {
+    var solution =
+        new Solution(
+            PREVIEW,
+            ByteBuffer.wrap(new byte[] {4, 2}),
+            "solved twice",
+            List.of(new Stop("steep", CELL)));
+
+    var done =
+        assertInstanceOf(
+            JobEnd.Done.class, run((problem, job) -> solution, List.of(SOLVED, PREVIEW)));
+    assertSame(solution, done.solution());
+  }
+
+  @Test
+  void aStoppedSolveIsGivenWhole() {
+    var stopped = new Stopped("no ground", List.of(new Stop("b", CELL), new Stop("a", CELL)));
+
+    var given =
+        assertInstanceOf(JobEnd.Stopped.class, run((problem, job) -> stopped, List.of(SOLVED)));
+    assertSame(stopped, given.outcome());
+  }
+
+  @Test
+  void aSolutionNamingAMemberThatIsNoDataFileMemberFailsAsAnIllegalArgumentWould() {
+    Outcome outcome = new Solution(SOLVED, ByteBuffer.allocate(0), "", List.of());
+
+    assertEquals(
+        new JobEnd.Failed(
+            "java.lang.IllegalArgumentException: solved is not a data file member of route3"),
+        run((problem, job) -> outcome, List.of(PREVIEW)));
+    assertInstanceOf(JobEnd.Done.class, run((problem, job) -> outcome, List.of(PREVIEW, SOLVED)));
+  }
+
+  @Test
+  void aThrowIsSummarizedByItsBinaryClassNameAndItsMessageWhenItHasOne() {
+    assertEquals(
+        "java.lang.IllegalStateException: no ground",
+        SolveJob.summary(new IllegalStateException("no ground")));
+    assertEquals("java.lang.IllegalStateException", SolveJob.summary(new IllegalStateException()));
+    assertEquals(
+        "java.lang.IllegalStateException: ", SolveJob.summary(new IllegalStateException("")));
+    assertEquals(
+        "org.assemblyengine.authoring.SolveJobTest$Nested: deep",
+        SolveJob.summary(new Nested("deep")));
+  }
+
+  /// A throwable whose binary name differs from its canonical name.
+  static final class Nested extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+
+    Nested(String message) {
+      super(message);
+    }
+  }
+
+  @Test
+  void aJobRunsOneSolve() {
+    SolveJob job = job(new ArrayList<>());
+    Solver solver = (problem, given) -> new Stopped("", List.of());
+    job.run(offered(solver), null, ROUTE, List.of());
+
+    assertThrows(
+        IllegalStateException.class, () -> job.run(offered(solver), null, ROUTE, List.of()));
+  }
+
+  @Test
+  void aProgressBelowZeroOrPastItsTotalThrowsAndAProgressOfItsTotalIsSent() {
+    var sent = new ArrayList<String>();
+    var thrown = new ArrayList<String>();
+    job(sent)
+        .run(
+            offered((problem, job) -> {
+              job.progress(0, 0);
+              job.progress(5, 5);
+              for (long[] call : new long[][] {{-1, 3}, {4, 3}}) {
+                try {
+                  job.progress(call[0], call[1]);
+                } catch (IllegalArgumentException refused) {
+                  thrown.add(call[0] + " " + call[1]);
+                }
+              }
+              try {
+                job.progress(-1);
+              } catch (IllegalArgumentException refused) {
+                thrown.add("-1 -");
+              }
+              job.progress(0);
+              return new Stopped("", List.of());
+            }),
+            null,
+            ROUTE,
+            List.of());
+
+    assertEquals(List.of("0 0", "5 5", "0 -"), sent);
+    assertEquals(List.of("-1 3", "4 3", "-1 -"), thrown);
+  }
+
+  @Test
+  void aCancelTakenBeforeTheSolveStartsIsSeenFromItsFirstStep() {
+    var sent = new ArrayList<String>();
+    SolveJob job = job(sent);
+    job.cancel();
+    var seen = new ArrayList<Boolean>();
+
+    JobEnd end =
+        job.run(
+            offered((problem, given) -> {
+              seen.add(given.cancelled());
+              given.progress(1, 2);
+              return new Stopped("", List.of());
+            }),
+            null,
+            ROUTE,
+            List.of());
+
+    assertEquals(List.of(true), seen);
+    assertEquals(List.of(), sent);
+    assertInstanceOf(JobEnd.Ended.class, end);
+  }
+}

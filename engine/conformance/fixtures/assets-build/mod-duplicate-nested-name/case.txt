@@ -1,0 +1,19 @@
+== shows
+A nested jar name twice in a mod is refused with `duplicate_entry`, naming the mod (R-ASSETS-10).
+== exit
+1
+== stdout
+AE7020 duplicate_entry: The asset input mods/m.jar cannot be used: duplicate_entry.
+== findings
+AE7020 duplicate_entry - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--mods
+mods
+--out
+out.zip

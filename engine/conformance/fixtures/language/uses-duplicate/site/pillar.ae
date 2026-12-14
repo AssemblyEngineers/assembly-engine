@@ -1,0 +1,8 @@
+pillar column {
+  base = "minecraft:stone"
+  body = {
+    min = [2, 0, 2]
+    max = [2, 7, 2]
+  }
+  height = 8
+}

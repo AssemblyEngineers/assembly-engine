@@ -1,0 +1,1 @@
+The site of prune-keep-option pruned with --dry-run lists the same files in the same order and removes none of them. Verifies R-TILE-44.

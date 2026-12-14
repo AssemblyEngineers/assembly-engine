@@ -1,0 +1,110 @@
+# Instructions for agents
+
+These apply to every agent working in this repository, and people working by hand follow
+the same standards.
+
+## The project
+
+Assembly Engine compiles `.ae` design files into exact, reviewable Minecraft world edits,
+applies them through a server mod, and rolls them back. A kernel owns the language's shape,
+spatial forms, cells, ownership, plans and applying them; extensions give element kinds
+their meaning; block packs describe mod blocks; libraries are reusable design data. This
+repository holds the engine, the CLI and the sync mod, in Java 25 (the sync mod's
+per-version modules build at the Java level their game version needs). Assembly Studio is
+a separate repository, `AssemblyEngineers/assembly-studio`.
+
+Before changing behavior, read the relevant contracts, implementation and conformance fixtures.
+Before changing module boundaries, review `engine/module-table.txt` and the module descriptors.
+
+## Rules that are never bent
+
+1. Nothing writes to a world except applying a plan compiled from a design. Do not add a
+   command, endpoint, test helper or debugging path that writes cells any other way.
+2. The design language has no loops, conditionals, user-defined functions or world reads.
+   When a design needs logic, it is a kernel primitive or an extension feature, in Java,
+   with tests.
+3. No game client is ever required. If a feature seems to need one, it needs a different
+   design.
+4. Determinism is a contract. The same inputs produce the same bytes. No clock, no
+   unseeded randomness, no hash-order iteration into output, no locale-dependent
+   formatting, no floating point across a stage boundary. The forbidden-API check fails
+   the build on each, and the plan hash test compiles twice under different locales and
+   seeds.
+5. The kernel knows no domain. Roads, buildings, districts and machines live in
+   extensions; mod-specific block behavior lives in block packs.
+6. Applying, checking and rolling back never load extension code.
+7. Modules depend only on what `engine/module-table.txt` allows. `module-info.java` and
+   `moduleTableCheck` enforce it.
+8. There are no baselines of any kind: no file of accepted violations, no suppression
+   list, no gate that passes by default. A gate is on or off. A broken gate is fixed.
+9. No Minecraft or Fabric dependency appears anywhere except the sync mod's version
+   modules. The engine and the sync mod's version-free core never see game types;
+   `moduleTableCheck` fails on a Minecraft or Fabric coordinate outside those modules.
+
+If one of these seems wrong for the task in front of you, stop and say so. Do not work
+around it.
+
+## Contracts and fixtures
+
+| Kind | Where |
+|---|---|
+| Schemas, the language grammar, the sync protocol and finding codes | `contracts/` |
+| Behavior a contract fixes | Golden fixtures under `engine/conformance/fixtures/` |
+
+Contracts come first. Define behavior and verify its conformance fixtures independently of
+the implementation. Flag discrepancies between a contract and its implementation before
+changing either.
+
+## How to work
+
+Work directly on `main`, the default branch on GitHub. A short-lived branch or a separate
+worktree is optional.
+Keep changes focused and preserve existing edits. Follow the scope and permissions of the
+task when committing or publishing changes.
+
+Edit source with your editor tools after reading the file. Never edit source through a
+script, `sed` or a heredoc.
+
+Do not add a dependency without a maintainer's approval, and confirm any dependency you propose
+exists at those coordinates and is maintained. Do not build for anticipated needs:
+abstract a concept the second time it appears, and remove parameters nothing uses. Search
+for existing code before writing a helper.
+
+## Verifying work
+
+Run Gradle from `engine/` with the daemon and omit `clean`. Run the affected tests and
+gates while developing. For behavior changes, check that the tests catch the regression.
+Before publishing to `main`, format the code and run the full check.
+
+```sh
+./gradlew spotlessApply
+./gradlew check
+```
+
+Check the final diff, including any formatting changes. Report what changed, which checks
+ran and their results, and any checks still pending. Use `:<module>:test` and
+`:<module>:conformance` to target a module's available test suites.
+
+## Writing
+
+Commit subjects are plain and imperative and describe the change. No attribution or
+sign-off trailers for a tool.
+
+Comments and documentation explain why, never what the code used to be or who asked for
+it. Use American spelling and sentence-case headings. Reserve bold for labels a reader
+will look up. Use commas, periods or parentheses in place of em and en dashes.
+
+## Java checks
+
+Use explicit imports, named domain types and operations with one clear responsibility. Keep parsing,
+validation and state changes distinct. Document the invariant, failure mode or ordering that a reader
+cannot infer from the code. Give changes a focused regression test.
+
+Run `./gradlew spotlessApply`, review the diff and run `./gradlew check -PqualityBase=HEAD`
+from the Gradle build root after staging new files. Spotless uses Google Java Format.
+Checkstyle rejects wildcard imports, missing spaces after commas and deep nesting.
+On changed Java files, split methods over 80 nonblank lines or cyclomatic complexity 15
+at a meaningful domain boundary. The full report is in `build/reports/checkstyle/javaQuality.html`.
+
+Explain decisions in the source tree. Keep internal notes, local paths and external task numbers
+out of comments, examples and user messages. Do not commit credentials or personal data.

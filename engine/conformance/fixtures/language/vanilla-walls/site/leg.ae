@@ -1,0 +1,7 @@
+cells leg {
+  box = {
+    min = [3, 0, 6]
+    max = [3, 0, 7]
+  }
+  block = "minecraft:cobblestone_wall"
+}

@@ -1,0 +1,1 @@
+A curved path with a sharp corner, of radius 0, and a rounded one. The outside line of the sharp corner follows an arc of the across as its radius, and the inside line meets at a point. Verifies `R-LOWER-382` and `R-LOWER-390`.

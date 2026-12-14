@@ -1,0 +1,1 @@
+fixture.user requires fixture.relay, which requires fixture.helper, whose Classes exports a method that gives the class of an object. fixture.user calls Class.getClassLoader on what it gives, which the allow-list does not give. The one finding is fixture.user's, and fixture.helper and fixture.relay, which it reaches through its closure, get none. Verifies R-REQUIRES-8.

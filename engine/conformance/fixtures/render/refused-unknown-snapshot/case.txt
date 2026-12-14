@@ -1,0 +1,1 @@
+A plan whose stored snapshot, the file named by the digest in the manifest's info.snapshot, is not in .ae/snapshots is refused with AE8003 unknown, naming the digest.

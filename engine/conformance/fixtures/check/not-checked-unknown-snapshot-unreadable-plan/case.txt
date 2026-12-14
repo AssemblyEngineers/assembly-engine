@@ -1,0 +1,1 @@
+A prefix no stored snapshot has, and an applied plan whose manifest is the empty object: the snapshot is found before the applied plan is read, so AE8003 unknown is the one finding and the unreadable plan is never reached.

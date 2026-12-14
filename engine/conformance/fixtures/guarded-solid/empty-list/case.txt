@@ -1,0 +1,3 @@
+shows R-GFILL-4 R-GFILL-9
+snapshot minecraft:air minecraft:bricks
+guard 0 1 body fill a minecraft:dirt

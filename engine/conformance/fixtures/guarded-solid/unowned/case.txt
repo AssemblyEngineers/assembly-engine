@@ -1,0 +1,8 @@
+shows R-GFILL-8 R-GFILL-11
+snapshot minecraft:air minecraft:bricks ?
+owns kept
+guard 0 1 body fill a minecraft:dirt minecraft:air
+guard 2 3 body fill a minecraft:dirt minecraft:air
+terminal 0 EAST
+read-facet fill
+facet 0 minecraft:dirt

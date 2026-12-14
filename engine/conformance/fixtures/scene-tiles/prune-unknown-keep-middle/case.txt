@@ -1,0 +1,1 @@
+Three digests to keep, the middle one naming no file: the command removes nothing and ends with the finding, so every digest is looked up and not the first or the last alone. Verifies R-SCENE-68.

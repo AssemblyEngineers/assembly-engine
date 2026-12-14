@@ -1,0 +1,16 @@
+reads:
+AE8011 empty_design_set pack_1.jar roadmarks:empty
+AE8011 masked_design_set pack_1.jar roadmarks:masked_design_prefix
+AE8011 masked_design_set pack_1.jar roadmarks:masked_equal
+AE8011 masked_design_set pack_1.jar roadmarks:masked_late
+AE8011 masked_design_set pack_1.jar roadmarks:masked_mask_prefix
+AE8011 overlapping_design_set pack_1.jar roadmarks:overlap_equal
+AE8011 overlapping_design_set pack_1.jar roadmarks:overlap_late
+AE8011 overlapping_design_set pack_1.jar roadmarks:overlap_prefix_first
+AE8011 overlapping_design_set pack_1.jar roadmarks:overlap_prefix_second
+AE8011 overlapping_design_set pack_1.jar roadmarks:overlap_repeated
+AE8011 unsampled_design_set pack_1.jar roadmarks:unsampled_absent
+AE8011 unsampled_design_set pack_1.jar roadmarks:unsampled_empty_list
+AE8011 unsampled_design_set pack_1.jar roadmarks:unsampled_invalid
+AE8011 unsampled_design_set pack_1.jar roadmarks:unsampled_late
+AE8011 unsampled_design_set pack_1.jar roadmarks:unsampled_leaf

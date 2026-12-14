@@ -1,0 +1,15 @@
+track rail {
+  start = { min = [2, 0, 8] max = [2, 0, 8] }
+}
+
+stud lamp {
+  block = "minecraft:lantern"
+  on = rail
+  slot = posts
+}
+
+stud stray {
+  on = absent
+  slot = nowhere
+  block = "minecraft:stone"
+}

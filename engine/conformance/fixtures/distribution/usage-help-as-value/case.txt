@@ -1,0 +1,1 @@
+--version takes --help as its value, so the line is a bad version and not a request for help. Verifies R-DIST-9, R-DIST-10.

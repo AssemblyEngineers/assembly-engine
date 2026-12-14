@@ -1,0 +1,27 @@
+echo ee {
+  at = {
+    min = [1, -1, 2]
+    max = [1, -1, 2]
+  }
+  on = pp
+}
+
+slab pp {
+  at = {
+    min = [1, -1, 2]
+    max = [1, -1, 2]
+  }
+  block = "minecraft:oak_fence"
+  role = 2
+  sets = 1
+}
+
+slab qq {
+  at = {
+    min = [1, -1, 2]
+    max = [1, -1, 2]
+  }
+  block = "minecraft:stone"
+  role = 2
+  sets = 0
+}

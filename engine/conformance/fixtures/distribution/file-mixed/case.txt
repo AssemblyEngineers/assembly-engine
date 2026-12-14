@@ -1,0 +1,1 @@
+Three jars from disk: the first and the last are in the lock already and met as unchanged, the one between them is added. The lines come in the order of the command line. Verifies R-DIST-34, R-DIST-37.

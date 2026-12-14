@@ -1,0 +1,1 @@
+The applied receipt is rolled back on sandbox-copy, a second sandbox on the sandbox mod's port: another sandbox on its port is no reason to refuse, and the requests carry sandbox-copy's own key. The rollback receipt names sandbox-copy as its server, and the applied receipt keeps sandbox.

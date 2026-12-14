@@ -1,0 +1,12 @@
+== shows
+A line without --max is missing_option once it has been read to its end (R-QUERY-3, R-QUERY-12).
+== command
+query
+--snapshot
+a04f
+--min
+0,0,0
+== exit
+2
+== stderr
+AE1003 missing_option: The command line is not accepted: missing_option.

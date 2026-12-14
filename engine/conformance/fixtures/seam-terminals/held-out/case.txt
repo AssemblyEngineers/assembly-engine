@@ -1,0 +1,1 @@
+Two decks are held out of the plan by a finding of AE5001, which the case states and does not work out. The first has terminals at both ends and nothing past either, which would give AE4170 open_seam, and the second has a solid and no seam, which would give AE4172. A held out element gets neither, and tests no seam cell, so the plan blocks for the hold alone. Verifies R-SEAM-13.

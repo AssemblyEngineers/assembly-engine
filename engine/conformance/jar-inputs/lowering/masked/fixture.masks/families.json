@@ -1,0 +1,8 @@
+{
+  "minecraft:air": {
+    "mask": {"properties": [], "fields": [], "transition": ["minecraft:stone"]}
+  },
+  "minecraft:stone": {
+    "mask": {"properties": [], "fields": [], "transition": ["minecraft:air"]}
+  }
+}

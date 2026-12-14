@@ -1,0 +1,7 @@
+[
+{"code":"AE3003","cause":"dependency","name":"rail","path":"rail.ae","line":1,"column":6},
+{"code":"AE3003","cause":"refused","name":"stub","path":"stub.ae","line":1,"column":6,"reason":""},
+{"code":"AE3003","cause":"refused","name":"post","path":"post.ae","line":1,"column":6},
+{"code":"AE3003","cause":"refused","name":"lintel","path":"lintel.ae","line":1,"column":8,"reason":"span must be at least 2 cells"},
+{"code":"AE3003","cause":"refused","name":"knob","path":"knob.ae","line":1,"column":5,"reason":"a peg fits no post"}
+]

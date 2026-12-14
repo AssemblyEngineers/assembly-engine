@@ -1,0 +1,15 @@
+element alpha
+element beta
+element delta
+element gamma
+element zeta
+role shapes:body body false
+write 4 -3 2 minecraft:dirt minecraft:stone beta shapes:body
+write 4 -2 2 minecraft:dirt minecraft:stone beta shapes:body
+write 4 -1 2 minecraft:dirt minecraft:stone beta shapes:body
+write 2 0 2 minecraft:dirt minecraft:air alpha shapes:body
+write 4 0 2 minecraft:dirt minecraft:air beta shapes:body
+write 2 1 2 minecraft:dirt minecraft:air alpha shapes:body
+write 4 1 2 minecraft:dirt minecraft:air beta shapes:body
+write 2 2 2 minecraft:dirt minecraft:air alpha shapes:body
+conflict 6 0 6 delta zeta

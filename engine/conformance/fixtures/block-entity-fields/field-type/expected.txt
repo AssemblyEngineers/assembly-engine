@@ -1,0 +1,10 @@
+findings:
+AE5001 field_type a_string_for_int
+AE5001 field_type b_int_for_string
+AE5001 field_type c_list_of_strings
+AE5001 field_type d_compound_for_string
+AE5001 field_type e_byte_for_int
+AE5001 field_type g_list_of_bytes
+cells:
+5,0,0|f_empty_list|write|CgAACAAFT3duZXIAAAkABWxhbmVzAAAAAAAKAARtZXRhCAAEbm90ZQABbgMABHRpbnQAAAAHAAgABXN0eWxlAAVzb2xpZAEABXdpZHRoAwA=
+7,0,0|h_list_of_ints|write|CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAEAAAAHCgAEbWV0YQgABG5vdGUAAW4DAAR0aW50AAAABwAIAAVzdHlsZQAFc29saWQBAAV3aWR0aAMA

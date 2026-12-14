@@ -1,0 +1,1 @@
+A list of two records written on one line is a list the grammar accepts, and its canonical form puts each item on lines of its own with a comma after the first. Verifies R-SHAPE-4, R-SHAPE-5 and R-SHAPE-8.

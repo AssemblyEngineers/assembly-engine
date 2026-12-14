@@ -1,0 +1,1 @@
+The host answers index.json with 500: any status but 200 is unavailable. Verifies R-DIST-16.

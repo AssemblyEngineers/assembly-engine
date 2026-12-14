@@ -1,0 +1,1 @@
+An apply to a sandbox on the live mod's port whose servers.json holds two entries not marked as a sandbox, creative and live, on that port, that both serve the sandbox's one site: the sandbox has the port of both of its live servers, so it is refused with AE6003 same_server, naming the sandbox (R-APPLY-23), before any request to either mod and with the site as it was.

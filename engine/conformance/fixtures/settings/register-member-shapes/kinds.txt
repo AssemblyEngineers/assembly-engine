@@ -1,0 +1,29 @@
+component example.a
+group a_empty_choice
+setting mode CHOICE optional
+component example.b
+group b_duplicate_choice
+setting mode CHOICE optional surface surface
+component example.c
+group c_malformed_choice
+setting mode CHOICE optional Bad
+component example.d
+group d_empty_record
+setting stretches RECORDS optional
+component example.e
+group e_field_type
+setting stretches RECORDS optional
+field span POSITIONS required
+component example.f
+group f_optional_field
+setting stretches RECORDS optional
+field from INTEGER optional
+component example.g
+group g_duplicate_field
+setting stretches RECORDS optional
+field from INTEGER required
+field from INTEGER required
+component example.h
+group h_field_choice
+setting stretches RECORDS optional
+field mode CHOICE required

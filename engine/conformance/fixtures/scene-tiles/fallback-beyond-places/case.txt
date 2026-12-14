@@ -1,0 +1,1 @@
+Two blocks of 33 places beyond the range of an element: one whose to is 32.000000000000000000000000000000001, above 32, and one whose from is -16.000000000000000000000000000000001, below -16. Each model is unreadable before its numbers are bounded, so each cell is drawn as the fallback and the request is not refused. Verifies R-SCENE-28 and R-SCENE-73.

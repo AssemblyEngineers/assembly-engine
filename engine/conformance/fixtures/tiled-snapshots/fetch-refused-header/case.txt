@@ -1,0 +1,1 @@
+The second frame is the right tile with a min_y of -16, where the first tile has 0. The tiles of one manifest share their min_y and height, so the fetch refuses the frame as AE6002 invalid_members and the first tile stays. Verifies R-TILE-9 and R-TILE-10.

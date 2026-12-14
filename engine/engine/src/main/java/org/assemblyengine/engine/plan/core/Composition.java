@@ -1,0 +1,500 @@
+package org.assemblyengine.engine.plan.core;
+
+import static org.assemblyengine.world.Coordinates.BOTTOM_UP;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.SortedMap;
+import java.util.SortedSet;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.EngineFault;
+import org.assemblyengine.engine.language.Site;
+import org.assemblyengine.engine.plan.core.Lowered.Standing;
+import org.assemblyengine.engine.space.Boxes;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.sync.protocol.Registry;
+
+/// How the cells that two or more elements set compose: the elements of the highest standing at a
+/// cell are its contenders, the first by name takes it, an overlay on another element's surface is
+/// co-owned by the surface's element, the overlays of a mergeable family merge, and any other
+/// contenders conflict.
+///
+/// Only the cells two elements set are composed, found from the extension elements' set cells and
+/// the shared boxes of `cells` elements, so the rest of a large box is visited once, when it is
+/// planned. The cell planner composes every element the plan holds, and the lowering host composes
+/// the elements it has lowered so far for a facet of the composition, so both use this class and a
+/// cell composes the same way in each.
+public final class Composition {
+  private static final String AIR = "minecraft:air";
+
+  private static final Comparator<Setter> BY_NAME =
+      Comparator.comparing(Setter::name, CodePointOrder.INSTANCE);
+
+  /// What one element sets one cell to.
+  ///
+  /// @param name the element's name
+  /// @param content the composed content it sets the cell to
+  /// @param owner the element and role that own the cell when it has the content, empty for air no
+  ///   element owns
+  /// @param standing how strongly the element holds the cell
+  public record Setter(
+      String name, Content content, Optional<PlanCell.Owner> owner, Standing standing) {
+    /// Whether the element sets the cell to a part whose role's class is the one given, such as
+    /// `surface`.
+    boolean of(String spatialClass) {
+      return owner.filter(o -> o.role().spatialClass().equals(spatialClass)).isPresent();
+    }
+
+    /// Whether the element sets the cell to a part under a scoped role.
+    boolean scoped() {
+      return owner.filter(o -> o.role().scoped()).isPresent();
+    }
+  }
+
+  /// How a cell that two or more elements set composes.
+  public sealed interface Outcome {
+    /// The cell has its source's content and owner, and the co-owners.
+    ///
+    /// @param source the element whose content the cell has
+    /// @param coOwners the names of the elements that co-own the cell, empty for most
+    record Won(Setter source, List<String> coOwners) implements Outcome {}
+
+    /// The cell's contenders conflict.
+    ///
+    /// @param contenders their names, in code point order
+    record Conflict(List<String> contenders) implements Outcome {}
+  }
+
+  /// How a `cells` element sets the cells of its block: the default state, and the partner state of
+  /// a block two cells tall, with the family's default payload when it declares one.
+  ///
+  /// @param id the block
+  /// @param payload the `default_payload` of the block's family, empty when it declares none
+  /// @param defaults the block's default properties, none for a block the registry dump does not
+  ///   list
+  /// @param partner the direction of the default state's partner, empty for a block that is not two
+  ///   cells tall
+  /// @param other the partner state, empty when the block is not two cells tall or has none
+  public record Block(
+      String id,
+      Optional<String> payload,
+      Map<String, String> defaults,
+      Optional<Registry.Direction> partner,
+      Optional<Map<String, String>> other) {
+    public Block {
+      defaults = Map.copyOf(defaults);
+    }
+
+    /// What the cell at height `y` of a box whose lowest cell is at `lowest` is set to. A column
+    /// pairs up from its lowest cell, so a cell at an even offset from it is the lower cell of its
+    /// pair. The default state goes in the cell from which its partner is the other cell of the
+    /// pair, and the partner state in the other.
+    public Content at(long lowest, long y) {
+      long pairedWith = (y - lowest) % 2 == 0 ? y + 1 : y - 1;
+      boolean holdsDefault = partner.map(d -> y + d.dy() == pairedWith).orElse(true);
+
+      // An element whose block has no partner state has a finding and is never written, so the
+      // default state stands in only for comparing the cells it contends for.
+      Map<String, String> state = holdsDefault ? defaults : other.orElse(defaults);
+      return payload
+          .<Content>map(data -> new Content.WithPayload(id, state, data))
+          .orElseGet(() -> new Content.Plain(id, state));
+    }
+  }
+
+  private final Registry registry;
+  private final Map<String, String> payloads;
+  private final Map<String, List<String>> merges;
+  private final PartPayloads partPayloads;
+
+  /// How each cell that two or more elements set composes.
+  private final SortedMap<Position, Outcome> shared = new TreeMap<>(BOTTOM_UP);
+
+  /// The block of each `cells` element, by the element's name.
+  private final SortedMap<String, Block> blocks = new TreeMap<>(CodePointOrder.INSTANCE);
+
+  /// The causes of `AE3004` of each element that contends in a conflict.
+  private final SortedMap<String, SortedSet<Cause>> conflicting =
+      new TreeMap<>(CodePointOrder.INSTANCE);
+
+  /// A composition that has composed nothing yet.
+  private Composition(
+      Registry registry,
+      Map<String, String> payloads,
+      Map<String, List<String>> merges,
+      PartPayloads partPayloads) {
+    this.registry = registry;
+    this.payloads = payloads;
+    this.merges = merges;
+    this.partPayloads = partPayloads;
+  }
+
+  /// Composes the cells that two or more of the elements set: two `cells` elements whose boxes
+  /// meet, a `cells` element and an extension element that sets a cell of its box, or two extension
+  /// elements that set one cell. A refused element sets no cell, so it is not among the composed
+  /// ones.
+  ///
+  /// @param registry the registry dump, which gives a block's default properties
+  /// @param payloads the `default_payload` of each block pack family that declares one, by block id
+  /// @param merges the `merge` of each block pack family that declares one, by block id
+  /// @param elements the `cells` elements that set cells
+  /// @param composed the extension elements that set cells
+  /// @param partPayloads the judge of the payload texts of the extension elements' parts, which
+  ///   gives a cell its planned payload
+  public static Composition of(
+      Registry registry,
+      Map<String, String> payloads,
+      Map<String, List<String>> merges,
+      List<Site.Element> elements,
+      List<Lowered.Composed> composed,
+      PartPayloads partPayloads) {
+    var composition = new Composition(registry, payloads, merges, partPayloads);
+    composition.compose(elements, composed);
+    return composition;
+  }
+
+  /// How each cell that two or more elements set composes, from the bottom up. A cell that fewer
+  /// than two elements set has no entry.
+  public SortedMap<Position, Outcome> shared() {
+    return shared;
+  }
+
+  /// The causes of `AE3004` of each element that contends in a conflict, by the element's name.
+  public SortedMap<String, SortedSet<Cause>> conflicting() {
+    return conflicting;
+  }
+
+  /// The cells the composition awards an element under a role, each with its composed content: the
+  /// cells it sets that it owns under the role once the elements compose, so a cell it loses, a
+  /// cell that conflicts, a cell it only co-owns and a cell no element owns are none of them. A
+  /// merged cell is the merged overlay's when the element is the first overlay by name.
+  ///
+  /// @param element an element among those composed
+  /// @param role the role's name
+  /// @return the cells from the bottom up, empty when the composition awards none
+  public SortedMap<Position, Lowered.SetCell> awarded(Lowered.Composed element, String role) {
+    var cells = new TreeMap<Position, Lowered.SetCell>(BOTTOM_UP);
+    String name = element.element().name();
+    element
+        .cells()
+        .forEach((at, cell) -> {
+          Outcome outcome = shared.get(at);
+          Optional<Setter> source =
+              switch (outcome) {
+                case null -> Optional.of(setter(name, cell));
+                case Outcome.Won won -> Optional.of(won.source());
+                case Outcome.Conflict _ -> Optional.empty();
+              };
+          source
+              .filter(s -> s.name().equals(name))
+              .filter(s -> s.owner().filter(o -> o.role().name().equals(role)).isPresent())
+              .ifPresent(s ->
+                  cells.put(
+                      at,
+                      new Lowered.SetCell(
+                          s.content().block(),
+                          s.content().properties(),
+                          s.owner(),
+                          s.standing(),
+                          Optional.empty())));
+        });
+
+    return Collections.unmodifiableSortedMap(cells);
+  }
+
+  /// What an extension element sets a cell to.
+  public Setter setter(String name, Lowered.SetCell cell) {
+    return new Setter(name, composed(cell), cell.owner(), cell.standing());
+  }
+
+  /// The composed content of a set cell: the block, with each property its part sets and each other
+  /// of the block's properties at its default, and the payload its part is planned with. A block
+  /// the registry dump does not list has no other property, so two of them compare by what their
+  /// parts set. A part the block does not take has no payload here, since its element sets no cell.
+  public Content composed(Lowered.SetCell cell) {
+    Registry.Family family = registry.blocks().get(cell.block());
+    SortedMap<String, String> properties = new TreeMap<>(CodePointOrder.INSTANCE);
+    if (family != null) {
+      properties.putAll(family.states().defaults());
+    }
+
+    properties.putAll(cell.properties());
+    Optional<String> payload =
+        switch (partPayloads.plan(cell)) {
+          case PartPayloads.Plan.Planned planned -> planned.payload();
+          case PartPayloads.Plan.Refused _ -> Optional.empty();
+        };
+
+    return payload
+        .<Content>map(data -> new Content.WithPayload(cell.block(), properties, data))
+        .orElseGet(() -> new Content.Plain(cell.block(), properties));
+  }
+
+  /// The block of a `cells` element. The default state is the block with the properties
+  /// `registry.json` gives as its default, and a block with a block entity has its family's default
+  /// payload. A block the registry dump does not list has no default property.
+  public Block block(Site.Element element) {
+    return blocks.computeIfAbsent(
+        element.name(),
+        _ -> {
+          Registry.Family family = registry.blocks().get(element.block());
+          Optional<String> payload = Optional.ofNullable(payloads.get(element.block()));
+          if (family == null) {
+            return new Block(
+                element.block(), payload, Map.of(), Optional.empty(), Optional.empty());
+          }
+
+          Map<String, String> defaults = family.states().defaults();
+          Optional<Registry.Direction> partner = family.traits().partnerOf(defaults);
+          return new Block(
+              element.block(),
+              payload,
+              defaults,
+              partner,
+              partner.flatMap(direction -> partnerState(family, direction)));
+        });
+  }
+
+  /// The block's partner state: the one state that differs from the default state in exactly one
+  /// property and whose partner lies in the direction opposite to `partner`, the default state's
+  /// partner. Empty when no state or more than one does.
+  public static Optional<Map<String, String>> partnerState(
+      Registry.Family family, Registry.Direction partner) {
+    Map<String, String> defaults = family.states().defaults();
+    var found = new ArrayList<Map<String, String>>();
+
+    for (Map.Entry<String, List<String>> property : family.states().properties().entrySet()) {
+      for (String value : property.getValue()) {
+        if (value.equals(defaults.get(property.getKey()))) {
+          continue;
+        }
+
+        var state = new TreeMap<>(defaults);
+        state.put(property.getKey(), value);
+        Optional<Registry.Direction> back = family.traits().partnerOf(state);
+        if (back.filter(direction -> direction.dy() == -partner.dy()).isPresent()) {
+          found.add(Map.copyOf(state));
+        }
+      }
+    }
+
+    return found.size() == 1 ? Optional.of(found.getFirst()) : Optional.empty();
+  }
+
+  /// What a `cells` element sets the cell at `at` of its box to: a structure part of class `body`
+  /// under `core:base`.
+  Setter setter(Site.Element element, Position at) {
+    return new Setter(
+        element.name(),
+        block(element).at(element.box().min().y(), at.y()),
+        Optional.of(new PlanCell.Owner(element.name(), PlanCell.Role.BASE)),
+        Standing.STRUCTURE);
+  }
+
+  /// Works out how each cell that two or more of the elements set composes.
+  private void compose(List<Site.Element> elements, List<Lowered.Composed> composed) {
+    var setters = new TreeMap<Position, List<Setter>>(BOTTOM_UP);
+    for (Lowered.Composed extension : composed) {
+      String name = extension.element().name();
+      extension
+          .cells()
+          .forEach((at, cell) ->
+              setters.computeIfAbsent(at, _ -> new ArrayList<>()).add(setter(name, cell)));
+    }
+
+    for (Site.Element element : elements) {
+      for (Map.Entry<Position, List<Setter>> set : setters.entrySet()) {
+        if (Boxes.contains(element.box(), new Box(set.getKey(), set.getKey()))) {
+          set.getValue().add(setter(element, set.getKey()));
+        }
+      }
+    }
+
+    for (int i = 0; i < elements.size(); i++) {
+      for (int j = i + 1; j < elements.size(); j++) {
+        Box one = elements.get(i).box();
+        Box other = elements.get(j).box();
+        if (!Boxes.overlaps(one, other)) {
+          continue;
+        }
+
+        Box both = intersection(one, other);
+        for (long y = both.min().y(); y <= both.max().y(); y++) {
+          for (long z = both.min().z(); z <= both.max().z(); z++) {
+            for (long x = both.min().x(); x <= both.max().x(); x++) {
+              var point = new Position(x, y, z);
+              List<Setter> at = setters.computeIfAbsent(point, _ -> new ArrayList<>());
+              once(at, setter(elements.get(i), point));
+              once(at, setter(elements.get(j), point));
+            }
+          }
+        }
+      }
+    }
+
+    setters.forEach((at, set) -> {
+      if (set.size() > 1) {
+        shared.put(at, outcome(set));
+      }
+    });
+  }
+
+  /// Adds the setter unless the element is among those that set the cell already, as it is when a
+  /// third box or an extension element's cell has added it.
+  private static void once(List<Setter> setters, Setter setter) {
+    if (setters.stream().noneMatch(s -> s.name().equals(setter.name()))) {
+      setters.add(setter);
+    }
+  }
+
+  /// The cells two overlapping boxes share.
+  private static Box intersection(Box one, Box other) {
+    return new Box(
+        new Position(
+            Math.max(one.min().x(), other.min().x()),
+            Math.max(one.min().y(), other.min().y()),
+            Math.max(one.min().z(), other.min().z())),
+        new Position(
+            Math.min(one.max().x(), other.max().x()),
+            Math.min(one.max().y(), other.max().y()),
+            Math.min(one.max().z(), other.max().z())));
+  }
+
+  /// How a cell that the elements set composes, noting each contender of a conflict.
+  private Outcome outcome(List<Setter> setters) {
+    Standing top =
+        setters.stream().map(Setter::standing).max(Comparator.naturalOrder()).orElseThrow();
+    List<Setter> contenders =
+        setters.stream().filter(s -> s.standing() == top).sorted(BY_NAME).toList();
+    Setter first = contenders.getFirst();
+    if (contenders.size() == 1) {
+      return new Outcome.Won(first, List.of());
+    }
+
+    return switch (top) {
+      case AIR, YIELDING_EARTH -> new Outcome.Won(first, List.of());
+      case ENVELOPE, FIRM_EARTH ->
+          contenders.stream().allMatch(s -> s.content().equals(first.content()))
+              ? new Outcome.Won(first, List.of())
+              : conflict(contenders, top);
+      case STRUCTURE ->
+          merged(contenders)
+              .or(() -> overlay(contenders))
+              .orElseGet(() -> conflict(contenders, top));
+    };
+  }
+
+  /// The cell for overlays of several elements that merge: they are of one block whose family
+  /// declares a `merge`, none is under a scoped role, and they agree on every property the `merge`
+  /// does not list. The merged overlay has each listed property `true` when any of them sets it,
+  /// and the first overlay by name owns the cell. The other overlays co-own it, and so does a
+  /// surface beneath, as for one overlay, which is the only other contender a merged cell can have.
+  ///
+  /// @param contenders the cell's contenders of the highest standing, by name
+  private Optional<Outcome> merged(List<Setter> contenders) {
+    List<Setter> overlays = contenders.stream().filter(s -> s.of("overlay")).toList();
+    if (overlays.size() < 2) {
+      return Optional.empty();
+    }
+
+    Setter first = overlays.getFirst();
+    String block = first.content().block();
+    List<String> merge = merges.get(block);
+    if (merge == null
+        || overlays.stream().anyMatch(s -> s.scoped() || !s.content().block().equals(block))) {
+      return Optional.empty();
+    }
+    if (overlays.stream().anyMatch(s -> !outside(s, merge).equals(outside(first, merge)))) {
+      return Optional.empty();
+    }
+
+    var properties = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+    properties.putAll(first.content().properties());
+    for (String property : merge) {
+      boolean set =
+          overlays.stream().anyMatch(s -> "true".equals(s.content().properties().get(property)));
+      properties.put(property, Boolean.toString(set));
+    }
+
+    var coOwners = new ArrayList<String>();
+    overlays.stream().skip(1).forEach(s -> coOwners.add(s.name()));
+    List<Setter> others = contenders.stream().filter(s -> !s.of("overlay")).toList();
+
+    if (!others.isEmpty()) {
+      // A surface alone beneath is the only contender a merged overlay can share the cell with,
+      // and then only if the merged block is not air.
+      if (others.size() != 1 || !others.getFirst().of("surface") || block.equals(AIR)) {
+        return Optional.empty();
+      }
+      coOwners.add(others.getFirst().name());
+      coOwners.sort(CodePointOrder.INSTANCE);
+    }
+
+    var setter =
+        new Setter(
+            first.name(), new Content.Plain(block, properties), first.owner(), first.standing());
+    return Optional.of(new Outcome.Won(setter, coOwners));
+  }
+
+  /// The properties of what the element sets the cell to that a `merge` does not list.
+  private static Map<String, String> outside(Setter setter, List<String> merge) {
+    var properties = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+    setter
+        .content()
+        .properties()
+        .forEach((property, value) -> {
+          if (!merge.contains(property)) {
+            properties.put(property, value);
+          }
+        });
+    return properties;
+  }
+
+  /// The cell for a non-air overlay on another element's surface, co-owned by the surface's
+  /// element, when the two contenders are those, unless both parts are under scoped roles, which
+  /// would leave the surface's scoped role with no record of its own.
+  private static Optional<Outcome> overlay(List<Setter> contenders) {
+    if (contenders.size() != 2) {
+      return Optional.empty();
+    }
+
+    for (Setter overlay : contenders) {
+      Setter surface = contenders.get(contenders.indexOf(overlay) == 0 ? 1 : 0);
+      if (overlay.of("overlay")
+          && !overlay.content().block().equals(AIR)
+          && surface.of("surface")
+          && !(overlay.scoped() && surface.scoped())) {
+        return Optional.of(new Outcome.Won(overlay, List.of(surface.name())));
+      }
+    }
+
+    return Optional.empty();
+  }
+
+  /// A conflict of the contenders, each of which gets the cause of their standing.
+  private Outcome conflict(List<Setter> contenders, Standing standing) {
+    Cause cause =
+        switch (standing) {
+          case STRUCTURE -> Cause.STRUCTURE;
+          case ENVELOPE -> Cause.ENVELOPE;
+          case FIRM_EARTH -> Cause.EARTH;
+          case AIR, YIELDING_EARTH ->
+              throw new EngineFault("air-and-yielding-earth-never-conflict", standing.name());
+        };
+
+    for (Setter contender : contenders) {
+      conflicting.computeIfAbsent(contender.name(), _ -> new TreeSet<>()).add(cause);
+    }
+
+    return new Outcome.Conflict(contenders.stream().map(Setter::name).toList());
+  }
+}

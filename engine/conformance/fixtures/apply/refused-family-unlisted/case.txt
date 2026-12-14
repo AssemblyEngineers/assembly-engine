@@ -1,0 +1,1 @@
+A sandbox whose registry lists no minecraft:stone, the block that the to of the plan's cells names, is refused at step 5 with one AE8004 unlisted_block (R-RCPT-50, R-RCPT-53), with no receipt written and no transaction sent (R-RCPT-55).

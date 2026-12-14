@@ -1,0 +1,17 @@
+== shows
+A `--client` path with nothing at it is refused with `missing`, naming the path (R-ASSETS-8).
+== exit
+1
+== stdout
+AE7020 missing: The asset input absent.jar cannot be used: missing.
+== findings
+AE7020 missing - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+absent.jar
+--out
+out.zip

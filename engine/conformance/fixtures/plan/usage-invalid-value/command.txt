@@ -1,0 +1,5 @@
+plan
+--snapshot
+latest
+--registry
+0fd2

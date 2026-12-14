@@ -1,0 +1,7 @@
+{
+  "components": {
+    "fixture.grass": "sha256:92916a6ccb873b7a7c1e2e8d55aa9aae397c4fe11f741e26aab2f0da343fa66f",
+    "fixture.soil": "sha256:3f2e446065e3ee4f3fcaf10c3f72b57c267230ffe44a9005738a72abffe0adb6"
+  },
+  "libraries": {}
+}

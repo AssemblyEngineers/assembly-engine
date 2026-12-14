@@ -1,0 +1,1 @@
+An apply without a plan is a usage error: the first argument after apply is --servers, so the cause is missing_option (R-APPLY-10, R-APPLY-12).

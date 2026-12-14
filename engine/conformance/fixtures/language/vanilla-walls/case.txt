@@ -1,0 +1,7 @@
+valid
+A site of sixteen elements: cobblestone walls in a straight run, a run with a torch on its middle,
+a wall on its own, a bend of two elements, a run with a second run on it, a run with one wall on its
+middle, a run with a run across it on top, a run with a stone on its middle and a run with a stone
+slab on its middle. The language gives a block no meaning, so the site compiles with no finding.
+Every file is already in canonical form, so formatting leaves it unchanged.
+Verifies `R-LANG-12`, `R-LANG-22`, `R-LANG-24`.

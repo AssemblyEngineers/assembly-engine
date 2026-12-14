@@ -1,0 +1,1 @@
+A member that a kernel block type declares takes no decimal or fraction either: language = 1/1 and a dimension of 0.5 are wrong_type, and the kernel block type is no kind a component registers. Verifies R-NUM-14.

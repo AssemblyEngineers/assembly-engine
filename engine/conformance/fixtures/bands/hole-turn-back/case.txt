@@ -1,0 +1,1 @@
+A walked path out on a shallow diagonal to (12, 4) and back on another to (0, 9), the band from -1 to 1. The turn leaves two holes: (12, 4) at its tip, and (9, 4), where the lines going out and those coming back meet (`R-LOWER-423`). Both take 0, the offset of least size beside them (`R-LOWER-426`).

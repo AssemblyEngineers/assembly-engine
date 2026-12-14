@@ -1,0 +1,1 @@
+An unknown option before a bad id: the earliest word decides. Verifies R-DIST-7, R-DIST-9, R-DIST-10.

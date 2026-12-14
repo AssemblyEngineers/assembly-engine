@@ -1,0 +1,1 @@
+A stored snapshot of another dimension than the site's gives the site no cell content, so the plan is written without cells and blocks.

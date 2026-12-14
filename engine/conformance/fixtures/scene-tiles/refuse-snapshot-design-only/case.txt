@@ -1,0 +1,1 @@
+A request for the design layer only, with a selector that names no stored snapshot: it is refused, since the selector is checked whatever the layers. Verifies R-SCENE-19.

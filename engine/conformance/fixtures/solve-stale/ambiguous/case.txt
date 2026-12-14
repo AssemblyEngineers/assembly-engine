@@ -1,0 +1,1 @@
+A stale road `trunk` and a carried element `bridge` waiting on it, where two components the site uses register a solver for the road kind. The run refuses before any job with `AE8029` `ambiguous_solver` naming `trunk`, the first element in solve order, and writes nothing. Verifies `R-SOLVE-27`.

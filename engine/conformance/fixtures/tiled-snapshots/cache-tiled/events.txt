@@ -1,0 +1,11 @@
+snapshot aa01 1
+snapshot aa02 1
+manifest ab01 1 aa01,aa02
+compile ab
+compile ab
+touch aa02 2
+compile ab
+compile ab
+touch ab01 3
+compile ab
+compile ab

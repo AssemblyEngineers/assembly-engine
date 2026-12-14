@@ -1,0 +1,7 @@
+cells lamp {
+  box = {
+    min = [3, 3, 3]
+    max = [3, 3, 3]
+  }
+  block = "minecraft:glowstone"
+}

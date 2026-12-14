@@ -1,0 +1,1 @@
+A third frame follows the frame of the last box. The fetch ends with AE6017 misordered, and since the stream did not end complete the two tiles stay with a journal and no manifest is written. Verifies R-TILE-8 and R-TILE-10.

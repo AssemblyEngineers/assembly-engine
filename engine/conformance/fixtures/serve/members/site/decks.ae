@@ -1,0 +1,43 @@
+deck crossing {
+  span = {
+    min = [3, 5, 1]
+    max = [8, 5, 6]
+  }
+  grade = 6.250
+  lift = 1/2
+  waypoints = [[3, 6, 1], [8, 6, 6]]
+  owner = "town:hall"
+  mode = viaduct
+  profile = "crossing.bin"
+  piers = [
+    {
+      at = 4
+      height = 2
+      style = plain
+    },
+    {
+      at = 7
+      height = 1
+      style = ribbed
+    }
+  ]
+  arms = [west_abut, east_abut]
+}
+
+deck steep {
+  span = {
+    min = [3, 3, 7]
+    max = [8, 3, 9]
+  }
+  grade = 19/2
+  piers = []
+  after = crossing
+}
+
+cells marker {
+  box = {
+    min = [0, 0, 0]
+    max = [0, 0, 0]
+  }
+  block = "minecraft:stone"
+}

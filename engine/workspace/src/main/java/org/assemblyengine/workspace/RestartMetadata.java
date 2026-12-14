@@ -1,0 +1,473 @@
+package org.assemblyengine.workspace;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonBoolean;
+import org.assemblyengine.canonical.json.JsonNull;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.core.EditorResult;
+
+/// The component declarations captured by a bound compile, without component code.
+final class RestartMetadata {
+  private static final Set<String> PRESENTATION_KEYS =
+      Set.of(
+          "label",
+          "singular",
+          "description",
+          "unit",
+          "default",
+          "group",
+          "minimum",
+          "maximum",
+          "choices",
+          "coordinate",
+          "inherits",
+          "appliesWhen",
+          "closedWhen",
+          "footprint");
+
+  private RestartMetadata() {}
+
+  /// Writes the captured declarations and registry metadata.
+  static JsonValue write(EditorResult.Metadata metadata) {
+    var libraries = new LinkedHashMap<String, JsonValue>();
+    metadata.libraries().forEach((path, uses) -> libraries.put(path, strings(uses)));
+    return new JsonObject(
+        Map.of(
+            "kinds",
+            new JsonArray(metadata.kinds().stream().map(RestartMetadata::kind).toList()),
+            "groups",
+            new JsonArray(metadata.groups().stream().map(RestartMetadata::group).toList()),
+            "libraries",
+            new JsonObject(libraries),
+            "blocks",
+            strings(metadata.blockIds())));
+  }
+
+  /// Keeps member declarations in their declared order.
+  private static JsonValue shape(
+      Map<String, String> members,
+      Set<String> optional,
+      Map<String, List<String>> choices,
+      Map<String, List<EditorResult.Field>> fields) {
+    var result = new ArrayList<JsonValue>();
+    members.forEach((name, type) ->
+        result.add(
+            new JsonObject(
+                Map.of(
+                    "name",
+                    new JsonString(name),
+                    "type",
+                    new JsonString(type),
+                    "optional",
+                    optional.contains(name) ? JsonBoolean.TRUE : JsonBoolean.FALSE,
+                    "choices",
+                    strings(choices.getOrDefault(name, List.of())),
+                    "fields",
+                    new JsonArray(
+                        fields.getOrDefault(name, List.of()).stream()
+                            .map(RestartMetadata::field)
+                            .toList())))));
+    return new JsonArray(result);
+  }
+
+  /// A record field, whether a record may leave it out, and its declared choices.
+  private static JsonValue field(EditorResult.Field field) {
+    return new JsonObject(
+        Map.of(
+            "name",
+            new JsonString(field.name()),
+            "type",
+            new JsonString(field.type()),
+            "optional",
+            field.optional() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
+            "choices",
+            strings(field.choices())));
+  }
+
+  /// A kind and all of its captured metadata.
+  private static JsonValue kind(EditorResult.Kind kind) {
+    var features =
+        kind.features().stream()
+            .<JsonValue>map(feature ->
+                new JsonObject(
+                    Map.of(
+                        "name",
+                        new JsonString(feature.name()),
+                        "type",
+                        new JsonString(feature.type()))))
+            .toList();
+    var reads =
+        kind.reads().stream()
+            .<JsonValue>map(read ->
+                new JsonObject(
+                    Map.of(
+                        "member",
+                        new JsonString(read.member()),
+                        "read",
+                        new JsonString(read.read().name()),
+                        "target",
+                        new JsonString(read.target()))))
+            .toList();
+    var result =
+        new LinkedHashMap<String, JsonValue>(
+            Map.of(
+                "component",
+                new JsonString(kind.component()),
+                "name",
+                new JsonString(kind.name()),
+                "shape",
+                shape(kind.members(), kind.optional(), kind.choices(), kind.fields()),
+                "features",
+                new JsonArray(features),
+                "reads",
+                new JsonArray(reads),
+                "docs",
+                kind.docs().<JsonValue>map(RestartMetadata::docs).orElse(JsonNull.NULL)));
+    kind.solved()
+        .ifPresent(solved ->
+            result.put(
+                "solved", strings(solved.stream().sorted(CodePointOrder.INSTANCE).toList())));
+    if (!kind.peerAreas().isEmpty()) {
+      var areas = new LinkedHashMap<String, JsonValue>();
+      kind.peerAreas().forEach((name, fields) -> areas.put(name, strings(fields)));
+      result.put("peerAreas", new JsonObject(areas));
+    }
+    if (!kind.presentation().equals(EditorResult.Presentation.EMPTY)) {
+      result.put("presentation", presentation(kind.presentation()));
+    }
+    return new JsonObject(result);
+  }
+
+  /// Keeps only captured display facts, independently of the binding shape.
+  private static JsonObject presentation(EditorResult.Presentation presentation) {
+    var members = new LinkedHashMap<String, JsonValue>();
+    presentation
+        .members()
+        .forEach((name, member) -> {
+          var fields = new LinkedHashMap<String, JsonValue>();
+          fields.putAll(member.fields());
+          members.put(
+              name,
+              new JsonObject(Map.of("facts", member.facts(), "fields", new JsonObject(fields))));
+        });
+    return new JsonObject(
+        Map.of("members", new JsonObject(members), "groups", new JsonArray(presentation.groups())));
+  }
+
+  /// The component author's kind documentation.
+  private static JsonValue docs(EditorResult.KindDocs docs) {
+    var members = new LinkedHashMap<String, JsonValue>();
+    docs.members().forEach((name, text) -> members.put(name, new JsonString(text)));
+    return new JsonObject(
+        Map.of(
+            "summary",
+            new JsonString(docs.summary()),
+            "members",
+            new JsonObject(members),
+            "example",
+            docs.example().<JsonValue>map(JsonString::new).orElse(JsonNull.NULL)));
+  }
+
+  /// A settings group and its declared shape.
+  private static JsonValue group(EditorResult.Group group) {
+    var result = new LinkedHashMap<String, JsonValue>();
+    result.put("component", new JsonString(group.component()));
+    result.put("name", new JsonString(group.name()));
+    result.put("shape", shape(group.members(), group.optional(), group.choices(), group.fields()));
+    if (!group.presentation().equals(EditorResult.Presentation.EMPTY)) {
+      result.put("presentation", presentation(group.presentation()));
+    }
+    return new JsonObject(result);
+  }
+
+  private static JsonArray strings(List<String> values) {
+    return new JsonArray(values.stream().<JsonValue>map(JsonString::new).toList());
+  }
+
+  /// Restores the captured declarations without loading an extension.
+  static EditorResult.Metadata read(JsonValue value) {
+    JsonObject metadata = object(value);
+    var libraries = new LinkedHashMap<String, List<String>>();
+    object(member(metadata, "libraries"))
+        .members()
+        .forEach((path, uses) -> libraries.put(path, texts(uses)));
+    return new EditorResult.Metadata(
+        array(member(metadata, "kinds")).stream().map(RestartMetadata::readKind).toList(),
+        libraries,
+        texts(member(metadata, "blocks")),
+        array(member(metadata, "groups")).stream().map(RestartMetadata::readGroup).toList());
+  }
+
+  /// The ordered shape of a kind or group.
+  private record Shape(
+      Map<String, String> members,
+      Set<String> optional,
+      Map<String, List<String>> choices,
+      Map<String, List<EditorResult.Field>> fields) {}
+
+  /// The declaration types accepted in a captured shape.
+  private enum MemberType {
+    BOX,
+    INTEGER,
+    RESOURCE_ID,
+    ELEMENT,
+    DATA_FILE,
+    SLOT,
+    POSITIONS,
+    CHOICE,
+    RECORDS,
+    NUMBER,
+    ELEMENTS,
+    INTEGERS
+  }
+
+  /// Rejects type names no captured declaration can have.
+  private static MemberType memberType(String type) {
+    try {
+      return MemberType.valueOf(type);
+    } catch (IllegalArgumentException exception) {
+      throw refused();
+    }
+  }
+
+  /// Reads the ordered members and their type information.
+  private static Shape readShape(JsonValue value) {
+    var members = new LinkedHashMap<String, String>();
+    var optional = new LinkedHashSet<String>();
+    var choices = new LinkedHashMap<String, List<String>>();
+    var fields = new LinkedHashMap<String, List<EditorResult.Field>>();
+    for (JsonValue entry : array(value)) {
+      JsonObject item = object(entry);
+      String name = text(item, "name");
+      String type = text(item, "type");
+      MemberType parsed = memberType(type);
+      if (members.putIfAbsent(name, type) != null) throw refused();
+      if (member(item, "optional") == JsonBoolean.TRUE) optional.add(name);
+      else if (member(item, "optional") != JsonBoolean.FALSE) throw refused();
+      List<String> words = texts(member(item, "choices"));
+      List<EditorResult.Field> records =
+          array(member(item, "fields")).stream().map(RestartMetadata::readField).toList();
+      if (parsed == MemberType.CHOICE) choices.put(name, words);
+      else if (!words.isEmpty()) throw refused();
+      if (parsed == MemberType.RECORDS) fields.put(name, records);
+      else if (!records.isEmpty()) throw refused();
+    }
+    return new Shape(members, optional, choices, fields);
+  }
+
+  /// Restores a record field with its permitted type, presence and choices.
+  private static EditorResult.Field readField(JsonValue value) {
+    JsonObject field = object(value);
+    String type = text(field, "type");
+    MemberType parsed = memberType(type);
+    List<String> choices = texts(member(field, "choices"));
+    if (parsed != MemberType.BOX
+        && parsed != MemberType.INTEGER
+        && parsed != MemberType.NUMBER
+        && parsed != MemberType.RESOURCE_ID
+        && parsed != MemberType.ELEMENT
+        && parsed != MemberType.CHOICE) throw refused();
+    if (parsed != MemberType.CHOICE && !choices.isEmpty()) throw refused();
+    JsonValue optional = member(field, "optional");
+    if (optional != JsonBoolean.TRUE && optional != JsonBoolean.FALSE) throw refused();
+    return new EditorResult.Field(text(field, "name"), type, optional == JsonBoolean.TRUE, choices);
+  }
+
+  /// Reads all of a kind's metadata.
+  private static EditorResult.Kind readKind(JsonValue value) {
+    JsonObject kind = object(value);
+    Shape shape = readShape(member(kind, "shape"));
+    var features =
+        array(member(kind, "features")).stream()
+            .map(item -> {
+              JsonObject feature = object(item);
+              return new EditorResult.Feature(text(feature, "name"), text(feature, "type"));
+            })
+            .toList();
+    var reads =
+        array(member(kind, "reads")).stream()
+            .map(item -> {
+              JsonObject read = object(item);
+              return new EditorResult.KindRead(
+                  text(read, "member"),
+                  EditorResult.ReadKind.valueOf(text(read, "read")),
+                  text(read, "target"));
+            })
+            .toList();
+    JsonValue docs = member(kind, "docs");
+    Optional<Set<String>> solved = Optional.empty();
+    if (kind.members().containsKey("solved")) {
+      List<String> names = texts(member(kind, "solved"));
+      var ordered = new TreeSet<String>(CodePointOrder.INSTANCE);
+      ordered.addAll(names);
+      if (!names.equals(List.copyOf(ordered))
+          || names.stream()
+              .anyMatch(name ->
+                  !"DATA_FILE".equals(shape.members().get(name))
+                      || !shape.optional().contains(name))) throw refused();
+      solved = Optional.of(ordered);
+    }
+    return new EditorResult.Kind(
+        text(kind, "component"),
+        text(kind, "name"),
+        shape.members(),
+        features,
+        reads,
+        docs instanceof JsonNull ? Optional.empty() : Optional.of(readDocs(docs)),
+        shape.optional(),
+        shape.choices(),
+        shape.fields(),
+        solved,
+        readPeerAreas(kind, shape),
+        readPresentation(kind, shape));
+  }
+
+  /// Restores plain display facts only for declarations captured with the binding.
+  private static EditorResult.Presentation readPresentation(JsonObject kind, Shape shape) {
+    JsonValue value = kind.members().get("presentation");
+    if (value == null) return EditorResult.Presentation.EMPTY;
+
+    JsonObject presentation = object(value);
+    var members = new LinkedHashMap<String, EditorResult.MemberPresentation>();
+    for (var entry : object(member(presentation, "members")).members().entrySet()) {
+      members.put(entry.getKey(), readMemberPresentation(entry.getKey(), entry.getValue(), shape));
+    }
+    List<JsonValue> groups = readGroups(presentation);
+    return new EditorResult.Presentation(members, groups);
+  }
+
+  /// Reads one member's facts and the facts of the record fields it declares.
+  private static EditorResult.MemberPresentation readMemberPresentation(
+      String name, JsonValue item, Shape shape) {
+    if (!shape.members().containsKey(name)) throw refused();
+
+    var fields = new LinkedHashMap<String, JsonObject>();
+    var declared = shape.fields().getOrDefault(name, List.of());
+    for (var field : object(member(object(item), "fields")).members().entrySet()) {
+      if (declared.stream().noneMatch(candidate -> candidate.name().equals(field.getKey()))) {
+        throw refused();
+      }
+      fields.put(field.getKey(), presentationFacts(field.getValue()));
+    }
+    return new EditorResult.MemberPresentation(
+        presentationFacts(member(object(item), "facts")), fields);
+  }
+
+  /// Reads the display groups of the presentation, each with an id and a label.
+  private static List<JsonValue> readGroups(JsonObject presentation) {
+    List<JsonValue> groups = array(member(presentation, "groups"));
+    for (JsonValue item : groups) {
+      JsonObject group = object(item);
+      if (!group.members().keySet().equals(Set.of("id", "label"))) throw refused();
+      text(group, "id");
+      text(group, "label");
+    }
+    return groups;
+  }
+
+  /// Rejects checkpoint data that could overwrite a declaration's non-presentation members.
+  private static JsonObject presentationFacts(JsonValue value) {
+    JsonObject facts = object(value);
+    if (!PRESENTATION_KEYS.containsAll(facts.members().keySet())) throw refused();
+    return facts;
+  }
+
+  /// Restores only peer-area roles on captured box members or box fields.
+  private static Map<String, List<String>> readPeerAreas(JsonObject kind, Shape shape) {
+    JsonValue value = kind.members().get("peerAreas");
+    if (value == null) return Map.of();
+    var roles = new LinkedHashMap<String, List<String>>();
+    object(value)
+        .members()
+        .forEach((name, fields) -> {
+          List<String> names = texts(fields);
+          if (names.isEmpty()) {
+            if (!"BOX".equals(shape.members().get(name))) throw refused();
+          } else {
+            var declared = shape.fields().getOrDefault(name, List.of());
+            var unique = new LinkedHashSet<>(names);
+            if (unique.size() != names.size()) throw refused();
+            for (String field : names) {
+              if (declared.stream()
+                  .noneMatch(candidate ->
+                      candidate.name().equals(field) && candidate.type().equals("BOX")))
+                throw refused();
+            }
+          }
+          roles.put(name, names);
+        });
+    return roles;
+  }
+
+  /// Reads a component author's kind documentation.
+  private static EditorResult.KindDocs readDocs(JsonValue value) {
+    JsonObject docs = object(value);
+    var members = new LinkedHashMap<String, String>();
+    object(member(docs, "members"))
+        .members()
+        .forEach((name, text) -> members.put(name, string(text)));
+    JsonValue example = member(docs, "example");
+    return new EditorResult.KindDocs(
+        text(docs, "summary"),
+        members,
+        example instanceof JsonNull ? Optional.empty() : Optional.of(string(example)));
+  }
+
+  /// Reads one settings group and its shape.
+  private static EditorResult.Group readGroup(JsonValue value) {
+    JsonObject group = object(value);
+    Shape shape = readShape(member(group, "shape"));
+    return new EditorResult.Group(
+        text(group, "component"),
+        text(group, "name"),
+        shape.members(),
+        shape.optional(),
+        shape.choices(),
+        shape.fields(),
+        readPresentation(group, shape));
+  }
+
+  private static JsonValue member(JsonObject object, String name) {
+    JsonValue value = object.members().get(name);
+    if (value == null) throw refused();
+    return value;
+  }
+
+  private static JsonObject object(JsonValue value) {
+    if (value instanceof JsonObject object) return object;
+    throw refused();
+  }
+
+  private static List<JsonValue> array(JsonValue value) {
+    if (value instanceof JsonArray array) return array.elements();
+    throw refused();
+  }
+
+  private static List<String> texts(JsonValue value) {
+    return array(value).stream().map(RestartMetadata::string).toList();
+  }
+
+  private static String text(JsonObject object, String name) {
+    return string(member(object, name));
+  }
+
+  private static String string(JsonValue value) {
+    if (value instanceof JsonString string) return string.value();
+    throw refused();
+  }
+
+  private static IllegalStateException refused() {
+    return new IllegalStateException("the seed the front handed over has invalid metadata");
+  }
+}

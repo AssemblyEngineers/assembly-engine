@@ -1,0 +1,2 @@
+AE6004 random_tick_speed: The sandbox differs from the live server live in random_tick_speed.
+AE6005 unexpected_status: The answer of the server is not accepted: unexpected_status.

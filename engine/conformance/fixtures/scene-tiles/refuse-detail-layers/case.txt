@@ -1,0 +1,1 @@
+A detail of 2 and no layers: the detail is checked before the layers, so the refusal names the detail. Verifies R-SCENE-12, R-SCENE-14, R-SCENE-15 and R-SCENE-16.

@@ -1,0 +1,1 @@
+A dry run is an apply all the same, so it needs --server (R-APPLY-10): a command line that ends without it is a usage error, AE1003 missing_option (R-APPLY-12).

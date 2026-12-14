@@ -1,0 +1,18 @@
+owns floor {
+  roles = ["core:base"]
+}
+
+cells floor {
+  box = { min = [0, 0, 0] max = [15, 0, 15] }
+  block = "minecraft:stone"
+}
+
+pillar column {
+  base = "minecraft:stone_bricks"
+  body = { min = [2, 1, 2] max = [2, 9, 2] }
+  height = 8
+}
+
+owns column {
+  roles = ["shapes:body", "shapes:surface", "core:base"]
+}

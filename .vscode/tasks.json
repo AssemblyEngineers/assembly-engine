@@ -1,0 +1,50 @@
+{
+  "version": "2.0.0",
+  "type": "process",
+  "command": "./gradlew",
+  "options": {
+    "cwd": "${workspaceFolder}/engine"
+  },
+  "presentation": {
+    "reveal": "always",
+    "panel": "dedicated",
+    "clear": true
+  },
+  "tasks": [
+    {
+      "label": "AE: Gradle task",
+      "detail": "Run one task with the repository's Gradle wrapper.",
+      "args": ["-q", "${input:gradleTask}"],
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true },
+      "runOptions": { "instanceLimit": 1 }
+    },
+    {
+      "label": "AE: Test class",
+      "detail": "Run a test or conformance class using its module's Gradle task.",
+      "args": ["-q", "${input:testTask}", "--tests", "${input:testClass}"],
+      "problemMatcher": [],
+      "group": { "kind": "test", "isDefault": true },
+      "runOptions": { "instanceLimit": 1 }
+    }
+  ],
+  "inputs": [
+    {
+      "id": "gradleTask",
+      "type": "promptString",
+      "description": "One task, for example spotlessApply, spotlessCheck, :cli:classes or moduleTableCheck (no extra arguments)",
+      "default": "spotlessCheck"
+    },
+    {
+      "id": "testTask",
+      "type": "promptString",
+      "description": "Module test task, for example :engine:test or :cli:conformance",
+      "default": ":engine:test"
+    },
+    {
+      "id": "testClass",
+      "type": "promptString",
+      "description": "Test class name or Gradle test filter, for example *VerifierTest"
+    }
+  ]
+}

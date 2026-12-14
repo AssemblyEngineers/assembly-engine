@@ -1,0 +1,1 @@
+A setting the block leaves out has is false and its typed read throws IllegalStateException, and so does every setting of a group the site writes no block for. No element is refused for the read. Verifies R-SET-13 and R-SET-15.

@@ -1,0 +1,2 @@
+`ae fmt` refuses with exit status 1 when a file has a syntax finding, and then rewrites no file:
+`floor.ae` would change, and it stays as it was because `wall.ae` does not parse.

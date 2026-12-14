@@ -1,0 +1,8 @@
+findings:
+AE3003 invalid_payload c_both
+AE3003 undeclared_direction a_turned
+AE3003 undeclared_direction d_three
+AE3003 undeclared_direction e_two
+AE3003 undeclared_direction f_second_form
+cells:
+11,0,0|b_straight|write|CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABmRhc2hlZAEABXdpZHRoAwA=

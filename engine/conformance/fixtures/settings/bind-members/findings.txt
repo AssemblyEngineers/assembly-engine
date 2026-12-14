@@ -1,0 +1,5 @@
+AE2003 missing design.ae 1:1 depth
+AE2003 missing design.ae 1:1 width
+AE2003 duplicate design.ae 2:3 min_radius
+AE2003 duplicate design.ae 3:3 min_radius
+AE2003 unknown design.ae 4:3 steepness

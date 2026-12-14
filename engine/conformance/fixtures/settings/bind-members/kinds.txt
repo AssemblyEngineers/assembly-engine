@@ -1,0 +1,6 @@
+component example.transport
+group transport
+setting width INTEGER required
+setting depth INTEGER required
+setting min_radius INTEGER optional
+kind route

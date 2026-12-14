@@ -1,0 +1,1 @@
+AE6007 support_removed at receipts/r-000000000002: The transaction failed: support_removed.

@@ -1,0 +1,2 @@
+track|rail|junction/-|-|track.ae:1:6
+yard|junction|-|-|yard.ae:1:6

@@ -1,0 +1,1 @@
+A servers.json whose server lacks its port does not match the schema and is refused.

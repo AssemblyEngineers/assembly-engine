@@ -1,0 +1,7 @@
+{
+  "id": "fixture.gate_link",
+  "api": "0.5.9",
+  "requires": ["fixture.gate_ground"],
+  "exports": ["fixture.gate_link.api"],
+  "entry": "fixture.gate_link.Entry"
+}

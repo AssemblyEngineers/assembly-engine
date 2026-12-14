@@ -1,0 +1,1 @@
+Two components that each declare a setting named limit read two values, each its own, and a setting that only the other component's group declares is no setting of the group. Verifies R-SET-16.

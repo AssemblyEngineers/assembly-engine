@@ -1,0 +1,14 @@
+== shows
+A selector of 65 hexadecimal digits is one past the longest and is invalid_value (R-QUERY-3, R-QUERY-12, R-QUERY-13).
+== command
+query
+--snapshot
+a04f1e2ea40b89eef30c09c1913b3af41678df6b17abe3fd25c228c1606cc2420
+--min
+0,0,0
+--max
+1,1,1
+== exit
+2
+== stderr
+AE1003 invalid_value: The command line is not accepted: invalid_value.

@@ -1,0 +1,7 @@
+{
+  "id": "fixture.own_record",
+  "api": "0.5.1",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.own_record.Entry"
+}

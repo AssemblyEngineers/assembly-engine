@@ -1,0 +1,1 @@
+An acceptance of drift retired a record of the apply at a cell the world lost, which refuses a rollback on a sandbox (R-INDEX-118). Someone changed that cell, which must not block a rollback on a live server, so this one goes on and unmerges, and the acceptance file stays (R-ROLLBACK-201, R-ROLLBACK-210).

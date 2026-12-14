@@ -1,0 +1,1 @@
+Case 1 of the design's comparison, a site file. The bounds are joined on one line, and `uses` keeps its quotes, since component ids are strings. No fix applies, so the file is written for its canonical form alone. Verifies `R-FIX-8`.

@@ -1,0 +1,10 @@
+AE3003 unknown_slot failures.ae 27:9 ghost
+AE3003 unknown_slot failures.ae 34:9 hull
+AE5007 sets_no_cells failures.ae 41:9 husk
+AE3003 cycle failures.ae 48:9 loop
+AE5001 outside_bounds failures.ae 55:9 nail
+AE3003 unknown_slot failures.ae 62:9 peg
+AE3003 unknown_slot failures.ae 69:9 rivet
+AE3003 refused failures.ae 76:9 scrap
+AE3003 dependency failures.ae 101:9 tack
+AE3003 refused failures.ae 108:10 wreck

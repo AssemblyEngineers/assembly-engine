@@ -1,0 +1,1 @@
+`ae explain --help` prints the help of `ae explain` as plain text on standard output, with no event, and exits 0.

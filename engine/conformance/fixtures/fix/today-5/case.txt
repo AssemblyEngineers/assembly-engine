@@ -1,0 +1,1 @@
+Case 5 of the design's comparison, a support too wide for a line, wrapped in a `bridge_type` block. The quotes of its six choices are removed, and the record stays one member to a line since its one-line form passes 120 code points, while its footprint is joined on one line. Verifies `R-FIX-5`, `R-FIX-8`.

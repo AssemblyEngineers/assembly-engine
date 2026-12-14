@@ -1,0 +1,7 @@
+cells floor {
+  box = {
+    min = [0, 1, 0]
+    max = [15, 1, 15]
+  }
+  block = "minecraft:oak_planks"
+}

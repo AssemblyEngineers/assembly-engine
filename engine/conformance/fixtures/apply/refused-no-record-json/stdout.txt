@@ -1,0 +1,2 @@
+{"command":"apply","event":"started","plan_id":"p-fa33de085ac59a25","server":"live"}
+{"event":"refused","findings":[{"cause":"no_record","code":"AE6011","message":"The live apply of p-fa33de085ac59a25 is refused: no_record.","name":"p-fa33de085ac59a25","path":".ae/reviews/p-fa33de085ac59a25.json"}]}

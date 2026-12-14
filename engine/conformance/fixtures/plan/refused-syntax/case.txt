@@ -1,0 +1,1 @@
+A design file with a syntax finding gets no plan: the finding of the language stage is printed and nothing is written.

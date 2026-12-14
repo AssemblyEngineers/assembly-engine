@@ -1,0 +1,1 @@
+--version names a lower version than the highest. Its jar requires fixture.bedrock, which is added after it at its only version. Verifies R-DIST-20, R-DIST-22.

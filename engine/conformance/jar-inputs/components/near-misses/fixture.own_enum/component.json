@@ -1,0 +1,7 @@
+{
+  "id": "fixture.own_enum",
+  "api": "0.5.1",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.own_enum.Entry"
+}

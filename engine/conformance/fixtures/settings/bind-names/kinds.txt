@@ -1,0 +1,10 @@
+component example.transport
+group transport
+setting min_radius INTEGER optional
+kind route
+component example.settings
+group settings
+setting level INTEGER optional
+component example.cells
+group cells
+setting level INTEGER optional

@@ -1,0 +1,1 @@
+A junction whose list names itself and a junction that closes a loop with it get cycle, and a junction that reads one of them gets dependency. Verifies R-SHAPE-28.

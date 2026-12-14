@@ -1,0 +1,1 @@
+A move that takes the place of a queued move fills the worker queue to exactly 64 MiB once the older move is removed, so it does not overflow it, and a cancel of the request the worker has taken, put at the front of that full queue, overflows it. Verifies `R-SERVE-18`.

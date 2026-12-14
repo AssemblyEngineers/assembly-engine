@@ -1,0 +1,1 @@
+Three keys from station 2: the stations before the first have its sections (`R-LOWER-404`); the first holds one section and the second two, so the first holds until station 4, where the tower starts, a step (`R-LOWER-403`); the second and third are joined, so the tower falls from 3 to 1 between them, and the last stations have the last key's sections.

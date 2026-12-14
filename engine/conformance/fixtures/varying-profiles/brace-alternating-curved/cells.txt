@@ -1,0 +1,102 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 2 64 0 east
+station 3 3 64 0 east
+station 4 4 64 0 east
+station 5 5 64 0 east
+station 6 6 64 0 east
+station 7 7 64 0 east
+station 8 8 64 0 east
+station 9 8 64 1 east
+station 10 9 64 1 east
+station 11 9 64 2 south
+station 12 10 64 2 south
+station 13 10 64 3 south
+station 14 10 64 4 south
+station 15 10 64 5 south
+station 16 10 64 6 south
+station 17 10 64 7 south
+station 18 10 64 8 south
+station 19 10 64 9 south
+station 20 10 64 10 south
+brace 0 0 diagonal east 0 64 0 4 68 0
+brace 0 8 diagonal east 8 64 0 10 68 2
+brace 0 16 diagonal south 10 64 6 10 68 10
+brace 1 8 diagonal west 8 64 0 4 68 0
+brace 1 16 diagonal north 10 64 6 10 68 2
+brace 2 2 steep east 2 64 0 2 68 0
+brace 2 6 steep east 6 64 0 6 68 0
+brace 2 10 steep east 9 64 1 9 68 1
+brace 2 14 steep south 10 64 4 10 68 4
+brace 2 18 steep south 10 64 8 10 68 8
+set 0 64 0 chord
+set 1 64 0 chord
+set 2 64 0 chord
+set 3 64 0 chord
+set 4 64 0 chord
+set 5 64 0 chord
+set 6 64 0 chord
+set 7 64 0 chord
+set 8 64 0 chord
+set 8 64 1 chord
+set 9 64 1 chord
+set 9 64 2 chord
+set 10 64 2 chord
+set 10 64 3 chord
+set 10 64 4 chord
+set 10 64 5 chord
+set 10 64 6 chord
+set 10 64 7 chord
+set 10 64 8 chord
+set 10 64 9 chord
+set 10 64 10 chord
+set 1 65 0 bd east
+set 2 65 0 bs east
+set 6 65 0 bs east
+set 7 65 0 bd west
+set 9 65 1 bs east
+set 10 65 4 bs south
+set 10 65 5 bd north
+set 10 65 7 bd south
+set 10 65 8 bs south
+set 2 66 0 bs east
+set 6 66 0 bs east
+set 9 66 1 bs east
+set 10 66 4 bs south
+set 10 66 8 bs south
+set 2 67 0 bs east
+set 3 67 0 bd east
+set 5 67 0 bd west
+set 6 67 0 bs east
+set 9 67 1 bs east
+set 10 67 2 bd east
+set 10 67 3 bd north
+set 10 67 4 bs south
+set 10 67 8 bs south
+set 10 67 9 bd south
+set 0 68 0 chord
+set 1 68 0 chord
+set 2 68 0 chord
+set 3 68 0 chord
+set 4 68 0 chord
+set 5 68 0 chord
+set 6 68 0 chord
+set 7 68 0 chord
+set 8 68 0 chord
+set 8 68 1 chord
+set 9 68 1 chord
+set 9 68 2 chord
+set 10 68 2 chord
+set 10 68 3 chord
+set 10 68 4 chord
+set 10 68 5 chord
+set 10 68 6 chord
+set 10 68 7 chord
+set 10 68 8 chord
+set 10 68 9 chord
+set 10 68 10 chord
+point lamps 0 0 69 0 east
+point lamps 5 5 69 0 east
+point lamps 10 9 69 1 east
+point lamps 15 10 69 5 south
+point lamps 20 10 69 10 south

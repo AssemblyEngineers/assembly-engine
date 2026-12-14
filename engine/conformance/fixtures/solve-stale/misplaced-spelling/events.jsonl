@@ -1,0 +1,2 @@
+{"command":"solve","event":"started","stale":true}
+{"event":"refused","findings":[{"cause":"not_accepted","code":"AE2343","message":"Reserved path spelling is invalid: data/Stores must be spelled data/stores.","name":"data/Stores must be spelled data/stores","path":"site.ae"}],"result":null}

@@ -1,0 +1,1 @@
+An element that sets dirt in the stone under the lower half of an oak door, and not in the door, replaces the support of a block the plan does not write, so it gets AE5004 unwritten_dependent as removing it does, whatever block it sets, and the plan is written and blocks. Verifies R-PLAN-72.

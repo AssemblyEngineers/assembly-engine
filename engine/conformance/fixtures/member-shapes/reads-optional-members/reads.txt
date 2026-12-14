@@ -1,0 +1,8 @@
+has(solved) | false
+has(stretches) | true
+has(class) | IllegalArgumentException
+has(speed) | IllegalArgumentException
+has(null) | NullPointerException
+dataFile(solved) | IllegalStateException
+count(stretches) | 0
+integer(mode) | IllegalArgumentException

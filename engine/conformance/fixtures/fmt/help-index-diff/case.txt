@@ -1,0 +1,3 @@
+`--help` after the words of `ae index diff`, which a group leads to, prints the help of that
+command and nothing else, and exits 0, though the line gives no `--snapshot` (R-HELP-1,
+R-HELP-2).

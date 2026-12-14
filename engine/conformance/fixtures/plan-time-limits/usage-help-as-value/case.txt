@@ -1,0 +1,1 @@
+`--time-limit --help` is a usage error and not a line that asks for help: `--help` is the value of the option, which is not a duration, so the line is `invalid_value` (R-TLIMIT-2, R-TLIMIT-3, R-HELP-1).

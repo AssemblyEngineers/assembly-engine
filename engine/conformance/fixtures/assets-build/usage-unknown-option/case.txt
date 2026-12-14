@@ -1,0 +1,10 @@
+== shows
+An option the command does not take is `unknown_option`, though the three required options are also missing (R-ASSETS-4, R-ASSETS-6).
+== command
+assets
+build
+--frob
+== exit
+2
+== stderr
+AE1003 unknown_option: The command line is not accepted: unknown_option.

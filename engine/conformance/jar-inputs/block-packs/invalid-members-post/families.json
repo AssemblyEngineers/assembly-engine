@@ -1,0 +1,6 @@
+{
+  "minecraft:cobblestone_wall": {
+    "mask": {"properties": [], "fields": [], "transition": []},
+    "post": {"property": "up", "raised": "true"}
+  }
+}

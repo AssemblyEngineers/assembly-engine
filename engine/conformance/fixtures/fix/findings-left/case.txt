@@ -1,0 +1,1 @@
+A word in a resource id member is quoted and a quoted element name loses its quotes, but the resource id then has a finding of its own with no fix, and the quoted choice `"Tunnel"` is no `Name`, so its finding has no fix either. The run leaves both findings, writes the fixed file and finishes with status 0. Verifies `R-FIX-5`, `R-FIX-7`.

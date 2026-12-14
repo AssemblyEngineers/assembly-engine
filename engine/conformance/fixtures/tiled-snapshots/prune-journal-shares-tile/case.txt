@@ -1,0 +1,1 @@
+A fetch wrote its manifest and was stopped before it removed its journal, so the journal lists the two tiles the manifest lists. Nothing keeps the manifest, so prune removes it, and the journal keeps the two tiles all the same: they are the tiles of a journal prune does not remove. Verifies R-TILE-39 and R-TILE-41.

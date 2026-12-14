@@ -1,0 +1,10 @@
+element alpha
+element beta
+element clean
+element delta
+element gamma
+element post
+element stub
+element zeta
+role shapes:body body false
+write 2 0 2 minecraft:stone minecraft:air clean shapes:body

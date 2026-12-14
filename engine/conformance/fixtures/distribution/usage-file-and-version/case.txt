@@ -1,0 +1,1 @@
+--file with --version is an unexpected argument. Verifies R-DIST-8, R-DIST-10.

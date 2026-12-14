@@ -1,0 +1,1 @@
+A jar given with --file that the lock names, but whose file the site lost: it is stored again and met as added. Verifies R-DIST-34, R-DIST-31.

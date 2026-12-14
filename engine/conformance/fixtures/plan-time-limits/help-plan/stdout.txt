@@ -1,0 +1,13 @@
+Usage: ae plan --snapshot <hash> --registry <hash> [--time-limit <duration>]
+               [--stage <cells>] [--help]
+Compiles the site against a stored snapshot and registry dump into a plan.
+      --snapshot <hash>   The stored snapshot: its digest or a prefix of it.
+      --registry <hash>   The stored registry dump: its digest or a prefix of
+                            it.
+      --time-limit <duration>
+                          End the run, with exit status 5 and no output, if it
+                            takes longer than this to decide the plan: a whole
+                            number and s, m or h, from 1s to 24h.
+      --stage <cells>     Split the plan into stages of at most this many
+                            cells, 1 to 2000000.
+      --help              Print this help, and run nothing. Not with --json.

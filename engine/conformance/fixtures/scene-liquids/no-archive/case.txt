@@ -1,0 +1,1 @@
+A request with no archive: a water source, a lava source and a waterlogged slab draw their liquid with no texture and the flat color, the water color for water and CF5C14 for lava, and a stone and the slab are the fallback cube, which covers every side of the slab, so its water has no quad. Verifies R-SCENE-91 and R-SCENE-92.

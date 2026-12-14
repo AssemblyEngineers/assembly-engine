@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ownership index acceptance",
+  "description": "An index/accepted/a-<12 digits>.json of a site: the evidence of one ae index accept-drift, the records it retired and what the stored snapshot showed at each.",
+  "type": "object",
+  "required": ["after", "dimension", "receipt", "records", "snapshot", "tick"],
+  "additionalProperties": false,
+  "properties": {
+    "after": {
+      "description": "The fingerprint of the bytes of the manifest.json the acceptance wrote.",
+      "$ref": "#/$defs/Fingerprint"
+    },
+    "dimension": {
+      "description": "The dimension of the stored snapshot, which is the dimension of every record retired.",
+      "$ref": "#/$defs/ResourceId"
+    },
+    "receipt": {
+      "description": "The manifest's receipt when the acceptance was made, which it keeps.",
+      "$ref": "#/$defs/ReceiptId"
+    },
+    "records": {
+      "description": "Each record the acceptance retired, by its chunk file's path in code point order and then in the order of that file.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/Record"
+      }
+    },
+    "snapshot": {
+      "description": "The fingerprint of the stored snapshot the drift was judged from, `sha256:` and its digest.",
+      "$ref": "#/$defs/Fingerprint"
+    },
+    "tick": {
+      "description": "The tick of the stored snapshot, which is later than the finished_tick of every receipt considered for the acceptance.",
+      "type": "integer"
+    }
+  },
+  "$defs": {
+    "Record": {
+      "description": "A live record the acceptance retired, by the names the manifest gives its ids, with the content the index expected at its cell and the content the snapshot showed.",
+      "type": "object",
+      "required": ["at", "co_owners", "element", "expected", "found", "role", "since"],
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Position"
+        },
+        "co_owners": {
+          "description": "The names of the record's co-owners, in the order of their ids.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ElementName"
+          }
+        },
+        "element": {
+          "$ref": "#/$defs/ElementName"
+        },
+        "expected": {
+          "description": "The content the record's since receipt left at the cell.",
+          "$ref": "#/$defs/Content"
+        },
+        "found": {
+          "description": "The content the stored snapshot gives the cell.",
+          "$ref": "#/$defs/Content"
+        },
+        "role": {
+          "description": "A role's name, `<last id segment>:<name>`.",
+          "$ref": "#/$defs/ResourceId"
+        },
+        "since": {
+          "description": "The receipt that merged the record.",
+          "$ref": "#/$defs/ReceiptId"
+        }
+      }
+    },
+    "ReceiptId": {
+      "description": "`r-` and a 12-digit sequence number of the site's receipt store.",
+      "type": "string",
+      "pattern": "^r-[0-9]{12}$"
+    },
+    "ElementName": {
+      "description": "The name of an element, as a plan's manifest gives it.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "ResourceId": {
+      "description": "A resource location, such as `minecraft:stone` or `minecraft:overworld`.",
+      "type": "string",
+      "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+      "maxLength": 256
+    },
+    "Name": {
+      "description": "A block state property name or value.",
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$",
+      "maxLength": 64
+    },
+    "Position": {
+      "description": "A cell, `[x, y, z]`.",
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "Content": {
+      "description": "What a cell holds: a block state and, for a block entity, its payload.",
+      "type": "object",
+      "required": ["block", "properties"],
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "$ref": "#/$defs/ResourceId"
+        },
+        "properties": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Name"
+          }
+        },
+        "payload": {
+          "type": "string",
+          "pattern": "^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$",
+          "minLength": 4
+        }
+      }
+    },
+    "Fingerprint": {
+      "description": "A SHA-256 fingerprint written as `sha256:` followed by 64 lowercase hexadecimal digits.",
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  }
+}

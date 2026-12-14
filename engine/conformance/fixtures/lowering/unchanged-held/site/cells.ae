@@ -1,0 +1,22 @@
+cells shielded {
+  box = {
+    min = [4, -3, 4]
+    max = [4, -3, 4]
+  }
+  block = "minecraft:stone"
+}
+
+cells open {
+  box = {
+    min = [6, -3, 4]
+    max = [6, -3, 4]
+  }
+  block = "minecraft:stone"
+}
+
+protection vault {
+  box = {
+    min = [4, -3, 4]
+    max = [4, -3, 4]
+  }
+}

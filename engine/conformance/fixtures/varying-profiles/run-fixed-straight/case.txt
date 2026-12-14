@@ -1,0 +1,1 @@
+A fixed profile with a run, a wall 2 to the right from 1 to 3 up, on a straight segmented path: the run sets each cell of its line at every height from its bottom to its top (`R-LOWER-407`).

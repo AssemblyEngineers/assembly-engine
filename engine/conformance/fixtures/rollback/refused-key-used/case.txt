@@ -1,0 +1,1 @@
+The sandbox refuses the rollback with key_used, so another site sent the key first and the mod will never accept the rollback receipt's request: the rollback receipt is failed with no result, the store is the receipt fixture rollback-refused, the applied receipt stays done, and the finding is AE6006.

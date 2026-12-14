@@ -1,0 +1,27 @@
+== shows
+A chain of jars of the kind a real pack has, a mod that nests a library that nests a module that nests a fourth jar, is read to its end, and the jar at level 4 supplies (R-ASSETS-16).
+== exit
+0
+== stdout
+built: out.zip
+== archive
+sha256:08a098b5b765001aeaff37d6d28402c503e252d16eaa6e7ed833f1dea73672a6
+assembly-assets.json {"game":"1.20.1","sources":[{"kind":"client","name":"client.jar","supplied":3},{"kind":"mod","name":"create.jar","supplied":1},{"kind":"mod","name":"create.jar!/META-INF/jars/registrate.jar","supplied":1},{"kind":"mod","name":"create.jar!/META-INF/jars/registrate.jar!/META-INF/jars/porting.jar","supplied":1},{"kind":"mod","name":"create.jar!/META-INF/jars/registrate.jar!/META-INF/jars/porting.jar!/META-INF/jars/mixinextras.jar","supplied":1}]}
+assets/create/textures/block/gear.png level 1 texture
+assets/minecraft/blockstates/stone.json client blockstate of stone
+assets/minecraft/models/block/stone.json client model of stone
+assets/minecraft/textures/block/stone.png client texture of stone
+assets/mixinextras/textures/block/m.png level 4 texture
+assets/porting/textures/block/p.png level 3 texture
+assets/registrate/textures/block/r.png level 2 texture
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--mods
+mods
+--out
+out.zip

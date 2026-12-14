@@ -1,0 +1,1 @@
+The prepared apply receipt of the request of slab-and-lantern, with rollback_order [1, 0, 2], the order a rollback sends the request's three units: the slab, the lantern, then the water. The receipt has a request and the member holds each position from 0 to 2 once, so its shape is accepted. Verifies R-RESTORE-4.

@@ -1,0 +1,9 @@
+== shows
+The help of ae lists info and query among its commands with the lines the contract gives (R-QUERY-26, R-HELP-2).
+== command
+--help
+== exit
+0
+== line
+  info       Lists the dimensions of a server.
+  query      Prints the cells of a box from a stored snapshot.

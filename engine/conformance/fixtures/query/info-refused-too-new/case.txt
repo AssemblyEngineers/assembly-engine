@@ -1,0 +1,19 @@
+== shows
+An info of protocol 0.10.0 is refused as AE6018 too_new: the versions are compared as numbers, so 0.10.0 is later than 0.2.0 though it sorts before it as text (R-QUERY-5, R-QUERY-9).
+== command
+info
+--servers
+servers.json
+--server
+main
+== servers
+{"main": {"key": "Zml4dHVyZS1rZXk=", "port": {port}, "sandbox": false, "sites": ["{site}"]}}
+== answer
+{"protocol":"0.10.0"}
+== request
+GET /v1/info
+Authorization: Bearer Zml4dHVyZS1rZXk=
+== exit
+1
+== stdout
+AE6018 too_new: The sync mod does not speak the protocol of this engine: too_new.

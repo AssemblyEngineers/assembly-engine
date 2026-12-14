@@ -1,0 +1,1 @@
+`ae explain AE8002 --help` asks for help although a code comes first: it prints the help of `ae explain` and exits 0, not `unexpected_argument`.

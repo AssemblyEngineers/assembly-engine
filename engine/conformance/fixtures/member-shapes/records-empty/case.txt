@@ -1,0 +1,1 @@
+An empty list is a valid value of a records member. Verifies R-SHAPE-12.

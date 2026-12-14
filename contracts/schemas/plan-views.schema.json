@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Plan views",
+  "description": "The content of views.json in a plan directory: each view a view block of the site declares. A plan of a site without a view block has no views.json. The entries are in strictly ascending order of name, comparing by code point.",
+  "type": "object",
+  "required": ["views"],
+  "additionalProperties": false,
+  "properties": {
+    "views": {
+      "description": "One entry for each view block of the site.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/View"
+      }
+    }
+  },
+  "$defs": {
+    "View": {
+      "description": "A view a view block declares.",
+      "type": "object",
+      "required": ["box", "look", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "box": {
+          "description": "The box of the block, the cells the view frames.",
+          "type": "object",
+          "required": ["max", "min"],
+          "additionalProperties": false,
+          "properties": {
+            "max": { "$ref": "#/$defs/Position" },
+            "min": { "$ref": "#/$defs/Position" }
+          }
+        },
+        "look": {
+          "description": "The look of the block, the direction ae render looks from.",
+          "enum": ["iso", "top"]
+        },
+        "name": {
+          "description": "The name of the block, which is neither top nor iso.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "not": { "enum": ["iso", "top"] }
+        }
+      }
+    },
+    "Position": {
+      "description": "A cell, `[x, y, z]`.",
+      "type": "array",
+      "items": { "type": "integer" },
+      "minItems": 3,
+      "maxItems": 3
+    }
+  }
+}

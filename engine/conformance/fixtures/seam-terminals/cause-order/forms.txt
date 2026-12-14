@@ -1,0 +1,8 @@
+a_deck|solid|0,0,0|3,0,0
+a_deck|terminal|2,0,0|east
+a_deck|terminal|9,0,0|east
+b_deck|solid|0,1,0|3,1,0
+b_deck|terminal|9,1,0|east
+b_deck|terminal|2,1,0|east
+c_deck|solid|0,2,0|3,2,0
+c_deck|terminal|4,2,0|west

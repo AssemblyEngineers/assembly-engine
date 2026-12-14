@@ -1,0 +1,7 @@
+cells east_plot {
+  box = {
+    min = [8, 1, 0]
+    max = [15, 1, 7]
+  }
+  block = "minecraft:grass_block"
+}

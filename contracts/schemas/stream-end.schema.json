@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "End frame of a stream",
+  "description": "The last line of a stream answer. Any operation that streams ends with it.",
+  "type": "object",
+  "required": ["end"],
+  "additionalProperties": false,
+  "properties": {
+    "end": {
+      "type": "object",
+      "required": ["frames", "outcome"],
+      "additionalProperties": false,
+      "properties": {
+        "frames": {
+          "description": "The count of data frames the mod wrote before this frame.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "outcome": {
+          "enum": ["complete", "failed"]
+        },
+        "failure": {
+          "$ref": "#/$defs/StreamFailure"
+        }
+      },
+      "if": {
+        "required": ["outcome"],
+        "properties": {
+          "outcome": {
+            "const": "failed"
+          }
+        }
+      },
+      "then": {
+        "required": ["failure"]
+      },
+      "else": {
+        "not": {
+          "required": ["failure"]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "ChunkCoordinate": {
+      "type": "integer",
+      "minimum": -1875000,
+      "maximum": 1875000
+    },
+    "Place": {
+      "description": "Where a failure arose: a chunk, or a member of the request body as a JSON Pointer (RFC 6901).",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["chunk"],
+          "additionalProperties": false,
+          "properties": {
+            "chunk": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ChunkCoordinate"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["member"],
+          "additionalProperties": false,
+          "properties": {
+            "member": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "StreamFailure": {
+      "description": "Why a stream failed after its 200, with the places as a refusal gives them.",
+      "type": "object",
+      "required": ["code", "message", "places", "unlisted"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": ["fault", "stopped"]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "places": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/Place"
+          }
+        },
+        "unlisted": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

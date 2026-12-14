@@ -1,0 +1,1 @@
+The text of a number member is the canonical form of the number, so `6.250` and `6.25` give one digest, and so do `2/12` and `1/6`. The form is kept, so `0.5` and `1/2` give two. Verifies R-DIGEST-4.

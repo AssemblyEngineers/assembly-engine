@@ -1,0 +1,14 @@
+cells floor { # opens the floor
+  box = { # the first layer
+    min = [0, 0, 0] # a corner
+    max = [15, 0, 15]
+  } # closes the box
+  block = "minecraft:stone"
+} # closes the floor
+cells rug {
+  box = {
+    min = [4, 1, 4]
+    max = [11, 1, 11]
+  }
+  block = "minecraft:red_carpet"
+}

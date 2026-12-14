@@ -1,0 +1,1 @@
+A walked path that gives the corner (10, 64, 0) twice in a row, a leg with no direction. A segmented path would leave the repeated cell out; a walked one is unfit. Verifies `R-LOWER-379` and `R-LOWER-389`.

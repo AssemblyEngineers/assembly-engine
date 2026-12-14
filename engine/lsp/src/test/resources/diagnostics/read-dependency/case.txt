@@ -1,0 +1,3 @@
+A cascade with both stored files selected: `bust` cannot read `floor`, and `echo` reads `bust`, so `echo` cannot be lowered either. The second finding points at the first as its root cause.
+base: shapes
+inputs: both

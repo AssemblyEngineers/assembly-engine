@@ -1,0 +1,20 @@
+AE2470 unknown_element hall.ae 33:11
+AE2470 unknown_element hall.ae 38:11
+AE2470 not_downgradable hall.ae 39:10
+AE2470 not_downgradable hall.ae 44:10
+AE2470 not_downgradable hall.ae 49:10
+AE2470 blank_reason hall.ae 50:12
+AE2470 not_downgradable hall.ae 54:10
+AE2470 blank_reason hall.ae 55:12
+AE2470 duplicate_code hall.ae 59:10
+AE2470 duplicate_code hall.ae 64:10
+AE2470 blank_reason hall.ae 65:12
+AE2004 wrong_type hall.ae 69:10
+AE2004 wrong_type hall.ae 70:12
+AE2470 unknown_element hall.ae 73:11
+AE2470 blank_reason hall.ae 75:12
+AE2470 unknown_element hall.ae 78:11
+AE2003 duplicate hall.ae 84:3 code
+AE2003 duplicate hall.ae 85:3 code
+AE2470 not_downgradable hall.ae 85:10
+AE2003 missing hall.ae 89:1 code

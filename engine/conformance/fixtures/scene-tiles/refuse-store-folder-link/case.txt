@@ -1,0 +1,1 @@
+A site whose .ae/scene is a folder and whose .ae/scene/tiles is a symbolic link to another folder, which holds the tile the request would name: the request is refused with store_is_link, as for a store that is a link, and nothing is read or written through the link. Verifies R-SCENE-14 and R-SCENE-74.

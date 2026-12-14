@@ -1,0 +1,7 @@
+plan
+--time-limit
+24h
+--snapshot
+bda5
+--registry
+505d

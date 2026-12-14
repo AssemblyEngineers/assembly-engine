@@ -1,0 +1,1 @@
+Two sessions. The first begins on an element, moves a point, inserts one, removes one, moves again and commits; the second is a scratch session for a new element, which moves a point and cancels. Each move, insert and remove is called in the order it arrives. Verifies R-AUTHOR-24, R-AUTHOR-25 and R-AUTHOR-26.

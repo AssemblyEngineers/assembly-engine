@@ -1,0 +1,5 @@
+invalid
+A `uses` value naming a locked component, one the lock does not lock, and a string that is no
+component id. Each string the lock does not lock gets `not_locked` at its opening quote. The
+locked component is still used, so the element of its kind in `pillar.ae` binds without a
+finding. Verifies `R-LANG-12`, `R-LANG-39`.

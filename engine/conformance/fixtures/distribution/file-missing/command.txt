@@ -1,0 +1,4 @@
+component
+add
+--file
+missing.jar

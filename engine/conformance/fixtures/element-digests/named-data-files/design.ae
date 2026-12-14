@@ -1,0 +1,18 @@
+track t1 {
+  width = 4
+  solved = "one.bin"
+}
+
+track t2 {
+  width = 4
+  solved = "two.bin"
+}
+
+track t3 {
+  width = 4
+  solved = "other/three.bin"
+}
+
+reader q {
+  arms = [t1, t2, t3]
+}

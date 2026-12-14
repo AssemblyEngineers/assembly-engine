@@ -1,0 +1,25 @@
+pillar c {
+  body = {
+    min = [4, 0, 0]
+    max = [4, 3, 0]
+  }
+}
+
+lamp d {
+  at = {
+    min = [5, 0, 0]
+    max = [5, 0, 0]
+  }
+}
+
+cells e {
+  box = {
+    min = [6, 0, 0]
+    max = [6, 0, 0]
+  }
+  block = "minecraft:stone"
+}
+
+owns e {
+  roles = ["stones:body"]
+}

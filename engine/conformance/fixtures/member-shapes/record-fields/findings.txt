@@ -1,0 +1,5 @@
+AE2003 missing design.ae 6:5 mode
+AE2003 unknown design.ae 8:7 speed
+AE2003 duplicate design.ae 9:7 to
+AE2003 duplicate design.ae 10:7 to
+AE2003 missing design.ae 12:5 from

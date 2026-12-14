@@ -1,0 +1,1 @@
+Two braces of the band `steep` (`R-LOWER-415`), each a straight segment between its ends (`R-LOWER-414`): a rise of 3 over a run of 1, one more than twice the run, the gentlest a steep slope can be, and a vertical one, a rise of 4 over a run of 0.

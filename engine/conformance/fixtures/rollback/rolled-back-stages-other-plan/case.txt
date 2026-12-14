@@ -1,0 +1,1 @@
+The store also holds a done stage of another plan, the receipt fixture staged-and-other-plan: --stage rolls back the two stages of the plan of the receipt it names and leaves the other plan's stage done, though that stage is done and has a stage of its own (R-ROLLBACK-143); the store is the receipt fixture staged-and-other-plan-rolled-back.

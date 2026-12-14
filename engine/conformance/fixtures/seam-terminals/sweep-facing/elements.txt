@@ -1,0 +1,2 @@
+dot|rail|-/minecraft:stone|-|dot.ae:1:6
+tie|rail|-/minecraft:stone|-|tie.ae:1:6

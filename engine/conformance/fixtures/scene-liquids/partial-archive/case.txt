@@ -1,0 +1,1 @@
+An archive that holds the still texture of water and no other liquid texture: the water top and bottom are textured, its sides are not and take the flat color, and lava has no texture at all. Verifies R-SCENE-89 and R-SCENE-91.

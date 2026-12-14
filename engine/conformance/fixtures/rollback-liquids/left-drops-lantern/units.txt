@@ -1,0 +1,3 @@
+lantern|0,1,0|minecraft:lantern[hanging=false]|minecraft:air|slab
+slab|0,0,0|minecraft:oak_slab[type=top,waterlogged=true]|minecraft:air|-
+water|5,2,0|minecraft:water[level=0]|minecraft:air|-

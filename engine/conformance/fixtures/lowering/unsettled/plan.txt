@@ -1,0 +1,19 @@
+element ash
+element cinder
+element ember
+element mist
+element pyre
+element rook
+element scout
+element slab
+element smoke
+element torch
+element veil
+element wisp
+role core:base body false
+role shapes:body body false
+write 4 2 4 minecraft:stone minecraft:air slab shapes:body
+write 8 2 8 minecraft:stone minecraft:air cinder shapes:body
+write 4 3 4 minecraft:oak_fence[east=false,north=false,south=false,waterlogged=false,west=false] minecraft:air torch shapes:body
+write 12 3 12 minecraft:stone minecraft:air ember core:base
+write 8 4 8 minecraft:stone minecraft:air ash core:base

@@ -1,0 +1,5 @@
+cells kept {
+  box = { min = [3, 0, 3] max = [3, 0, 3] }
+  block = "minecraft:oak_fence"
+  adopt = in_place
+}

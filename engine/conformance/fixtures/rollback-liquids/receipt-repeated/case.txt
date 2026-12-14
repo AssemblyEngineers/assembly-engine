@@ -1,0 +1,1 @@
+The apply receipt of receipt-apply with rollback_order [1, 0, 0], where the position 0 is listed twice and 2 is missing. The schema holds the positions to once each, so it refuses the receipt, and without the member the receipt is valid. Verifies R-RESTORE-6.

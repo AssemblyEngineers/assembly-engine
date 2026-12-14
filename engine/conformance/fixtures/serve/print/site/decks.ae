@@ -1,0 +1,29 @@
+deck crossing {
+  span = {
+    min = [3, 5, 1]
+    max = [8, 5, 6]
+  }
+  grade = 6.25
+  lift = 0.5
+  owner = "town:hall"
+  mode = viaduct
+  profile = "crossing.bin"
+  piers = [
+    {
+      at = 4
+      height = 2
+      style = plain
+    }
+  ]
+  # The two ends.
+  arms = [west_abut, east_abut]
+}
+
+deck steep {
+  span = {
+    min = [3, 3, 7]
+    max = [8, 3, 9]
+  }
+  grade = 19/2
+  piers = []
+}

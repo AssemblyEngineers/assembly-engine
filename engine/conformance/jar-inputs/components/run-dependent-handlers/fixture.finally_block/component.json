@@ -1,0 +1,7 @@
+{
+  "id": "fixture.finally_block",
+  "api": "0.5.0",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.finally_block.Entry"
+}

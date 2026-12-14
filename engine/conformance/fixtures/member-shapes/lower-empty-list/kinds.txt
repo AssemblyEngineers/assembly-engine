@@ -1,0 +1,4 @@
+kind junction
+member arms ELEMENTS optional
+read arms facet shapes:frame
+lowerer arms reads

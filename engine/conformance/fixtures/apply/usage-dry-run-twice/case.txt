@@ -1,0 +1,1 @@
+--dry-run may be left out and takes no value, but given twice it is a usage error, AE1003 unexpected_argument at the second (R-APPLY-10, R-APPLY-12).

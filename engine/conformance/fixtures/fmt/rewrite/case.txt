@@ -1,0 +1,2 @@
+`ae fmt` writes a design file in canonical form and leaves a file that already is canonical
+alone. Two files are read, one is rewritten, and the command finishes with exit status 0.

@@ -1,0 +1,2 @@
+{"command":"check","event":"started","receipt_id":"r-000000000001","snapshot":"276d"}
+{"cells_differing":1,"event":"finished","plan_id":"p-fa33de085ac59a25","receipt_id":"r-000000000001","verdict":"differs"}

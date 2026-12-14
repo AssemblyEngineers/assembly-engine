@@ -1,0 +1,14 @@
+cells barrels {
+  box = {
+    min = [2, 0, 0]
+    max = [2, 0, 0]
+  }
+  block = "minecraft:barrel"
+}
+cells chests {
+  box = {
+    min = [1, 0, 0]
+    max = [1, 0, 0]
+  }
+  block = "minecraft:chest"
+}

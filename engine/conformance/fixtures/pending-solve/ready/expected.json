@@ -1,0 +1,20 @@
+{
+  "compile": {
+    "counts":{"errors":2,"warnings":0,"pendingSolves":0},
+    "findings":[
+      {"code":"AE3003","cause":"refused","message":"other cannot be lowered: refused: missing_solution","name":"other","path":"routes.ae","line":4,"column":7,"standing":"error"},
+      {"code":"AE3003","cause":"dependency","message":"caught cannot be lowered: dependency.","name":"caught","path":"routes.ae","line":7,"column":7,"standing":"error"}
+    ]
+  },
+  "diagnostics":[
+    {"code":"AE3003","severity":1,"source":"ae","range":{"start":{"line":3,"character":6},"end":{"line":3,"character":11}},"data":{"catalogMessage":"other cannot be lowered: refused: missing_solution","cause":"refused","name":"other","line":4,"column":7}},
+    {"code":"AE3003","severity":1,"source":"ae","range":{"start":{"line":6,"character":6},"end":{"line":6,"character":12}},"data":{"catalogMessage":"caught cannot be lowered: dependency.","cause":"dependency","name":"caught","line":7,"column":7}}
+  ],
+  "elements":[
+    {"name":"route","lowered":true,"box":{"min":[5,64,0],"max":[5,64,0]},"runs":[{"x":5,"y":64,"z":0,"length":1,"role":"write","block":"minecraft:stone"}]},
+    {"name":"other","lowered":false,"runs":[]},
+    {"name":"caught","lowered":false,"runs":[]}
+  ],
+  "plan":null,
+  "solveAdmitted":false
+}

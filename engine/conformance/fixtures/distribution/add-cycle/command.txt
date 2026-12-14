@@ -1,0 +1,5 @@
+component
+add
+fixture.north
+--distribution
+{config}/distribution.json

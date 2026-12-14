@@ -1,0 +1,109 @@
+pillar clean {
+  base = "minecraft:dirt"
+  body = {
+    min = [9, 0, 5]
+    max = [9, 0, 5]
+  }
+  lift = 0
+}
+
+pillar entity {
+  base = "minecraft:chest"
+  body = {
+    min = [1, 0, 5]
+    max = [1, 0, 5]
+  }
+  lift = 0
+}
+
+pillar many {
+  base = "minecraft:chest"
+  body = {
+    min = [15, 0, 7]
+    max = [16, 0, 7]
+  }
+  lift = 0
+}
+
+stated odd_property {
+  at = {
+    min = [12, 0, 5]
+    max = [12, 0, 5]
+  }
+  variant = 1
+}
+
+stated odd_value {
+  at = {
+    min = [2, 0, 5]
+    max = [3, 0, 5]
+  }
+  variant = 0
+}
+
+pillar outside {
+  base = "minecraft:glass"
+  body = {
+    min = [40, 15, 5]
+    max = [40, 15, 5]
+  }
+  lift = 1
+}
+
+pillar overlap {
+  base = "minecraft:dirt"
+  body = {
+    min = [4, 0, 5]
+    max = [4, 0, 5]
+  }
+  lift = 0
+}
+
+cells slab {
+  box = {
+    min = [4, 0, 5]
+    max = [5, 0, 5]
+  }
+  block = "minecraft:stone"
+}
+
+pillar shielded {
+  base = "minecraft:dirt"
+  body = {
+    min = [6, 0, 5]
+    max = [6, 0, 5]
+  }
+  lift = 0
+}
+
+pillar unknown {
+  base = "minecraft:dirt"
+  body = {
+    min = [20, 0, 5]
+    max = [20, 0, 5]
+  }
+  lift = 0
+}
+
+pillar unlisted {
+  base = "minecraft:glass"
+  body = {
+    min = [8, 0, 5]
+    max = [8, 0, 5]
+  }
+  lift = 0
+}
+
+protection gate {
+  box = {
+    min = [15, 0, 7]
+    max = [15, 0, 7]
+  }
+}
+
+protection vault {
+  box = {
+    min = [6, 0, 5]
+    max = [7, 0, 5]
+  }
+}

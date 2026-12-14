@@ -1,0 +1,5 @@
+corner -33554432 64 0 0
+corner 33554432 64 1 0
+corner -33554432 64 1 1
+corner -33554432 64 11 0
+section -3 0 kerb

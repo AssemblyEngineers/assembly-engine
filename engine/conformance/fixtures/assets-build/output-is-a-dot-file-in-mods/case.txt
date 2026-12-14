@@ -1,0 +1,24 @@
+== shows
+`--out` at `mods/.x.jar` is not `output_is_input`: a file of the mods folder whose name starts with `.` is never read as a mod, so the run builds the archive and writes it there (R-ASSETS-14, R-ASSETS-21).
+== exit
+0
+== stdout
+built: mods/.x.jar
+== archive
+sha256:ca1e6390f32f11205b90897c89bfe157fb9a6e4ce9963c1fdcefb43a4437226c
+assembly-assets.json {"game":"1.20.1","sources":[{"kind":"client","name":"client.jar","supplied":3},{"kind":"mod","name":"a.jar","supplied":1}]}
+assets/minecraft/blockstates/stone.json client blockstate of stone
+assets/minecraft/models/block/stone.json client model of stone
+assets/minecraft/textures/block/mod.png a texture
+assets/minecraft/textures/block/stone.png client texture of stone
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--mods
+mods
+--out
+mods/.x.jar

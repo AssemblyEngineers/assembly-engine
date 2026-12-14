@@ -1,0 +1,19 @@
+pillar alpha {
+  base = "minecraft:dirt"
+  body = {
+    min = [2, 0, 2]
+    max = [2, 0, 2]
+  }
+  lift = 0
+}
+
+erring beta {}
+
+pillar zeta {
+  base = "minecraft:dirt"
+  body = {
+    min = [4, 0, 2]
+    max = [4, 0, 2]
+  }
+  lift = 0
+}

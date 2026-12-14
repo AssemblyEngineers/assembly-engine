@@ -1,0 +1,1 @@
+A kind that reads a digest twice through a member of the wrong type breaks two rules and gets the finding of the first, `not_element_member`. Verifies R-DIGEST-17.

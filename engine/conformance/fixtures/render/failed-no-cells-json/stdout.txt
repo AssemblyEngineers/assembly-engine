@@ -1,0 +1,2 @@
+{"command":"render","event":"started","image":"change","plan_id":"p-134c9191082767f0","view":"top"}
+{"event":"finished","findings":[{"cause":"no_cells","code":"AE7001","message":"The view top cannot be rendered: no_cells.","name":"top"}]}

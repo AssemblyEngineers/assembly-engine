@@ -1,0 +1,1 @@
+The journal lists two tiles, but the file of the second is gone. A resumed fetch names its box again as well as the third, and reuses only the first. Verifies R-TILE-13.

@@ -1,0 +1,24 @@
+== shows
+An entry `META-INF/jars/.jar` is a nested jar: its name is one or more characters, none of them a `/`, that end in `.jar`, and `.jar` is four of them. It is read right after its mod and supplies its texture (R-ASSETS-15).
+== exit
+0
+== stdout
+built: out.zip
+== archive
+sha256:9671f77308c5d86da2e07361b9189ef9ee3d911e0ee2ef798efd717aceed1d15
+assembly-assets.json {"game":"1.20.1","sources":[{"kind":"client","name":"client.jar","supplied":3},{"kind":"mod","name":"m.jar","supplied":0},{"kind":"mod","name":"m.jar!/META-INF/jars/.jar","supplied":1}]}
+assets/minecraft/blockstates/stone.json client blockstate of stone
+assets/minecraft/models/block/stone.json client model of stone
+assets/minecraft/textures/block/n.png nested texture
+assets/minecraft/textures/block/stone.png client texture of stone
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--mods
+mods
+--out
+out.zip

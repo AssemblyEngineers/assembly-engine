@@ -1,0 +1,1 @@
+An index of 1,048,577 bytes is refused as too large before it is verified or read, and the signature is not requested. Verifies R-DIST-18.

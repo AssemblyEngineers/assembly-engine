@@ -1,0 +1,1 @@
+A first corner with a radius is refused by the records, a `Path` and a `Sweep` alike. Verifies `R-LOWER-376`.

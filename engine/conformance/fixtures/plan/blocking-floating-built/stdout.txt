@@ -1,0 +1,2 @@
+AE4090 newly_floating at ledge.ae:1:7: The cells of ledge leave a component of blocks with no support.
+planned: .ae/plans/p-d9640be02fd978b3

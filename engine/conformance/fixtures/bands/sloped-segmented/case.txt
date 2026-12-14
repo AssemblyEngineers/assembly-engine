@@ -1,0 +1,1 @@
+The apex of `level-segmented`, raised 2 cells, the band from -1 to 1. Its holes are found in plan as a level band's are, and as there its lines close no column in, so the band is the union of its lines, ordered by y first (`R-LOWER-423`).

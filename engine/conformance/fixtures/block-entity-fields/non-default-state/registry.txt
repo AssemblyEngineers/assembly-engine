@@ -1,0 +1,2 @@
+roadmarks:lamp|be|lit=false
+roadmarks:marker|be|facing=north

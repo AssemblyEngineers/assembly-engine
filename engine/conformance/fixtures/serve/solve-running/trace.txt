@@ -1,0 +1,32 @@
+# A solve that runs longer than 30 seconds holds the worker. While it runs, each tool request is
+# refused at once, a begin among them, and a move is dropped, so no tool request waits on the worker
+# and nothing ends it; the job ends as done, and the open session then commits.
+client request 1 ae/tool/begin 100
+worker takes
+worker answers 1
+= sessions 1
+client request 2 ae/job/start 100 component=fixture.gate element=crossing snapshot=aaaa solver=profile
+worker takes
+worker answers 2
+= jobs 10db0c200ad3:running
+client request 3 ae/tool/insert 100 session=1 handle=corner index=1
+client notify ae/tool/move 100 session=1 handle=corner index=0
+client request 4 ae/tool/commit 50 session=1
+client request 5 ae/tool/begin 100
+= worker -
+= client #1 result session=1 | #2 result job=10db0c200ad3 | #3 error -32803 Job running 10db0c200ad3 | #4 error -32803 Job running 10db0c200ad3 | #5 error -32803 Job running 10db0c200ad3
+worker progress 10db0c200ad3
+worker writes 10db0c200ad3 profile.bin
+worker ends 10db0c200ad3 done
+= jobs 10db0c200ad3:done
+= started worker 1
+= sessions 1
+client request 6 ae/tool/commit 50 session=1
+client request 7 ae/job/result 50 job=10db0c200ad3
+= worker #6 ae/tool/commit | #7 ae/job/result
+worker takes
+worker answers 6
+worker takes
+worker answers 7
+= client #1 result session=1 | #2 result job=10db0c200ad3 | #3 error -32803 Job running 10db0c200ad3 | #4 error -32803 Job running 10db0c200ad3 | #5 error -32803 Job running 10db0c200ad3 | ae/job/progress 10db0c200ad3 | #6 result | #7 result done
+= sessions -

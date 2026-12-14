@@ -1,0 +1,1 @@
+The done receipt of a live apply that also has accepted drift is AE6009 live_apply, not accepted, on a sandbox: R-ROLLBACK-200 comes before R-ROLLBACK-201 once servers.json has told the rollback the server is a sandbox, and the sandbox receives no request.

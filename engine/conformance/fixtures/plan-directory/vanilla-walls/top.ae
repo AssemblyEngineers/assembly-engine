@@ -1,0 +1,7 @@
+cells top {
+  box = {
+    min = [9, 1, 5]
+    max = [11, 1, 5]
+  }
+  block = "minecraft:cobblestone_wall"
+}

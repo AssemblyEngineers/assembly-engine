@@ -1,0 +1,1 @@
+The mod accepts the submission with a state whose request is the fingerprint of another body. That state is not the receipt's answer (R-RCPT-22), so the receipt stays prepared, as the receipt fixture prepared has it, no lookup follows, and the command is refused with a finding placed at the receipt.

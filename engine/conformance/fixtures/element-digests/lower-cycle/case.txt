@@ -1,0 +1,1 @@
+Two elements that read each other's digests are in a loop and both get `cycle`, although neither digest needs the other's cells, and an element that reads one of them gets `dependency`. Verifies R-DIGEST-14.

@@ -1,0 +1,7 @@
+{
+  "components": {
+    "fixture.files": "sha256:bb5b24179d16b8ce4fedd7653dee0a52639c2e4430f486f6cc1a84530b88f0a3",
+    "fixture.grid": "sha256:2ae88032a51603158212faa51b6a768c3108d694793ae6c863d5245921c905bb"
+  },
+  "libraries": {}
+}

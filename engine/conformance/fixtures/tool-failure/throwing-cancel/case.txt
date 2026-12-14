@@ -1,0 +1,2 @@
+begin|ok|none|start;call:begin,state;check:state,proposal;result:session=1
+cancel|throw|none|call:cancel;error:Worker stopped:tool_failure;stopped:tool_failure:sessions=1

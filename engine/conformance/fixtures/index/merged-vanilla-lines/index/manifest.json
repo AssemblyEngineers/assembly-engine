@@ -1,0 +1,1 @@
+{"elements":{"bars":1,"fence":2,"gate":3,"glass":4,"pane":5,"pier":6,"post":7,"stone":8,"tail":9,"wall":10,"wallgate":11},"files":{"minecraft/overworld/r.0.0/c.0.0.own":"sha256:5aa7223d1f1a9c0a80adf457f110ec4db07562e390b52430facff0b5294cf4c1"},"next_element":12,"next_role":2,"receipt":"r-000000000001","roles":{"core:base":{"class":"body","id":1,"scoped":false}}}

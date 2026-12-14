@@ -1,0 +1,12 @@
+kind bridge
+member over ELEMENT optional
+read over composed core:base
+lowerer over checks
+kind deck
+member on ELEMENT required
+read on composed core:base
+kind junction
+member via ELEMENT optional
+read via facet shapes:frame
+lowerer via reads
+kind road

@@ -1,0 +1,1 @@
+A fraction is no item of a list either: the file is refused at the slash. Verifies R-NUM-4.

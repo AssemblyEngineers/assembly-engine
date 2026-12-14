@@ -1,0 +1,65 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 1 64 1 east
+station 3 2 64 1 east
+station 4 3 64 1 east
+station 5 3 64 2 east
+station 6 4 64 2 east
+station 7 5 64 2 east
+station 8 5 64 3 east
+station 9 6 64 3 east
+station 10 7 64 3 east
+station 11 7 64 4 east
+station 12 8 64 4 east
+place 0 0 2 0 0 wall+r right -1 64 2
+place 0 1 -2 0 0 wall+l left 1 64 -2
+place 1 0 2 0 0 wall+r right 1 64 2
+place 1 1 -2 0 0 wall+l left 1 64 -1
+place 2 0 2 0 0 wall+r right 1 64 2
+place 2 1 -2 0 0 wall+l left 1 64 -1
+place 3 0 2 0 0 wall+r right 1 64 2
+place 3 1 -2 0 0 wall+l left 3 64 0
+place 4 0 2 0 0 wall+r right 3 64 3
+place 4 1 -2 0 0 wall+l left 3 64 0
+place 5 0 2 0 0 wall+r right 3 64 3
+place 5 1 -2 0 0 wall+l left 3 64 0
+place 6 0 2 0 0 wall+r right 3 64 3
+place 6 1 -2 0 0 wall+l left 5 64 1
+place 7 0 2 0 0 wall+r right 5 64 4
+place 7 1 -2 0 0 wall+l left 5 64 1
+place 8 0 2 0 0 wall+r right 5 64 4
+place 8 1 -2 0 0 wall+l left 5 64 1
+place 9 0 2 0 0 wall+r right 5 64 4
+place 9 1 -2 0 0 wall+l left 7 64 2
+place 10 0 2 0 0 wall+r right 7 64 5
+place 10 1 -2 0 0 wall+l left 7 64 2
+place 11 0 2 0 0 wall+r right 7 64 5
+place 11 1 -2 0 0 wall+l left 7 64 2
+place 12 0 2 0 0 wall+r right 7 64 5
+place 12 1 -2 0 0 wall+l left 8 64 2
+set 1 64 -2 wall+l
+set 1 64 -1 wall+l
+set 2 64 -1 wall+l
+set 3 64 -1 wall+l
+set 3 64 0 wall+l
+set 4 64 0 wall+l
+set 5 64 0 wall+l
+set 5 64 1 wall+l
+set 6 64 1 wall+l
+set 7 64 1 wall+l
+set -1 64 2 wall+r
+set 0 64 2 wall+r
+set 1 64 2 wall+r
+set 7 64 2 wall+l
+set 8 64 2 wall+l
+set 9 64 2 wall+l
+set 1 64 3 wall+r
+set 2 64 3 wall+r
+set 3 64 3 wall+r
+set 3 64 4 wall+r
+set 4 64 4 wall+r
+set 5 64 4 wall+r
+set 5 64 5 wall+r
+set 6 64 5 wall+r
+set 7 64 5 wall+r
+set 7 64 6 wall+r

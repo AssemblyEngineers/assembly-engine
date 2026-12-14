@@ -1,0 +1,1 @@
+The same fetch as a JSON event stream: started, then finished with the stored path.

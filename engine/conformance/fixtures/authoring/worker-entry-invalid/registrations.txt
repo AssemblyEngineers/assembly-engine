@@ -1,0 +1,8 @@
+abstracted fixture.abstracted
+constructed fixture.constructed
+hidden_ctor fixture.hidden_ctor
+inherited fixture.inherited
+interfaced fixture.interfaced
+packaged fixture.packaged
+unrelated fixture.unrelated
+via_interface fixture.via_interface

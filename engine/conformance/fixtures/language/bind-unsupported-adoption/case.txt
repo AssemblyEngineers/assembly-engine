@@ -1,0 +1,6 @@
+invalid
+Values of `adopt` other than `in_place`. A string that names another adoption, or spells
+`in_place` in another case, gets `unsupported_adoption` at its opening quote. An integer is
+not a string, so it gets `wrong_type` alone and no `unsupported_adoption`. Two `adopt` members
+each get a finding at their name, and each value is checked as if it were the only one, so
+only the second is refused. Verifies `R-LANG-15`, `R-LANG-16`, `R-LANG-32`, `R-LANG-37`.

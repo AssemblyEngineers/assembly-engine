@@ -1,0 +1,8 @@
+kind junction
+member first ELEMENT required
+member second ELEMENT optional
+read first facet shapes:frame
+read second facet shapes:frame
+lowerer first unsettled
+lowerer second reads
+kind road

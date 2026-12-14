@@ -1,0 +1,1 @@
+A member of type INTEGER takes an integer literal only: a decimal or a fraction is wrong_type although its value is whole, so lanes = 2.0 and stops = 4/2 are refused. Verifies R-NUM-14.

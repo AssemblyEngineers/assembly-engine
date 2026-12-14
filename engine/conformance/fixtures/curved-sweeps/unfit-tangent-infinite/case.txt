@@ -1,0 +1,1 @@
+Every corner is inside the world and every radius is 1, but the corner at (16777216, 1) turns almost straight back, and its `la * lb + dot` rounds to 0 in binary64. Its tangent length would be infinite, so the curve cannot be laid. Verifies `R-LOWER-379` and `R-LOWER-389`.

@@ -1,0 +1,1 @@
+--dry-run takes no value (R-APPLY-10), so an option is due after it, and the argument there that does not start with - is a usage error, AE1003 unexpected_argument (R-APPLY-12).

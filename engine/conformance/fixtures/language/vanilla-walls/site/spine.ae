@@ -1,0 +1,7 @@
+cells spine {
+  box = {
+    min = [9, 0, 8]
+    max = [11, 0, 8]
+  }
+  block = "minecraft:cobblestone_wall"
+}

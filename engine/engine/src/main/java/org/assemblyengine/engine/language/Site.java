@@ -1,0 +1,384 @@
+package org.assemblyengine.engine.language;
+
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.extension.api.Rational;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+
+/// A site that compiled without a finding: the name of its `site` block, the dimension it is in,
+/// its bounds, its `cells` elements, its extension elements, the boxes of its protections, the
+/// files it read, the roles its elements own, its downgrades and the settings it holds. The result
+/// of reading a site is a `Site` or findings, never a `Site` with a problem, so lowering takes
+/// every shape here as given.
+///
+/// @param name the name of the site's `site` block, which names the site to a server that holds the
+///   protections of several
+/// @param dimension the dimension every cell of the site is in
+/// @param bounds the cells the site may write
+/// @param elements the `cells` elements of the design files, in code point order of their names
+/// @param extensions the extension elements of the design files, in code point order of their names
+/// @param protections the boxes of the design files' `protection` blocks, which share no cell, in
+///   ascending order of their `min` corner's y, then z, then x
+/// @param files the files the site reads, in code point order of their paths
+/// @param roles the roles each element's `owns` block lists, by the element's name, for each
+///   element that has one
+/// @param downgrades the design files' `downgrade` blocks, in code point order of their element and
+///   then their code
+/// @param views the design files' `view` blocks, in code point order of their names
+/// @param settings the site's `settings` blocks, by the name of the group each is for, in code
+///   point order; a group the site writes no block for has none
+/// @param namedProtections the protection boxes by name, in code point order
+public record Site(
+    String name,
+    String dimension,
+    Box bounds,
+    List<Element> elements,
+    List<Extension> extensions,
+    List<Box> protections,
+    List<ModelFile> files,
+    Map<String, Set<String>> roles,
+    List<Downgrade> downgrades,
+    List<View> views,
+    Map<String, Settings> settings,
+    Map<String, Box> namedProtections) {
+  private static final String UNNAMED = "site";
+
+  /// A site constructed without named protection information.
+  public Site(
+      String name,
+      String dimension,
+      Box bounds,
+      List<Element> elements,
+      List<Extension> extensions,
+      List<Box> protections,
+      List<ModelFile> files,
+      Map<String, Set<String>> roles,
+      List<Downgrade> downgrades,
+      List<View> views,
+      Map<String, Settings> settings) {
+    this(
+        name,
+        dimension,
+        bounds,
+        elements,
+        extensions,
+        protections,
+        files,
+        roles,
+        downgrades,
+        views,
+        settings,
+        Map.of());
+  }
+
+  /// A site with no `settings` block.
+  public Site(
+      String name,
+      String dimension,
+      Box bounds,
+      List<Element> elements,
+      List<Extension> extensions,
+      List<Box> protections,
+      List<ModelFile> files,
+      Map<String, Set<String>> roles,
+      List<Downgrade> downgrades,
+      List<View> views) {
+    this(
+        name,
+        dimension,
+        bounds,
+        elements,
+        extensions,
+        protections,
+        files,
+        roles,
+        downgrades,
+        views,
+        Map.of());
+  }
+
+  /// A site whose elements all own every role.
+  public Site(
+      String dimension,
+      Box bounds,
+      List<Element> elements,
+      List<Extension> extensions,
+      List<Box> protections,
+      List<ModelFile> files) {
+    this(dimension, bounds, elements, extensions, protections, files, Map.of());
+  }
+
+  /// A site with no `downgrade` block.
+  public Site(
+      String dimension,
+      Box bounds,
+      List<Element> elements,
+      List<Extension> extensions,
+      List<Box> protections,
+      List<ModelFile> files,
+      Map<String, Set<String>> roles) {
+    this(dimension, bounds, elements, extensions, protections, files, roles, List.of());
+  }
+
+  /// A site with no `view` block, whose `site` block is named `site`.
+  public Site(
+      String dimension,
+      Box bounds,
+      List<Element> elements,
+      List<Extension> extensions,
+      List<Box> protections,
+      List<ModelFile> files,
+      Map<String, Set<String>> roles,
+      List<Downgrade> downgrades) {
+    this(
+        UNNAMED,
+        dimension,
+        bounds,
+        elements,
+        extensions,
+        protections,
+        files,
+        roles,
+        downgrades,
+        List.of());
+  }
+
+  /// Copies the elements, the protections, the files, the roles, the downgrades, the views and the
+  /// settings.
+  public Site {
+    var byProtection = new TreeMap<String, Box>(CodePointOrder.INSTANCE);
+    byProtection.putAll(namedProtections);
+    namedProtections = Collections.unmodifiableMap(byProtection);
+
+    var byGroup = new TreeMap<String, Settings>(CodePointOrder.INSTANCE);
+    byGroup.putAll(settings);
+    settings = Collections.unmodifiableMap(byGroup);
+
+    views =
+        views.stream().sorted(Comparator.comparing(View::name, CodePointOrder.INSTANCE)).toList();
+
+    elements = List.copyOf(elements);
+    extensions = List.copyOf(extensions);
+    protections = List.copyOf(protections);
+    files = List.copyOf(files);
+    downgrades =
+        downgrades.stream()
+            .sorted(
+                Comparator.comparing(Downgrade::element, CodePointOrder.INSTANCE)
+                    .thenComparing(Downgrade::code, CodePointOrder.INSTANCE))
+            .toList();
+
+    var sorted = new TreeMap<String, Set<String>>(CodePointOrder.INSTANCE);
+    for (var entry : roles.entrySet()) {
+      var copy = new TreeSet<String>(CodePointOrder.INSTANCE);
+      copy.addAll(entry.getValue());
+      sorted.put(entry.getKey(), Collections.unmodifiableSortedSet(copy));
+    }
+    roles = Collections.unmodifiableSortedMap(sorted);
+  }
+
+  /// Whether an element composes a role: it has no `owns` block, or its block lists the role.
+  ///
+  /// @param element the element's name
+  /// @param role the role's name
+  public boolean owns(String element, String role) {
+    Set<String> listed = roles.get(element);
+    return listed == null || listed.contains(role);
+  }
+
+  /// The `cells` elements that set cells: those that own `core:base`, the role of what they set, in
+  /// the order of `elements`.
+  public List<Element> setting() {
+    return elements.stream().filter(element -> owns(element.name(), Language.BASE_ROLE)).toList();
+  }
+
+  /// An element of a kind a component registers, which its kind's lowerer turns into forms.
+  ///
+  /// @param name the element's name, which is unique in the site
+  /// @param place where the element's name is, for a finding about the element
+  /// @param component the id of the component whose kind it is, one the site uses
+  /// @param kind the element kind's name, the block's type
+  /// @param members the value of each member its kind declares, by name in code point order
+  /// @param texts the text of each member that is no data file, by name in code point order: the
+  ///   lines canonical form writes for the member with no comment in them, which is what the
+  ///   element's digest covers
+  public record Extension(
+      String name,
+      Place.Position place,
+      String component,
+      String kind,
+      Map<String, MemberValue> members,
+      Map<String, String> texts) {
+    /// Copies the members and the texts in code point order of their names.
+    public Extension {
+      var sorted = new TreeMap<String, MemberValue>(CodePointOrder.INSTANCE);
+      sorted.putAll(members);
+      members = Collections.unmodifiableMap(sorted);
+
+      var written = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+      written.putAll(texts);
+      texts = Collections.unmodifiableMap(written);
+    }
+  }
+
+  /// The `settings` block a site holds for the group of one of its components. The engine keeps the
+  /// value of every group by the group's name, so what reads a group's values needs no component.
+  ///
+  /// @param group the group's name, which the block is named for and which is unique in the site
+  /// @param component the id of the component that declared the group, one the site uses
+  /// @param members the value of each setting the block holds, by name in code point order
+  public record Settings(String group, String component, Map<String, MemberValue> members) {
+    /// Copies the members in code point order of their names.
+    public Settings {
+      var sorted = new TreeMap<String, MemberValue>(CodePointOrder.INSTANCE);
+      sorted.putAll(members);
+      members = Collections.unmodifiableMap(sorted);
+    }
+  }
+
+  /// The value of a member, of the type its field or its kind declares.
+  public sealed interface MemberValue {
+    /// An ordered list of positions.
+    record PositionsValue(List<Position> positions) implements MemberValue {}
+
+    /// A box.
+    ///
+    /// @param box the box
+    record BoxValue(Box box) implements MemberValue {}
+
+    /// A word of a choice, which binding checked is one the member declares.
+    ///
+    /// @param word the word the design gave
+    record ChoiceValue(String word) implements MemberValue {}
+
+    /// A list of records, each the value of every field the member declares, which binding checked
+    /// against the field's type.
+    ///
+    /// @param records the records in the order the design wrote them, each holding its fields by
+    ///   name
+    record RecordsValue(List<Map<String, MemberValue>> records) implements MemberValue {
+      /// Copies the records.
+      public RecordsValue {
+        records = records.stream().map(Map::copyOf).toList();
+      }
+    }
+
+    /// An integer.
+    ///
+    /// @param value the integer
+    record IntegerValue(long value) implements MemberValue {}
+
+    /// An exact number, in lowest terms, which binding checked fits 64 bits.
+    ///
+    /// @param value the number
+    record NumberValue(Rational value) implements MemberValue {}
+
+    /// A list of integers in the order the design wrote them, which may be empty and may repeat an
+    /// integer.
+    ///
+    /// @param values the integers
+    record IntegersValue(List<Long> values) implements MemberValue {
+      /// Copies the integers.
+      public IntegersValue {
+        values = List.copyOf(values);
+      }
+    }
+
+    /// A resource id.
+    ///
+    /// @param id the resource id
+    record ResourceIdValue(String id) implements MemberValue {}
+
+    /// The name of an element of the site, which binding checked is a `Name`.
+    ///
+    /// @param name the element's name
+    record ElementValue(String name) implements MemberValue {}
+
+    /// The names of elements of the site in the order the design wrote them, which binding checked
+    /// are each a `Name`. A name may repeat.
+    ///
+    /// @param names the elements' names
+    record ElementsValue(List<String> names) implements MemberValue {
+      /// Copies the names.
+      public ElementsValue {
+        names = List.copyOf(names);
+      }
+    }
+
+    /// The name of a slot, the `slot` of a part element, which binding checked is a `Name`.
+    ///
+    /// @param name the slot's name
+    record SlotValue(String name) implements MemberValue {}
+
+    /// A data file, which binding checked is a well-formed path to a regular file.
+    ///
+    /// @param path the file's path relative to the site directory: `data/` and the member's value
+    record DataFileValue(String path) implements MemberValue {}
+
+    /// A string member of a built-in block, which an extension element never holds.
+    ///
+    /// @param text the string
+    record TextValue(String text) implements MemberValue {}
+
+    /// A list of strings, a member of a built-in block that an extension element never holds.
+    ///
+    /// @param texts the strings, in order
+    record TextsValue(List<String> texts) implements MemberValue {}
+  }
+
+  /// The data files that the members of the site's extension elements name: the path of each
+  /// relative to the site directory, once, in code point order.
+  public SortedSet<String> dataFiles() {
+    var paths = new TreeSet<String>(CodePointOrder.INSTANCE);
+    for (Extension extension : extensions) {
+      for (MemberValue value : extension.members().values()) {
+        if (value instanceof MemberValue.DataFileValue(String path)) {
+          paths.add(path);
+        }
+      }
+    }
+
+    return Collections.unmodifiableSortedSet(paths);
+  }
+
+  /// A `cells` element, which sets every cell of its box to its block in the state a plan gives the
+  /// cell, and adopts each of those cells that is in place when it says so.
+  ///
+  /// @param name the element's name, which is unique in the site
+  /// @param place where the element's name is, for a finding about the element
+  /// @param box the cells the element fills
+  /// @param block the resource id of the block that fills them
+  /// @param adopts whether the element has `adopt = "in_place"`, the one value that binds
+  public record Element(String name, Place.Position place, Box box, String block, boolean adopts) {}
+
+  /// A `downgrade` block, which makes the plan's finding of its code for its element a warning.
+  ///
+  /// @param element the name of the element the block is named for, an element of the site
+  /// @param code the text of its `code`, a downgradable code
+  /// @param reason the text of its `reason`, its escapes undone, which is not blank
+  /// @param place where its `code` value's opening quote is, for a finding about the block
+  public record Downgrade(String element, String code, String reason, Place.Position place) {}
+
+  /// A `view` block, which declares a view `ae render` can draw.
+  ///
+  /// @param name the block's name, unique in the site and neither `top` nor `iso`
+  /// @param look the text of its `look`, `top` or `iso`
+  /// @param box its box, which lies inside the site's bounds
+  public record View(String name, String look, Box box) {}
+
+  /// A file the model hash covers: a design file, or a data file a member names.
+  ///
+  /// @param path the file's path relative to the site directory, with `/` between names
+  /// @param canonical the fingerprint of a design file's canonical form in UTF-8, or of a data
+  ///   file's bytes, as `sha256:` and 64 hexadecimal digits
+  public record ModelFile(String path, String canonical) {}
+}

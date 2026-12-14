@@ -1,0 +1,2 @@
+arch fixture.rules_declared
+beam fixture.rules_declared

@@ -1,0 +1,1 @@
+generation|a|b|{"name":"rail","width":1},{"length":4,"name":"bridge"},"0001ff","10abcd",1,[[0,0,0],[1,1,1]],[["guard",[[0,0,0],[1,1,1]]]],{"block":"minecraft:stone","position":[2,64,-3],"snapshot":"a"}

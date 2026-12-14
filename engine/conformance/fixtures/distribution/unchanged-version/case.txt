@@ -1,0 +1,1 @@
+--version names a lower version than the highest and the lock names that version, with its jar in the site: unchanged, where the highest version would be a different fingerprint. Verifies R-DIST-24, R-DIST-20.

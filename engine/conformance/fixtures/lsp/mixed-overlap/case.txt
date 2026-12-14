@@ -1,0 +1,1 @@
+Mixed adoption and overlapping elements retain each element's cells. This case verifies `R-LSP-27`, `R-LSP-120`, and `R-LSP-121`.

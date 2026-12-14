@@ -1,0 +1,1 @@
+A second live worker is not assigned to a load that already has one. Verifies R-AUTHOR-40.

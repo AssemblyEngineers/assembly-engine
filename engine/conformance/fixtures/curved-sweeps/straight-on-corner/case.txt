@@ -1,0 +1,1 @@
+A corner with a radius whose legs run one way does not turn, so it has no arc and each line runs straight through the point beside it. Verifies `R-LOWER-382`.

@@ -1,0 +1,27 @@
+element causeway
+element cleat
+element quay
+element stake
+role shapes:body body false
+write 2 0 5 minecraft:dirt minecraft:air causeway shapes:body
+write 3 0 5 minecraft:dirt minecraft:air causeway shapes:body
+write 4 0 5 minecraft:dirt minecraft:air causeway shapes:body
+write 5 0 5 minecraft:dirt minecraft:air causeway shapes:body
+write 2 0 6 minecraft:stone minecraft:air cleat shapes:body
+write 3 0 6 minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false] minecraft:air cleat shapes:body
+write 4 0 6 minecraft:stone minecraft:air cleat shapes:body
+write 5 0 6 minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false] minecraft:air cleat shapes:body
+write 7 0 9 minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] minecraft:air stake shapes:body
+write 7 0 10 minecraft:stone minecraft:air stake shapes:body
+write 7 0 11 minecraft:stone minecraft:air stake shapes:body
+write 7 0 12 minecraft:stone minecraft:air stake shapes:body
+write 7 0 13 minecraft:stone minecraft:air stake shapes:body
+write 7 0 14 minecraft:stone minecraft:air stake shapes:body
+write 2 0 15 minecraft:stone minecraft:air stake shapes:body
+write 3 0 15 minecraft:stone minecraft:air stake shapes:body
+write 4 0 15 minecraft:stone minecraft:air stake shapes:body
+write 5 0 15 minecraft:stone minecraft:air stake shapes:body
+write 6 0 15 minecraft:stone minecraft:air stake shapes:body
+write 7 0 15 minecraft:stone minecraft:air stake shapes:body
+write 8 0 15 minecraft:stone minecraft:air stake shapes:body
+write 9 0 15 minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false] minecraft:air stake shapes:body

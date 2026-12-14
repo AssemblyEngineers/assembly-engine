@@ -1,0 +1,4 @@
+kind route
+member points POSITIONS required
+member width INTEGER required
+member label RESOURCE_ID required

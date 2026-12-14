@@ -1,0 +1,7 @@
+{
+  "roadmarks:sink": {
+    "default_payload": "CgAAAQABYgEHAAJiYQAAAAEBCgABYwgAAWsAAXYABgACZGJABAAAAAAAAAUAAmZsP8AAAAMAAWkAAAACCwACaWEAAAABAAAAAQQAAWwAAAAAAAAAAwwAAmxhAAAAAQAAAAAAAAAECQACbGMKAAAAAQMAAWEAAAABAAkAAmxlCAAAAAEAAXkJAAJsbAkAAAACAwAAAAEAAAABAwAAAAIAAAACAAAAAwoAAW4IAAJpZAABYQMAAXgAAAABAwABeQAAAAIDAAF6AAAAAwACAAFzAAQIAAF0AAF4AA==",
+    "design_set": [["b"], ["ba"], ["c"], ["i"], ["ia"], ["l"], ["la"], ["lc"], ["le"], ["ll"], ["n", "id"], ["n", "x"], ["n", "y"], ["n", "z"], ["s"], ["t"]],
+    "mask": {"fields": [], "properties": [], "transition": []}
+  }
+}

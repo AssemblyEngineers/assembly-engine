@@ -1,0 +1,1 @@
+On the site of the extension rule fixtures, the crash bomb has a rule that throws an IllegalStateException. The run ends in an engine fault with exit status 3: the started event, then the failed event, and nothing written. `fault-json-within-limit` is held to these bytes (R-TLIMIT-8).

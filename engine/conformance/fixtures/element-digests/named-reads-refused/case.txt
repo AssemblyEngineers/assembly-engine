@@ -1,0 +1,1 @@
+A digest read throws an IllegalArgumentException for a member no digest read goes through, whether the kind declares the member or not and whatever its type, for a list read without an index, an element read with one and an index out of range, and a NullPointerException for a null name. Verifies R-DIGEST-11.

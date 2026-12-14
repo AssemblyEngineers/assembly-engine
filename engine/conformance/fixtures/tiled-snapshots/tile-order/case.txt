@@ -1,0 +1,1 @@
+Three regions given out of order are listed in key order: the tile at cx 50 and cz 0 comes before the tile at cx 10 and cz 40, because the order is by cz first. Verifies R-TILE-5.

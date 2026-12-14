@@ -1,0 +1,7 @@
+a_deck|solid|0,0,0|3,0,0
+b_deck|solid|0,0,5|3,0,5
+b_deck|terminal|3,0,5|east
+c_deck|solid|0,0,10|3,0,10
+c_deck|terminal|3,0,10|east
+span_b|solid|4,0,5|4,0,5
+span_c|solid|4,0,10|4,0,10

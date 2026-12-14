@@ -1,0 +1,16 @@
+{
+  "empty": {
+    "fields": [
+      {"name":"width","type":"NUMBER","presence":"optional","words":null},
+      {"name":"face","type":"ELEMENT","presence":"optional","words":null}
+    ],
+    "value": [{}]
+  },
+  "some": {
+    "fields": [
+      {"name":"width","type":"NUMBER","presence":"optional","words":null},
+      {"name":"face","type":"ELEMENT","presence":"optional","words":null}
+    ],
+    "value": [{"width":"1/2"},{}]
+  }
+}

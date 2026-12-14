@@ -1,0 +1,386 @@
+package org.assemblyengine.cli;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.DynamicTest.dynamicTest;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
+import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.core.DigestPrefix;
+import org.assemblyengine.engine.core.EditorInputs;
+import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.lsp.StandaloneCapture;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/// Runs the standalone solve cases through a real compile and authoring worker.
+class SolveAdmissionConformanceTest {
+  private static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"));
+  private static final String SNAPSHOT =
+      "4c3c582c31ddd8eeb58d32e26e09d9151478c98a83e5f7f1b69e8be1dac251ae";
+  private static final String REGISTRY =
+      "505d56eea4246a5ab8b6fb623310d59831a0f8549a4e77ba69b3b663aab5e977";
+  private static final String COMPONENT = "fixture.solveadmission";
+  private static final int KEEP_EMPTY = -1;
+  private static final ObjectMapper JSON = new ObjectMapper();
+  @TempDir Path temp;
+
+  @TestFactory
+  Stream<DynamicTest> decisions() throws IOException {
+    List<String> cases = Files.readAllLines(FIXTURES.resolve("solve-admission/cases.txt"));
+    assertFalse(cases.isEmpty(), "solve admission has no cases");
+    var refusals = new LinkedHashMap<String, String[]>();
+    for (String line : Files.readAllLines(FIXTURES.resolve("solve-admission/refusals.txt"))) {
+      String[] row = line.split("\\|", KEEP_EMPTY);
+      refusals.put(row[0], row);
+    }
+    assertFalse(refusals.isEmpty(), "mixed refusals have no golden events");
+
+    return cases.stream()
+        .map(line -> {
+          String[] row = line.split("\\|", KEEP_EMPTY);
+          return dynamicTest(row[0], () -> check(row, refusals));
+        });
+  }
+
+  @Test
+  void unrelatedStaleRootBlocksEvenWhenTheTargetIsStale() throws Exception {
+    check(
+        new String[] {
+          "related-and-unrelated-stale",
+          "",
+          "road",
+          "road:stale:-;grade:stale:-",
+          "AE3005:stale:grade,AE3005:stale:road"
+        },
+        Map.of());
+  }
+
+  /// Captures the original findings, then checks admission, worker start and output.
+  private void check(String[] row, Map<String, String[]> refusals) throws Exception {
+    Path site = Files.createDirectory(temp.resolve(row[0]));
+    install(site, row[3]);
+    if (row.length > 5) assertPlan(site, row[5], row[6]);
+    DigestPrefix snapshot = new DigestPrefix(SNAPSHOT);
+    DigestPrefix registry = new DigestPrefix(REGISTRY);
+    var inputs = new EditorInputs(Optional.of(snapshot), Optional.of(registry));
+    List<Finding> before =
+        StandaloneCapture.compile(site, inputs).result().findings().stream()
+            .filter(diagnostic -> diagnostic.standing() != Finding.Standing.WARNING)
+            .map(EditorResult.Diagnostic::finding)
+            .toList();
+
+    var started = new AtomicInteger();
+    var command =
+        new SolveCommand((root, selected) -> {
+          started.incrementAndGet();
+          return new ChildLauncher(root, selected).startStandalone();
+        });
+    command.element = row[2];
+    command.component = COMPONENT;
+    command.solver = "route";
+    command.snapshot = snapshot;
+    command.registry = registry;
+
+    var out = new ByteArrayOutputStream();
+    var err = new ByteArrayOutputStream();
+    var events =
+        new EventSink(
+            Rendering.JSON,
+            InputStream.nullInputStream(),
+            new PrintStream(out),
+            new PrintStream(err));
+    ExitCode result = command.run(site, events);
+    assertEquals("", err.toString(StandardCharsets.UTF_8));
+    String output = out.toString(StandardCharsets.UTF_8);
+    if (row[4].equals("start")) {
+      assertAdmission(site, row, before, result, started.get(), output);
+    } else {
+      assertRefusal(site, row[4], before, result, started.get(), output);
+      if (refusals.containsKey(row[0])) {
+        assertMixedRefusal(site, refusals.get(row[0]), started.get(), output);
+      }
+    }
+  }
+
+  /// Checks the independently pinned terminal event and process effects of a mixed refusal.
+  private static void assertMixedRefusal(Path site, String[] golden, int starts, String output) {
+    assertEquals(Integer.parseInt(golden[1]), starts);
+    assertEquals(golden[2], Files.exists(site.resolve(".ae/jobs")) ? "present" : "absent");
+    List<String> events = output.lines().toList();
+    assertEquals(2, events.size(), output);
+    assertEquals(golden[3], events.getLast());
+  }
+
+  /// Plans the case to distinguish a successful re-solve from a plan safe to apply, and compares
+  /// what planning did with the case's disposition: the reason of a refusal that publishes no plan,
+  /// or `blocked` or `clear` with the number of cell files of a published plan.
+  private static void assertPlan(Path site, String disposition, String findings) throws Exception {
+    var run =
+        CaseFiles.run(
+            List.of("--json", "plan", "--snapshot", SNAPSHOT, "--registry", REGISTRY), site);
+    assertEquals("", run.err());
+    var terminal = JSON.readTree(run.out().lines().toList().getLast());
+    var keys = new ArrayList<String>();
+    terminal
+        .path("findings")
+        .forEach(finding ->
+            keys.add(
+                finding.path("code").asString()
+                    + ":"
+                    + finding.path("cause").asString()
+                    + ":"
+                    + finding.path("name").asString()));
+    assertEquals(List.of(findings.split(",", KEEP_EMPTY)), keys);
+    assertEquals(disposition, disposition(site, run.status(), terminal), run.out());
+  }
+
+  /// What planning did: a refusal's reason, after checking it exited 1, published nothing and gave
+  /// every finding `pending` standing, or the published plan's blocking state and cell file count.
+  private static String disposition(Path site, int status, JsonNode terminal) throws IOException {
+    Path plans = site.resolve(".ae/plans");
+    if (terminal.path("event").asString().equals("refused")) {
+      assertEquals(ExitCode.REFUSED.status(), status);
+      assertFalse(Files.exists(plans), "a refused plan was published");
+      // The dependent waits on the stale root alone, so both wait for the solve.
+      terminal
+          .path("findings")
+          .forEach(finding -> assertEquals("pending", finding.path("standing").asString()));
+      return terminal.path("reason").asString();
+    }
+
+    assertEquals("finished", terminal.path("event").asString());
+    Path published = site.resolve(terminal.path("path").asString());
+    var manifest = JSON.readTree(Files.readString(published.resolve("manifest.json")));
+    long cells;
+    try (var paths = Files.walk(published)) {
+      cells =
+          paths
+              .filter(
+                  path -> path.startsWith(published.resolve("cells")) && Files.isRegularFile(path))
+              .count();
+    }
+    return (manifest.path("blocking").asBoolean() ? "blocked:" : "clear:") + cells;
+  }
+
+  /// Requires a real worker result and confirms the case exercised its original blocker.
+  private static void assertAdmission(
+      Path site, String[] row, List<Finding> before, ExitCode exit, int starts, String output)
+      throws IOException {
+    assertEquals(ExitCode.FINISHED, exit, output);
+    assertEquals(1, starts);
+    assertEquals(row[0].equals("clean"), before.isEmpty(), before.toString());
+    if (row.length > 5) {
+      assertEquals(
+          List.of(row[6].split(",", KEEP_EMPTY)),
+          before.stream().map(SolveAdmissionConformanceTest::key).toList());
+    }
+    assertTrue(output.contains("\"event\":\"finished\""), output);
+    var result = JSON.readTree(output.lines().toList().getLast()).path("result");
+    OfferDecoder.decode(
+        site.toRealPath(), new OfferEnvelope(OfferEnvelope.Transport.STANDALONE, result));
+
+    Path jobs = site.resolve(".ae/jobs");
+    String job = Files.readString(jobs.resolve("serve-1")).strip();
+    byte[] proposed = Files.readAllBytes(jobs.resolve(job).resolve("solution"));
+    if (row[0].equals("target-envelope")) {
+      var operation =
+          JSON.readTree(output.lines().toList().getLast())
+              .path("result")
+              .path("edit")
+              .path("documentChanges")
+              .path(0);
+      assertEquals("solvedFile", operation.path("kind").asString());
+      assertEquals(
+          Fingerprint.of(envelope(8)).text(), operation.path("previousFingerprint").asString());
+      assertEquals(
+          Fingerprint.of(proposed).text(), operation.path("solutionFingerprint").asString());
+      assertArrayEquals(
+          envelope(9), proposed, "the worker reads old data and replaces its stale context");
+      assertArrayEquals(
+          envelope(8),
+          org.assemblyengine.engine.language.TestSites.reservedBytes(
+              site, site.resolve("data/solved/grade.answer")),
+          "solve does not apply the proposal");
+    }
+  }
+
+  /// Requires the original complete report without starting the worker or allocating a job.
+  private static void assertRefusal(
+      Path site, String expected, List<Finding> before, ExitCode exit, int starts, String output) {
+    assertEquals(ExitCode.REFUSED, exit, output);
+    assertEquals(0, starts);
+    assertEquals(
+        List.of(expected.split(",")),
+        before.stream().map(SolveAdmissionConformanceTest::key).toList());
+    String terminal =
+        new String(
+            CanonicalJson.write(EventJson.of(new Event.SolveRefused(before, Optional.empty()))),
+            StandardCharsets.UTF_8);
+    assertEquals(terminal, output.lines().toList().getLast());
+    assertTrue(Files.notExists(site.resolve(".ae/jobs")));
+  }
+
+  private static String key(Finding finding) {
+    return finding.code().text()
+        + ":"
+        + finding.cause().text()
+        + ":"
+        + ((Finding.Named) finding).name();
+  }
+
+  /// Installs the component, its stored inputs and one saved design for a case.
+  private static void install(Path site, String elements) throws IOException {
+    installComponent(site);
+    Path stored = Files.createDirectories(site.resolve(".ae/snapshots"));
+    Files.copy(
+        FIXTURES.resolve("tiled-snapshots/pool/snapshots/" + SNAPSHOT + ".json"),
+        stored.resolve(SNAPSHOT + ".json"));
+    Path registries = Files.createDirectories(site.resolve(".ae/registry"));
+    Files.copy(
+        FIXTURES.resolve(
+            "snapshot-store/registry-vanilla-physics/.ae/registry/" + REGISTRY + ".json"),
+        registries.resolve(REGISTRY + ".json"));
+    Files.writeString(
+        site.resolve("site.ae"),
+        "site town { language = 1 dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = [9, 9, 9] } uses = [\"fixture.solveadmission\"] }\n");
+
+    Path data = Files.createDirectories(site.resolve("data/solved"));
+    var source = new StringBuilder();
+    for (String text : Stream.of(elements.split(";", KEEP_EMPTY)).sorted().toList()) {
+      String[] element = text.split(":", KEEP_EMPTY);
+      var state = State.valueOf(element[1].toUpperCase(Locale.ROOT).replace('-', '_'));
+      source.append(design(data, element[0], state, element[2]));
+    }
+    Files.writeString(site.resolve("routes.ae"), source);
+  }
+
+  /// Makes one saved extension block and any frozen data it names.
+  private static String design(Path data, String name, State state, String inputs)
+      throws IOException {
+    var source = new StringBuilder("route ").append(name).append(" { mode = ").append(state.mode);
+    if (state.envelope) {
+      String file = name + ".answer";
+      byte[] bytes =
+          switch (state) {
+            case INVALID -> new byte[] {0};
+            case STALE -> envelope(8);
+            case DECLARED, DECLARED_PREFIX, LEGACY, PREFIX, WRONG_NAME -> envelope(9);
+            case FRESH, DECLARED_NOSOLUTION, LEGACY_NOSOLUTION, REFUSED, ABSENT_READ ->
+                throw new AssertionError("state has no saved envelope: " + state);
+          };
+      Files.write(data.resolve(file), bytes);
+    }
+
+    if (!inputs.equals("-")) {
+      var named = List.of(inputs.split(",", KEEP_EMPTY));
+      var digest =
+          named.stream()
+              .filter(input -> input.startsWith("+"))
+              .map(input -> input.substring(1))
+              .toList();
+      var plain = named.stream().filter(input -> !input.startsWith("+")).toList();
+      if (!digest.isEmpty()) source.append(" digest = ").append(names(digest));
+      if (!plain.isEmpty()) source.append(" input = ").append(plain.getFirst());
+      if (plain.size() > 1)
+        source.append(" inputs = ").append(names(plain.subList(1, plain.size())));
+    }
+    return source.append(" }\n").toString();
+  }
+
+  private static String names(List<String> names) {
+    return "[" + String.join(", ", names) + "]";
+  }
+
+  /// Framing is real; the two canonical contexts differ only by the saved bounds.
+  private static byte[] envelope(int maxX) {
+    String context =
+        "{\"bounds\":[[0,0,0],["
+            + maxX
+            + ",9,9]],\"groups\":[],\"member\":\"answer\",\"protections\":[]}";
+    return Engine.solvedEnvelope(context.getBytes(StandardCharsets.UTF_8), new byte[] {42});
+  }
+
+  /// Installs the isolated engine and authoring entry classes in a real locked component jar.
+  private static void installComponent(Path site) throws IOException {
+    String descriptor =
+        "{\"id\":\"fixture.solveadmission\",\"api\":\"0.5.11\",\"requires\":[],\"exports\":[],"
+            + "\"entry\":\"fixture.solveadmission.engine.Entry\",\"authoring\":{\"api\":\"0.2.0\","
+            + "\"entry\":\"fixture.solveadmission.authoring.Entry\",\"exports\":[]}}";
+    byte[] authoring =
+        FixtureZip.write(List.of(classEntry("fixture/solveadmission/authoring/Entry.class")));
+    byte[] jar =
+        FixtureZip.write(
+            List.of(
+                classEntry("fixture/solveadmission/engine/Entry.class"),
+                new FixtureZip.Entry(
+                    "META-INF/assembly/authoring.jar", new FixtureZip.Bytes(authoring)),
+                new FixtureZip.Entry(
+                    "component.json",
+                    new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8)))));
+    Fingerprint fingerprint = Fingerprint.of(jar);
+
+    Path components = Files.createDirectories(site.resolve(".ae/components"));
+    Files.write(components.resolve(fingerprint.digits() + ".jar"), jar);
+    Files.writeString(
+        site.resolve("ae.lock"),
+        "{\"components\":{\"fixture.solveadmission\":\""
+            + fingerprint.text()
+            + "\"},\"libraries\":{}}");
+  }
+
+  private static FixtureZip.Entry classEntry(String name) throws IOException {
+    try (var input =
+        SolveAdmissionConformanceTest.class.getClassLoader().getResourceAsStream(name)) {
+      if (input == null) throw new IOException("missing fixture class " + name);
+      return new FixtureZip.Entry(name, new FixtureZip.Bytes(input.readAllBytes()));
+    }
+  }
+
+  /// Selects independently whether the kernel checks an envelope and how the lowerer responds.
+  private enum State {
+    FRESH(0, false),
+    STALE(0, true),
+    INVALID(0, true),
+    DECLARED(1, true),
+    DECLARED_NOSOLUTION(1, false),
+    LEGACY(2, true),
+    LEGACY_NOSOLUTION(2, false),
+    PREFIX(3, true),
+    WRONG_NAME(4, true),
+    REFUSED(5, false),
+    ABSENT_READ(6, false),
+    DECLARED_PREFIX(7, true);
+
+    private final int mode;
+    private final boolean envelope;
+
+    State(int mode, boolean envelope) {
+      this.mode = mode;
+      this.envelope = envelope;
+    }
+  }
+}

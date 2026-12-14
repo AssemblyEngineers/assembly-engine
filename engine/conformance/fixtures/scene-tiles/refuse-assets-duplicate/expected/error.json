@@ -1,0 +1,1 @@
+{"code":-32602,"data":{"finding":{"cause":"duplicate_entry","code":"AE7003","message":"The asset archive duplicate.zip cannot be read: duplicate_entry.","name":"duplicate.zip"}},"message":"Invalid params"}

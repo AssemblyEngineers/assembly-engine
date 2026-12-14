@@ -1,0 +1,1 @@
+A walked path whose sharp corner turns straight back, a `cross` of 0 and a `dot` below 0. Verifies `R-LOWER-379` and `R-LOWER-389`.

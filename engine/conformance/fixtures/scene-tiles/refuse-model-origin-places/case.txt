@@ -1,0 +1,1 @@
+A block whose rotation origin is written with 35 digits after the point and the exponent 2, which is 33 places once the exponent is applied, though its value is 8: the request is refused. Verifies R-SCENE-14, R-SCENE-70 and R-SCENE-73.

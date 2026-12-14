@@ -1,0 +1,11 @@
+junction hub {
+  arms = [north_road]
+}
+
+junction fork {
+  arms = [span]
+}
+
+road north_road {}
+
+bridge span {}

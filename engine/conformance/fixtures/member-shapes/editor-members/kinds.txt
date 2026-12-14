@@ -1,0 +1,6 @@
+kind junction
+member arms ELEMENTS optional
+member mode CHOICE optional a b
+member rows RECORDS optional
+field rows from INTEGER required
+member speed INTEGER optional

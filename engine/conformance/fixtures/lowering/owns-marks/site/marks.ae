@@ -1,0 +1,27 @@
+strip alpha {
+  at = {
+    min = [4, -1, 4]
+    max = [4, -1, 4]
+  }
+  block = "minecraft:stone"
+}
+
+owns alpha {
+  roles = ["shapes:surface"]
+}
+
+bridge beta {
+  from = 2
+  to = 2
+}
+
+beacon gamma {
+  at = {
+    min = [8, -1, 5]
+    max = [8, -1, 5]
+  }
+}
+
+owns gamma {
+  roles = ["shapes:surface"]
+}

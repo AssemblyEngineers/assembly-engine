@@ -1,0 +1,1 @@
+A manifest named by its digest whose bytes end with a line feed is not canonical JSON. Prune stops with AE8017 not_canonical and removes nothing, since the tiles it lists cannot be trusted. Verifies R-TILE-43.

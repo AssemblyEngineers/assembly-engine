@@ -1,0 +1,1 @@
+a | integers(offsets) | [-1, 9, 4]

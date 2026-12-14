@@ -1,0 +1,9 @@
+AE2003 missing pillars.ae 1:1 height
+AE2003 duplicate pillars.ae 2:3 base
+AE2004 malformed_resource_id pillars.ae 2:10
+AE2003 duplicate pillars.ae 3:3 base
+AE2004 wrong_type pillars.ae 3:10
+AE2003 missing pillars.ae 4:3 max
+AE2003 unknown pillars.ae 7:3 colour
+AE2004 inverted_box pillars.ae 12:3
+AE2004 wrong_type pillars.ae 16:12

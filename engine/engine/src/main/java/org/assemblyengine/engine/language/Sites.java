@@ -1,0 +1,156 @@
+package org.assemblyengine.engine.language;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.core.EngineFault;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.language.BoundFile.Accepted;
+import org.assemblyengine.engine.language.BoundFile.Members;
+import org.assemblyengine.engine.language.syntax.Canonical;
+import org.assemblyengine.engine.language.syntax.SourceText;
+import org.assemblyengine.engine.language.syntax.Syntax.Block;
+import org.assemblyengine.engine.language.syntax.Syntax.Member;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.world.Coordinates;
+
+/// Assembles the bound values an editor can inspect even when form findings stop planning. Elements
+/// and extensions are sorted by name and protections by position.
+final class Sites {
+  private Sites() {}
+
+  /// The model of the files and member values that binding accepted.
+  static Site of(BoundSite bound) {
+    var elements = new ArrayList<Site.Element>();
+    var extensions = new ArrayList<Site.Extension>();
+    var protections = new ArrayList<Box>();
+    var namedProtections = new TreeMap<String, Box>(CodePointOrder.INSTANCE);
+    var roles = new TreeMap<String, Set<String>>(CodePointOrder.INSTANCE);
+    var read = new ArrayList<Site.ModelFile>();
+    var downgrades = new ArrayList<Site.Downgrade>();
+    var views = new ArrayList<Site.View>();
+    var settings = new TreeMap<String, Site.Settings>(CodePointOrder.INSTANCE);
+
+    for (BoundFile file : bound.files()) {
+      SourceText source = file.parsed().source();
+      // The canonical form is the file with its layout fixed, so a layout-only change leaves the
+      // model hash alone.
+      byte[] canonical = Canonical.of(file.parsed().tree()).getBytes(StandardCharsets.UTF_8);
+      read.add(new Site.ModelFile(source.path(), Fingerprint.of(canonical).text()));
+      for (BoundFile.Classified classified : file.blocks()) {
+        Block block = classified.block();
+        String name = block.name().text();
+        Place.Position place = Positions.at(source, block.name().offset());
+        Members members = classified.members();
+
+        // An extension block keeps its kind's members; a kernel block goes to the list of its type.
+        switch (classified) {
+          case BoundFile.Classified.Extension extension ->
+              extensions.add(extension(extension, place));
+          case BoundFile.Classified.Settings held -> {
+            var values = new TreeMap<String, Site.MemberValue>(CodePointOrder.INSTANCE);
+            members.byName().forEach((member, accepted) -> values.put(member, accepted.value()));
+            settings.put(name, new Site.Settings(held.group(), held.component(), values));
+          }
+          case BoundFile.Classified.Kernel kernel -> {
+            switch (kernel.kind()) {
+              case PROTECTION -> {
+                Box box = members.get(Language.BOX).box();
+                protections.add(box);
+                namedProtections.put(name, box);
+              }
+
+              case CELLS ->
+                  elements.add(
+                      new Site.Element(
+                          name,
+                          place,
+                          members.get(Language.BOX).box(),
+                          members.get(Language.BLOCK).resourceId(),
+                          members.has(Language.ADOPT)));
+
+              case OWNS -> roles.put(name, sorted(members.get(Language.ROLES).texts()));
+
+              case DOWNGRADE -> downgrades.add(downgrade(name, members));
+
+              case VIEW ->
+                  views.add(
+                      new Site.View(
+                          name,
+                          members.get(Language.LOOK).text(),
+                          members.get(Language.BOX).box()));
+
+              case SETTINGS ->
+                  throw new EngineFault(
+                      "settings-block-is-classified-apart", name + " is a kernel block");
+            }
+          }
+        }
+      }
+    }
+
+    elements.sort(Comparator.comparing(Site.Element::name, CodePointOrder.INSTANCE));
+    extensions.sort(Comparator.comparing(Site.Extension::name, CodePointOrder.INSTANCE));
+    // In a site that passes form checks the boxes are disjoint, so this order is total.
+    protections.sort(Comparator.comparing(Box::min, Coordinates.BOTTOM_UP));
+
+    return new Site(
+        bound.name(),
+        bound.dimension(),
+        bound.bounds(),
+        elements,
+        extensions,
+        protections,
+        read,
+        roles,
+        downgrades,
+        views,
+        settings,
+        namedProtections);
+  }
+
+  /// The downgrade a `downgrade` block makes, which is placed at its `code` value.
+  private static Site.Downgrade downgrade(String element, Members members) {
+    Accepted code = members.get(Language.CODE);
+    return new Site.Downgrade(element, code.text(), members.get(Language.REASON).text(), code.at());
+  }
+
+  /// The roles in code point order.
+  private static Set<String> sorted(List<String> roles) {
+    var sorted = new TreeSet<String>(CodePointOrder.INSTANCE);
+    sorted.addAll(roles);
+
+    return sorted;
+  }
+
+  /// The extension element a block of an element kind makes, which exactly one used component
+  /// registers.
+  private static Site.Extension extension(
+      BoundFile.Classified.Extension extension, Place.Position place) {
+    var values = new TreeMap<String, Site.MemberValue>(CodePointOrder.INSTANCE);
+    extension.members().byName().forEach((name, member) -> values.put(name, member.value()));
+
+    // A data file is left out of the digest of its own element, since the file records that digest.
+    var texts = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+    for (Member member : Shapes.members(extension.block().body())) {
+      String name = member.name().text();
+      if (!(values.get(name) instanceof Site.MemberValue.DataFileValue)) {
+        texts.put(name, Canonical.memberText(member));
+      }
+    }
+
+    return new Site.Extension(
+        extension.block().name().text(),
+        place,
+        extension.component(),
+        extension.kind(),
+        values,
+        texts);
+  }
+}

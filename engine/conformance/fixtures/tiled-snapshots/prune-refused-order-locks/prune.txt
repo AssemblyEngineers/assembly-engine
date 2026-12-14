@@ -1,0 +1,3 @@
+plain
+lock held plan
+lock held fetch

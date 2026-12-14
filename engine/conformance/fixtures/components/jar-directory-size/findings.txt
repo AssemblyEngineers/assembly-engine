@@ -1,0 +1,1 @@
+AE8006 not_a_zip .ae/components/e04e2e11197945214ea4da660d60871c01327840a4bc8249862a052548a03691.jar fixture.directorysize

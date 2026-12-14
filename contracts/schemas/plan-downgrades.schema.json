@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Plan downgrades",
+  "description": "The content of downgrades.json in a plan directory: each finding of the plan that a downgrade block made a warning, with the block's reason. A plan that downgraded no finding has no downgrades.json. The entries are in ascending order of element and then code, comparing by code point.",
+  "type": "object",
+  "required": ["downgrades"],
+  "additionalProperties": false,
+  "properties": {
+    "downgrades": {
+      "description": "One entry for each downgraded finding.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/Downgrade"
+      }
+    }
+  },
+  "$defs": {
+    "Downgrade": {
+      "description": "A downgraded finding and the reason its downgrade block gives.",
+      "type": "object",
+      "required": ["cause", "code", "element", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "cause": {
+          "description": "The cause of the finding, as it is published.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "code": {
+          "description": "The code of the finding, one findings.json gives \"downgradable\": true.",
+          "type": "string",
+          "pattern": "^AE[1-8][0-9]{3}$"
+        },
+        "element": {
+          "description": "The element the finding names and the downgrade block is named for.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "reason": {
+          "description": "The text of the downgrade block's reason, its escapes undone. It is not blank.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

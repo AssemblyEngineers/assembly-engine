@@ -1,0 +1,19 @@
+== shows
+A texture past the bound refuses the run before the archive is written, so the missing folder of `--out` is no failure: exit status 1 (R-ASSETS-22, R-ASSETS-29).
+== exit
+1
+== stdout
+AE7020 entry_too_large: The asset input big.zip!/assets/minecraft/textures/block/big.png cannot be used: entry_too_large.
+== findings
+AE7020 entry_too_large - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--pack
+big.zip
+--out
+nowhere/out.zip

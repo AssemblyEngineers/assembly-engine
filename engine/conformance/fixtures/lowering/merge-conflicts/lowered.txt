@@ -1,0 +1,17 @@
+ant 0 solid 1 -1 2 1 -1 2 merges:overlay overlay false lap minecraft:oak_stairs
+bee 0 solid 1 -1 2 1 -1 2 merges:overlay overlay false lap minecraft:oak_stairs[facing=south]
+cat 0 solid 3 -1 2 3 -1 2 merges:overlay overlay false lap minecraft:oak_fence[north=true]
+dog 0 solid 3 -1 2 3 -1 2 merges:glaze overlay true lap minecraft:oak_fence[east=true]
+elk 0 solid 5 -1 2 5 -1 2 merges:overlay overlay false lap minecraft:oak_fence[north=true]
+fox 0 solid 5 -1 2 5 -1 2 merges:overlay overlay false lap minecraft:grass_block[snowy=true]
+gnu 0 solid 7 -1 2 7 -1 2 merges:overlay overlay false lap minecraft:oak_log
+hen 0 solid 7 -1 2 7 -1 2 merges:overlay overlay false lap minecraft:oak_log
+ivy 0 solid 9 -1 2 9 -1 2 merges:overlay overlay false lap minecraft:oak_fence[north=true]
+jay 0 solid 9 -1 2 9 -1 2 merges:overlay overlay false lap minecraft:oak_fence[east=true]
+kit 0 solid 11 -1 2 11 -1 2 merges:overlay overlay false lap minecraft:oak_fence[north=true]
+lob 0 solid 11 -1 2 11 -1 2 merges:overlay overlay false lap minecraft:oak_fence[east=true]
+mac 0 solid 13 -1 2 13 -1 2 merges:overlay overlay false lap minecraft:oak_fence[north=true]
+nan 0 solid 13 -1 2 13 -1 2 merges:overlay overlay false lap minecraft:dirt
+post 0 solid 9 -1 2 9 -1 2 shapes:body body false piece minecraft:stone
+rim 0 solid 11 -1 2 11 -1 2 shapes:surface surface true piece minecraft:stone
+road 0 solid 11 -1 2 11 -1 2 shapes:body body false piece minecraft:stone

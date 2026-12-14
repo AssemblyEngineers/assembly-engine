@@ -1,0 +1,1 @@
+`--time-limit -5s` is a usage error: the number has no sign, and a word that starts with a dash after the option is its value, as it is for `--stage` (R-TLIMIT-2, R-TLIMIT-3).

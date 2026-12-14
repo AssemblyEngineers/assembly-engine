@@ -1,0 +1,1 @@
+The component fixture.malformed cannot be loaded: not_a_class: not_a_class in "fixture.malformed.First"

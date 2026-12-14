@@ -1,0 +1,70 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 2 64 0 east
+station 3 3 64 0 east
+station 4 4 64 0 east
+station 5 5 64 0 east
+station 6 6 64 0 east
+station 7 7 64 0 east
+station 8 8 64 0 east
+place 0 0 0 0 0 deck deck 0 64 0
+place 0 1 2 1 1 wall wall 0 65 2
+place 1 0 0 0 0 deck deck 1 64 0
+place 1 1 2 1 2 wall wall 1 66 2
+place 2 0 0 0 0 deck deck 2 64 0
+place 2 1 2 1 2 wall wall 2 66 2
+place 3 0 0 0 0 deck deck 3 64 0
+place 3 1 2 1 3 wall wall 3 67 2
+place 4 0 0 0 0 deck deck 4 64 0
+place 4 1 2 1 3 wall wall 4 67 2
+place 5 0 0 0 0 deck deck 5 64 0
+place 5 1 2 1 4 wall wall 5 68 2
+place 6 0 0 0 0 deck deck 6 64 0
+place 6 1 2 1 4 wall wall 6 68 2
+place 7 0 0 0 0 deck deck 7 64 0
+place 7 1 2 1 5 wall wall 7 69 2
+place 8 0 0 0 0 deck deck 8 64 0
+place 8 1 2 1 5 wall wall 8 69 2
+set 0 64 0 deck
+set 1 64 0 deck
+set 2 64 0 deck
+set 3 64 0 deck
+set 4 64 0 deck
+set 5 64 0 deck
+set 6 64 0 deck
+set 7 64 0 deck
+set 8 64 0 deck
+set 0 65 2 wall
+set 1 65 2 wall
+set 2 65 2 wall
+set 3 65 2 wall
+set 4 65 2 wall
+set 5 65 2 wall
+set 6 65 2 wall
+set 7 65 2 wall
+set 8 65 2 wall
+set 1 66 2 wall
+set 2 66 2 wall
+set 3 66 2 wall
+set 4 66 2 wall
+set 5 66 2 wall
+set 6 66 2 wall
+set 7 66 2 wall
+set 8 66 2 wall
+set 3 67 2 wall
+set 4 67 2 wall
+set 5 67 2 wall
+set 6 67 2 wall
+set 7 67 2 wall
+set 8 67 2 wall
+set 5 68 2 wall
+set 6 68 2 wall
+set 7 68 2 wall
+set 8 68 2 wall
+set 7 69 2 wall
+set 8 69 2 wall
+point finials 0 0 66 2 east
+point finials 2 2 67 2 east
+point finials 4 4 68 2 east
+point finials 6 6 69 2 east
+point finials 8 8 70 2 east

@@ -1,0 +1,1 @@
+A world request over a block with a texture number out of range, in a site whose .ae/scene is a symbolic link: the store comes before the tiles, so the request is refused with store_is_link and not model_number. Verifies R-SCENE-12 and R-SCENE-74.

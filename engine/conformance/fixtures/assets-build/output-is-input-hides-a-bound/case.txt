@@ -1,0 +1,19 @@
+== shows
+`output_is_input` is decided first and alone: a pack with a texture past the bound would earn a second finding, and gets none (R-ASSETS-21).
+== exit
+1
+== stdout
+AE7020 output_is_input: The asset input client.jar cannot be used: output_is_input.
+== findings
+AE7020 output_is_input - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--pack
+big.zip
+--out
+client.jar

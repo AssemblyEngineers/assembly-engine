@@ -1,0 +1,3 @@
+An element whose box reaches past the site's bounds, with both stored files selected.
+base: one-box
+inputs: both

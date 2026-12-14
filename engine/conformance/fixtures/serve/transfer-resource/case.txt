@@ -1,0 +1,1 @@
+Detected checkpoint and seed resource failures answer a taken-unanswered request and queued requests, report the configured limit and captured versions despite later accepted buffers, preserve prior complete state, and remain idle until a later request starts one attempt. A second failure also stays idle. Verifies `R-SERVE-104`, `R-SERVE-107`, `R-SERVE-108`.

@@ -1,0 +1,10 @@
+element slate
+element tablet
+element tile
+role shapes:body body false
+data data/boards/slate.txt
+data data/tablet.txt
+write 2 0 2 minecraft:bedrock minecraft:air tablet shapes:body
+write 3 0 2 minecraft:bedrock minecraft:air tablet shapes:body
+write 6 0 2 minecraft:stone minecraft:air slate shapes:body
+write 8 0 2 minecraft:bedrock minecraft:air tile shapes:body

@@ -1,0 +1,1 @@
+bridge|3|minecraft:stone|minecraft:air|-

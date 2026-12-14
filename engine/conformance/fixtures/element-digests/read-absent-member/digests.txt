@@ -1,0 +1,4 @@
+digestOf(q, after) | IllegalStateException refused
+digestOf(q, arms, 0) | IllegalStateException refused
+digestOf(q, arms, 99) | IllegalStateException refused
+digestOf(q, arms) | IllegalArgumentException

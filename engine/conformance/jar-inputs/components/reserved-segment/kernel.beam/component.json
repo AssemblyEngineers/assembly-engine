@@ -1,0 +1,7 @@
+{
+  "id": "kernel.beam",
+  "api": "0.5.0",
+  "requires": [],
+  "exports": [],
+  "entry": "kernel.beam.Entry"
+}

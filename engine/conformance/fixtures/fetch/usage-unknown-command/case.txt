@@ -1,0 +1,1 @@
+A word after fetch that names no file to fetch is an unknown command.

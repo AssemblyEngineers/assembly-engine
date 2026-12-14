@@ -1,0 +1,1 @@
+A rollback receipt is never rolled back, so a rollback never cascades: naming the done rollback receipt of the rolled-back store is AE6009 not_apply.

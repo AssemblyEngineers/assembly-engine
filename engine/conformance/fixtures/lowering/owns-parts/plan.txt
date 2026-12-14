@@ -1,0 +1,20 @@
+element causeway
+element cleat
+element peg
+element quay
+role shapes:body body false
+write 2 0 5 minecraft:stone minecraft:air cleat shapes:body
+write 3 0 5 minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false] minecraft:air cleat shapes:body
+write 5 0 5 minecraft:stone minecraft:air cleat shapes:body
+write 6 0 5 minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false] minecraft:air cleat shapes:body
+write 8 0 5 minecraft:stone minecraft:air cleat shapes:body
+write 9 0 5 minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false] minecraft:air cleat shapes:body
+write 2 0 10 minecraft:dirt minecraft:air quay shapes:body
+write 3 0 10 minecraft:dirt minecraft:air quay shapes:body
+write 4 0 10 minecraft:dirt minecraft:air quay shapes:body
+write 5 0 10 minecraft:dirt minecraft:air quay shapes:body
+write 6 0 10 minecraft:dirt minecraft:air quay shapes:body
+write 7 0 10 minecraft:dirt minecraft:air quay shapes:body
+write 8 0 10 minecraft:dirt minecraft:air quay shapes:body
+write 9 0 10 minecraft:dirt minecraft:air quay shapes:body
+write 10 0 10 minecraft:dirt minecraft:air quay shapes:body

@@ -1,0 +1,1 @@
+An element kind, a part kind and a group of settings each register an integers member, required or optional, and no finding: the element kind's with a unit, a singular and integer bounds for each entry, and the setting's with a unit and a bound. Verifies `R-INTS-13` and `R-INTS-17`.

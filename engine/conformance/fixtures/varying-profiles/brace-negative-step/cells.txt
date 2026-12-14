@@ -1,0 +1,51 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 2 64 0 east
+station 3 3 64 0 east
+station 4 4 64 0 east
+station 5 5 64 0 east
+station 6 6 64 0 east
+station 7 7 64 0 east
+station 8 8 64 0 east
+station 9 9 64 0 east
+station 10 10 64 0 east
+station 11 11 64 0 east
+station 12 12 64 0 east
+brace 0 4 diagonal west 4 64 0 0 68 0
+brace 0 8 diagonal west 8 64 0 4 68 0
+brace 0 12 diagonal west 12 64 0 8 68 0
+set 0 64 0 chord
+set 1 64 0 chord
+set 2 64 0 chord
+set 3 64 0 chord
+set 4 64 0 chord
+set 5 64 0 chord
+set 6 64 0 chord
+set 7 64 0 chord
+set 8 64 0 chord
+set 9 64 0 chord
+set 10 64 0 chord
+set 11 64 0 chord
+set 12 64 0 chord
+set 3 65 0 bd west
+set 7 65 0 bd west
+set 11 65 0 bd west
+set 2 66 0 bd west
+set 6 66 0 bd west
+set 10 66 0 bd west
+set 1 67 0 bd west
+set 5 67 0 bd west
+set 9 67 0 bd west
+set 0 68 0 chord
+set 1 68 0 chord
+set 2 68 0 chord
+set 3 68 0 chord
+set 4 68 0 chord
+set 5 68 0 chord
+set 6 68 0 chord
+set 7 68 0 chord
+set 8 68 0 chord
+set 9 68 0 chord
+set 10 68 0 chord
+set 11 68 0 chord
+set 12 68 0 chord

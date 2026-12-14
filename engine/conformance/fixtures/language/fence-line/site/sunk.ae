@@ -1,0 +1,7 @@
+cells sunk {
+  box = {
+    min = [8, -1, 8]
+    max = [8, -1, 8]
+  }
+  block = "minecraft:oak_fence"
+}

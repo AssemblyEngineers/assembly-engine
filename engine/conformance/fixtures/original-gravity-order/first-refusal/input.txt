@@ -1,0 +1,6 @@
+top 79
+cell 94,63,88 minecraft:stone minecraft:water later
+cell 94,64,88 minecraft:gravel - -
+cell 96,63,87 minecraft:stone minecraft:water first
+cell 96,64,87 minecraft:anvil minecraft:torch upper
+hold first upper

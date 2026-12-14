@@ -1,0 +1,35 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 2 64 0 east
+station 3 3 64 0 east
+station 4 4 64 0 east
+station 5 5 64 0 east
+station 6 6 64 0 east
+station 7 7 64 0 east
+station 8 8 64 0 east
+place 0 0 0 0 0 deck deck 0 64 0
+place 1 0 0 0 0 deck deck 1 64 0
+place 2 0 0 0 0 deck deck 2 64 0
+place 3 0 0 0 0 deck deck 3 64 0
+place 4 0 0 0 0 deck deck 4 64 0
+place 4 1 0 1 6 tower tower 4 70 0
+place 5 0 0 0 0 deck deck 5 64 0
+place 6 0 0 0 0 deck deck 6 64 0
+place 7 0 0 0 0 deck deck 7 64 0
+place 8 0 0 0 0 deck deck 8 64 0
+set 0 64 0 deck
+set 1 64 0 deck
+set 2 64 0 deck
+set 3 64 0 deck
+set 4 64 0 deck
+set 5 64 0 deck
+set 6 64 0 deck
+set 7 64 0 deck
+set 8 64 0 deck
+set 4 65 0 tower
+set 4 66 0 tower
+set 4 67 0 tower
+set 4 68 0 tower
+set 4 69 0 tower
+set 4 70 0 tower
+point beacons 4 4 71 0 east

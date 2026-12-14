@@ -1,0 +1,13 @@
+abutment west_abut {
+  at = {
+    min = [1, 0, 1]
+    max = [2, 5, 10]
+  }
+}
+
+abutment east_abut {
+  at = {
+    min = [9, 0, 1]
+    max = [10, 5, 10]
+  }
+}

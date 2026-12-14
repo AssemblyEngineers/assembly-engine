@@ -1,0 +1,6 @@
+snapshot aa01 1
+snapshot cc01 1
+compile aa
+compile cc
+compile aa
+compile aa

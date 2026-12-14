@@ -1,0 +1,2 @@
+would-remove .ae/scene/tiles/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json
+exit 0

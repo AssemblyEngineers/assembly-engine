@@ -1,0 +1,1 @@
+Canonical form divides a fraction by the greatest common divisor of its parts and keeps the sign on the numerator, so 2/12 becomes 1/6 and 1/2 stays 1/2. A fraction stays a fraction: 4/2 is 2/1 and 0/5 is 0/1. Verifies R-NUM-6.

@@ -1,0 +1,5 @@
+valid
+A site of two elements, a stone wall of one cell and a lever of one cell on the cell north of it.
+The lever's default state is on a wall, facing north, so the wall holds it up. Every file is
+already in canonical form, so formatting leaves it unchanged. Verifies `R-LANG-12`, `R-LANG-22`,
+`R-LANG-24`.

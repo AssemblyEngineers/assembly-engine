@@ -1,0 +1,2 @@
+{"command":"component add","event":"started","files":["bedrock.jar"]}
+{"added":[{"fingerprint":"sha256:b0538aa37b6e68717365c117b58fc5cd5403df42b7bbc077ef9f114af51d76c8","id":"fixture.bedrock"}],"event":"finished","unchanged":[]}

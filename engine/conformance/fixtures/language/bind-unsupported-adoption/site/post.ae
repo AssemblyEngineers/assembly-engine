@@ -1,0 +1,9 @@
+cells post {
+  box = {
+    min = [0, 1, 0]
+    max = [0, 3, 0]
+  }
+  block = "minecraft:oak_log"
+  adopt = in_place
+  adopt = "IN_PLACE"
+}

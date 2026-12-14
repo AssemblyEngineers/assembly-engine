@@ -1,0 +1,26 @@
+== shows
+Three rows of one layer as text: the stairs and the air of the first row, a second row of air that is not joined to the first row's air though the content is the same, and a row with two chests of one block and state whose payloads differ, which are two runs. The palette lists the stairs first, though the snapshot's own palette lists stone first, and leaves stone out (R-QUERY-11, R-QUERY-15, R-QUERY-16, R-QUERY-18, R-QUERY-19, R-QUERY-21, R-QUERY-22).
+== command
+query
+--snapshot
+a04f
+--min
+0,1,0
+--max
+15,1,2
+== site
+snapshot a04f
+== exit
+0
+== stdout
+snapshot: sha256:a04f1e2ea40b89eef30c09c1913b3af41678df6b17abe3fd25c228c1606cc242
+dimension: minecraft:overworld
+tick: 1000
+cells: 48, unknown: 0
+x=0..2 y=1 z=0: minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+x=3..15 y=1 z=0: minecraft:air
+x=0..15 y=1 z=1: minecraft:air
+x=0..4 y=1 z=2: minecraft:air
+x=5..5 y=1 z=2: minecraft:chest[facing=north,type=single,waterlogged=false] payload=CgAA
+x=6..6 y=1 z=2: minecraft:chest[facing=north,type=single,waterlogged=false] payload=CgAB
+x=7..15 y=1 z=2: minecraft:air

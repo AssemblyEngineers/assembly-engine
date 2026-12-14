@@ -1,0 +1,2 @@
+{"command":"index verify","event":"started"}
+{"event":"refused","findings":[{"cause":"wrong_files","code":"AE5003","message":"The ownership index is invalid: the acceptance files are not numbered from 1 with no gap (wrong_files).","name":"the acceptance files are not numbered from 1 with no gap","path":"index"}]}

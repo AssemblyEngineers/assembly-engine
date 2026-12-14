@@ -1,0 +1,1 @@
+A list that holds a scalar and then a record is refused at the record. Verifies R-SHAPE-4 and R-SHAPE-5.

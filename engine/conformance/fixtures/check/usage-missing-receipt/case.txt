@@ -1,0 +1,1 @@
+A check without arguments is missing_option.

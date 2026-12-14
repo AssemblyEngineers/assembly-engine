@@ -1,0 +1,1 @@
+ring_road|8|minecraft:gravel|minecraft:gravel|-

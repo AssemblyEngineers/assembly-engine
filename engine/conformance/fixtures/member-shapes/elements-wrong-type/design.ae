@@ -1,0 +1,7 @@
+junction hub {
+  arms = ["north_road", 2]
+}
+
+junction fork {
+  arms = "north_road"
+}

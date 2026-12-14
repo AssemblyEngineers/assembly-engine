@@ -1,0 +1,1 @@
+A 200 answer that is not canonical JSON (a final line feed) is not stored.

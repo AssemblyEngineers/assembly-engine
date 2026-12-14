@@ -1,0 +1,34 @@
+fixture.composed echo at:box on:element
+fixture.composed slab at:box block:resource_id role:integer sets:integer
+fixture.merges lap at:box block:resource_id role:integer sets:integer
+fixture.shapes beacon at:box
+fixture.shapes bollard part block:resource_id mode:integer
+fixture.shapes bridge from:integer to:integer
+fixture.shapes erring
+fixture.shapes fill at:box block:resource_id pass:resource_id
+fixture.shapes herald mode:integer
+fixture.shapes huge
+fixture.shapes lamp at:box pass:resource_id
+fixture.shapes marker
+fixture.shapes nothing
+fixture.shapes piece at:box block:resource_id role:integer
+fixture.shapes pillar base:resource_id body:box lift:integer
+fixture.shapes pit on:integer
+fixture.shapes plinth at:box level:integer
+fixture.shapes ranked at:box
+fixture.shapes reader at:box data:data_file
+fixture.shapes refusing
+fixture.shapes shadow mode:integer on:element
+fixture.shapes single at:box block:resource_id turns:integer
+fixture.shapes sneaky
+fixture.shapes stamp at:box turns:integer
+fixture.shapes stated at:box variant:integer
+fixture.shapes statue on:element
+fixture.shapes stranger at:box
+fixture.shapes strip at:box block:resource_id
+fixture.shapes swept bend:box end:box start:box
+fixture.shapes throwing
+fixture.shapes tower at:box
+fixture.shapes track across:integer bend:box end:box every:integer start:box up:integer
+fixture.shapes twice
+fixture.shapes twin mode:integer

@@ -1,0 +1,1 @@
+A region whose min z is past its max z and nothing else is wrong: refused as a region. Verifies R-SCENE-17.

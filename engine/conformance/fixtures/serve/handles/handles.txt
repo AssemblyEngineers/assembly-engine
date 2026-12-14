@@ -1,0 +1,6 @@
+axes=xz snap=1000 range=- current=1000,5000,1000 move=2400,7000,3500 | 2000,5000,4000
+axes=y snap=250 range=- current=0,1000,0 move=0,-125,0 | 0,0,0
+axes=y snap=250 range=0,0,0:0,4000,0 current=0,1000,0 move=0,-600,0 | 0,0,0
+axes=xyz snap=3 range=0,0,0:9,9,9 current=0,0,0 move=4,11,-2 | 3,9,0
+axes=y snap=1000 range=- current=1500,0,250 move=2400,700,900 | 1500,1000,250
+axes=x snap=1000 range=0,0,0:2500,0,0 current=0,0,0 move=3000,0,0 | 2500,0,0

@@ -1,0 +1,1 @@
+A carried element `span`, new on a current road `trunk`, has no solved file, so its lowerer gives a pending `AE3005` `absent` root. Only `span` is solved, and its job captures the accepted solved file of `trunk`, which no job of the run solved. Verifies `R-SOLVE-26`, `R-SOLVE-29` and `R-SOLVE-30`.

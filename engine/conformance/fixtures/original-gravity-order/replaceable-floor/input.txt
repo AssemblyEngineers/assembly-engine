@@ -1,0 +1,4 @@
+top 79
+replaceable minecraft:short_grass
+cell 96,63,87 minecraft:stone minecraft:short_grass lower
+cell 96,64,87 minecraft:gravel minecraft:air upper

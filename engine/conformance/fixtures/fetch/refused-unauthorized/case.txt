@@ -1,0 +1,1 @@
+A 401 refusal is the finding AE6001 with cause unauthorized, and nothing is stored.

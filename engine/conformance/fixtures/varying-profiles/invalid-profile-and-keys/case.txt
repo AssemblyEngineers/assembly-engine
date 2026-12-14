@@ -1,0 +1,1 @@
+A sweep with both a fixed profile and a key: the record refuses it (`R-LOWER-400`).

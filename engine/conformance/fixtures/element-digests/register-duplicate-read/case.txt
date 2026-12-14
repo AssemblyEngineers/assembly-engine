@@ -1,0 +1,1 @@
+Two equal digest reads of a kind are refused as `duplicate_read`, once for the kind. Verifies R-DIGEST-17.

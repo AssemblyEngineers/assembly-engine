@@ -1,0 +1,5 @@
+valid
+A site of one element: a cobblestone wall on its own, in a site whose stored snapshot holds walls
+around it that the design does not set. The language gives a block no meaning, so the site compiles
+with no finding. Every file is already in canonical form, so formatting leaves it unchanged.
+Verifies `R-LANG-12`, `R-LANG-22`, `R-LANG-24`.

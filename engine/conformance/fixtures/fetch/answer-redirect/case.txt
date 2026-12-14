@@ -1,0 +1,1 @@
+A redirect is not followed, so the key goes to no other address: the mod receives one request.

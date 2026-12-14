@@ -1,0 +1,11 @@
+corner 0 64 0 0
+corner 16 64 0 0
+key fraction 0/1
+section 0 0 0 deck deck
+section 0 -6 -1 fill spandrel
+key fraction 1/2
+section 0 0 0 deck deck
+section 0 -1 -1 fill spandrel
+key fraction 1/1
+section 0 0 0 deck deck
+section 0 -6 -1 fill spandrel

@@ -1,0 +1,3 @@
+compile 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+element a
+cell 1 1 1 a minecraft:stone

@@ -1,0 +1,1 @@
+An empty list is a member the design gave and has no publisher, so its lowerer counts 0 and has no item to read and its element is lowered, while the element that left the optional list out is refused with dependency at the count, which is no 0. Verifies R-SHAPE-30 and R-SHAPE-40.

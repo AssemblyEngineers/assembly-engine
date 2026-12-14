@@ -1,0 +1,1 @@
+The sandbox's registry gives the chest the mod minecraft but lists no version of it under mods, which step 5 does not compare: AE6013 no_mod_version, placed at the plan, before any request of step 7 (R-FIDELITY-6).

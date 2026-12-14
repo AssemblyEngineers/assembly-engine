@@ -1,0 +1,8 @@
+valid
+A site that uses one of two locked components, with elements of both its kinds beside a `cells`
+element and a protection. `pillar` declares a resource id, a box and an integer, and `marker`
+declares no member, so `marker origin {}` is complete. The unused component also registers
+`pillar`, which leaves the kind unambiguous, since only used components count. The form stage
+checks no member of an extension element, so the pillar's box, which reaches past the site's
+bounds, raises nothing. Every file is already in canonical form. Verifies `R-LANG-12`,
+`R-LANG-24`, `R-LANG-41`.

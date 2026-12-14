@@ -1,0 +1,18 @@
+[
+  {"id":"missingController","component":"fixture.terrain","kind":"terrain","members":[{"name":"floor","facts":{"appliesWhen":{"member":"missing","words":["bowl"]}}}]},
+  {"id":"nonChoice","component":"fixture.terrain","kind":"terrain","members":[{"name":"floor","facts":{"appliesWhen":{"member":"points","words":["bowl"]}}}]},
+  {"id":"selfChoice","component":"fixture.terrain","kind":"terrain","members":[{"name":"profile","facts":{"appliesWhen":{"member":"profile","words":["bowl"]}}}]},
+  {"id":"fieldNamesElementMember","component":"fixture.terrain","kind":"terrain","members":[{"name":"rows","fields":[{"name":"rise","facts":{"appliesWhen":{"member":"profile","words":["bowl"]}}}]}]},
+  {"id":"memberNamesRecordField","component":"fixture.terrain","kind":"terrain","members":[{"name":"floor","facts":{"appliesWhen":{"member":"edge","words":["open"]}}}]},
+  {"id":"closedMissingController","component":"fixture.terrain","kind":"terrain","members":[{"name":"points","facts":{"closedWhen":{"member":"missing","words":["bowl"]}}}]},
+  {"id":"emptyWords","component":"fixture.terrain","kind":"terrain","members":[{"name":"floor","facts":{"appliesWhen":{"member":"profile","words":[]}}}]},
+  {"id":"repeatedWord","component":"fixture.terrain","kind":"terrain","members":[{"name":"floor","facts":{"appliesWhen":{"member":"profile","words":["bowl","bowl"]}}}]},
+  {"id":"displayLabel","component":"fixture.terrain","kind":"terrain","members":[{"name":"floor","facts":{"appliesWhen":{"member":"profile","words":["Bowl"]}}},{"name":"profile","facts":{"choices":[{"word":"bowl","label":"Bowl"}]}}]},
+  {"id":"wordOfOtherChoice","component":"fixture.terrain","kind":"terrain","members":[{"name":"rows","fields":[{"name":"rise","facts":{"appliesWhen":{"member":"edge","words":["closed","bowl"]}}}]}]},
+  {"id":"closedUnknownWord","component":"fixture.terrain","kind":"terrain","members":[{"name":"points","facts":{"closedWhen":{"member":"profile","words":["missing"]}}}]},
+  {"id":"closureOnInteger","component":"fixture.terrain","kind":"terrain","members":[{"name":"floor","facts":{"closedWhen":{"member":"profile","words":["bowl"]}}}]},
+  {"id":"closureOnField","component":"fixture.terrain","kind":"terrain","members":[{"name":"rows","fields":[{"name":"rise","facts":{"closedWhen":{"member":"edge","words":["closed"]}}}]}]},
+  {"id":"fieldNamesSiblingRecordField","component":"fixture.terrain","kind":"terrain",
+   "declarations":[{"name":"rows","type":"RECORDS","fields":[{"name":"rise","type":"INTEGER"}]},{"name":"edges","type":"RECORDS","fields":[{"name":"edge","type":"CHOICE","words":["open","closed"]}]}],
+   "members":[{"name":"rows","fields":[{"name":"rise","facts":{"appliesWhen":{"member":"edge","words":["open"]}}}]}]}
+]

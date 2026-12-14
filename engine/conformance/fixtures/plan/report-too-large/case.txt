@@ -1,0 +1,1 @@
+On the site of the report fixtures, the fat big has a contributor whose report is a string of 2 MiB, so its file would be larger than 1 MiB. That aborts the compile with no plan: an engine fault naming the file and its size, exit status 3 (R-LOWER-339). A plan with no cap would be written with a file of 2,097,162 bytes.

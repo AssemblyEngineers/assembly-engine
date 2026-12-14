@@ -1,0 +1,5 @@
+minecraft:swamp minecraft:grass_block 0 6A7039
+minecraft:swamp minecraft:oak_leaves 0 6A7039
+example:swamp-set minecraft:grass_block 0 6A7039
+example:swamp-set minecraft:oak_leaves 0 3A5E8D
+minecraft:swamp minecraft:water 0 617B64

@@ -1,0 +1,2 @@
+top 79
+cell 96,79,87 minecraft:stone minecraft:air clear

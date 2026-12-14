@@ -1,0 +1,1 @@
+The journal lists only the tile at cx 4, whose file is there, so the resumed fetch asks again for the boxes at cx 0 and cx 2 and reuses the last tile. The manifest it writes lists the tiles in key order, the reused tile last, and not the reused tile before the tiles of the stream. Verifies R-TILE-13, R-TILE-15 and R-TILE-20.

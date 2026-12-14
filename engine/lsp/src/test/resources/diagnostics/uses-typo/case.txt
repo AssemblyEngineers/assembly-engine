@@ -1,0 +1,3 @@
+The site's `uses` names a component id with a typo; the lock locks the correctly spelled one.
+base: shapes
+inputs: none

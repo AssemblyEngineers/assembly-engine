@@ -1,0 +1,196 @@
+package @PACKAGE@;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.TreeSet;
+import org.assemblyengine.authoring.api.Job;
+import org.assemblyengine.authoring.api.Outcome;
+import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.authoring.api.StoreFile;
+import org.assemblyengine.authoring.api.StoreName;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Name;
+
+/// Solves an element by recording the digests of its own members and of what it reads, so that its
+/// lowerer finds the solved file current while none of those changes. A case's control files in the
+/// site, below `.ae/chain-control`, say how it ends and which store files it stages, and it leaves
+/// what it captured there.
+final class Solving {
+  private static final Path CONTROL = Path.of(".ae/chain-control");
+  private static final int POLL_MILLIS = 10;
+  private static final int WAIT_ATTEMPTS = 6000;
+  private final TreeSet<String> elementMembers;
+  private final TreeSet<String> reads;
+  private final List<String> solved;
+
+  /// Takes the names of the members that name elements, the members whose digests a kind reads,
+  /// and the members that hold a solved file.
+  Solving(List<String> elementMembers, List<String> reads, List<String> solved) {
+    this.elementMembers = new TreeSet<>(elementMembers);
+    this.reads = new TreeSet<>(reads);
+    this.solved = List.copyOf(solved);
+  }
+
+  /// Gives the outcome the case's control file names for the element, or a solution.
+  Outcome solve(Problem problem, Job job) {
+    Element element = problem.element();
+    String name = element.name().text();
+    try {
+      log(problem, element, name);
+      String directive = read("outcome." + name);
+      if (directive.equals("failed")) return null;
+      if (directive.equals("stopped")) return new Stopped("no fit", List.of());
+      if (directive.equals("cancelled")) {
+        Files.writeString(CONTROL.resolve("waiting"), name);
+        for (int attempt = 0; attempt < WAIT_ATTEMPTS && !job.cancelled(); attempt++) {
+          Thread.sleep(POLL_MILLIS);
+        }
+        return new Stopped("cancelled", List.of());
+      }
+      if (Files.exists(CONTROL.resolve("progress." + name))) job.progress(1, 1);
+
+      var files = new ArrayList<StoreFile>();
+      for (String path : read("stages." + name).lines().filter(line -> !line.isEmpty()).toList()) {
+        files.add(
+            new StoreFile(
+                StoreName.parse(path), ByteBuffer.wrap(name.getBytes(StandardCharsets.UTF_8))));
+      }
+      return new Solution(
+          new Name(solvedMember(element)),
+          ByteBuffer.wrap(payload(element)),
+          "laid",
+          List.of(),
+          files);
+    } catch (IOException failure) {
+      throw new UncheckedIOException(failure);
+    } catch (InterruptedException failure) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(failure);
+    }
+  }
+
+  /// The element's own digest, then the digests of what it reads in code point order of member.
+  private byte[] payload(Element element) {
+    var bytes = new ByteArrayOutputStream();
+    bytes.writeBytes(content(element.digest()));
+    for (String read : reads) {
+      for (byte[] digest : digests(element, new Name(read))) bytes.writeBytes(digest);
+    }
+    return bytes.toByteArray();
+  }
+
+  /// The digests of what a member reads: none when the kind has no such read or the design left it
+  /// out, one for a member of one name and one for each name of a list.
+  private static List<byte[]> digests(Element element, Name member) {
+    var digests = new ArrayList<byte[]>();
+    try {
+      digests.add(content(element.digestOf(member)));
+    } catch (IllegalArgumentException notOne) {
+      try {
+        for (int index = 0; index < element.count(member); index++) {
+          digests.add(content(element.digestOf(member, index)));
+        }
+      } catch (IllegalArgumentException | IllegalStateException none) {
+        digests.clear();
+      }
+    } catch (IllegalStateException left) {
+      digests.clear();
+    }
+    return digests;
+  }
+
+  /// The member of the element's kind that holds its solved file.
+  private String solvedMember(Element element) {
+    return solved.stream()
+        .filter(member -> declares(element, member))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  /// Whether the element's kind has the data file member, present or absent.
+  private static boolean declares(Element element, String member) {
+    try {
+      element.dataFile(new Name(member));
+    } catch (IllegalArgumentException notDeclared) {
+      return false;
+    } catch (IllegalStateException absent) {
+      return true;
+    }
+    return true;
+  }
+
+  /// The names an element member holds: none when the kind has no such member or the design left it
+  /// out.
+  private static List<String> names(Element element, Name member) {
+    var names = new ArrayList<String>();
+    try {
+      names.add(element.element(member).text());
+    } catch (IllegalArgumentException notOne) {
+      try {
+        for (int index = 0; index < element.count(member); index++) {
+          names.add(element.element(member, index).text());
+        }
+      } catch (IllegalArgumentException | IllegalStateException none) {
+        names.clear();
+      }
+    } catch (IllegalStateException left) {
+      names.clear();
+    }
+    return names;
+  }
+
+  /// Writes what the job captured: the solved file of each element the element names, and, when the
+  /// case gives its store a state, the store files it was given, one line each, and whether the
+  /// run's ownership file stood. A job that reads no store has no store precondition.
+  private void log(Problem problem, Element element, String name) throws IOException {
+    var lines = new ArrayList<String>();
+    lines.add("owner " + Files.exists(Path.of(".ae/jobs/serve-1")));
+    lines.add("payload " + HexFormat.of().formatHex(payload(element)));
+    var named = new TreeSet<String>();
+    for (String member : elementMembers) named.addAll(names(element, new Name(member)));
+    for (String other : named) {
+      Element peer = problem.named(new Name(other));
+      solved.stream()
+          .filter(member -> declares(peer, member))
+          .findFirst()
+          .ifPresent(member -> lines.add(other + "." + member + " " + hex(peer, member)));
+    }
+    var stores = Files.exists(CONTROL.resolve("store")) ? problem.storeNames() : List.<StoreName>of();
+    for (StoreName store : stores) {
+      byte[] bytes = new byte[problem.storeFile(store).orElseThrow().remaining()];
+      problem.storeFile(store).orElseThrow().get(bytes);
+      lines.add("store " + store.path() + " " + new String(bytes, StandardCharsets.UTF_8));
+    }
+    Files.writeString(CONTROL.resolve("captured." + name), String.join("\n", lines) + "\n");
+  }
+
+  private static String hex(Element element, String member) {
+    try {
+      return HexFormat.of().formatHex(content(element.dataFile(new Name(member))));
+    } catch (IllegalStateException absent) {
+      return "absent";
+    }
+  }
+
+  /// What a control file holds, or nothing when it is absent.
+  private static String read(String file) throws IOException {
+    Path path = CONTROL.resolve(file);
+    return Files.exists(path) ? Files.readString(path).strip() : "";
+  }
+
+  private static byte[] content(ByteBuffer buffer) {
+    byte[] bytes = new byte[buffer.remaining()];
+    buffer.get(bytes);
+    return bytes;
+  }
+}

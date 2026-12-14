@@ -1,0 +1,5 @@
+fill alpha {
+  at = { min = [2, -3, 2] max = [2, 2, 2] }
+  block = "minecraft:dirt"
+  pass = "minecraft:dirt"
+}

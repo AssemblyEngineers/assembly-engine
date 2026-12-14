@@ -1,0 +1,30 @@
+{
+  "fallback":{
+    "unsetInteger":3,"unsetNumber":"3/2","unsetChoice":1,
+    "unsetFieldInteger":1,"unsetFieldNumber":"5/2","unsetFieldChoice":1,
+    "writtenInteger":12,"writtenNumber":"2","writtenChoice":0,
+    "writtenFieldInteger":0,"writtenFieldNumber":"1","writtenFieldChoice":0,
+    "wrongType":"IllegalArgumentException","differentDeclaration":"IllegalArgumentException",
+    "differentFieldDeclaration":"IllegalArgumentException","noDefault":"IllegalArgumentException"
+  },
+  "withPresentation":{
+    "model":"sha256:e3747da8b2dddc9121ce25ee01f2ebba07f54a66256d5c42425b3a161a9e2a6e",
+    "elements":{"unset":"972d786cbc1632dae7e9305961650e8f36e460634105b10a64baa532ca34eb1e","written":"17466bc9c2bd2d7e905d5b4a69252b2bac4e4c115a94ab011988cd0b4a8d5c3d"},
+    "binds":true,"cells":{"unset":[[0,0,0]],"written":[[1,12,0]]},
+    "forms":{
+      "unset":[{"form":"Clear","box":{"min":[0,0,0],"max":[0,0,0]}}],
+      "written":[{"form":"Clear","box":{"min":[1,12,0],"max":[1,12,0]}}]
+    },
+    "ordinary":{"unsetMember":{"has":false,"value":null},"unsetField":{"has":false,"value":null},"writtenAboveMaximum":{"has":true,"value":12},"writtenField":{"has":true,"value":0}}
+  },
+  "withoutPresentation":{
+    "model":"sha256:e3747da8b2dddc9121ce25ee01f2ebba07f54a66256d5c42425b3a161a9e2a6e",
+    "elements":{"unset":"972d786cbc1632dae7e9305961650e8f36e460634105b10a64baa532ca34eb1e","written":"17466bc9c2bd2d7e905d5b4a69252b2bac4e4c115a94ab011988cd0b4a8d5c3d"},
+    "binds":true,"cells":{"unset":[[0,0,0]],"written":[[1,12,0]]},
+    "forms":{
+      "unset":[{"form":"Clear","box":{"min":[0,0,0],"max":[0,0,0]}}],
+      "written":[{"form":"Clear","box":{"min":[1,12,0],"max":[1,12,0]}}]
+    },
+    "ordinary":{"unsetMember":{"has":false,"value":null},"unsetField":{"has":false,"value":null},"writtenAboveMaximum":{"has":true,"value":12},"writtenField":{"has":true,"value":0}}
+  }
+}

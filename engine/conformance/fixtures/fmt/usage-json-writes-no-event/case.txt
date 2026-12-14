@@ -1,0 +1,2 @@
+A usage error emits no event, even with `--json`: standard output stays empty and the one finding
+line is on standard error as text.

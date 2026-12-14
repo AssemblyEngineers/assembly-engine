@@ -1,0 +1,14 @@
+== shows
+A server that servers.json lists only for another site is AE8002 site_not_listed, and no request is sent (R-QUERY-4).
+== command
+info
+--servers
+servers.json
+--server
+main
+== servers
+{"main": {"key": "Zml4dHVyZS1rZXk=", "port": {port}, "sandbox": false, "sites": ["/elsewhere"]}}
+== exit
+1
+== stdout
+AE8002 site_not_listed at servers.json: The server main cannot be used: site_not_listed.

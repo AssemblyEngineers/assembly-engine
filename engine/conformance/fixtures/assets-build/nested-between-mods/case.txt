@@ -1,0 +1,27 @@
+== shows
+The order is the client, `a.jar`, its nested jar, `b.jar`, its nested jar, and the pack, so a later mod's own entry wins over an earlier mod's nested jar, and a later mod's nested jar wins over an earlier mod. The client jar and a pack give no nested jar (R-ASSETS-15, R-ASSETS-17).
+== exit
+0
+== stdout
+built: out.zip
+== archive
+sha256:13789f5aafb61b8a3e6132bcb1039960d035147b7fafeb0ee9b5f58e790f97e7
+assembly-assets.json {"game":"1.20.1","sources":[{"kind":"client","name":"client.jar","supplied":3},{"kind":"mod","name":"a.jar","supplied":0},{"kind":"mod","name":"a.jar!/META-INF/jars/n.jar","supplied":0},{"kind":"mod","name":"b.jar","supplied":1},{"kind":"mod","name":"b.jar!/META-INF/jars/m.jar","supplied":1},{"kind":"pack","name":"p.zip","supplied":0}]}
+assets/minecraft/blockstates/stone.json client blockstate of stone
+assets/minecraft/models/block/stone.json client model of stone
+assets/minecraft/textures/block/stone.png client texture of stone
+assets/minecraft/textures/block/u.png mod b texture u
+assets/minecraft/textures/block/v.png nested m of b texture v
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--mods
+mods
+--pack
+p.zip
+--out
+out.zip

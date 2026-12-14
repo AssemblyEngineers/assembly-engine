@@ -1,0 +1,2 @@
+AE1001 integer_out_of_range design.ae 2:7
+AE1004 number_out_of_range design.ae 3:7

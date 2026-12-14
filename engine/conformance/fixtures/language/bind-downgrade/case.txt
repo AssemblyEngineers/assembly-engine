@@ -1,0 +1,16 @@
+invalid
+Each way a `downgrade` block is refused. `downgrade nobody` names no block, and `downgrade door`
+names a protection, which is no element, so each gets `unknown_element` at its name. `AE4090` is a
+code of the catalog that is not downgradable, `AE9999` is a code the catalog does not list and
+`open_seam` is no code at all, so each gets `not_downgradable` at its opening quote, the `AE4090`
+of `downgrade door` too, since a block named for no element still has its code checked. A reason that
+is empty, three spaces, or one U+3000 ideographic space is blank and gets `blank_reason` at its
+opening quote. The two blocks of `downgrade wall` both have the code `AE4171`, so each code string
+gets `duplicate_code`. A `code` that is an integer and a `reason` that is a list each get only
+`wrong_type`. The two `downgrade ghost` blocks name no block, so each gets `unknown_element` and
+neither gets `duplicate_code`, but the blank reason of the first is still checked. A block with
+two `code` members gets `duplicate` for each, has each value checked on its own, so its `AE4090`
+gets `not_downgradable`, and gets no `duplicate_code`. A block without `code` gets `missing`. No
+`downgrade` block is counted by `R-LANG-20`, so none gets `duplicate_name`. Verifies `R-LANG-2`,
+`R-LANG-14`, `R-LANG-15`, `R-LANG-16`, `R-LANG-20`, `R-LANG-31`, `R-LANG-32`, `R-LANG-100`,
+`R-LANG-101`, `R-LANG-102`, `R-LANG-103`.

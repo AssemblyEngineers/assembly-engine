@@ -1,0 +1,6 @@
+component
+add
+fixture.bedrock
+Bad.Id
+--distribution
+{config}/distribution.json

@@ -1,0 +1,3 @@
+begin|ok|none|start;call:begin,state;check:state,proposal;result:session=1
+commit|throw|none|call:commit;error:Worker stopped:tool_failure;stopped:tool_failure:sessions=1
+begin|ok|none|start;call:begin,state;check:state,proposal;result:session=2

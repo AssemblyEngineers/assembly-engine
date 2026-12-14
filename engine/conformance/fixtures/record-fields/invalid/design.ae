@@ -1,0 +1,12 @@
+terrace broken {
+  rows = [
+    {
+      box = { min = [0, 0, 0] max = [2, 3, 4] }
+      width = "wide"
+      face = "West"
+      shape = contour
+      shape = axis
+      extra = 1
+    }
+  ]
+}

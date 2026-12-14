@@ -1,0 +1,1 @@
+A block whose element has a from of 1e-999999999, which a render reads as 0 and which has 999999999 places after the point: the request is refused, without working the number out. Verifies R-SCENE-14, R-SCENE-70 and R-SCENE-73.

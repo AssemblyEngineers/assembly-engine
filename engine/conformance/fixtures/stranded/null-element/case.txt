@@ -1,0 +1,6 @@
+# R-STRAND-10
+box 0 0 0 15 15 15
+floor 0
+remove 16 0 0
+null-element
+error NullPointerException

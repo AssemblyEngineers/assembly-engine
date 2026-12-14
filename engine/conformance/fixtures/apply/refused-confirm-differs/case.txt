@@ -1,0 +1,1 @@
+The sandbox answers the read of the plan's confirm cells with air at [1, -1, 0], a cell the element footing adopts as stone, and stone at [0, -1, 0]: the plan is refused with one AE8009 differs that names footing and is placed at the plan's directory (R-RCPT-61, R-RCPT-62), with no receipt written and no transaction sent (R-RCPT-64).

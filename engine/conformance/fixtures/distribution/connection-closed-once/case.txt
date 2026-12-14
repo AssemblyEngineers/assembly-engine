@@ -1,0 +1,1 @@
+The host closes the connection of the first request for index.json with no status line and answers the second: the run goes on, with the requests of a run that was never interrupted after the repeated one. Verifies R-DIST-15, R-DIST-17.

@@ -1,0 +1,18 @@
+beacon cairn {
+  at = {
+    min = [3, 2, 3]
+    max = [3, 2, 3]
+  }
+}
+
+owns cairn {
+  roles = ["shapes:surface"]
+}
+
+lamp torch {
+  at = {
+    min = [3, 6, 3]
+    max = [3, 6, 3]
+  }
+  pass = "minecraft:dirt"
+}

@@ -1,0 +1,21 @@
+stud capital {
+  on = "Rail"
+  slot = "Posts"
+}
+
+stud empty {
+  on = rail
+  slot = ""
+}
+
+stud number {
+  on = 3
+  slot = 4
+}
+
+stud spaced {
+  on = rail
+  slot = "two words"
+}
+
+stud bare {}

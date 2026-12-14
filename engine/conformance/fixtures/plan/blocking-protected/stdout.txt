@@ -1,0 +1,2 @@
+AE5001 protected at floor.ae:1:7: The cells of floor cannot be planned: protected.
+planned: .ae/plans/p-0df008ef556972e6

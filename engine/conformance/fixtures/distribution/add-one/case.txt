@@ -1,0 +1,1 @@
+A component with no requirement is requested, checked and stored by its digest, and ae.lock names it. The requests are the index, its signature and the jar, in that order. Verifies R-DIST-15, R-DIST-31, R-DIST-32, R-DIST-37, R-DIST-38.

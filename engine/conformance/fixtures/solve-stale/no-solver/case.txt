@@ -1,0 +1,1 @@
+A stale road `trunk` and a carried element `bridge` waiting on it, where no component the site uses registers a solver for the carried kind. The run refuses before any job with `AE8029` `no_solver` naming `bridge`, the first element in solve order without a solver, and writes nothing. Verifies `R-SOLVE-27`.

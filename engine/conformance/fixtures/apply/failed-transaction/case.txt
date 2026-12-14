@@ -1,0 +1,1 @@
+The mod accepts the transaction and it fails with expectation_failed: the receipt is failed and keeps the mod's answer as its result, as the receipt fixture failed has it, and the command is refused with a finding placed at the receipt. A failed receipt is not merged (R-INDEX-27), so the site has no index afterwards, only the empty lock file step 3 left (R-INDEX-64).

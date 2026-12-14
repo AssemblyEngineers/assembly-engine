@@ -1,0 +1,1 @@
+The site is the Overworld. A manifest of the Nether and a stored snapshot of the Nether are each read, as the plan reads a stored snapshot of another dimension: the one AE8003 finding with the cause other_dimension, placed at the manifest for the manifest and at the stored snapshot for the snapshot, and the cells of the site read as no content. Verifies R-TILE-33 and R-TILE-47.

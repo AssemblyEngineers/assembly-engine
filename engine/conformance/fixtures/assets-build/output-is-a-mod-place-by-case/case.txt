@@ -1,0 +1,21 @@
+== shows
+On a file system that ignores the case of names, `Mods` and `mods` are one folder, so `--out mods/assets.jar` is a place of a mod in the `--mods` folder `Mods`, though the text of the paths differs (R-ASSETS-21).
+== needs
+case-insensitive file system
+== exit
+1
+== stdout
+AE7020 output_is_input: The asset input mods/assets.jar cannot be used: output_is_input.
+== findings
+AE7020 output_is_input - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--mods
+Mods
+--out
+mods/assets.jar

@@ -1,0 +1,6 @@
+invalid
+A `uses` list that holds an integer beside two strings, one of them a locked component and one
+not. The value is of the wrong kind, so it gets `wrong_type` at its first character and nothing
+inside it is checked, so the unlocked string gets no `not_locked`. A value of the wrong kind
+uses no component, so the element of the locked component's kind is not accepted. Verifies
+`R-LANG-12`, `R-LANG-16`, `R-LANG-31`.

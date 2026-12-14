@@ -1,0 +1,333 @@
+package org.assemblyengine.engine.language;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.language.Site.MemberValue;
+import org.assemblyengine.engine.language.syntax.Numbers;
+import org.assemblyengine.engine.language.syntax.SourceText;
+import org.assemblyengine.engine.language.syntax.Syntax.IntegerValue;
+import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Member;
+import org.assemblyengine.engine.language.syntax.Syntax.NumberValue;
+import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Scalar;
+import org.assemblyengine.engine.language.syntax.Syntax.StringValue;
+import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
+import org.assemblyengine.extension.api.Rational;
+import org.assemblyengine.extension.api.space.Position;
+
+/// The checks of the binding stage that look at one member's value and nothing else: whether it is
+/// of the type its field asks for, and whether it spells a value the language accepts. Each check
+/// returns the value it accepts or the one finding it raises, so [Binder] decides where the
+/// findings go and owns the walk over blocks and members.
+///
+/// A value of the wrong type has the `wrong_type` cause and no other, so a check that finds the
+/// type wrong never also judges what the value spells.
+final class MemberChecks {
+  // A namespace, a colon and a path, as Minecraft spells a resource id.
+  private static final Pattern RESOURCE_ID_SYNTAX = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
+  // The path of a data file below `data/`: segments joined by `/`, each a `Name` and optionally a
+  // `.` and an extension, so no segment is `.` or `..` and none is hidden.
+  private static final Pattern DATA_PATH_SYNTAX =
+      Pattern.compile("[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?(/[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?)*");
+  private static final String SUPPORTED_LANGUAGE = "1";
+  private static final String IN_PLACE = "in_place";
+
+  private MemberChecks() {}
+
+  /// The finding for a value that is not the type its member asks for.
+  static Finding wrongType(SourceText source, Member member) {
+    return value(source, member, member.value().offset(), Cause.WRONG_TYPE);
+  }
+
+  /// The finding for a value of the right type that the language does not accept, placed at an
+  /// offset in the file.
+  static Finding value(SourceText source, Member member, int offset, Cause cause) {
+    return new Finding.Named(Code.VALUE, cause, Positions.at(source, offset), member.name().text());
+  }
+
+  /// Checks that a value is a string, of any spelling.
+  static Outcome<MemberValue> string(SourceText source, Member member) {
+    if (!(member.value() instanceof StringValue string)) {
+      return refused(wrongType(source, member));
+    }
+
+    return accepted(new MemberValue.TextValue(string.text()));
+  }
+
+  /// Checks that a value is a list of strings, which may be empty. A word in it is a value of the
+  /// wrong type, found once for each word.
+  static Outcome<MemberValue> listOfStrings(SourceText source, Member member) {
+    Optional<List<Scalar>> items = textItems(member);
+    if (items.isEmpty()) {
+      return refused(wrongType(source, member));
+    }
+
+    List<Finding> words = wordItems(source, member, items.get());
+    if (!words.isEmpty()) {
+      return new Outcome.Refused<>(words);
+    }
+
+    List<String> texts = items.get().stream().map(item -> ((StringValue) item).text()).toList();
+    return accepted(new MemberValue.TextsValue(texts));
+  }
+
+  /// The strings of a member whose value is a list of strings, in order, and none when the value is
+  /// anything else, a word among the items included.
+  static Optional<List<StringValue>> strings(Member member) {
+    if (!(member.value() instanceof ListValue list)
+        || !list.items().stream().allMatch(StringValue.class::isInstance)) {
+      return Optional.empty();
+    }
+
+    return Optional.of(list.items().stream().map(StringValue.class::cast).toList());
+  }
+
+  /// The items of a member whose value is a list of strings and words, in order, and none when the
+  /// value is anything else.
+  static Optional<List<Scalar>> textItems(Member member) {
+    if (!(member.value() instanceof ListValue list)
+        || !list.items().stream()
+            .allMatch(item -> item instanceof StringValue || item instanceof WordValue)) {
+      return Optional.empty();
+    }
+
+    return Optional.of(list.items().stream().map(Scalar.class::cast).toList());
+  }
+
+  /// A finding of the wrong type at each word among the items of a list of strings.
+  static List<Finding> wordItems(SourceText source, Member member, List<Scalar> items) {
+    return items.stream()
+        .filter(WordValue.class::isInstance)
+        .map(word -> value(source, member, word.offset(), Cause.WRONG_TYPE))
+        .toList();
+  }
+
+  /// The finding for a string where the member takes a word.
+  private static Finding quotedWord(SourceText source, Member member, StringValue string) {
+    return value(source, member, string.offset(), Cause.QUOTED_WORD);
+  }
+
+  /// Checks that a value is an integer.
+  static Outcome<MemberValue> integer(SourceText source, Member member) {
+    if (!(member.value() instanceof IntegerValue integer)) {
+      return refused(wrongType(source, member));
+    }
+
+    return accepted(new MemberValue.IntegerValue(Long.parseLong(integer.text())));
+  }
+
+  /// Checks that a value is an integer, a decimal or a fraction. The syntax stage has already
+  /// refused one that does not fit 64 bits, so its reduced parts are `long`s.
+  static Outcome<MemberValue> number(SourceText source, Member member) {
+    Optional<String> spelling =
+        switch (member.value()) {
+          case IntegerValue integer -> Optional.of(integer.text());
+          case NumberValue number -> Optional.of(number.text());
+          case StringValue _, WordValue _, ListValue _, RecordValue _ -> Optional.empty();
+        };
+    if (spelling.isEmpty()) {
+      return refused(wrongType(source, member));
+    }
+
+    Numbers.Reduced reduced = Numbers.reduced(spelling.get()).orElseThrow();
+    var value =
+        new Rational(reduced.numerator().longValueExact(), reduced.denominator().longValueExact());
+    return accepted(new MemberValue.NumberValue(value));
+  }
+
+  /// Checks that a value is a list of three integers.
+  static Optional<Finding> point(SourceText source, Member member) {
+    return Shapes.position(member.value()).isPresent()
+        ? Optional.empty()
+        : Optional.of(wrongType(source, member));
+  }
+
+  /// Checks that every item is a position.
+  static Outcome<MemberValue> positions(SourceText source, Member member) {
+    if (!(member.value() instanceof ListValue list)) {
+      return refused(wrongType(source, member));
+    }
+
+    List<Position> positions =
+        list.items().stream().flatMap(item -> Shapes.position(item).stream()).toList();
+    if (positions.size() != list.items().size()) {
+      return refused(wrongType(source, member));
+    }
+
+    return accepted(new MemberValue.PositionsValue(positions));
+  }
+
+  /// Checks that a value is a list whose items are each an integer, which may be empty. The syntax
+  /// stage has already refused an integer that does not fit 64 bits.
+  static Outcome<MemberValue> integers(SourceText source, Member member) {
+    if (!(member.value() instanceof ListValue list)
+        || !list.items().stream().allMatch(IntegerValue.class::isInstance)) {
+      return refused(wrongType(source, member));
+    }
+
+    List<Long> values =
+        list.items().stream().map(item -> Long.parseLong(((IntegerValue) item).text())).toList();
+    return accepted(new MemberValue.IntegersValue(values));
+  }
+
+  /// Checks that a value is a word that is one of the words a choice declares. A string is a quoted
+  /// word and is judged no further.
+  static Outcome<MemberValue> choice(SourceText source, Member member, List<String> choices) {
+    if (member.value() instanceof StringValue string) {
+      return refused(quotedWord(source, member, string));
+    }
+    if (!(member.value() instanceof WordValue word)) {
+      return refused(wrongType(source, member));
+    }
+
+    if (!choices.contains(word.text())) {
+      Place place = Positions.at(source, word.offset());
+      return refused(
+          new Finding.Named(Code.CHOICE, Cause.UNSUPPORTED_CHOICE, place, member.name().text()));
+    }
+    return accepted(new MemberValue.ChoiceValue(word.text()));
+  }
+
+  /// Checks that a box with exactly one `min` and one `max`, each a position, is not inverted. A
+  /// box without that shape is left alone, so one mistake raises one finding.
+  static Optional<Finding> invertedBox(SourceText source, Member member, RecordValue box) {
+    if (!Shapes.inverted(box)) {
+      return Optional.empty();
+    }
+
+    return Optional.of(value(source, member, member.name().offset(), Cause.INVERTED_BOX));
+  }
+
+  /// Checks that a `language` value is the integer 1, the only language version.
+  static Optional<Finding> language(SourceText source, Member member) {
+    return switch (member.value()) {
+      case IntegerValue integer when integer.text().equals(SUPPORTED_LANGUAGE) -> Optional.empty();
+      case IntegerValue integer ->
+          Optional.of(value(source, member, integer.offset(), Cause.UNSUPPORTED_LANGUAGE));
+      case StringValue _, WordValue _, NumberValue _, ListValue _, RecordValue _ ->
+          Optional.of(wrongType(source, member));
+    };
+  }
+
+  /// Checks that an `adopt` value is the word `in_place`, the only way to adopt.
+  static Outcome<MemberValue> adoption(SourceText source, Member member) {
+    if (member.value() instanceof StringValue string) {
+      return refused(quotedWord(source, member, string));
+    }
+    if (!(member.value() instanceof WordValue word)) {
+      return refused(wrongType(source, member));
+    }
+
+    if (!word.text().equals(IN_PLACE)) {
+      return refused(value(source, member, word.offset(), Cause.UNSUPPORTED_ADOPTION));
+    }
+    return accepted(new MemberValue.TextValue(word.text()));
+  }
+
+  /// Checks that a `look` value is the word `top` or `iso`, the looks `ae render` draws.
+  static Outcome<MemberValue> look(SourceText source, Member member) {
+    if (member.value() instanceof StringValue string) {
+      return refused(quotedWord(source, member, string));
+    }
+    if (!(member.value() instanceof WordValue word)) {
+      return refused(wrongType(source, member));
+    }
+
+    if (!Language.KERNEL_VIEWS.contains(word.text())) {
+      return refused(value(source, member, word.offset(), Cause.UNSUPPORTED_LOOK));
+    }
+    return accepted(new MemberValue.TextValue(word.text()));
+  }
+
+  /// Checks that a value is a string holding a resource id.
+  static Outcome<MemberValue> resourceId(SourceText source, Member member) {
+    if (!(member.value() instanceof StringValue string)) {
+      return refused(wrongType(source, member));
+    }
+
+    if (!RESOURCE_ID_SYNTAX.matcher(string.inner()).matches()) {
+      return refused(value(source, member, string.offset(), Cause.MALFORMED_RESOURCE_ID));
+    }
+    return accepted(new MemberValue.ResourceIdValue(string.inner()));
+  }
+
+  /// Checks that a value is a list of words, which may be empty, and gives a finding for every
+  /// string among them, which is a quoted word. Whether an element of that name exists is for
+  /// lowering to find.
+  static Outcome<MemberValue> elements(SourceText source, Member member) {
+    Optional<List<Scalar>> items = textItems(member);
+    if (items.isEmpty()) {
+      return refused(wrongType(source, member));
+    }
+
+    List<Finding> quoted =
+        items.get().stream()
+            .filter(StringValue.class::isInstance)
+            .map(string -> quotedWord(source, member, (StringValue) string))
+            .toList();
+    if (!quoted.isEmpty()) {
+      return new Outcome.Refused<>(quoted);
+    }
+
+    return accepted(
+        new MemberValue.ElementsValue(
+            items.get().stream().map(item -> ((WordValue) item).text()).toList()));
+  }
+
+  /// Checks that a value is a word, which is a `Name` by the grammar. A string is a quoted word and
+  /// is judged no further. Whether a block or a slot of that name exists is for lowering to find.
+  ///
+  /// @param valueOf makes the value of the name
+  static Outcome<MemberValue> name(
+      SourceText source, Member member, Function<String, MemberValue> valueOf) {
+    if (member.value() instanceof StringValue string) {
+      return refused(quotedWord(source, member, string));
+    }
+    if (!(member.value() instanceof WordValue word)) {
+      return refused(wrongType(source, member));
+    }
+
+    return accepted(valueOf.apply(word.text()));
+  }
+
+  /// Checks that a value is a string holding the path of a data file: segments of a `Name` and an
+  /// optional extension, and a regular file under the `data/` of the site, or of the library whose
+  /// design file holds the member. A path that is malformed is not looked for.
+  ///
+  /// @param isDataFile says whether a path relative to the site is a regular file of the site
+  static Outcome<MemberValue> dataFile(
+      SourceText source, Member member, Kinds kinds, Predicate<String> isDataFile) {
+    if (!(member.value() instanceof StringValue string)) {
+      return refused(wrongType(source, member));
+    }
+
+    String path = string.text();
+    Place place = Positions.at(source, string.offset());
+    if (!DATA_PATH_SYNTAX.matcher(path).matches()) {
+      return refused(new Finding.Named(Code.DATA_FILE, Cause.MALFORMED_PATH, place, path));
+    }
+
+    String inSite = kinds.dataFile(source.path(), path);
+    if (SiteDirectory.privateStore(inSite) || !isDataFile.test(inSite)) {
+      return refused(new Finding.Named(Code.DATA_FILE, Cause.MISSING, place, path));
+    }
+    return accepted(new MemberValue.DataFileValue(inSite));
+  }
+
+  private static Outcome<MemberValue> accepted(MemberValue value) {
+    return new Outcome.Done<>(value);
+  }
+
+  private static Outcome<MemberValue> refused(Finding finding) {
+    return new Outcome.Refused<>(List.of(finding));
+  }
+}

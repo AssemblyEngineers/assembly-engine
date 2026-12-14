@@ -1,0 +1,196 @@
+package org.assemblyengine.cli;
+
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.PrintStream;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import org.assemblyengine.engine.Engine;
+import picocli.CommandLine;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Help.Ansi;
+import picocli.CommandLine.Model.OptionSpec;
+import picocli.CommandLine.Model.UsageMessageSpec;
+import picocli.CommandLine.Option;
+
+/// The `ae` command: reads a command line, runs the command and returns the exit status. A usage
+/// error emits no event and writes one finding line on standard error, in either rendering, and a
+/// line that asks for help prints it on standard output and emits no event either. It is the root
+/// of the picocli commands, and owns the one global option, `--json`.
+@Command(
+    name = "ae",
+    description =
+        "Compiles .ae design files into exact world edits, applies them through the sync mod and"
+            + " rolls them back. Works on the site in the current directory.",
+    subcommands = {
+      FmtCommand.class,
+      FixCommand.class,
+      FetchCommand.class,
+      InfoCommand.class,
+      PruneCommand.class,
+      PlanCommand.class,
+      ApplyCommand.class,
+      RollbackCommand.class,
+      CheckCommand.class,
+      RenderCommand.class,
+      QueryCommand.class,
+      AssetsCommand.class,
+      ReceiptCommand.class,
+      IndexCommand.class,
+      ComponentCommand.class,
+      ExplainCommand.class,
+      SolveCommand.class,
+      LspCommand.class,
+      ServeCommand.class
+    },
+    // A command word is required; picocli would write it as optional.
+    synopsisSubcommandLabel = "COMMAND",
+    preprocessor = ArgumentOrder.CommandWord.class)
+final class Ae {
+  /// The global option that writes the events as JSON lines.
+  static final String JSON = "--json";
+
+  /// The option that asks for the help of a command, without `--json`.
+  static final String HELP = "--help";
+
+  private static final String END_OF_OPTIONS = "\u0000";
+
+  // The columns help wraps at, picocli's default, which the help fixtures were written at.
+  private static final int HELP_WIDTH = 80;
+
+  // Where `--help` sorts once any option of a command sets `order`: after all of them. Picocli
+  // compares orders by subtraction, so the value stays far from the int limits.
+  private static final int HELP_ORDER = 1000;
+
+  // The solve help keeps its specified long synopsis on one line.
+  private static final String SOLVE_HELP_SECTION = "solve";
+
+  @Option(
+      names = JSON,
+      description =
+          "Write the events as canonical JSON lines on standard output. Given before the command"
+              + " word.")
+  private boolean json;
+
+  /// Where `ae` writes: standard output and standard error, and whether help on standard output is
+  /// styled with ANSI color ([Ansi#ON]) or plain ([Ansi#OFF]), which only the process that owns the
+  /// streams can tell.
+  ///
+  /// @param protocol standard output for a protocol session that writes on a thread of its own: a
+  ///   stream no other code locks, so a write blocked on a client that reads nothing holds nothing
+  ///   the process needs in order to end
+  record Output(PrintStream out, PrintStream err, Ansi help, OutputStream protocol) {
+    /// Output whose protocol session writes to `out` itself, for a caller that ends no session it
+    /// gave up on.
+    Output(PrintStream out, PrintStream err, Ansi help) {
+      this(out, err, help, out);
+    }
+  }
+
+  /// Runs `ae` with the arguments after its name, in the site directory the command works on, for a
+  /// caller whose standard output is no terminal, so any help is plain.
+  static int run(List<String> arguments, Path site, PrintStream out, PrintStream err) {
+    return run(arguments, site, new Output(out, err, Ansi.OFF));
+  }
+
+  /// Runs `ae` with the arguments after its name, in the site directory the command works on.
+  static int run(List<String> arguments, Path site, Output output) {
+    return run(arguments, site, InputStream.nullInputStream(), output);
+  }
+
+  /// Runs a command with the byte input used by a protocol session.
+  static int run(List<String> arguments, Path site, InputStream input, Output output) {
+    return run(arguments, site, input, output, Engine.COMPONENT_READ_TIMEOUT);
+  }
+
+  /// Runs a command as [#run(List, Path, InputStream, Output)] does, with a request of `ae
+  /// component add` waiting at most `componentReadTimeout` for a byte of the host's answer.
+  static int run(
+      List<String> arguments,
+      Path site,
+      InputStream input,
+      Output output,
+      Duration componentReadTimeout) {
+    return switch (Invocation.parse(arguments)) {
+      case Invocation.Usage usage -> {
+        output.err().print(Lines.finding(usage.finding()) + "\n");
+        yield ExitCode.USAGE.status();
+      }
+      case Invocation.Help help -> {
+        output.out().print(help.text(output.help()));
+        yield ExitCode.FINISHED.status();
+      }
+      case Invocation.Run run -> {
+        if (run.command() instanceof ComponentAddCommand add) {
+          add.readTimeout(componentReadTimeout);
+        }
+        var events =
+            new EventSink(run.rendering(), input, output.out(), output.err(), output.protocol());
+        yield run.command().run(site, events).status();
+      }
+    };
+  }
+
+  /// The rendering `--json` selects.
+  Rendering rendering() {
+    return json ? Rendering.JSON : Rendering.TEXT;
+  }
+
+  /// The picocli command line of `ae`, which binds its arguments to this command and to new
+  /// instances of the commands under it.
+  CommandLine commandLine() {
+    var line = new CommandLine(this);
+    // An argument that starts with `@` is that argument, never the name of a file of arguments.
+    line.setExpandAtFiles(false);
+    // The argument after an option that takes a value is that value whatever it starts with, so
+    // `--server --dry-run` names a server `--dry-run`.
+    line.setAllowOptionsAsOptionParameters(true);
+    // An option and its value are two arguments; `--name=value` is an option no command takes. The
+    // help writes them so too.
+    line.setSeparator(" ");
+    // A value is read as given. Set here, so that the system property `picocli.trimQuotes` cannot
+    // change what a line means.
+    line.setTrimQuotes(false);
+    // No argument ends the options: `--` is an option no command takes, or the value of the option
+    // before it. Picocli always has one and never reads it as a value, so it is a NUL character,
+    // which no argument of a process can hold.
+    line.setEndOfOptionsDelimiter(END_OF_OPTIONS);
+    // Help wraps at a fixed width, never the terminal's, so plain help is the same bytes on every
+    // run. Invocation.Help keeps the system property `picocli.usage.width` out too.
+    line.setUsageHelpWidth(HELP_WIDTH);
+    line.setUsageHelpAutoWidth(false);
+    withHelp(line);
+    return line;
+  }
+
+  /// Gives the command and every command under it `--help`, so that each help lists it. Picocli
+  /// never reads the option: [ArgumentOrder] decides whether a line asks for help.
+  private static void withHelp(CommandLine line) {
+    var help =
+        OptionSpec.builder(HELP)
+            .usageHelp(true)
+            .order(HELP_ORDER)
+            .description("Print this help, and run nothing. Not with --json.")
+            .build();
+    line.getCommandSpec().addOption(help);
+    // The help of a command starts with its usage line. The header of a command is only the line
+    // the command list of its group shows, so the help leaves it out.
+    line.getHelpSectionMap().put(UsageMessageSpec.SECTION_KEY_HEADER, _ -> "");
+    // Options and the synopsis keep their declared order. Picocli's sort upper-cases the names
+    // with the default locale, which orders `image` after `view` under a Turkish locale.
+    line.getCommandSpec().usageMessage().sortOptions(false).sortSynopsis(false);
+
+    if (line.getCommand() instanceof SolveCommand) {
+      line.getHelpSectionMap()
+          .put(
+              SOLVE_HELP_SECTION,
+              renderer -> renderer.colorScheme().ansi().string(SolveCommand.HELP));
+      line.setHelpSectionKeys(List.of(SOLVE_HELP_SECTION));
+    }
+
+    for (CommandLine command : line.getSubcommands().values()) {
+      withHelp(command);
+    }
+  }
+}

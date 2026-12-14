@@ -1,0 +1,1 @@
+`exit` that no `shutdown` came before ends `ae serve` with status 1 while a request still waits in the compile queue. Verifies `R-SERVE-22`.

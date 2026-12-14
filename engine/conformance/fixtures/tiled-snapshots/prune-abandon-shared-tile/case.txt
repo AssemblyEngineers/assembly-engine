@@ -1,0 +1,1 @@
+The manifest of the previous case is kept by a --keep, and the journal that lists its two tiles is abandoned. The journal goes and the tiles stay, since a kept manifest lists them. Verifies R-TILE-40 and R-TILE-41.

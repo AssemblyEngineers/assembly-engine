@@ -1,0 +1,1 @@
+The file at the jar's path has other bytes than the lock's fingerprint: the jar is fetched and replaces it. Verifies R-DIST-24, R-DIST-31.

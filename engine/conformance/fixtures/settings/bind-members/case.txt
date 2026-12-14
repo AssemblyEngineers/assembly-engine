@@ -1,0 +1,1 @@
+A settings block is held to its group's settings: a setting the group requires and the block leaves out is missing at the block's type, a setting written twice is duplicate at each name, and a setting the group does not declare is unknown at its name. Verifies R-SET-6.

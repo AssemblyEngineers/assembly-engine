@@ -1,0 +1,1 @@
+Two regions in one cell of the grid are two tiles. A tile is never joined to its neighbor, so the tiles depend on the regions and on nothing else. Verifies R-TILE-4.

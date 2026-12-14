@@ -1,0 +1,2 @@
+`help` is no command word of `ae`, so the line does not ask for help: it is a usage error
+`AE1003 unknown_command` with exit status 2 (R-HELP-5).

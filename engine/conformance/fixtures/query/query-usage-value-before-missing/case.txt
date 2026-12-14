@@ -1,0 +1,10 @@
+== shows
+A bad value is found as the line is read, before the end of the line shows that --min and --max are missing: invalid_value, not missing_option (R-QUERY-3, R-QUERY-12, R-QUERY-13).
+== command
+query
+--snapshot
+zz
+== exit
+2
+== stderr
+AE1003 invalid_value: The command line is not accepted: invalid_value.

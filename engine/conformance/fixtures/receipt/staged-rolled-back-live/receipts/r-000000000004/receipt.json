@@ -1,0 +1,1 @@
+{"dimension":"minecraft:overworld","index":{"after":"sha256:7f2d4645eab2bf1ca8bbf075c9d2bcff56798042b202ce1f76f2c020095052e9"},"kind":"rollback","left":[{"at":[3,0,1],"cause":"unit"},{"at":[3,1,1],"cause":"changed"}],"plan_id":"p-1642bd70e9e7f1b2","receipt_id":"r-000000000004","rolls_back":"r-000000000001","server":"live","state":"done"}

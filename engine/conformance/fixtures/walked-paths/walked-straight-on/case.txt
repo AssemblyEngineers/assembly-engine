@@ -1,0 +1,1 @@
+A walked path whose middle corner goes straight on, an `s` of 0, so each line runs to the corner moved square to the leg and on along the next leg with no arc and no meet point. Verifies `R-LOWER-382` and `R-LOWER-396`.

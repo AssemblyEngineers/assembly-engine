@@ -1,0 +1,43 @@
+single alpha {
+  at = {
+    min = [2, 0, 2]
+    max = [2, 0, 2]
+  }
+  block = "minecraft:rail"
+  turns = 1
+}
+
+single beta {
+  at = {
+    min = [4, 0, 2]
+    max = [4, 0, 2]
+  }
+  block = "minecraft:rail"
+  turns = 0
+}
+
+single delta {
+  at = {
+    min = [8, 0, 2]
+    max = [8, 0, 2]
+  }
+  block = "minecraft:glass"
+  turns = 1
+}
+
+single gamma {
+  at = {
+    min = [50, 0, 2]
+    max = [50, 0, 2]
+  }
+  block = "fixture:vane"
+  turns = 2
+}
+
+cells road {
+  box = {
+    min = [2, 0, 2]
+    max = [2, 0, 2]
+  }
+  block = "minecraft:stone"
+}

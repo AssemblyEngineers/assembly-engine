@@ -1,0 +1,6 @@
+element bust
+element cairn
+element podium
+role shapes:body body false
+write 6 0 6 minecraft:stone minecraft:air cairn shapes:body
+write 2 3 2 minecraft:grass_block[snowy=false] minecraft:air bust shapes:body

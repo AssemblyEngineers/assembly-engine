@@ -1,0 +1,1 @@
+The rollback receipt of the apply receipt of receipt-apply, whose rollback_order is [1, 0, 2], with its units in plain reverse order: the water, the slab and the lantern. The named receipt has the member, so a reader holds the units to it and refuses a receipt in the order the member replaced. Verifies R-RESTORE-15.

@@ -1,0 +1,1 @@
+A distribution file that lists the all-zero key, an encoding of a point of small order, does not match its schema: refused before any request, since a signature under that key needs no private key. Verifies R-DIST-2.

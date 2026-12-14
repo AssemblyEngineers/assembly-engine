@@ -1,0 +1,4 @@
+minecraft:badlands minecraft:grass_block 0 90814D
+minecraft:badlands minecraft:oak_leaves 0 9E814D
+minecraft:cherry_grove minecraft:grass_block 0 B6DB61
+minecraft:cherry_grove minecraft:oak_leaves 0 B6DB61

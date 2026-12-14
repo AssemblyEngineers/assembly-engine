@@ -1,0 +1,2 @@
+R-OGRAV-1 R-OGRAV-2
+Original sand directly over the removed support has no write of its own.

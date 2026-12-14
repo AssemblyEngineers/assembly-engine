@@ -1,0 +1,393 @@
+package org.assemblyengine.cli;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.PrintStream;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.engine.core.ComponentsAdded;
+import org.assemblyengine.engine.core.DiffOutcome;
+import org.assemblyengine.engine.core.Pruned;
+import org.assemblyengine.engine.core.Queried;
+import org.assemblyengine.engine.core.RollbackOutcome;
+import org.assemblyengine.engine.core.ServerInfo;
+import org.assemblyengine.engine.core.Verification;
+
+/// Writes a command's events in the rendering the command line chose. With `--json`, standard
+/// output carries only canonical JSON event lines. Otherwise findings print as finding lines on
+/// standard output and a failure as a fault line on standard error. Every line ends with a line
+/// feed, whatever the platform's line separator is.
+final class EventSink {
+  private final Rendering rendering;
+  private final PrintStream out;
+  private final PrintStream err;
+  private final InputStream in;
+  private final OutputStream protocol;
+
+  /// Holds the streams and rendering selected for a command invocation, a protocol session writing
+  /// to `out` itself.
+  EventSink(Rendering rendering, InputStream in, PrintStream out, PrintStream err) {
+    this(rendering, in, out, err, out);
+  }
+
+  /// Holds the streams and rendering selected for a command invocation, and the stream a protocol
+  /// session that writes on a thread of its own writes to.
+  EventSink(
+      Rendering rendering,
+      InputStream in,
+      PrintStream out,
+      PrintStream err,
+      OutputStream protocol) {
+    this.rendering = rendering;
+    this.in = in;
+    this.out = out;
+    this.err = err;
+    this.protocol = protocol;
+  }
+
+  InputStream input() {
+    return in;
+  }
+
+  PrintStream output() {
+    return out;
+  }
+
+  /// Standard output as a stream no other code locks, for a session whose writer may be blocked on
+  /// a client that reads nothing when the session ends.
+  OutputStream protocol() {
+    return protocol;
+  }
+
+  PrintStream error() {
+    return err;
+  }
+
+  /// Reports a protocol stream failure without writing an event to protocol output.
+  void protocolFailure(IOException failure) {
+    var wrapped =
+        new org.assemblyengine.engine.core.EngineIoException(
+            "stdio", "serve language server", failure);
+    err.print(Lines.fault(Faults.of(wrapped)) + "\n");
+  }
+
+  /// Writes one event.
+  void emit(Event event) {
+    switch (rendering) {
+      case JSON -> json(event);
+      case TEXT -> text(event);
+    }
+  }
+
+  /// Writes an event as the bytes of its canonical JSON and a line feed.
+  private void json(Event event) {
+    out.writeBytes(CanonicalJson.write(EventJson.of(event)));
+    out.print("\n");
+  }
+
+  /// Draws an event as text: nothing for the start and progress of a command, which only the JSON
+  /// stream reports, and a line for how it ended. The cases follow the order of [Event].
+  private void text(Event event) {
+    switch (event) {
+      case Event.Started _,
+          Event.Progress _,
+          Event.FixStarted _,
+          Event.FetchStarted _,
+          Event.PruneStarted _,
+          Event.FetchProgress _,
+          Event.ScenePruneStarted _,
+          Event.PlanStarted _,
+          Event.ApplyStarted _,
+          Event.RollbackStarted _,
+          Event.CheckStarted _,
+          Event.VerifyStarted _,
+          Event.DiffStarted _,
+          Event.AcceptStarted _,
+          Event.RenderStarted _,
+          Event.AssetsStarted _,
+          Event.InfoStarted _,
+          Event.QueryStarted _,
+          Event.NoteStarted _,
+          Event.ExplainStarted _,
+          Event.ComponentStarted _,
+          Event.ComponentFilesStarted _,
+          Event.SolveStarted _,
+          Event.StaleSolveStarted _,
+          Event.StaleSolveJob _,
+          Event.SolveProgress _ -> {}
+      case Event.ComponentsMet met ->
+          met.met().forEach(component -> out.print(componentLine(component) + "\n"));
+      case Event.Finished finished ->
+          out.print(
+              "files: " + finished.files() + ", rewritten: " + finished.rewritten().size() + "\n");
+      case Event.FixFinished finished ->
+          out.print(
+              "files: "
+                  + finished.files()
+                  + ", rewritten: "
+                  + finished.rewritten().size()
+                  + ", fixed: "
+                  + finished.fixed()
+                  + "\n");
+      case Event.Stored stored -> out.print("stored: " + stored.path() + "\n");
+      case Event.SnapshotsPruned pruned -> pruned(pruned.pruned());
+      // A prune of the scene store that removes nothing prints nothing.
+      case Event.SceneFilesPruned pruned -> {
+        String verb = pruned.pruned().dryRun() ? "would-remove " : "remove ";
+        pruned.pruned().paths().forEach(path -> out.print(verb + path + "\n"));
+      }
+      case Event.Planned planned -> {
+        planned.findings().forEach(finding -> out.print(Lines.finding(finding) + "\n"));
+        out.print("planned: " + planned.path() + "\n");
+      }
+      case Event.Warned warned ->
+          warned.findings().forEach(finding -> out.print(Lines.finding(finding) + "\n"));
+      case Event.Applied applied -> out.print("applied: " + applied.path() + "\n");
+      case Event.StageApplied applied -> out.print("applied: " + applied.path() + "\n");
+      case Event.StagesApplied _ -> {}
+      case Event.Rehearsed rehearsed -> out.print("dry run passed: " + rehearsed.planId() + "\n");
+      case Event.RolledBack rolledBack -> rolledBack(rolledBack.path(), rolledBack.left());
+      case Event.StageRolledBack rolledBack -> rolledBack(rolledBack.path(), rolledBack.left());
+      case Event.StagesRolledBack _ -> {}
+      case Event.Checked checked -> checked(checked);
+      case Event.Verified verified ->
+          out.print(
+              "verified: " + verified.records() + " records in " + verified.files() + " files\n");
+      case Event.Diffed diffed -> diffed(diffed.verdict());
+      case Event.Accepted accepted ->
+          out.print(
+              "accepted: "
+                  + accepted.accepted()
+                  + " records"
+                  + accepted.acceptance().map(id -> " in " + id).orElse("")
+                  + "\n");
+      case Event.Rendered rendered -> out.print("rendered: " + rendered.path() + "\n");
+      case Event.Built built -> out.print("built: " + built.path() + "\n");
+      case Event.Informed informed -> informed(informed.info());
+      case Event.QueryAnswered answered -> queried(answered.answer());
+      case Event.Noted noted -> out.print("noted: " + noted.path() + "\n");
+      case Event.Explained explained -> explained(explained.entry());
+      case Event.ViewFailed failed -> out.print(Lines.finding(failed.finding()) + "\n");
+      case Event.SolveFinished finished -> result(finished.result());
+      case Event.SolveRefused refused -> {
+        refused.result().ifPresent(this::result);
+        refused.findings().forEach(finding -> out.print(Lines.finding(finding) + "\n"));
+      }
+      case Event.StaleSolveFinished finished -> reviewed(finished.review());
+      case Event.StaleSolveRefused refused ->
+          refused.findings().forEach(finding -> out.print(Lines.finding(finding) + "\n"));
+      case Event.Refused refused ->
+          refused.findings().forEach(finding -> out.print(Lines.finding(finding) + "\n"));
+      case Event.WaitingForSolve waiting -> {
+        waiting.findings().forEach(finding -> out.print(Lines.finding(finding) + "\n"));
+        out.print("Planning is waiting for a solve.\n");
+      }
+      case Event.Failed failed -> err.print(Lines.fault(failed.fault()) + "\n");
+    }
+  }
+
+  /// Draws the review set of a run that solves every pending element: a line for each job in solve
+  /// order, then the line that says the proposals stand or fall together, or that nothing was
+  /// pending.
+  private void reviewed(List<Event.StaleSolveFinished.Reviewed> review) {
+    if (review.isEmpty()) {
+      out.print("nothing to solve\n");
+      return;
+    }
+    for (var job : review) {
+      String id = ((JsonString) Objects.requireNonNull(job.result().members().get("job"))).value();
+      out.print("solved: " + job.element() + ", proposal in .ae/jobs/" + id + "/result.json\n");
+    }
+    out.print("review set: accept or refuse these proposals together in a client\n");
+  }
+
+  private void result(org.assemblyengine.canonical.json.JsonObject result) {
+    out.print("result: ");
+    out.writeBytes(CanonicalJson.write(result));
+    out.print("\n");
+  }
+
+  /// Draws the info of a server: the game, the mod and the protocol, then the dimensions, each
+  /// after two spaces with its lowest y and height.
+  private void informed(ServerInfo info) {
+    out.print("game: " + info.game() + "\n");
+    out.print("mod: " + info.mod() + "\n");
+    out.print("protocol: " + info.protocol() + "\n");
+    out.print("dimensions:\n");
+    for (ServerInfo.Dimension dimension : info.dimensions()) {
+      out.print(
+          "  " + dimension.id() + " min_y=" + dimension.minY() + " height=" + dimension.height());
+      out.print("\n");
+    }
+  }
+
+  /// Draws the answer of a query: the snapshot, the dimension, the tick and the counts, then one
+  /// line for each run, which is its row of x, y and z and its content or `unknown`.
+  private void queried(Queried answer) {
+    out.print("snapshot: " + answer.snapshot() + "\n");
+    out.print("dimension: " + answer.dimension() + "\n");
+    out.print("tick: " + answer.tick() + "\n");
+    out.print("cells: " + answer.cells() + ", unknown: " + answer.unknown() + "\n");
+    for (Queried.Run run : answer.runs()) {
+      String content =
+          run.content().isPresent()
+              ? content(answer.palette().get(run.content().getAsInt()))
+              : "unknown";
+      out.print(
+          "x="
+              + run.fromX()
+              + ".."
+              + run.toX()
+              + " y="
+              + run.y()
+              + " z="
+              + run.z()
+              + ": "
+              + content
+              + "\n");
+    }
+  }
+
+  /// A content as its block, its properties in the order of their names inside brackets when it has
+  /// any, and its payload after a space when it has one.
+  private static String content(Queried.Content content) {
+    var text = new StringBuilder(content.block());
+    if (!content.properties().isEmpty()) {
+      var named = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+      named.putAll(content.properties());
+      text.append(
+          named.entrySet().stream()
+              .map(property -> property.getKey() + "=" + property.getValue())
+              .collect(Collectors.joining(",", "[", "]")));
+    }
+    content.payload().ifPresent(payload -> text.append(" payload=").append(payload));
+    return text.toString();
+  }
+
+  /// Draws what prune removed as one line for each file, in the order it removes them, or one line
+  /// saying there was nothing to remove. A dry run says what it would remove.
+  private void pruned(Pruned pruned) {
+    if (pruned.files().isEmpty()) {
+      out.print("nothing to remove\n");
+    }
+    String verb = pruned.dryRun() ? "would remove " : "remove ";
+    for (Pruned.File file : pruned.files()) {
+      out.print(verb + file.kind().name().toLowerCase(Locale.ROOT) + " " + file.digest() + "\n");
+    }
+  }
+
+  /// Draws a component `ae component add` met as one line: its id and fingerprint when it was
+  /// added, and its id alone when it was in the lock already.
+  private static String componentLine(ComponentsAdded.Met component) {
+    return switch (component) {
+      case ComponentsAdded.Met.Added added -> "added: " + added.id() + " " + added.fingerprint();
+      case ComponentsAdded.Met.Unchanged unchanged -> "unchanged: " + unchanged.id();
+    };
+  }
+
+  /// Draws a rollback that ended done as one line, then one line for each cell it left.
+  private void rolledBack(String path, List<RollbackOutcome.LeftCell> left) {
+    out.print("rolled back: " + path + "\n");
+    for (RollbackOutcome.LeftCell cell : left) {
+      out.print(
+          "left: " + cell.x() + " " + cell.y() + " " + cell.z() + " " + cell.cause().text() + "\n");
+    }
+  }
+
+  /// Draws the verdict of `ae check` as one line, after the finding lines of a verdict of not
+  /// checked.
+  private void checked(Event.Checked checked) {
+    String receipt = checked.receiptId();
+    switch (checked.verdict()) {
+      case Verification.Landed landed -> {
+        String skipped =
+            landed.notChecked().isEmpty()
+                ? ""
+                : ", not checked: " + String.join(", ", landed.notChecked());
+        String claimed =
+            landed
+                .claims()
+                .map(claims ->
+                    ", cells claimed: " + claims.claimed() + ", cells judged: " + claims.judged())
+                .orElse("");
+        out.print("landed: " + receipt + ", plan " + landed.planId() + claimed + skipped + "\n");
+      }
+      case Verification.Differs differs ->
+          out.print(
+              "differs: "
+                  + receipt
+                  + ", plan "
+                  + differs.planId()
+                  + ", cells differing: "
+                  + differs.cellsDiffering()
+                  + "\n");
+      case Verification.Floating floating ->
+          out.print(
+              "differs: "
+                  + receipt
+                  + ", plan "
+                  + floating.planId()
+                  + ", physical findings: "
+                  + floating.physicalFindings()
+                  + "\n");
+      case Verification.NotChecked notChecked -> {
+        notChecked.findings().forEach(finding -> out.print(Lines.finding(finding) + "\n"));
+        out.print("not checked: " + receipt + "\n");
+      }
+    }
+  }
+
+  /// Draws the verdict of `ae index diff` as one line, after the finding lines of a verdict of not
+  /// checked.
+  private void diffed(DiffOutcome verdict) {
+    switch (verdict) {
+      case DiffOutcome.Agrees agrees -> out.print("agrees: " + agrees.read() + " records\n");
+      case DiffOutcome.Drifted drifted ->
+          out.print(
+              "drifted: "
+                  + drifted.drifted()
+                  + " of "
+                  + drifted.read()
+                  + " records read, receipts "
+                  + String.join(", ", drifted.receipts())
+                  + "\n");
+      case DiffOutcome.NotChecked notChecked -> {
+        out.print(Lines.finding(notChecked.finding()) + "\n");
+        out.print("not checked\n");
+      }
+    }
+  }
+
+  /// Draws a catalog entry as the code and name, then a line for each member, each on one line
+  /// however long, then the example.
+  private void explained(Catalog.Entry entry) {
+    out.print(entry.code() + " " + entry.name() + "\n");
+    out.print("severity: " + entry.severity() + "\n");
+    out.print("owner: " + entry.owner() + "\n");
+    out.print("downgradable: " + (entry.downgradable() ? "yes" : "no") + "\n");
+    out.print("causes: " + String.join(", ", entry.causes()) + "\n");
+
+    out.print("message: " + entry.message() + "\n");
+    out.print("remedy: " + entry.remedy() + "\n");
+    out.print("explanation: " + entry.explanation() + "\n");
+
+    out.print("example:\n");
+    example(entry.example());
+  }
+
+  /// Draws an example one line for each line it holds, after two spaces. A final line feed ends the
+  /// last line and starts none, and an empty line stays empty.
+  private void example(String example) {
+    String lines = example.endsWith("\n") ? example.substring(0, example.length() - 1) : example;
+    for (String line : lines.split("\n", -1)) {
+      out.print((line.isEmpty() ? "" : "  " + line) + "\n");
+    }
+  }
+}

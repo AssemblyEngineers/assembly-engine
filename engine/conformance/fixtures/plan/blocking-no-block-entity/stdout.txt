@@ -1,0 +1,2 @@
+AE5001 no_block_entity at floor.ae:1:7: The cells of floor cannot be planned: no_block_entity.
+planned: .ae/plans/p-62ce290513b533c9

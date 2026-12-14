@@ -1,0 +1,2 @@
+building|4|minecraft:stone_bricks|minecraft:air|-
+tunnel|4|minecraft:stone_bricks|minecraft:air|building

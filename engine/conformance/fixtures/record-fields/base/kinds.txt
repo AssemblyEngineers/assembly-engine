@@ -1,0 +1,12 @@
+kind terrace
+member rows RECORDS required
+field rows box BOX required
+field rows step NUMBER required
+field rows width NUMBER optional
+field rows shape CHOICE optional contour axis
+field rows slope NUMBER optional
+field rows face ELEMENT optional
+kind loose
+member rows RECORDS required
+field rows width NUMBER optional
+field rows face ELEMENT optional

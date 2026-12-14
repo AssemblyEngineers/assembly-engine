@@ -1,0 +1,13 @@
+AE2005 duplicate_name floor.ae 1:7
+AE2480 kernel_name views.ae 1:6
+AE2480 kernel_name views.ae 9:6
+AE2004 unsupported_look views.ae 18:10
+AE2004 quoted_word views.ae 26:10
+AE2004 wrong_type views.ae 34:10
+AE2005 duplicate_name views.ae 41:6
+AE2005 duplicate_name views.ae 49:6
+AE2005 duplicate_name views.ae 57:6
+AE2003 missing views.ae 65:1 look
+AE2003 missing views.ae 72:1 box
+AE2320 unknown_element views.ae 76:6
+AE2470 unknown_element views.ae 80:11

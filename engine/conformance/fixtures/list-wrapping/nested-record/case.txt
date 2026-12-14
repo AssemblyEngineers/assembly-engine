@@ -1,0 +1,1 @@
+The list would make a line of 119 beside a block's own members and makes 121 inside a record, where the braces indent it by two more spaces, so it is wrapped. Verifies R-WRAP-2.

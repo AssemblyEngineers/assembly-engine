@@ -1,0 +1,1 @@
+A note names at least one render, so a command line with --by and no --render is missing an option.

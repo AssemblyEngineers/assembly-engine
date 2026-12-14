@@ -1,0 +1,8 @@
+findings:
+AE5001 block_entity b_two_causes
+AE5001 no_block_entity b_two_causes
+AE5001 no_block_entity d_plain_family
+AE5001 undeclared_field a_both
+AE5001 undeclared_field c_one_cause
+cells:
+6,0,0|e_plain_no_text|write|-

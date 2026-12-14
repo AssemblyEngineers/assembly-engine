@@ -1,0 +1,8 @@
+kind route
+member top NUMBER required
+member bottom NUMBER required
+member top_half NUMBER required
+member bottom_half NUMBER required
+member min_third NUMBER required
+member big_ratio NUMBER required
+member tiny_ratio NUMBER required

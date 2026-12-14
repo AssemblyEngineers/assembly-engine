@@ -1,0 +1,7 @@
+cells bough {
+  box = {
+    min = [10, 1, 12]
+    max = [12, 1, 12]
+  }
+  block = "minecraft:oak_leaves"
+}

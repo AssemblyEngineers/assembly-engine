@@ -1,0 +1,1 @@
+A view that is a Name but neither top, iso nor a view the plan's views.json holds is refused with AE7002 unknown_view once the plan is read and before the stored snapshot is read, so a plan whose stored snapshot is missing is refused for the view, not with AE8003 unknown (R-RNDR-4, R-RNDR-71).

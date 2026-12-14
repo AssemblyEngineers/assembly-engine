@@ -1,0 +1,16 @@
+# The author fixes the design while a compile of the old inputs is stuck. At the limit the old
+# inputs are blocked, and since the current inputs are other ones, a compile of them is scheduled.
+client notify textDocument/didChange 500 identity=a
+compile takes
+compile starts a
+client notify textDocument/didChange 500 identity=b
+compile past-limit
+= blocked a
+= scheduled yes
+= started compile 2
+= compile textDocument/didChange
+client request 1 ae/elements 100
+= blocked -
+= compile textDocument/didChange | #1 ae/elements
+compile starts b
+= scheduled no

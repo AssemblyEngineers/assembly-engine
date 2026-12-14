@@ -1,0 +1,5 @@
+{
+  "minecraft:dirt": {
+    "mask": {"properties": [], "fields": [], "transition": ["minecraft:mycelium"]}
+  }
+}

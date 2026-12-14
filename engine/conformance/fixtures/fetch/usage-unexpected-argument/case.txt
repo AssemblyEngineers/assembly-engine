@@ -1,0 +1,1 @@
+A word where an option should be is an unexpected argument.

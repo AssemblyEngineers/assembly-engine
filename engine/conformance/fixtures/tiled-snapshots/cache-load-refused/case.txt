@@ -1,0 +1,1 @@
+The entry holds a snapshot when a compile selects a manifest that lists a tile the store does not have. The reader refuses the load, and the entry stays, so the next compile of the snapshot reuses it. Verifies R-TILE-38.

@@ -1,0 +1,2 @@
+AE8011 shared_family .ae/components/730da89ccc8a49e6ee0fd31e4e23f297e9ceef8c7c997caa87b28ce1aae64a95.jar minecraft:chest
+AE8011 shared_family .ae/components/8061350c817d96082a70b4a1ced2a7916d3fb8181e2772fbd393bb2dfac11d2d.jar minecraft:chest

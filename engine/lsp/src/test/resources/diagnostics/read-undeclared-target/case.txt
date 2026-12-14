@@ -1,0 +1,3 @@
+An element member that names an element no design file declares.
+base: shapes
+inputs: none

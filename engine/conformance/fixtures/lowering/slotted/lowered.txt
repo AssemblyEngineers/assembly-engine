@@ -1,0 +1,12 @@
+causeway 0 sweep at(2,0,8);at(8,0,8);at(8,0,2) 0 0 shapes:body body false rail minecraft:dirt
+causeway 0 slot at(2,0,8);at(8,0,8);at(8,0,2) posts 1 0 3
+cleat part 0 0 0 shapes:body body false bollard minecraft:stone
+cleat part 1 0 0 shapes:body body false bollard minecraft:oak_stairs[facing=east]
+fender part 0 0 0 shapes:body body false bollard minecraft:bedrock
+fender part 1 0 0 shapes:body body false bollard minecraft:oak_stairs[facing=east]
+quay 0 sweep at(14,0,4);at(12,0,4);at(12,0,6) 0 0 shapes:body body false rail minecraft:dirt
+quay 0 slot at(14,0,4);at(12,0,4);at(12,0,6) posts 0 1 1
+stake part 0 0 0 shapes:body body false bollard minecraft:stone
+stake part 1 0 0 shapes:body body false bollard minecraft:oak_stairs[facing=east]
+verge 0 sweep at(-1,0,14);at(-1,0,12);at(-1,0,10) 0 0 shapes:body body false rail minecraft:dirt
+verge 0 slot at(-1,0,14);at(-1,0,12);at(-1,0,10) posts 1 0 2

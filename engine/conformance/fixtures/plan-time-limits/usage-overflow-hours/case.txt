@@ -1,0 +1,1 @@
+`--time-limit 1193047h` is a usage error: the number is held to 24 hours as written, so a product of hours and 3600 that wraps in a 32-bit count to 1904 seconds is not a duration (R-TLIMIT-2, R-TLIMIT-3).

@@ -1,0 +1,6 @@
+compile aa01: load snapshot aa01
+compile aa: refused ambiguous
+compile aa01: reuse
+compile aa01: refused unknown
+compile aa01: reuse
+compile ff: refused unknown

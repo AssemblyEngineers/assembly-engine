@@ -1,0 +1,38 @@
+[
+  {
+    "compile":1,"snapshot":"95a628507584c871dbee8a7971fe1cbcd596524942186d4e1f2820db8dc09eaf","stale":false,"versions":{},
+    "element":{"component":"fixture.presentation","kind":"profile","name":"unset"},
+    "groups":[{"id":"style","label":"Style"},{"id":"shape","label":"Shape"}],
+    "members":[
+      {"name":"height","type":"INTEGER","presence":"optional","words":null,"fields":null,"value":null,"range":null,"default":3,"description":"Height above the row origin.","group":"shape","label":"Height","maximum":10,"minimum":0,"unit":"blocks"},
+      {"name":"grade","type":"NUMBER","presence":"optional","words":null,"fields":null,"value":null,"range":null,"default":"3/2","label":"Grade","maximum":"5/2","minimum":"1/2"},
+      {"name":"mode","type":"CHOICE","presence":"optional","words":["change","hold","match"],"fields":null,"value":null,"range":null,"choices":[{"description":"Use the proposed profile.","label":"Change","word":"change"},{"description":"Keep the existing profile.","label":"Hold","word":"hold"}],"default":"hold","group":"style"},
+      {"name":"rows","type":"RECORDS","presence":"required","words":null,"value":[{"area":{"min":[0,0,0],"max":[0,0,0]}}],"range":{"start":{"line":1,"character":9},"end":{"line":1,"character":57}},"label":"Rows","singular":"Row","fields":[
+        {"name":"area","type":"BOX","words":null,"label":"Area"},
+        {"name":"rise","type":"INTEGER","presence":"optional","words":null,"default":1,"description":"Rise at the *row* origin 🧱.","group":"shape","label":"Rise","unit":"blocks"},
+        {"name":"slope","type":"NUMBER","presence":"optional","words":null,"default":"5/2"},
+        {"name":"edge","type":"CHOICE","presence":"optional","words":["closed","open"],"choices":[{"description":"Leave the edge open.","label":"Open","word":"open"}],"default":"open"}
+      ]},
+      {"name":"material","type":"RESOURCE_ID","presence":"optional","words":null,"fields":null,"value":null,"range":null},
+      {"name":"width","type":"INTEGER","presence":"optional","words":null,"fields":null,"value":null,"range":null}
+    ]
+  },
+  {
+    "compile":1,"snapshot":"95a628507584c871dbee8a7971fe1cbcd596524942186d4e1f2820db8dc09eaf","stale":false,"versions":{},
+    "element":{"component":"fixture.presentation","kind":"profile","name":"written"},
+    "groups":[{"id":"style","label":"Style"},{"id":"shape","label":"Shape"}],
+    "members":[
+      {"name":"height","type":"INTEGER","presence":"optional","words":null,"fields":null,"value":12,"range":{"start":{"line":5,"character":11},"end":{"line":5,"character":13}},"default":3,"description":"Height above the row origin.","group":"shape","label":"Height","maximum":10,"minimum":0,"unit":"blocks"},
+      {"name":"grade","type":"NUMBER","presence":"optional","words":null,"fields":null,"value":"2","range":{"start":{"line":6,"character":10},"end":{"line":6,"character":11}},"default":"3/2","label":"Grade","maximum":"5/2","minimum":"1/2"},
+      {"name":"mode","type":"CHOICE","presence":"optional","words":["change","hold","match"],"fields":null,"value":"change","range":{"start":{"line":7,"character":9},"end":{"line":7,"character":15}},"choices":[{"description":"Use the proposed profile.","label":"Change","word":"change"},{"description":"Keep the existing profile.","label":"Hold","word":"hold"}],"default":"hold","group":"style"},
+      {"name":"rows","type":"RECORDS","presence":"required","words":null,"value":[{"area":{"min":[1,0,0],"max":[1,0,0]},"rise":0,"slope":"1","edge":"closed"}],"range":{"start":{"line":8,"character":9},"end":{"line":8,"character":90}},"label":"Rows","singular":"Row","fields":[
+        {"name":"area","type":"BOX","words":null,"label":"Area"},
+        {"name":"rise","type":"INTEGER","presence":"optional","words":null,"default":1,"description":"Rise at the *row* origin 🧱.","group":"shape","label":"Rise","unit":"blocks"},
+        {"name":"slope","type":"NUMBER","presence":"optional","words":null,"default":"5/2"},
+        {"name":"edge","type":"CHOICE","presence":"optional","words":["closed","open"],"choices":[{"description":"Leave the edge open.","label":"Open","word":"open"}],"default":"open"}
+      ]},
+      {"name":"material","type":"RESOURCE_ID","presence":"optional","words":null,"fields":null,"value":null,"range":null},
+      {"name":"width","type":"INTEGER","presence":"optional","words":null,"fields":null,"value":null,"range":null}
+    ]
+  }
+]

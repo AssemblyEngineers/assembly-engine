@@ -1,0 +1,1 @@
+A cell changed since the apply, so the rollback fails with expectation_failed: the rollback receipt is failed, the applied receipt stays done, the store is the receipt fixture rollback-failed, and the finding AE6007 is placed at the rollback receipt.

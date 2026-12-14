@@ -1,0 +1,5 @@
+GET /v1/info Bearer sandbox-key
+GET /v1/registry Bearer sandbox-key
+PUT /v1/protections Bearer sandbox-key
+POST /v1/transactions Bearer sandbox-key
+GET /v1/transactions/tx-d6756ac2fe2f0ccccffacee6e8164275399164ac671a0e8dd73d1e6fa5a16b83 Bearer sandbox-key

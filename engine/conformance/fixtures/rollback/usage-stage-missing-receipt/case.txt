@@ -1,0 +1,1 @@
+--stage alone is read first and the arguments after it are the ones the table of section 2 reads: none, so missing_option (R-ROLLBACK-4, R-ROLLBACK-140).

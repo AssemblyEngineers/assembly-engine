@@ -1,0 +1,1 @@
+The padded road of corridor-diagonal-origin with the row of chunks at cz 0 left out: the cell 0,0 is outside every tile, so an element that sets it is refused, and the cells around it have margin gaps. Verifies R-TILE-35.

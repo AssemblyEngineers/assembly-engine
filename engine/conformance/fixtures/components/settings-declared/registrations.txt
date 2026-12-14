@@ -1,0 +1,6 @@
+aborting fixture.settings
+dependent fixture.settings
+lazy fixture.settings
+reported fixture.settings
+route fixture.settings
+ruled fixture.settings

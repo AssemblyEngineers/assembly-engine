@@ -1,0 +1,3 @@
+{"command":"prune scene","event":"started"}
+{"dry_run":false,"event":"finished","paths":[".ae/scene/.scratch-2",".ae/scene/tiles/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json"]}
+exit 0

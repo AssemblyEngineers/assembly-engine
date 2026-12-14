@@ -1,0 +1,47 @@
+# A response one byte past the bound is replaced by an error that names the bound, and the session
+# goes on. A client that is still reading may hold more than the bound and is not ended, and one that
+# stalled and then read again is reading. A client that stops reading for 30 seconds is not ended
+# while its unread messages are at the bound, and is ended when they pass it.
+client request 3 textDocument/hover 100
+compile takes
+compile answers 3 67108865
+= client #3 error -32803 Response too large 67108864
+client reads
+= exit -
+client request 1 textDocument/hover 100
+compile takes
+compile answers 1 67108864
+client request 2 textDocument/hover 100
+compile takes
+compile answers 2 1
+= client #1 result | #2 result
+= exit -
+client reads
+client reads
+= client -
+client stalls
+client request 4 textDocument/hover 100
+compile takes
+compile answers 4 1
+client reads
+client request 5 textDocument/hover 100
+compile takes
+compile answers 5 67108864
+client request 6 textDocument/hover 100
+compile takes
+compile answers 6 1
+= client #5 result | #6 result
+= exit -
+client reads
+client reads
+client request 7 textDocument/hover 100
+compile takes
+compile answers 7 67108864
+client stalls
+= client #7 result
+= exit -
+client request 8 textDocument/hover 100
+compile takes
+compile answers 8 1
+= client -
+= exit 1

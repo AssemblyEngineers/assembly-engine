@@ -1,0 +1,1 @@
+A block whose rotation has an origin of 1e30: the request is refused. Verifies R-SCENE-14, R-SCENE-70 and R-SCENE-73.

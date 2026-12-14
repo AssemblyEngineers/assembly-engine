@@ -1,0 +1,1 @@
+A brace whose upper end, 7 above the deck, is at y 71, above the site's bounds, while the deck is inside them: the sweep sets no cell and gets `AE5001`, `outside_bounds` (`R-LOWER-417`).

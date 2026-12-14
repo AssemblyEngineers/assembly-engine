@@ -1,0 +1,6 @@
+kind ridge
+member radius INTEGERS required
+member offsets INTEGERS optional minimum -9223372036854775808 maximum 9223372036854775807 unit blocks singular corner
+member width INTEGER optional
+group terrain
+member heights INTEGERS optional minimum -9223372036854775808 maximum 9223372036854775807 unit blocks

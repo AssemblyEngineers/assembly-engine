@@ -1,0 +1,2 @@
+AE4170 open_seam dot.ae 1:6
+AE4170 open_seam tie.ae 1:6

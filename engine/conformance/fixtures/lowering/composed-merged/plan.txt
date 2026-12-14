@@ -1,0 +1,9 @@
+element aa
+element bb
+element ra
+element rb
+role composed:body body false
+role composed:overlay overlay false
+write 1 0 2 minecraft:oak_fence[east=true,north=true,south=false,waterlogged=false,west=false] minecraft:air aa composed:overlay bb
+write 2 0 2 minecraft:bedrock minecraft:air rb composed:body
+write 1 1 2 minecraft:oak_fence[east=true,north=true,south=false,waterlogged=false,west=false] minecraft:air ra composed:overlay

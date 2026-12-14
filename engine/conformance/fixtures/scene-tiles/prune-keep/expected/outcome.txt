@@ -1,0 +1,4 @@
+remove .ae/scene/.scratch-1
+remove .ae/scene/cells/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.json
+remove .ae/scene/tiles/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json
+exit 0

@@ -1,0 +1,4 @@
+invalid
+An element whose box leaves the site's bounds, which the form stage would refuse, and whose
+block id is malformed. A compile with binding findings stops before the form stage, so only
+the binding finding is reported. Verifies `R-LANG-18`, `R-LANG-26`.

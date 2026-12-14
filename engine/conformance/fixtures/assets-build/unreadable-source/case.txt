@@ -1,0 +1,25 @@
+== shows
+A source the system refuses to read ends the run at that source with an I/O failure and exit status 4, though the pack before it is missing and would be refused: no refusal is judged. `progress` was emitted for the two sources before it only (R-ASSETS-27, R-ASSETS-34).
+== needs
+not running as root
+== exit
+4
+== stdout
+{"command":"assets build","event":"started","game":"1.20.1","out":"out.zip"}
+{"done":1,"event":"progress","total":3}
+{"done":2,"event":"progress","total":3}
+{"event":"failed","fault":{"kind":"io","message":"reading the file failed: AccessDeniedException","path":"locked.zip"}}
+== command
+--json
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--pack
+missing.zip
+--pack
+locked.zip
+--out
+out.zip

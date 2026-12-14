@@ -1,0 +1,5 @@
+blocking: true
+a_deck|2|AE4170 open_seam|-1,0,0
+b_deck|2|AE4170 open_seam|2,0,5
+bad|0|AE3003 terminal_outside|-
+held|1|-|-

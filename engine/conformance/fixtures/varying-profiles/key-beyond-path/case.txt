@@ -1,0 +1,1 @@
+Two joined keys listed out of order, the first at station 16 of a path of 9 stations: the keys are taken in the order of their positions (`R-LOWER-402`), and every station lies between them, so the height goes up 1 a station toward the key past the path (`R-LOWER-405`).

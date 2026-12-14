@@ -1,0 +1,1 @@
+The line is 120 code points and 130 bytes in UTF-8, so a count of bytes would wrap it and the count of code points does not. Verifies R-WRAP-3.

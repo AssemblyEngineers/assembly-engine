@@ -1,0 +1,46 @@
+segmented
+bounds -16 0 -16 47 47 47
+corner 0 20 0 0
+corner 16 20 0 0
+key station 0
+section 0 0 0 deck deck
+section 0 12 12 cable cable
+key station 1
+section 0 0 0 deck deck
+section 0 10 10 cable cable
+key station 2
+section 0 0 0 deck deck
+section 0 8 8 cable cable
+key station 3
+section 0 0 0 deck deck
+section 0 7 7 cable cable
+key station 4
+section 0 0 0 deck deck
+section 0 5 5 cable cable
+key station 5
+section 0 0 0 deck deck
+section 0 4 4 cable cable
+key station 7
+section 0 0 0 deck deck
+section 0 3 3 cable cable
+key station 10
+section 0 0 0 deck deck
+section 0 4 4 cable cable
+key station 12
+section 0 0 0 deck deck
+section 0 5 5 cable cable
+key station 13
+section 0 0 0 deck deck
+section 0 7 7 cable cable
+key station 14
+section 0 0 0 deck deck
+section 0 8 8 cable cable
+key station 15
+section 0 0 0 deck deck
+section 0 10 10 cable cable
+key station 16
+section 0 0 0 deck deck
+section 0 12 12 cable cable
+brace cable 0 0 deck 0 0 0 3 0 hanger_flat hanger_gentle hanger_diagonal hanger_steep
+brace deck 0 0 cable 0 3 0 17 0 tower_flat tower_gentle tower_diagonal tower_steep
+brace deck 0 0 cable 0 3 0 17 16 tower_flat tower_gentle tower_diagonal tower_steep

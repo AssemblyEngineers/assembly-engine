@@ -1,0 +1,6 @@
+{
+  "components": {
+    "fixture.system_loader": "sha256:76df1b3390267015bfda637526641d1cce19b94c7ec51e29ea383c241dc3527c"
+  },
+  "libraries": {}
+}

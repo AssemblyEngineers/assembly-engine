@@ -1,0 +1,6 @@
+{
+  "minecraft:torch": {
+    "mask": {"properties": [], "fields": [], "transition": []},
+    "raises_post": false
+  }
+}

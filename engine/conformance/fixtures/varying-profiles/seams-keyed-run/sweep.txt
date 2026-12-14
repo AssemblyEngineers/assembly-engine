@@ -1,0 +1,9 @@
+segmented
+corner 0 64 0 0
+corner 4 64 0 0
+key station 0
+section 0 0 2 p c
+section 1 0 0 q d
+key station 4
+section 0 -1 0 p c
+section 1 0 0 q d

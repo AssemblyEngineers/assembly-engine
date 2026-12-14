@@ -1,0 +1,6 @@
+solver test.chain lay carried earthwork road
+accepted bridge
+accepted cut
+accepted trunk
+misplaced test.chain
+interrupt trunk

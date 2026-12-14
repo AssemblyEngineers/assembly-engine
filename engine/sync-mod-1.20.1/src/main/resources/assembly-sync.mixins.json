@@ -1,0 +1,24 @@
+{
+  "required": true,
+  "package": "org.assemblyengine.sync.mod.v1_20_1.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [],
+  "server": [
+    "ByteArrayTagTypeMixin",
+    "ChunkMapAccessor",
+    "ChunkMapMixin",
+    "CompoundTagTypeMixin",
+    "DedicatedServerMixin",
+    "IntArrayTagTypeMixin",
+    "LevelMixin",
+    "ListTagTypeMixin",
+    "LongArrayTagTypeMixin",
+    "MinecraftServerMixin",
+    "RegionFileMixin",
+    "RegionFileStorageMixin",
+    "ServerLevelMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

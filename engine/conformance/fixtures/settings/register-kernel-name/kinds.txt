@@ -1,0 +1,6 @@
+component example.transport
+kind settings
+kind route
+component example.earthworks
+kind view
+kind cells

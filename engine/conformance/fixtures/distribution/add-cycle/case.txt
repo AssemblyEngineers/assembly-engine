@@ -1,0 +1,1 @@
+fixture.north and fixture.south require each other. Each is added once, and the walk ends when it meets a component it has. Verifies R-DIST-22.

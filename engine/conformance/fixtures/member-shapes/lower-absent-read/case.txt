@@ -1,0 +1,1 @@
+A lowerer that reads through an optional element member the design left out is refused with dependency at the read, since the element had no publisher for it and was called. The element that names it as a publisher gets dependency in turn without being called, and an unrelated road is lowered. Verifies R-SHAPE-28 and R-SHAPE-40.

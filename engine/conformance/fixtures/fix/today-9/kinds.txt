@@ -1,0 +1,39 @@
+component transport
+kind route
+member class RESOURCE_ID required
+member points POSITIONS required
+component infrastructure
+kind bridge_type
+member family CHOICE optional arch beam
+member max_span INTEGER optional
+member supports RECORDS optional
+field supports part CHOICE required pier abutment
+field supports footprint BOX required
+field supports every INTEGER optional
+field supports at CHOICE optional start end
+field supports cap CHOICE optional pier_cap plain_cap
+field supports bearing CHOICE optional fixed sliding
+field supports wing_walls CHOICE optional splayed straight
+field supports rail CHOICE optional parapet_end none
+member shape RECORDS optional
+field shape at NUMBER required
+field shape below_deck INTEGER required
+kind bridge
+member carries ELEMENT required
+member from INTEGER required
+member to INTEGER required
+member type ELEMENT required
+member kit DATA_FILE optional
+kind lamp_post part
+member every INTEGER required
+member part CHOICE required lamp lantern
+component earthworks
+kind earthwork
+member areas RECORDS optional
+field areas box BOX required
+member pads RECORDS optional
+field pads box BOX required
+field pads level INTEGER required
+member fits ELEMENTS optional
+member edges ELEMENTS optional
+member replant CHOICE optional none grass trees

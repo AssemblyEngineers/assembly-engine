@@ -1,0 +1,2 @@
+AE4170 open_seam at road.ae:1:6: The cells of road leave a seam with nothing to meet.
+planned: .ae/plans/p-3c80c8188ed1fa9b

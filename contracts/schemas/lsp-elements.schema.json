@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Language server elements result",
+  "type": "object",
+  "required": ["versions", "snapshot", "stale", "elements"],
+  "additionalProperties": false,
+  "properties": {
+    "versions": {
+      "type": "object",
+      "additionalProperties": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}
+    },
+    "snapshot": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+    "stale": {"type": "boolean"},
+    "elements": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/element"}
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"snapshot": {"type": "null"}}},
+      "then": {
+        "properties": {
+          "versions": {"maxProperties": 0},
+          "stale": {"const": true},
+          "elements": {"maxItems": 0}
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "position": {
+      "type": "object",
+      "required": ["line", "character"],
+      "additionalProperties": false,
+      "properties": {
+        "line": {"type": "integer", "minimum": 0},
+        "character": {"type": "integer", "minimum": 0}
+      }
+    },
+    "range": {
+      "type": "object",
+      "required": ["start", "end"],
+      "additionalProperties": false,
+      "properties": {
+        "start": {"$ref": "#/$defs/position"},
+        "end": {"$ref": "#/$defs/position"}
+      }
+    },
+    "point": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {"type": "integer"}
+    },
+    "box": {
+      "type": "object",
+      "required": ["min", "max"],
+      "additionalProperties": false,
+      "properties": {
+        "min": {"$ref": "#/$defs/point"},
+        "max": {"$ref": "#/$defs/point"}
+      }
+    },
+    "element": {
+      "type": "object",
+      "required": ["name", "kind", "component", "path", "range", "lowered"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string"},
+        "kind": {"type": "string"},
+        "component": {"type": "string"},
+        "path": {"type": "string"},
+        "range": {"$ref": "#/$defs/range"},
+        "box": {"$ref": "#/$defs/box"},
+        "lowered": {"type": "boolean"}
+      },
+      "allOf": [{
+        "if": {"properties": {"lowered": {"const": false}}},
+        "then": {"not": {"required": ["box"]}}
+      }]
+    }
+  }
+}

@@ -1,0 +1,1 @@
+`ae --json explain AE2001` writes started and finished as an event stream, the causes as an array and the example with its line feeds escaped.

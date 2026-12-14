@@ -1,0 +1,19 @@
+== shows
+A mod that is no zip file is refused with `not_a_zip`, named by the `--mods` value, one `/` and its file name, though the value already ends in `/` (R-ASSETS-9).
+== exit
+1
+== stdout
+AE7020 not_a_zip: The asset input mods/broken.jar cannot be used: not_a_zip.
+== findings
+AE7020 not_a_zip - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--mods
+mods/
+--out
+out.zip

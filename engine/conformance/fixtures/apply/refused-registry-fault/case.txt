@@ -1,0 +1,1 @@
+A sandbox that refuses GET /v1/registry with a 500 fault, a refusal of that route whose status is its code's status, is refused with one AE6001 whose cause is the refusal's code (R-RCPT-49), with no receipt written and no transaction sent (R-RCPT-55).

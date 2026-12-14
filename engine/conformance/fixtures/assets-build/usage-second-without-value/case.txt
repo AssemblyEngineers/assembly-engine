@@ -1,0 +1,16 @@
+== shows
+`--out` given a second time with no value after it is `unexpected_argument`, not `missing_option` (R-ASSETS-3, R-ASSETS-4, R-ASSETS-6).
+== command
+assets
+build
+--game
+1.20.1
+--client
+c.jar
+--out
+o.zip
+--out
+== exit
+2
+== stderr
+AE1003 unexpected_argument: The command line is not accepted: unexpected_argument.

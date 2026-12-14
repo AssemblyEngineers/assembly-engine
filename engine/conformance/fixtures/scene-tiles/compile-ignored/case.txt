@@ -1,0 +1,1 @@
+A request for the world layer alone that gives a compile identity when the session has no compile: the identity is ignored, the request is answered, the result says no compile, and the tile is the one the first case writes under the same key. Verifies R-SCENE-7 and R-SCENE-21.

@@ -1,0 +1,6 @@
+fetch
+registry
+--servers
+servers.json
+--server
+mian

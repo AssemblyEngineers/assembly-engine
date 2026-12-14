@@ -1,0 +1,1 @@
+Both stages of the staged plan are rolled back by naming the door's receipt with --stage: the floor's stage first, then the door's, each with its own info, rollback receipt, transaction and unmerge, and the store is the receipt fixture staged-rolled-back.

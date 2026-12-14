@@ -1,0 +1,7 @@
+cells bars {
+  box = {
+    min = [5, 0, 5]
+    max = [5, 0, 5]
+  }
+  block = "minecraft:iron_bars"
+}

@@ -1,0 +1,27 @@
+== shows
+A mod gives the jars in `META-INF/jars` and `META-INF/jarjar` as nested mods, in the order of their entry names, each right after the jar that holds it, so `lib-a.jar` wins over `lib-b.jar` and `lib-b.jar` over `m.jar`. A jar in `META-INF/other` or below `META-INF/jars/sub` is no nested jar, and nor is a file of those folders that does not end in `.jar`. Progress counts the mods folder's jars, not the nested ones (R-ASSETS-15, R-ASSETS-17, R-ASSETS-27).
+== exit
+0
+== stdout
+{"command":"assets build","event":"started","game":"1.20.1","out":"out.zip"}
+{"done":1,"event":"progress","total":2}
+{"done":2,"event":"progress","total":2}
+{"entries":4,"event":"finished","path":"out.zip","sha256":"sha256:df8e7be5bd6c4fbb9d1cfb254ec1260032477557311f01d39c6e838c07838bc3"}
+== archive
+sha256:df8e7be5bd6c4fbb9d1cfb254ec1260032477557311f01d39c6e838c07838bc3
+assembly-assets.json {"game":"1.20.1","sources":[{"kind":"client","name":"client.jar","supplied":2},{"kind":"mod","name":"m.jar","supplied":0},{"kind":"mod","name":"m.jar!/META-INF/jarjar/lib-b.jar","supplied":0},{"kind":"mod","name":"m.jar!/META-INF/jars/lib-a.jar","supplied":1}]}
+assets/minecraft/blockstates/stone.json client blockstate of stone
+assets/minecraft/models/block/stone.json client model of stone
+assets/minecraft/textures/block/stone.png lib-a texture of stone
+== command
+--json
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--mods
+mods
+--out
+out.zip

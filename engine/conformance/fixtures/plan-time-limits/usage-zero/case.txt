@@ -1,0 +1,1 @@
+`--time-limit 0s` is a usage error: the shortest limit is 1s, and a limit that has run out before the run starts decides nothing (R-TLIMIT-2, R-TLIMIT-3).

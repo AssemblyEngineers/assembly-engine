@@ -1,0 +1,5 @@
+{
+  "minecraft:grass_block": {
+    "mask": {"properties": ["snowy"], "fields": [], "transition": ["minecraft:dirt"]}
+  }
+}

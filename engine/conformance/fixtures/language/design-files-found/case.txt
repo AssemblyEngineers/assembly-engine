@@ -1,0 +1,6 @@
+valid
+Which files are design files. Files ending in `.ae` in the site directory and its
+subdirectories are, including one under a `data` directory that is not at the root. Files
+under `data/` at the root, under a directory whose name starts with `.`, and files with
+another ending are not, so their contents, which do not parse, raise nothing. Verifies
+`R-LANG-3`.

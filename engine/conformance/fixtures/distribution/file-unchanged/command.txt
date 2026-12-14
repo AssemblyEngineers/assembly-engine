@@ -1,0 +1,4 @@
+component
+add
+--file
+bedrock.jar

@@ -1,0 +1,1 @@
+The site's ae.lock holds a lone brace, which is no JSON text, so the registry refuses the lock and the check counts the designs as changed whatever they hold. Every cell of the applied plan is in place and every design is as it was applied, so AE6010 designs_changed is the one finding, and the check still loads no component.

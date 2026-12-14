@@ -1,0 +1,1 @@
+The store after the fetch of fetch-fresh: its three new tiles and its manifest, and the two tiles of the earlier fetch, whose journal the new fetch removed. Nothing lists the two earlier tiles, so a prune that keeps the new manifest removes them. Verifies R-TILE-41.

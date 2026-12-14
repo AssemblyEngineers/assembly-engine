@@ -1,0 +1,15 @@
+cells:
+30,0,-1|e_turn3|in_place|CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABXNvbGlkAQAFd2lkdGgDAA==
+0,0,0|a_east|write|CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABWFycm93AQAFd2lkdGgDAA==
+1,0,0|b_lamp|write|CgAAAQAEZ2xvdwEA
+19,0,0|d_turn2|in_place|CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABXNvbGlkAQAFd2lkdGgDAA==
+10,0,1|c_turn1|in_place|CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABXNvbGlkAQAFd2lkdGgDAA==
+masks:
+roadmarks:lamp|{"fields":[],"properties":[],"transition":[]}
+roadmarks:marker|{"fields":[["Owner"]],"properties":[],"transition":[]}
+fidelity:
+roadmarks:lamp|ok
+roadmarks:marker|ok
+sample:
+roadmarks:lamp|passes
+roadmarks:marker|passes

@@ -1,0 +1,1 @@
+With --abandon-fetches prune removes a manifest nothing keeps, two journals and the files of the store that nothing reaches. The manifest goes first, then the two journals in ascending digest order, then the four files in ascending digest order. Verifies R-TILE-41 and R-TILE-42.

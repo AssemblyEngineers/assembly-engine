@@ -1,0 +1,1 @@
+The engine part of fixture.canals names Lock, which only its own authoring part holds, with a class literal. Its class loader does not find the class, so the literal throws when register runs and the load ends. The load did not register, so the worker loads no part. Verifies R-AUTHOR-7 and R-AUTHOR-8.

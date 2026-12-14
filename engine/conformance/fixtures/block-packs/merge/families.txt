@@ -1,0 +1,1 @@
+minecraft:oak_fence fixture.walls sha256:982e87062800b54e0fc9240f09095bb083accac11493a33c4b509360937c3f73

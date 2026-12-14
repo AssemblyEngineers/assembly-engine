@@ -1,0 +1,13 @@
+settings roads {
+  min_radius = 48
+}
+
+settings nothing {
+  anything = 1
+}
+
+settings nothing {}
+
+settings transport {
+  min_radius = 48
+}

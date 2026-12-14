@@ -1,0 +1,1 @@
+A --keep that names no file stops prune with AE8003 unknown, and nothing is removed. Verifies R-TILE-43.

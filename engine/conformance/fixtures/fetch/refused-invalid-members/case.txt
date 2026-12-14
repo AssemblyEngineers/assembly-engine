@@ -1,0 +1,1 @@
+A 400 invalid_members refusal is the finding AE6001 with that cause, not invalid_json.

@@ -1,0 +1,1 @@
+The value of a field is checked against the field's type: a string for an integer and a list for an integer are wrong_type, and a string that is none of a choice's values is AE2500. Verifies R-SHAPE-11 and R-SHAPE-14.

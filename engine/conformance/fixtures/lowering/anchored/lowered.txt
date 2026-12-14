@@ -1,0 +1,8 @@
+alpha 0 solid 2 0 5 2 1 5 shapes:body body false beacon minecraft:stone
+alpha 1 mark top at(2,2,5)
+beta 0 sweep named(alpha,top);named(gamma,top) 0 0 shapes:body body false deck minecraft:dirt
+beta 1 mark top named(alpha,top)
+delta 0 stamp ground(at(5,8,5),minecraft:bedrock,minecraft:bedrock) 0 0 1 0 shapes:body body false lamp minecraft:oak_fence
+gamma 0 solid 8 0 5 8 2 5 shapes:body body false beacon minecraft:stone
+gamma 1 mark top at(8,3,5)
+zeta 0 stamp ground(at(12,3,5),minecraft:dirt,minecraft:bedrock) 0 0 1 0 shapes:body body false lamp minecraft:oak_fence

@@ -1,0 +1,2 @@
+post none
+stub 0 solid 5 -3 5 5 -2 5 shapes:body body false pillar minecraft:stone

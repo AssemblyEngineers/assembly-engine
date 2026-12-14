@@ -1,0 +1,1 @@
+A right turn on a curve of radius 3, walked since a radius is above 0, the band from -1 to 1. Its lines leave no cell between them, so the band is exactly the union of its lines and has no hole (`R-LOWER-423`). Each cell takes the offset of the line it is on (`R-LOWER-425`), in ascending order of y, then z, then x (`R-LOWER-424`).

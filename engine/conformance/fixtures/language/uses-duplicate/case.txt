@@ -1,0 +1,6 @@
+invalid
+A `uses` value that names a locked component twice and an unlocked one twice. Every string of a
+repeated text gets `duplicate` at its opening quote, and each string of the unlocked one gets
+`not_locked` there as well, listed after `duplicate` by cause. A repeated component is still
+used, so the element of its kind binds without a finding. Verifies `R-LANG-2`, `R-LANG-12`,
+`R-LANG-39`, `R-LANG-40`.

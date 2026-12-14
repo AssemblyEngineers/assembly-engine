@@ -1,0 +1,1 @@
+A tower that a key holds at station 4 alone, since the keys around it hold one section and it two, each a step (`R-LOWER-403`), and a slot that follows the tower at every station: it has a point only at station 4, one above the tower's top (`R-LOWER-410`).

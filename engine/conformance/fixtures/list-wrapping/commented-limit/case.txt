@@ -1,0 +1,1 @@
+In a list that holds comments, the first inner list makes a line of 121 with its comma and is wrapped, and the last makes exactly 120, since only a comment follows it and no comma, so it stays on a line. Verifies R-WRAP-7.

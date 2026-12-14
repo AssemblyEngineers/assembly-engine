@@ -1,0 +1,1 @@
+A request for the design layer with the identity of a compile that is no longer the retained one: it is refused with the JSON-RPC error content modified and no finding. Verifies R-SCENE-21.

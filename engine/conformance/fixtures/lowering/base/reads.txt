@@ -1,0 +1,8 @@
+echo read on composed composed:overlay
+echo read on composed composed:shell
+herald feature level integer
+plinth feature level integer
+shadow read on facet shapes:body
+statue read on feature level
+statue read on facet shapes:body
+statue read on facet shapes:surface

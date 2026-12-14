@@ -1,0 +1,9 @@
+junction hub {
+  arms = [north_road, ghost]
+}
+
+junction ring {
+  arms = [hub]
+}
+
+road north_road {}

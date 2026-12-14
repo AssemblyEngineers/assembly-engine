@@ -1,0 +1,1 @@
+The world of identity-tilings with one tile changed, the chunk at 0,0 air in place of sand. A view differs when one chunk differs, and the cell in that chunk reads differently, so equal views are not a matter of the same tiles. Verifies R-TILE-26 and R-TILE-31.

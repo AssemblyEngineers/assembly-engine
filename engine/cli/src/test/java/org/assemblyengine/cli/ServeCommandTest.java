@@ -1,0 +1,1379 @@
+package org.assemblyengine.cli;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.ByteArrayOutputStream;
+import java.io.FilterInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.PipedInputStream;
+import java.io.PipedOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.stream.Stream;
+import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonNull;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.core.DigestPrefix;
+import org.assemblyengine.engine.core.EditorInputs;
+import org.assemblyengine.lsp.CompileChannel.Resynchronization;
+import org.assemblyengine.serve.ChildChannel;
+import org.assemblyengine.serve.CompileDeadlineFixture;
+import org.assemblyengine.serve.Launcher;
+import org.assemblyengine.serve.ServeServer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import picocli.CommandLine.Help.Ansi;
+
+/// `ae serve` run whole: its own `initialize` answer, a compile process and a worker that are
+/// processes of their own, a compile process that ends by itself started again by the next request,
+/// and the arguments a child takes.
+class ServeCommandTest {
+  private static final int DOCUMENT_VERSION = 1;
+  private static final int CHILD_EXIT_TIMEOUT_SECONDS = 30;
+  private static final Path FIXTURE =
+      Path.of(System.getProperty("assembly.fixtureRoot"), "plan-directory", "one-box");
+
+  @TempDir Path site;
+
+  @TempDir Path registeredInThisJvm;
+
+  @BeforeEach
+  void putTheMarkerOfAPartRegisteredInThisJvmBesideTheSite() {
+    // A worker child runs in the site's directory, where the part's default marker lands, so the
+    // site's marker says what a child registered and this JVM's own captures leave it alone.
+    System.setProperty(
+        "assembly.rolesMarker", registeredInThisJvm.resolve("roads-registered").toString());
+  }
+
+  @AfterEach
+  void clearTheMarkerLocation() {
+    System.clearProperty("assembly.rolesMarker");
+  }
+
+  /// A session of `ae serve` in this JVM, its client's ends of standard input and output.
+  private final class Session implements AutoCloseable {
+    private final OutputStream client;
+    private final InputStream server;
+    private final ByteArrayOutputStream errors = new ByteArrayOutputStream();
+    private final CompletableFuture<Integer> status;
+
+    Session() throws IOException {
+      this(site, List.of("serve"));
+    }
+
+    /// A session of `ae` with these arguments, in this site directory.
+    Session(Path directory, List<String> arguments) throws IOException {
+      this(directory, arguments, null);
+    }
+
+    Session(Path directory, List<String> arguments, Launcher launcher) throws IOException {
+      this((input, output, error) ->
+          launcher == null
+              ? Ae.run(arguments, directory, input, new Ae.Output(output, error, Ansi.OFF))
+              : ServeServer.run(
+                  new ServeServer.Streams(input, output, error), new RelayedProtocol(), launcher));
+    }
+
+    /// Starts a front in this JVM with the supplied client streams.
+    Session(StartSession start) throws IOException {
+      var pipe = new PipedOutputStream();
+      var replies = new PipedInputStream(1 << 20);
+      client = pipe;
+      server = replies;
+      var input = new PipedInputStream(pipe, 1 << 20);
+      var output = new PrintStream(new PipedOutputStream(replies), true, StandardCharsets.UTF_8);
+      var error = new PrintStream(errors, true, StandardCharsets.UTF_8);
+      status =
+          CompletableFuture.supplyAsync(() -> {
+            try {
+              return start.run(input, output, error);
+            } catch (IOException failure) {
+              throw new IllegalStateException(failure);
+            }
+          });
+    }
+
+    Session(Process process) {
+      client = process.getOutputStream();
+      server = process.getInputStream();
+      status = process.onExit().thenApply(Process::exitValue);
+    }
+
+    void send(String message) throws IOException {
+      byte[] body = message.getBytes(StandardCharsets.UTF_8);
+      client.write(
+          ("Content-Length: " + body.length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+      client.write(body);
+      client.flush();
+    }
+
+    /// Sends an ASCII frame without holding the whole client body in the server's JVM.
+    void sendPadded(String start, int padding, String end) throws IOException {
+      byte[] prefix = start.getBytes(StandardCharsets.US_ASCII);
+      byte[] suffix = end.getBytes(StandardCharsets.US_ASCII);
+      int length = prefix.length + padding + suffix.length;
+      client.write(("Content-Length: " + length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+      client.write(prefix);
+
+      byte[] chunk = "x".repeat(8192).getBytes(StandardCharsets.US_ASCII);
+      for (int remaining = padding; remaining > 0; remaining -= Math.min(remaining, chunk.length)) {
+        client.write(chunk, 0, Math.min(remaining, chunk.length));
+      }
+      client.write(suffix);
+      client.flush();
+    }
+
+    /// Reads messages until one contains `text`, and returns every one read.
+    List<String> until(String text) throws Exception {
+      var read = new ArrayList<String>();
+      while (read.isEmpty() || !read.getLast().contains(text)) {
+        read.add(CompletableFuture.supplyAsync(() -> next(server)).get(60, TimeUnit.SECONDS));
+      }
+      return read;
+    }
+
+    @Override
+    public void close() throws IOException, ExecutionException, TimeoutException {
+      send("{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}");
+      try {
+        status.get(30, TimeUnit.SECONDS);
+      } catch (InterruptedException interrupted) {
+        Thread.currentThread().interrupt();
+        throw new IOException("the session's end was interrupted", interrupted);
+      }
+    }
+  }
+
+  /// Starts the front on the test's client streams.
+  @FunctionalInterface
+  private interface StartSession {
+    int run(InputStream input, PrintStream output, PrintStream error) throws IOException;
+  }
+
+  /// Holds the first real child's output until the server ends that child.
+  private static final class HeldChild extends Process {
+    private final Process child;
+    private final CountDownLatch ended = new CountDownLatch(1);
+
+    HeldChild(Process child) {
+      this.child = child;
+    }
+
+    @Override
+    public InputStream getInputStream() {
+      return new FilterInputStream(child.getInputStream()) {
+        @Override
+        public int read(byte[] bytes, int offset, int length) throws IOException {
+          try {
+            ended.await();
+          } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException(interrupted);
+          }
+          return super.read(bytes, offset, length);
+        }
+      };
+    }
+
+    @Override
+    public OutputStream getOutputStream() {
+      return child.getOutputStream();
+    }
+
+    @Override
+    public InputStream getErrorStream() {
+      return child.getErrorStream();
+    }
+
+    @Override
+    public int waitFor() throws InterruptedException {
+      return child.waitFor();
+    }
+
+    @Override
+    public int exitValue() {
+      return child.exitValue();
+    }
+
+    @Override
+    public void destroy() {
+      ended.countDown();
+      child.destroy();
+    }
+
+    @Override
+    public Process destroyForcibly() {
+      ended.countDown();
+      child.destroyForcibly();
+      return this;
+    }
+  }
+
+  private static String next(InputStream input) {
+    try {
+      var header = new ByteArrayOutputStream();
+      while (!header.toString(StandardCharsets.US_ASCII).endsWith("\r\n\r\n")) {
+        header.write(input.read());
+      }
+      String text = header.toString(StandardCharsets.US_ASCII);
+      int length =
+          Integer.parseInt(text.substring("Content-Length: ".length(), text.indexOf('\r')));
+      return new String(input.readNBytes(length), StandardCharsets.UTF_8);
+    } catch (IOException failure) {
+      throw new IllegalStateException(failure);
+    }
+  }
+
+  private void copySite() throws IOException {
+    Files.copy(FIXTURE.resolve("site.ae"), site.resolve("site.ae"));
+    Files.copy(FIXTURE.resolve("floor.ae"), site.resolve("floor.ae"));
+  }
+
+  private String initialize() {
+    return "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\""
+        + site.toUri()
+        + "\"}}";
+  }
+
+  @Test
+  void sceneRequestsUseTheRetainedDesignAndItsFreshness() throws Exception {
+    copySite();
+    copy(FIXTURE.resolve(".ae"), site.resolve(".ae"));
+    Path inputs = Path.of(System.getProperty("assembly.fixtureRoot"), "scene-tiles", "inputs");
+    Files.copy(inputs.resolve("assets.zip"), site.resolve("assets.zip"));
+    Path snapshots = Files.createDirectories(site.resolve(".ae/snapshots"));
+    String snapshot = "17308509efb0907bd041c240b45fe42b080eff358c71dda3c7b924229d89d54c.json";
+    Files.copy(inputs.resolve("snapshots").resolve(snapshot), snapshots.resolve(snapshot));
+    Path floor = site.resolve("floor.ae");
+    try (var session =
+        new Session(site, List.of("serve", "--snapshot", "bda5", "--registry", "0fd2"))) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.send(open(floor, 5, Files.readString(floor)));
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
+      String elements = session.until("\"id\":2").getLast();
+      var match =
+          java.util.regex.Pattern.compile("\\\"snapshot\\\":\\\"([0-9a-f]{64})\\\"")
+              .matcher(elements);
+      assertTrue(match.find(), elements);
+      String identity = match.group(1);
+      String region = "{\"min\":[0,0,0],\"max\":[63,15,63]}";
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/scene/designCells\",\"params\":{\"compile\":\""
+              + identity
+              + "\",\"region\":"
+              + region
+              + "}}");
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\""
+              + floor.toUri()
+              + "\",\"version\":6},\"contentChanges\":[{\"text\":\"invalid {\"}]}}");
+      String cells = session.until("\"id\":3").getLast();
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/scene/tiles\",\"params\":{\"compile\":\""
+              + identity
+              + "\",\"region\":"
+              + region
+              + ",\"assets\":\"assets.zip\",\"detail\":0,\"layers\":[\"design\",\"world\"],\"registry\":null,\"snapshot\":\"1730850\"}}");
+      String tiles = session.until("\"id\":4").getLast();
+
+      assertTrue(cells.contains("\"stale\":false"), cells);
+      assertTrue(cells.contains("\"versions\":{\"floor.ae\":5}"), cells);
+      assertTrue(cells.contains(".ae/scene/cells/"), cells);
+      var path = java.util.regex.Pattern.compile("\\\"path\\\":\\\"([^\\\"]+)\\\"").matcher(cells);
+      assertTrue(path.find(), cells);
+      assertTrue(Files.size(site.resolve(path.group(1))) > 0);
+      assertTrue(tiles.contains("\"layer\":\"design\""), tiles);
+      assertTrue(tiles.contains("\"layer\":\"world\""), tiles);
+      assertTrue(tiles.contains("\"versions\":{\"floor.ae\":5}"), tiles);
+
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ae/scene/designCells\",\"params\":{\"compile\":\""
+              + identity
+              + "\",\"region\":"
+              + region
+              + "}}");
+      String stale = session.until("\"id\":5").getLast();
+      assertTrue(stale.contains("\"stale\":true"), stale);
+      assertTrue(stale.contains("\"versions\":{\"floor.ae\":5}"), stale);
+      children("compile").forEach(ProcessHandle::destroyForcibly);
+      session.until("ae/compile/stopped");
+      Files.delete(site.resolve(path.group(1)));
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"ae/scene/designCells\",\"params\":{\"compile\":\""
+              + identity
+              + "\",\"region\":"
+              + region
+              + "}}");
+      String restored = session.until("\"id\":6").getLast();
+      assertTrue(restored.contains("\"stale\":true"), restored);
+      assertTrue(restored.contains("\"versions\":{\"floor.ae\":5}"), restored);
+      assertTrue(restored.contains("\"path\":\"" + path.group(1) + "\""), restored);
+      assertTrue(restored.contains("\"built\":true"), restored);
+    }
+  }
+
+  @Test
+  void sceneRefusalsAndWorldOnlyTilesDoNotRequireALoweredDesign() throws Exception {
+    copySite();
+    Path inputs = Path.of(System.getProperty("assembly.fixtureRoot"), "scene-tiles", "inputs");
+    Files.copy(inputs.resolve("assets.zip"), site.resolve("assets.zip"));
+    Path snapshots = Files.createDirectories(site.resolve(".ae/snapshots"));
+    String snapshot = "17308509efb0907bd041c240b45fe42b080eff358c71dda3c7b924229d89d54c.json";
+    Files.copy(inputs.resolve("snapshots").resolve(snapshot), snapshots.resolve(snapshot));
+    try (var session = new Session()) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
+      String elements = session.until("\"id\":2").getLast();
+      var match =
+          java.util.regex.Pattern.compile("\\\"snapshot\\\":\\\"([0-9a-f]{64})\\\"")
+              .matcher(elements);
+      assertTrue(match.find(), elements);
+      String identity = match.group(1);
+      String region = "{\"min\":[0,0,0],\"max\":[63,15,63]}";
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/scene/designCells\",\"params\":{\"compile\":\""
+              + identity
+              + "\",\"region\":"
+              + region
+              + "}}");
+      String refused = session.until("\"id\":3").getLast();
+      assertTrue(refused.contains("\"cause\":\"no_design\""), refused);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/scene/designCells\",\"params\":{\"compile\":\""
+              + identity
+              + "\",\"region\":{\"min\":[1,0,0],\"max\":[0,0,0]}}}");
+      String regionRefusal = session.until("\"id\":4").getLast();
+      assertTrue(regionRefusal.contains("\"cause\":\"region\""), regionRefusal);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"ae/scene/tiles\",\"params\":{\"compile\":\""
+              + identity
+              + "\",\"region\":"
+              + region
+              + ",\"assets\":\"missing.zip\",\"detail\":0,\"layers\":[\"design\"],\"registry\":null,\"snapshot\":\"ffffffff\"}}");
+      String missingSnapshot = session.until("\"id\":6").getLast();
+      assertTrue(missingSnapshot.contains("\"code\":\"AE8003\""), missingSnapshot);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ae/scene/tiles\",\"params\":{\"compile\":\""
+              + identity
+              + "\",\"region\":"
+              + region
+              + ",\"assets\":\"missing.zip\",\"detail\":0,\"layers\":[\"design\"],\"registry\":null,\"snapshot\":\"1730850\"}}");
+      String missingAssets = session.until("\"id\":7").getLast();
+      assertTrue(missingAssets.contains("\"code\":\"AE7003\""), missingAssets);
+      assertTrue(Files.notExists(site.resolve(".ae/scene")));
+
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ae/scene/tiles\",\"params\":{\"compile\":null,\"region\":"
+              + region
+              + ",\"assets\":\"assets.zip\",\"detail\":0,\"layers\":[\"world\"],\"registry\":null,\"snapshot\":\"1730850\"}}");
+      String world = session.until("\"id\":5").getLast();
+      assertTrue(world.contains("\"layer\":\"world\""), world);
+      assertTrue(world.contains("\"compile\":null"), world);
+    }
+  }
+
+  @Test
+  void plainLspDoesNotAnswerSceneMethodsOrWriteSceneFiles() throws Exception {
+    copySite();
+    try (var session = new Session(site, List.of("lsp"))) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/scene/designCells\",\"params\":{}}");
+      String cells = session.until("\"id\":2").getLast();
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/scene/tiles\",\"params\":{}}");
+      String tiles = session.until("\"id\":3").getLast();
+      assertTrue(cells.contains("\"code\":-32601"), cells);
+      assertTrue(tiles.contains("\"code\":-32601"), tiles);
+      assertTrue(Files.notExists(site.resolve(".ae/scene")));
+    }
+  }
+
+  @Test
+  void replacementRestoresTheComposedConflictAfterSourcesChange() throws Exception {
+    copySite();
+    copy(FIXTURE.resolve(".ae"), site.resolve(".ae"));
+    Files.writeString(
+        site.resolve("other.ae"),
+        "cells other { box = { min = [0, 0, 0] max = [0, 0, 0] } block = \"minecraft:dirt\" }\n");
+    try (var session =
+        new Session(site, List.of("serve", "--snapshot", "bda5", "--registry", "0fd2"))) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
+      String elements = session.until("\"id\":2").getLast();
+      var match =
+          java.util.regex.Pattern.compile("\\\"snapshot\\\":\\\"([0-9a-f]{64})\\\"")
+              .matcher(elements);
+      assertTrue(match.find(), elements);
+      String identity = match.group(1);
+
+      session.send(open(site.resolve("floor.ae"), 1, "invalid {"));
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/elements\"}");
+      String stale = session.until("\"id\":4").getLast();
+      assertTrue(stale.contains("\"stale\":true"), stale);
+      assertTrue(stale.contains(identity), stale);
+      Files.delete(site.resolve("other.ae"));
+      Files.writeString(
+          site.resolve("floor.ae"),
+          "cells floor { box = { min = [1, 0, 0] max = [1, 0, 0] } block = \"minecraft:stone\" }\n");
+      List<ProcessHandle> original = children("compile");
+      assertEquals(1, original.size(), original.toString());
+      original.forEach(ProcessHandle::destroyForcibly);
+      session.until("ae/compile/stopped");
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/scene/designCells\",\"params\":{\"compile\":\""
+              + identity
+              + "\",\"region\":{\"min\":[0,0,0],\"max\":[0,0,0]}}}");
+      String cells = session.until("\"id\":3").getLast();
+      var path = java.util.regex.Pattern.compile("\\\"path\\\":\\\"([^\\\"]+)\\\"").matcher(cells);
+      assertTrue(path.find(), cells);
+      assertTrue(cells.contains(identity), cells);
+      assertTrue(children("compile").stream().noneMatch(original::contains));
+      assertEquals(
+          "{\"region\":{\"max\":[0,0,0],\"min\":[0,0,0]},\"runs\":[{\"elements\":[\"floor\",\"other\"],\"length\":1,\"role\":\"conflict\",\"x\":0,\"y\":0,\"z\":0}]}",
+          Files.readString(site.resolve(path.group(1))));
+    }
+  }
+
+  @Test
+  void sceneCellsContainTheComposedConflict() throws Exception {
+    copySite();
+    copy(FIXTURE.resolve(".ae"), site.resolve(".ae"));
+    Files.writeString(
+        site.resolve("other.ae"),
+        "cells other { box = { min = [0, 0, 0] max = [0, 0, 0] } block = \"minecraft:dirt\" }\n");
+    try (var session =
+        new Session(site, List.of("serve", "--snapshot", "bda5", "--registry", "0fd2"))) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
+      String elements = session.until("\"id\":2").getLast();
+      var match =
+          java.util.regex.Pattern.compile("\\\"snapshot\\\":\\\"([0-9a-f]{64})\\\"")
+              .matcher(elements);
+      assertTrue(match.find(), elements);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/scene/designCells\",\"params\":{\"compile\":\""
+              + match.group(1)
+              + "\",\"region\":{\"min\":[0,0,0],\"max\":[15,15,15]}}}");
+      String cells = session.until("\"id\":3").getLast();
+      var path = java.util.regex.Pattern.compile("\\\"path\\\":\\\"([^\\\"]+)\\\"").matcher(cells);
+      assertTrue(path.find(), cells);
+      String output = Files.readString(site.resolve(path.group(1)));
+      assertTrue(output.contains("\"role\":\"conflict\""), output);
+      assertTrue(output.contains("\"floor\""), output);
+      assertTrue(output.contains("\"other\""), output);
+    }
+  }
+
+  @Test
+  void sceneCellsAcceptAnEmptyLoweredDesign() throws Exception {
+    copySite();
+    copy(FIXTURE.resolve(".ae"), site.resolve(".ae"));
+    Files.delete(site.resolve("floor.ae"));
+    try (var session =
+        new Session(site, List.of("serve", "--snapshot", "bda5", "--registry", "0fd2"))) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
+      String elements = session.until("\"id\":2").getLast();
+      var match =
+          java.util.regex.Pattern.compile("\\\"snapshot\\\":\\\"([0-9a-f]{64})\\\"")
+              .matcher(elements);
+      assertTrue(match.find(), elements);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/scene/designCells\",\"params\":{\"compile\":\""
+              + match.group(1)
+              + "\",\"region\":{\"min\":[0,0,0],\"max\":[15,15,15]}}}");
+      String cells = session.until("\"id\":3").getLast();
+      assertTrue(cells.contains("\"runs\":0"), cells);
+      assertTrue(cells.contains("\"stale\":false"), cells);
+    }
+  }
+
+  @Test
+  void theSessionCompilesInAProcessOfItsOwnAndListsNoToolInAnother() throws Exception {
+    copySite();
+    try (var session = new Session()) {
+      session.send(initialize());
+      String answer = session.until("\"id\":1").getLast();
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
+      String elements = session.until("\"id\":2").getLast();
+      assertEquals(List.of(), children("worker"));
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/tool/list\"}");
+      String tools = session.until("\"id\":3").getLast();
+      List<ProcessHandle> worker = children("worker");
+      assertEquals(1, worker.size());
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ae/job/list\"}");
+      String jobs = session.until("\"id\":5").getLast();
+      assertEquals(worker, children("worker"));
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"shutdown\"}");
+      session.until("\"id\":4");
+
+      assertTrue(
+          answer.contains(
+              "\"serve\":{\"namespaces\":[\"job\",\"scene\",\"tool\",\"workspace\"],\"protocol\":1}"),
+          answer);
+      assertTrue(elements.contains("\"stale\":false"), elements);
+      assertEquals("{\"id\":3,\"jsonrpc\":\"2.0\",\"result\":{\"tools\":[]}}", tools);
+      assertEquals("{\"id\":5,\"jsonrpc\":\"2.0\",\"result\":{\"jobs\":[]}}", jobs);
+      assertEquals(2, children("compile", "worker").size());
+    }
+  }
+
+  @Test
+  void realWorkerRunsToolSessionsAndReturnsCanonicalEdits() throws Exception {
+    var fingerprints = WorkerListFixtures.install(site);
+    Files.writeString(
+        site.resolve("ae.lock"),
+        "{\"components\":{\"fixture.earthworks\":\""
+            + fingerprints.get("fixture.earthworks")
+            + "\"},\"libraries\":{}}");
+    String source = "bank bank1 { width = 41 }\n";
+    String disk = "bank disk { width = 9 }\n";
+    Files.writeString(site.resolve("bank.ae"), disk);
+    Files.writeString(
+        site.resolve("site.ae"),
+        "site hall {\n  language = 1\n  uses = [\"fixture.earthworks\"]\n  dimension = \"minecraft:overworld\"\n  bounds = { min = [0, 0, 0] max = [15, 15, 15] }\n}\n");
+    try (var session = new Session()) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.send(open(site.resolve("bank.ae"), 9, source));
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
+      assertTrue(session.until("\"id\":2").getLast().contains("\"stale\":false"));
+      Map<String, String> before = siteContents();
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/tool/begin\",\"params\":{\"component\":\"fixture.earthworks\",\"tool\":\"zeta\",\"target\":{\"path\":\"bank.ae\",\"start\":{\"line\":0,\"character\":0}}}}");
+      String opened = session.until("\"id\":3").getLast();
+      assertTrue(opened.contains("\"position\":[41,17,39]"), opened);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"ae/tool/remove\",\"params\":{\"session\":\"1\",\"handle\":\"height\",\"index\":1}}");
+      String invalid = session.until("\"id\":9").getLast();
+      assertTrue(invalid.contains("\"message\":\"Invalid params\""), invalid);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"method\":\"ae/tool/move\",\"params\":{\"session\":\"1\",\"handle\":\"height\",\"index\":0,\"position\":[370,88,610]}}");
+      assertTrue(session.until("ae/tool/preview").getLast().contains("\"position\":[250,17,500]"));
+      long started = System.nanoTime();
+      for (int index = 0; index < 100; index++) {
+        session.send(
+            "{\"jsonrpc\":\"2.0\",\"method\":\"ae/tool/move\",\"params\":{\"session\":\"1\",\"handle\":\"height\",\"index\":0,\"position\":["
+                + index
+                + ",17,0]}}");
+        session.until("ae/tool/preview");
+      }
+      long elapsed = System.nanoTime() - started;
+      System.out.printf(
+          java.util.Locale.ROOT,
+          "packaged drag: 100 sequential moves, %.3f ms%n",
+          elapsed / 1_000_000.0);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/tool/insert\",\"params\":{\"session\":\"1\",\"handle\":\"height\",\"index\":1,\"position\":[490,31,740]}}");
+      assertTrue(session.until("\"id\":4").getLast().contains("\"position\":[500,31,750]"));
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ae/tool/remove\",\"params\":{\"session\":\"1\",\"handle\":\"height\",\"index\":0}}");
+      assertTrue(session.until("\"id\":5").getLast().contains("\"position\":[501,31,750]"));
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"ae/tool/commit\",\"params\":{\"session\":\"1\"}}");
+      String committed = session.until("\"id\":6").getLast();
+      assertTrue(committed.contains("width = 501"), committed);
+      assertTrue(committed.contains("\"version\":9"), committed);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ae/tool/scratch\",\"params\":{\"component\":\"fixture.earthworks\",\"tool\":\"zeta\",\"path\":\"bank.ae\",\"kind\":\"bank\",\"name\":\"bank2\"}}");
+      assertTrue(session.until("\"id\":7").getLast().contains("\"session\":\"2\""));
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"ae/tool/cancel\",\"params\":{\"session\":\"2\"}}");
+      assertTrue(session.until("\"id\":8").getLast().contains("\"result\":null"));
+      assertEquals(before, siteContents(), "tool sessions must not write workspace files");
+    }
+    assertEquals(disk, Files.readString(site.resolve("bank.ae")));
+  }
+
+  @Test
+  void aScratchGestureUsesTheOrdinaryPreviewAndCommitWithoutWriting() throws Exception {
+    WorkerGestureFixture.install(site, WorkerGestureFixture.PLACEMENT);
+    try (var session = new Session()) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
+      assertTrue(session.until("\"id\":2").getLast().contains("\"stale\":false"));
+      Map<String, String> before = siteContents();
+
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/tool/list\"}");
+      String listed = session.until("\"id\":3").getLast();
+      assertTrue(listed.contains("\"gesture\":{\"type\":\"box\"}"), listed);
+      assertTrue(
+          listed.contains(
+              "\"gesture\":{\"closed\":true,\"max\":3,\"min\":3,\"type\":\"sequence\"}"),
+          listed);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/tool/scratch\",\"params\":{\"component\":\"fixture.placement\",\"tool\":\"box\",\"path\":\"route.ae\",\"kind\":\"route\",\"name\":\"new_item\"}}");
+      String opened = session.until("\"id\":4").getLast();
+      assertTrue(opened.contains("\"session\":\"1\""), opened);
+
+      String gesture =
+          """
+          {"jsonrpc":"2.0","id":5,"method":"ae/tool/gesture","params":{"session":"1","gesture":{"type":"box","first":[4,3,2],"second":[-1,0,1]}}}
+          """
+              .strip();
+      Path route = site.resolve("route.ae");
+      session.send(open(route, 1, "route edited {}\n"));
+      session.send(gesture.replace("\"id\":5", "\"id\":7"));
+      String refused = session.until("\"id\":7").getLast();
+      assertTrue(refused.contains("\"message\":\"Content modified\""), refused);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didClose\",\"params\":{\"textDocument\":{\"uri\":\""
+              + route.toUri()
+              + "\"}}}");
+
+      session.send(gesture);
+      List<String> replies = session.until("\"id\":5");
+      JsonObject preview = jobResult(replies.getLast());
+      assertEquals(new JsonString("1"), preview.members().get("session"));
+      assertTrue(replies.getLast().contains("shape = [[4, 3, 2], [-1, 0, 1]]"), replies.toString());
+      assertTrue(
+          replies.stream().noneMatch(line -> line.contains("ae/tool/preview")), replies.toString());
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"ae/tool/commit\",\"params\":{\"session\":\"1\"}}");
+      assertEquals(
+          preview.members().get("edit"),
+          jobResult(session.until("\"id\":6").getLast()).members().get("edit"));
+      assertEquals(before, siteContents());
+    }
+  }
+
+  @Test
+  void realWorkerExitsOnAsynchronousJobDirectoryFailure() throws Exception {
+    var mapping = new TreeMap<>(WorkerListFixtures.install(site, WorkerListFixtures.Variant.SOLVE));
+    mapping.remove("fixture.roads");
+    var components = new LinkedHashMap<String, JsonValue>();
+    mapping.forEach((name, digest) -> components.put(name, new JsonString(digest)));
+    Files.write(
+        site.resolve("ae.lock"),
+        CanonicalJson.write(
+            new JsonObject(
+                Map.of(
+                    "components",
+                    new JsonObject(components),
+                    "libraries",
+                    new JsonObject(Map.of())))));
+    Files.writeString(
+        site.resolve("site.ae"),
+        "site town { language = 1 dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = [9, 9, 9] } uses = [\"fixture.transport\"] }");
+    Files.writeString(site.resolve("track.ae"), "transport track {}\n");
+    try (var session = new Session()) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
+      assertTrue(session.until("\"id\":2").getLast().contains("\"stale\":false"));
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/job/list\"}");
+      session.until("\"id\":3");
+      ProcessHandle first = children("worker").getFirst();
+      Files.move(site.resolve(".ae/jobs"), site.resolve(".ae/jobs-saved"));
+      Files.writeString(site.resolve(".ae/jobs"), "not a directory");
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/job/start\",\"params\":{\"component\":\"fixture.transport\",\"solver\":\"route\",\"target\":{\"path\":\"track.ae\",\"start\":{\"line\":0,\"character\":0}}}}");
+      String stopped = session.until("ae/worker/stopped").getLast();
+      assertTrue(stopped.contains("\"reason\":\"exited\""), stopped);
+      first.onExit().get(CHILD_EXIT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+      Files.delete(site.resolve(".ae/jobs"));
+      Files.move(site.resolve(".ae/jobs-saved"), site.resolve(".ae/jobs"));
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ae/job/list\"}");
+      assertTrue(session.until("\"id\":5").getLast().contains("\"route\""));
+      assertTrue(!children("worker").getFirst().equals(first));
+    }
+  }
+
+  @Test
+  void realWorkerReturnsCompletedJobAfterUnexpectedReplacement() throws Exception {
+    var mapping = new TreeMap<>(WorkerListFixtures.install(site, WorkerListFixtures.Variant.SOLVE));
+    mapping.remove("fixture.roads");
+    var components = new LinkedHashMap<String, JsonValue>();
+    mapping.forEach((name, digest) -> components.put(name, new JsonString(digest)));
+    Files.write(
+        site.resolve("ae.lock"),
+        CanonicalJson.write(
+            new JsonObject(
+                Map.of(
+                    "components",
+                    new JsonObject(components),
+                    "libraries",
+                    new JsonObject(Map.of())))));
+    Files.writeString(
+        site.resolve("site.ae"),
+        "site town { language = 1 dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = [9, 9, 9] } uses = [\"fixture.transport\"] }");
+    Files.writeString(site.resolve("track.ae"), "transport track {}\n");
+    Files.writeString(site.resolve("solve-done"), "done");
+    try (var session = new Session()) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
+      String elements = session.until("\"id\":2").getLast();
+      assertTrue(elements.contains("\"stale\":false"), elements);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/job/start\",\"params\":{\"component\":\"fixture.transport\",\"solver\":\"route\",\"target\":{\"path\":\"track.ae\",\"start\":{\"line\":0,\"character\":0}}}}");
+      var started = jobResult(session.until("\"id\":3").getLast());
+      String job = ((JsonString) started.members().get("job")).value();
+      Path directory = site.resolve(".ae/jobs/" + job);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/job/result\",\"params\":{\"job\":\""
+              + job
+              + "\"}}");
+      var original = jobResult(session.until("\"id\":4").getLast());
+      assertEquals(new JsonString("done"), original.members().get("outcome"));
+      assertTrue(original.members().get("edit") instanceof JsonObject);
+      assertTrue(!original.members().containsKey("refused"));
+      assertEquals(
+          new JsonArray(List.of(new JsonString(".ae/jobs/" + job + "/solution"))),
+          original.members().get("files"));
+      assertEquals(
+          "solver stdout\nsolver stderr\n", Files.readString(directory.resolve("worker.log")));
+
+      ProcessHandle first = children("worker").getFirst();
+      assertTrue(first.destroyForcibly());
+      first.onExit().get(CHILD_EXIT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+      String stopped = session.until("ae/worker/stopped").getLast();
+      assertTrue(stopped.contains("\"reason\":\"exited\""), stopped);
+      assertTrue(Files.exists(directory.resolve("solution")));
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ae/job/result\",\"params\":{\"job\":\""
+              + job
+              + "\"}}");
+      var recovered = jobResult(session.until("\"id\":5").getLast());
+      assertEquals(original, recovered);
+      ProcessHandle replacement = children("worker").getFirst();
+      assertTrue(!replacement.equals(first));
+      session.send(open(site.resolve("track.ae"), DOCUMENT_VERSION, "this is not a design {"));
+      String diagnostics = session.until("textDocument/publishDiagnostics").getLast();
+      assertTrue(diagnostics.contains("track.ae"), diagnostics);
+      assertTrue(diagnostics.contains("AE1001"), diagnostics);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ae/job/result\",\"params\":{\"job\":\""
+              + job
+              + "\"}}");
+      var refused = jobResult(session.until("\"id\":7").getLast());
+      assertEquals(JsonNull.NULL, refused.members().get("edit"));
+      assertEquals(
+          new JsonString("syntax"),
+          ((JsonObject) refused.members().get("refused")).members().get("reason"));
+      ProcessHandle oldCompile = children("compile").getFirst();
+      oldCompile.destroyForcibly();
+      session.until("ae/compile/stopped");
+      children("worker").forEach(ProcessHandle::destroyForcibly);
+      session.until("ae/worker/stopped");
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"ae/job/result\",\"params\":{\"job\":\""
+              + job
+              + "\"}}");
+      assertEquals(refused, jobResult(session.until("\"id\":8").getLast()));
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"ae/elements\"}");
+      session.until("\"id\":9");
+      assertTrue(!children("compile").getFirst().equals(oldCompile));
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"ae/job/result\",\"params\":{\"job\":\""
+              + job
+              + "\"}}");
+      assertEquals(refused, jobResult(session.until("\"id\":11").getLast()));
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\""
+              + site.resolve("track.ae").toUri()
+              + "\",\"version\":2},\"contentChanges\":[{\"text\":\"transport track {}\\n\"}]}}");
+      String cleared = session.until("textDocument/publishDiagnostics").getLast();
+      assertTrue(cleared.contains("track.ae"), cleared);
+      assertTrue(cleared.contains("\"diagnostics\":[]"), cleared);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"ae/job/result\",\"params\":{\"job\":\""
+              + job
+              + "\"}}");
+      var accepted = jobResult(session.until("\"id\":10").getLast());
+      assertTrue(accepted.members().get("edit") instanceof JsonObject);
+      assertTrue(!accepted.members().containsKey("refused"));
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"ae/job/discard\",\"params\":{\"job\":\""
+              + job
+              + "\"}}");
+      assertTrue(session.until("\"id\":6").getLast().contains("\"result\":null"));
+      assertTrue(Files.notExists(directory));
+    }
+  }
+
+  /// Reads one job response for structural comparisons across worker processes.
+  private static JsonObject jobResult(String response) {
+    var accepted =
+        (ReadResult.Accepted) CanonicalJson.readValue(response.getBytes(StandardCharsets.UTF_8));
+    var message = (JsonObject) accepted.value();
+    return (JsonObject) message.members().get("result");
+  }
+
+  /// Fingerprints every site file so tool tests detect any workspace write.
+  private Map<String, String> siteContents() throws IOException {
+    var contents = new TreeMap<String, String>();
+    try (var paths = Files.walk(site)) {
+      for (Path path : paths.filter(Files::isRegularFile).toList()) {
+        contents.put(
+            site.relativize(path).toString(), Fingerprint.of(Files.readAllBytes(path)).text());
+      }
+    }
+    return contents;
+  }
+
+  @Test
+  void realWorkerRefusesChangedClosedAndOpenTextBeforeCommit() throws Exception {
+    var fingerprints = WorkerListFixtures.install(site);
+    Files.writeString(
+        site.resolve("ae.lock"),
+        "{\"components\":{\"fixture.earthworks\":\""
+            + fingerprints.get("fixture.earthworks")
+            + "\"},\"libraries\":{}}");
+    String source = "bank bank1 { width = 41 }\n";
+    Path design = site.resolve("bank.ae");
+    Files.writeString(design, source);
+    Files.writeString(
+        site.resolve("site.ae"),
+        "site hall {\n  language = 1\n  uses = [\"fixture.earthworks\"]\n  dimension = \"minecraft:overworld\"\n  bounds = { min = [0, 0, 0] max = [15, 15, 15] }\n}\n");
+    try (var session = new Session()) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
+      session.until("\"id\":2");
+      String begin =
+          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/tool/begin\",\"params\":{\"component\":\"fixture.earthworks\",\"tool\":\"zeta\",\"target\":{\"path\":\"bank.ae\",\"start\":{\"line\":0,\"character\":0}}}}";
+      session.send(begin);
+      String first = session.until("\"id\":3").getLast();
+      assertTrue(first.contains("\"session\":\"1\""), first);
+      Files.writeString(design, "changed");
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/tool/commit\",\"params\":{\"session\":\"1\"}}");
+      String closed = session.until("\"id\":4").getLast();
+      assertTrue(closed.contains("\"message\":\"Content modified\""), closed);
+      Files.writeString(design, source);
+      session.send(open(design, 1, source));
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ae/elements\"}");
+      session.until("\"id\":5");
+      session.send(begin.replace("\"id\":3", "\"id\":6"));
+      String second = session.until("\"id\":6").getLast();
+      assertTrue(second.contains("\"session\":\"2\""), second);
+      assertTrue(second.contains("\"position\":[41,17,39]"), second);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\""
+              + design.toUri()
+              + "\",\"version\":2},\"contentChanges\":[{\"text\":\"bank bank1 { width = 42 }\\n\"}]}}");
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ae/tool/commit\",\"params\":{\"session\":\"2\"}}");
+      String opened = session.until("\"id\":7").getLast();
+      assertTrue(opened.contains("\"message\":\"Content modified\""), opened);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"ae/tool/commit\",\"params\":{\"session\":\"2\"}}");
+      assertTrue(session.until("\"id\":8").getLast().contains("\"message\":\"Unknown session\""));
+    }
+  }
+
+  @Test
+  void realWorkerReportsFailuresAndKeepsSessionIdsAcrossReplacement() throws Exception {
+    WorkerListFixtures.install(site);
+    Files.writeString(site.resolve("bad.ae"), "bank bad { width = 666 }\n");
+    Files.writeString(site.resolve("good.ae"), "bank good { width = 41 }\n");
+    Files.writeString(
+        site.resolve("site.ae"),
+        "site hall {\n  language = 1\n  uses = [\"fixture.earthworks\"]\n  dimension = \"minecraft:overworld\"\n  bounds = { min = [0, 0, 0] max = [15, 15, 15] }\n}\n");
+    try (var session = new Session()) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
+      session.until("\"id\":2");
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/tool/begin\",\"params\":{\"component\":\"fixture.earthworks\",\"tool\":\"zeta\",\"target\":{\"path\":\"bad.ae\",\"start\":{\"line\":0,\"character\":0}}}}");
+      List<String> failedBegin = session.until("ae/worker/stopped");
+      assertTrue(
+          failedBegin.toString().contains("\"message\":\"Worker stopped\""),
+          failedBegin.toString());
+      assertTrue(
+          failedBegin.getLast().contains("\"reason\":\"tool_failure\""), failedBegin.toString());
+      assertTrue(failedBegin.getLast().contains("\"sessions\":[]"), failedBegin.toString());
+      String goodBegin =
+          "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/tool/begin\",\"params\":{\"component\":\"fixture.earthworks\",\"tool\":\"zeta\",\"target\":{\"path\":\"good.ae\",\"start\":{\"line\":0,\"character\":0}}}}";
+      session.send(goodBegin);
+      String opened = session.until("\"id\":4").getLast();
+      assertTrue(opened.contains("\"session\":\"1\""), opened);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"method\":\"ae/tool/move\",\"params\":{\"session\":\"1\",\"handle\":\"height\",\"index\":0,\"position\":[750,17,0]}}");
+      String stopped = session.until("ae/worker/stopped").getLast();
+      assertTrue(stopped.contains("\"reason\":\"tool_failure\""), stopped);
+      assertTrue(stopped.contains("\"sessions\":[\"1\"]"), stopped);
+      session.send(goodBegin.replace("\"id\":4", "\"id\":5"));
+      String reopened = session.until("\"id\":5").getLast();
+      assertTrue(reopened.contains("\"session\":\"2\""), reopened);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"ae/tool/cancel\",\"params\":{\"session\":\"2\"}}");
+      session.until("\"id\":6");
+    }
+  }
+
+  @Test
+  void listsTheToolsAndSolversOfUsedComponentsInTheRealWorker() throws Exception {
+    WorkerListFixtures.install(site);
+    Files.writeString(
+        site.resolve("site.ae"),
+        "site hall {\n  language = 1\n  uses = [\"fixture.transport\", \"fixture.infrastructure\", \"fixture.earthworks\"]\n  dimension = \"minecraft:overworld\"\n  bounds = { min = [0, 0, 0] max = [15, 15, 15] }\n}\n");
+    try (var session = new Session()) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
+      List<String> messages = session.until("\"id\":2");
+      String elements = messages.getLast();
+      assertTrue(elements.contains("\"stale\":false"), messages.toString());
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/tool/list\"}");
+      String tools = session.until("\"id\":3").getLast();
+      assertEquals(
+          "{\"id\":3,\"jsonrpc\":\"2.0\",\"result\":{\"tools\":[{\"component\":\"fixture.earthworks\",\"handles\":[],\"kinds\":[\"slope\"],\"name\":\"alpha\",\"picks\":[],\"ranges\":[]},{\"component\":\"fixture.earthworks\",\"handles\":[{\"axes\":[\"x\",\"z\"],\"name\":\"height\",\"snap\":250}],\"kinds\":[\"bank\",\"slope\"],\"name\":\"zeta\",\"picks\":[],\"ranges\":[]},{\"component\":\"fixture.infrastructure\",\"handles\":[],\"kinds\":[\"support\"],\"name\":\"middle\",\"picks\":[],\"ranges\":[]},{\"component\":\"fixture.transport\",\"handles\":[],\"kinds\":[\"rail\"],\"name\":\"track\",\"picks\":[],\"ranges\":[]}]}}",
+          tools);
+      assertTrue(Files.exists(site.resolve("roads-registered")), "the unused component registered");
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/job/list\"}");
+      assertEquals(
+          "{\"id\":4,\"jsonrpc\":\"2.0\",\"result\":{\"jobs\":[{\"component\":\"fixture.earthworks\",\"kinds\":[\"slope\"],\"name\":\"grade\"},{\"component\":\"fixture.infrastructure\",\"kinds\":[\"support\"],\"name\":\"middle\"},{\"component\":\"fixture.transport\",\"kinds\":[\"rail\"],\"name\":\"route\"}]}}",
+          session.until("\"id\":4").getLast());
+    }
+  }
+
+  @Test
+  void aChangedValidJarLoadsNoAuthoringPartInTheRealWorker() throws Exception {
+    var mapping = WorkerListFixtures.install(site);
+    Files.writeString(
+        site.resolve("site.ae"),
+        "site hall {\n  language = 1\n  uses = [\"fixture.transport\"]\n  dimension = \"minecraft:overworld\"\n  bounds = { min = [0, 0, 0] max = [15, 15, 15] }\n}\n");
+    try (var session = new Session()) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
+      List<String> messages = session.until("\"id\":2");
+      assertTrue(messages.getLast().contains("\"stale\":false"), messages.toString());
+      Path components = site.resolve(".ae/components");
+      Path changed = components.resolve(mapping.get("fixture.transport").substring(7) + ".jar");
+      Path sibling = components.resolve(mapping.get("fixture.roads").substring(7) + ".jar");
+      Files.copy(sibling, changed, StandardCopyOption.REPLACE_EXISTING);
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/tool/list\"}");
+      assertEquals(
+          "{\"id\":3,\"jsonrpc\":\"2.0\",\"result\":{\"tools\":[]}}",
+          session.until("\"id\":3").getLast());
+      assertTrue(Files.notExists(site.resolve("roads-registered")), "no sibling part registered");
+    }
+  }
+
+  @Test
+  void anUnreadableCapturedJarLeavesTheWorkerRunningWithNoRegistrations() throws Exception {
+    var mapping = WorkerListFixtures.install(site, WorkerListFixtures.Variant.SOLVE);
+    Files.writeString(
+        site.resolve("site.ae"),
+        "site hall {\n  language = 1\n  uses = [\"fixture.transport\"]\n  dimension = \"minecraft:overworld\"\n  bounds = { min = [0, 0, 0] max = [15, 15, 15] }\n}\n");
+    Files.writeString(site.resolve("track.ae"), "transport track {}\n");
+    assertTrue(WorkerSolve.capture(WorkerListFixtures.checkpoint(site)).isPresent());
+    Path error = site.resolve("worker-stderr");
+    Process front =
+        new ProcessBuilder(
+                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp",
+                System.getProperty("java.class.path"),
+                Main.class.getName(),
+                "serve")
+            .directory(site.toFile())
+            .redirectError(error.toFile())
+            .start();
+    try (var session = new Session(front)) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
+      assertTrue(session.until("\"id\":2").getLast().contains("\"stale\":false"));
+      Path jar =
+          site.resolve(".ae/components")
+              .resolve(mapping.get("fixture.transport").substring(7) + ".jar");
+      var permissions = Files.getPosixFilePermissions(jar);
+      try {
+        Files.setPosixFilePermissions(jar, Set.of());
+        session.send("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/tool/list\"}");
+        assertEquals(
+            "{\"id\":3,\"jsonrpc\":\"2.0\",\"result\":{\"tools\":[]}}",
+            session.until("\"id\":3").getLast());
+        session.send("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/job/list\"}");
+        assertEquals(
+            "{\"id\":4,\"jsonrpc\":\"2.0\",\"result\":{\"jobs\":[]}}",
+            session.until("\"id\":4").getLast());
+        String target = "\"target\":{\"path\":\"track.ae\",\"start\":{\"line\":0,\"character\":0}}";
+        session.send(
+            "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ae/tool/begin\",\"params\":{\"component\":\"fixture.transport\",\"tool\":\"track\","
+                + target
+                + "}}");
+        assertTrue(session.until("\"id\":5").getLast().contains("\"message\":\"Unknown tool\""));
+        session.send(
+            "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"ae/job/start\",\"params\":{\"component\":\"fixture.transport\",\"solver\":\"route\","
+                + target
+                + "}}");
+        String response = session.until("\"id\":6").getLast();
+        assertEquals(
+            "{\"error\":{\"code\":-32602,\"data\":{\"solver\":\"route\"},\"message\":\"Unknown solver\"},\"id\":6,\"jsonrpc\":\"2.0\"}",
+            response);
+        assertTrue(front.isAlive());
+        assertTrue(
+            front
+                .toHandle()
+                .descendants()
+                .filter(ProcessHandle::isAlive)
+                .anyMatch(child ->
+                    child.info().arguments().stream()
+                        .flatMap(Arrays::stream)
+                        .anyMatch("worker"::equals)));
+        assertEquals("", Files.readString(site.resolve(".ae/jobs/serve-1")));
+        assertTrue(Files.notExists(site.resolve("roads-registered")));
+      } finally {
+        Files.setPosixFilePermissions(jar, permissions);
+      }
+    }
+    String diagnostic = Files.readString(error);
+    assertTrue(diagnostic.contains("reading the jar failed: AccessDeniedException"), diagnostic);
+  }
+
+  @Test
+  void changedIdleLoadRetiresWorkerAndStartsReplacement() throws Exception {
+    var original = WorkerListFixtures.install(site);
+    Files.writeString(
+        site.resolve("site.ae"),
+        "site hall {\n  language = 1\n  uses = [\"fixture.transport\"]\n  dimension = \"minecraft:overworld\"\n  bounds = { min = [0, 0, 0] max = [15, 15, 15] }\n}\n");
+    try (var session = new Session()) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
+      List<String> bound = session.until("\"id\":2");
+      assertTrue(bound.getLast().contains("\"stale\":false"), bound.toString());
+      assertEquals(List.of(), children("worker"));
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/tool/list\"}");
+      assertTrue(session.until("\"id\":3").getLast().contains("\"name\":\"track\""));
+      ProcessHandle first = children("worker").getFirst();
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/job/list\"}");
+      session.until("\"id\":4");
+      assertEquals(List.of(first), children("worker"));
+
+      String watched =
+          "{\"jsonrpc\":\"2.0\",\"method\":\"workspace/didChangeWatchedFiles\",\"params\":{\"changes\":[{\"uri\":\""
+              + site.resolve("ae.lock").toUri()
+              + "\",\"type\":2}]}}";
+      session.send(watched);
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ae/elements\"}");
+      List<String> sameBound = session.until("\"id\":7");
+      assertTrue(sameBound.getLast().contains("\"stale\":false"), sameBound.toString());
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"ae/tool/list\"}");
+      List<String> sameReplies = session.until("\"id\":8");
+      assertTrue(sameReplies.getLast().contains("\"name\":\"track\""), sameReplies.toString());
+      assertEquals(List.of(first), children("worker"));
+
+      var changed = WorkerListFixtures.install(site, WorkerListFixtures.Variant.CHANGED);
+      assertEquals(original.get("fixture.earthworks"), changed.get("fixture.earthworks"));
+      assertTrue(!original.get("fixture.transport").equals(changed.get("fixture.transport")));
+      session.send(watched);
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ae/elements\"}");
+      List<String> changedBound = session.until("\"id\":5");
+      assertTrue(changedBound.getLast().contains("\"stale\":false"), changedBound.toString());
+      assertTrue(
+          changedBound.stream().noneMatch(message -> message.contains("ae/worker/stopped")),
+          changedBound.toString());
+      first.onExit().get(10, TimeUnit.SECONDS);
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"ae/tool/list\"}");
+      List<String> replies = session.until("\"id\":6");
+      assertTrue(replies.getLast().contains("\"name\":\"replacement\""), replies.toString());
+      assertTrue(
+          replies.stream().noneMatch(message -> message.contains("ae/worker/stopped")),
+          replies.toString());
+      ProcessHandle replacement = children("worker").getFirst();
+      assertTrue(!replacement.equals(first));
+    }
+  }
+
+  /// A `didOpen` of a design of the site with its text.
+  private static String open(Path file, int version, String text) {
+    return "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\""
+        + file.toUri()
+        + "\",\"languageId\":\"ae\",\"version\":"
+        + version
+        + ",\"text\":"
+        + new String(CanonicalJson.write(new JsonString(text)), StandardCharsets.UTF_8)
+        + "}}}";
+  }
+
+  @Test
+  void aCompileProcessThatEndsByItselfIsStartedAgainByTheNextRequestWithTheOpenBuffers()
+      throws Exception {
+    copySite();
+    try (var session = new Session()) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.send(open(site.resolve("floor.ae"), 5, Files.readString(site.resolve("floor.ae"))));
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
+      session.until("\"id\":2");
+
+      List<ProcessHandle> compile = children("compile");
+      compile.forEach(ProcessHandle::destroyForcibly);
+      String stopped = session.until("ae/compile/stopped").getLast();
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/elements\"}");
+      String again = session.until("\"id\":3").getLast();
+
+      assertTrue(stopped.contains("\"reason\":\"exited\""), stopped);
+      assertTrue(stopped.contains("\"versions\":{\"floor.ae\":5}"), stopped);
+      // The new process compiles the buffer the ended one had accepted.
+      assertTrue(again.contains("\"stale\":false"), again);
+      assertTrue(again.contains("\"versions\":{\"floor.ae\":5}"), again);
+      assertTrue(children("compile").stream().noneMatch(compile::contains));
+    }
+  }
+
+  /// Copies a directory with its hidden files over what `to` holds.
+  private static void copy(Path from, Path to) throws IOException {
+    try (Stream<Path> paths = Files.walk(from)) {
+      for (Path path : paths.toList()) {
+        Path target = to.resolve(from.relativize(path).toString());
+        if (Files.isDirectory(path)) {
+          Files.createDirectories(target);
+        } else {
+          Files.copy(path, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+      }
+    }
+  }
+
+  @Test
+  void aCompilePastTheLimitEndsItsProcessAndItsInputsAreNotCompiledAgainUntilTheyChange()
+      throws Exception {
+    Path limits = Path.of(System.getProperty("assembly.fixtureRoot"), "plan-time-limits");
+    copy(limits.resolve("base").resolve("site"), site);
+    copy(limits.resolve("timed-out").resolve("site"), site);
+    var startup = new EditorInputs(DigestPrefix.parse("bda5"), DigestPrefix.parse("505d"));
+    var launcher = new ChildLauncher(site, startup);
+    var deadline = new CompileDeadlineFixture();
+    try (var session =
+        new Session((input, output, error) ->
+            deadline.run(
+                site,
+                new ServeServer.Streams(input, output, error),
+                new RelayedProtocol(),
+                launcher))) {
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\""
+              + site.toUri()
+              + "\",\"initializationOptions\":{\"ae\":{\"serve\":{\"compileLimit\":1}}}}}");
+      session.until("\"id\":1");
+      List<ProcessHandle> first =
+          children("compile").stream()
+              .filter(child ->
+                  child.info().arguments().stream()
+                      .map(List::of)
+                      .anyMatch(args ->
+                          args.containsAll(List.of("--snapshot", "bda5", "--registry", "505d"))))
+              .toList();
+      assertEquals(1, first.size());
+      ProcessHandle original = first.getFirst();
+      assertTrue(original.isAlive());
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+
+      // The spin element's lowerer never returns, so the compile runs past the limit of 1 s.
+      String stopped = session.until("ae/compile/stopped").getLast();
+      original.onExit().get(60, TimeUnit.SECONDS);
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
+      String refused = session.until("\"id\":2").getLast();
+      Path stuck = site.resolve("stuck.ae");
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"textDocument/formatting\",\"params\":{\"textDocument\":{\"uri\":\""
+              + stuck.toUri()
+              + "\"},\"options\":{\"tabSize\":2,\"insertSpaces\":true}}}");
+      String formatted = session.until("\"id\":3").getLast();
+      assertEquals(1, deadline.armedCompileDeadlines(), "unchanged stuck inputs compiled again");
+      deadline.holdCompileDeadlines();
+      // The author makes the stuck element one whose lowering ends.
+      session.send(open(stuck, 1, Files.readString(stuck).replace("spin", "slab")));
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/elements\"}");
+      String elements = session.until("\"id\":4").getLast();
+
+      assertTrue(stopped.contains("\"reason\":\"time_limit\""), stopped);
+      assertTrue(stopped.contains("\"seconds\":1"), stopped);
+      assertFalse(original.isAlive());
+      assertEquals(
+          "{\"error\":{\"code\":-32803,\"data\":{\"reason\":\"time_limit\"},\"message\":\"Compile stopped\"},\"id\":2,\"jsonrpc\":\"2.0\"}",
+          refused);
+      assertTrue(formatted.startsWith("{\"id\":3,\"jsonrpc\":\"2.0\",\"result\":"), formatted);
+      assertTrue(elements.contains("\"stale\":false"), elements);
+      assertTrue(elements.contains("\"versions\":{\"stuck.ae\":1}"), elements);
+    }
+  }
+
+  @Test
+  void aCompileQueueThatOverflowsBeforeItsProcessAsksIsReplacedAndTheClientAskedForItsText()
+      throws Exception {
+    copySite();
+    var real = new ChildLauncher(site, EditorInputs.NONE);
+    var first = new java.util.concurrent.atomic.AtomicBoolean(true);
+    var original = new CompletableFuture<Process>();
+    var replacement = new CompletableFuture<Process>();
+    Launcher launcher =
+        role -> {
+          Process child = real.start(role);
+          if (role == Launcher.Role.COMPILE) {
+            if (first.getAndSet(false)) {
+              original.complete(child);
+              return new HeldChild(child);
+            }
+            replacement.complete(child);
+          }
+          return child;
+        };
+    try (var session = new Session(site, List.of("serve"), launcher)) {
+      session.send(initialize());
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      // The first child cannot ask for input until the cumulative queue overflow ends it.
+      for (int index = 0; index < 5; index++) {
+        session.send("x".repeat(30 << 20));
+      }
+
+      List<String> read = session.until("\"reason\":\"overflow\"");
+      String next = session.until("").getLast();
+
+      assertTrue(read.getLast().contains("ae/compile/stopped"), read.getLast());
+      assertEquals("{\"jsonrpc\":\"2.0\",\"method\":\"ae/resync\"}", next);
+      assertTrue(original.get(60, TimeUnit.SECONDS).waitFor(60, TimeUnit.SECONDS));
+      assertNotSame(original.get(60, TimeUnit.SECONDS), replacement.get(60, TimeUnit.SECONDS));
+    }
+  }
+
+  @Test
+  void aRequestTooLongForAnyQueueIsAnsweredAsAnOverflowAndTheSessionGoesOn() throws Exception {
+    copySite();
+    try (var session = new Session()) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      // A body one byte past the 64 MiB a queue holds, with its id and method after its params.
+      String start = "{\"params\":{\"pad\":\"";
+      String end = "\"},\"method\":\"textDocument/hover\",\"id\":2,\"jsonrpc\":\"2.0\"}";
+      session.sendPadded(start, (64 << 20) + 1 - start.length() - end.length(), end);
+      List<String> answered = session.until("\"id\":2");
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"shutdown\"}");
+      String shutdown = session.until("\"id\":3").getLast();
+
+      assertEquals(
+          "{\"error\":{\"code\":-32803,\"data\":{\"reason\":\"overflow\"},\"message\":\"Compile stopped\"},\"id\":2,\"jsonrpc\":\"2.0\"}",
+          answered.getLast());
+      assertEquals("{\"id\":3,\"jsonrpc\":\"2.0\",\"result\":null}", shutdown);
+    }
+  }
+
+  @Test
+  void aMalformedBodyTooLongForTheQueueGetsAParseErrorAndTheSessionGoesOn() throws Exception {
+    copySite();
+    try (var session = new Session()) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      String malformed = "{\"foo\":{\"x\":\"id\"}:123}";
+      session.send(malformed + " ".repeat((64 << 20) + 1 - malformed.length()));
+      List<String> answered = session.until("ae/compile/stopped");
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"shutdown\"}");
+      List<String> rest = session.until("\"id\":3");
+
+      String error =
+          "{\"error\":{\"code\":-32700,\"message\":\"Parse error\"},\"id\":null,\"jsonrpc\":\"2.0\"}";
+      String resync = "{\"jsonrpc\":\"2.0\",\"method\":\"ae/resync\"}";
+      assertTrue(answered.indexOf(error) >= 0, answered.toString());
+      assertEquals(answered.indexOf(error) + 1, answered.indexOf(resync));
+      assertEquals(1, answered.stream().filter(error::equals).count());
+      assertEquals(1, answered.stream().filter(resync::equals).count());
+      assertEquals(0, rest.stream().filter(error::equals).count());
+      assertEquals(1, rest.stream().filter(resync::equals).count());
+      assertEquals("{\"id\":3,\"jsonrpc\":\"2.0\",\"result\":null}", rest.getLast());
+    }
+  }
+
+  @Test
+  void aChildRunsTheCompileProcessOrTheWorkerAndNothingElse() {
+    var channel = new ChildChannel(InputStream.nullInputStream(), OutputStream.nullOutputStream());
+
+    assertThrows(IllegalArgumentException.class, () -> ServeChild.run(List.of(), channel));
+    assertThrows(IllegalArgumentException.class, () -> ServeChild.run(List.of("lsp"), channel));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> ServeChild.run(List.of("compile", "--json", "ab"), channel));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> ServeChild.run(List.of("compile", "--snapshot"), channel));
+  }
+
+  @Test
+  void theCompileRelayReportsBothStatesAfterTakingResynchronization() throws Exception {
+    var output = new ByteArrayOutputStream();
+    var relay = new CompileRelay(new ChildChannel(InputStream.nullInputStream(), output));
+    var expectedOutput = new ByteArrayOutputStream();
+    var expectedChannel = new ChildChannel(InputStream.nullInputStream(), expectedOutput);
+
+    relay.resynchronizationTaken(Resynchronization.WAITING);
+    relay.resynchronizationTaken(Resynchronization.DONE);
+    expectedChannel.resynchronizationTakenWaiting();
+    expectedChannel.resynchronizationTakenDone();
+
+    assertArrayEquals(expectedOutput.toByteArray(), output.toByteArray());
+  }
+
+  /// The live child processes of this JVM whose arguments name any of the roles.
+  private static List<ProcessHandle> children(String... roles) {
+    return ProcessHandle.current()
+        .children()
+        .filter(ProcessHandle::isAlive)
+        .filter(child ->
+            child.info().arguments().stream()
+                .flatMap(Arrays::stream)
+                .anyMatch(argument -> List.of(roles).contains(argument)))
+        .toList();
+  }
+}

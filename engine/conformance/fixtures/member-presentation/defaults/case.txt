@@ -1,0 +1,1 @@
+Registration rejects defaults on required members, unsupported optional types, the wrong scalar type and a word that the field does not declare. Verifies `R-PRESENT-3`.

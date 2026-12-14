@@ -1,0 +1,5 @@
+kind route
+member lanes INTEGER required
+member grade NUMBER required
+member share NUMBER required
+member offset NUMBER required

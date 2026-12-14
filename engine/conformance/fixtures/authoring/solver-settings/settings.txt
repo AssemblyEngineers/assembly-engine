@@ -1,0 +1,25 @@
+component fixture.aaa_lib unused
+component fixture.ground unused
+component fixture.paths used
+component fixture.roads used
+component fixture.trams used
+component fixture.tracks used
+component fixture.zz_ground unused
+group fixture.aaa_lib transport
+group fixture.ground earth
+group fixture.paths walking
+group fixture.roads transport
+group fixture.trams rail
+group fixture.tracks rail
+group fixture.zz_ground earth
+setting fixture.aaa_lib other optional
+setting fixture.ground depth required
+setting fixture.ground spacing optional
+setting fixture.paths width required
+setting fixture.roads max_grade required
+setting fixture.roads min_radius optional
+setting fixture.roads lane_width optional
+setting fixture.tracks gauge optional
+setting fixture.zz_ground extra optional
+block transport max_grade=6 min_radius=48
+block earth spacing=3

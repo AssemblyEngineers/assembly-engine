@@ -1,0 +1,7 @@
+mode "tunnel" | "tunnel"
+after "landing" | "landing"
+arms ["west_abut","east_abut"] | "[west_abut, east_abut]"
+arms [] | "[]"
+owner "town:hall" | "\"town:hall\""
+span {"max":[8,65,2],"min":[0,64,0]} | "{ min = [0, 64, 0] max = [8, 65, 2] }"
+piers [{"at":4,"style":"ribbed","next":"landing"},{"at":6}] | "[\n    { at = 4 style = ribbed next = landing },\n    { at = 6 }\n  ]"

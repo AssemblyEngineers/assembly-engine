@@ -1,0 +1,6 @@
+site valley {
+  language = 1
+  dimension = "minecraft:overworld"
+  bounds = { min = [0, 0, 0] max = [64, 128, 64] }
+  uses = ["example.transport", transport]
+}

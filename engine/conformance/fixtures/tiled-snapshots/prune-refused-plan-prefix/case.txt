@@ -1,0 +1,1 @@
+A plan whose info.snapshot is 64 lowercase hexadecimal digits without sha256: before them stops prune with AE8018 plan_unreadable, and nothing is removed. Verifies R-TILE-43.

@@ -1,0 +1,1 @@
+A grass block, a slab, a stair, a poppy, a fallback and a block of two cubes, with stone beside the last, at detail 0: every cell is drawn as all of its quads, and the cells come in ascending y, then z, then x. Verifies R-SCENE-48 and R-SCENE-50.

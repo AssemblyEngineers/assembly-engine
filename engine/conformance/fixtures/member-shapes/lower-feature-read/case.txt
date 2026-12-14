@@ -1,0 +1,1 @@
+A name of a list whose element is of a kind that does not declare the feature a read goes for stops the lowerer with unknown_read, and a junction whose only name is of a kind that declares it is lowered after that element. Verifies R-SHAPE-27.

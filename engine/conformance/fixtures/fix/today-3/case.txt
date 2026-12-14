@@ -1,0 +1,1 @@
+Case 3 of the design's comparison, a route, which tuned syntax leaves as it is: its class is a resource id, and its list of points is too long for a line. The run applies no fix and writes no file. Verifies `R-FIX-9`.

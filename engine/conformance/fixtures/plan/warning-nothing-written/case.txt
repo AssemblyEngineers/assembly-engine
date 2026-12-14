@@ -1,0 +1,1 @@
+An element each of whose cells already holds in the stored snapshot what it sets gets no cells and AE5007 nothing_written, since the snapshot holds stone in the whole layer below the floor. The finding is a warning, so the plan is written, does not block and has no unit. Verifies R-PLAN-32, R-PLAN-33 and R-BUILT-3.

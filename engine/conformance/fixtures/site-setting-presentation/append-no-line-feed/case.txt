@@ -1,0 +1,1 @@
+`settings.ae` holds another group's block and has no final line feed. A batch write appends its block after two line feeds, with `text` null: R-SETTINGUI-10, R-SETTINGUI-12.

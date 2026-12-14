@@ -1,0 +1,2 @@
+obelisk 0 solid 12 0 12 12 0 12 shapes:body body false beacon minecraft:stone
+obelisk 1 mark top at(12,1,12)

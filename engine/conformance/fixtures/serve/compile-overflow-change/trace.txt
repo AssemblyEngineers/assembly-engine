@@ -1,0 +1,32 @@
+client request 1 textDocument/hover 100
+compile takes
+client notify textDocument/didOpen 1000 uri=a
+client notify textDocument/didOpen 1 uri=b
+client garbage 1
+client notify textDocument/didChange 1 uri=a full=yes
+client request 2 ae/elements 100
+client notify textDocument/didChange 67108000
+= compile textDocument/didOpen | textDocument/didOpen | resynchronize | textDocument/didChange | overflow-resynchronize
+= client #null error -32700 Parse error | ae/resync | #1 error -32803 Compile stopped overflow | #2 error -32803 Compile stopped overflow | ae/compile/stopped overflow 120 | ae/resync
+= started compile 2
+= scheduled yes
+client notify textDocument/didChange 500 uri=a full=yes
+= compile textDocument/didOpen | textDocument/didOpen | resynchronize | textDocument/didChange | overflow-resynchronize | textDocument/didChange
+compile exits
+client request 3 textDocument/hover 1
+= seed-open -
+= compile textDocument/didOpen | textDocument/didOpen | resynchronize | textDocument/didChange | overflow-resynchronize | textDocument/didChange | #3 textDocument/hover
+compile takes
+compile takes
+compile takes
+compile takes
+= waiting b
+compile takes
+= waiting a,b
+compile takes
+= waiting b
+compile exits
+client request 4 textDocument/hover 1
+= seed-open a,b
+= seed-waiting b
+= client #null error -32700 Parse error | ae/resync | #1 error -32803 Compile stopped overflow | #2 error -32803 Compile stopped overflow | ae/compile/stopped overflow 120 | ae/resync | ae/compile/stopped exited 120 | #3 error -32803 Compile stopped exited | ae/compile/stopped exited 120

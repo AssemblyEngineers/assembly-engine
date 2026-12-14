@@ -1,0 +1,1 @@
+Two used components register the group `terrain`, and the site writes no block of it. The settings reply lists both groups, `fixture.rival` before `fixture.terrain` by component id. A write and an omission to `terrain` both get `Ambiguous group`, where the existing rules answer an omission with `No settings block`: R-SETTINGUI-8, R-SETTINGUI-9, R-SETTINGUI-11, R-SETTINGUI-14.

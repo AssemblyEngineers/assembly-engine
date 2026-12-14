@@ -1,0 +1,7 @@
+component example.transport
+group transport
+setting min_radius INTEGER optional
+setting mode CHOICE optional surface tunnel
+kind route
+component example.plain
+kind flat

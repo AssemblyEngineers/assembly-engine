@@ -1,0 +1,1 @@
+A fixed profile with two sections named `wall`, the first 3 to the right with its top at 2 and the second 3 to the left with its top at 4, and a slot that follows `wall`: it follows the first of them, one to the left of its place and one above its top, every 4 stations (`R-LOWER-410`).

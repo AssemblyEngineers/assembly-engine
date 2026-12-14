@@ -1,0 +1,1 @@
+An element that sets tall grass, a block two cells tall, in a box three cells tall would leave its top cell a lone half, so it gets no cells, and the plan is written and blocks.

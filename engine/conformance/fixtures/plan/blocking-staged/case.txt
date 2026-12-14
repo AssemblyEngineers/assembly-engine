@@ -1,0 +1,1 @@
+The one-box floor beside an element whose block the registry dump does not list, planned with `--stage 100`: the plan blocks and is split all the same, into the stages of the floor's units, since the element with the finding gets no cells (`R-PLAN-280`).

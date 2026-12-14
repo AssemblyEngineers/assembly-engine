@@ -1,0 +1,4 @@
+AE8026 unknown_solver route3
+AE8026 stopped route3
+AE8026 solver_failed route3
+AE8026 cancelled route3

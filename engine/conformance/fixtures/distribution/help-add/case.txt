@@ -1,0 +1,1 @@
+The help of ae component add: both usage lines, then the three options. Verifies R-DIST-12.

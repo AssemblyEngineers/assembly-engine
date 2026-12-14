@@ -1,0 +1,1 @@
+A stone, a block of leaves beside it and a fallback cube: no quad of a block's own model is translucent, whatever the alpha of its texture. Verifies R-SCENE-95.

@@ -1,0 +1,337 @@
+package org.assemblyengine.extension.api.lowering;
+
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.SortedMap;
+import java.util.TreeMap;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.read.Value;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Path;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.extension.api.space.Side;
+
+/// What a lowerer turns an element into: a shape of cells and what it gives them, a mark that other
+/// elements' anchors name, or a feature that their reads read.
+public sealed interface Form {
+  /// Gives every cell of a box one part.
+  ///
+  /// @param box the cells
+  /// @param part what it gives each of them
+  record Solid(Box box, Part part) implements Form {
+    /// Checks the box and the part.
+    ///
+    /// @throws NullPointerException when either is null
+    public Solid {
+      Objects.requireNonNull(box, "a solid needs a box");
+      Objects.requireNonNull(part, "a solid needs a part");
+    }
+  }
+
+  /// Gives a part to the cells of a box whose blocks in the stored snapshot the fill may replace.
+  ///
+  /// @param box the candidate cells
+  /// @param part what the fill gives each matching cell
+  /// @param over the permitted snapshot block ids, regardless of their properties
+  record GuardedSolid(Box box, Part part, List<String> over) implements Form {
+    /// Checks the box and part and copies the permitted block ids.
+    ///
+    /// @throws NullPointerException when the box, part, list or one of its ids is null
+    public GuardedSolid {
+      Objects.requireNonNull(box, "a guarded solid needs a box");
+      Objects.requireNonNull(part, "a guarded solid needs a part");
+      over = List.copyOf(over);
+    }
+  }
+
+  /// Clears every cell of a box to air that no element owns.
+  ///
+  /// @param box the cells
+  record Clear(Box box) implements Form {
+    /// Checks the box.
+    ///
+    /// @throws NullPointerException when the box is null
+    public Clear {
+      Objects.requireNonNull(box, "a clear needs a box");
+    }
+  }
+
+  /// Gives each of some cells a part of its own.
+  ///
+  /// @param parts what it gives each cell, by position, iterating in ascending order of y, then z,
+  ///   then x, whatever order the map it was made from iterates in
+  record Cells(Map<Position, Part> parts) implements Form {
+    /// Copies the parts into the order the map iterates in.
+    ///
+    /// @throws NullPointerException when the map, a position or a part is null
+    public Cells {
+      parts = Collections.unmodifiableSortedMap(new TreeMap<>(inCellOrder(parts)));
+    }
+  }
+
+  /// Publishes a position under a name, for the anchors of other elements to name. It gives no cell
+  /// anything.
+  ///
+  /// @param name the mark's name
+  /// @param at where the mark is
+  record Mark(Name name, Anchor at) implements Form {
+    /// Checks the name and the anchor.
+    ///
+    /// @throws NullPointerException when either is null
+    public Mark {
+      Objects.requireNonNull(name, "a mark needs a name");
+      Objects.requireNonNull(at, "a mark needs an anchor");
+    }
+  }
+
+  /// Gives parts at offsets from an origin, turned with their content by quarter turns clockwise
+  /// seen from above.
+  ///
+  /// @param origin the anchor the offsets are from
+  /// @param turns how many quarter turns, from 0 to 3
+  /// @param parts what it gives each cell, by its offset from the origin before the turns,
+  ///   iterating in ascending order of y, then z, then x, whatever order the map it was made from
+  ///   iterates in
+  record Stamp(Anchor origin, int turns, Map<Position, Part> parts) implements Form {
+    /// Checks the origin and the turns, and copies the parts into the order the map iterates in.
+    ///
+    /// @throws NullPointerException when the origin, the map, an offset or a part is null
+    /// @throws IllegalArgumentException when the turns are below 0 or above 3
+    public Stamp {
+      Objects.requireNonNull(origin, "a stamp needs an origin");
+      parts = Collections.unmodifiableSortedMap(new TreeMap<>(inCellOrder(parts)));
+
+      if (turns < 0 || turns > 3) {
+        throw new IllegalArgumentException("a stamp turns 0 to 3 times, not " + turns);
+      }
+    }
+  }
+
+  /// Lays a profile along a path, one leg from each anchor to the next, with slots along the path
+  /// that part elements bind to. The legs are straight, and a radius above 0 at an anchor rounds
+  /// the corner there with an arc of that many cells. A walked sweep is laid one face at a time
+  /// along its line, whatever its radii, and a segmented one by the straight segments from anchor
+  /// to anchor. A sweep with keys has the profile its keys give at each station in place of a fixed
+  /// one, and its braces are lines between the places of its sections.
+  ///
+  /// @param path the anchors, at least two
+  /// @param radii the radius of the arc at each anchor of the path, 0 for a sharp corner and for
+  ///   the first and the last anchor
+  /// @param laying how the path is laid
+  /// @param profile the sections laid beside and above each cell of the path, empty when the sweep
+  ///   has keys
+  /// @param slots the named places along the path that part elements bind to
+  /// @param keys the profile at places along the path, empty for a fixed profile
+  /// @param braces the lines between the places of sections
+  record Sweep(
+      List<Anchor> path,
+      List<Long> radii,
+      Path.Laying laying,
+      List<Section> profile,
+      List<Slot> slots,
+      List<Key> keys,
+      List<Brace> braces)
+      implements Form {
+    /// Copies the path, the radii, the profile, the slots, the keys and the braces, and checks the
+    /// path, the radii, the laying and that the profile is given one way.
+    ///
+    /// @throws NullPointerException when a list, an anchor, a radius, a section, a slot, a key or a
+    ///   brace, or the laying, is null
+    /// @throws IllegalArgumentException when the path has fewer than two anchors, the radii differ
+    ///   in number from the anchors, a radius is below 0, the first or the last radius is not 0,
+    ///   the sweep is segmented with a radius above 0, or both the profile and the keys hold
+    ///   something
+    public Sweep {
+      path = List.copyOf(path);
+      radii = List.copyOf(radii);
+      Objects.requireNonNull(laying, "a sweep needs a laying");
+      profile = List.copyOf(profile);
+      slots = List.copyOf(slots);
+      keys = List.copyOf(keys);
+      braces = List.copyOf(braces);
+
+      if (!profile.isEmpty() && !keys.isEmpty()) {
+        throw new IllegalArgumentException("a sweep's profile is fixed or keyed, not both");
+      }
+
+      if (path.size() < 2) {
+        throw new IllegalArgumentException("a sweep's path needs two anchors, not " + path.size());
+      }
+
+      if (radii.size() != path.size()) {
+        throw new IllegalArgumentException(
+            "a sweep needs a radius for each of its "
+                + path.size()
+                + " anchors, not "
+                + radii.size());
+      }
+
+      if (radii.stream().anyMatch(radius -> radius < 0)) {
+        throw new IllegalArgumentException("a sweep's radius is not below 0");
+      }
+
+      if (radii.getFirst() != 0 || radii.getLast() != 0) {
+        throw new IllegalArgumentException("a sweep's first and last radius are 0");
+      }
+
+      if (laying == Path.Laying.SEGMENTED && radii.stream().anyMatch(radius -> radius > 0)) {
+        throw new IllegalArgumentException("a segmented sweep has no arcs, so no radius above 0");
+      }
+    }
+
+    /// A sweep with a fixed profile and no braces.
+    ///
+    /// @param path the anchors, at least two
+    /// @param radii the radius of the arc at each anchor of the path
+    /// @param laying how the path is laid
+    /// @param profile the sections laid beside and above each cell of the path
+    /// @param slots the named places along the path that part elements bind to
+    /// @throws NullPointerException when a list, an anchor, a radius, a section or a slot, or the
+    ///   laying, is null
+    /// @throws IllegalArgumentException when the path or the radii are refused as by the canonical
+    ///   constructor
+    public Sweep(
+        List<Anchor> path,
+        List<Long> radii,
+        Path.Laying laying,
+        List<Section> profile,
+        List<Slot> slots) {
+      this(path, radii, laying, profile, slots, List.of(), List.of());
+    }
+
+    /// A sweep laid walked when a radius is above 0 and segmented otherwise.
+    ///
+    /// @param path the anchors, at least two
+    /// @param radii the radius of the arc at each anchor of the path
+    /// @param profile the sections laid beside and above each cell of the path
+    /// @param slots the named places along the path that part elements bind to
+    /// @throws NullPointerException when a list, an anchor, a radius, a section or a slot is null
+    /// @throws IllegalArgumentException when the path or the radii are refused as by the canonical
+    ///   constructor
+    public Sweep(List<Anchor> path, List<Long> radii, List<Section> profile, List<Slot> slots) {
+      this(path, radii, layingOf(radii), profile, slots);
+    }
+
+    /// A sweep whose corners are all sharp.
+    ///
+    /// @param path the anchors, at least two
+    /// @param profile the sections laid beside and above each cell of the path
+    /// @param slots the named places along the path that part elements bind to
+    /// @throws NullPointerException when a list, an anchor, a section or a slot is null
+    /// @throws IllegalArgumentException when the path has fewer than two anchors
+    public Sweep(List<Anchor> path, List<Section> profile, List<Slot> slots) {
+      this(path, sharp(path), profile, slots);
+    }
+
+    /// A sweep with sharp corners and no slots.
+    ///
+    /// @param path the anchors, at least two
+    /// @param profile the sections laid beside and above each cell of the path
+    /// @throws NullPointerException when a list, an anchor or a section is null
+    /// @throws IllegalArgumentException when the path has fewer than two anchors
+    public Sweep(List<Anchor> path, List<Section> profile) {
+      this(path, profile, List.of());
+    }
+
+    /// The laying of a sweep made without one: walked when a radius is above 0.
+    private static Path.Laying layingOf(List<Long> radii) {
+      return Objects.requireNonNull(radii, "a sweep needs radii").stream()
+              .anyMatch(radius -> radius > 0)
+          ? Path.Laying.WALKED
+          : Path.Laying.SEGMENTED;
+    }
+
+    /// A radius of 0 for each anchor.
+    private static List<Long> sharp(List<Anchor> path) {
+      return Collections.nCopies(Objects.requireNonNull(path, "a sweep needs a path").size(), 0L);
+    }
+  }
+
+  /// Gives a part to each cell of a box's columns from the box's top down to the ground, which it
+  /// leaves as it is.
+  ///
+  /// @param box the cells
+  /// @param part what it gives each of them above the ground
+  /// @param passes the resource ids of the blocks the ground read passes as if they were air
+  record Columns(Box box, Part part, List<String> passes) implements Form {
+    /// Checks the box and the part, and copies the blocks.
+    ///
+    /// @throws NullPointerException when the box, the part, the list or a block in it is null
+    public Columns {
+      Objects.requireNonNull(box, "a columns needs a box");
+      Objects.requireNonNull(part, "a columns needs a part");
+      passes = List.copyOf(passes);
+    }
+  }
+
+  /// Clears each cell of a box whose block in the stored snapshot is one of some blocks.
+  ///
+  /// @param box the cells
+  /// @param blocks the resource ids of the blocks it clears
+  record Removal(Box box, List<String> blocks) implements Form {
+    /// Checks the box and copies the blocks.
+    ///
+    /// @throws NullPointerException when the box, the list or a block in it is null
+    public Removal {
+      Objects.requireNonNull(box, "a removal needs a box");
+      blocks = List.copyOf(blocks);
+    }
+  }
+
+  /// Marks a seam of the element without setting a cell: the cell one step from a cell the
+  /// element's forms set, toward a side. A seam condition of the element's kind tests that cell, as
+  /// it tests the cell past each end of a sweep. The position must be a cell the element's other
+  /// forms set, and the cell one step toward the side must not be one.
+  ///
+  /// @param at the cell the element ends at
+  /// @param facing the side the element faces there, away from its own cells
+  record Terminal(Position at, Side facing) implements Form {
+    /// Checks the position and the side.
+    ///
+    /// @throws NullPointerException when either is null
+    public Terminal {
+      Objects.requireNonNull(at, "a terminal needs a position");
+      Objects.requireNonNull(facing, "a terminal needs a side");
+    }
+  }
+
+  /// Publishes the value of a feature the element kind declares, for the reads of other elements.
+  /// It gives no cell anything.
+  ///
+  /// @param name the feature's name
+  /// @param value its value, of the type the kind declares the feature with
+  record Feature(Name name, Value value) implements Form {
+    /// Checks the name and the value.
+    ///
+    /// @throws NullPointerException when either is null
+    public Feature {
+      Objects.requireNonNull(name, "a feature needs a name");
+      Objects.requireNonNull(value, "a feature needs a value");
+    }
+  }
+
+  /// Collects parts by position into ascending order of y, then z, then x, the order of a plan's
+  /// cell files. A hash map iterates in an order that differs from one run to the next, so whatever
+  /// walks the copy, such as a check that stops at the first bad part, walks it the same way every
+  /// run.
+  private static SortedMap<Position, Part> inCellOrder(Map<Position, Part> parts) {
+    Objects.requireNonNull(parts, "the parts need a map");
+
+    var ordered =
+        new TreeMap<Position, Part>(
+            Comparator.comparingLong(Position::y)
+                .thenComparingLong(Position::z)
+                .thenComparingLong(Position::x));
+
+    for (var entry : parts.entrySet()) {
+      ordered.put(
+          Objects.requireNonNull(entry.getKey(), "a part needs a position"),
+          Objects.requireNonNull(entry.getValue(), "a position needs a part"));
+    }
+
+    return ordered;
+  }
+}

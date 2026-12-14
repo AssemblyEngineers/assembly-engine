@@ -1,0 +1,4 @@
+invalid
+A protection that holds a `block`, which only a `cells` element has, and no `box`, and a
+protection in `site.ae`, which holds only the site block. Verifies `R-LANG-12`, `R-LANG-13`,
+`R-LANG-14`.

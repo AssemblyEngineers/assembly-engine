@@ -1,0 +1,1 @@
+A design cells request with the identity of a compile that is no longer retained, in a site whose .ae/scene is a symbolic link: the compile comes first, so the request is refused with content modified. Verifies R-SCENE-54 and R-SCENE-74.

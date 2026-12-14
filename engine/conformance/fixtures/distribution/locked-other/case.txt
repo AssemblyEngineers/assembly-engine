@@ -1,0 +1,1 @@
+The lock names the component with another fingerprint. The run is refused and the lock is never changed for a component it names. Verifies R-DIST-25, R-DIST-30.

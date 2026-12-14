@@ -1,0 +1,3 @@
+remove .ae/scene/cells/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.json
+remove .ae/scene/tiles/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json
+exit 0

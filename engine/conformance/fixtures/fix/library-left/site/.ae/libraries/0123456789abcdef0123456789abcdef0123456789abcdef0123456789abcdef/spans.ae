@@ -1,0 +1,7 @@
+deck east_span {
+  span = {
+    min = [9, 64, 0]
+    max = [12, 64, 2]
+  }
+  mode = "tunnel"
+}

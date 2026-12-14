@@ -1,0 +1,5 @@
+torch|1,2,0|minecraft:torch|minecraft:air|-
+post|1,1,0|minecraft:oak_fence[waterlogged=true]|minecraft:air|torch
+base|1,0,0|minecraft:oak_slab[type=bottom,waterlogged=true]|minecraft:air|post
+wall|3,0,0|minecraft:stone|minecraft:air|-
+water|0,0,0|minecraft:water|minecraft:air|-

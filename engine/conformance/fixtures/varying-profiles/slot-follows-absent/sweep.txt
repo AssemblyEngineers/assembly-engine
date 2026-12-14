@@ -1,0 +1,10 @@
+corner 0 64 0 0
+corner 8 64 0 0
+key station 0
+section 0 0 0 deck deck
+key station 4
+section 0 0 0 deck deck
+section 0 1 6 tower tower
+key station 5
+section 0 0 0 deck deck
+slot beacons 0 1 1 tower

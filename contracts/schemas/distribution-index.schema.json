@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Component index",
+  "description": "The index.json a distribution host serves: each component by id, with each version it offers and the fingerprint and size of that version's jar.",
+  "type": "object",
+  "required": ["format", "components"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "description": "The layout of the index. Another number is a layout this contract does not fix.",
+      "const": 1
+    },
+    "components": {
+      "description": "Each component the host offers, from its id to its versions.",
+      "type": "object",
+      "propertyNames": {
+        "description": "A component id.",
+        "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Versions"
+      }
+    }
+  },
+  "$defs": {
+    "Versions": {
+      "description": "The versions of one component, each from MAJOR.MINOR.PATCH in decimal with no leading zero to the jar it names. A component with no version is not listed.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Jar"
+      }
+    },
+    "Jar": {
+      "type": "object",
+      "required": ["fingerprint", "size"],
+      "additionalProperties": false,
+      "properties": {
+        "fingerprint": {
+          "description": "The fingerprint of the jar's bytes. The jar is served at components/<digest>.jar.",
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "size": {
+          "description": "The length of the jar in bytes: at least 22, the length of an empty zip file, and at most 134217728, twice the bound on the entries of a jar, which leaves room for the zip structure around them.",
+          "type": "integer",
+          "minimum": 22,
+          "maximum": 134217728
+        }
+      }
+    }
+  }
+}

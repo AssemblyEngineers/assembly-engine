@@ -1,0 +1,2 @@
+AE2004 inverted_box design.ae 4:7
+AE2004 malformed_resource_id design.ae 8:15

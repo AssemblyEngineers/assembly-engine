@@ -1,0 +1,1 @@
+A fraction needs a denominator: 1/ is refused at the line break that follows the slash. Verifies R-NUM-3.

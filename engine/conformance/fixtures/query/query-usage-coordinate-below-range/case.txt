@@ -1,0 +1,14 @@
+== shows
+A coordinate one below the smallest 32-bit integer, on z of the lowest corner, is invalid_value: the range is checked below as well as above and on every axis (R-QUERY-3, R-QUERY-12, R-QUERY-13).
+== command
+query
+--snapshot
+a04f
+--min
+0,0,-2147483649
+--max
+0,0,0
+== exit
+2
+== stderr
+AE1003 invalid_value: The command line is not accepted: invalid_value.

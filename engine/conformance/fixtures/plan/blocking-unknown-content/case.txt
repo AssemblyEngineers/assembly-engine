@@ -1,0 +1,1 @@
+An element in a chunk the stored snapshot did not read gets no cells, since the cells of an unsafe chunk are unknown and never air, and the plan is written and blocks.

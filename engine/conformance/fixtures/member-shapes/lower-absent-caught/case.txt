@@ -1,0 +1,1 @@
+A lowerer that reads through the absent member, catches the failure and carries on is refused with dependency all the same, and the element that names it as a publisher gets dependency without being called. Verifies R-SHAPE-40 and R-SHAPE-41.

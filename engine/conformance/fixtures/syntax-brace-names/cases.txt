@@ -1,0 +1,3 @@
+R-BRACENAME-1	}	cells grade {\n  area = 1\n^	AE1001 unexpected_end grade.ae 3:1	Expected `}` to close `grade`.	-
+R-BRACENAME-2	}	cells grade {\n  bounds = { x = 1\n^	AE1001 unexpected_end grade.ae 3:1	Expected `}` to close `bounds`.	}
+R-BRACENAME-3	}	cells grade {\n  items = [{ x = 1\n^	AE1001 unexpected_end grade.ae 3:1	Expected `}` to close the record.	]}

@@ -1,0 +1,7 @@
+{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-32"]}},"processId":null,"rootUri":"file:///site"}}
+{"jsonrpc":"2.0","method":"initialized","params":{}}
+{"id":2,"jsonrpc":"2.0","method":"ae/workspace/settings","params":{}}
+{"id":3,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"min_radius","target":{"group":"transport"},"value":null}}
+{"id":4,"jsonrpc":"2.0","method":"ae/workspace/print","params":{"member":"style","target":{"group":"corridor"},"value":null}}
+{"id":5,"jsonrpc":"2.0","method":"shutdown"}
+{"jsonrpc":"2.0","method":"exit"}

@@ -1,0 +1,3 @@
+solver test.chain lay road
+accepted bridge
+accepted trunk

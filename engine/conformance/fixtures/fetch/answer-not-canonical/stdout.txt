@@ -1,0 +1,1 @@
+AE6002 not_canonical: The answer of the server cannot be stored: not_canonical.

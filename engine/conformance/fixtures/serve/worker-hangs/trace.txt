@@ -1,0 +1,24 @@
+# A tool call the worker holds for 30 seconds, and a job cancel it holds for 10, each end the worker.
+client request 1 ae/tool/begin 100
+worker takes
+worker unresponsive
+= client #1 error -32803 Worker stopped unresponsive | ae/worker/stopped unresponsive sessions=- jobs=-
+client reads
+client reads
+client request 2 ae/job/start 100 component=fixture.gate element=crossing snapshot=aaaa solver=profile
+= started worker 2
+worker takes
+worker answers 2
+client request 3 ae/job/cancel 50 job=10db0c200ad3
+worker takes
+worker cancel-overdue
+= client #2 result job=10db0c200ad3 | #3 error -32803 Worker stopped cancel_timeout | ae/worker/stopped cancel_timeout sessions=- jobs=10db0c200ad3
+= jobs 10db0c200ad3:stopped
+= directories -
+old worker answers 3
+= client #2 result job=10db0c200ad3 | #3 error -32803 Worker stopped cancel_timeout | ae/worker/stopped cancel_timeout sessions=- jobs=10db0c200ad3
+client request 4 ae/job/result 50 job=10db0c200ad3
+= started worker 3
+worker takes
+worker answers 4
+= client #2 result job=10db0c200ad3 | #3 error -32803 Worker stopped cancel_timeout | ae/worker/stopped cancel_timeout sessions=- jobs=10db0c200ad3 | #4 result stopped edit=null

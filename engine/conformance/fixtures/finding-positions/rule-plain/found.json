@@ -1,0 +1,4 @@
+[
+{"code":"AE4360","cause":"failed","name":"fixture.rules/far: stone three cells east","path":"near.ae","line":1,"column":6},
+{"code":"AE4360","cause":"failed","name":"fixture.rules/far: also: stone three cells east","path":"near.ae","line":1,"column":6}
+]

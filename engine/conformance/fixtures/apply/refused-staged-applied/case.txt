@@ -1,0 +1,1 @@
+Every stage of the plan is applied, as the receipt fixture applied-staged has it. Apply refuses the plan as AE5002 applied after the infos and reconciliation, before the registry request, the protection list or any transaction, and writes no receipt (R-RCPT-168).

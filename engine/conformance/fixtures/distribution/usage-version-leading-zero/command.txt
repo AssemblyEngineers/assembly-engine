@@ -1,0 +1,7 @@
+component
+add
+fixture.bedrock
+--distribution
+{config}/distribution.json
+--version
+01.0.0

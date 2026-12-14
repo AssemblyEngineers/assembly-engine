@@ -1,0 +1,1 @@
+Three cleared cells and a written one, apart from each other: the cell of a held element that plans air is marked held, a cell in place that plans air is marked cleared, and a cell that plans air over a stone is marked cleared, so a held element beats a clear one and a clear one beats a cell in place. Verifies R-SCENE-24 and R-SCENE-42.

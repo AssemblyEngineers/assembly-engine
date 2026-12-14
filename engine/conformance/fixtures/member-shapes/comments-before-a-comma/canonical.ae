@@ -1,0 +1,13 @@
+route r {
+  points = [
+    1,
+    # first
+    2,
+    3
+  ]
+  stretches = [
+    { from = 1 to = 2 },
+    # one
+    { from = 3 to = 4 }
+  ]
+}

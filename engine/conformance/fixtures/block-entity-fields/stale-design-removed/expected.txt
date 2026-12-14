@@ -1,0 +1,9 @@
+cells:
+0,0,0|a_first|write|CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABXNvbGlkAQAFd2lkdGgDAA==
+1,0,0|b_second|write|CgAACAAFT3duZXIAAAkABWxhbmVzAwAAAAIAAAABAAAAAgoABG1ldGEIAARub3RlAAFuAwAEdGludAAAAAcACAAFc3R5bGUABmRhc2hlZAEABXdpZHRoAwA=
+masks:
+roadmarks:bare|{"fields":[],"properties":[],"transition":[]}
+roadmarks:marker|{"fields":[["Owner"]],"properties":[],"transition":[]}
+roadmarks:plain_marker|{"fields":[],"properties":[],"transition":[]}
+fidelity:
+roadmarks:marker|stale_family

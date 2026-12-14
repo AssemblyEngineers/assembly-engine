@@ -1,0 +1,11 @@
+== shows
+An option at the end of the line with no value is missing_option (R-QUERY-3, R-QUERY-12).
+== command
+query
+--snapshot
+a04f
+--min
+== exit
+2
+== stderr
+AE1003 missing_option: The command line is not accepted: missing_option.

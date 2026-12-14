@@ -1,0 +1,1 @@
+The `chain` case where the solved file of `bridge` changes after the run and before the review set is accepted. The checks run on every offer of the set in solve order before any change, so the whole set is refused with `destination_modified` for `bridge`, and no solved file is replaced, not even that of `trunk`, whose offer passes its checks. Verifies `R-SOLVE-33`.

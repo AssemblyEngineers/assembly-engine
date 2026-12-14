@@ -1,0 +1,1 @@
+Comments before the first item, after a comma and after the last item of a list are accepted, and the canonical form puts the list on lines of its own with each comment after the comma of the item before it. Verifies R-SHAPE-4, R-SHAPE-6 and R-SHAPE-8.

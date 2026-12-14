@@ -1,0 +1,15 @@
+region 29,29,3,1
+region 29,30,4,1
+region 29,31,5,1
+region 30,32,5,1
+region 31,33,5,1
+region 32,34,5,1
+region 33,35,4,1
+region 34,36,3,1
+design 480,480
+design 511,511
+design 511,512
+design 512,511
+design 512,512
+design 527,527
+design 575,575

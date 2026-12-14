@@ -1,0 +1,1 @@
+The cells of a compile that stopped on findings: the result says stale, lists the buffer versions of the compile that bound, and has the compile's identity. Verifies R-SCENE-55 and R-SCENE-65.

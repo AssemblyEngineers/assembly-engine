@@ -1,0 +1,1 @@
+The site's ae.lock names a component whose class initializer throws, with its jar in .ae/components/: the check loads no component, so the build landed as in landed-text and every file of the site is left as it was.

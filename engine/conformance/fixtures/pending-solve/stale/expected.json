@@ -1,0 +1,33 @@
+{
+  "compile": {
+    "counts":{"errors":0,"warnings":1,"pendingSolves":2},
+    "findings":[
+      {"code":"AE3005","cause":"stale","message":"The solved data for route is stale.","name":"route","path":"routes.ae","line":1,"column":7,"standing":"pending"},
+      {"code":"AE3005","cause":"stale","message":"The solved data for span is stale.","name":"span","path":"routes.ae","line":4,"column":7,"standing":"pending"},
+      {"code":"AE3003","cause":"dependency","message":"tie cannot be lowered: dependency.","name":"tie","path":"routes.ae","line":7,"column":7,"standing":"pending"},
+      {"code":"AE5007","cause":"nothing_written","message":"cap wrote nothing: nothing_written.","name":"cap","path":"routes.ae","line":10,"column":7,"standing":"warning"}
+    ]
+  },
+  "diagnostics":[
+    {"code":"AE3005","severity":3,"source":"ae","message":"The solved data for route is stale.\nRun the solver and accept its result.","range":{"start":{"line":0,"character":6},"end":{"line":0,"character":11}},"data":{"catalogMessage":"The solved data for route is stale.","cause":"stale","name":"route","line":1,"column":7,"standing":"pending","category":"environment","fixes":[],"steps":[{"text":"Run the solver and accept its result."}]}},
+    {"code":"AE3005","severity":3,"source":"ae","message":"The solved data for span is stale.\nRun the solver and accept its result.","range":{"start":{"line":3,"character":6},"end":{"line":3,"character":10}},"data":{"catalogMessage":"The solved data for span is stale.","cause":"stale","name":"span","line":4,"column":7,"standing":"pending","category":"environment","fixes":[],"steps":[{"text":"Run the solver and accept its result."}]}},
+    {"code":"AE3003","severity":3,"source":"ae","range":{"start":{"line":6,"character":6},"end":{"line":6,"character":9}},"data":{"catalogMessage":"tie cannot be lowered: dependency.","cause":"dependency","name":"tie","line":7,"column":7,"standing":"pending"}},
+    {"code":"AE5007","severity":2,"source":"ae","range":{"start":{"line":9,"character":6},"end":{"line":9,"character":9}},"data":{"catalogMessage":"cap wrote nothing: nothing_written.","cause":"nothing_written","name":"cap","line":10,"column":7}}
+  ],
+  "elements":[
+    {"name":"route","lowered":false,"runs":[]},
+    {"name":"span","lowered":false,"runs":[]},
+    {"name":"tie","lowered":false,"runs":[]},
+    {"name":"cap","lowered":true,"box":{"min":[3,64,0],"max":[3,64,0]},"runs":[{"x":3,"y":64,"z":0,"length":1,"role":"write","block":"minecraft:stone"}]}
+  ],
+  "plan":{
+    "event":{"event":"refused","reason":"needs_solve","findings":[
+      {"code":"AE3005","cause":"stale","message":"The solved data for route is stale.","name":"route","path":"routes.ae","line":1,"column":7,"standing":"pending"},
+      {"code":"AE3005","cause":"stale","message":"The solved data for span is stale.","name":"span","path":"routes.ae","line":4,"column":7,"standing":"pending"},
+      {"code":"AE3003","cause":"dependency","message":"tie cannot be lowered: dependency.","name":"tie","path":"routes.ae","line":7,"column":7,"standing":"pending"},
+      {"code":"AE5007","cause":"nothing_written","message":"cap wrote nothing: nothing_written.","name":"cap","path":"routes.ae","line":10,"column":7}
+    ]},
+    "stagedExit":1,"unstagedExit":1,"published":false,"text":"Planning is waiting for a solve."
+  },
+  "solveAdmitted":false
+}

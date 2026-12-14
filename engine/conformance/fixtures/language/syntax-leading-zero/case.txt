@@ -1,0 +1,3 @@
+invalid
+An integer with a leading zero. Each integer has one spelling, so `00` is not an integer and
+the finding is at the second `0`. Verifies `R-LANG-5`.

@@ -1,0 +1,4 @@
+fixture.alpha arch span:box
+fixture.alpha pillar body:box
+fixture.beta pillar body:box
+fixture.gamma arch span:integer

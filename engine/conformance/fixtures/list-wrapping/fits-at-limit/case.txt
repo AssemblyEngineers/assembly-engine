@@ -1,0 +1,1 @@
+The line of the list, with its indentation and its name, is exactly 120 code points, so the list stays on one line. Another layout of the same tokens, with spaces after the commas, is a line of 152 as written and has the same canonical form, so the choice follows the one-line form and not the author's spacing. Verifies R-WRAP-1 and R-WRAP-8.

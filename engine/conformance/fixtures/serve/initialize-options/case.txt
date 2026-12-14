@@ -1,0 +1,1 @@
+An initialize whose `ae.serve` options are no object, whose compile limit is 0, 86401 or a string is refused, and the client initializes again with a limit of 1 second and no position encoding offered, so the server selects UTF-16 and adds its namespaces to the language server's capabilities. Verifies `R-SERVE-6`, `R-SERVE-7`, `R-SERVE-12`.

@@ -1,0 +1,1 @@
+shape: refused, rollback_order is not a permutation of the positions of the units

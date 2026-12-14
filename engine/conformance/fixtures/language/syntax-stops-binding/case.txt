@@ -1,0 +1,4 @@
+invalid
+A site with no `site.ae`, which binding would refuse, and a design file with a syntax error.
+A compile with syntax findings stops before binding, so only the syntax finding is
+reported. Verifies `R-LANG-5`, `R-LANG-26`.

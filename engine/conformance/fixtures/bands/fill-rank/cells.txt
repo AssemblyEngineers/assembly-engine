@@ -1,0 +1,72 @@
+station 0 0 64 0 east
+station 1 0 64 1 east
+station 2 1 64 1 east
+station 3 1 64 2 east
+station 4 2 64 2 east
+station 5 2 64 3 east
+station 6 3 64 3 east
+station 7 3 64 4 east
+station 8 4 64 4 east
+station 9 4 64 5 east
+station 10 5 64 5 east
+station 11 5 64 6 east
+station 12 6 64 6 east
+station 13 7 64 6 east
+station 14 7 64 5 east
+station 15 8 64 5 east
+station 16 8 64 4 east
+station 17 9 64 4 east
+station 18 9 64 3 east
+station 19 10 64 3 east
+station 20 10 64 2 east
+station 21 11 64 2 east
+station 22 11 64 1 east
+station 23 12 64 1 east
+station 24 12 64 0 east
+set 1 64 -1 side
+set 11 64 -1 side
+set 0 64 0 deck+y
+set 1 64 0 side
+set 2 64 0 side
+set 10 64 0 side
+set 11 64 0 side
+set 12 64 0 deck+y
+set 0 64 1 deck+y
+set 1 64 1 deck+y
+set 2 64 1 side
+set 3 64 1 side
+set 9 64 1 side
+set 10 64 1 side
+set 11 64 1 deck+y
+set 12 64 1 deck+y
+set 1 64 2 deck+y
+set 2 64 2 deck+y
+set 3 64 2 side
+set 4 64 2 side
+set 8 64 2 side
+set 9 64 2 side
+set 10 64 2 deck+y
+set 11 64 2 deck+y
+set 2 64 3 deck+y
+set 3 64 3 deck+y
+set 4 64 3 side
+set 5 64 3 side
+set 7 64 3 side
+set 8 64 3 side
+set 9 64 3 deck+y
+set 10 64 3 deck+y
+set 3 64 4 deck+y
+set 4 64 4 deck+y
+set 5 64 4 side
+set 6 64 4 side
+set 7 64 4 side
+set 8 64 4 deck+y
+set 9 64 4 deck+y
+set 4 64 5 deck+y
+set 5 64 5 deck+y
+set 6 64 5 deck+y
+set 7 64 5 deck+y
+set 8 64 5 deck+y
+set 5 64 6 deck+y
+set 6 64 6 deck+y
+set 7 64 6 deck+y

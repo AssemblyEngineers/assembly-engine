@@ -1,0 +1,6 @@
+AE2004 wrong_type floor.ae 3:11
+AE2004 wrong_type floor.ae 4:11
+AE2004 wrong_type floor.ae 6:11
+AE2004 wrong_type site.ae 2:14
+AE2004 wrong_type wall.ae 2:9
+AE2004 wrong_type wall.ae 3:11

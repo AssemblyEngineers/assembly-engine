@@ -1,0 +1,1 @@
+A region whose first chunk is one past -1,875,000 on x, one whose last chunk on x is one past 1,875,000, one whose first chunk is one past -1,875,000 on z and one whose last chunk on z is one past 1,875,000 are refused, and a region whose single chunk is the last one of the range is not. Verifies R-TILE-1 and R-TILE-3.

@@ -1,0 +1,21 @@
+== shows
+`--out` at a path where a `.jar` file in the mods folder would be is refused with `output_is_input` though no file is there yet. It is decided first and alone: the pack that is missing earns no finding (R-ASSETS-21, R-ASSETS-22).
+== exit
+1
+== stdout
+AE7020 output_is_input: The asset input mods/new.jar cannot be used: output_is_input.
+== findings
+AE7020 output_is_input - -
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--mods
+mods
+--pack
+missing.zip
+--out
+mods/new.jar

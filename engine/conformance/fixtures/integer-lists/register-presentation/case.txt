@@ -1,0 +1,1 @@
+A bound that is no integer and a minimum above the maximum are invalid_member_presentation, as are a coordinate, an inherited setting and a singular on a setting, whose other facts are each allowed. A default is invalid_member_default, and it is checked before the other facts. Verifies `R-INTS-17` and `R-INTS-18`.

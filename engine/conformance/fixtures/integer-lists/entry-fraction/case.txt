@@ -1,0 +1,1 @@
+A fraction in a list of integers is refused by the grammar at its slash. Verifies `R-INTS-4`.

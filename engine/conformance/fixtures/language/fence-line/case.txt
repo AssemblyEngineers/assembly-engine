@@ -1,0 +1,6 @@
+valid
+A site of six elements: a stone wall of one cell, a fence of three cells east of it, a fence gate
+east of the fence, a post of one fence cell south of the gate, a fence cell one below the others,
+and a fence cell at the site's east edge. The language gives a block no meaning, so the site
+compiles with no finding. Every file is already in canonical form, so formatting leaves it
+unchanged. Verifies `R-LANG-12`, `R-LANG-22`, `R-LANG-24`.

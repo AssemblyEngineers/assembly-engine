@@ -1,0 +1,1 @@
+A list of integers binds whether it is empty, repeats an entry or holds each end of the range of a long, and canonical form writes it on one line. integers gives each entry in the order written, as an unmodifiable list. Verifies `R-INTS-2` and `R-INTS-7`.

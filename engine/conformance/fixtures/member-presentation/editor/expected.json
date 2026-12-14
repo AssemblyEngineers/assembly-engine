@@ -1,0 +1,16 @@
+{
+  "hover":{
+    "height":{"signature":"Height | height: INTEGER (optional)","markdown":"Height above the row origin\\."},
+    "rows.rise":{"signature":"Rise | rise: INTEGER (optional)","markdown":"Rise at the \\*row\\* origin 🧱\\."},
+    "rows.area":{"signature":"Area | area: BOX (required)"}
+  },
+  "completion":{
+    "members":{
+      "unset":["grade","height","material","mode","width"],
+      "written":["material","width"]
+    },
+    "mode":["change","hold","match"],
+    "rows.edge":["closed","open"],
+    "rows":["edge","rise","slope"]
+  }
+}

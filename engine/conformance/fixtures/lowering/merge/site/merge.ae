@@ -1,0 +1,88 @@
+lap ant {
+  at = {
+    min = [1, -1, 2]
+    max = [1, -1, 2]
+  }
+  block = "minecraft:oak_fence"
+  role = 0
+  sets = 1
+}
+
+lap bee {
+  at = {
+    min = [1, -1, 2]
+    max = [1, -1, 2]
+  }
+  block = "minecraft:oak_fence"
+  role = 0
+  sets = 2
+}
+
+lap fin2 {
+  at = {
+    min = [3, -1, 2]
+    max = [3, -1, 2]
+  }
+  block = "minecraft:oak_fence"
+  role = 0
+  sets = 1
+}
+
+lap fin_a {
+  at = {
+    min = [3, -1, 2]
+    max = [3, -1, 2]
+  }
+  block = "minecraft:oak_fence"
+  role = 0
+  sets = 2
+}
+
+lap fina {
+  at = {
+    min = [3, -1, 2]
+    max = [3, -1, 2]
+  }
+  block = "minecraft:oak_fence"
+  role = 0
+  sets = 4
+}
+
+lap finz {
+  at = {
+    min = [3, -1, 2]
+    max = [3, -1, 2]
+  }
+  block = "minecraft:oak_fence"
+  role = 0
+  sets = 8
+}
+
+lap dab {
+  at = {
+    min = [5, -1, 2]
+    max = [5, -1, 2]
+  }
+  block = "minecraft:oak_fence"
+  role = 0
+  sets = 1
+}
+
+lap dib {
+  at = {
+    min = [5, -1, 2]
+    max = [5, -1, 2]
+  }
+  block = "minecraft:oak_fence"
+  role = 0
+  sets = 2
+}
+
+piece road {
+  at = {
+    min = [5, -1, 2]
+    max = [5, -1, 2]
+  }
+  block = "minecraft:stone"
+  role = 1
+}

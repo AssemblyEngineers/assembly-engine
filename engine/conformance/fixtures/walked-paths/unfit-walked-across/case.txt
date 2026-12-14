@@ -1,0 +1,1 @@
+A walked straight diagonal with a section 33554433 cells to its right, one past the bound on an `across`. The path can be laid at an `across` of 0 and is unfit at the section's. Verifies `R-LOWER-389` and `R-LOWER-393`.

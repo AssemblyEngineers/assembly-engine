@@ -1,0 +1,5 @@
+info
+ask 1
+10,0,1,1
+reused 0
+result failed

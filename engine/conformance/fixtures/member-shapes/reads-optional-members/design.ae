@@ -1,0 +1,6 @@
+route route3 {
+  class = "transport:freeway_13"
+  points = [[-1021, 64, -3130]]
+  mode = viaduct
+  stretches = []
+}

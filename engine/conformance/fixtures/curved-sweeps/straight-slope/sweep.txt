@@ -1,0 +1,5 @@
+corner 0 64 0 0
+corner 5 67 0 0
+corner 5 67 -4 0
+section 0 0 deck
+section 2 1 rail

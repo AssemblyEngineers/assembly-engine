@@ -1,0 +1,1 @@
+`ae fix` takes no file: an argument after `fix` that does not start with `-` is a usage error, with no event and no file read or written. Verifies `R-FIX-2`.

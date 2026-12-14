@@ -1,0 +1,6 @@
+protection well {
+  box = {
+    min = [4, 0, 4]
+    max = [5, 3, 5]
+  }
+}

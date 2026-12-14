@@ -1,0 +1,173 @@
+package org.assemblyengine.engine.receipt;
+
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.RollbackOutcome;
+import org.assemblyengine.engine.reader.Refusal;
+import org.assemblyengine.sync.protocol.CellSource;
+
+/// The reading side of the rules of a receipt store that relate one receipt to another: a rollback
+/// receipt against the apply receipt it names, and the states that follow from the rollbacks. The
+/// reader must refuse a store that breaks them; nothing here builds or runs a rollback, which
+/// [RollbackRequest] and the rollback pipeline do.
+final class CrossReceiptRules {
+  private CrossReceiptRules() {}
+
+  /// Gives the cells of the request of a receipt. The rules ask for them only to compare a rollback
+  /// receipt's cells with those of the receipt it names, and take them one at a time, so a store
+  /// holds no request's cells in memory except the compact index of the named receipt's.
+  @FunctionalInterface
+  interface Requests {
+    /// The cells of the request of the receipt.
+    CellSource of(StoredReceipt receipt) throws EngineIoException;
+  }
+
+  /// Gives the order in which a rollback of an apply receipt sends the units of its request, which
+  /// the rules ask for only to hold a rollback receipt's units to it.
+  @FunctionalInterface
+  interface Orders {
+    /// The `rollback_order` of the receipt, or none when it has none.
+    Optional<List<Integer>> of(StoredReceipt receipt) throws EngineIoException;
+  }
+
+  /// The first rule the receipts break, or none. The receipts are in the order of their ids.
+  static Optional<Refusal> check(List<StoredReceipt> receipts, Requests requests, Orders orders)
+      throws EngineIoException {
+    var byId = new LinkedHashMap<String, StoredReceipt>();
+    for (StoredReceipt receipt : receipts) {
+      byId.put(receipt.id(), receipt);
+    }
+
+    for (StoredReceipt receipt : receipts) {
+      if (receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback) {
+        StoredReceipt named = byId.get(rollback.rollsBack());
+        Optional<Refusal> broken =
+            named == null
+                ? broken(
+                    receipt,
+                    "rolls_back names "
+                        + rollback.rollsBack()
+                        + ", which is not a receipt of the store")
+                : against(receipt, named, new Sources(requests, orders));
+        if (broken.isPresent()) {
+          return broken;
+        }
+      }
+    }
+
+    return states(receipts, byId);
+  }
+
+  /// What the rules read of the receipts of the store besides the receipts themselves.
+  private record Sources(Requests requests, Orders orders) {}
+
+  /// A rollback receipt against the receipt of the store it names.
+  private static Optional<Refusal> against(
+      StoredReceipt rollback, StoredReceipt named, Sources sources) throws EngineIoException {
+    String names = "rolls_back names " + named.id() + ", which ";
+    if (CodePointOrder.INSTANCE.compare(named.id(), rollback.id()) >= 0) {
+      return broken(rollback, names + "does not have a lower id");
+    }
+    if (!(named.kind() instanceof StoredReceipt.Kind.Apply)) {
+      return broken(rollback, names + "is not an apply receipt");
+    }
+
+    boolean undoable =
+        named.status() instanceof StoredReceipt.Status.Done
+            || named.status() instanceof StoredReceipt.Status.RolledBack;
+    if (!undoable) {
+      return broken(rollback, names + "is not done or rolled_back");
+    }
+
+    String rolledBack = named.id() + ", the receipt it rolls back";
+    if (!rollback.planId().equals(named.planId())) {
+      return broken(rollback, "plan_id is not the plan id of " + rolledBack);
+    }
+    List<RollbackOutcome.LeftCell> left =
+        rollback.kind() instanceof StoredReceipt.Kind.Rollback kind ? kind.left() : List.of();
+    // A rollback of a receipt that sent no transaction sends none either, and they are in one
+    // dimension; with no request on either side there are no cells to compare.
+    if (named.request() instanceof StoredReceipt.Request.Unsent unsent) {
+      if (!(rollback.request() instanceof StoredReceipt.Request.Unsent other)) {
+        return broken(rollback, "sends a transaction, but " + rolledBack + ", sends none");
+      }
+
+      if (!unsent.dimension().equals(other.dimension())) {
+        return broken(rollback, "dimension is not the dimension of " + rolledBack);
+      }
+
+      return left.isEmpty()
+          ? Optional.empty()
+          : broken(rollback, "left holds a position, but " + rolledBack + ", has no request");
+    }
+    // The named request goes into the index and is let go before the rollback's is loaded, so
+    // the two requests' files are never held together.
+    var index =
+        new CellIndex(named.id(), sources.requests().of(named), named.request().cellCount());
+    Optional<Refusal> brokenLeft = index.checkLeft(rollback.id(), left);
+    if (brokenLeft.isPresent()) {
+      return brokenLeft;
+    }
+
+    if (rollback.request() instanceof StoredReceipt.Request.Unsent other) {
+      return index.checkUnsent(rollback.id(), other.dimension(), left);
+    }
+
+    // The units are those of the named request in the order its apply recorded, or in reverse
+    // order for a receipt written before the order was recorded.
+    List<Integer> order =
+        sources.orders().of(named).orElseGet(() -> RollbackRequest.plainReverse(index.unitCount()));
+    return index.check(rollback.id(), sources.requests().of(rollback), left, order);
+  }
+
+  /// A receipt is `rolled_back` only when a done rollback names it, and no two rollbacks that have
+  /// not failed name one receipt.
+  private static Optional<Refusal> states(
+      List<StoredReceipt> receipts, Map<String, StoredReceipt> byId) {
+    Set<String> undone = new LinkedHashSet<>();
+    Map<String, String> named = new LinkedHashMap<>();
+
+    for (StoredReceipt receipt : receipts) {
+      if (!(receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback)) {
+        continue;
+      }
+
+      boolean failed =
+          receipt.status() instanceof StoredReceipt.Status.Failed
+              || receipt.status() instanceof StoredReceipt.Status.FailedUnanswered;
+      String first = failed ? null : named.putIfAbsent(rollback.rollsBack(), receipt.id());
+      if (first != null) {
+        return broken(
+            receipt,
+            "rolls_back names "
+                + rollback.rollsBack()
+                + ", which "
+                + first
+                + ", a rollback receipt that has not failed, already names");
+      }
+      if (receipt.status() instanceof StoredReceipt.Status.Done) {
+        undone.add(rollback.rollsBack());
+      }
+    }
+
+    for (StoredReceipt receipt : byId.values()) {
+      boolean rolledBack = receipt.status() instanceof StoredReceipt.Status.RolledBack;
+      if (rolledBack && !undone.contains(receipt.id())) {
+        return broken(receipt, "its status is rolled_back, but no done rollback receipt names it");
+      }
+    }
+
+    return Optional.empty();
+  }
+
+  /// The refusal found at the receipt, whose reason names any other receipt it involves.
+  private static Optional<Refusal> broken(StoredReceipt at, String reason) {
+    return Optional.of(ReceiptReading.disagreement(at.id(), reason));
+  }
+}

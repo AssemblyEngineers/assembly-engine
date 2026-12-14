@@ -1,0 +1,1 @@
+A prefix of the plan id that only one plan has names that plan: it is applied as applied-text applies it, and the receipt names the plan by its id.

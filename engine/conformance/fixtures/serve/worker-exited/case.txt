@@ -1,0 +1,1 @@
+A worker whose process ends without `exit` is ended with the reason `exited`: the request it had taken and the ones queued, a job's start among them, get `Worker stopped`, and the client learns that no session or job ended; since the start was answered, no job runs, so the next tool request is not refused and starts a new worker. Verifies `R-SERVE-28`, `R-SERVE-29`, `R-SERVE-91`.

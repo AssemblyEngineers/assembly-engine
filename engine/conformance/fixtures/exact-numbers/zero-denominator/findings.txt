@@ -1,0 +1,4 @@
+AE1004 zero_denominator design.ae 2:9
+AE1004 zero_denominator design.ae 3:9
+AE1004 zero_denominator design.ae 4:28
+AE1004 zero_denominator design.ae 5:10

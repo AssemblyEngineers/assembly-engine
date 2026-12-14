@@ -1,0 +1,4 @@
+cells rail {
+  box = { min = [2, 0, 14] max = [4, 0, 14] }
+  block = "minecraft:cobblestone_wall"
+}

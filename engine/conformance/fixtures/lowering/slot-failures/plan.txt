@@ -1,0 +1,27 @@
+element brink
+element ditch
+element ghost
+element hull
+element husk
+element loop
+element nail
+element peg
+element rivet
+element scrap
+element spine
+element tack
+element wreck
+role core:base body false
+role shapes:body body false
+write 2 0 3 minecraft:dirt minecraft:air spine shapes:body
+write 3 0 3 minecraft:dirt minecraft:air spine shapes:body
+write 4 0 3 minecraft:dirt minecraft:air spine shapes:body
+write 5 0 3 minecraft:dirt minecraft:air spine shapes:body
+write 5 0 4 minecraft:dirt minecraft:air spine shapes:body
+write 5 0 5 minecraft:dirt minecraft:air spine shapes:body
+write 4 0 10 minecraft:dirt minecraft:air brink shapes:body
+write 10 0 10 minecraft:dirt minecraft:air ditch core:base
+write 4 0 11 minecraft:dirt minecraft:air brink shapes:body
+write 2 0 12 minecraft:dirt minecraft:air brink shapes:body
+write 3 0 12 minecraft:dirt minecraft:air brink shapes:body
+write 4 0 12 minecraft:dirt minecraft:air brink shapes:body

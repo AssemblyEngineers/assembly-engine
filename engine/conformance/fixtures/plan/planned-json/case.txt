@@ -1,0 +1,1 @@
+The same plan as a JSON event stream, naming the stored files by a prefix of the digest and by a prefix with sha256: before it.

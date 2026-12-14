@@ -1,0 +1,1 @@
+The values of a choice are offered as items of kind 20 with the detail CHOICE, sorted by label and not in the order the kind declares them. Verifies R-SHAPE-37.

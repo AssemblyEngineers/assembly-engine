@@ -1,0 +1,1 @@
+A mod whose protocol is later than the engine's, compared as numbers, so 0.10.0 is later than 0.2.0, is refused as AE6018 with cause too_new, and nothing else is asked for or stored.

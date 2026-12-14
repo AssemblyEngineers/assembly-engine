@@ -1,0 +1,1 @@
+A decimal is no item of a list, so a position stays three integers: the file is refused at the point. Verifies R-NUM-4.

@@ -1,0 +1,24 @@
+# Diagnostics of two documents and a bound compile, then a restart of the compile process. The new
+# process is handed the paths published before, so its first compile clears the one it finds nothing
+# for in path order before the other, a publication the ended process wrote is dropped, and the bound
+# result is still the retained one.
+compile publishes a.ae
+compile publishes b.ae
+compile status bound
+= retained 1
+client reads
+client reads
+client reads
+compile exits
+client reads
+= client -
+client request 1 textDocument/hover 100
+= started compile 2
+old compile publishes a.ae
+= client -
+compile clears a.ae
+compile publishes b.ae
+compile status
+= client textDocument/publishDiagnostics a.ae [] | textDocument/publishDiagnostics b.ae | ae/status
+= retained 1
+= compile-number 2

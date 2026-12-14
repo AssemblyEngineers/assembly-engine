@@ -1,0 +1,1 @@
+The design layer with a water source, a lava source and a water source of a held element: the water takes the plains water color, the quads carry the mark of their run, 1 for a run written and 3 for a run held out, and the quads are drawn from the planned content. Verifies R-SCENE-92 and R-SCENE-94.

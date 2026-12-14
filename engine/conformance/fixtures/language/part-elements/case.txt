@@ -1,0 +1,6 @@
+valid
+Part elements beside the host they bind to. `stud` is a part kind that declares a resource id,
+so each of its elements holds `block` with an `on` that names an element and a `slot` that names
+a slot. `stray` names no element of the site and a slot no element has, which the compile does
+not check, since lowering finds it. Every file is already in canonical form. Verifies
+`R-LANG-12`, `R-LANG-60`, `R-LANG-61`.

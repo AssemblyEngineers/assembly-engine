@@ -1,0 +1,4 @@
+{"command":"fix","event":"started"}
+{"done":1,"event":"progress","total":2}
+{"done":2,"event":"progress","total":2}
+{"event":"finished","files":2,"fixed":1,"rewritten":["decks.ae"]}

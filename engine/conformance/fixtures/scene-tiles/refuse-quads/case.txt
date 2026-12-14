@@ -1,0 +1,1 @@
+The world of the case before it with one more leaf cell: 1,048,582 quads, which is refused with too_many_quads, and nothing is written. Verifies R-SCENE-14 and R-SCENE-22.

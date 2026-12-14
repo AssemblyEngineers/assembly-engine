@@ -1,0 +1,1 @@
+A sandbox that answers GET /v1/registry 404 with a transaction_unknown refusal, a code that route does not answer with, is refused with one AE6005 unexpected_status (R-RCPT-49), with no receipt written and no transaction sent (R-RCPT-55).

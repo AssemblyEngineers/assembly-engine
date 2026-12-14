@@ -1,0 +1,38 @@
+{
+  "minecraft:chest": {
+    "mask": {
+      "fields": [
+        [
+          "Items"
+        ]
+      ],
+      "properties": [],
+      "transition": []
+    },
+    "merge": [
+      "waterlogged"
+    ]
+  },
+  "minecraft:oak_fence": {
+    "mask": {
+      "fields": [],
+      "properties": [],
+      "transition": []
+    },
+    "merge": [
+      "north",
+      "reach"
+    ]
+  },
+  "minecraft:oak_stairs": {
+    "mask": {
+      "fields": [],
+      "properties": [],
+      "transition": []
+    },
+    "merge": [
+      "facing",
+      "waterlogged"
+    ]
+  }
+}

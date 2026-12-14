@@ -1,0 +1,104 @@
+package org.assemblyengine.cli;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Objects;
+
+/// Routes authoring output to standard error or a bounded log during a solver call.
+final class WorkerLog extends OutputStream {
+  private static final int LIMIT = 16777216;
+  private static final byte[] CUT =
+      "output cut at 16777216 bytes\n".getBytes(StandardCharsets.US_ASCII);
+  private final OutputStream error;
+  private Destination destination = new Destination.Outside();
+  private Status status = new Status.Healthy();
+
+  /// Retains failures that a PrintStream otherwise reports only through its error flag.
+  private sealed interface Status {
+    /// Every output operation has succeeded.
+    record Healthy() implements Status {}
+
+    /// The output cannot be treated as a completed job log.
+    record Failed(IOException cause) implements Status {}
+  }
+
+  /// The active output destination, with a job's exact retained byte count.
+  private sealed interface Destination {
+    /// Authoring output outside a solver call reaches the front's standard error.
+    record Outside() implements Destination {}
+
+    /// An open job log and the payload bytes it has retained.
+    record Job(OutputStream output, int size) implements Destination {}
+  }
+
+  WorkerLog(OutputStream error) {
+    this.error = error;
+  }
+
+  /// Opens a fresh log only after the front has acknowledged the job's registration.
+  synchronized void begin(Path directory) throws IOException {
+    if (status instanceof Status.Failed failed) throw failed.cause();
+    if (destination instanceof Destination.Job)
+      throw new IllegalStateException("job log already open");
+    int size = 0;
+    destination = new Destination.Job(Files.newOutputStream(directory.resolve("worker.log")), size);
+  }
+
+  /// Restores standard error before any later authoring callback runs.
+  synchronized void end() throws IOException {
+    if (destination instanceof Destination.Job job) {
+      destination = new Destination.Outside();
+      job.output().close();
+    }
+    if (status instanceof Status.Failed failed) throw failed.cause();
+  }
+
+  @Override
+  public void write(int value) throws IOException {
+    write(new byte[] {(byte) value});
+  }
+
+  @Override
+  public synchronized void write(byte[] bytes, int offset, int length) throws IOException {
+    Objects.checkFromIndexSize(offset, length, bytes.length);
+    if (status instanceof Status.Failed failed) throw failed.cause();
+    try {
+      switch (destination) {
+        case Destination.Outside _ -> error.write(bytes, offset, length);
+        case Destination.Job job -> {
+          int count = Math.min(length, LIMIT - job.size());
+          if (count == 0) return;
+          job.output().write(bytes, offset, count);
+          int size = job.size() + count;
+          if (size == LIMIT) job.output().write(CUT);
+          destination = new Destination.Job(job.output(), size);
+        }
+      }
+    } catch (IOException thrown) {
+      status = new Status.Failed(thrown);
+      throw thrown;
+    }
+  }
+
+  @Override
+  public synchronized void flush() throws IOException {
+    if (status instanceof Status.Failed failed) throw failed.cause();
+    try {
+      switch (destination) {
+        case Destination.Outside _ -> error.flush();
+        case Destination.Job job -> job.output().flush();
+      }
+    } catch (IOException thrown) {
+      status = new Status.Failed(thrown);
+      throw thrown;
+    }
+  }
+
+  @Override
+  public void close() throws IOException {
+    end();
+  }
+}

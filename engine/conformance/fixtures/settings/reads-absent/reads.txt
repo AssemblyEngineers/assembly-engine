@@ -1,0 +1,5 @@
+route3 lowerer setting(max_grade_percent).has() | false
+route3 lowerer setting(max_grade_percent).number() | IllegalStateException
+route3 lowerer setting(min_radius).has() | true
+dig1 lowerer setting(depth).has() | false
+dig1 lowerer setting(depth).integer() | IllegalStateException

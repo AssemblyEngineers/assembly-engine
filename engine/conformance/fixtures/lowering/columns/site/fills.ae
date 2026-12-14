@@ -1,0 +1,44 @@
+fill alpha {
+  at = {
+    min = [2, -3, 2]
+    max = [2, 2, 2]
+  }
+  block = "minecraft:dirt"
+  pass = "minecraft:dirt"
+}
+
+fill beta {
+  at = {
+    min = [4, -3, 2]
+    max = [4, 1, 2]
+  }
+  block = "minecraft:dirt"
+  pass = "minecraft:stone"
+}
+
+pillar delta {
+  base = "minecraft:stone"
+  body = {
+    min = [6, 0, 6]
+    max = [6, 0, 6]
+  }
+  lift = 0
+}
+
+fill gamma {
+  at = {
+    min = [20, 0, 2]
+    max = [20, 1, 2]
+  }
+  block = "minecraft:dirt"
+  pass = "minecraft:dirt"
+}
+
+fill zeta {
+  at = {
+    min = [6, -2, 6]
+    max = [6, 3, 6]
+  }
+  block = "minecraft:dirt"
+  pass = "minecraft:dirt"
+}

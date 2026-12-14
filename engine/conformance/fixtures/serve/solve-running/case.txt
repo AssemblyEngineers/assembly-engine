@@ -1,0 +1,1 @@
+A solve that runs longer than 30 seconds, started while a tool session is open: an insert, a commit and a begin sent while it runs each get `Job running` with the job's id at once and a move is dropped, so the worker holds no tool request and is not ended; the job ends as done, and after it the session commits and the result is answered. Verifies `R-SERVE-91`, `R-SERVE-87`.

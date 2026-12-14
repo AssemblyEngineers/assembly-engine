@@ -1,0 +1,1 @@
+A feature of type CHOICE, RECORDS or ELEMENTS and a feature that is optional are each refused with a cause of their own, while a required feature of a type a lowerer can give is accepted. Verifies R-SHAPE-32.

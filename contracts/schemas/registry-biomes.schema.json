@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Biomes of a registry",
+  "description": "The `biomes` member of the sync protocol's Registry in protocol 0.2.0, from a biome id to its entry.",
+  "type": "object",
+  "minProperties": 1,
+  "propertyNames": {
+    "$ref": "#/$defs/ResourceId"
+  },
+  "additionalProperties": {
+    "$ref": "#/$defs/Biome"
+  },
+  "$defs": {
+    "ResourceId": {
+      "description": "A resource location, such as `minecraft:plains`.",
+      "type": "string",
+      "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+      "maxLength": 256
+    },
+    "Name": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$",
+      "maxLength": 64
+    },
+    "Color": {
+      "description": "Red, green and blue bytes in that order as one whole number.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 16777215
+    },
+    "ColormapAxis": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255
+    },
+    "Biome": {
+      "type": "object",
+      "required": ["colormap", "grass_modifier", "water_color"],
+      "additionalProperties": false,
+      "properties": {
+        "water_color": {
+          "$ref": "#/$defs/Color"
+        },
+        "grass_color": {
+          "description": "Present exactly when the biome sets its grass color itself.",
+          "$ref": "#/$defs/Color"
+        },
+        "foliage_color": {
+          "description": "Present exactly when the biome sets its foliage color itself.",
+          "$ref": "#/$defs/Color"
+        },
+        "grass_modifier": {
+          "$ref": "#/$defs/Name"
+        },
+        "colormap": {
+          "description": "The position at which the game reads both the grass and the foliage colormap.",
+          "type": "object",
+          "required": ["x", "y"],
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/ColormapAxis"
+            },
+            "y": {
+              "$ref": "#/$defs/ColormapAxis"
+            }
+          }
+        }
+      }
+    }
+  }
+}

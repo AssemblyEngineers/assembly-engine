@@ -1,0 +1,1 @@
+The journal lists the tile at cx 10 with the digest of a file that holds that box in the Nether, where the fetch is of the End. The file is a good stored snapshot, but it is not the tile, so a resumed fetch names the box again. The stream ends at once with the mod stopping. Verifies R-TILE-13.

@@ -1,0 +1,1 @@
+Stone beside a block whose texture is two frames tall and has clear pixels only in its second frame, and stone beside a block whose texture is not a PNG: both occlude, since only the first frame counts and a texture the build cannot read is opaque. Verifies R-SCENE-46.

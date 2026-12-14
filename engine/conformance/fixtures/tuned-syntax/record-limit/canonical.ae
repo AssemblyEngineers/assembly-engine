@@ -1,0 +1,12 @@
+deck crossing {
+  span = { min = [0, 64, 0] max = [8, 64, 2] }
+  piers = [
+    {
+      at = 10
+      style = ribbed
+      next = west_abutment_north
+      footing = { min = [-1000, 60, -3000] max = [-990, 63, -2990] }
+    },
+    { at = 10 style = ribbed next = west_abutment_north footing = { min = [-1000, 60, -3000] max = [-990, 63, -2990] } }
+  ]
+}

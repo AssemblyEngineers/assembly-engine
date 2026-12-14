@@ -1,0 +1,1 @@
+{"textures":{"all":"minecraft:block/stone"},"elements":[{"from":[4,4,4],"to":[12,12,12],"rotation":{"origin":[8,8,8],"axis":"y","angle":30},"faces":{"up":{"texture":"#all"}}}]}

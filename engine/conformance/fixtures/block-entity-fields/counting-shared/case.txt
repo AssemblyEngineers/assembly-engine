@@ -1,0 +1,1 @@
+Two packs declare the marker, which is a shared family at each of them (AE8011 shared_family), and a third declares a family with an empty design_set, which would be empty_design_set. The rules of the read count only when no block pack has a finding of R-PACK-2 to R-PACK-4, so the read gives the two shared_family findings alone. Verifies R-BEF-7.

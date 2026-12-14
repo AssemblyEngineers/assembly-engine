@@ -1,0 +1,17 @@
+kind a
+feature corners INTEGERS required
+kind b
+feature corners INTEGERS optional
+kind c
+feature corners INTEGERS required
+feature arms ELEMENTS required
+kind d
+member size INTEGER required
+member size INTEGER required
+feature corners INTEGERS required
+kind e
+member radius INTEGERS required
+feature size INTEGER required
+kind f
+feature size INTEGER optional
+feature corners INTEGERS required

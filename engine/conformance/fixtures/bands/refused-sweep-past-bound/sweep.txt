@@ -1,0 +1,8 @@
+segmented
+corner -4 64 -4 0
+corner 4 64 -4 0
+corner 4 64 4 0
+corner -4 64 4 0
+corner -4 64 -4 0
+section 33554432 0 0 kerb
+section 33554433 0 0 edge

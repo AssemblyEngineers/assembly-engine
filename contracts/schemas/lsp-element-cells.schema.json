@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Language server element cells result",
+  "type": "object",
+  "required": ["versions", "snapshot", "stale", "runs"],
+  "additionalProperties": false,
+  "properties": {
+    "versions": {"type": "object", "additionalProperties": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}},
+    "snapshot": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "stale": {"type": "boolean"},
+    "runs": {"type": "array", "items": {"$ref": "#/$defs/run"}}
+  },
+  "$defs": {
+    "run": {
+      "type": "object",
+      "required": ["x", "y", "z", "length", "role"],
+      "additionalProperties": false,
+      "properties": {
+        "x": {"type": "integer"},
+        "y": {"type": "integer"},
+        "z": {"type": "integer"},
+        "length": {"type": "integer", "minimum": 1},
+        "role": {"enum": ["write", "clear", "adopt"]},
+        "block": {"type": "string", "minLength": 1}
+      },
+      "allOf": [
+        {"if": {"properties": {"role": {"const": "adopt"}}}, "then": {"not": {"required": ["block"]}}},
+        {"if": {"properties": {"role": {"const": "clear"}}}, "then": {"required": ["block"], "properties": {"block": {"const": "minecraft:air"}}}},
+        {"if": {"properties": {"role": {"const": "write"}}}, "then": {"required": ["block"]}}
+      ]
+    }
+  }
+}

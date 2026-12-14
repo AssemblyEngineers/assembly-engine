@@ -1,0 +1,1 @@
+[{"at":[1,0,1],"from":{"block":"minecraft:grass_block","properties":{"snowy":"false"}},"kind":"clear","owner":{"element":"clearing","role":"core:base"}},{"at":[1,1,1],"from":{"block":"minecraft:grass","properties":{}},"kind":"clear","owner":{"element":"clearing","role":"core:base"}}]

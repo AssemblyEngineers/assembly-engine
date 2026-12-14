@@ -1,0 +1,1 @@
+A server name that servers.json does not list is refused, and no server is contacted.

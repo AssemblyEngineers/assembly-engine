@@ -1,0 +1,4 @@
+# R-STRAND-10
+absent
+null-list
+error NullPointerException

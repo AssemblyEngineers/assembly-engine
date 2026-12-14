@@ -1,0 +1,18 @@
+writes .ae/jobs/serve-1
+job p test.chain lay
+outcome p done
+job b test.chain lay
+capture p.solved proposal
+outcome b done
+job q test.chain lay
+outcome q done
+job a test.chain lay
+capture q.solved proposal
+outcome a done
+saves p
+saves b
+saves q
+saves a
+review p b q a
+accept p b q a
+exit 0

@@ -1,0 +1,6 @@
+upper|11,1,0|minecraft:water|minecraft:air|-
+south|10,0,1|minecraft:water|minecraft:air|-
+east|13,0,0|minecraft:water|minecraft:air|-
+ledge|1,1,0|minecraft:stone|minecraft:air|-
+step|0,0,1|minecraft:stone|minecraft:air|-
+kerb|3,0,0|minecraft:stone|minecraft:air|-

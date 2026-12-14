@@ -1,0 +1,1 @@
+choice gives the index of a value in the order the kind declares its values, and that order is not the code point order when the kind declares them out of it. Verifies R-SHAPE-19.

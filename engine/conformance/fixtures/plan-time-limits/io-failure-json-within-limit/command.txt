@@ -1,0 +1,8 @@
+--json
+plan
+--snapshot
+aaaa
+--registry
+505d
+--time-limit
+1h

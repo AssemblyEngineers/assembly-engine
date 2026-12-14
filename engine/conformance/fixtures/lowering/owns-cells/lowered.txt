@@ -1,0 +1,1 @@
+torch 0 stamp ground(at(3,6,3),minecraft:dirt,minecraft:bedrock) 0 0 1 0 shapes:body body false lamp minecraft:oak_fence

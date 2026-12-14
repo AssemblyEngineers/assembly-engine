@@ -1,0 +1,2 @@
+AE3001 outside_bounds floor.ae 2:3
+AE3001 outside_bounds wall.ae 2:3

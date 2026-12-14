@@ -1,0 +1,1 @@
+The entry holds a snapshot when a new file makes the selector ambiguous. The compile is refused as the lookup refuses it, and the entry stays, so the next compile of the whole name reuses it. The same holds after the file is removed and put back with the same stamp. Verifies R-TILE-36 and R-TILE-38.

@@ -1,0 +1,1 @@
+The strings of a list of element names are completed, found by references and named by their ranges as the value of an element member is, and a name that appears twice is one completion item and two references. Verifies R-SHAPE-38.

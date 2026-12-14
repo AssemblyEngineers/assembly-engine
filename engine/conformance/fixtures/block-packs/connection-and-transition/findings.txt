@@ -1,0 +1,2 @@
+AE8011 asymmetric_transition .ae/components/888fa3238ab33b40e04e445ce44197f02051c8ce7776324d0cec4dd176eb65a5.jar minecraft:oak_fence
+AE8011 unmasked_connection .ae/components/888fa3238ab33b40e04e445ce44197f02051c8ce7776324d0cec4dd176eb65a5.jar minecraft:oak_fence

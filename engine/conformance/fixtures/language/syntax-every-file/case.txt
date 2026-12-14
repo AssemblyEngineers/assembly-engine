@@ -1,0 +1,4 @@
+invalid
+Two files with a syntax error each and one without. The compile checks every file, reports
+one grammar finding for each file that fails, and lists them by path. Verifies `R-LANG-1`,
+`R-LANG-2`, `R-LANG-6`, `R-LANG-27`.

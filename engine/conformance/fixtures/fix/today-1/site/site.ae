@@ -1,0 +1,9 @@
+site mill_valley {
+  language = 1
+  dimension = "minecraft:overworld"
+  bounds = {
+    min = [-1100, -64, -3200]
+    max = [-500, 319, -2300]
+  }
+  uses = ["transport", "infrastructure", "earthworks"]
+}

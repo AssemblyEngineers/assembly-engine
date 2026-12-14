@@ -1,0 +1,10 @@
+cells remove {
+  box = {
+    min = [1, -1, 3]
+    max = [1, -1, 3]
+  }
+  block = "minecraft:air"
+}
+owns remove {
+  roles = ["shapes:surface"]
+}

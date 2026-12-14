@@ -1,0 +1,1 @@
+Regions that share one chunk, a region inside another, two that are the same, and a first and a third region that overlap with a region between them that overlaps neither, are refused, and two regions that share an edge are not. Verifies R-TILE-2 and R-TILE-3.

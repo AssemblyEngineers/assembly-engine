@@ -1,0 +1,87 @@
+package org.assemblyengine.engine.core;
+
+import java.util.List;
+import java.util.Optional;
+
+/// What one finding means to the person or agent who has to act on it: a short summary naming the
+/// construct, the requirement and the actual value, the evidence behind it as named facts, what to
+/// do next, related places in the designs, and the edits that are safe to offer.
+///
+/// The finding keeps its code, cause and catalog message; an explanation adds to it and never
+/// replaces it. Every fact, candidate and edit comes from the compile that raised the finding:
+/// nothing is guessed from a name or offered unless the engine checked it.
+///
+/// @param finding the finding explained
+/// @param category who can resolve it and where
+/// @param summary one or two sentences that say what is wrong and why it matters
+/// @param facts the evidence, as names and values an agent can read without parsing prose
+/// @param details further context: background, consequences and limits of what was checked
+/// @param steps what to do next, most direct first
+/// @param related other places in the designs that bear on the finding
+/// @param fixes edits that resolve the finding without a decision only the author can make
+/// @param root the finding this one follows from, when it is a consequence of another
+/// @param references documentation for the rule, as paths relative to the repository root
+public record Explanation(
+    Finding finding,
+    Category category,
+    String summary,
+    List<Fact> facts,
+    List<String> details,
+    List<Step> steps,
+    List<Related> related,
+    List<Fix> fixes,
+    Optional<Finding> root,
+    List<String> references) {
+  /// Copies the lists.
+  public Explanation {
+    facts = List.copyOf(facts);
+    details = List.copyOf(details);
+    steps = List.copyOf(steps);
+    related = List.copyOf(related);
+    fixes = List.copyOf(fixes);
+    references = List.copyOf(references);
+  }
+
+  /// Who can resolve a finding, and so where its next step leads.
+  public enum Category {
+    /// The design files are wrong, and an edit to them resolves it.
+    SOURCE,
+    /// A stored snapshot or registry dump is missing, cannot be read or does not fit the site.
+    INPUT,
+    /// A component or block pack the lock names cannot be loaded or broke its contract; its author
+    /// or the lock has to change, not the design.
+    COMPONENT,
+    /// The site's own files other than designs, such as `ae.lock` or `data/`, need a change.
+    ENVIRONMENT,
+    /// The engine itself failed; it should be reported with the evidence given.
+    ENGINE
+  }
+
+  /// One named piece of evidence.
+  ///
+  /// @param name a stable snake_case name, such as `member` or `expected_type`
+  /// @param value its value as text
+  public record Fact(String name, String value) {}
+
+  /// A next step and, when it helps, an example of the result written with the design's own names.
+  public record Step(String text, Optional<String> example) {}
+
+  /// A related place and what it shows.
+  public record Related(EditorQuery.Range range, String message) {}
+
+  /// An edit that resolves a finding.
+  ///
+  /// @param title what the edit does, as an editor lists it
+  /// @param effect what the design means once the edit is made
+  /// @param edits the text replacements, in one file or several
+  /// @param preferred whether it is the one obvious resolution
+  public record Fix(String title, String effect, List<Edit> edits, boolean preferred) {
+    /// Copies the edits.
+    public Fix {
+      edits = List.copyOf(edits);
+    }
+  }
+
+  /// One replacement of a code point range by text.
+  public record Edit(EditorQuery.Range range, String text) {}
+}

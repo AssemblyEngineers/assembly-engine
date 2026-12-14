@@ -1,0 +1,1 @@
+A request for the worker before `initialize` gets `Server not initialized`, and one after a parse error and before the open documents resynchronize gets `Content modified`, both from the reader, with no worker started; once the documents have resynchronized, the next one goes to the worker queue and starts the worker. Verifies `R-SERVE-80`.

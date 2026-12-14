@@ -1,0 +1,1 @@
+A lowerer that reads through an optional element the design left out, catches the failure and then reads a facet that comes out unsettled keeps dependency: the first refusal stands and the later read changes nothing. Verifies R-SHAPE-42.

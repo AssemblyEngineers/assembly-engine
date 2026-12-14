@@ -1,0 +1,4 @@
+scratch|bad_member|none|start;call:scratch,state;check:state,proposal;error:Worker stopped:tool_failure;stopped:tool_failure:sessions=-
+begin|bad_syntax|none|start;call:begin,state;check:state,proposal;error:Worker stopped:tool_failure;stopped:tool_failure:sessions=-
+scratch|bad_type|none|start;call:scratch,state;check:state,proposal;error:Worker stopped:tool_failure;stopped:tool_failure:sessions=-
+begin|ok|none|start;call:begin,state;check:state,proposal;result:session=1

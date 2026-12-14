@@ -1,0 +1,1 @@
+A server that servers.json lists only for another site is refused with AE8002 site_not_listed, and no server is contacted (R-ROLLBACK-7, R-STORE-13).

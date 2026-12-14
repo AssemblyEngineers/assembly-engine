@@ -1,0 +1,1 @@
+A group two of whose members have one name is refused with duplicate_member, whatever their types. Verifies R-SET-22.

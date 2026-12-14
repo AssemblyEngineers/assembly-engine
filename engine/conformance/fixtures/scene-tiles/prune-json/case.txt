@@ -1,0 +1,1 @@
+A prune with --json: it prints the one canonical JSON object with dry_run and the paths it removes, in order, and ends with exit status 0. Verifies R-SCENE-72.

@@ -1,0 +1,6 @@
+{
+  "components": {
+    "fixture.probe": "sha256:2c78fea481af8dd3383f6ad84d0a0f6f637a46545ed4a05ee3d0bfe6b7aac04a"
+  },
+  "libraries": {}
+}

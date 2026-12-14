@@ -1,0 +1,1 @@
+A note sends nothing to a server and takes no other option than --by and --render, so --server is an unknown option.

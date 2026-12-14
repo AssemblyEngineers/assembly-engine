@@ -1,0 +1,5 @@
+invalid
+Strings that are not resource ids: a dimension with no namespace, a block id with uppercase
+letters, and one with an empty path. Each gets a finding at its opening quote. `pillar.ae`
+uses a namespace with `-` and `.` and a path with `/`, which are allowed. Verifies
+`R-LANG-18`.

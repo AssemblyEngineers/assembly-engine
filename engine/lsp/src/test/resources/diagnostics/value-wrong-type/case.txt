@@ -1,0 +1,3 @@
+A member given a value of the wrong type.
+base: one-box
+inputs: none

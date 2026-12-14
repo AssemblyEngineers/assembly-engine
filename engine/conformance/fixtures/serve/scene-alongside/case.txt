@@ -1,0 +1,1 @@
+While the compile process builds a tiles request it has taken, it takes every message behind it in its queue, a second tiles request, a cell read, a status and a change among them, and it answers the status, the cell read and the second tiles request before the first, each reaching the client as it is answered. Verifies `R-SERVE-165`, `R-SERVE-166`, `R-SERVE-167`.

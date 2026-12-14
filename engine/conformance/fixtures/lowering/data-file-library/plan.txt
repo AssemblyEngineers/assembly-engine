@@ -1,0 +1,5 @@
+element tablet
+role shapes:body body false
+data .ae/libraries/f6b7574e773b0a7a5df496c2a69e3404dbc4146093061b206d77573e0f40df82/data/tablet.txt
+write 2 0 2 minecraft:dirt minecraft:air tablet shapes:body
+write 3 0 2 minecraft:dirt minecraft:air tablet shapes:body

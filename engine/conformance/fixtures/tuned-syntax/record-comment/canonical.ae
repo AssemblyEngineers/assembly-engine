@@ -1,0 +1,12 @@
+deck crossing {
+  span = {
+    # The deck's west end.
+    min = [0, 64, 0]
+    max = [8, 64, 2]
+  }
+}
+
+deck landing {
+  span = { min = [9, 64, 0] max = [12, 64, 2] }
+  # The east end.
+}

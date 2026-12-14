@@ -1,0 +1,1 @@
+The Element that a rule's check and a report contributor's contribute are given reads the settings as the Element of the lowerer does, for a setting the block holds and for one it leaves out. Verifies R-SET-17.

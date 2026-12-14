@@ -1,0 +1,12 @@
+cinder 0 solid 8 2 8 8 2 8 shapes:body body false beacon minecraft:stone
+cinder 1 mark top at(8,3,8)
+pyre 0 stamp ground(at(8,5,8),minecraft:dirt,minecraft:bedrock) 0 0 1 0 shapes:body body false lamp minecraft:oak_fence
+mist refused
+scout 0 stamp ground(at(12,5,12),minecraft:dirt,minecraft:bedrock) 0 0 1 0 shapes:body body false lamp minecraft:oak_fence
+rook refused
+slab 0 solid 4 2 4 4 2 4 shapes:body body false beacon minecraft:stone
+slab 1 mark top at(4,3,4)
+smoke 0 cell 9 0 8 shapes:body body false shadow minecraft:oak_fence[east=false,north=false,south=false,waterlogged=false,west=false]
+torch 0 stamp ground(at(4,5,4),minecraft:dirt,minecraft:bedrock) 0 0 1 0 shapes:body body false lamp minecraft:oak_fence
+veil 0 cell 5 0 4 shapes:body body false shadow minecraft:oak_fence[east=false,north=false,south=false,waterlogged=false,west=false]
+wisp refused

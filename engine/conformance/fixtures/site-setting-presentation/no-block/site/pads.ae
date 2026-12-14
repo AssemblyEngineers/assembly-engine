@@ -1,0 +1,3 @@
+pad shelf {
+  area = { min = [0, 60, 0] max = [3, 60, 3] }
+}

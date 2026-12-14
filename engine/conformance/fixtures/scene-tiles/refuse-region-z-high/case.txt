@@ -1,0 +1,1 @@
+A region whose z reaches 30000001: refused as a region, not as too many tiles. Verifies R-SCENE-17.

@@ -1,0 +1,1 @@
+The request of the case before it, when the store already holds the file it would write: the file is kept and the result says built false. Verifies R-SCENE-6 and R-SCENE-55.

@@ -1,0 +1,1 @@
+A design that gives a choice, an element name and a list of element names as words. The grammar reads each word, canonical form writes it as its token, binding accepts each one with no finding, and the file is already in canonical form with each box on one line. Verifies `R-WORD-1`, `R-WORD-2`, `R-WORD-8`, `R-WORD-9`.

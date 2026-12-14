@@ -1,0 +1,1 @@
+A key at the fraction 3/2, above 1: the record refuses it (`R-LOWER-398`).

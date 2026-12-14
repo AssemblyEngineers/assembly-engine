@@ -1,0 +1,164 @@
+package org.assemblyengine.engine.apply;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.core.RollbackOutcome;
+import org.assemblyengine.engine.core.RollbackOutcome.LeftCause;
+import org.assemblyengine.engine.core.RollbackOutcome.LeftCell;
+import org.assemblyengine.engine.plan.core.ContentEquality;
+import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.engine.store.Servers;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.sync.protocol.Cell;
+import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.sync.protocol.Equality;
+import org.assemblyengine.sync.protocol.Mask;
+import org.assemblyengine.sync.protocol.Position;
+import org.assemblyengine.sync.protocol.TransactionRequest;
+import org.assemblyengine.world.Coordinates;
+import org.assemblyengine.world.snapshot.SnapshotView;
+
+/// Decides which cells a rollback on a live server leaves as they are. People use a live world, so
+/// a cell may no longer hold what the apply wrote, and the mod would fail the whole transaction for
+/// it. This reads the cells of the apply's request first, so that the rollback sends only those
+/// that still hold it. A unit is left whole, since its cells change together in one tick.
+final class LiveRollback {
+  private static final Comparator<LeftCell> ORDER =
+      Comparator.comparingLong(LeftCell::y)
+          .thenComparingLong(LeftCell::z)
+          .thenComparingLong(LeftCell::x);
+
+  private LiveRollback() {}
+
+  /// What the reads found: the cells that hold other content than the apply wrote, and whether a
+  /// cell has no content the server can vouch for.
+  private static final class Reads {
+    private final Set<Position> changed = new LinkedHashSet<>();
+    private boolean unknown;
+  }
+
+  /// The cells to leave, or the findings that refuse the rollback: those of an answer that cannot
+  /// be used, or the refusal of a cell the server gives no content, which is never read as air.
+  ///
+  /// @param applied the apply receipt the rollback names
+  /// @param request that receipt's request
+  /// @param masks the masks the rollback's request sends
+  /// @param places the cells the mod named in a `support_removed` failure of this run
+  static Outcome<List<LeftCell>> left(
+      Servers.Server target,
+      StoredReceipt applied,
+      TransactionRequest request,
+      Map<String, Mask> masks,
+      Set<Position> places)
+      throws EngineIoException {
+    var equality = new Equality(masks);
+    var reads = new Reads();
+    List<Finding> unusable =
+        RegionReads.read(
+            target,
+            request.dimension(),
+            cells(request),
+            Cell::at,
+            (cells, answer) -> compare(cells, answer, equality, reads));
+
+    if (!unusable.isEmpty()) {
+      return new Outcome.Refused<>(unusable);
+    }
+    if (reads.unknown) {
+      var declined =
+          new RollbackOutcome.Declined(applied.id(), RollbackOutcome.Reason.UNKNOWN_CONTENT);
+      return new Outcome.Refused<>(declined.findings());
+    }
+
+    return new Outcome.Done<>(leftUnits(request, reads.changed, places));
+  }
+
+  /// Whether a place is beside, above or below a cell the request sends once the cells left are out
+  /// of it.
+  static boolean nameSentCell(
+      TransactionRequest request, List<LeftCell> left, Set<Position> places) {
+    var leftPositions = new LinkedHashSet<Position>();
+    for (LeftCell cell : left) {
+      leftPositions.add(new Position(cell.x(), cell.y(), cell.z()));
+    }
+
+    for (Cell cell : cells(request)) {
+      if (!leftPositions.contains(cell.at()) && byPlace(cell.at(), places)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /// The cells of the request, in its order.
+  private static List<Cell> cells(TransactionRequest request) {
+    return request.units().stream().flatMap(List::stream).toList();
+  }
+
+  /// Marks each cell whose content in the answer is not equal to its `write` under the masks, and
+  /// whether the answer gives one no content.
+  private static void compare(List<Cell> cells, SnapshotView view, Equality equality, Reads reads) {
+    for (Cell cell : cells) {
+      var at = Coordinates.fromSync(cell.at());
+      Optional<Content> held = view.knows(new Box(at, at)) ? view.contentAt(at) : Optional.empty();
+      if (held.isEmpty()) {
+        reads.unknown = true;
+      } else if (!ContentEquality.equal(equality, held.get(), cell.write())) {
+        reads.changed.add(cell.at());
+      }
+    }
+  }
+
+  /// Each cell of the units that hold a changed cell or a cell by a place, with its cause, in
+  /// ascending order of y, then z, then x.
+  private static List<LeftCell> leftUnits(
+      TransactionRequest request, Set<Position> changed, Set<Position> places) {
+    var left = new ArrayList<LeftCell>();
+    for (List<Cell> unit : request.units()) {
+      boolean leave =
+          unit.stream().anyMatch(c -> changed.contains(c.at()) || byPlace(c.at(), places));
+      if (leave) {
+        for (Cell cell : unit) {
+          Position at = cell.at();
+          left.add(new LeftCell(at.x(), at.y(), at.z(), cause(at, changed, places)));
+        }
+      }
+    }
+
+    left.sort(ORDER);
+    return left;
+  }
+
+  /// Why a cell of a left unit stayed.
+  private static LeftCause cause(Position at, Set<Position> changed, Set<Position> places) {
+    if (changed.contains(at)) {
+      return LeftCause.CHANGED;
+    }
+
+    return byPlace(at, places) ? LeftCause.SUPPORT : LeftCause.UNIT;
+  }
+
+  /// Whether the cell is beside, above or below one of the places.
+  private static boolean byPlace(Position at, Set<Position> places) {
+    for (Position place : places) {
+      long distance =
+          Math.abs(at.x() - place.x())
+              + Math.abs(at.y() - place.y())
+              + Math.abs(at.z() - place.z());
+      if (distance == 1) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+}

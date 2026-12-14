@@ -1,0 +1,4 @@
+{
+  "ridge.offsets": {"minimum": -9223372036854775808, "maximum": 9223372036854775807, "unit": "blocks", "singular": "corner"},
+  "terrain.heights": {"minimum": -9223372036854775808, "maximum": 9223372036854775807, "unit": "blocks"}
+}

@@ -1,0 +1,11 @@
+carried a {
+  on = m
+}
+
+marker m {
+  on = z
+}
+
+road z {
+  width = 5
+}

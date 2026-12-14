@@ -1,0 +1,1 @@
+Neither an id nor --file is a missing option. Verifies R-DIST-8, R-DIST-10.

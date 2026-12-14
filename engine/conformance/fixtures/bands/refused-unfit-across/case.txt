@@ -1,0 +1,1 @@
+The hairpin of `hole-hairpin`, the band from -1 to 2. The walked path can be laid at -1, 0 and 1, and is unfit at 2, where `cells` throws: so `band` throws too (`R-LOWER-422`).

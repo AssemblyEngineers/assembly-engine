@@ -1,0 +1,1 @@
+start|blocked|missing|compile_stopped

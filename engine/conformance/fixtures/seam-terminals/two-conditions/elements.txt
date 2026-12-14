@@ -1,0 +1,5 @@
+a_deck|deck|bridge/-+-/minecraft:stone|-|a_deck.ae:1:6
+b_deck|deck|bridge/-+-/minecraft:stone|-|b_deck.ae:1:6
+c_deck|deck|bridge/-+-/minecraft:stone|-|c_deck.ae:1:6
+span_b|bridge|-|-|span_b.ae:1:6
+span_c|bridge|-|-|span_c.ae:1:6

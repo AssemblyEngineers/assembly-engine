@@ -1,0 +1,1 @@
+The sandbox dock is listed in servers.json, but only for the site /home/maintainer/sites/dock and not for the directory the apply runs in, so it is refused with AE8002 site_not_listed, named dock and placed at servers.json, before any request (R-STORE-13), and neither mod receives one. The site is left as it was.

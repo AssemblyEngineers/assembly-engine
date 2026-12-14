@@ -1,0 +1,18 @@
+== shows
+The same box in an untiled snapshot of the same view as the manifest of the case before gives the same cells, palette and runs, and differs only in its snapshot and tick (R-QUERY-20, R-QUERY-23).
+== command
+--json
+query
+--snapshot
+8d44
+--min
+14,0,0
+--max
+17,1,0
+== site
+snapshot 8d44
+== exit
+0
+== stdout
+{"command":"query","event":"started","max":[17,1,0],"min":[14,0,0],"snapshot":"8d44"}
+{"cells":8,"dimension":"minecraft:overworld","event":"finished","palette":[{"block":"minecraft:stone","properties":{}},{"block":"minecraft:dirt","properties":{}},{"block":"minecraft:air","properties":{}}],"runs":[{"content":0,"from":[14,0,0],"to":[15,0,0]},{"content":1,"from":[16,0,0],"to":[17,0,0]},{"content":2,"from":[14,1,0],"to":[17,1,0]}],"snapshot":"sha256:8d4428d8a0ff295c0f4f1e1e099cd3207686c3f46480406fc7aa73c6934b409c","tick":2000,"unknown":0}

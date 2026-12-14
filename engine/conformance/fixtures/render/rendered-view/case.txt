@@ -1,0 +1,1 @@
+A render of a view the plan's views.json declares writes renders.json and the image named by the view, and prints rendered: and the image's path relative to the site (R-RNDR-71).

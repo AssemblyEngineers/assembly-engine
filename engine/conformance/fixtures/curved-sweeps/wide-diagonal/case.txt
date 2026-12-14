@@ -1,0 +1,1 @@
+A left turn of radius 4 between two legs on diagonals, with a profile five cells wide. Each line is walked one face at a time along the diagonals, so the profile has no gap. Verifies `R-LOWER-383`, `R-LOWER-388` and `R-LOWER-390`.

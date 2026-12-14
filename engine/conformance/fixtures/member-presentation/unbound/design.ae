@@ -1,0 +1,11 @@
+cells marker {
+  box = { min = [0, 0, 0] max = [0, 0, 0] }
+  block = "minecraft:stone"
+  not_declared = 7
+}
+
+abutment post {
+  mode = 1
+  on = missing_host
+  slot = base
+}

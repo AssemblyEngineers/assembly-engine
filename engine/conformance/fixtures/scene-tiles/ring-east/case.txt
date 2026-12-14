@@ -1,0 +1,1 @@
+The same tile with one more stone cell in the ring on the east side, which the tile does not draw: the cell beside it loses the face against it, and the key changes though the runs of the columns do not. Verifies R-SCENE-4, R-SCENE-7, R-SCENE-24 and R-SCENE-25.

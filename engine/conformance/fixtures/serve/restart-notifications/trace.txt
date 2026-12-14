@@ -1,0 +1,40 @@
+client notify textDocument/didOpen 1 uri=a
+compile takes
+client notify textDocument/didOpen 1 uri=b
+compile takes
+compile starts a
+client request 1 ae/tool/list 1
+client notify textDocument/didOpen 1 uri=c
+client notify textDocument/didSave 1 uri=a
+client garbage 1
+client notify textDocument/didChange 1 uri=a full=yes
+client notify workspace/didChangeWatchedFiles 1
+client notify textDocument/didClose 1 uri=c
+client notify example/ignored 1
+compile past-limit
+= compile textDocument/didOpen | textDocument/didSave | resynchronize | textDocument/didChange | workspace/didChangeWatchedFiles | textDocument/didClose
+= worker #1 ae/tool/list
+client request 2 textDocument/hover 1
+= seed-open a,b
+= seed-waiting -
+compile takes
+compile takes
+compile takes
+= waiting a,b,c
+compile takes
+= waiting b,c
+compile takes
+compile takes
+= open a,b
+= waiting b
+compile starts b
+compile past-limit
+client request 3 textDocument/hover 1
+= seed-open a,b
+= seed-waiting b
+= waiting b
+= client #null error -32700 Parse error | ae/resync | ae/compile/stopped time_limit 120 | #2 error -32803 Compile stopped time_limit | ae/compile/stopped time_limit 120
+client notify textDocument/didChange 1 uri=b full=yes
+compile takes
+compile takes
+= waiting -

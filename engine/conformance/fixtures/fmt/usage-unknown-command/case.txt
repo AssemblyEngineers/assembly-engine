@@ -1,0 +1,1 @@
+A command word `ae` does not know is a usage error with exit status 2.

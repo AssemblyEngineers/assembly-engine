@@ -1,0 +1,106 @@
+package org.assemblyengine.engine.registry;
+
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import org.assemblyengine.engine.core.EngineFault;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.RecordValue;
+import org.assemblyengine.extension.api.Registry;
+import org.assemblyengine.extension.api.Setting;
+import org.assemblyengine.extension.api.read.Facet;
+import org.assemblyengine.extension.api.rule.WorldView;
+
+/// A proxy of an API interface that stands between the engine and a component. The engine and the
+/// component share the API's classes, so each calls the other's objects directly, and the proxy
+/// settles the two things a direct call leaves open.
+///
+/// The proxy is equal only to itself, and its hash code and text are constants, so that a component
+/// which reads them gets the same answer in every run, and a comparison runs none of the
+/// component's code. A checked exception that the called method does not declare ends the call as
+/// the cause of an [java.lang.reflect.UndeclaredThrowableException], since a class file can throw
+/// one anyway, while an unchecked exception, an error and a declared exception propagate unchanged.
+/// The engine's `Element`, `Setting`, `RecordValue`, `Facet`, `WorldView` and `Registry` that cross
+/// the proxy, as an argument or a result, cross as proxies too, so that a component holds none of
+/// the engine's own objects.
+final class Guarded implements InvocationHandler {
+  /// The hash code of every proxy, a constant so that it does not depend on where the proxy is in
+  /// memory.
+  private static final int HASH = 0;
+
+  private final Object target;
+  private final String text;
+
+  private Guarded(Object target, String text) {
+    this.target = target;
+    this.text = text;
+  }
+
+  /// A proxy of an API interface over an object that implements it.
+  ///
+  /// @param type the interface, which the proxy implements
+  /// @param target the object that answers the calls
+  /// @param text what the proxy's `toString` gives
+  static <T> T over(Class<T> type, T target, String text) {
+    return type.cast(
+        Proxy.newProxyInstance(
+            type.getClassLoader(), new Class<?>[] {type}, new Guarded(target, text)));
+  }
+
+  /// Answers a call on the proxy: `equals`, `hashCode` and `toString` itself, and any other method
+  /// by the target, with the engine's objects among the arguments and the result proxied.
+  @Override
+  public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+    return switch (method.getName()) {
+      case "equals" -> same(args[0]);
+      case "hashCode" -> HASH;
+      case "toString" -> text;
+      default -> call(method, args == null ? new Object[0] : args);
+    };
+  }
+
+  /// Calls the target's method and gives what it threw as it threw it.
+  private Object call(Method method, Object[] args) throws Throwable {
+    try {
+      return exposed(method.invoke(target, exposedAll(args)));
+    } catch (InvocationTargetException e) {
+      throw e.getCause();
+    } catch (IllegalAccessException e) {
+      // Each method is a public method of a public interface of an exported package.
+      throw new EngineFault(
+          "guarded-accessible", method + " of " + target.getClass().getName() + ": " + e, e);
+    }
+  }
+
+  /// Whether the argument of `equals` is a proxy with this very handler, which makes a proxy equal
+  /// only to itself.
+  private boolean same(Object other) {
+    return other != null
+        && Proxy.isProxyClass(other.getClass())
+        && Proxy.getInvocationHandler(other).equals(this);
+  }
+
+  /// The arguments of a call, each as [#exposed] gives it.
+  private static Object[] exposedAll(Object[] values) {
+    var exposed = new Object[values.length];
+    for (int i = 0; i < values.length; i++) {
+      exposed[i] = exposed(values[i]);
+    }
+    return exposed;
+  }
+
+  /// The proxy that stands for one of the engine's objects, which a component may hold, or the
+  /// value itself.
+  private static Object exposed(Object value) {
+    return switch (value) {
+      case Element element -> over(Element.class, element, "element");
+      case RecordValue record -> over(RecordValue.class, record, "record");
+      case Setting setting -> over(Setting.class, setting, "setting");
+      case Facet facet -> over(Facet.class, facet, "facet");
+      case WorldView view -> over(WorldView.class, view, "view");
+      case Registry registry -> over(Registry.class, registry, "registry");
+      case null, default -> value;
+    };
+  }
+}

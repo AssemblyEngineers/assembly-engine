@@ -1,0 +1,6 @@
+same idle load retained
+changed idle load retired-silently
+changed session load retained
+changed job load retained
+changed session end retired-silently
+changed job end retired-silently

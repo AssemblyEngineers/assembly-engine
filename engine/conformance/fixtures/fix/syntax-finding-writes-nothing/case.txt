@@ -1,0 +1,1 @@
+A design file that ends before its block closes. The run prints the syntax finding, applies no fix, writes no file and exits with status 1. Verifies `R-FIX-3`, `R-FIX-11`.

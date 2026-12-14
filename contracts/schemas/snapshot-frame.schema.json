@@ -1,0 +1,187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Snapshot of protocol 0.2.0",
+  "description": "A frame of POST /v1/snapshot/stream and an answer to GET /v1/snapshot. It is the sync protocol's Snapshot with `biomes` on each `ok` chunk.",
+  "type": "object",
+  "required": ["box", "chunks", "dimension", "height", "min_y", "tick"],
+  "additionalProperties": false,
+  "properties": {
+    "dimension": {
+      "$ref": "#/$defs/ResourceId"
+    },
+    "tick": {
+      "$ref": "#/$defs/Tick"
+    },
+    "min_y": {
+      "type": "integer"
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 16,
+      "multipleOf": 16
+    },
+    "box": {
+      "description": "The box as the request named it.",
+      "type": "object",
+      "required": ["count_x", "count_z", "cx", "cz"],
+      "additionalProperties": false,
+      "properties": {
+        "cx": {
+          "$ref": "#/$defs/ChunkCoordinate"
+        },
+        "cz": {
+          "$ref": "#/$defs/ChunkCoordinate"
+        },
+        "count_x": {
+          "$ref": "#/$defs/ChunkCount"
+        },
+        "count_z": {
+          "$ref": "#/$defs/ChunkCount"
+        }
+      }
+    },
+    "chunks": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2112,
+      "items": {
+        "$ref": "#/$defs/SnapshotChunk"
+      }
+    }
+  },
+  "$defs": {
+    "ResourceId": {
+      "description": "A resource location, such as `minecraft:stone` or `minecraft:overworld`.",
+      "type": "string",
+      "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+      "maxLength": 256
+    },
+    "Name": {
+      "description": "A block state property name or value.",
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$",
+      "maxLength": 64
+    },
+    "ChunkCoordinate": {
+      "type": "integer",
+      "minimum": -1875000,
+      "maximum": 1875000
+    },
+    "ChunkCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2112
+    },
+    "Tick": {
+      "description": "A game time in ticks.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "Chunk": {
+      "description": "A chunk, `[cx, cz]`.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ChunkCoordinate"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "Content": {
+      "description": "What a cell holds: a block state and, for a block entity, its payload.",
+      "type": "object",
+      "required": ["block", "properties"],
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "$ref": "#/$defs/ResourceId"
+        },
+        "properties": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Name"
+          }
+        },
+        "payload": {
+          "type": "string",
+          "pattern": "^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$",
+          "minLength": 4
+        }
+      }
+    },
+    "Biomes": {
+      "description": "The biomes of a chunk at 4 by 4 by 4 cells: a palette of biome ids and runs of palette indices and counts.",
+      "type": "object",
+      "required": ["palette", "runs"],
+      "additionalProperties": false,
+      "properties": {
+        "palette": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/ResourceId"
+          }
+        },
+        "runs": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "SnapshotChunk": {
+      "description": "One chunk of a snapshot. A chunk that is not `ok` holds no cells and no biomes, and its cells are unknown, never air.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["biomes", "chunk", "palette", "runs", "status"],
+          "additionalProperties": false,
+          "properties": {
+            "chunk": {
+              "$ref": "#/$defs/Chunk"
+            },
+            "status": {
+              "const": "ok"
+            },
+            "palette": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/Content"
+              }
+            },
+            "runs": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "biomes": {
+              "$ref": "#/$defs/Biomes"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["chunk", "status"],
+          "additionalProperties": false,
+          "properties": {
+            "chunk": {
+              "$ref": "#/$defs/Chunk"
+            },
+            "status": {
+              "enum": ["ungenerated", "unreadable", "unsafe"]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

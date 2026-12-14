@@ -1,0 +1,11 @@
+digestOf(a, after) | a838938ac53cf04ce2d1b8f595f22b6d3d42c8e84efca54fd809d742462830df
+digestOf(a, arms, 1) | a838938ac53cf04ce2d1b8f595f22b6d3d42c8e84efca54fd809d742462830df
+digestOf(a, other) | IllegalArgumentException
+digestOf(a, nosuch) | IllegalArgumentException
+digestOf(a, width) | IllegalArgumentException
+digestOf(a, arms) | IllegalArgumentException
+digestOf(a, after, 0) | IllegalArgumentException
+digestOf(a, arms, 2) | IllegalArgumentException
+digestOf(a, arms, -1) | IllegalArgumentException
+digestOf(a, null) | NullPointerException
+digestOf(a, null, 0) | NullPointerException

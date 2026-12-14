@@ -1,0 +1,2 @@
+site|minecraft:dirt|-|-|minecraft:grass_block
+site|minecraft:grass_block|snowy|-|minecraft:dirt

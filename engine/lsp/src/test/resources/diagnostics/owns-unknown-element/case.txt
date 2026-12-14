@@ -1,0 +1,3 @@
+An `owns` block that names an element by a misspelled name.
+base: one-box
+inputs: none

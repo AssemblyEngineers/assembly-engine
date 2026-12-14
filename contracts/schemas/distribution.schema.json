@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Distribution",
+  "description": "A machine's distribution file: where the component index is hosted and the public keys the machine trusts to sign it.",
+  "type": "object",
+  "required": ["index", "keys"],
+  "additionalProperties": false,
+  "properties": {
+    "index": {
+      "description": "The address of the directory that holds the index, ending in a slash. Every request of ae component add is this address followed by a name.",
+      "type": "string",
+      "pattern": "^https?://[^\\s?#/]+(/[^\\s?#]*)?/$"
+    },
+    "keys": {
+      "description": "The trust root: the Ed25519 public keys of the signers the machine accepts, each as the 32 bytes of RFC 8032 in 64 lowercase hexadecimal digits.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "not": {
+          "description": "The eight encodings of a point of small order, under any of which a signature can be made without a private key.",
+          "enum": [
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000080",
+            "0100000000000000000000000000000000000000000000000000000000000000",
+            "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+            "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05",
+            "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85",
+            "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a",
+            "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,2 @@
+beams fixture.beams
+bridges fixture.bridges

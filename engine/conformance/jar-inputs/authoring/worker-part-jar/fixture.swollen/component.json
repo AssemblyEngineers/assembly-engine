@@ -1,0 +1,8 @@
+{
+  "id": "fixture.swollen",
+  "api": "0.5.0",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.swollen.Entry",
+  "authoring": {"api": "0.2.0", "entry": "fixture.swollen.authoring.Tools", "exports": []}
+}

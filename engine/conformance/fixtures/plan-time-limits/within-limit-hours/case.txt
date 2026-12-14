@@ -1,0 +1,1 @@
+24h, the longest limit, is accepted, written ahead of the other options, and the run is `without-limit` byte for byte (R-TLIMIT-2, R-TLIMIT-8).

@@ -1,0 +1,1 @@
+{"base":["plan-directory/one-box"],"inputs":{"registry":false,"snapshot":false},"turns":[{"client":1,"server":1},{"client":1,"compile":true,"server":1},{"client":5,"server":5},{"client":1,"compile":true,"server":2},{"client":1,"server":1},{"client":1,"compile":true,"server":2},{"client":2,"server":1}]}

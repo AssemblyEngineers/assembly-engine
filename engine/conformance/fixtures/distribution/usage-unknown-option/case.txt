@@ -1,0 +1,1 @@
+An option the command does not take. Verifies R-DIST-7, R-DIST-10.

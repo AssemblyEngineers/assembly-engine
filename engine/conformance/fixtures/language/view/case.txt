@@ -1,0 +1,7 @@
+valid
+Two `view` blocks that bind beside a `cells` element. `view hall` looks `iso` at a box inside the
+site's bounds, and `view aerial` gives `box` before `look`, looks `top`, and frames the whole
+bounds, which a box that equals them lies inside. Neither is named `top` or `iso`. The site block
+is also named `hall`, which `R-LANG-20` allows, since only the blocks of design files must not
+share a name. Every file is already in canonical form. Verifies `R-LANG-20`, `R-LANG-24`,
+`R-LANG-110`, `R-LANG-111`, `R-LANG-112`.

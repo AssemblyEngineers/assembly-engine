@@ -1,0 +1,1 @@
+The first tile of a manifest is listed under a box that is not its file's, and its third tile is not in the store. The tiles are tried in the order of the manifest, all three checks of a tile before the next tile, so the cause is tile_differs at the first tile and not missing_tile at the third. Verifies R-TILE-24 and R-TILE-25.

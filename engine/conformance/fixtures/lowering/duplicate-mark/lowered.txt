@@ -1,0 +1,6 @@
+alpha 0 mark top at(0,0,0)
+alpha 1 mark top at(1,1,1)
+beta 0 sweep named(alpha,top);named(alpha,top) 0 0 shapes:body body false deck minecraft:dirt
+beta 1 mark top named(alpha,top)
+zeta 0 solid 2 0 2 2 0 2 shapes:body body false beacon minecraft:stone
+zeta 1 mark top at(2,1,2)

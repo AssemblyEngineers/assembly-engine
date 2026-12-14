@@ -1,0 +1,1 @@
+A plan that only confirms, laid out by the plan directory fixture adopt-all-in-place, whose element footing adopts all four of its cells, has no unit, so it is refused at step 1 as AE5002 empty (R-RCPT-46) before any request, and apply reads none of its confirm cells (R-RCPT-56): neither server gets a request and no receipt is written.

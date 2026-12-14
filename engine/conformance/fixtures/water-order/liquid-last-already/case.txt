@@ -1,0 +1,1 @@
+A pool of water at [2, 0, 0] lies after the floor at [0, 0, 0] and the bank at [1, 0, 0] from the bottom up already, so a plan that has a liquid unit has the order it had before: the order.json bytes and the plan id are unchanged. Rolled back, the pool is undone first. Verifies R-WATER-1, R-WATER-3, R-WATER-4, R-WATER-5 and R-WATER-7.

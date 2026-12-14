@@ -1,0 +1,8 @@
+ridge a {
+  radius = [1]
+}
+
+ridge b {
+  radius = [2]
+  offsets = [0]
+}

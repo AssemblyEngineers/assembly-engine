@@ -1,0 +1,7 @@
+cells pumpkin {
+  box = {
+    min = [5, 0, 4]
+    max = [5, 0, 4]
+  }
+  block = "minecraft:pumpkin"
+}

@@ -1,0 +1,1 @@
+The members a block does not yet hold are offered, the optional ones among them, each with the name of its type as the detail, and a member the block already holds is not offered again. Verifies R-SHAPE-36.

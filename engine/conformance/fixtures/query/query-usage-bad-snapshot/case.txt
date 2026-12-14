@@ -1,0 +1,14 @@
+== shows
+A selector that is not one to 64 lowercase hexadecimal digits is invalid_value, here one in capitals (R-QUERY-3, R-QUERY-12, R-QUERY-13).
+== command
+query
+--snapshot
+A04F
+--min
+0,0,0
+--max
+1,1,1
+== exit
+2
+== stderr
+AE1003 invalid_value: The command line is not accepted: invalid_value.

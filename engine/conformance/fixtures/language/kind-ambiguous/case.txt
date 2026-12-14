@@ -1,0 +1,7 @@
+invalid
+Two used components that both register `pillar`, and `arch`, which one used component and one
+locked but unused component register. The `pillar` element gets `ambiguous` at its type, and
+nothing inside it is checked, so its unknown member and the `body` it lacks raise nothing. The
+`arch` element binds against the kind of the used component, whose `span` is a box, and not
+against the unused one, whose `span` is an integer. Verifies `R-LANG-12`, `R-LANG-30`,
+`R-LANG-41`.

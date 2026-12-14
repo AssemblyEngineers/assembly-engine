@@ -1,0 +1,72 @@
+/* The Assembly Engine design language, language 1, as far as the one-box site needs it.
+
+   The notation is W3C EBNF, as defined in XML 1.0 (Fifth Edition) section 6. Characters are
+   Unicode code points. A symbol that starts with an uppercase letter is the start symbol of
+   a regular language: a token, or layout. Any other symbol is not. */
+
+file       ::= Gap? ( block ( Gap block )* Gap? )? Comment?
+
+block      ::= Name S Name S? record
+
+record     ::= '{' Gap? ( member ( Gap member )* Gap? )? '}'
+
+member     ::= Name S? '=' S? value
+
+/* A decimal and a fraction are members' values only. A list holds integers, strings and words, and
+   no decimal or fraction, so a position stays three integers.
+
+   A word is one token, so a value stays one token and the next member still starts with a Name and
+   '='. A reader that looks two tokens ahead tells a word that ends a value from a Name that starts
+   the next member. The grammar does not decide which spelling a member takes: binding does, from
+   the member's declared type. */
+
+value      ::= Integer | Decimal | Fraction | String | Word | list | record
+
+/* A list holds scalars and lists of scalars, or records, and never both. A comment can stand
+   between the items of a list, before the first and after the last. A list inside a list holds
+   scalars alone and no comment. */
+
+list         ::= '[' Gap? ( ( scalarItems | recordItems ) Gap? )? ']'
+
+scalarItems  ::= listItem ( Gap? ',' Gap? listItem )*
+
+recordItems  ::= record ( Gap? ',' Gap? record )*
+
+listItem     ::= scalar | scalarList
+
+scalarList   ::= '[' S? ( scalar ( S? ',' S? scalar )* S? )? ']'
+
+scalar       ::= Integer | String | Word
+
+/* Tokens. A decimal is a whole part, a point and one or more digits. A fraction is an integer, a
+   slash and an unsigned integer. Neither takes a plus sign, an exponent, a digit separator or
+   layout inside it, and neither has a sign on a zero. A zero denominator is a token of the
+   grammar, but the syntax stage refuses it. Each part of a decimal or a fraction (the whole part, the
+   digits after the point, the numerator and the denominator) is also limited to 256 digits, which
+   the syntax stage checks separately from the grammar. */
+
+Word       ::= Name
+
+Name       ::= [a-z] [a-z0-9_]*
+
+Integer    ::= '0' | '-'? [1-9] [0-9]*
+
+Decimal    ::= ( '0' | '-'? [1-9] [0-9]* ) '.' [0-9]+
+             | '-0.' [0-9]* [1-9] [0-9]*
+
+Fraction   ::= ( '0' | '-'? [1-9] [0-9]* ) '/' ( '0' | [1-9] [0-9]* )
+
+String     ::= '"' ( StringChar | '\' '"' | '\' '\' )* '"'
+
+StringChar ::= [#x20-#x21] | [#x23-#x5B] | [#x5D-#x7E] | [#xA0-#xD7FF] | [#xE000-#xFFFD] | [#x10000-#x10FFFF]
+
+Comment    ::= '#' ( #x9 | [#x20-#x7E] | [#xA0-#xD7FF] | [#xE000-#xFFFD] | [#x10000-#x10FFFF] )*
+
+/* Layout. A comment inside a Gap ends at a line break, so a comment can never hide the
+   item that follows it on the next line. */
+
+Gap        ::= ( #x20 | #x9 | Newline | Comment Newline )+
+
+S          ::= ( #x20 | #x9 | Newline )+
+
+Newline    ::= #xA | #xD #xA

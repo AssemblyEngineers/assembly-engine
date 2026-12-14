@@ -1,0 +1,22 @@
+== shows
+`ae assets build --help` prints the help of the command on standard output and exits 0, reading no file (R-ASSETS-31, R-HELP-1, R-HELP-2).
+== command
+assets
+build
+--help
+== exit
+0
+== stdout
+Usage: ae assets build --game <version> --client <jar> --out <file>
+                       [--mods <folder>] [--pack <zip>]... [--help]
+Builds the asset archive that renders and scene tiles read.
+It reads only files you give, and fetches nothing.
+      --game <version>   The game version the client jar is of, such as 1.20.1.
+      --client <jar>     The client jar of that version, from your own copy of
+                           the game.
+      --out <file>       The archive to write. A file already there is replaced.
+      --mods <folder>    A folder whose .jar files are read as mods, in the
+                           order of their names.
+      --pack <zip>       A resource pack. A pack given later wins over an
+                           earlier one.
+      --help             Print this help, and run nothing. Not with --json.

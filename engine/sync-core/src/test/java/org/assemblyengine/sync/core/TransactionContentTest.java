@@ -1,0 +1,149 @@
+package org.assemblyengine.sync.core;
+
+import static org.assemblyengine.sync.core.ExecutionTestFixtures.at;
+import static org.assemblyengine.sync.core.ExecutionTestFixtures.writtenPositions;
+import static org.assemblyengine.sync.core.TransactionTestSupport.KEY;
+import static org.assemblyengine.sync.core.TransactionTestSupport.runToEnd;
+import static org.assemblyengine.sync.core.TransactionTestSupport.unit;
+import static org.assemblyengine.sync.core.TransactionTestSupport.worldFor;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Map;
+import org.assemblyengine.sync.protocol.Mask;
+import org.assemblyengine.sync.protocol.Progress;
+import org.assemblyengine.sync.protocol.TransactionRequest;
+import org.junit.jupiter.api.Test;
+
+/// Pins content equality and writes during transaction execution.
+class TransactionContentTest {
+  @Test
+  void aCellThatAlreadyHoldsItsWriteIsNotWritten() {
+    TransactionRequest request =
+        TxFixtures.request(
+            KEY,
+            List.of(
+                unit(
+                    TxFixtures.cell(1, 5, 5, TxFixtures.STONE, TxFixtures.STONE),
+                    TxFixtures.cell(2, 5, 5, TxFixtures.AIR, TxFixtures.DIRT))));
+    var game = worldFor(request);
+    try (var mod = Harness.over(game)) {
+      mod.post(request);
+
+      runToEnd(mod);
+
+      assertEquals(List.of(at(2, 5, 5)), writtenPositions(game));
+      // A cell with no journal line is not covered by a confirmed flush, and a restart rebuilds
+      // the same count from the journal.
+      assertEquals(1, mod.state(KEY).written());
+      assertTrue(mod.state(KEY).progress() instanceof Progress.Done);
+    }
+  }
+
+  /// Dirt and grass are equal by the masks.
+  @Test
+  void aCellThatEqualsItsWriteByATransitionIsNotWritten() {
+    var masks =
+        Map.of(
+            "minecraft:dirt",
+            new Mask(List.of(), List.of(), List.of("minecraft:grass_block")),
+            "minecraft:grass_block",
+            new Mask(List.of("snowy"), List.of(), List.of("minecraft:dirt")));
+    TransactionRequest request =
+        TxFixtures.request(
+            KEY,
+            masks,
+            List.of(unit(TxFixtures.cell(1, 5, 5, TxFixtures.DIRT, TxFixtures.grass("false")))));
+    var game = TxFixtures.game();
+    game.cell(TxFixtures.WORLD, 1, 5, 5, TxFixtures.grass("true"));
+
+    try (var mod = Harness.over(game)) {
+      mod.post(request);
+
+      runToEnd(mod);
+
+      assertEquals(List.of(), game.writes());
+      assertEquals(TxFixtures.grass("true"), game.memoryAt(TxFixtures.WORLD, 1, 5, 5));
+      // The cell has no journal line, so no confirmed flush covers it, and a restart
+      // rebuilds the same count from the journal.
+      assertEquals(0, mod.state(KEY).written());
+    }
+  }
+
+  /// A masked property.
+  @Test
+  void aWriteOfTheSameBlockKeepsWhatTheMaskNamesOfTheCell() {
+    var masks = Map.of("minecraft:oak_stairs", TxFixtures.masking("facing"));
+    TransactionRequest request =
+        TxFixtures.request(
+            KEY,
+            masks,
+            List.of(
+                unit(
+                    TxFixtures.cell(
+                        1,
+                        5,
+                        5,
+                        TxFixtures.stairs("north", "bottom"),
+                        TxFixtures.stairs("south", "top")))));
+    var game = TxFixtures.game();
+    game.cell(TxFixtures.WORLD, 1, 5, 5, TxFixtures.stairs("east", "bottom"));
+
+    try (var mod = Harness.over(game)) {
+      mod.post(request);
+
+      runToEnd(mod);
+
+      assertEquals(TxFixtures.stairs("east", "top"), game.memoryAt(TxFixtures.WORLD, 1, 5, 5));
+    }
+  }
+
+  /// A masked payload tag.
+  @Test
+  void aWriteOfABlockEntityKeepsTheMaskedTagsOfTheCell() {
+    var mask = new Mask(List.of(), List.of(List.of("Lock")), List.of());
+    String held = new TxFixtures.Payload().number("Items", 1).number("Lock", 7).build();
+    String expected = new TxFixtures.Payload().number("Items", 1).number("Lock", 0).build();
+    String planned = new TxFixtures.Payload().number("Items", 2).number("Lock", 3).build();
+    TransactionRequest request =
+        TxFixtures.request(
+            KEY,
+            Map.of("minecraft:chest", mask),
+            List.of(
+                unit(
+                    TxFixtures.cell(
+                        1, 5, 5, TxFixtures.chest(expected), TxFixtures.chest(planned)))));
+    var game = TxFixtures.game();
+    game.cell(TxFixtures.WORLD, 1, 5, 5, TxFixtures.chest(held));
+
+    try (var mod = Harness.over(game)) {
+      mod.post(request);
+
+      runToEnd(mod);
+
+      String kept = new TxFixtures.Payload().number("Items", 2).number("Lock", 7).build();
+      assertEquals(TxFixtures.chest(kept), game.memoryAt(TxFixtures.WORLD, 1, 5, 5));
+    }
+  }
+
+  /// The setting `transaction_item_drops`.
+  @Test
+  void aWriteMayDropItemsOnlyWhenTheSettingAllowsIt() {
+    TransactionRequest request =
+        TxFixtures.request(KEY, List.of(unit(TxFixtures.over(1, 5, 5, TxFixtures.DIRT))));
+    var quiet = worldFor(request);
+    var loud = worldFor(request);
+    try (var mod = Harness.over(quiet);
+        var dropping = Harness.droppingItems(loud)) {
+      mod.post(request);
+      dropping.post(request);
+
+      runToEnd(mod);
+      runToEnd(dropping);
+
+      assertEquals(ItemDrops.SUPPRESS, quiet.writes().get(0).drops());
+      assertEquals(ItemDrops.HOLD, loud.writes().get(0).drops());
+    }
+  }
+}

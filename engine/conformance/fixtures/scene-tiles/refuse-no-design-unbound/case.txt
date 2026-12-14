@@ -1,0 +1,1 @@
+A request for the design layer with a compile identity, in a session where no compile has bound: it is refused with no_design, not as content modified. Verifies R-SCENE-21.

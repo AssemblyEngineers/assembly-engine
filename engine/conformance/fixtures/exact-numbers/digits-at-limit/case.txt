@@ -1,0 +1,1 @@
+A part of a number may have 256 digits: a decimal with 256 digits after the point, a numerator of 256 digits and a denominator of 256 digits are accepted when the reduced value fits, and canonical form reduces them. The minus sign is no digit, so a negative numerator of 256 digits is accepted too. Verifies R-NUM-9.

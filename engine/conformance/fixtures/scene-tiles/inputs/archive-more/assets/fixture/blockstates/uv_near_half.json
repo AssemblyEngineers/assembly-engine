@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "fixture:block/uv_near_half"
+    }
+  }
+}

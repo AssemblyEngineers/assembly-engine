@@ -1,0 +1,4 @@
+- Members and their field descriptors retain authored conditions unchanged across designs. `R-SERVE-158`
+- Written choices override defaults. An unwritten choice without a default does not match. Distinct rows use their own written or defaulted choice. A hidden controller still supplies its choice. `R-SERVE-159`
+- An absent condition or a matching `appliesWhen` means applicable. `R-SERVE-160`
+- Only a matching `closedWhen` closes the outline, even when it is inapplicable. `R-SERVE-161`

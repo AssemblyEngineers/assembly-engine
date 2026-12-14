@@ -1,0 +1,1 @@
+A region of 26 tiles and a selector that names no stored snapshot: the count of tiles is checked before the selector, so the refusal names the count. Verifies R-SCENE-12, R-SCENE-18 and R-SCENE-19.

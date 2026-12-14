@@ -1,0 +1,6 @@
+site structures {
+  language = 1
+  dimension = "minecraft:overworld"
+  bounds = { min = [-16, 0, -16] max = [47, 47, 47] }
+  uses = ["fixture.structures"]
+}

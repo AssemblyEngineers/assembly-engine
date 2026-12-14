@@ -1,0 +1,3 @@
+alpha 0 removal 2 -2 2 3 0 2 minecraft:stone
+beta 0 removal 16 0 2 17 0 2 minecraft:stone
+gamma 0 removal 5 -2 2 5 -1 2 minecraft:dirt

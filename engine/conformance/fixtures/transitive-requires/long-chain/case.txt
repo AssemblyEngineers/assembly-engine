@@ -1,0 +1,1 @@
+fixture.transport requires fixture.infrastructure, which requires fixture.earthworks, which requires fixture.bedrock. fixture.transport reaches Footing, which fixture.bedrock exports, three steps of requires away, so a closure of the requires and their requires only does not hold it. Verifies R-REQUIRES-1, R-REQUIRES-2 and R-REQUIRES-4.

@@ -1,0 +1,1 @@
+A profile seven cells wide on a quarter turn of radius 4. The outside lines follow arcs of radius 5 to 7 and the inside ones arcs of radius 3 to 1, and where lines reach one cell the part of the later tag takes it. Verifies `R-LOWER-80`, `R-LOWER-382`, `R-LOWER-388` and `R-LOWER-390`.

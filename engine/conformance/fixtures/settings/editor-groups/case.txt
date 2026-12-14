@@ -1,0 +1,1 @@
+Completion in the name of a settings block offers the groups of the used components with kind 7 and the id of the component, one item for a name that two components register, whose detail is the first id in code point order, and no group of a component the site's uses leaves out. Verifies R-SET-29.

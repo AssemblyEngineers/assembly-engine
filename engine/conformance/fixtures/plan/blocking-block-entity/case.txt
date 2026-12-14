@@ -1,0 +1,1 @@
+An element whose block has a block entity gets no cells, since its content needs a payload, and the plan is written and blocks.

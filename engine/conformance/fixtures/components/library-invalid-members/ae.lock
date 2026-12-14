@@ -1,0 +1,7 @@
+{
+  "components": {},
+  "libraries": {
+    "fixture.extra": "sha256:c0591419efa4452a094769b44a1bfd54d07da00464457b43c900728f46b96765",
+    "fixture.twice": "sha256:dfcf21ecc7ec4378768d7683ff81824368de40058bcafb3b25a81f243d4f8294"
+  }
+}

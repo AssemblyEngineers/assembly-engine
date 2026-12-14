@@ -1,0 +1,1 @@
+AE8006 invalid_manifest .ae/components/4036a447821cd6932916ba3f450009a764df9927e14ac43feaf3a0040194f199.jar fixture.manifest

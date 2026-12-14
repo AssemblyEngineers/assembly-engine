@@ -1,0 +1,1 @@
+A jar from disk as a JSON stream: started lists the files as written. Verifies R-DIST-36.

@@ -1,0 +1,11 @@
+junction hub {
+  arms = [hub, ring]
+}
+
+junction ring {
+  arms = [hub]
+}
+
+junction tail {
+  arms = [hub]
+}

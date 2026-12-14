@@ -1,0 +1,1 @@
+The floor's file has lost its closing brace, so it has no canonical form and the designs count as changed: AE6010 designs_changed, although every cell of the applied plan holds what it wrote.

@@ -1,0 +1,4 @@
+{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{},"initializationOptions":{"ae":{"context":{"snapshot":"not a digest"}}},"processId":null,"rootUri":"file:///site"}}
+{"id":2,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{},"initializationOptions":{"ae":{"context":{"snapshot":null}}},"processId":null,"rootUri":"file:///site"}}
+{"id":3,"jsonrpc":"2.0","method":"shutdown"}
+{"jsonrpc":"2.0","method":"exit"}

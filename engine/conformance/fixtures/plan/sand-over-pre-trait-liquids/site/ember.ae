@@ -1,0 +1,7 @@
+cells ember {
+  box = {
+    min = [10, 0, 12]
+    max = [10, 0, 12]
+  }
+  block = "minecraft:sand"
+}

@@ -1,0 +1,7 @@
+cells crown {
+  box = {
+    min = [11, 1, 12]
+    max = [11, 1, 12]
+  }
+  block = "minecraft:oak_leaves"
+}

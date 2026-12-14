@@ -1,0 +1,45 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 1 64 1 east
+station 3 2 64 1 east
+station 4 3 64 1 east
+station 5 4 64 1 east
+station 6 4 64 2 east
+station 7 5 64 2 east
+station 8 6 64 2 east
+station 9 6 64 3 east
+station 10 7 64 3 east
+station 11 8 64 3 east
+station 12 8 64 4 east
+station 13 9 64 4 east
+station 14 10 64 4 east
+station 15 11 64 4 east
+station 16 11 64 5 east
+station 17 12 64 5 east
+set 0 64 0 a
+set 1 64 0 a
+set 1 64 1 a
+set 2 64 1 a
+set 3 64 1 a
+set 4 64 1 a
+set 4 64 2 a
+set 5 64 2 a
+set 6 64 2 a
+set 6 64 3 a
+set 7 64 3 a
+set 8 64 3 a
+set 8 64 4 a
+set 9 64 4 a
+set 10 64 4 a
+set 11 64 4 a
+set 11 64 5 a
+set 12 64 5 a
+point lamp 0 0 65 1 east
+point lamp 4 3 65 2 east
+point lamp 8 6 65 3 east
+point lamp 12 8 65 5 east
+point lamp 16 11 65 6 east
+point post 0 0 64 -1 east
+point post 5 4 64 0 east
+point post 10 7 64 2 east
+point post 15 11 64 3 east

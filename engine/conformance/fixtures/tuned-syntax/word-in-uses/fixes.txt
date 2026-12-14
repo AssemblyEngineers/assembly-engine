@@ -1,0 +1,2 @@
+9:11 | Remove the quotes | Only the quotes go; the word names what the string named. | in_place
+5:32 | Add quotes | Only the quotes are added; the string holds the characters of the word. | "transport"

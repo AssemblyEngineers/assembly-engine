@@ -1,0 +1,16 @@
+cell 0 64 0 0
+cell 1 64 0 0
+cell 2 64 0 0
+cell 3 64 0 0
+cell 4 64 0 0
+cell 0 64 1 0
+cell 4 64 1 0
+cell 0 64 2 0
+cell 4 64 2 0
+cell 0 64 3 0
+cell 4 64 3 0
+cell 0 64 4 0
+cell 1 64 4 0
+cell 2 64 4 0
+cell 3 64 4 0
+cell 4 64 4 0

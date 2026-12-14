@@ -1,0 +1,1 @@
+The stored snapshot is of another dimension than the site's, so the plan blocks and has no cells: the yard's four cells are not written. The floor's cells equal what the snapshot holds, yet the floor gets no AE5007, since the snapshot says nothing about the site's world. Apply refuses the plan as AE5002 blocking. Verifies R-BUILT-3.

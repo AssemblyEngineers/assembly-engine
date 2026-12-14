@@ -1,0 +1,1 @@
+A file that is not a zip file is refused, named by its path as written. Verifies R-DIST-28, R-DIST-39.

@@ -1,0 +1,7 @@
+route r {
+  stretches = [
+    {from = 1 to = 2}, # first
+    # second
+    {from = 3 to = 4}
+  ]
+}

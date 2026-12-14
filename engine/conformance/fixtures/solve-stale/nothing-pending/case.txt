@@ -1,0 +1,1 @@
+The site of the `chain` case once its review set is accepted: the compile reports nothing pending. The run finishes with an empty review set and status 0, and writes no file at all: no ownership file and no job directory. Without `--json` it prints `nothing to solve`. Verifies `R-SOLVE-28`, `R-SOLVE-34`, `R-SOLVE-35` and `R-SOLVE-36`.

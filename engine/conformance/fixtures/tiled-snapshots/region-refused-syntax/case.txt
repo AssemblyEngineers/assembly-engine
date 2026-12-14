@@ -1,0 +1,1 @@
+Eight values that are not a region, one in each group: a leading zero, a plus sign, a space, three numbers, a count of zero, five numbers, a minus sign on zero and a fraction. Each ends the command line as a usage error. Verifies R-TILE-1 and R-TILE-3.

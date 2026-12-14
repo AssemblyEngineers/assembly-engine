@@ -1,0 +1,1 @@
+An apply to a sandbox whose servers.json holds one entry not marked as a sandbox, live, that serves another site than the sandbox's: the sandbox has no live server (R-APPLY-13), and it is applied to all the same, as applied-text applies it, with no warning (R-APPLY-24). The live mod receives no request (R-APPLY-15), and the sandbox is sent the requests of applied-text.

@@ -1,0 +1,2 @@
+choice(mode) | 0
+choice(surface) | 1

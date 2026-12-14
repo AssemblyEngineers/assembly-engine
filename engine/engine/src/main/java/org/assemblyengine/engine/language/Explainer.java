@@ -1,0 +1,466 @@
+package org.assemblyengine.engine.language;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.EditorQuery;
+import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.Explanation;
+import org.assemblyengine.engine.core.Explanation.Category;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCatalog;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.language.EditorSyntax.Block;
+import org.assemblyengine.engine.language.EditorSyntax.Document;
+import org.assemblyengine.engine.language.EditorSyntax.Member;
+import org.assemblyengine.engine.language.syntax.Tokens.Token;
+import org.jspecify.annotations.Nullable;
+
+/// Explains the findings of one editor compile from what that compile captured: its sources, the
+/// kinds and registry it loaded, its bound elements and its other findings.
+///
+/// Each code has a handler that names the construct, the rule it breaks and the value it holds, and
+/// says what to do. A handler offers a candidate or an edit only when the compile shows it is
+/// valid, such as a member the kind declares or a block the registry lists. A code without its own
+/// handler is explained from the findings catalog, so every finding gets at least the catalog's
+/// remedy and background.
+public final class Explainer {
+  private final EditorResult result;
+  private final EditorQueries queries;
+  private final Map<String, String> texts = new LinkedHashMap<>();
+  // The refusals by a setting, made on the first ask.
+  private @Nullable Map<String, Finding> settingRefusals;
+
+  /// An explainer for one compile.
+  public Explainer(EditorResult result) {
+    this.result = result;
+    this.queries = new EditorQueries(result);
+    result
+        .sources()
+        .forEach(
+            (path, source) -> texts.put(path, new String(source.bytes(), StandardCharsets.UTF_8)));
+  }
+
+  /// One explanation for each finding of the compile, in the compile's order.
+  public List<Explanation> explainAll() {
+    return result.findings().stream().map(diagnostic -> explain(diagnostic.finding())).toList();
+  }
+
+  /// The explanation of one finding of the compile.
+  public Explanation explain(Finding finding) {
+    Located at = locate(finding);
+    var draft = new Draft(finding, category(finding.code()));
+    switch (finding.code()) {
+      case SYNTAX -> SourceExplanations.syntax(this, draft, at);
+      case NUMBER_SYNTAX -> SourceExplanations.number(draft, at);
+      case SITE_FILE -> SourceExplanations.siteFile(this, draft, at);
+      case BLOCK_TYPE -> SourceExplanations.blockType(this, draft, at);
+      case MEMBER -> SourceExplanations.member(this, draft, at);
+      case VALUE, CHOICE -> ValueExplanations.value(this, draft, at);
+      case DUPLICATE_ELEMENT -> SourceExplanations.duplicateElement(this, draft, at);
+      case USES -> SourceExplanations.uses(this, draft, at);
+      case OWNS, DOWNGRADE -> SourceExplanations.namedElement(this, draft, at);
+      case DATA_FILE -> SourceExplanations.dataFile(this, draft, at);
+      case LOWERING -> ReadExplanations.lowering(this, draft, at);
+      case SETTINGS_BLOCK -> SettingExplanations.block(this, draft, at);
+      case SETTING -> SettingExplanations.missing(draft, at);
+      case OUTSIDE_BOUNDS -> ValueExplanations.outsideBounds(this, draft, at);
+      case PLAN_CELLS -> ValueExplanations.planCells(this, draft, at);
+      case STORED_FILE, PLAN_MERGE -> InputExplanations.stored(this, draft);
+      case LOCK_FILE, LOCK_COMPONENT, LOCK_LIBRARY -> InputExplanations.lock(this, draft);
+      case LOCK_PART -> InputExplanations.part(draft);
+      case AUTHORING_PART -> InputExplanations.authoringPart(draft);
+      case REGISTRATION,
+          MEMBER_SHAPE,
+          NUMBER_REGISTRATION,
+          SETTINGS_REGISTRATION,
+          ROLE,
+          BLOCK_PACK_FILE,
+          BLOCK_PACK_FAMILY ->
+          InputExplanations.component(this, draft);
+      case SOLVED_DATA -> solvedData(draft);
+      case NOT_CANONICAL,
+          WRITTEN_SOLVED_MEMBER,
+          ORPHAN_SOLVED_FILE,
+          RESERVED_PATH_SPELLING,
+          OVERLAPPING_PROTECTIONS,
+          CONFLICT,
+          PLAN_SUPPORT,
+          FAMILY,
+          COMMAND_LINE,
+          VIEW,
+          VIEW_OUTSIDE_BOUNDS,
+          PHYSICAL_COMPONENT,
+          PHYSICAL_FALLING,
+          PHYSICAL_LEAF,
+          ORIGINAL_GRAVITY_ORDER,
+          PHYSICAL_SEAM,
+          PHYSICAL_SUPPORT,
+          PHYSICAL_MISSING_SEAM,
+          RULE_EXTENSION,
+          PLAN_APPLY,
+          PLAN_UNREADABLE,
+          PLAN_UNCHANGED,
+          PLAN_FILL_SKIPPED,
+          APPLY_LIVE,
+          ROLLBACK_GATE,
+          UNKNOWN_CODE,
+          INDEX,
+          INDEX_DRIFT,
+          PLAN_STAGE,
+          PLAN_POST,
+          PLAN_DOWNGRADE,
+          SYNC_REFUSED,
+          SYNC_ANSWER,
+          SYNC_STREAM,
+          SYNC_PROTOCOL,
+          APPLY_SERVER,
+          APPLY_SETTING,
+          APPLY_ANSWER,
+          APPLY_REFUSED,
+          APPLY_FAILED,
+          APPLY_RECEIPTS,
+          ROLLBACK_RECEIPT,
+          CHECK_BUILD,
+          APPLY_GATE,
+          APPLY_PROTECTIONS,
+          APPLY_FIDELITY,
+          APPLY_RECONCILE,
+          RENDER_VIEW,
+          RENDER_PLAN,
+          RENDER_ASSETS,
+          INSPECTION_NOTE,
+          SCENE_REQUEST,
+          SCENE_PRUNE,
+          ASSETS_BUILD,
+          SERVERS_FILE,
+          UNKNOWN_SERVER,
+          MANIFEST,
+          ENVIRONMENT_UNREADABLE,
+          ENVIRONMENT_BUSY,
+          QUERY_SIZE,
+          SNAPSHOT_PRUNE,
+          SOLVE,
+          MISPLACED_SOLVER_STORE,
+          ORPHAN_SOLVER_STORE,
+          STALE_SOLVE,
+          DISTRIBUTION_INDEX,
+          DISTRIBUTION_COMPONENT,
+          CONFIRM -> {}
+    }
+    return catalog(draft).done();
+  }
+
+  /// A solve the element waits for is the environment's to resolve, by running the solver; invalid
+  /// solved data keeps the catalog's remedy.
+  private static void solvedData(Draft draft) {
+    if (draft.finding().pendingSolve()) {
+      draft.category(Category.ENVIRONMENT).step("Run the solver and accept its result.");
+    }
+  }
+
+  /// Adds the catalog's background to every explanation. A handler that wrote no step but offered a
+  /// fix gets the fix as its step; otherwise the catalog's remedy is the step.
+  private Draft catalog(Draft draft) {
+    Optional<FindingCatalog.Entry> entry = FindingCatalog.entry(draft.finding().code());
+    if (!draft.hasSteps() && draft.firstFix().isPresent()) {
+      draft.step(draft.firstFix().orElseThrow().title() + ".");
+    }
+    if (entry.isPresent()) {
+      if (!draft.hasSteps() && !entry.orElseThrow().remedy().isEmpty()) {
+        draft.step(entry.orElseThrow().remedy());
+      }
+      if (!entry.orElseThrow().explanation().isEmpty()) {
+        draft.detail(entry.orElseThrow().explanation());
+      }
+    }
+    return draft.reference("contracts/findings.json#" + draft.finding().code().text());
+  }
+
+  /// Who can resolve a finding of a code, before a handler refines it.
+  private static Category category(Code code) {
+    return switch (code.text().charAt(2)) {
+      case '1', '2', '3', '4' -> Category.SOURCE;
+      case '5' -> code == Code.PLAN_MERGE ? Category.INPUT : Category.SOURCE;
+      default -> code == Code.STORED_FILE ? Category.INPUT : Category.ENVIRONMENT;
+    };
+  }
+
+  /// Where a finding is, with the recovered block and member around it when it has a position.
+  ///
+  /// @param path the file, or `site.ae` for a finding with no file
+  /// @param document the recovered syntax of the file, when it is a captured design file
+  /// @param offset the code point offset of the finding's position, zero without one
+  /// @param block the top-level block holding the position
+  /// @param member the member of that block whose name or value holds the position
+  /// @param token the token at the position
+  record Located(
+      String path,
+      Optional<Document> document,
+      int offset,
+      Optional<Block> block,
+      Optional<Member> member,
+      Optional<Token> token) {}
+
+  /// A record of a member of type `RECORDS` that a finding is about, and the fields its member
+  /// declares.
+  ///
+  /// @param member the records member's name
+  /// @param fields the fields of each of its records, in the order declared
+  record RecordContext(String member, List<EditorResult.Field> fields) {
+    /// What the finding is about, inside a sentence.
+    String owner(Block block) {
+      return "a record of `" + member + "` of " + label(block);
+    }
+
+    /// What the finding is about, as the subject that starts a sentence.
+    String subject(Block block) {
+      return "A" + owner(block).substring(1);
+    }
+
+    Optional<EditorResult.Field> field(String name) {
+      return fields.stream().filter(field -> field.name().equals(name)).findFirst();
+    }
+  }
+
+  /// The record a finding about a field it misses is about: the finding is placed at the record's
+  /// brace, inside the list.
+  Optional<RecordContext> recordAtBrace(Located at) {
+    return recordContext(at, List.of("["));
+  }
+
+  /// The record a finding about a field's name or value is about: the finding is placed inside the
+  /// record. A position inside a box that is a field of a record is no field of the record.
+  Optional<RecordContext> recordAtField(Located at) {
+    return recordContext(at, List.of("[", "{"));
+  }
+
+  /// The record of a member of type `RECORDS` that holds the position, when the braces and brackets
+  /// open around it are `around`.
+  private Optional<RecordContext> recordContext(Located at, List<String> around) {
+    if (at.block().isEmpty() || at.member().isEmpty()) return Optional.empty();
+
+    Member member = at.member().orElseThrow();
+    List<EditorResult.Field> fields =
+        queries.recordFields(at.path(), at.block().orElseThrow()).get(member.name().spelling());
+    if (fields == null || at.offset() < member.name().end()) return Optional.empty();
+
+    var open = new ArrayList<String>();
+    for (Token token : member.value()) {
+      if (token.start() >= at.offset()) break;
+      String text = token.spelling();
+      if (text.equals("{") || text.equals("[")) open.add(text);
+      if ((text.equals("}") || text.equals("]")) && !open.isEmpty()) open.removeLast();
+    }
+
+    return open.equals(around)
+        ? Optional.of(new RecordContext(member.name().spelling(), fields))
+        : Optional.empty();
+  }
+
+  /// Locates a finding in the captured sources.
+  Located locate(Finding finding) {
+    return switch (finding.place()) {
+      case Place.Position position -> position(position);
+      case Place.WholeFile file ->
+          new Located(
+              file.path(),
+              Optional.ofNullable(queries.documents().get(file.path())),
+              0,
+              Optional.empty(),
+              Optional.empty(),
+              Optional.empty());
+      case Place.None _ ->
+          new Located(
+              Language.SITE_FILE,
+              Optional.empty(),
+              0,
+              Optional.empty(),
+              Optional.empty(),
+              Optional.empty());
+    };
+  }
+
+  /// Locates a line and column, and the block, member and token there.
+  private Located position(Place.Position position) {
+    Document document = queries.documents().get(position.path());
+    if (document == null) {
+      return new Located(
+          position.path(),
+          Optional.empty(),
+          0,
+          Optional.empty(),
+          Optional.empty(),
+          Optional.empty());
+    }
+
+    int offset = EditorQueries.offset(document, position);
+    Optional<Block> block =
+        document.blocks().stream()
+            .filter(b -> b.kind().start() <= offset && offset <= b.end())
+            .findFirst();
+    Optional<Member> member =
+        block.flatMap(b ->
+            b.members().stream()
+                .filter(m -> m.name().start() <= offset && offset <= memberEnd(m))
+                .findFirst());
+    return new Located(
+        position.path(),
+        Optional.of(document),
+        offset,
+        block,
+        member,
+        EditorQueries.tokenAt(document, offset));
+  }
+
+  /// The end of a member: after its value's last token, or its name when it has no value.
+  static int memberEnd(Member member) {
+    return member.value().isEmpty() ? member.name().end() : member.value().getLast().end();
+  }
+
+  // Shared facts about the compile, for the handlers.
+
+  EditorResult result() {
+    return result;
+  }
+
+  /// The finding of `AE3510` of each element that a lowerer's read refused, by the element's name.
+  /// A finding names the setting and not the element, so it is matched by the element whose name it
+  /// is placed at. An element a rule or a report contributor refused was lowered and kept its
+  /// cells, so its finding is no reason for another element to fail and is left out. The map is
+  /// made on the first ask and kept, since every dependency asks.
+  Map<String, Finding> settingRefusals() {
+    Map<String, Finding> found = settingRefusals;
+    if (found != null) {
+      return found;
+    }
+
+    var lowered = new LinkedHashSet<String>();
+    result.bound().stream()
+        .flatMap(bound -> bound.elements().stream())
+        .filter(element -> element.cells().isPresent())
+        .forEach(element -> lowered.add(element.name()));
+    found = new LinkedHashMap<>();
+    for (EditorResult.Diagnostic diagnostic : result.findings()) {
+      Finding finding = diagnostic.finding();
+      if (finding.code() != Code.SETTING) continue;
+
+      Optional<Block> block = locate(finding).block();
+      if (block.isPresent() && !lowered.contains(block.orElseThrow().name().spelling())) {
+        found.putIfAbsent(block.orElseThrow().name().spelling(), finding);
+      }
+    }
+    settingRefusals = found;
+    return found;
+  }
+
+  EditorQueries queries() {
+    return queries;
+  }
+
+  /// The text between two code point offsets of a captured file.
+  String slice(String path, int start, int end) {
+    String text = texts.getOrDefault(path, "");
+    int length = text.codePointCount(0, text.length());
+    int from = text.offsetByCodePoints(0, Math.max(0, Math.min(start, length)));
+    int to = text.offsetByCodePoints(0, Math.max(0, Math.min(end, length)));
+    return text.substring(from, to);
+  }
+
+  /// The one-based line of a code point offset in a captured file.
+  int line(String path, int offset) {
+    Document document = queries.documents().get(path);
+    return document == null ? 1 : document.source().lineColumn(offset).line();
+  }
+
+  /// A range in a captured file.
+  static EditorQuery.Range range(String path, int start, int end) {
+    return new EditorQuery.Range(path, start, end);
+  }
+
+  /// A block as a reader names it, such as `` `cells floor` ``.
+  static String label(Block block) {
+    return "`" + block.kind().spelling() + " " + block.name().spelling() + "`";
+  }
+
+  /// The block's source text with one range replaced, for an example written with its own names.
+  String rewritten(String path, Block block, int start, int end, String replacement) {
+    return slice(path, block.kind().start(), start) + replacement + slice(path, end, block.end());
+  }
+
+  /// Each top-level element declaration in the captured files, by name.
+  Map<String, List<EditorQueries.Declaration>> declarations() {
+    var byName = new LinkedHashMap<String, List<EditorQueries.Declaration>>();
+    for (EditorQueries.Declaration declaration : queries.elementHeaders()) {
+      byName
+          .computeIfAbsent(declaration.block().name().spelling(), _ -> new ArrayList<>())
+          .add(declaration);
+    }
+    return byName;
+  }
+
+  /// The registered kind a block of a file is, when it is an unambiguous extension kind.
+  Optional<EditorResult.Kind> kind(String path, Block block) {
+    String name = block.kind().spelling();
+    return queries
+        .component(path, name)
+        .filter(component -> !component.equals("kernel"))
+        .flatMap(component ->
+            result.metadata().stream()
+                .flatMap(metadata -> metadata.kinds().stream())
+                .filter(k -> k.component().equals(component) && k.name().equals(name))
+                .findFirst());
+  }
+
+  /// How a member type is written, for a reader who has to write a value of it.
+  static String typeText(String type) {
+    return switch (type) {
+      case "BOX" -> "a box, written `{ min = [x, y, z] max = [x, y, z] }`";
+      case "POINT" -> "a position, written `[x, y, z]`";
+      case "INTEGER" -> "an integer, such as `4`";
+      case "NUMBER" -> "an integer, a decimal or a fraction, such as `4`, `6.25` or `1/6`";
+      case "RESOURCE_ID" -> "a resource id in quotes, such as `\"minecraft:stone\"`";
+      case "ELEMENT" -> "the name of another element, written as a word such as `floor`";
+      case "ELEMENTS" -> "a list of element names, written as words such as `[floor, roof]`";
+      case "DATA_FILE" -> "the path of a file under `data/` in quotes, such as `\"heights.json\"`";
+      case "POSITIONS" -> "a list of positions, such as `[[0, 64, 0], [4, 64, 0]]`";
+      case "INTEGERS" -> "a list of integers, such as `[3, 0, 5]`";
+      case "CHOICE" -> "one of the words its element kind lists, written without quotes";
+      case "RECORDS" ->
+          "a list of records in brackets, each written `{ ... }` with the fields its element kind lists";
+      case "LANGUAGE_VERSION" -> "the language version, `1`";
+      case "STRING" -> "a string in quotes";
+      case "SLOT" -> "the name of a slot, written as a word such as `left`";
+      case "ADOPTION" -> "the word `in_place`";
+      case "LOOK" -> "the word `top` or `iso`";
+      case "USES" -> "a list of component ids in quotes, such as `[\"example.roads\"]`";
+      case "ROLES" -> "a list of role names in quotes, such as `[\"core:base\"]`";
+      default -> "a value of type " + type;
+    };
+  }
+
+  /// A value of a member type to show in an example, marked as a placeholder where the reader has
+  /// to choose it.
+  static String exampleValue(String type) {
+    return switch (type) {
+      case "BOX" -> "{ min = [0, 0, 0] max = [0, 0, 0] }";
+      case "POINT" -> "[0, 0, 0]";
+      case "INTEGER", "NUMBER" -> "0";
+      case "RESOURCE_ID" -> "\"<namespace>:<block>\"";
+      case "ELEMENT" -> "<element name>";
+      case "DATA_FILE" -> "\"<file under data/>\"";
+      case "POSITIONS" -> "[[0, 0, 0]]";
+      case "LANGUAGE_VERSION" -> "1";
+      case "ADOPTION" -> "in_place";
+      case "LOOK" -> "top";
+      case "CHOICE", "SLOT" -> "<word>";
+      case "USES", "ROLES", "RECORDS", "ELEMENTS", "INTEGERS" -> "[]";
+      default -> "\"<value>\"";
+    };
+  }
+}

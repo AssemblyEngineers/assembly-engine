@@ -1,0 +1,17 @@
+== shows
+A prefix that two stored snapshots start with is AE8003 ambiguous, and no file is preferred; the selector is written after sha256: and the finding names it by its digit alone (R-QUERY-15).
+== command
+query
+--snapshot
+sha256:a
+--min
+0,0,0
+--max
+0,0,0
+== site
+snapshot a04f
+snapshot ab36
+== exit
+1
+== stdout
+AE8003 ambiguous: The stored file a cannot be used: ambiguous.

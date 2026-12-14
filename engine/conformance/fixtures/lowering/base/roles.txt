@@ -1,0 +1,11 @@
+composed:body body false
+composed:overlay overlay false
+composed:shell envelope false
+merges:glaze overlay true
+merges:overlay overlay false
+shapes:body body false
+shapes:earth earth false
+shapes:envelope envelope false
+shapes:glaze overlay true
+shapes:overlay overlay false
+shapes:surface surface true

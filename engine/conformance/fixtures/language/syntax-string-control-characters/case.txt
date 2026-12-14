@@ -1,0 +1,7 @@
+invalid
+Two design files, the first given as hex, each with a control character inside a string: a
+carriage return in `floor.ae` and a tab in `wall.ae`. A string holds no control characters, so
+each file stops being a prefix of any sentence of `file` at that character, and neither the
+carriage return nor the tab is taken as part of the string. Each file gets its own finding,
+because every file is checked whether or not another fails. Verifies `R-LANG-5`, `R-LANG-6`,
+`R-LANG-27`, `R-LANG-34`.

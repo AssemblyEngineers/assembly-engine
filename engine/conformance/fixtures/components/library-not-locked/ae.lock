@@ -1,0 +1,6 @@
+{
+  "components": {},
+  "libraries": {
+    "fixture.beams": "sha256:78f0b1e3d85745fa3401bf56f1a5a112cde6700795a71861b36cc83bccec3e3c"
+  }
+}

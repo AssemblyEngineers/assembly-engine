@@ -1,0 +1,1 @@
+`ae plan --help` prints the help of `ae plan` on standard output, with `--time-limit <duration>` in its usage and among its options, and says there that a run which takes longer ends with exit status 5 and no output, for a duration of 1s to 24h. It exits 0 with nothing on standard error (R-TLIMIT-10, R-HELP-1, R-HELP-2).

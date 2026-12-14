@@ -1,0 +1,25 @@
+downgrade floor {
+  code = "AE4171"
+  reason = "The floor rests on the \"old\" slab."
+}
+
+cells floor {
+  box = { min = [0, 0, 0] max = [15, 0, 15] }
+  block = "minecraft:stone"
+}
+
+pillar column {
+  base = "minecraft:stone_bricks"
+  body = { min = [2, 1, 2] max = [2, 9, 2] }
+  height = 8
+}
+
+downgrade column {
+  reason = " A gap left for a door. "
+  code = "AE4170"
+}
+
+downgrade column {
+  code = "AE4171"
+  reason = "."
+}

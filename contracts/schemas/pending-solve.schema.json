@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pending solve wire projections",
+  "description": "Compile finding fields and counts, the diagnostic fields used for solve standing, or the terminal ae plan event for a pending solve.",
+  "oneOf": [
+    {"$ref": "#/$defs/compile"},
+    {"$ref": "#/$defs/diagnostic"},
+    {"$ref": "#/$defs/planRefusal"}
+  ],
+  "$defs": {
+    "standing": {"enum": ["error", "warning", "pending"]},
+    "pendingCause": {"enum": ["absent", "stale"]},
+    "coordinate": {"type": "integer", "minimum": 1},
+    "offset": {"type": "integer", "minimum": 0},
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["errors", "warnings", "pendingSolves"],
+      "properties": {
+        "errors": {"$ref": "#/$defs/offset"},
+        "warnings": {"$ref": "#/$defs/offset"},
+        "pendingSolves": {"$ref": "#/$defs/offset"}
+      }
+    },
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["line", "character"],
+      "properties": {
+        "line": {"$ref": "#/$defs/offset"},
+        "character": {"$ref": "#/$defs/offset"}
+      }
+    },
+    "range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start", "end"],
+      "properties": {
+        "start": {"$ref": "#/$defs/position"},
+        "end": {"$ref": "#/$defs/position"}
+      }
+    },
+    "code": {"type": "string", "pattern": "^AE[1-8][0-9]{3}$"},
+    "cause": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "cause", "message"],
+      "dependentRequired": {"line": ["path", "column"], "column": ["path", "line"]},
+      "properties": {
+        "code": {"$ref": "#/$defs/code"},
+        "cause": {"$ref": "#/$defs/cause"},
+        "message": {"type": "string", "minLength": 1},
+        "name": {"type": "string"},
+        "path": {"type": "string", "minLength": 1},
+        "line": {"$ref": "#/$defs/coordinate"},
+        "column": {"$ref": "#/$defs/coordinate"},
+        "cells": {
+          "type": "array",
+          "items": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "integer"}}
+        },
+        "cells_omitted": {"$ref": "#/$defs/coordinate"},
+        "standing": {"$ref": "#/$defs/standing"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"code": {"const": "AE3005"}}},
+          "then": {
+            "required": ["name", "path", "line", "column"],
+            "properties": {"cause": {"enum": ["absent", "invalid", "stale"]}}
+          }
+        },
+        {
+          "if": {"properties": {"code": {"const": "AE3005"}, "cause": {"$ref": "#/$defs/pendingCause"}}},
+          "then": {"required": ["standing"], "properties": {"standing": {"const": "pending"}}},
+          "else": {
+            "if": {"required": ["standing"], "properties": {"standing": {"const": "pending"}}},
+            "then": {"properties": {"code": {"const": "AE3003"}, "cause": {"const": "dependency"}}}
+          }
+        }
+      ]
+    },
+    "compile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["findings", "counts"],
+      "properties": {
+        "counts": {"$ref": "#/$defs/counts"},
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/finding",
+            "required": ["standing"],
+            "if": {"properties": {"code": {"const": "AE3005"}, "cause": {"const": "invalid"}}},
+            "then": {"properties": {"standing": {"const": "error"}}}
+          }
+        }
+      }
+    },
+    "diagnostic": {
+      "type": "object",
+      "required": ["code", "data", "range", "severity", "source"],
+      "properties": {
+        "code": {"$ref": "#/$defs/code"},
+        "message": {"type": "string", "minLength": 1},
+        "range": {"$ref": "#/$defs/range"},
+        "severity": {"enum": [1, 2, 3]},
+        "source": {"const": "ae"},
+        "data": {
+          "type": "object",
+          "required": ["catalogMessage", "cause", "column", "line", "name"],
+          "properties": {
+            "catalogMessage": {"type": "string", "minLength": 1},
+            "cause": {"$ref": "#/$defs/cause"},
+            "column": {"type": ["integer", "null"], "minimum": 1},
+            "line": {"type": ["integer", "null"], "minimum": 1},
+            "name": {"type": ["string", "null"]},
+            "standing": {"const": "pending"}
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"severity": {"const": 3}}},
+          "then": {"properties": {"data": {"required": ["standing"]}}},
+          "else": {"properties": {"data": {"not": {"required": ["standing"]}}}}
+        },
+        {
+          "if": {"properties": {"code": {"const": "AE3005"}}},
+          "then": {
+            "properties": {"data": {"properties": {"cause": {"enum": ["absent", "invalid", "stale"]}}}},
+            "if": {"properties": {"data": {"properties": {"cause": {"$ref": "#/$defs/pendingCause"}}}}},
+            "then": {
+              "required": ["message"],
+              "properties": {
+                "severity": {"const": 3},
+                "data": {
+                  "required": ["category", "fixes", "steps"],
+                  "properties": {
+                    "category": {"const": "environment"},
+                    "fixes": {"const": []},
+                    "steps": {
+                      "type": "array",
+                      "minItems": 1,
+                      "prefixItems": [{"type": "object", "required": ["text"], "properties": {"text": {"const": "Run the solver and accept its result."}}}]
+                    }
+                  }
+                }
+              }
+            },
+            "else": {"properties": {"severity": {"const": 1}}}
+          },
+          "else": {
+            "if": {"properties": {"severity": {"const": 3}}},
+            "then": {"properties": {"code": {"const": "AE3003"}, "data": {"properties": {"cause": {"const": "dependency"}}}}}
+          }
+        }
+      ]
+    },
+    "planRefusal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event", "reason", "findings"],
+      "properties": {
+        "event": {"const": "refused"},
+        "reason": {"const": "needs_solve"},
+        "findings": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/finding", "properties": {"standing": {"const": "pending"}}},
+          "contains": {"properties": {"code": {"const": "AE3005"}, "standing": {"const": "pending"}}, "required": ["code", "standing"]}
+        }
+      }
+    }
+  }
+}

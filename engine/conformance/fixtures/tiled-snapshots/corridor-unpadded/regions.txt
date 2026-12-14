@@ -1,0 +1,9 @@
+region -2,-2,1,1
+region -1,-1,1,1
+region 0,0,1,1
+region 1,1,1,1
+design -32,-32
+design -1,-1
+design 0,0
+design 16,16
+design 31,31

@@ -1,0 +1,6 @@
+shelf walled {
+  at = {
+    min = [8, 0, 2]
+    max = [8, 0, 2]
+  }
+}

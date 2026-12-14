@@ -1,0 +1,9 @@
+kind route
+member near ELEMENT required
+member after ELEMENT optional
+member arms ELEMENTS required
+member spare ELEMENTS optional
+read near digest
+read after digest
+read arms digest
+read spare digest

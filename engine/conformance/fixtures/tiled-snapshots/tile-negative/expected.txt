@@ -1,0 +1,10 @@
+tiles 6
+-40,-3,8,3
+-32,-3,32,3
+0,-3,5,3
+-40,0,8,3
+-32,0,32,3
+0,0,5,3
+chunks 270
+largest 96
+request a4661e56d41eb14b2de19b23f83e83ef18be3ff729c9f47eefc9c597a88bd6c8

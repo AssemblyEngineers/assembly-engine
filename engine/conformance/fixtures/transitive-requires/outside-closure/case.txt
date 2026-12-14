@@ -1,0 +1,1 @@
+fixture.infrastructure requires fixture.earthworks, which does not require it. fixture.earthworks names Link, which fixture.infrastructure exports, with a class literal. fixture.infrastructure is joined to fixture.earthworks in the lock but is not in its closure, so the literal throws when it runs. Verifies R-REQUIRES-1 and R-REQUIRES-3.

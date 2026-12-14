@@ -1,0 +1,1 @@
+A turn of radius 1 that almost goes straight back, whose `la * lb + dot` rounds to -0.0625 in binary64, though its exact value is above 0. Its tangent length would come out as -1825360, below 0 and so no longer than either leg, and the path is unfit because `la * lb + dot` is not above 0. Verifies `R-LOWER-379` and `R-LOWER-389`.

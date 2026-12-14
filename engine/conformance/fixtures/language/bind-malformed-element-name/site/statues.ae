@@ -1,0 +1,19 @@
+statue absent {
+  on = plinth_9
+}
+
+statue capital {
+  on = "Plinth"
+}
+
+statue empty {
+  on = ""
+}
+
+statue number {
+  on = 3
+}
+
+statue spaced {
+  on = "two words"
+}

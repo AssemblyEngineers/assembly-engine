@@ -1,0 +1,1 @@
+Two sections on the path reach the same cells, and the part of the later tag in code point order takes them although its section comes first. Two more sections of one tag lie on the inside of the tight turn, where their lines meet at points. Verifies `R-LOWER-80` and `R-LOWER-390`.

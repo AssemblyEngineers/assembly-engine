@@ -1,0 +1,10 @@
+{
+  "components": {
+    "fixture.object_hash": "sha256:42bf2b2bc4c05f4c35bdd43254d9aa26027d4465f17d12f4982ed32c54815b61",
+    "fixture.object_text": "sha256:5312f9b237ca65841ba8b6a502b32aee483d2757971532ca5aacfd6c8d236d7c",
+    "fixture.own_inherited": "sha256:7ae7ba14740bfdc153b7809c5918c459619713870173772ebc72133d5227ff27",
+    "fixture.proxy_text": "sha256:76c5da2310ab7eac6262d8e516132a7646d3479b60a68932d143f4701623f5c7",
+    "fixture.system_identity": "sha256:2b6ba7a5c523846db52c6c17c88d674349503b047d7e6a5b5ef585008c29c5e3"
+  },
+  "libraries": {}
+}

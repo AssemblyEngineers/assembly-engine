@@ -1,0 +1,1 @@
+A component that requires one that requires another adds all three, each jar fetched after the one that names it, and each required component at its highest version. Verifies R-DIST-22, R-DIST-31.

@@ -1,0 +1,14 @@
+== shows
+A site with no .ae directory at all names no snapshot: AE8003 unknown (R-QUERY-15).
+== command
+query
+--snapshot
+a04f
+--min
+0,0,0
+--max
+0,0,0
+== exit
+1
+== stdout
+AE8003 unknown: The stored file a04f cannot be used: unknown.

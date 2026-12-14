@@ -1,0 +1,1 @@
+A sandbox whose registry gives minecraft:stone, a block of the plan, a block entity that the plan's registry.json does not, so another traits fingerprint, is refused at step 5 with one AE8004 differs (R-RCPT-51, R-RCPT-53), with no receipt written and no transaction sent (R-RCPT-55).

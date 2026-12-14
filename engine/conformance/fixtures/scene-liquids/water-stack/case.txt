@@ -1,0 +1,1 @@
+Two layers of two by two water sources: the lower layer is whole cells with no top, the upper layer has the top of a source and no bottom, and no face is drawn between two cells of equal height. Verifies R-SCENE-82, R-SCENE-84, R-SCENE-85 and R-SCENE-86.

@@ -1,0 +1,194 @@
+brace 0 0 steep east 0 20 -6 0 23 -6
+brace 0 6 steep east 6 20 -6 6 23 -6
+brace 0 12 steep south 15 20 3 15 23 3
+brace 0 18 steep south 16 20 8 16 23 8
+brace 1 0 diagonal south 0 23 -6 0 26 0
+brace 1 6 diagonal south 6 23 -6 6 26 0
+brace 1 12 diagonal west 15 23 3 9 26 3
+brace 1 18 diagonal west 16 23 8 10 26 8
+set 0 20 -6 pier_steep east
+set 6 20 -6 pier_steep east
+set 0 20 0 wall
+set 1 20 0 wall
+set 2 20 0 wall
+set 3 20 0 wall
+set 4 20 0 wall
+set 5 20 0 wall
+set 6 20 0 wall
+set 7 20 0 wall
+set 7 20 1 wall
+set 8 20 1 wall
+set 9 20 1 wall
+set 9 20 2 wall
+set 9 20 3 wall
+set 10 20 3 wall
+set 15 20 3 pier_steep south
+set 10 20 4 wall
+set 10 20 5 wall
+set 10 20 6 wall
+set 10 20 7 wall
+set 10 20 8 wall
+set 16 20 8 pier_steep south
+set 10 20 9 wall
+set 10 20 10 wall
+set 0 21 -6 pier_steep east
+set 6 21 -6 pier_steep east
+set 0 21 0 wall
+set 1 21 0 wall
+set 2 21 0 wall
+set 3 21 0 wall
+set 4 21 0 wall
+set 5 21 0 wall
+set 6 21 0 wall
+set 7 21 0 wall
+set 7 21 1 wall
+set 8 21 1 wall
+set 9 21 1 wall
+set 9 21 2 wall
+set 9 21 3 wall
+set 10 21 3 wall
+set 15 21 3 pier_steep south
+set 10 21 4 wall
+set 10 21 5 wall
+set 10 21 6 wall
+set 10 21 7 wall
+set 10 21 8 wall
+set 16 21 8 pier_steep south
+set 10 21 9 wall
+set 10 21 10 wall
+set 0 22 -6 pier_steep east
+set 6 22 -6 pier_steep east
+set 0 22 0 wall
+set 1 22 0 wall
+set 2 22 0 wall
+set 3 22 0 wall
+set 4 22 0 wall
+set 5 22 0 wall
+set 6 22 0 wall
+set 7 22 0 wall
+set 7 22 1 wall
+set 8 22 1 wall
+set 9 22 1 wall
+set 9 22 2 wall
+set 9 22 3 wall
+set 10 22 3 wall
+set 15 22 3 pier_steep south
+set 10 22 4 wall
+set 10 22 5 wall
+set 10 22 6 wall
+set 10 22 7 wall
+set 10 22 8 wall
+set 16 22 8 pier_steep south
+set 10 22 9 wall
+set 10 22 10 wall
+set 0 23 -6 pier_steep east
+set 6 23 -6 pier_steep east
+set 0 23 0 wall
+set 1 23 0 wall
+set 2 23 0 wall
+set 3 23 0 wall
+set 4 23 0 wall
+set 5 23 0 wall
+set 6 23 0 wall
+set 7 23 0 wall
+set 7 23 1 wall
+set 8 23 1 wall
+set 9 23 1 wall
+set 9 23 2 wall
+set 9 23 3 wall
+set 10 23 3 wall
+set 15 23 3 pier_steep south
+set 10 23 4 wall
+set 10 23 5 wall
+set 10 23 6 wall
+set 10 23 7 wall
+set 10 23 8 wall
+set 16 23 8 pier_steep south
+set 10 23 9 wall
+set 10 23 10 wall
+set 0 24 -5 flyer_diagonal south
+set 6 24 -5 flyer_diagonal south
+set 0 24 -4 flyer_diagonal south
+set 6 24 -4 flyer_diagonal south
+set 0 24 0 wall
+set 1 24 0 wall
+set 2 24 0 wall
+set 3 24 0 wall
+set 4 24 0 wall
+set 5 24 0 wall
+set 6 24 0 wall
+set 7 24 0 wall
+set 7 24 1 wall
+set 8 24 1 wall
+set 9 24 1 wall
+set 9 24 2 wall
+set 9 24 3 wall
+set 10 24 3 wall
+set 13 24 3 flyer_diagonal west
+set 14 24 3 flyer_diagonal west
+set 10 24 4 wall
+set 10 24 5 wall
+set 10 24 6 wall
+set 10 24 7 wall
+set 10 24 8 wall
+set 14 24 8 flyer_diagonal west
+set 15 24 8 flyer_diagonal west
+set 10 24 9 wall
+set 10 24 10 wall
+set 0 25 -3 flyer_diagonal south
+set 6 25 -3 flyer_diagonal south
+set 0 25 -2 flyer_diagonal south
+set 6 25 -2 flyer_diagonal south
+set 0 25 0 wall
+set 1 25 0 wall
+set 2 25 0 wall
+set 3 25 0 wall
+set 4 25 0 wall
+set 5 25 0 wall
+set 6 25 0 wall
+set 7 25 0 wall
+set 7 25 1 wall
+set 8 25 1 wall
+set 9 25 1 wall
+set 9 25 2 wall
+set 9 25 3 wall
+set 10 25 3 wall
+set 11 25 3 flyer_diagonal west
+set 12 25 3 flyer_diagonal west
+set 10 25 4 wall
+set 10 25 5 wall
+set 10 25 6 wall
+set 10 25 7 wall
+set 10 25 8 wall
+set 12 25 8 flyer_diagonal west
+set 13 25 8 flyer_diagonal west
+set 10 25 9 wall
+set 10 25 10 wall
+set 0 26 -1 flyer_diagonal south
+set 6 26 -1 flyer_diagonal south
+set 0 26 0 wall
+set 1 26 0 wall
+set 2 26 0 wall
+set 3 26 0 wall
+set 4 26 0 wall
+set 5 26 0 wall
+set 6 26 0 wall
+set 7 26 0 wall
+set 7 26 1 wall
+set 8 26 1 wall
+set 9 26 1 wall
+set 9 26 2 wall
+set 9 26 3 wall
+set 10 26 3 wall
+set 10 26 4 wall
+set 10 26 5 wall
+set 10 26 6 wall
+set 10 26 7 wall
+set 10 26 8 wall
+set 11 26 8 flyer_diagonal west
+set 10 26 9 wall
+set 10 26 10 wall
+point pinnacle 0 0 24 -6 east
+point pinnacle 6 6 24 -6 east
+point pinnacle 12 15 24 3 south
+point pinnacle 18 16 24 8 south

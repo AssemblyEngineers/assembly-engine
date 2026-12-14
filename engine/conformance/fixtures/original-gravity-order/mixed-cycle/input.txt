@@ -1,0 +1,4 @@
+top 79
+cell 96,63,87 minecraft:stone minecraft:water lower
+cell 96,64,87 minecraft:sand minecraft:torch upper
+hold lower upper

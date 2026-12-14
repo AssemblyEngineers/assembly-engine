@@ -1,0 +1,285 @@
+package org.assemblyengine.gates;
+
+import static com.google.errorprone.BugPattern.SeverityLevel.ERROR;
+import static com.google.errorprone.matchers.Matchers.constructor;
+import static com.google.errorprone.matchers.Matchers.instanceMethod;
+import static com.google.errorprone.matchers.Matchers.staticMethod;
+
+import com.google.errorprone.BugPattern;
+import com.google.errorprone.VisitorState;
+import com.google.errorprone.bugpatterns.BugChecker;
+import com.google.errorprone.bugpatterns.BugChecker.MemberReferenceTreeMatcher;
+import com.google.errorprone.bugpatterns.BugChecker.MethodInvocationTreeMatcher;
+import com.google.errorprone.bugpatterns.BugChecker.NewClassTreeMatcher;
+import com.google.errorprone.matchers.Description;
+import com.google.errorprone.matchers.Matcher;
+import com.google.errorprone.suppliers.Supplier;
+import com.google.errorprone.suppliers.Suppliers;
+import com.sun.source.tree.ExpressionTree;
+import com.sun.source.tree.MemberReferenceTree;
+import com.sun.source.tree.MethodInvocationTree;
+import com.sun.source.tree.NewClassTree;
+import com.sun.tools.javac.code.Type;
+import java.util.ArrayList;
+import java.util.List;
+
+/// The determinism list as a forbidden-API gate: wall clock, unseeded randomness, hash iteration
+/// order, locale-sensitive text, default charsets and `String.compareTo` ordering. Each rule names
+/// the item it enforces and the replacement.
+///
+/// Hash order is enforced by a proxy: the hash-based collections cannot be constructed, so a
+/// `LinkedHashMap`, `TreeMap` or an immutable `Map.of` takes their place. Iteration over `Set.of`
+/// and `Map.of` results is not detected.
+@BugPattern(
+    summary = "This call makes output depend on something outside the declared inputs",
+    severity = ERROR)
+public final class ForbiddenApi extends BugChecker
+    implements MethodInvocationTreeMatcher, NewClassTreeMatcher, MemberReferenceTreeMatcher {
+  private record Rule(Matcher<ExpressionTree> matcher, String message) {}
+
+  private static final String STRING = "java.lang.String";
+  private static final String VARARGS = "java.lang.Object[]";
+  private static final List<Rule> RULES = rules();
+
+  @Override
+  public Description matchMethodInvocation(MethodInvocationTree tree, VisitorState state) {
+    return scan(tree, state);
+  }
+
+  @Override
+  public Description matchNewClass(NewClassTree tree, VisitorState state) {
+    return scan(tree, state);
+  }
+
+  @Override
+  public Description matchMemberReference(MemberReferenceTree tree, VisitorState state) {
+    return scan(tree, state);
+  }
+
+  private Description scan(ExpressionTree tree, VisitorState state) {
+    for (Rule rule : RULES) {
+      if (rule.matcher().matches(tree, state)) {
+        return buildDescription(tree).setMessage(rule.message()).build();
+      }
+    }
+    return Description.NO_MATCH;
+  }
+
+  private static List<Rule> rules() {
+    var rules = new ArrayList<Rule>();
+    clock(rules);
+    randomness(rules);
+    hashOrder(rules);
+    locale(rules);
+    charset(rules);
+    ordering(rules);
+
+    return List.copyOf(rules);
+  }
+
+  /// Resolves parameter type names, where `T[]` is an array of `T` and primitives are spelled out.
+  private static List<Supplier<Type>> parameters(String... names) {
+    var types = new ArrayList<Supplier<Type>>();
+
+    for (String name : names) {
+      types.add(parameter(name));
+    }
+
+    return types;
+  }
+
+  private static Supplier<Type> parameter(String name) {
+    if (name.endsWith("[]")) {
+      return Suppliers.arrayOf(parameter(name.substring(0, name.length() - 2)));
+    }
+    return switch (name) {
+      case "int" -> Suppliers.INT_TYPE;
+      case "boolean" -> Suppliers.BOOLEAN_TYPE;
+      case "byte" -> Suppliers.BYTE_TYPE;
+      default -> Suppliers.typeFromString(name);
+    };
+  }
+
+  private static void clock(List<Rule> rules) {
+    String advice = "wall clock: take the time as an input instead";
+    rules.add(
+        new Rule(
+            staticMethod().onClass("java.lang.System").namedAnyOf("currentTimeMillis", "nanoTime"),
+            advice));
+    rules.add(
+        new Rule(
+            staticMethod()
+                .onClassAny(
+                    "java.time.Instant",
+                    "java.time.LocalDate",
+                    "java.time.LocalDateTime",
+                    "java.time.LocalTime",
+                    "java.time.OffsetDateTime",
+                    "java.time.OffsetTime",
+                    "java.time.ZonedDateTime",
+                    "java.time.Year",
+                    "java.time.YearMonth",
+                    "java.time.MonthDay")
+                .named("now"),
+            advice));
+    rules.add(
+        new Rule(
+            staticMethod()
+                .onClass("java.time.Clock")
+                .namedAnyOf("systemUTC", "systemDefaultZone", "system"),
+            advice));
+    rules.add(new Rule(constructor().forClass("java.util.Date").withNoParameters(), advice));
+    rules.add(
+        new Rule(
+            staticMethod().onClass("java.util.Calendar").named("getInstance"), advice));
+  }
+
+  private static void randomness(List<Rule> rules) {
+    String advice = "unseeded randomness: derive the seed from the design";
+    rules.add(new Rule(constructor().forClass("java.util.Random").withNoParameters(), advice));
+    rules.add(
+        new Rule(constructor().forClass("java.util.SplittableRandom").withNoParameters(), advice));
+    rules.add(new Rule(constructor().forClass("java.security.SecureRandom"), advice));
+    rules.add(new Rule(staticMethod().onClass("java.lang.Math").named("random"), advice));
+    rules.add(
+        new Rule(staticMethod().onClass("java.util.concurrent.ThreadLocalRandom"), advice));
+    rules.add(new Rule(staticMethod().onClass("java.util.UUID").named("randomUUID"), advice));
+    rules.add(
+        new Rule(
+            staticMethod().onClass("java.util.Collections").named("shuffle").withParametersOfType(parameters("java.util.List")),
+            advice));
+  }
+
+  private static void hashOrder(List<Rule> rules) {
+    String advice = "hash iteration order: use LinkedHashMap, LinkedHashSet, TreeMap or TreeSet";
+    for (String type :
+        List.of(
+            "java.util.HashMap",
+            "java.util.HashSet",
+            "java.util.Hashtable",
+            "java.util.IdentityHashMap",
+            "java.util.WeakHashMap")) {
+      rules.add(new Rule(constructor().forClass(type), advice));
+    }
+    String fn = "java.util.function.Function";
+    String collectors = "java.util.stream.Collectors";
+    rules.add(
+        new Rule(
+            staticMethod().onClass(collectors).namedAnyOf("toSet", "toUnmodifiableSet"), advice));
+    rules.add(
+        new Rule(staticMethod().onClass(collectors).named("toMap").withParametersOfType(parameters(fn, fn)), advice));
+    rules.add(
+        new Rule(
+            staticMethod()
+                .onClass(collectors)
+                .named("toMap")
+                .withParametersOfType(parameters(fn, fn, "java.util.function.BinaryOperator")),
+            advice));
+    rules.add(
+        new Rule(staticMethod().onClass(collectors).named("groupingBy").withParametersOfType(parameters(fn)), advice));
+    rules.add(
+        new Rule(
+            staticMethod()
+                .onClass(collectors)
+                .named("groupingBy")
+                .withParametersOfType(parameters(fn, "java.util.stream.Collector")),
+            advice));
+    rules.add(
+        new Rule(
+            staticMethod().onClass("java.lang.System").named("identityHashCode"),
+            "identity hash code: never persist or compare it"));
+  }
+
+  private static void locale(List<Rule> rules) {
+    String advice = "default locale: pass Locale.ROOT";
+    rules.add(
+        new Rule(
+            instanceMethod()
+                .onExactClass(STRING)
+                .namedAnyOf("toLowerCase", "toUpperCase")
+                .withNoParameters(),
+            advice));
+    rules.add(
+        new Rule(
+            staticMethod().onClass(STRING).named("format").withParametersOfType(parameters(STRING, VARARGS)), advice));
+    rules.add(new Rule(instanceMethod().onExactClass(STRING).named("formatted"), advice));
+    rules.add(
+        new Rule(
+            instanceMethod()
+                .onDescendantOf("java.io.PrintStream")
+                .named("printf")
+                .withParametersOfType(parameters(STRING, VARARGS)),
+            advice));
+  }
+
+  private static void charset(List<Rule> rules) {
+    String advice = "default charset: pass StandardCharsets.UTF_8";
+    rules.add(
+        new Rule(
+            constructor().forClass("java.io.FileReader").withParametersOfType(parameters("java.lang.String")), advice));
+    rules.add(
+        new Rule(constructor().forClass("java.io.FileReader").withParametersOfType(parameters("java.io.File")), advice));
+    rules.add(
+        new Rule(
+            constructor().forClass("java.io.FileWriter").withParametersOfType(parameters("java.lang.String")), advice));
+    rules.add(
+        new Rule(constructor().forClass("java.io.FileWriter").withParametersOfType(parameters("java.io.File")), advice));
+    rules.add(
+        new Rule(
+            constructor()
+                .forClass("java.io.FileWriter")
+                .withParametersOfType(parameters("java.lang.String", "boolean")),
+            advice));
+    rules.add(
+        new Rule(
+            constructor().forClass("java.io.FileWriter").withParametersOfType(parameters("java.io.File", "boolean")),
+            advice));
+    rules.add(
+        new Rule(
+            constructor().forClass("java.io.InputStreamReader").withParametersOfType(parameters("java.io.InputStream")),
+            advice));
+    rules.add(
+        new Rule(
+            constructor()
+                .forClass("java.io.OutputStreamWriter")
+                .withParametersOfType(parameters("java.io.OutputStream")),
+            advice));
+    rules.add(
+        new Rule(constructor().forClass(STRING).withParametersOfType(parameters("byte[]")), advice));
+    rules.add(
+        new Rule(constructor().forClass(STRING).withParametersOfType(parameters("byte[]", "int", "int")), advice));
+    rules.add(
+        new Rule(instanceMethod().onExactClass(STRING).named("getBytes").withNoParameters(), advice));
+    rules.add(
+        new Rule(
+            staticMethod()
+                .onClass("java.nio.file.Files")
+                .namedAnyOf("readString", "readAllLines", "lines", "newBufferedReader")
+                .withParametersOfType(parameters("java.nio.file.Path")),
+            advice));
+    rules.add(
+        new Rule(
+            staticMethod()
+                .onClass("java.nio.file.Files")
+                .named("newBufferedWriter")
+                .withParametersOfType(parameters("java.nio.file.Path", "java.nio.file.OpenOption[]")),
+            advice));
+    rules.add(
+        new Rule(
+            staticMethod()
+                .onClass("java.nio.file.Files")
+                .named("writeString")
+                .withParametersOfType(parameters(
+                    "java.nio.file.Path", "java.lang.CharSequence", "java.nio.file.OpenOption[]")),
+            advice));
+  }
+
+  private static void ordering(List<Rule> rules) {
+    rules.add(
+        new Rule(
+            instanceMethod()
+                .onExactClass(STRING)
+                .namedAnyOf("compareTo", "compareToIgnoreCase"),
+            "String.compareTo orders by UTF-16 code unit: use the code point comparator in canonical-json"));
+  }
+}

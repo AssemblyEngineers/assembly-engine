@@ -1,0 +1,13 @@
+corner 0 64 0 0
+corner 16 64 0 0
+key fraction 0/1
+section 0 0 0 deck deck
+section 0 -6 -6 rib rib
+key fraction 1/2
+section 0 0 0 deck deck
+section 0 -1 -1 rib rib
+key fraction 1/1
+section 0 0 0 deck deck
+section 0 -6 -6 rib rib
+slot parapet 1 1 4 deck
+slot crown 0 1 2 rib

@@ -1,0 +1,9 @@
+element dd
+element ee
+element mm
+role composed:body body false
+role composed:shell envelope false
+write 1 0 2 minecraft:stone minecraft:air mm composed:shell
+write 2 0 2 minecraft:stone minecraft:air mm composed:shell
+write 1 1 2 minecraft:stone minecraft:air dd composed:body
+write 2 1 2 minecraft:stone minecraft:air dd composed:body

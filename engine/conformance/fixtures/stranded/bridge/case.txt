@@ -1,0 +1,15 @@
+# R-STRAND-4 R-STRAND-5 R-STRAND-8 R-STRAND-13 R-STRAND-20
+box -16 0 -16 31 31 15
+floor 0
+cell 0 0 0 stone
+cell 0 1 0 stone
+cell 0 2 0 falls
+cell 1 2 0 stone
+cell 2 2 0 stone
+cell 3 2 0 stone
+remove 0 1 0
+remove 0 1 0
+expect 0 2 0
+expect 1 2 0
+expect 2 2 0
+expect 3 2 0

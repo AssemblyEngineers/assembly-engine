@@ -1,0 +1,24 @@
+== shows
+A texture of exactly 67,108,864 bytes is kept (R-ASSETS-19).
+== exit
+0
+== stdout
+built: out.zip
+== archive
+sha256:462438ecee04ab86a95fe56bd0ec76aed3abca1a5577602e8aec7d939bbde963
+assembly-assets.json {"game":"1.20.1","sources":[{"kind":"client","name":"client.jar","supplied":3},{"kind":"pack","name":"p.zip","supplied":1}]}
+assets/minecraft/blockstates/stone.json client blockstate of stone
+assets/minecraft/models/block/stone.json client model of stone
+assets/minecraft/textures/block/big.png zeros:67108864
+assets/minecraft/textures/block/stone.png client texture of stone
+== command
+assets
+build
+--game
+1.20.1
+--client
+client.jar
+--pack
+p.zip
+--out
+out.zip

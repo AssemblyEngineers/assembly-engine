@@ -1,0 +1,2 @@
+remove .ae/scene/old
+exit 0

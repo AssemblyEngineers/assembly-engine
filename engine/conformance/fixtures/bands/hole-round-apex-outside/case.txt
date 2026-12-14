@@ -1,0 +1,1 @@
+The apex of `hole-sharp-apex` rounded with a radius of 6, walked since a radius is above 0, the band from -2 to 3, of width 6. The hole moves to the outside of the turn: (6, 6) (`R-LOWER-423`), which takes 2, the offset of least size beside it (`R-LOWER-426`).

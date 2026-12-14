@@ -1,0 +1,7 @@
+corner 0 64 0 0
+corner 8 64 0 0
+section 0 0 0 deck deck
+brace deck 0 1 deck 0 2 2 100 0 bf bg bd bs
+brace deck 0 1 deck 0 3 1 100 3 bf bg bd bs
+brace deck -2 1 deck 0 3 0 100 6 bf bg bd bs
+brace deck 0 1 deck 0 4 -3 100 8 bf bg bd bs

@@ -1,0 +1,4 @@
+component
+add
+Bad.Id
+--force

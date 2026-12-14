@@ -1,0 +1,7 @@
+invalid
+Two elements of a used component's kind whose members break the rules the kind's declarations
+give them. The first lacks `height`, repeats `base`, once malformed and once an integer, holds a
+`body` box that lacks `max`, and holds a member the kind does not declare. The second has an
+inverted box and a string where an integer belongs. Each repeated value is checked as if it
+were the only one. Verifies `R-LANG-2`, `R-LANG-13`, `R-LANG-14`, `R-LANG-15`, `R-LANG-16`,
+`R-LANG-18`, `R-LANG-19`, `R-LANG-32`.

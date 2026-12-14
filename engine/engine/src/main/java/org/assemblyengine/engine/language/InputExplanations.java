@@ -1,0 +1,233 @@
+package org.assemblyengine.engine.language;
+
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.Explanation.Category;
+import org.assemblyengine.engine.core.Finding;
+
+/// Explains findings that no edit to a design file resolves: a stored snapshot or registry dump
+/// that cannot be used, a lock or jar that cannot be read, and a component that cannot register.
+/// Each names the input, what the engine could not do with it, and where the fix belongs.
+final class InputExplanations {
+  private static final String UNRUN =
+      "The checks that need it, lowering, composition, physical checks and planning, did not run;"
+          + " the design files were still read, bound and checked.";
+
+  private InputExplanations() {}
+
+  /// `AE8003` and `AE5380`: a stored file that cannot be used for this site.
+  static void stored(Explainer explainer, Draft draft) {
+    draft.category(Category.INPUT);
+    String name = ((Finding.Named) draft.finding()).name();
+    if (draft.finding().code() == Code.PLAN_MERGE) {
+      draft
+          .summary(
+              "The selected registry dump does not fit the block pack family `"
+                  + name
+                  + "`: its merge rule needs "
+                  + mergeNeed(draft.finding().cause())
+                  + ". The registry comes from a server whose blocks differ from what the block"
+                  + " pack was written for.")
+          .fact("family", name)
+          .step(
+              "Select a registry dump fetched from the server and game version the block pack"
+                  + " targets, or lock a version of the block pack written for this server.")
+          .detail(UNRUN);
+      return;
+    }
+
+    String input = input(explainer.result().status(), name);
+    draft.fact("input", input).fact("selector", name);
+    Cause cause = draft.finding().cause();
+    if (cause == Cause.UNKNOWN) {
+      draft
+          .summary("No stored " + input + " has a digest that starts with `" + name + "`.")
+          .step(
+              "Select a stored "
+                  + input
+                  + " the site has, or fetch one with `ae fetch "
+                  + (input.equals("snapshot") ? "snapshot" : "registry")
+                  + "` (see `ae fetch --help`).");
+    } else if (cause == Cause.AMBIGUOUS) {
+      draft
+          .summary(
+              "More than one stored "
+                  + input
+                  + " has a digest that starts with `"
+                  + name
+                  + "`, so the selector does not say which one to use.")
+          .step(
+              "Give more digits of the digest, or the whole digest, so exactly one file matches.");
+    } else if (cause == Cause.OTHER_DIMENSION) {
+      draft
+          .summary(
+              "The selected snapshot `"
+                  + name
+                  + "` was taken in another dimension than the"
+                  + " site's, so it holds none of the site's cells and nothing can be planned"
+                  + " against it.")
+          .step(
+              "Select a snapshot of the site's dimension, or fetch one with `ae fetch snapshot` and"
+                  + " the site's `dimension`.");
+    } else {
+      draft
+          .summary(
+              "The stored "
+                  + input
+                  + " `"
+                  + name
+                  + "` cannot be read ("
+                  + cause.text()
+                  + "): it is damaged, or was not written by `ae fetch`.")
+          .step("Fetch it again with `ae fetch`, or select another stored " + input + ".");
+    }
+    draft.detail(UNRUN);
+  }
+
+  /// Which selection a stored file finding is about, judged by the selectors in the status.
+  private static String input(EditorResult.Status status, String selector) {
+    boolean snapshot =
+        switch (status.snapshot()) {
+          case EditorResult.Stored.Unusable unusable -> unusable.selector().equals(selector);
+          case EditorResult.Stored.Incompatible incompatible ->
+              incompatible.selector().equals(selector);
+          case EditorResult.Stored.Loaded _, EditorResult.Stored.Unselected _ -> false;
+        };
+    return snapshot ? "snapshot" : "registry dump";
+  }
+
+  /// What a merge needs of a block, by the cause it was refused for.
+  private static String mergeNeed(Cause cause) {
+    if (cause == Cause.BLOCK_ENTITY) {
+      return "a block that is no block entity, but the registry says it is one";
+    }
+    if (cause == Cause.NOT_BOOLEAN) {
+      return "properties that are `true` or `false`, but the registry gives others";
+    }
+    return "a property the registry does not list for the block";
+  }
+
+  /// `AE8005` to `AE8007`: the lock, a locked jar or a library cannot be used.
+  static void lock(Explainer explainer, Draft draft) {
+    String name = draft.finding() instanceof Finding.Named named ? named.name() : "ae.lock";
+    Cause cause = draft.finding().cause();
+    Code code = draft.finding().code();
+    boolean hasClassScanReason =
+        code == Code.LOCK_COMPONENT
+            && draft.finding() instanceof Finding.Named named
+            && !named.reason().isEmpty();
+
+    boolean componentManifest = code == Code.LOCK_COMPONENT && cause == Cause.INVALID_MEMBERS;
+    // The finding's message already carries the class scan reason.
+    if (!hasClassScanReason) {
+      if (componentManifest) {
+        draft.category(Category.COMPONENT).reference("contracts/schemas/component.schema.json");
+      } else {
+        draft.category(Category.ENVIRONMENT).reference("contracts/schemas/lock.schema.json");
+      }
+      String what =
+          code == Code.LOCK_FILE
+              ? "`ae.lock`"
+              : code == Code.LOCK_COMPONENT
+                  ? "the component `" + name + "`"
+                  : "the library `" + name + "`";
+
+      draft.summary(
+          what
+              + " cannot be loaded ("
+              + cause.text()
+              + "), so no kind it would register is available and no design file can be bound.");
+    }
+
+    if (cause == Cause.FINGERPRINT_MISMATCH) {
+      draft.step(
+          "The file no longer has the digest `ae.lock` names. Put back the exact file the lock was"
+              + " written for, or, if you meant to upgrade it, change its digest in `ae.lock`.");
+    } else if (cause == Cause.MISSING) {
+      draft.step(
+          "Put the file `ae.lock` names into `.ae/components/` (or `.ae/libraries/` for a"
+              + " library), or remove it from the lock and from `uses`.");
+    } else if (componentManifest) {
+      draft.step(
+          "Fix `component.json` to use only its declared members: `id`, `api`, `requires`,"
+              + " `exports` and `entry`, with optional `authoring` and `studio`.");
+    } else if (cause == Cause.INVALID_MEMBERS || cause == Cause.NOT_A_VALUE) {
+      draft.step("Fix `ae.lock` so it is a JSON object of `components` and `libraries`.");
+    } else {
+      draft
+          .category(Category.COMPONENT)
+          .step(
+              "The jar itself is malformed. Get a fresh build from its author and lock that one.");
+    }
+  }
+
+  /// `AE8021`: a component's jar holds a nested part its `component.json` does not declare, or
+  /// declares one the jar does not hold.
+  static void part(Draft draft) {
+    String name = draft.finding() instanceof Finding.Named named ? named.name() : "";
+    boolean missing = draft.finding().cause() == Cause.MISSING_PART;
+    draft
+        .category(Category.COMPONENT)
+        .summary(
+            "The jar of the component `"
+                + name
+                + "` "
+                + (missing
+                    ? "lacks a part its `component.json` declares"
+                    : "holds a part it does not declare")
+                + " ("
+                + draft.finding().cause().text()
+                + "), so nothing is loaded: a load with any finding registers no component.")
+        .step(
+            missing
+                ? "Put the part at `META-INF/assembly/authoring.jar` or `META-INF/assembly/studio.jar`,"
+                    + " or remove the `authoring` or `studio` member that declares it."
+                : "Declare the part with an `authoring` or a `studio` member in `component.json`, or"
+                    + " remove the file from the jar; nothing else may sit under"
+                    + " `META-INF/assembly/`.")
+        .step(
+            "Either change makes a new jar, so lock it: `ae.lock` still names the digest of the"
+                + " jar as it was.");
+  }
+
+  /// The worker refuses an authoring part and loads none of the site's authoring parts.
+  static void authoringPart(Draft draft) {
+    String name = draft.finding() instanceof Finding.Named named ? named.name() : "";
+    draft
+        .category(Category.COMPONENT)
+        .summary(
+            "The worker cannot load the authoring part of the component `"
+                + name
+                + "` ("
+                + draft.finding().cause().text()
+                + "), so it loads no authoring part of the site and no tool or solver runs. Plans"
+                + " are not affected.")
+        .step(
+            "Rebuild the authoring part as the cause says, against the authoring API level the"
+                + " worker accepts, with its entry and exports named in the `authoring` member of"
+                + " `component.json`.")
+        .step(
+            "The fix makes a new jar, so lock it: `ae.lock` still names the digest of the jar as it"
+                + " was.");
+  }
+
+  /// `AE8008`, `AE8010` to `AE8012`, `AE8014` and `AE8015`: a component or block pack that cannot
+  /// register.
+  static void component(Explainer explainer, Draft draft) {
+    String name = draft.finding() instanceof Finding.Named named ? named.name() : "";
+    draft
+        .category(Category.COMPONENT)
+        .summary(
+            "A locked component or block pack cannot register `"
+                + name
+                + "` ("
+                + draft.finding().cause().text()
+                + "). This is a problem in the component, not in the designs; until it loads, none"
+                + " of its kinds can be bound.")
+        .fact("registration", name)
+        .step(
+            "Report it to the component's author with this finding, and lock a version that"
+                + " registers cleanly. No change to a design file fixes it.");
+  }
+}

@@ -1,0 +1,8 @@
+--json
+receipt
+note
+p-fa33de085ac59a25
+--by
+site-lead
+--render
+.ae/plans/p-fa33de085ac59a25/renders/iso.change.png

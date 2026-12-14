@@ -1,0 +1,1 @@
+The dry run of dry-run-sandbox as a JSON event stream, with --dry-run before the other options and the plan named by a prefix (R-APPLY-10): started, as an apply gives it, with the prefix, then finished with the count of the plan's cells and the plan's full id (R-APPLY-20). The mods receive the same reads (R-APPLY-17), and the site is left as it was (R-APPLY-19).

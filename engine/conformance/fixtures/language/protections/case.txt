@@ -1,0 +1,5 @@
+valid
+A site with one element and four protections in a design file of their own. Two protections
+meet at a face without sharing a cell, and one lies outside the site's bounds, which a
+protection's box is not checked against. Every file is already in canonical form. Verifies
+`R-LANG-12`, `R-LANG-22`, `R-LANG-24`, `R-LANG-35`.

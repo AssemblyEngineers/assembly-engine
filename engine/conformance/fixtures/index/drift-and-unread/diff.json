@@ -1,0 +1,2 @@
+{"command":"index diff","event":"started","snapshot":"1e400812"}
+{"drifted":1,"event":"finished","read":3,"receipts":["r-000000000001"],"unread":2,"verdict":"drifted"}

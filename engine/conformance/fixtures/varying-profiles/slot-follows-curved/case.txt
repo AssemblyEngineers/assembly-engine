@@ -1,0 +1,1 @@
+A rail that rises from 2 to 6 above the deck along a curved path of 21 stations, and a slot that follows it every 2 stations, one to the right and one above it: each point is on the rail at its station, moved toward the station's right, which turns from south to west as the path turns, and has the station's facing (`R-LOWER-410`).

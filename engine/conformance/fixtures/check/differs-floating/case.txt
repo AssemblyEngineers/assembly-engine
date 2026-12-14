@@ -1,0 +1,1 @@
+A snapshot after the apply in which every cell of the floor holds stone but the layer at y -1 under it is air, as if it were dug out after the plan was made: the floor is one component that floats, and it did not float before the plan, so the build differs by one physical finding. Verifies R-CHECK-400 and R-CHECK-40.

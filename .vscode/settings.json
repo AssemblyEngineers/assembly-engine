@@ -1,0 +1,35 @@
+{
+  "java.import.gradle.enabled": true,
+  "java.gradle.buildServer.enabled": "off",
+  "gradle.autoDetect": "off",
+  "java.import.gradle.wrapper.enabled": true,
+  "java.import.gradle.user.home": "${workspaceFolder}/.vscode/gradle-user-home",
+  "java.import.gradle.annotationProcessing.enabled": false,
+  "java.import.maven.enabled": false,
+  "java.configuration.updateBuildConfiguration": "interactive",
+  "java.format.enabled": false,
+  "[java]": {
+    "editor.insertSpaces": true,
+    "editor.tabSize": 2,
+    "editor.detectIndentation": false,
+    "editor.formatOnSave": false,
+    "editor.codeActionsOnSave": {
+      "source.organizeImports": "never",
+      "source.fixAll": "never"
+    }
+  },
+  "files.watcherExclude": {
+    "**/.gradle/**": true,
+    "**/engine/build/**": true,
+    "**/engine/*/build/**": true,
+    "**/.zed/gradle-projects/**": true
+  },
+  "search.exclude": {
+    "**/.gradle": true,
+    "**/engine/build": true,
+    "**/engine/*/build": true,
+    "**/.zed/gradle-projects": true
+  },
+  "java.compile.nullAnalysis.mode": "automatic",
+  "java.settings.url": ".vscode/java.prefs"
+}

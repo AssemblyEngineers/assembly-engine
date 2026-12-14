@@ -1,0 +1,2 @@
+valid
+Present keeper adopts one already-in-place stone cell. Eligible absent ownership stays outside its chunk and outside snapshot coverage. Verifies `R-LANG-37`, `R-LANG-38`.

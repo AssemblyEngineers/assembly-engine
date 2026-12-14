@@ -1,0 +1,1 @@
+A plan is running and holds the plan lock, and the --keep 00 names no file, so the lock and the selector would each stop prune. Prune takes its locks before it reads a selector, so the finding is AE8023 plan_running and not AE8003 unknown. Verifies R-TILE-52.

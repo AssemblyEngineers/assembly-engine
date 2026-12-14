@@ -1,0 +1,5 @@
+1,0,9|minecraft:stone
+-1,0,20|minecraft:stone
+5,0,20|minecraft:stone
+-1,1,5|minecraft:stone
+4,1,5|minecraft:stone

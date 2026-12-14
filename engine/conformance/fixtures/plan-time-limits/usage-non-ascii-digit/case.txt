@@ -1,0 +1,1 @@
+`--time-limit ١s` is a usage error: the number is written in the digits 0 to 9, and the Arabic-Indic digit one is a decimal digit of Unicode that a parser reading the Unicode digits would take for 1 (R-TLIMIT-2, R-TLIMIT-3).

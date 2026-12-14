@@ -1,0 +1,1 @@
+The index lists bytes that are not a zip file, with the right length and fingerprint. Verifies R-DIST-28.

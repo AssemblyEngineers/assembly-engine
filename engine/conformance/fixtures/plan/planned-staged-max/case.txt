@@ -1,0 +1,1 @@
+`--stage 2000000`, the most cells a transaction holds, is accepted, and the 256 units of the one-box floor fit one stage (`R-PLAN-290`).

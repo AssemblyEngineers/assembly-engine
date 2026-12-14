@@ -1,0 +1,129 @@
+package org.assemblyengine.engine.language;
+
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.List;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.language.syntax.Numbers;
+import org.assemblyengine.engine.language.syntax.Parser;
+import org.assemblyengine.engine.language.syntax.SourceText;
+import org.assemblyengine.engine.language.syntax.Syntax.Block;
+import org.assemblyengine.engine.language.syntax.Syntax.DecimalValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Entry;
+import org.assemblyengine.engine.language.syntax.Syntax.FileItem;
+import org.assemblyengine.engine.language.syntax.Syntax.FractionValue;
+import org.assemblyengine.engine.language.syntax.Syntax.IntegerValue;
+import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Member;
+import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
+import org.assemblyengine.engine.language.syntax.Syntax.StringValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Value;
+import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
+import org.assemblyengine.engine.language.syntax.Utf8;
+
+/// The syntax stage for one file, the first step of reading a site: UTF-8, then the grammar, then
+/// the range of every integer, decimal and fraction. The stages run in that order and stop at the
+/// first that fails, so a file gets one finding for bad encoding or bad grammar, and a finding for
+/// each number out of range only when the file otherwise parses.
+final class SourceReader {
+  // A signed 64-bit integer has at most 63 bits besides its sign, and BigInteger's bit length
+  // counts those.
+  private static final int MAGNITUDE_BITS = 63;
+
+  private SourceReader() {}
+
+  /// Reads one file's bytes. The place of invalid UTF-8 is the first byte of the bad sequence,
+  /// which is the end of the text decoded before it.
+  static Outcome<Parsed> read(String path, byte[] bytes) {
+    return switch (Utf8.decode(path, bytes)) {
+      case Utf8.Decoded.Invalid invalid ->
+          unreadable(invalid.source(), Cause.INVALID_ENCODING, invalid.source().length(), "");
+      case Utf8.Decoded.Valid valid -> parse(valid.source());
+    };
+  }
+
+  /// Parses a file that is UTF-8. It gets no range finding unless it matches the grammar.
+  private static Outcome<Parsed> parse(SourceText source) {
+    return switch (Parser.parse(source)) {
+      case Parser.Result.Failed failed -> {
+        boolean atEnd = failed.offset() == source.length();
+        Cause cause = atEnd ? Cause.UNEXPECTED_END : Cause.UNEXPECTED_CHARACTER;
+        yield unreadable(source, cause, failed.offset(), failed.expectation());
+      }
+      case Parser.Result.Matched matched -> {
+        List<Finding> findings = outOfRange(source, matched.tree().items());
+
+        if (!findings.isEmpty()) {
+          yield new Outcome.Refused<>(findings);
+        }
+        yield new Outcome.Done<>(new Parsed(source, matched.tree()));
+      }
+    };
+  }
+
+  private static Outcome<Parsed> unreadable(
+      SourceText source, Cause cause, int offset, String expectation) {
+    var finding = new Finding.Plain(Code.SYNTAX, cause, Positions.at(source, offset), expectation);
+    return new Outcome.Refused<>(List.of(finding));
+  }
+
+  /// A finding for each integer outside the signed 64-bit range, in the order of the text.
+  private static List<Finding> outOfRange(SourceText source, List<FileItem> items) {
+    var findings = new ArrayList<Finding>();
+    for (FileItem item : items) {
+      if (item instanceof Block block) {
+        integers(source, block.body().entries(), findings);
+      }
+    }
+
+    return List.copyOf(findings);
+  }
+
+  /// Adds a finding for each integer out of range in the members of a record.
+  private static void integers(SourceText source, List<Entry> entries, List<Finding> findings) {
+    for (Entry entry : entries) {
+      if (entry instanceof Member member) {
+        integers(source, member.value(), findings);
+      }
+    }
+  }
+
+  /// Adds a finding for each integer in a value that is outside the signed 64-bit range.
+  private static void integers(SourceText source, Value value, List<Finding> findings) {
+    switch (value) {
+      case IntegerValue integer -> {
+        if (new BigInteger(integer.text()).bitLength() > MAGNITUDE_BITS) {
+          Place place = Positions.at(source, integer.offset());
+          findings.add(new Finding.Plain(Code.SYNTAX, Cause.INTEGER_OUT_OF_RANGE, place));
+        }
+      }
+      case DecimalValue decimal -> bounded(source, decimal.offset(), decimal.text(), findings);
+      case FractionValue fraction -> {
+        if (fraction.text().endsWith("/0")) {
+          Place place = Positions.at(source, fraction.denominatorOffset());
+          findings.add(new Finding.Plain(Code.NUMBER_SYNTAX, Cause.ZERO_DENOMINATOR, place));
+        } else {
+          bounded(source, fraction.offset(), fraction.text(), findings);
+        }
+      }
+      case ListValue list -> list.items().forEach(item -> integers(source, item, findings));
+      case RecordValue record -> integers(source, record.entries(), findings);
+      case StringValue _, WordValue _ -> {}
+    }
+  }
+
+  /// Adds a finding for a decimal or a fraction whose reduced value does not fit 64 bits or that
+  /// has a part too long to be reduced. A zero denominator is the caller's.
+  private static void bounded(
+      SourceText source, int offset, String spelling, List<Finding> findings) {
+    boolean fits = Numbers.reduced(spelling).filter(Numbers.Reduced::fits).isPresent();
+    if (!fits) {
+      Place place = Positions.at(source, offset);
+      findings.add(new Finding.Plain(Code.NUMBER_SYNTAX, Cause.NUMBER_OUT_OF_RANGE, place));
+    }
+  }
+}

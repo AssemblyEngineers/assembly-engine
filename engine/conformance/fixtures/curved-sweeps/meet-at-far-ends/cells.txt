@@ -1,0 +1,12 @@
+station 0 2 64 4 east
+station 1 3 64 4 east
+station 2 4 64 4 east
+station 3 4 64 3 north
+station 4 4 64 2 north
+line -2 0 2 64 2 east
+set 2 64 2 kerb
+set 4 64 2 deck
+set 4 64 3 deck
+set 2 64 4 deck
+set 3 64 4 deck
+set 4 64 4 deck

@@ -1,0 +1,1 @@
+A plan made against one tile, not the manifest, names that tile as its snapshot. The manifest that lists it is removed with the three other tiles, and the tile stays. Verifies R-TILE-39 and R-TILE-41.

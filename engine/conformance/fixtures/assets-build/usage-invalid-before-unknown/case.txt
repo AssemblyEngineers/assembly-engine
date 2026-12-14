@@ -1,0 +1,12 @@
+== shows
+The line is read from the left and stops at the first place a row holds: a bad game version before an unknown option is `invalid_value` (R-ASSETS-4, R-ASSETS-5, R-ASSETS-6).
+== command
+assets
+build
+--game
+!!
+--frob
+== exit
+2
+== stderr
+AE1003 invalid_value: The command line is not accepted: invalid_value.

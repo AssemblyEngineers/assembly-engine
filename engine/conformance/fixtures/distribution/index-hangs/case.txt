@@ -1,0 +1,1 @@
+The host accepts the request for index.json and never answers: the run ends as an I/O failure with a time-out. Verifies R-DIST-40.

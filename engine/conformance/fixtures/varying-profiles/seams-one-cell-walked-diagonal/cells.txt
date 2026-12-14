@@ -1,0 +1,16 @@
+station 0 0 64 0 south
+station 1 0 64 1 south
+station 2 1 64 1 south
+station 3 1 64 2 south
+station 4 2 64 2 south
+station 5 2 64 3 south
+station 6 3 64 3 south
+station 7 3 64 4 south
+set -2 64 1 p
+set -1 64 1 p
+set -1 64 2 p
+set -1 64 3 p
+set 0 64 3 p
+set 0 64 4 p
+set 1 64 4 p
+set 1 64 5 p

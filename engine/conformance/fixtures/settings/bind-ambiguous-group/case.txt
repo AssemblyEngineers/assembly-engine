@@ -1,0 +1,1 @@
+A settings block named for a group that two used components register is ambiguous_group at its name, and nothing inside it is checked against either declaration, so a setting that neither declares is no unknown. Two such blocks of one name are two ambiguous_group findings and no several. Verifies R-SET-3, R-SET-4 and R-SET-8.

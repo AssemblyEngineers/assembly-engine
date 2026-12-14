@@ -1,0 +1,2 @@
+{"command":"solve","event":"started","stale":true}
+{"event":"refused","findings":[{"cause":"not_accepted","code":"AE8027","message":"Move .ae/stores/test.chain/ to data/stores/test.chain/ by hand.","name":"test.chain"}],"result":null}

@@ -1,0 +1,1 @@
+The full seed is restored before three carried notifications, three pending resynchronizations and three fresh resynchronizations. Their client order is retained even when URI order differs, and later inputs wait for the entire sequence and readiness. Verifies `R-SERVE-106`.

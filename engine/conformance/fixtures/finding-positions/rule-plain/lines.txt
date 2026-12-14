@@ -1,0 +1,2 @@
+AE4360 failed at near.ae:1:6: fixture.rules/far: also: stone three cells east
+AE4360 failed at near.ae:1:6: fixture.rules/far: stone three cells east

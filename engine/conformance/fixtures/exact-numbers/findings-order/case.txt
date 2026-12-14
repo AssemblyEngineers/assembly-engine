@@ -1,0 +1,1 @@
+The findings of one file come in the order of line, column and code, whichever stage raised them: a fraction out of range on the line above an integer out of range is listed first, although the integer is the finding of AE1001. Verifies R-NUM-9.

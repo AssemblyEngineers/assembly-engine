@@ -1,0 +1,11 @@
+catching fixture.elements
+checked fixture.elements
+checking fixture.elements
+erroring fixture.elements
+follower fixture.elements
+foreign fixture.elements
+junction fixture.elements
+nulling fixture.elements
+plain fixture.elements
+refusing fixture.elements
+road fixture.elements

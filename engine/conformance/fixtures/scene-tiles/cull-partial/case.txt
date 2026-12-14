@@ -1,0 +1,1 @@
+A bottom slab with stone at its side and stone under it: the slab's side covers half of its side, so stone keeps its face toward it, while the slab's whole bottom hides the top of the stone under it. Verifies R-SCENE-44 and R-SCENE-45.

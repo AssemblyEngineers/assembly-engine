@@ -1,0 +1,1 @@
+The digest of an element's own members leaves out every data file member: the same members give one digest whatever path the data file member names, whatever the file holds, and whether the block holds it at all. Verifies R-DIGEST-7.

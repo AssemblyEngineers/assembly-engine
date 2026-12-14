@@ -1,0 +1,1 @@
+The path of `bound-edge`, the band from -33554433 to 0, whose `from` lies one past the bound: refused, a segmented path's band as a walked one's (`R-LOWER-422`).

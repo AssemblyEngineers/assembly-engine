@@ -1,0 +1,10 @@
+element alpha
+element beta
+element clean
+element delta
+element gamma
+element road
+element stub
+element zeta
+role core:base body false
+write 2 0 10 minecraft:stone minecraft:air road core:base

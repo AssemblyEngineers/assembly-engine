@@ -1,0 +1,7 @@
+component example.transport
+group transport
+setting min_radius INTEGER optional
+kind route
+component example.old locked
+group transport
+setting width INTEGER optional
