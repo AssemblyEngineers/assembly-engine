@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.SortedMap;
@@ -53,6 +54,50 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
       IndexView view, StoredReceipt applied, PlanReading.Accepted plan) {
     long number = applied.number();
     IndexManifest before = view.manifest();
+    OwnershipIds ids = allocateIds(before, plan);
+    var touched = touchedChunks(plan);
+    Set<Integer> released = view.elementIds(plan.releases().names());
+    if (!released.isEmpty() && applied.kind() instanceof StoredReceipt.Kind.Apply apply) {
+      for (StoredReceipt.ConfirmChunk held : apply.releaseChunks()) {
+        touch(touched, new Chunk(plan.dimension(), held.cx(), held.cz()));
+      }
+    }
+
+    var claims = new LinkedHashMap<Position, Integer>();
+    plan.claims()
+        .forEach((at, name) ->
+            claims.put(
+                at,
+                Objects.requireNonNull(ids.roles().get(name), "each claim's role has an id").id()));
+
+    var merge = new OwnershipMerge(plan.cells(), ids, claims, released, number);
+    var changed = new TreeMap<String, List<IndexRecord>>(CodePointOrder.INSTANCE);
+    touched.forEach((path, chunk) -> {
+      List<IndexRecord> held = view.records(chunk.chunk());
+      inOrder(held, number);
+      changed.put(path, merge.records(held, chunk.cells()));
+    });
+
+    return of(
+        new IndexManifest(
+            ids.elements(),
+            ids.roles(),
+            ids.nextElement(),
+            ids.nextRole(),
+            before.files(),
+            applied.id()),
+        changed);
+  }
+
+  /// The tables and next ids for the merged manifest, available before any record is retired.
+  private record OwnershipIds(
+      SortedMap<String, Integer> elements,
+      SortedMap<String, IndexManifest.Role> roles,
+      int nextElement,
+      int nextRole) {}
+
+  /// Reserve ids only for active owners and co-owners, in name order independently of write order.
+  private static OwnershipIds allocateIds(IndexManifest before, PlanReading.Accepted plan) {
     var elements = new TreeMap<>(before.elements());
     var roles = new TreeMap<>(before.roles());
     var newElements = new TreeSet<String>(CodePointOrder.INSTANCE);
@@ -96,92 +141,98 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
           new IndexManifest.Role(declared.spatialClass(), counted(nextRole++), declared.scoped()));
     }
 
-    counted(nextElement);
-    counted(nextRole);
+    return new OwnershipIds(elements, roles, counted(nextElement), counted(nextRole));
+  }
 
-    // The cells the plan writes or adopts in each chunk, so each chunk's records are passed over
-    // once. The chunks that held the records of a release are passed over too, with no cell.
-    var touched = new TreeMap<String, Set<Position>>(CodePointOrder.INSTANCE);
-    var chunkOf = new TreeMap<String, Chunk>(CodePointOrder.INSTANCE);
-    touched(
-        plan,
-        at -> {
-          Chunk chunk = Chunk.of(plan.dimension(), at);
-          chunkOf.putIfAbsent(chunk.path(), chunk);
-          touched.computeIfAbsent(chunk.path(), _ -> new LinkedHashSet<>()).add(at);
-        });
+  /// A chunk the merge visits, with precisely the cells it writes or adopts there. A release can
+  /// add a chunk without adding any cells to replace.
+  private record TouchedChunk(Chunk chunk, Set<Position> cells) {}
 
-    Set<Integer> releasedIds = view.elementIds(plan.releases().names());
-    if (!releasedIds.isEmpty() && applied.kind() instanceof StoredReceipt.Kind.Apply apply) {
-      for (StoredReceipt.ConfirmChunk held : apply.releaseChunks()) {
-        var chunk = new Chunk(plan.dimension(), held.cx(), held.cz());
-        chunkOf.putIfAbsent(chunk.path(), chunk);
-        touched.computeIfAbsent(chunk.path(), _ -> new LinkedHashSet<>());
-      }
-    }
+  private static SortedMap<String, TouchedChunk> touchedChunks(PlanReading.Accepted plan) {
+    var touched = new TreeMap<String, TouchedChunk>(CodePointOrder.INSTANCE);
+    touched(plan, at -> touch(touched, Chunk.of(plan.dimension(), at)).cells().add(at));
+    return touched;
+  }
 
-    // A scoped claim replaces only the records of its own role.
-    var claims = new LinkedHashMap<Position, Integer>();
-    plan.claims()
-        .forEach((at, name) ->
-            claims.put(
-                at, Objects.requireNonNull(roles.get(name), "each claim's role has an id").id()));
+  private static TouchedChunk touch(Map<String, TouchedChunk> touched, Chunk chunk) {
+    return touched.computeIfAbsent(
+        chunk.path(), _ -> new TouchedChunk(chunk, new LinkedHashSet<>()));
+  }
 
-    var changed = new TreeMap<String, List<IndexRecord>>(CodePointOrder.INSTANCE);
-    for (var entry : touched.entrySet()) {
-      List<IndexRecord> held =
-          view.records(Objects.requireNonNull(chunkOf.get(entry.getKey()), "each touched chunk"));
-      inOrder(held, number);
+  /// Whether an existing record survives, ends, or ends with a new record for its remaining share.
+  private enum RecordChange {
+    KEEP,
+    RETIRE,
+    RETIRE_AND_KEEP_SHARE
+  }
 
-      var records = new ArrayList<IndexRecord>(held.size() + entry.getValue().size());
+  /// Ownership decisions for one receipt. Both replacement and release retire records at the same
+  /// receipt number so unmerge can undo them together.
+  private record OwnershipMerge(
+      PlanReading.Cells cells,
+      OwnershipIds ids,
+      Map<Position, Integer> claims,
+      Set<Integer> released,
+      long number) {
+    /// Keep historical records alongside new live records in the chunk's canonical file order.
+    List<IndexRecord> records(List<IndexRecord> held, Set<Position> touched) {
+      var records = new ArrayList<IndexRecord>(held.size() + touched.size());
       for (IndexRecord record : held) {
-        Integer claimed = claims.get(record.position());
-        boolean replaced =
-            record.isLive()
-                && entry.getValue().contains(record.position())
-                && (claimed == null || claimed == record.role());
-        // A release retires the records its elements hold first; the owner that stays keeps its
-        // share of the cell in a new record, unless the plan replaces the cell's records.
-        boolean released = record.isLive() && record.heldBy(releasedIds);
-        if (replaced || released) {
-          records.add(record.withUntil(number));
-        } else {
-          records.add(record);
-        }
-
-        if (released && !replaced && !releasedIds.contains(record.element())) {
+        RecordChange change = changeTo(record, touched);
+        records.add(change == RecordChange.KEEP ? record : record.withUntil(number));
+        if (change == RecordChange.RETIRE_AND_KEEP_SHARE) {
           var kept = new ArrayList<>(record.coOwners());
-          kept.removeAll(releasedIds);
+          kept.removeAll(released);
           records.add(
               IndexRecord.live(record.position(), record.role(), record.element(), number, kept));
         }
       }
 
-      for (Position at : entry.getValue()) {
-        PlanCell.Owner owner = plan.cells().owners().get(at);
+      for (Position at : touched) {
+        PlanCell.Owner owner = cells.owners().get(at);
         if (owner != null) {
-          IndexManifest.Role role =
-              Objects.requireNonNull(roles.get(owner.role().name()), "each owner's role has an id");
-          Integer element =
-              Objects.requireNonNull(elements.get(owner.element()), "each owner has an id");
-          // A record's co-owners are ids in ascending order.
-          var coOwners = new ArrayList<Integer>();
-          for (String coOwner : plan.cells().coOwners().getOrDefault(at, List.of())) {
-            coOwners.add(Objects.requireNonNull(elements.get(coOwner), "each co-owner has an id"));
-          }
-          coOwners.sort(Comparator.naturalOrder());
-          records.add(IndexRecord.live(at, role.id(), element, number, coOwners));
+          records.add(newOwner(at, owner));
         }
       }
 
       records.sort(IndexRecord.ORDER);
-      changed.put(entry.getKey(), records);
+      return records;
     }
 
-    var manifest =
-        new IndexManifest(
-            elements, roles, (int) nextElement, (int) nextRole, before.files(), applied.id());
-    return of(manifest, changed);
+    /// Replacement takes precedence over retaining the remaining share of a released record.
+    private RecordChange changeTo(IndexRecord record, Set<Position> touched) {
+      if (!record.isLive()) {
+        return RecordChange.KEEP;
+      }
+      Position at = record.position();
+      Integer claim = claims.get(at);
+      // A scoped claim replaces only its own role. A release can still affect any role.
+      if (touched.contains(at) && (claim == null || claim == record.role())) {
+        return RecordChange.RETIRE;
+      }
+      if (!record.heldBy(released)) {
+        return RecordChange.KEEP;
+      }
+      return released.contains(record.element())
+          ? RecordChange.RETIRE
+          : RecordChange.RETIRE_AND_KEEP_SHARE;
+    }
+
+    /// Express co-ownership in ascending id order, independent of the plan's name order.
+    private IndexRecord newOwner(Position at, PlanCell.Owner owner) {
+      IndexManifest.Role role =
+          Objects.requireNonNull(
+              ids.roles().get(owner.role().name()), "each owner's role has an id");
+      int element =
+          Objects.requireNonNull(ids.elements().get(owner.element()), "each owner has an id");
+      var coOwners = new ArrayList<Integer>();
+      for (String coOwner : cells.coOwners().getOrDefault(at, List.of())) {
+        coOwners.add(
+            Objects.requireNonNull(ids.elements().get(coOwner), "each co-owner has an id"));
+      }
+      coOwners.sort(Comparator.naturalOrder());
+      return IndexRecord.live(at, role.id(), element, number, coOwners);
+    }
   }
 
   /// Whether every role the plan's manifest declares that the index holds has the class and the

@@ -10,6 +10,7 @@ import java.util.NavigableMap;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Consumer;
@@ -50,6 +51,7 @@ import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.TransactionState;
 import org.assemblyengine.world.Coordinates;
 import org.assemblyengine.world.snapshot.SnapshotTiles;
+import org.assemblyengine.world.snapshot.SnapshotView;
 
 /// `ae index diff` and `ae index accept-drift` below the command line: judges whether the live
 /// records of the ownership index hold, in a stored snapshot, the content their receipts left, from
@@ -262,13 +264,52 @@ public final class DriftJudge {
     };
   }
 
-  /// Reads the live records the snapshot reads, stops on a snapshot read too early or a content
-  /// that cannot be known, and compares the rest.
+  /// Establish coverage and timing before reading receipt evidence. The first refusal from expected
+  /// content takes precedence over mask lookup or any difference in the snapshot.
   private Outcome<Judged> compare(
       ReceiptStore store, List<StoredReceipt> receipts, IndexView view, SnapshotLoad loaded)
       throws EngineIoException {
     SnapshotTiles snapshot = loaded.snapshot();
     var cells = WorldFaults.view(snapshot);
+    Coverage coverage = coverage(view, cells, snapshot.dimension());
+    var byNumber = new TreeMap<Long, StoredReceipt>();
+    receipts.forEach(receipt -> byNumber.put(receipt.number(), receipt));
+    NavigableMap<Long, Set<Position>> positions = positionsByReceipt(coverage.read());
+
+    Optional<StoredReceipt> early =
+        earlyReceipt(receipts, byNumber, positions.navigableKeySet(), snapshot.tick());
+    if (early.isPresent()) {
+      return drift(Cause.EARLY_SNAPSHOT, early.get().id());
+    }
+
+    return switch (expectedByReceipt(store, byNumber, positions)) {
+      case Outcome.Refused<Map<Long, Map<Position, Content>>> refused -> refused.refusedAs();
+      case Outcome.Done<Map<Long, Map<Position, Content>>> expected -> {
+        var evidence =
+            new ReceiptEvidence(
+                byNumber,
+                expected.value(),
+                judgingMasks(store::walk, byNumber, positions, snapshot.dimension()));
+        yield new Outcome.Done<>(
+            new Judged(
+                receipts,
+                view,
+                loaded.digest(),
+                loaded.path(),
+                snapshot,
+                evidence.differences(coverage.read(), cells),
+                coverage.read().size(),
+                coverage.unread()));
+      }
+    };
+  }
+
+  /// Coverage measures the live records eligible for drift judgment.
+  private record Coverage(List<Read> read, long unread) {}
+
+  /// Visit the records in index order so differences and acceptance evidence use that order, even
+  /// though receipt evidence is read in receipt order.
+  private static Coverage coverage(IndexView view, SnapshotView cells, String dimension) {
     var read = new ArrayList<Read>();
     long unread = 0;
     Set<Integer> scoped = view.scopedRoles();
@@ -277,26 +318,11 @@ public final class DriftJudge {
           Chunk.parse(chunk.getKey())
               .orElseThrow(() -> new EngineFault("index-paths-are-chunks", chunk.getKey()))
               .dimension()
-              .equals(snapshot.dimension());
+              .equals(dimension);
 
-      // The live record of a scoped role at each cell: the claim that retains the other roles'
-      // records there.
-      var claims = new LinkedHashMap<Position, Integer>();
+      ScopedClaims claims = ScopedClaims.in(chunk.getValue(), scoped);
       for (IndexRecord record : chunk.getValue()) {
-        if (record.isLive() && scoped.contains(record.role())) {
-          claims.put(record.position(), record.role());
-        }
-      }
-
-      for (IndexRecord record : chunk.getValue()) {
-        if (!record.isLive()) {
-          continue;
-        }
-
-        // A record that a live scoped record of another role retains is not judged: the claim's
-        // receipt wrote the cell last, so only its content is expected there.
-        Integer claim = claims.get(record.position());
-        if (claim != null && claim != record.role()) {
+        if (!record.isLive() || claims.retains(record)) {
           continue;
         }
 
@@ -308,34 +334,48 @@ public final class DriftJudge {
         }
       }
     }
+    return new Coverage(read, unread);
+  }
 
-    var byNumber = new TreeMap<Long, StoredReceipt>();
-    receipts.forEach(receipt -> byNumber.put(receipt.number(), receipt));
-    // The positions of the read records of each `since` receipt, ascending by its number.
+  /// Expected content is read by ascending receipt number so the oldest refusal wins.
+  private static NavigableMap<Long, Set<Position>> positionsByReceipt(List<Read> read) {
     var positions = new TreeMap<Long, Set<Position>>();
     read.forEach(each ->
         positions
             .computeIfAbsent(each.record().since(), _ -> new LinkedHashSet<>())
             .add(each.record().position()));
+    return positions;
+  }
 
+  /// A merged rollback can make the snapshot stale even when no surviving record names it.
+  private static Optional<StoredReceipt> earlyReceipt(
+      List<StoredReceipt> receipts,
+      Map<Long, StoredReceipt> byNumber,
+      SortedSet<Long> since,
+      long tick) {
     var early = new TreeSet<Long>();
-    for (long since : positions.keySet()) {
-      if (finishedBy(receipt(byNumber, since), snapshot.tick())) {
-        early.add(since);
+    for (long number : since) {
+      if (finishedBy(receipt(byNumber, number), tick)) {
+        early.add(number);
       }
     }
     for (StoredReceipt receipt : receipts) {
       if (receipt.kind() instanceof StoredReceipt.Kind.Rollback
           && receipt.indexAfter().isPresent()
-          && finishedBy(receipt, snapshot.tick())) {
+          && finishedBy(receipt, tick)) {
         early.add(receipt.number());
       }
     }
 
-    if (!early.isEmpty()) {
-      return drift(Cause.EARLY_SNAPSHOT, receipt(byNumber, early.first()).id());
-    }
+    return early.isEmpty() ? Optional.empty() : Optional.of(receipt(byNumber, early.first()));
+  }
 
+  /// A refusal to establish the content at any covered position stops the whole judgment.
+  private Outcome<Map<Long, Map<Position, Content>>> expectedByReceipt(
+      ReceiptStore store,
+      Map<Long, StoredReceipt> byNumber,
+      NavigableMap<Long, Set<Position>> positions)
+      throws EngineIoException {
     var expected = new TreeMap<Long, Map<Position, Content>>();
     for (var entry : positions.entrySet()) {
       StoredReceipt since = receipt(byNumber, entry.getKey());
@@ -347,31 +387,30 @@ public final class DriftJudge {
             expected.put(entry.getKey(), left.value());
       }
     }
+    return new Outcome.Done<>(expected);
+  }
 
-    Map<Long, Map<Position, Equality>> judging =
-        judgingMasks(store::walk, byNumber, positions, snapshot.dimension());
-    var drifted = new ArrayList<Drift>();
-    for (Read each : read) {
-      IndexRecord record = each.record();
-      Map<Position, Content> left =
-          Objects.requireNonNull(expected.get(record.since()), "each read record's receipt");
-      Content want = Objects.requireNonNull(left.get(record.position()), "each record's content");
-      Content found = cells.contentAt(Coordinates.fromSync(record.position())).orElseThrow();
-      if (drifted(judging, record, found, want)) {
-        drifted.add(new Drift(each, receipt(byNumber, record.since()).id(), want, found));
+  /// The receipt supplying expected content may differ from the one supplying its equality mask,
+  /// for example when an apply adopts a cell that an earlier receipt wrote.
+  private record ReceiptEvidence(
+      Map<Long, StoredReceipt> receipts,
+      Map<Long, Map<Position, Content>> expected,
+      Map<Long, Map<Position, Equality>> judging) {
+    /// Compare in coverage order, which is also the order the acceptance file requires.
+    List<Drift> differences(List<Read> read, SnapshotView cells) {
+      var differences = new ArrayList<Drift>();
+      for (Read each : read) {
+        IndexRecord record = each.record();
+        Map<Position, Content> left =
+            Objects.requireNonNull(expected.get(record.since()), "each read record's receipt");
+        Content want = Objects.requireNonNull(left.get(record.position()), "each record's content");
+        Content found = cells.contentAt(Coordinates.fromSync(record.position())).orElseThrow();
+        if (drifted(judging, record, found, want)) {
+          differences.add(new Drift(each, receipt(receipts, record.since()).id(), want, found));
+        }
       }
+      return differences;
     }
-
-    return new Outcome.Done<>(
-        new Judged(
-            receipts,
-            view,
-            loaded.digest(),
-            loaded.path(),
-            snapshot,
-            drifted,
-            read.size(),
-            unread));
   }
 
   /// Whether the record has drifted: the content the snapshot gives its cell is not equal to the

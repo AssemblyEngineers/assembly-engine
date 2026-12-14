@@ -3,7 +3,7 @@ package org.assemblyengine.engine.plan.cells;
 import static org.assemblyengine.world.Coordinates.BOTTOM_UP;
 
 import java.util.ArrayDeque;
-import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -66,6 +66,32 @@ final class CellPrediction {
   ///
   /// @param property the property the rule predicts
   private record SideRule(String property, Connection connection) {}
+
+  /// The horizontal arms of a wall, whether observed in its content or predicted from neighbors.
+  private record PostSides(boolean north, boolean south, boolean west, boolean east) {
+    /// Convert lookup directions to named sides so opposite pairs do not depend on list offsets.
+    static PostSides of(Set<Registry.Direction> sides) {
+      return new PostSides(
+          sides.contains(Registry.Direction.NORTH),
+          sides.contains(Registry.Direction.SOUTH),
+          sides.contains(Registry.Direction.WEST),
+          sides.contains(Registry.Direction.EAST));
+    }
+
+    boolean hasArm() {
+      return north || south || west || east;
+    }
+
+    boolean lined() {
+      return hasArm() && north == south && west == east;
+    }
+
+    /// Only a complete opposite pair shared by both walls makes a tall run below.
+    boolean coversLineOf(PostSides below) {
+      return (north && south && below.north && below.south)
+          || (west && east && below.west && below.east);
+    }
+  }
 
   private final Registry registry;
   private final Map<String, SortedMap<String, Connection>> connections;
@@ -171,8 +197,7 @@ final class CellPrediction {
       return false;
     }
 
-    return connecting(at, set).filter(CellPrediction::lined).isPresent()
-        && reaches(up, at, written);
+    return connecting(at, set).filter(PostSides::lined).isPresent() && reaches(up, at, written);
   }
 
   /// The content the stored snapshot gives a cell, or none when it gives it none.
@@ -208,55 +233,48 @@ final class CellPrediction {
   /// `WallBlock.shouldRaisePost` settles it from the cell's sides and the content above it.
   private PostOf postOf(Position at, Content set) {
     Post post = posts.get(set.block());
-    Registry.Family listed = registry.blocks().get(set.block());
-
-    if (post == null || listed == null) {
+    if (post == null || !supportsPost(set.block(), post)) {
       return new PostOf.None();
     }
 
-    List<String> values = listed.states().properties().get(post.property());
-    if (values == null || !values.contains(post.raised()) || !values.contains(post.lowered())) {
-      return new PostOf.None();
-    }
-
+    // An upper raised post settles the result even when a side below it is unknown.
     Optional<Content> above = above(at);
     if (above.filter(content -> holdsPost(content, PostHeight.RAISED)).isPresent()) {
       return new PostOf.Told(post, post.raised());
     }
 
-    Optional<List<Boolean>> sides = connecting(at, set);
-    if (sides.isEmpty()) {
+    Optional<PostSides> connected = connecting(at, set);
+    if (connected.isEmpty()) {
       return new PostOf.Untold(Cause.UNKNOWN_NEIGHBOR);
     }
 
-    List<Boolean> connecting = sides.get();
-    if (!lined(connecting)) {
+    PostSides sides = connected.get();
+    if (!sides.lined()) {
       return new PostOf.Told(post, post.raised());
     }
 
-    if (above.isEmpty()) {
-      return new PostOf.Untold(Cause.UNKNOWN_NEIGHBOR);
+    return above.isEmpty()
+        ? new PostOf.Untold(Cause.UNKNOWN_NEIGHBOR)
+        : postUnder(post, sides, above.get());
+  }
+
+  /// A pack's post declaration can predict a property only when both values can be written.
+  private boolean supportsPost(String block, Post post) {
+    Registry.Family listed = registry.blocks().get(block);
+    if (listed == null) {
+      return false;
     }
 
-    Content over = above.get();
+    List<String> values = listed.states().properties().get(post.property());
+    return values != null && values.contains(post.raised()) && values.contains(post.lowered());
+  }
+
+  /// Once the sides form a line, the content above decides whether the line needs a post.
+  private PostOf postUnder(Post post, PostSides sides, Content over) {
     if (holdsPost(over, PostHeight.LOWERED)) {
-      List<Boolean> arms = new ArrayList<>();
-      for (Registry.Direction side : SIDES) {
-        SideRule rule = rule(over.block(), side);
-        String held = over.properties().get(rule.property());
-        arms.add(held != null && !held.equals(rule.connection().unconnected()));
-      }
-
-      boolean tall = false;
-      for (int pair = 0; pair < SIDES.size(); pair += 2) {
-        tall |=
-            connecting.get(pair)
-                && connecting.get(pair + 1)
-                && arms.get(pair)
-                && arms.get(pair + 1);
-      }
-
-      return new PostOf.Told(post, arms.contains(true) && !tall ? post.raised() : post.lowered());
+      PostSides arms = heldArms(over);
+      boolean raised = arms.hasArm() && !arms.coversLineOf(sides);
+      return new PostOf.Told(post, raised ? post.raised() : post.lowered());
     }
 
     if (raisers.contains(over.block())) {
@@ -268,6 +286,19 @@ final class CellPrediction {
     }
 
     return new PostOf.Untold(Cause.UNKNOWN_SHAPE);
+  }
+
+  /// Use the upper wall's declared side properties, which may differ from those of the wall below.
+  private PostSides heldArms(Content over) {
+    var arms = EnumSet.noneOf(Registry.Direction.class);
+    for (Registry.Direction side : SIDES) {
+      SideRule rule = rule(over.block(), side);
+      String held = over.properties().get(rule.property());
+      if (held != null && !held.equals(rule.connection().unconnected())) {
+        arms.add(side);
+      }
+    }
+    return PostSides.of(arms);
   }
 
   /// The content above a set cell: the planned content of the cell above when it is a set cell,
@@ -291,10 +322,10 @@ final class CellPrediction {
             .equals(content.properties().get(post.property()));
   }
 
-  /// Whether each side of a set cell connects, in the order of `SIDES`, or none when a side has no
-  /// seen content. A family with a post has a rule for each side.
-  private Optional<List<Boolean>> connecting(Position at, Content set) {
-    var connecting = new ArrayList<Boolean>();
+  /// Read every side before telling whether they form a line. Missing content is different from a
+  /// neighbor that the wall does not connect to.
+  private Optional<PostSides> connecting(Position at, Content set) {
+    var connecting = EnumSet.noneOf(Registry.Direction.class);
 
     for (Registry.Direction side : SIDES) {
       Optional<Content> neighbor = seen(step(at, side));
@@ -302,18 +333,12 @@ final class CellPrediction {
         return Optional.empty();
       }
 
-      connecting.add(rule(set.block(), side).connection().connects(neighbor.get(), registry));
+      if (rule(set.block(), side).connection().connects(neighbor.get(), registry)) {
+        connecting.add(side);
+      }
     }
 
-    return Optional.of(connecting);
-  }
-
-  /// Whether a cell whose sides connect as given is lined: one connects, the `north` side exactly
-  /// when the `south` side does, and the `west` side exactly when the `east` side does.
-  private static boolean lined(List<Boolean> connecting) {
-    return connecting.contains(true)
-        && connecting.get(0).equals(connecting.get(1))
-        && connecting.get(2).equals(connecting.get(3));
+    return Optional.of(PostSides.of(connecting));
   }
 
   /// The connection rule of a family with a post whose direction is the side. A load gives each

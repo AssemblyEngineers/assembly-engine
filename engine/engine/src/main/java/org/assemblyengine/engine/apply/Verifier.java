@@ -2,7 +2,6 @@ package org.assemblyengine.engine.apply;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -21,7 +20,6 @@ import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.core.Verification;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexReader;
-import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.plan.ModelHash;
 import org.assemblyengine.engine.plan.core.ContentEquality;
@@ -244,46 +242,35 @@ public final class Verifier {
   /// store: a receipt without `index` that is `prepared` or `done` is a merge or an unmerge not yet
   /// made, so a live record may be a rolled back claim's, and a write may have retired none.
   private Set<Position> claimed(Usable applied, String dimension) throws EngineIoException {
-    boolean behind =
-        applied.store().stream()
-            .anyMatch(receipt ->
-                receipt.indexAfter().isEmpty()
-                    && (receipt.status() instanceof StoredReceipt.Status.Prepared
-                        || receipt.status() instanceof StoredReceipt.Status.Done));
-    if (behind
+    if (indexBehind(applied.store())
         || !(IndexReader.whole(site, applied.store())
             instanceof Reading.Accepted<IndexView> accepted)) {
       return Set.of();
     }
 
-    IndexView view = accepted.value();
+    return retainedPositions(accepted.value(), dimension, applied.receipt().number());
+  }
+
+  /// A pending merge or unmerge makes ownership evidence unreliable even for earlier receipts.
+  private static boolean indexBehind(List<StoredReceipt> receipts) {
+    return receipts.stream()
+        .anyMatch(receipt ->
+            receipt.indexAfter().isEmpty()
+                && (receipt.status() instanceof StoredReceipt.Status.Prepared
+                    || receipt.status() instanceof StoredReceipt.Status.Done));
+  }
+
+  /// Read claims only in the build's dimension because index positions alone carry no dimension.
+  private static Set<Position> retainedPositions(IndexView view, String dimension, long number) {
     Set<Integer> scoped = view.scopedRoles();
-    long number = applied.receipt().number();
     var claimed = new LinkedHashSet<Position>();
     for (var chunk : view.chunks().entrySet()) {
-      if (!Chunk.parse(chunk.getKey())
+      if (Chunk.parse(chunk.getKey())
           .orElseThrow(() -> new EngineFault("index-paths-are-chunks", chunk.getKey()))
           .dimension()
           .equals(dimension)) {
-        continue;
-      }
-      // The role of the receipt's live record at each position.
-      var own = new LinkedHashMap<Position, Integer>();
-      for (IndexRecord record : chunk.getValue()) {
-        if (record.isLive() && record.since() == number) {
-          own.put(record.position(), record.role());
-        }
-      }
-
-      for (IndexRecord record : chunk.getValue()) {
-        Integer role = own.get(record.position());
-        if (record.isLive()
-            && record.since() > number
-            && scoped.contains(record.role())
-            && role != null
-            && role != record.role()) {
-          claimed.add(record.position());
-        }
+        var records = chunk.getValue();
+        claimed.addAll(ScopedClaims.in(records, scoped).retainedFrom(records, number));
       }
     }
 
