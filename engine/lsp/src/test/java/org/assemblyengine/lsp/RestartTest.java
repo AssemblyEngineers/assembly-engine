@@ -10,9 +10,13 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -33,6 +37,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.DesignCells;
+import org.assemblyengine.engine.core.DesignRecipe;
 import org.assemblyengine.engine.core.DigestPrefix;
 import org.assemblyengine.engine.core.EditorInputs;
 import org.assemblyengine.engine.core.EditorResult;
@@ -51,121 +56,45 @@ import org.junit.jupiter.api.io.TempDir;
 /// as it was: the buffers, the context, the retained snapshot with its sources, elements and runs,
 /// and the identity, paths and number the front adds.
 class RestartTest {
+  private static final String BROKEN_FLOOR = "cells broken {";
   @TempDir Path site;
 
   @Test
   void availabilitySurvivesRealSeedRoundTrip() throws Exception {
-    Path fixture = Path.of(System.getProperty("assembly.fixtureRoot"), "plan-directory", "one-box");
-    Files.copy(fixture.resolve("site.ae"), site.resolve("site.ae"));
-    Files.copy(fixture.resolve("floor.ae"), site.resolve("floor.ae"));
+    OneBoxEditorSite.copyTo(site);
     Files.writeString(
         site.resolve("protection.ae"),
         "protection well { box = { min = [0, 0, 0] max = [15, 0, 15] } }\n");
-    copyStoredInputs(fixture);
     var timer = Executors.newSingleThreadScheduledExecutor();
     var workers = Executors.newFixedThreadPool(2);
+    var threads = new Workspace.Threads(timer, workers);
     try {
-      BoundSnapshot captured;
-      try (var workspace =
-          new Workspace(
-              site,
-              EditorContext.start(EditorWorkspaceTest.BOTH),
-              new Workspace.Threads(timer, workers),
-              _ -> {})) {
-        workspace.start();
-        captured = workspace.currentView().get(10, TimeUnit.SECONDS).bound().orElseThrow();
-      }
-      var recipe = assertInstanceOf(BoundSnapshot.Ready.class, captured.availability()).recipe();
+      var captured = compileSite(threads);
+      var recipe = readyRecipe(captured);
       byte[] recipeBytes = Engine.encodeDesignRecipe(recipe);
       var original = recipe.design();
       assertFalse(original.isWorkedOut());
-      var encoded = piped(Restart.snapshot(captured));
+      var encoded = assertInstanceOf(JsonObject.class, piped(Restart.snapshot(captured)));
       assertFalse(original.isWorkedOut());
+
       Files.delete(site.resolve("floor.ae"));
       Files.delete(site.resolve("protection.ae"));
-      try (var empty =
-          new Workspace(
-              site,
-              EditorContext.start(EditorWorkspaceTest.BOTH),
-              new Workspace.Threads(timer, workers),
-              _ -> {})) {
-        empty.start();
-        var emptySnapshot = empty.currentView().get(10, TimeUnit.SECONDS).bound().orElseThrow();
-        var emptyBack =
-            Restart.read(piped(seed(Map.of("retained", Restart.snapshot(emptySnapshot)))))
-                .orElseThrow()
-                .seed()
-                .retained()
-                .orElseThrow();
-        assertEquals(
-            DesignCells.NONE,
-            assertInstanceOf(BoundSnapshot.Ready.class, emptyBack.availability())
-                .recipe()
-                .design()
-                .get());
-      }
+      var empty = compileSite(threads);
+      var emptyBack = retained(piped(seed(Map.of("retained", Restart.snapshot(empty)))));
+      assertEquals(DesignCells.NONE, readyRecipe(emptyBack).design().get());
+
+      // With the site sources gone, any restored cells must come from the seed.
       Files.delete(site.resolve("site.ae"));
-      var back =
-          Restart.read(piped(seed(Map.of("retained", encoded))))
-              .orElseThrow()
-              .seed()
-              .retained()
-              .orElseThrow();
+      var back = retained(piped(seed(Map.of("retained", encoded))));
       assertEquals(captured.id(), back.id());
       assertEquals(captured.compile(), back.compile());
-      var restored =
-          assertInstanceOf(BoundSnapshot.Ready.class, back.availability()).recipe().design();
+      var backRecipe = readyRecipe(back);
+      var restored = backRecipe.design();
       assertFalse(restored.isWorkedOut());
-      assertArrayEquals(
-          recipeBytes,
-          Engine.encodeDesignRecipe(
-              assertInstanceOf(BoundSnapshot.Ready.class, back.availability()).recipe()));
-      var outer = (JsonObject) encoded;
-      var design = (JsonObject) outer.members().get("design");
-      var payload = (JsonString) design.members().get("recipe");
-      System.out.println(
-          "recipe="
-              + recipeBytes.length
-              + " base64="
-              + payload.value().length()
-              + " checkpoint="
-              + CanonicalJson.write(encoded).length
-              + " seed="
-              + CanonicalJson.write(seed(Map.of("retained", encoded))).length);
-      var future =
-          new TreeMap<>(
-              ((JsonObject) ((ReadResult.Accepted) CanonicalJson.read(recipeBytes)).value())
-                  .members());
-      future.put("version", new JsonInteger(2));
-      var bad = new TreeMap<>(outer.members());
-      bad.put(
-          "design",
-          new JsonObject(
-              Map.of(
-                  "tag",
-                  new JsonString("ready"),
-                  "recipe",
-                  new JsonString(
-                      java.util.Base64.getEncoder()
-                          .encodeToString(CanonicalJson.write(new JsonObject(future)))))));
-      assertThrows(
-          EngineFault.class, () -> Restart.read(seed(Map.of("retained", new JsonObject(bad)))));
-      var expected = new java.util.ArrayList<DesignCells.Run>();
-      for (int z = 0; z < 16; z++) {
-        expected.add(
-            new DesignCells.Owned(
-                0,
-                0,
-                z,
-                16,
-                DesignCells.Role.WRITE,
-                "minecraft:stone",
-                Map.of(),
-                "floor",
-                true,
-                false));
-      }
-      assertEquals(new DesignCells(expected), restored.get());
+      assertArrayEquals(recipeBytes, Engine.encodeDesignRecipe(backRecipe));
+      printSeedSizes(encoded, recipeBytes.length);
+      assertFutureRecipeRefused(encoded, recipeBytes);
+      assertEquals(expectedFloorCells(), restored.get());
       assertSame(restored.get(), restored.get());
     } finally {
       timer.shutdownNow();
@@ -175,14 +104,73 @@ class RestartTest {
     }
   }
 
-  private void copyStoredInputs(Path fixture) throws Exception {
-    for (String path :
-        List.of(
-            ".ae/snapshots/bda553f67f242b910b86c6b2b82363ecbf609b26942769601719cf945125a3a7.json",
-            ".ae/registry/0fd2c7aea8b8fe911e218e2fc73dfbda98a8421aa3bb9d315ae9e4d4804c40e0.json")) {
-      Files.createDirectories(site.resolve(path).getParent());
-      Files.copy(fixture.resolve(path), site.resolve(path));
+  private BoundSnapshot compileSite(Workspace.Threads threads) throws Exception {
+    try (var workspace =
+        new Workspace(site, EditorContext.start(EditorWorkspaceTest.BOTH), threads, _ -> {})) {
+      workspace.start();
+      return currentView(workspace).bound().orElseThrow();
     }
+  }
+
+  private static DesignRecipe readyRecipe(BoundSnapshot snapshot) {
+    return assertInstanceOf(BoundSnapshot.Ready.class, snapshot.availability()).recipe();
+  }
+
+  private static BoundSnapshot retained(JsonValue encodedSeed) {
+    return Restart.read(encodedSeed).orElseThrow().seed().retained().orElseThrow();
+  }
+
+  private static void printSeedSizes(JsonObject encoded, int recipeLength) {
+    var design = (JsonObject) encoded.members().get("design");
+    var payload = (JsonString) design.members().get("recipe");
+    System.out.println(
+        "recipe="
+            + recipeLength
+            + " base64="
+            + payload.value().length()
+            + " checkpoint="
+            + CanonicalJson.write(encoded).length
+            + " seed="
+            + CanonicalJson.write(seed(Map.of("retained", encoded))).length);
+  }
+
+  private static void assertFutureRecipeRefused(JsonObject encoded, byte[] recipeBytes) {
+    var future =
+        new TreeMap<>(
+            ((JsonObject) ((ReadResult.Accepted) CanonicalJson.read(recipeBytes)).value())
+                .members());
+    future.put("version", new JsonInteger(2));
+    var bad = new TreeMap<>(encoded.members());
+    bad.put(
+        "design",
+        new JsonObject(
+            Map.of(
+                "tag", new JsonString("ready"),
+                "recipe",
+                    new JsonString(
+                        Base64.getEncoder()
+                            .encodeToString(CanonicalJson.write(new JsonObject(future)))))));
+    assertThrows(
+        EngineFault.class, () -> Restart.read(seed(Map.of("retained", new JsonObject(bad)))));
+  }
+
+  private static DesignCells expectedFloorCells() {
+    var runs = new ArrayList<DesignCells.Run>();
+    for (int z = 0; z < 16; z++) {
+      runs.add(
+          new DesignCells.Owned(
+              0,
+              0,
+              z,
+              16,
+              DesignCells.Role.WRITE,
+              "minecraft:stone",
+              Map.of(),
+              "floor",
+              true,
+              false));
+    }
+    return new DesignCells(runs);
   }
 
   @Test
@@ -352,34 +340,7 @@ class RestartTest {
   @Test
   void capturedDeclarationsValuesAndRangesSurviveRestart() {
     BoundSnapshot old = snapshot();
-    var names = new java.util.LinkedHashMap<String, String>();
-    names.put("second", "CHOICE");
-    names.put("first", "NUMBER");
-    names.put("middle", "RECORDS");
-    names.put("slot", "SLOT");
-    var field = new EditorResult.Field("use", "CHOICE", List.of("home", "shop"));
-    var kind =
-        new EditorResult.Kind(
-            "fixture",
-            "deck",
-            names,
-            List.of(),
-            List.of(),
-            Optional.empty(),
-            Set.of("first"),
-            Map.of("second", List.of("a", "b")),
-            Map.of("middle", List.of(field)));
-    var group =
-        new EditorResult.Group(
-            "fixture",
-            "traffic",
-            names,
-            Set.of("first"),
-            Map.of("second", List.of("a", "b")),
-            Map.of("middle", List.of(field)));
-    var metadata =
-        new EditorResult.Metadata(
-            List.of(kind), Map.of("lib", List.of("fixture")), List.of(), List.of(group));
+    var metadata = capturedDeclarations();
     var value = new EditorResult.Value(new JsonString("1/6"), at("b.ae", 2, 8), at("b.ae", 2, 12));
     var element = old.elements().getFirst().element();
     var populated =
@@ -418,14 +379,8 @@ class RestartTest {
                         "library", "lib/site.ae", Optional.of("a".repeat(64))))));
 
     var back =
-        Restart.read(
-                seed(
-                    Map.of(
-                        "compile", new JsonInteger(8), "retained", piped(Restart.snapshot(sent)))))
-            .orElseThrow()
-            .seed()
-            .retained()
-            .orElseThrow();
+        retained(
+            seed(Map.of("compile", new JsonInteger(8), "retained", piped(Restart.snapshot(sent)))));
 
     assertEquals(Optional.of(metadata), back.metadata());
     assertEquals(
@@ -436,6 +391,32 @@ class RestartTest {
     assertEquals(value, back.elements().getFirst().element().members().get("first"));
     assertEquals(sent.elements(), back.elements());
     assertEquals(Optional.of(3), back.compile());
+  }
+
+  private static EditorResult.Metadata capturedDeclarations() {
+    var names = new LinkedHashMap<String, String>();
+    names.put("second", "CHOICE");
+    names.put("first", "NUMBER");
+    names.put("middle", "RECORDS");
+    names.put("slot", "SLOT");
+    var required = Set.of("first");
+    var choices = Map.of("second", List.of("a", "b"));
+    var fields =
+        Map.of("middle", List.of(new EditorResult.Field("use", "CHOICE", List.of("home", "shop"))));
+    var kind =
+        new EditorResult.Kind(
+            "fixture",
+            "deck",
+            names,
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            required,
+            choices,
+            fields);
+    var group = new EditorResult.Group("fixture", "traffic", names, required, choices, fields);
+    return new EditorResult.Metadata(
+        List.of(kind), Map.of("lib", List.of("fixture")), List.of(), List.of(group));
   }
 
   @Test
@@ -595,11 +576,42 @@ class RestartTest {
 
   @Test
   void failedCompileRetainsReadyRecipe() throws Exception {
-    Path fixture = Path.of(System.getProperty("assembly.fixtureRoot"), "plan-directory", "one-box");
-    Files.copy(fixture.resolve("site.ae"), site.resolve("site.ae"));
-    Files.copy(fixture.resolve("floor.ae"), site.resolve("floor.ae"));
-    copyStoredInputs(fixture);
+    OneBoxEditorSite.copyTo(site);
     String source = "# 😀\n" + Files.readString(site.resolve("floor.ae"));
+    String librarySource = installLockedLibrary();
+    var timer = Executors.newSingleThreadScheduledExecutor();
+    var workers = Executors.newFixedThreadPool(2);
+    var threads = new Workspace.Threads(timer, workers);
+    var context = EditorContext.start(EditorWorkspaceTest.BOTH);
+    try {
+      CapturedFailure captured;
+      try (var first = new Workspace(site, context, threads, _ -> {})) {
+        captured = captureFailedCompile(first, source, librarySource);
+      }
+      var saved =
+          seed(
+              Map.of(
+                  "compile", new JsonInteger(3),
+                  "retained", piped(Restart.snapshot(captured.retained())),
+                  "buffers",
+                      new JsonArray(
+                          List.of(
+                              Restart.buffer(
+                                  "floor.ae", new OpenBuffers.Buffer(5, BROKEN_FLOOR))))));
+      try (var second = new Workspace(site, context, threads, _ -> {})) {
+        second.restore(Restart.read(saved).orElseThrow().seed());
+        second.start();
+        assertRestoredFailure(currentView(second), captured);
+      }
+    } finally {
+      timer.shutdownNow();
+      workers.shutdownNow();
+      assertTrue(timer.awaitTermination(5, TimeUnit.SECONDS));
+      assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS));
+    }
+  }
+
+  private String installLockedLibrary() throws IOException {
     byte[] declaration = "{\"uses\": []}\n".getBytes(StandardCharsets.UTF_8);
     byte[] shared = "# locked library\n".getBytes(StandardCharsets.UTF_8);
     var digest =
@@ -623,100 +635,76 @@ class RestartTest {
         "{\"components\": {}, \"libraries\": {\"fixture.halls\": \"sha256:"
             + digest.digits()
             + "\"}}");
-    var timer = Executors.newSingleThreadScheduledExecutor();
-    var workers = Executors.newFixedThreadPool(2);
-    var threads = new Workspace.Threads(timer, workers);
-    var context = EditorContext.start(EditorWorkspaceTest.BOTH);
-    try {
-      BoundSnapshot retained;
-      JsonObject staleProjection;
-      try (var first = new Workspace(site, context, threads, _ -> {})) {
-        first.start();
-        assertEquals(
-            Optional.of(1),
-            first.currentView().get(10, TimeUnit.SECONDS).bound().orElseThrow().compile());
-        first.open("floor.ae", new OpenBuffers.Buffer(4, source));
-        var current = first.currentView().get(10, TimeUnit.SECONDS);
-        retained = current.bound().orElseThrow();
-        assertInstanceOf(BoundSnapshot.Ready.class, retained.availability());
-        assertEquals(Optional.of(2), retained.compile());
-        assertTrue(
-            retained.inputs().orElseThrow().stream()
-                .anyMatch(input ->
-                    input.path().equals(library + "/shared.ae") && input.digest().isPresent()));
-        var currentProjection =
-            (JsonObject)
-                ((LspSession.Success)
-                        SnapshotRequests.elements(current, SourcePositions.Encoding.UTF16))
-                    .value();
-        assertEquals(JsonBoolean.FALSE, currentProjection.members().get("stale"));
-        first.change("floor.ae", new OpenBuffers.Buffer(5, "cells broken {"));
-        var failed = first.currentView().get(10, TimeUnit.SECONDS);
-        assertEquals(3, ((Workspace.Ready) failed.stage()).compile());
-        assertEquals(retained, failed.bound().orElseThrow());
-        staleProjection =
-            (JsonObject)
-                ((LspSession.Success)
-                        SnapshotRequests.elements(failed, SourcePositions.Encoding.UTF16))
-                    .value();
-        assertEquals(JsonBoolean.TRUE, staleProjection.members().get("stale"));
-        assertEquals(
-            currentProjection.members().get("versions"), staleProjection.members().get("versions"));
-        assertEquals(
-            currentProjection.members().get("elements"), staleProjection.members().get("elements"));
-      }
-      var saved =
-          seed(
-              Map.of(
-                  "compile",
-                  new JsonInteger(3),
-                  "retained",
-                  piped(Restart.snapshot(retained)),
-                  "buffers",
-                  new JsonArray(
-                      List.of(
-                          Restart.buffer(
-                              "floor.ae", new OpenBuffers.Buffer(5, "cells broken {"))))));
-      var seed = Restart.read(saved).orElseThrow().seed();
-      try (var second = new Workspace(site, context, threads, _ -> {})) {
-        second.restore(seed);
-        second.start();
-        var failed = second.currentView().get(10, TimeUnit.SECONDS);
-        var restored = failed.bound().orElseThrow();
-        assertEquals(4, ((Workspace.Ready) failed.stage()).compile());
-        assertEquals(Optional.of(2), restored.compile());
-        assertEquals(retained.id(), restored.id());
-        assertInstanceOf(BoundSnapshot.Ready.class, restored.availability());
-        assertEquals(retained.versions(), restored.versions());
-        assertEquals(retained.metadata(), restored.metadata());
-        assertEquals(retained.inputs(), restored.inputs());
-        assertEquals(retained.elements().getFirst().runs(), restored.elements().getFirst().runs());
-        assertArrayEquals(
-            retained.sources().get("floor.ae").bytes(), restored.sources().get("floor.ae").bytes());
-        var restoredProjection =
-            (JsonObject)
-                ((LspSession.Success)
-                        SnapshotRequests.elements(failed, SourcePositions.Encoding.UTF16))
-                    .value();
-        assertEquals(JsonBoolean.TRUE, restoredProjection.members().get("stale"));
-        assertEquals(staleProjection, restoredProjection);
-        assertEquals(
-            new JsonInteger(4),
-            ((JsonObject) restoredProjection.members().get("versions")).members().get("floor.ae"));
-        var positions =
-            new SourcePositions(
-                new String(restored.sources().get("floor.ae").bytes(), StandardCharsets.UTF_8),
-                SourcePositions.Encoding.UTF16);
-        assertEquals(
-            Optional.of(new SourcePositions.Position(0, 4)),
-            positions.atEnginePosition(at("floor.ae", 1, 4)));
-      }
-    } finally {
-      timer.shutdownNow();
-      workers.shutdownNow();
-      assertTrue(timer.awaitTermination(5, TimeUnit.SECONDS));
-      assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS));
-    }
+    return library + "/shared.ae";
+  }
+
+  /// The successful binding and the stale response it still supplies after a failed compile.
+  private record CapturedFailure(BoundSnapshot retained, JsonObject staleProjection) {}
+
+  private static CapturedFailure captureFailedCompile(
+      Workspace workspace, String source, String librarySource) throws Exception {
+    workspace.start();
+    assertEquals(Optional.of(1), currentView(workspace).bound().orElseThrow().compile());
+    workspace.open("floor.ae", new OpenBuffers.Buffer(4, source));
+    var current = currentView(workspace);
+    var retained = current.bound().orElseThrow();
+    assertInstanceOf(BoundSnapshot.Ready.class, retained.availability());
+    assertEquals(Optional.of(2), retained.compile());
+    assertTrue(
+        retained.inputs().orElseThrow().stream()
+            .anyMatch(input -> input.path().equals(librarySource) && input.digest().isPresent()),
+        () -> "missing captured input " + librarySource + " in " + retained.inputs());
+    var currentProjection = elements(current);
+    assertEquals(JsonBoolean.FALSE, currentProjection.members().get("stale"));
+
+    workspace.change("floor.ae", new OpenBuffers.Buffer(5, BROKEN_FLOOR));
+    var failed = currentView(workspace);
+    assertEquals(3, assertInstanceOf(Workspace.Ready.class, failed.stage()).compile());
+    assertEquals(retained, failed.bound().orElseThrow());
+    var staleProjection = elements(failed);
+    assertEquals(JsonBoolean.TRUE, staleProjection.members().get("stale"));
+    assertEquals(
+        currentProjection.members().get("versions"), staleProjection.members().get("versions"));
+    assertEquals(
+        currentProjection.members().get("elements"), staleProjection.members().get("elements"));
+    return new CapturedFailure(retained, staleProjection);
+  }
+
+  private static void assertRestoredFailure(Workspace.View failed, CapturedFailure captured) {
+    var retained = captured.retained();
+    var restored = failed.bound().orElseThrow();
+    assertEquals(4, assertInstanceOf(Workspace.Ready.class, failed.stage()).compile());
+    assertEquals(Optional.of(2), restored.compile());
+    assertEquals(retained.id(), restored.id());
+    assertInstanceOf(BoundSnapshot.Ready.class, restored.availability());
+    assertEquals(retained.versions(), restored.versions());
+    assertEquals(retained.metadata(), restored.metadata());
+    assertEquals(retained.inputs(), restored.inputs());
+    assertEquals(retained.elements().getFirst().runs(), restored.elements().getFirst().runs());
+    byte[] source = restored.sources().get("floor.ae").bytes();
+    assertArrayEquals(retained.sources().get("floor.ae").bytes(), source);
+    var restoredProjection = elements(failed);
+    assertEquals(JsonBoolean.TRUE, restoredProjection.members().get("stale"));
+    assertEquals(captured.staleProjection(), restoredProjection);
+    assertEquals(
+        new JsonInteger(4),
+        ((JsonObject) restoredProjection.members().get("versions")).members().get("floor.ae"));
+    var positions =
+        new SourcePositions(
+            new String(source, StandardCharsets.UTF_8), SourcePositions.Encoding.UTF16);
+    assertEquals(
+        Optional.of(new SourcePositions.Position(0, 4)),
+        positions.atEnginePosition(at("floor.ae", 1, 4)));
+  }
+
+  private static Workspace.View currentView(Workspace workspace) throws Exception {
+    return workspace.currentView().get(10, TimeUnit.SECONDS);
+  }
+
+  private static JsonObject elements(Workspace.View view) {
+    var reply = SnapshotRequests.elements(view, SourcePositions.Encoding.UTF16);
+    return assertInstanceOf(
+        JsonObject.class, assertInstanceOf(LspSession.Success.class, reply).value());
   }
 
   @Test

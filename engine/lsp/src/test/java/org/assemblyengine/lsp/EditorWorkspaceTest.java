@@ -1,7 +1,5 @@
 package org.assemblyengine.lsp;
 
-import static java.util.Objects.requireNonNull;
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -22,19 +20,21 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.DigestPrefix;
 import org.assemblyengine.engine.core.EditorInputs;
 import org.assemblyengine.engine.core.EditorQuery.Declaration;
+import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.lsp.SourcePositions.Encoding;
 import org.assemblyengine.lsp.SourcePositions.Position;
 import org.assemblyengine.workspace.EditorContext;
@@ -45,9 +45,6 @@ import org.junit.jupiter.api.io.TempDir;
 
 /// Tests read-only editor compiles, retained binding and buffer resynchronization.
 class EditorWorkspaceTest {
-  private static final Path FIXTURE =
-      Path.of(System.getProperty("assembly.fixtureRoot"), "plan-directory", "one-box");
-
   /// The fixture's stored snapshot and registry dump, as the command line would select them.
   static final EditorInputs BOTH =
       new EditorInputs(
@@ -64,10 +61,7 @@ class EditorWorkspaceTest {
 
   @Test
   void retainsLastBindingAndRecompilesAcceptedBufferVersions() throws Exception {
-    copy("site.ae");
-    copy("floor.ae");
-    copy(".ae/snapshots/bda553f67f242b910b86c6b2b82363ecbf609b26942769601719cf945125a3a7.json");
-    copy(".ae/registry/0fd2c7aea8b8fe911e218e2fc73dfbda98a8421aa3bb9d315ae9e4d4804c40e0.json");
+    OneBoxEditorSite.copyTo(site);
     String disk = Files.readString(site.resolve("floor.ae"));
     var timer = Executors.newSingleThreadScheduledExecutor();
     var workers = Executors.newFixedThreadPool(2);
@@ -88,77 +82,7 @@ class EditorWorkspaceTest {
       var initial = workspace.current().get(10, TimeUnit.SECONDS);
       assertTrue(initial.result().bound().isPresent());
       String originalId = workspace.view().bound().orElseThrow().id();
-      var query =
-          new EditorRequests.Query(
-              "floor.ae", java.util.Optional.of(new Position(0, 0)), Declaration.OMIT);
-      assertInstanceOf(
-          LspSession.Success.class,
-          EditorRequests.answer(
-              "textDocument/completion",
-              query,
-              workspace,
-              initial.result(),
-              Initialize.Markup.PLAINTEXT));
-      var hover =
-          (LspSession.Success)
-              EditorRequests.answer(
-                  "textDocument/hover",
-                  query,
-                  workspace,
-                  initial.result(),
-                  Initialize.Markup.PLAINTEXT);
-      var contents = (JsonObject) ((JsonObject) hover.value()).members().get("contents");
-      String hoverText = ((JsonString) contents.members().get("value")).value();
-      assertTrue(
-          hoverText.startsWith("cells <name> { box: BOX, block: RESOURCE_ID, adopt?: ADOPTION }"),
-          hoverText);
-      var symbols =
-          (LspSession.Success)
-              EditorRequests.answer(
-                  "textDocument/documentSymbol",
-                  query,
-                  workspace,
-                  initial.result(),
-                  Initialize.Markup.PLAINTEXT);
-      assertEquals(1, ((JsonArray) symbols.value()).elements().size());
-      var format =
-          (LspSession.Success)
-              EditorRequests.answer(
-                  "textDocument/formatting",
-                  query,
-                  workspace,
-                  initial.result(),
-                  Initialize.Markup.PLAINTEXT);
-      assertEquals(1, ((JsonArray) format.value()).elements().size());
-      var definition =
-          (LspSession.Success)
-              EditorRequests.answer(
-                  "textDocument/definition",
-                  query,
-                  workspace,
-                  initial.result(),
-                  Initialize.Markup.PLAINTEXT);
-      assertEquals(new JsonArray(java.util.List.of()), definition.value());
-      var references =
-          (LspSession.Success)
-              EditorRequests.answer(
-                  "textDocument/references",
-                  query,
-                  workspace,
-                  initial.result(),
-                  Initialize.Markup.PLAINTEXT);
-      assertEquals(new JsonArray(java.util.List.of()), references.value());
-      var invalid =
-          new EditorRequests.Query(
-              "floor.ae", java.util.Optional.of(new Position(10000, 0)), Declaration.OMIT);
-      assertEquals(
-          new LspSession.Failure(-32602, "Invalid params"),
-          EditorRequests.answer(
-              "textDocument/hover",
-              invalid,
-              workspace,
-              initial.result(),
-              Initialize.Markup.PLAINTEXT));
+      assertInitialEditorQueries(workspace, initial.result());
 
       workspace.open("floor.ae", new OpenBuffers.Buffer(1, "cells floor {\n"));
       var refused = workspace.current().get(10, TimeUnit.SECONDS);
@@ -189,18 +113,46 @@ class EditorWorkspaceTest {
     }
   }
 
-  private void copy(String path) throws IOException {
-    Path target = site.resolve(path);
-    Files.createDirectories(target.getParent());
-    Files.copy(FIXTURE.resolve(path), target);
+  private static void assertInitialEditorQueries(EditorWorkspace workspace, EditorResult result) {
+    var query =
+        new EditorRequests.Query("floor.ae", Optional.of(new Position(0, 0)), Declaration.OMIT);
+    Function<String, LspSession.Success> answer =
+        method ->
+            assertInstanceOf(
+                LspSession.Success.class,
+                EditorRequests.answer(
+                    method, query, workspace, result, Initialize.Markup.PLAINTEXT),
+                method);
+    var completion =
+        assertInstanceOf(JsonObject.class, answer.apply("textDocument/completion").value());
+    assertInstanceOf(JsonArray.class, completion.members().get("items"));
+    assertHoverSignature(answer.apply("textDocument/hover").value());
+    assertEquals(
+        1, ((JsonArray) answer.apply("textDocument/documentSymbol").value()).elements().size());
+    assertEquals(
+        1, ((JsonArray) answer.apply("textDocument/formatting").value()).elements().size());
+    assertEquals(new JsonArray(List.of()), answer.apply("textDocument/definition").value());
+    assertEquals(new JsonArray(List.of()), answer.apply("textDocument/references").value());
+
+    var invalid =
+        new EditorRequests.Query("floor.ae", Optional.of(new Position(10000, 0)), Declaration.OMIT);
+    assertEquals(
+        new LspSession.Failure(-32602, "Invalid params"),
+        EditorRequests.answer(
+            "textDocument/hover", invalid, workspace, result, Initialize.Markup.PLAINTEXT));
+  }
+
+  private static void assertHoverSignature(JsonValue hover) {
+    var contents = (JsonObject) ((JsonObject) hover).members().get("contents");
+    String hoverText = ((JsonString) contents.members().get("value")).value();
+    assertTrue(
+        hoverText.startsWith("cells <name> { box: BOX, block: RESOURCE_ID, adopt?: ADOPTION }"),
+        hoverText);
   }
 
   @Test
   void currentWaiterFollowsAcceptedChangesToTheirCompiledVersion() throws Exception {
-    copy("site.ae");
-    copy("floor.ae");
-    copy(".ae/snapshots/bda553f67f242b910b86c6b2b82363ecbf609b26942769601719cf945125a3a7.json");
-    copy(".ae/registry/0fd2c7aea8b8fe911e218e2fc73dfbda98a8421aa3bb9d315ae9e4d4804c40e0.json");
+    OneBoxEditorSite.copyTo(site);
     String source = Files.readString(site.resolve("floor.ae"));
     var timer = Executors.newSingleThreadScheduledExecutor();
     var workers = Executors.newSingleThreadExecutor();
@@ -244,10 +196,7 @@ class EditorWorkspaceTest {
 
   @Test
   void watchedInputsRecompileAndUnrelatedPathsLeaveTheGenerationAlone() throws Exception {
-    copy("site.ae");
-    copy("floor.ae");
-    copy(".ae/snapshots/bda553f67f242b910b86c6b2b82363ecbf609b26942769601719cf945125a3a7.json");
-    copy(".ae/registry/0fd2c7aea8b8fe911e218e2fc73dfbda98a8421aa3bb9d315ae9e4d4804c40e0.json");
+    OneBoxEditorSite.copyTo(site);
     var timer = Executors.newSingleThreadScheduledExecutor();
     var workers = Executors.newFixedThreadPool(2);
     var selectors = EditorContext.start(BOTH);
@@ -287,10 +236,7 @@ class EditorWorkspaceTest {
 
   @Test
   void watchesCapturedOldJarAndNewLockedJarAcrossLockReplacement() throws Exception {
-    copy("site.ae");
-    copy("floor.ae");
-    copy(".ae/snapshots/bda553f67f242b910b86c6b2b82363ecbf609b26942769601719cf945125a3a7.json");
-    copy(".ae/registry/0fd2c7aea8b8fe911e218e2fc73dfbda98a8421aa3bb9d315ae9e4d4804c40e0.json");
+    OneBoxEditorSite.copyTo(site);
     String oldDigest = "a".repeat(64);
     String newDigest = "b".repeat(64);
     Path oldJar = site.resolve(".ae/components/" + oldDigest + ".jar");
@@ -333,10 +279,7 @@ class EditorWorkspaceTest {
 
   @Test
   void notificationRejectsAnEntireMalformedWatchedBatch() throws Exception {
-    copy("site.ae");
-    copy("floor.ae");
-    copy(".ae/snapshots/bda553f67f242b910b86c6b2b82363ecbf609b26942769601719cf945125a3a7.json");
-    copy(".ae/registry/0fd2c7aea8b8fe911e218e2fc73dfbda98a8421aa3bb9d315ae9e4d4804c40e0.json");
+    OneBoxEditorSite.copyTo(site);
     var timer = Executors.newSingleThreadScheduledExecutor();
     var workers = Executors.newFixedThreadPool(2);
     var selectors = EditorContext.start(BOTH);
@@ -374,10 +317,7 @@ class EditorWorkspaceTest {
 
   @Test
   void operationsCompileOverlaysAndValidateRequests() throws Exception {
-    copy("site.ae");
-    copy("floor.ae");
-    copy(".ae/snapshots/bda553f67f242b910b86c6b2b82363ecbf609b26942769601719cf945125a3a7.json");
-    copy(".ae/registry/0fd2c7aea8b8fe911e218e2fc73dfbda98a8421aa3bb9d315ae9e4d4804c40e0.json");
+    OneBoxEditorSite.copyTo(site);
     var before = siteEntries();
     var timer = Executors.newSingleThreadScheduledExecutor();
     var workers = Executors.newFixedThreadPool(2);
@@ -387,115 +327,30 @@ class EditorWorkspaceTest {
       operations.initialize(new Initialize.Selection(site, Encoding.UTF16, PLAIN_CLIENT), _ -> {});
       operations.initialized();
       var elements = new LspSession.Call("ae/elements", Optional.empty());
-      var first =
-          (LspSession.Success) operations.request(elements).orElseThrow().get(10, TimeUnit.SECONDS);
-      assertEquals(JsonBoolean.FALSE, ((JsonObject) first.value()).members().get("stale"));
-      var result = (JsonObject) first.value();
-      var firstElement =
-          (JsonObject) ((JsonArray) result.members().get("elements")).elements().getFirst();
-      var range = (JsonObject) firstElement.members().get("range");
-      var cellParams =
-          new JsonObject(
-              Map.of(
-                  "path",
-                  firstElement.members().get("path"),
-                  "start",
-                  range.members().get("start"),
-                  "snapshot",
-                  result.members().get("snapshot")));
-      var cellCall = new LspSession.Call("ae/elementCells", Optional.of(cellParams));
-      var cells =
-          (LspSession.Success) operations.request(cellCall).orElseThrow().get(10, TimeUnit.SECONDS);
-      assertFalse(
-          ((JsonArray) ((JsonObject) cells.value()).members().get("runs")).elements().isEmpty());
+      var result = (JsonObject) operationResult(operations, elements);
+      assertEquals(JsonBoolean.FALSE, result.members().get("stale"));
+      var location = Optional.<JsonValue>of(elementLocation(result));
+      var cellCall = new LspSession.Call("ae/elementCells", location);
+      var cells = (JsonObject) operationResult(operations, cellCall);
+      assertFalse(((JsonArray) cells.members().get("runs")).elements().isEmpty());
+      var membersCall = new LspSession.Call("ae/workspace/members", location);
+      var members = (JsonObject) operationResult(operations, membersCall);
+      assertMemberDeclarationsMatchSettings(operations, members);
 
-      var membersCall = new LspSession.Call("ae/workspace/members", Optional.of(cellParams));
-      var members =
-          (JsonObject)
-              ((LspSession.Success)
-                      operations.request(membersCall).orElseThrow().get(10, TimeUnit.SECONDS))
-                  .value();
-      var declared = ((JsonArray) members.members().get("members")).elements();
-      assertEquals(
-          List.of("box", "block", "adopt"),
-          declared.stream()
-              .map(value -> ((JsonString) ((JsonObject) value).members().get("name")).value())
-              .toList());
-      assertEquals(JsonBoolean.FALSE, members.members().get("stale"));
-      var settingsCall = new LspSession.Call("ae/workspace/settings", Optional.empty());
-      var settings =
-          (JsonObject)
-              ((LspSession.Success)
-                      operations.request(settingsCall).orElseThrow().get(10, TimeUnit.SECONDS))
-                  .value();
-      assertEquals(members.members().get("compile"), settings.members().get("compile"));
-
-      var target =
-          new JsonObject(
-              Map.of("uri", new JsonString(site.resolve("floor.ae").toUri().toString())));
-      var position =
-          new JsonObject(Map.of("line", new JsonInteger(0), "character", new JsonInteger(0)));
-      var located = new JsonObject(Map.of("textDocument", target, "position", position));
-      var hoverCall = new LspSession.Call("textDocument/hover", Optional.of(located));
-      var hover =
-          (LspSession.Success)
-              requireNonNull(
-                  assertDoesNotThrow(
-                      () -> operations.request(hoverCall).orElseThrow().get(10, TimeUnit.SECONDS)));
-      var contents = (JsonObject) ((JsonObject) hover.value()).members().get("contents");
-      String hoverText = ((JsonString) contents.members().get("value")).value();
-      assertTrue(
-          hoverText.startsWith("cells <name> { box: BOX, block: RESOURCE_ID, adopt?: ADOPTION }"),
-          hoverText);
-      var symbolsCall =
-          new LspSession.Call(
-              "textDocument/documentSymbol",
-              Optional.of(new JsonObject(Map.of("textDocument", target))));
-      var symbols =
-          (LspSession.Success)
-              operations.request(symbolsCall).orElseThrow().get(10, TimeUnit.SECONDS);
-      assertEquals(1, ((JsonArray) symbols.value()).elements().size());
-      var options =
-          new JsonObject(Map.of("tabSize", new JsonInteger(4), "insertSpaces", JsonBoolean.TRUE));
-      var formatCall =
-          new LspSession.Call(
-              "textDocument/formatting",
-              Optional.of(new JsonObject(Map.of("textDocument", target, "options", options))));
-      var format =
-          (LspSession.Success)
-              operations.request(formatCall).orElseThrow().get(10, TimeUnit.SECONDS);
-      assertEquals(1, ((JsonArray) format.value()).elements().size());
-
-      var document =
-          new JsonObject(
-              Map.of(
-                  "uri",
-                  new JsonString(site.resolve("floor.ae").toUri().toString()),
-                  "languageId",
-                  new JsonString("ae"),
-                  "version",
-                  new JsonInteger(1),
-                  "text",
-                  new JsonString("cells floor {\n")));
+      String uri = site.resolve("floor.ae").toUri().toString();
+      assertDocumentOperations(operations, uri);
       operations.notification(
           new LspSession.Call(
-              "textDocument/didOpen",
-              Optional.of(new JsonObject(Map.of("textDocument", document)))));
-      var stale =
-          (LspSession.Success) operations.request(elements).orElseThrow().get(10, TimeUnit.SECONDS);
-      assertEquals(JsonBoolean.TRUE, ((JsonObject) stale.value()).members().get("stale"));
-      var staleMembers =
-          (JsonObject)
-              ((LspSession.Success)
-                      operations.request(membersCall).orElseThrow().get(10, TimeUnit.SECONDS))
-                  .value();
+              "textDocument/didOpen", Optional.of(openDocumentParams(uri, 1, "cells floor {\n"))));
+      var stale = (JsonObject) operationResult(operations, elements);
+      assertEquals(JsonBoolean.TRUE, stale.members().get("stale"));
+      var staleMembers = (JsonObject) operationResult(operations, membersCall);
       assertEquals(JsonBoolean.TRUE, staleMembers.members().get("stale"));
       assertEquals(members.members().get("compile"), staleMembers.members().get("compile"));
       var invalid =
           new LspSession.Call("textDocument/hover", Optional.of(new JsonObject(Map.of())));
       assertEquals(
-          new LspSession.Failure(-32602, "Invalid params"),
-          operations.request(invalid).orElseThrow().get(10, TimeUnit.SECONDS));
+          new LspSession.Failure(-32602, "Invalid params"), operationReply(operations, invalid));
     } finally {
       timer.shutdownNow();
       workers.shutdownNow();
@@ -505,12 +360,66 @@ class EditorWorkspaceTest {
     assertEquals(before, siteEntries());
   }
 
+  private static JsonObject elementLocation(JsonObject result) {
+    var element = (JsonObject) ((JsonArray) result.members().get("elements")).elements().getFirst();
+    var range = (JsonObject) element.members().get("range");
+    return new JsonObject(
+        Map.of(
+            "path", element.members().get("path"),
+            "start", range.members().get("start"),
+            "snapshot", result.members().get("snapshot")));
+  }
+
+  private static void assertMemberDeclarationsMatchSettings(
+      EditorOperations operations, JsonObject members) throws Exception {
+    var declared = ((JsonArray) members.members().get("members")).elements();
+    assertEquals(
+        List.of("box", "block", "adopt"),
+        declared.stream()
+            .map(value -> ((JsonString) ((JsonObject) value).members().get("name")).value())
+            .toList());
+    assertEquals(JsonBoolean.FALSE, members.members().get("stale"));
+    var settings =
+        (JsonObject)
+            operationResult(
+                operations, new LspSession.Call("ae/workspace/settings", Optional.empty()));
+    assertEquals(members.members().get("compile"), settings.members().get("compile"));
+  }
+
+  private static void assertDocumentOperations(EditorOperations operations, String uri)
+      throws Exception {
+    var position =
+        new JsonObject(Map.of("line", new JsonInteger(0), "character", new JsonInteger(0)));
+    var located = new JsonObject(Map.of("textDocument", document(uri), "position", position));
+    assertHoverSignature(
+        operationResult(
+            operations, new LspSession.Call("textDocument/hover", Optional.of(located))));
+    var symbols =
+        new LspSession.Call("textDocument/documentSymbol", Optional.of(documentParams(uri)));
+    assertEquals(1, ((JsonArray) operationResult(operations, symbols)).elements().size());
+    var format =
+        new LspSession.Call("textDocument/formatting", Optional.of(formattingParams(uri, 4)));
+    assertEquals(1, ((JsonArray) operationResult(operations, format)).elements().size());
+  }
+
+  private static LspSession.Reply operationReply(EditorOperations operations, LspSession.Call call)
+      throws Exception {
+    return operations
+        .request(call)
+        .orElseThrow(() -> new AssertionError("unknown method " + call.method()))
+        .get(10, TimeUnit.SECONDS);
+  }
+
+  private static JsonValue operationResult(EditorOperations operations, LspSession.Call call)
+      throws Exception {
+    return assertInstanceOf(
+            LspSession.Success.class, operationReply(operations, call), call.method())
+        .value();
+  }
+
   @Test
   void invalidDiskEncodingTakesPrecedenceOverAnOpenBuffer() throws Exception {
-    copy("site.ae");
-    copy("floor.ae");
-    copy(".ae/snapshots/bda553f67f242b910b86c6b2b82363ecbf609b26942769601719cf945125a3a7.json");
-    copy(".ae/registry/0fd2c7aea8b8fe911e218e2fc73dfbda98a8421aa3bb9d315ae9e4d4804c40e0.json");
+    OneBoxEditorSite.copyTo(site);
     String valid = Files.readString(site.resolve("floor.ae"));
     Files.write(site.resolve("floor.ae"), new byte[] {(byte) 0xff});
     var timer = Executors.newSingleThreadScheduledExecutor();
@@ -544,190 +453,99 @@ class EditorWorkspaceTest {
 
   @Test
   void framedResynchronizationWaitsForEveryBufferBeforePublishing() throws Exception {
-    copy("site.ae");
-    copy("floor.ae");
-    copy(".ae/snapshots/bda553f67f242b910b86c6b2b82363ecbf609b26942769601719cf945125a3a7.json");
-    copy(".ae/registry/0fd2c7aea8b8fe911e218e2fc73dfbda98a8421aa3bb9d315ae9e4d4804c40e0.json");
+    OneBoxEditorSite.copyTo(site);
     var before = siteEntries();
     String floor = Files.readString(site.resolve("floor.ae"));
     String siteText = Files.readString(site.resolve("site.ae"));
     String floorUri = site.resolve("floor.ae").toUri().toString();
     String siteUri = site.resolve("site.ae").toUri().toString();
 
-    var timer = Executors.newSingleThreadScheduledExecutor();
-    var workers = Executors.newSingleThreadExecutor();
-    var sessionThreads = Executors.newFixedThreadPool(2);
+    try (var client = new FramedEditorClient(BOTH)) {
+      try (var pause = client.pauseWorker()) {
+        // Both opens must be accepted before any compile can publish their diagnostics.
+        pause.awaitPaused();
+        initialize(client);
+        client.write(openDocument(floorUri, 5, "cells floor {\n"));
+        client.write(openDocument(siteUri, 3, siteText));
+        awaitUnknownRequest(client, 10);
+        pause.resume();
+      }
+      assertFalse(diagnostics(client.read(), floorUri, 5).elements().isEmpty());
 
-    var selectors = EditorContext.start(BOTH);
-    var operations = new EditorOperations(selectors, new Workspace.Threads(timer, workers));
-    var clientInput = new PipedInputStream();
-    var serverOutput = new PipedOutputStream(clientInput);
-
-    try (var serverInput = new PipedInputStream();
-        var clientOutput = new PipedOutputStream(serverInput);
-        clientInput;
-        serverOutput) {
-      var session =
-          sessionThreads.submit(() -> new LspSession(serverInput, serverOutput, operations).run());
-      var client = new LspTransport(clientInput, clientOutput);
-
-      client.write(
-          request(
-              1,
-              "initialize",
-              new JsonObject(Map.of("rootUri", new JsonString(site.toUri().toString())))));
-      readFrame(client, sessionThreads);
-      client.write(JsonRpc.notification("initialized"));
-
-      client.write(openDocument(floorUri, 5, "cells floor {\n"));
-      client.write(openDocument(siteUri, 3, siteText));
-      var diagnostics = readFrame(client, sessionThreads);
-
-      assertEquals(
-          new JsonString("textDocument/publishDiagnostics"), diagnostics.members().get("method"));
-      var diagnosticParams = (JsonObject) diagnostics.members().get("params");
-      assertEquals(new JsonString(floorUri), diagnosticParams.members().get("uri"));
-      assertEquals(new JsonInteger(5), diagnosticParams.members().get("version"));
-      assertFalse(((JsonArray) diagnosticParams.members().get("diagnostics")).elements().isEmpty());
-
-      clientOutput.write("Content-Length: 1\r\n\r\n{".getBytes(StandardCharsets.US_ASCII));
-      clientOutput.flush();
-      assertEquals(
-          JsonRpc.error(JsonNull.NULL, -32700, "Parse error"), readFrame(client, sessionThreads));
-      assertEquals(JsonRpc.notification("ae/resync"), readFrame(client, sessionThreads));
-
+      client.writeBody("{".getBytes(StandardCharsets.US_ASCII));
+      assertEquals(JsonRpc.error(JsonNull.NULL, -32700, "Parse error"), client.read());
+      assertEquals(JsonRpc.notification("ae/resync"), client.read());
+      int scheduled = client.scheduledCompiles();
       client.write(changeDocument(floorUri, 4, "bad lower version"));
       client.write(changeDocument(floorUri, 6, floor));
-      client.write(request(9, "unknown", new JsonObject(Map.of())));
-      assertEquals(
-          JsonRpc.error(new JsonInteger(9), -32601, "Method not found"),
-          readFrame(client, sessionThreads));
-
-      timer.schedule(() -> {}, 200, TimeUnit.MILLISECONDS).get(5, TimeUnit.SECONDS);
-      workers.submit(() -> {}).get(5, TimeUnit.SECONDS);
+      awaitUnknownRequest(client, 9);
+      assertEquals(scheduled, client.scheduledCompiles(), "only one buffer has resynchronized");
 
       client.write(requestWithoutParams(2, "ae/elements"));
-      assertEquals(
-          JsonRpc.error(new JsonInteger(2), -32801, "Content modified"),
-          readFrame(client, sessionThreads));
+      assertEquals(JsonRpc.error(new JsonInteger(2), -32801, "Content modified"), client.read());
 
-      client.write(
-          JsonRpc.notification(
-              "textDocument/didClose",
-              new JsonObject(
-                  Map.of("textDocument", new JsonObject(Map.of("uri", new JsonString(siteUri)))))));
+      client.write(JsonRpc.notification("textDocument/didClose", documentParams(siteUri)));
       client.write(requestWithoutParams(3, "ae/elements"));
-      var cleared = readFrame(client, sessionThreads);
-
-      assertEquals(
-          new JsonString("textDocument/publishDiagnostics"), cleared.members().get("method"));
-      var clearedParams = (JsonObject) cleared.members().get("params");
-      assertEquals(new JsonString(floorUri), clearedParams.members().get("uri"));
-      assertEquals(new JsonInteger(6), clearedParams.members().get("version"));
-      assertEquals(new JsonArray(List.of()), clearedParams.members().get("diagnostics"));
-
-      var result = (JsonObject) readFrame(client, sessionThreads).members().get("result");
-      assertEquals(JsonBoolean.FALSE, result.members().get("stale"));
-      assertEquals(
-          new JsonObject(Map.of("floor.ae", new JsonInteger(6))), result.members().get("versions"));
-
-      var started = new CountDownLatch(1);
-      var release = new CountDownLatch(1);
-      var blocker =
-          workers.submit(() -> {
-            started.countDown();
-            return release.await(10, TimeUnit.SECONDS);
-          });
-
-      try {
-        assertTrue(started.await(5, TimeUnit.SECONDS));
-
-        client.write(changeDocument(floorUri, 5, "invalid lower version"));
-        var document = new JsonObject(Map.of("uri", new JsonString(floorUri)));
-        client.write(
-            JsonRpc.notification(
-                "textDocument/didSave",
-                new JsonObject(
-                    Map.of(
-                        "textDocument", document, "text", new JsonString("invalid saved text")))));
-
-        client.write(requestWithoutParams(7, "ae/elements"));
-        client.write(request(8, "unknown", new JsonObject(Map.of())));
-        assertEquals(
-            JsonRpc.error(new JsonInteger(8), -32601, "Method not found"),
-            readFrame(client, sessionThreads));
-
-        release.countDown();
-        assertTrue(blocker.get(5, TimeUnit.SECONDS));
-        var saved = (JsonObject) readFrame(client, sessionThreads).members().get("result");
-        assertEquals(JsonBoolean.FALSE, saved.members().get("stale"));
-        assertEquals(
-            new JsonObject(Map.of("floor.ae", new JsonInteger(6))),
-            saved.members().get("versions"));
-      } finally {
-        release.countDown();
-      }
-      client.write(request(4, "shutdown", new JsonObject(Map.of())));
-      assertEquals(new JsonInteger(4), readFrame(client, sessionThreads).members().get("id"));
-      client.write(JsonRpc.notification("exit"));
-      assertEquals(0, session.get(5, TimeUnit.SECONDS));
-
-      serverOutput.close();
-      assertTrue(sessionThreads.submit(client::read).get(5, TimeUnit.SECONDS).isEmpty());
-    } finally {
-      operations.close();
-      timer.shutdownNow();
-      workers.shutdownNow();
-      sessionThreads.shutdownNow();
-
-      assertTrue(timer.awaitTermination(5, TimeUnit.SECONDS));
-      assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS));
-      assertTrue(sessionThreads.awaitTermination(5, TimeUnit.SECONDS));
+      assertEquals(new JsonArray(List.of()), diagnostics(client.read(), floorUri, 6));
+      assertCurrentFloor(client.read(), 3, 6);
+      assertSaveKeepsNewerOverlay(client, floorUri);
+      shutdown(client, 4);
     }
 
     assertEquals(before, siteEntries());
   }
 
+  private static void assertSaveKeepsNewerOverlay(FramedEditorClient client, String floorUri)
+      throws Exception {
+    try (var pause = client.pauseWorker()) {
+      pause.awaitPaused();
+      client.write(changeDocument(floorUri, 5, "invalid lower version"));
+      client.write(
+          JsonRpc.notification(
+              "textDocument/didSave",
+              new JsonObject(
+                  Map.of(
+                      "textDocument",
+                      document(floorUri),
+                      "text",
+                      new JsonString("invalid saved text")))));
+      client.write(requestWithoutParams(7, "ae/elements"));
+      awaitUnknownRequest(client, 8);
+      pause.resume();
+      assertCurrentFloor(client.read(), 7, 6);
+    }
+  }
+
+  private static JsonArray diagnostics(JsonObject notification, String uri, int version) {
+    assertEquals(
+        new JsonString("textDocument/publishDiagnostics"), notification.members().get("method"));
+    var params = assertInstanceOf(JsonObject.class, notification.members().get("params"));
+    assertEquals(new JsonString(uri), params.members().get("uri"));
+    assertEquals(new JsonInteger(version), params.members().get("version"));
+    return assertInstanceOf(JsonArray.class, params.members().get("diagnostics"));
+  }
+
+  private static void assertCurrentFloor(JsonObject response, int id, int version) {
+    var result = responseResult(response, id, JsonObject.class);
+    assertEquals(JsonBoolean.FALSE, result.members().get("stale"));
+    assertEquals(
+        new JsonObject(Map.of("floor.ae", new JsonInteger(version))),
+        result.members().get("versions"));
+  }
+
   @Test
   void framedInvalidIncrementalChangeLeavesAcceptedBufferAndDiagnosticsUnchanged()
       throws Exception {
-    copy("site.ae");
-    copy("floor.ae");
-    copy(".ae/snapshots/bda553f67f242b910b86c6b2b82363ecbf609b26942769601719cf945125a3a7.json");
-    copy(".ae/registry/0fd2c7aea8b8fe911e218e2fc73dfbda98a8421aa3bb9d315ae9e4d4804c40e0.json");
-
+    OneBoxEditorSite.copyTo(site);
     String floor = Files.readString(site.resolve("floor.ae"));
     String floorUri = site.resolve("floor.ae").toUri().toString();
-    var timer = Executors.newSingleThreadScheduledExecutor();
-    var workers = Executors.newSingleThreadExecutor();
-    var sessionThreads = Executors.newFixedThreadPool(2);
-    var selectors = EditorContext.start(BOTH);
-    var operations = new EditorOperations(selectors, new Workspace.Threads(timer, workers));
-
-    try (var serverInput = new PipedInputStream();
-        var clientOutput = new PipedOutputStream(serverInput);
-        var clientInput = new PipedInputStream();
-        var serverOutput = new PipedOutputStream(clientInput)) {
-      var session =
-          sessionThreads.submit(() -> new LspSession(serverInput, serverOutput, operations).run());
-      var client = new LspTransport(clientInput, clientOutput);
-
-      client.write(
-          request(
-              1,
-              "initialize",
-              new JsonObject(Map.of("rootUri", new JsonString(site.toUri().toString())))));
-      assertEquals(
-          JsonRpc.result(new JsonInteger(1), Initialize.result(Encoding.UTF16)),
-          readFrame(client, sessionThreads));
-      client.write(JsonRpc.notification("initialized"));
-
+    try (var client = new FramedEditorClient(BOTH)) {
+      initialize(client);
       client.write(requestWithoutParams(2, "ae/elements"));
-      readResponse(client, sessionThreads, 2);
+      responseResult(client.read(), 2, JsonObject.class);
       client.write(openDocument(floorUri, 5, floor));
       client.write(requestWithoutParams(3, "ae/elements"));
-      var accepted = readResponse(client, sessionThreads, 3);
-      var acceptedResult = (JsonObject) accepted.members().get("result");
+      var acceptedResult = responseResult(client.read(), 3, JsonObject.class);
       assertEquals(
           new JsonObject(Map.of("floor.ae", new JsonInteger(5))),
           acceptedResult.members().get("versions"));
@@ -738,67 +556,31 @@ class EditorWorkspaceTest {
 
       client.write(incrementalChangeDocument(floorUri, 6, "cells replacement {\n"));
       client.write(requestWithoutParams(4, "ae/elements"));
-
-      assertEquals(
-          JsonRpc.result(new JsonInteger(4), acceptedResult), readFrame(client, sessionThreads));
-
-      client.write(
-          request(
-              5,
-              "textDocument/formatting",
-              new JsonObject(
-                  Map.of(
-                      "textDocument",
-                      new JsonObject(Map.of("uri", new JsonString(floorUri))),
-                      "options",
-                      new JsonObject(
-                          Map.of(
-                              "insertSpaces", JsonBoolean.TRUE, "tabSize", new JsonInteger(2)))))));
-      var formatted = readResponse(client, sessionThreads, 5);
-      var edits = (JsonArray) formatted.members().get("result");
-      // The fixture's file is laid out with its box on several lines, which canonical form puts on
-      // one.
-      assertEquals(
-          new JsonString(
-              """
-              cells floor {
-                box = { min = [0, 0, 0] max = [15, 0, 15] }
-                block = "minecraft:stone"
-              }
-              """),
-          ((JsonObject) edits.elements().getFirst()).members().get("newText"));
-
-      client.write(request(6, "shutdown", new JsonObject(Map.of())));
-      readFrame(client, sessionThreads);
-      client.write(JsonRpc.notification("exit"));
-      assertEquals(0, session.get(5, TimeUnit.SECONDS));
-    } finally {
-      operations.close();
-      timer.shutdownNow();
-      workers.shutdownNow();
-      sessionThreads.shutdownNow();
-
-      assertTrue(timer.awaitTermination(5, TimeUnit.SECONDS));
-      assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS));
-      assertTrue(sessionThreads.awaitTermination(5, TimeUnit.SECONDS));
+      assertEquals(JsonRpc.result(new JsonInteger(4), acceptedResult), client.read());
+      assertFormatsAcceptedFloor(client, floorUri);
+      shutdown(client, 6);
     }
   }
 
-  private static JsonObject readFrame(LspTransport client, ExecutorService threads)
+  private static void assertFormatsAcceptedFloor(FramedEditorClient client, String floorUri)
       throws Exception {
-    var frame = threads.submit(client::read).get(10, TimeUnit.SECONDS).orElseThrow();
-
-    return (JsonObject) ((ReadResult.Accepted) frame.body()).value();
+    client.write(request(5, "textDocument/formatting", formattingParams(floorUri, 2)));
+    var edits = responseResult(client.read(), 5, JsonArray.class);
+    // The canonical edit joins the fixture's multi-line box onto one line.
+    assertEquals(
+        new JsonString(
+            """
+            cells floor {
+              box = { min = [0, 0, 0] max = [15, 0, 15] }
+              block = "minecraft:stone"
+            }
+            """),
+        ((JsonObject) edits.elements().getFirst()).members().get("newText"));
   }
 
-  private static JsonObject readResponse(LspTransport client, ExecutorService threads, int id)
-      throws Exception {
-    JsonObject response;
-    do {
-      response = readFrame(client, threads);
-    } while (!new JsonInteger(id).equals(response.members().get("id")));
-
-    return response;
+  private static <T extends JsonValue> T responseResult(JsonObject frame, int id, Class<T> type) {
+    assertEquals(new JsonInteger(id), frame.members().get("id"), frame::toString);
+    return assertInstanceOf(type, frame.members().get("result"), frame::toString);
   }
 
   private static JsonObject requestWithoutParams(int id, String method) {
@@ -813,6 +595,10 @@ class EditorWorkspaceTest {
   }
 
   private static JsonObject openDocument(String uri, int version, String text) {
+    return JsonRpc.notification("textDocument/didOpen", openDocumentParams(uri, version, text));
+  }
+
+  private static JsonObject openDocumentParams(String uri, int version, String text) {
     var document =
         new JsonObject(
             Map.of(
@@ -825,8 +611,22 @@ class EditorWorkspaceTest {
                 "text",
                 new JsonString(text)));
 
-    return JsonRpc.notification(
-        "textDocument/didOpen", new JsonObject(Map.of("textDocument", document)));
+    return new JsonObject(Map.of("textDocument", document));
+  }
+
+  private static JsonObject document(String uri) {
+    return new JsonObject(Map.of("uri", new JsonString(uri)));
+  }
+
+  private static JsonObject documentParams(String uri) {
+    return new JsonObject(Map.of("textDocument", document(uri)));
+  }
+
+  private static JsonObject formattingParams(String uri, int tabSize) {
+    var options =
+        new JsonObject(
+            Map.of("insertSpaces", JsonBoolean.TRUE, "tabSize", new JsonInteger(tabSize)));
+    return new JsonObject(Map.of("textDocument", document(uri), "options", options));
   }
 
   private static JsonObject changeDocument(String uri, int version, String text) {
@@ -853,10 +653,7 @@ class EditorWorkspaceTest {
 
   @Test
   void servesRealCompiledElementsThroughFramedSession() throws Exception {
-    copy("site.ae");
-    copy("floor.ae");
-    copy(".ae/snapshots/bda553f67f242b910b86c6b2b82363ecbf609b26942769601719cf945125a3a7.json");
-    copy(".ae/registry/0fd2c7aea8b8fe911e218e2fc73dfbda98a8421aa3bb9d315ae9e4d4804c40e0.json");
+    OneBoxEditorSite.copyTo(site);
     var before = siteEntries();
     var sessionThreads = Executors.newFixedThreadPool(2);
     try (var serverInput = new PipedInputStream();
@@ -908,97 +705,43 @@ class EditorWorkspaceTest {
 
   @Test
   void cancelsPendingFramedWorkspaceRequestWithoutALaterSuccess() throws Exception {
-    copy("site.ae");
-    copy("floor.ae");
-    copy(".ae/snapshots/bda553f67f242b910b86c6b2b82363ecbf609b26942769601719cf945125a3a7.json");
-    copy(".ae/registry/0fd2c7aea8b8fe911e218e2fc73dfbda98a8421aa3bb9d315ae9e4d4804c40e0.json");
-    var timer = Executors.newSingleThreadScheduledExecutor();
-    var workers = Executors.newSingleThreadExecutor();
-    var sessionThreads = Executors.newFixedThreadPool(2);
-    var started = new CountDownLatch(1);
-    var release = new CountDownLatch(1);
-    var blocker =
-        workers.submit(() -> {
-          started.countDown();
-          return release.await(10, TimeUnit.SECONDS);
-        });
-    var selectors = EditorContext.start(BOTH);
-    var operations = new EditorOperations(selectors, new Workspace.Threads(timer, workers));
-    var clientInput = new PipedInputStream();
-    var serverOutput = new PipedOutputStream(clientInput);
-    try (var serverInput = new PipedInputStream();
-        var clientOutput = new PipedOutputStream(serverInput);
-        clientInput;
-        serverOutput) {
-      assertTrue(started.await(5, TimeUnit.SECONDS));
-      var session =
-          sessionThreads.submit(() -> new LspSession(serverInput, serverOutput, operations).run());
-      var client = new LspTransport(clientInput, clientOutput);
-      client.write(
-          request(
-              1,
-              "initialize",
-              new JsonObject(Map.of("rootUri", new JsonString(site.toUri().toString())))));
-      var initialized = sessionThreads.submit(client::read).get(5, TimeUnit.SECONDS).orElseThrow();
-      assertEquals(
-          new JsonInteger(1),
-          ((JsonObject) ((ReadResult.Accepted) initialized.body()).value()).members().get("id"));
-      client.write(JsonRpc.notification("initialized"));
-      client.write(
-          new JsonObject(
-              Map.of(
-                  "jsonrpc",
-                  new JsonString("2.0"),
-                  "id",
-                  new JsonInteger(7),
-                  "method",
-                  new JsonString("ae/elements"))));
-      client.write(request(8, "unknown", new JsonObject(Map.of())));
-      var barrier = sessionThreads.submit(client::read).get(5, TimeUnit.SECONDS).orElseThrow();
-      assertEquals(
-          JsonRpc.error(new JsonInteger(8), -32601, "Method not found"),
-          ((ReadResult.Accepted) barrier.body()).value());
+    OneBoxEditorSite.copyTo(site);
+    try (var client = new FramedEditorClient(BOTH);
+        var pause = client.pauseWorker()) {
+      pause.awaitPaused();
+      initialize(client);
+      client.write(requestWithoutParams(7, "ae/elements"));
+      awaitUnknownRequest(client, 8);
       client.write(
           JsonRpc.notification(
               "$/cancelRequest", new JsonObject(Map.of("id", new JsonInteger(7)))));
-      var cancelled = sessionThreads.submit(client::read).get(5, TimeUnit.SECONDS).orElseThrow();
-      assertEquals(
-          JsonRpc.error(new JsonInteger(7), -32800, "Request cancelled"),
-          ((ReadResult.Accepted) cancelled.body()).value());
-      release.countDown();
-      assertTrue(blocker.get(5, TimeUnit.SECONDS));
-      client.write(
-          new JsonObject(
-              Map.of(
-                  "jsonrpc",
-                  new JsonString("2.0"),
-                  "id",
-                  new JsonInteger(9),
-                  "method",
-                  new JsonString("ae/elements"))));
-      var current = sessionThreads.submit(client::read).get(10, TimeUnit.SECONDS).orElseThrow();
-      assertEquals(
-          new JsonInteger(9),
-          ((JsonObject) ((ReadResult.Accepted) current.body()).value()).members().get("id"));
-      client.write(request(10, "shutdown", new JsonObject(Map.of())));
-      var shutdown = sessionThreads.submit(client::read).get(5, TimeUnit.SECONDS).orElseThrow();
-      assertEquals(
-          new JsonInteger(10),
-          ((JsonObject) ((ReadResult.Accepted) shutdown.body()).value()).members().get("id"));
-      client.write(JsonRpc.notification("exit"));
-      assertEquals(0, session.get(5, TimeUnit.SECONDS));
-      serverOutput.close();
-      assertTrue(sessionThreads.submit(client::read).get(5, TimeUnit.SECONDS).isEmpty());
-    } finally {
-      release.countDown();
-      operations.close();
-      timer.shutdownNow();
-      workers.shutdownNow();
-      sessionThreads.shutdownNow();
-      assertTrue(timer.awaitTermination(5, TimeUnit.SECONDS));
-      assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS));
-      assertTrue(sessionThreads.awaitTermination(5, TimeUnit.SECONDS));
+      assertEquals(JsonRpc.error(new JsonInteger(7), -32800, "Request cancelled"), client.read());
+      pause.resume();
+      client.write(requestWithoutParams(9, "ae/elements"));
+      responseResult(client.read(), 9, JsonObject.class);
+      shutdown(client, 10);
     }
+  }
+
+  private void initialize(FramedEditorClient client) throws Exception {
+    var root = new JsonObject(Map.of("rootUri", new JsonString(site.toUri().toString())));
+    client.write(request(1, "initialize", root));
+    assertEquals(
+        JsonRpc.result(new JsonInteger(1), Initialize.result(Encoding.UTF16)), client.read());
+    client.write(JsonRpc.notification("initialized"));
+  }
+
+  /// The unknown-method reply follows every earlier input on the session's reader thread.
+  private static void awaitUnknownRequest(FramedEditorClient client, int id) throws Exception {
+    client.write(request(id, "unknown", new JsonObject(Map.of())));
+    assertEquals(JsonRpc.error(new JsonInteger(id), -32601, "Method not found"), client.read());
+  }
+
+  private static void shutdown(FramedEditorClient client, int id) throws Exception {
+    client.write(request(id, "shutdown", new JsonObject(Map.of())));
+    assertEquals(JsonRpc.result(new JsonInteger(id), JsonNull.NULL), client.read());
+    client.write(JsonRpc.notification("exit"));
+    client.awaitExit();
   }
 
   /// Captures every site entry and the exact bytes of each regular file.

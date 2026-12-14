@@ -3,7 +3,6 @@ package org.assemblyengine.engine.plan;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -14,13 +13,15 @@ import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
@@ -38,8 +39,13 @@ import org.assemblyengine.engine.store.StoredNames;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 /// Executes the component lifetime traces against real captures and editor compiles.
+///
+/// HeldLoad installs a process-wide hook. Only one trace may hold it at a time.
+@Execution(ExecutionMode.SAME_THREAD)
 class LspLifetimeConformanceTest {
   private static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"));
   private static final String BUILD = Fingerprint.of(new byte[0]).text();
@@ -86,20 +92,17 @@ class LspLifetimeConformanceTest {
             ((ReadResult.Accepted) CanonicalJson.readValue(Files.readAllBytes(file))).value();
     var events = (JsonArray) trace.members().get("events");
     assertFalse(events.elements().isEmpty());
-    var runner = new Runner(site);
-    try {
+    try (var runner = new Runner(site)) {
       for (var value : events.elements()) {
         var event = (JsonObject) value;
         runner.apply(event);
         if (!string(event, "op").equals("finish")) runner.retained(event);
       }
-    } finally {
-      runner.close();
     }
   }
 
   /// Holds one site's actual session and the compile held at its registry load.
-  private static final class Runner {
+  private static final class Runner implements AutoCloseable {
     private final Path site;
     private final Path jar;
     private final byte[] lock;
@@ -109,11 +112,7 @@ class LspLifetimeConformanceTest {
     private final Map<String, Object> fingerprints = new HashMap<>();
     private final Set<Object> loads = new HashSet<>();
     private final Set<String> loadNames = new HashSet<>();
-    private final AtomicReference<Planner.Compilation> result = new AtomicReference<>();
-    private final AtomicReference<Throwable> failure = new AtomicReference<>();
-    private final AtomicBoolean endedInterrupted = new AtomicBoolean();
-    private Thread worker;
-    private HeldLoad held;
+    private HeldCompile compile;
     private ComponentRegistry.Inspection original;
     private String running;
     private boolean cancelled;
@@ -148,7 +147,7 @@ class LspLifetimeConformanceTest {
         case "cancel" -> {
           assertEquals(running, string(event, "id"));
           cancelled = true;
-          worker.interrupt();
+          compile.worker.interrupt();
         }
         case "finish" -> finish(event);
         case "release" -> assertEquals(running, string(event, "id"));
@@ -161,48 +160,57 @@ class LspLifetimeConformanceTest {
     private void capture(JsonObject event) throws Exception {
       String lockKind = string(event, "lock");
       String jarKind = string(event, "jar");
-      if (lockKind.equals("absent")) Files.deleteIfExists(site.resolve("ae.lock"));
-      else
-        Files.write(
-            site.resolve("ae.lock"),
-            switch (lockKind) {
-              case "original" -> lock;
-              case "changed" ->
-                  (new String(lock, StandardCharsets.UTF_8) + " ").getBytes(StandardCharsets.UTF_8);
-              case "invalid" -> "{".getBytes(StandardCharsets.UTF_8);
-              default -> throw new AssertionError(lockKind);
-            });
-      if (jarKind.equals("absent")) Files.deleteIfExists(jar);
-      else
-        Files.write(
-            jar,
-            jarKind.equals("original")
-                ? archive
-                : java.util.Arrays.copyOf(archive, archive.length + 1));
-      if (original != null && !jarKind.equals("original")) {
+      writeCaptureInputs(lockKind, jarKind);
+      boolean originalJar = jarKind.equals("original");
+      if (original != null && !originalJar) {
         assertArrayEquals(archive, original.jarBytes().values().iterator().next());
       }
       try (var inspection = session.inspect(site)) {
-        Object generation = field(inspection, "generation");
-        Object known = generations.putIfAbsent(string(event, "generation"), generation);
-        if (known != null) assertSame(known, generation);
-        Object previous = fingerprints.putIfAbsent(string(event, "fingerprint"), generation);
-        if (previous != null) assertSame(previous, generation);
-        else assertEquals(fingerprints.size(), new HashSet<>(fingerprints.values()).size());
-        String expected = string(event, "outcome");
-        if (expected.equals("fresh") || expected.equals("empty")) {
-          var loaded = ((Outcome.Done<Loaded>) inspection.outcome()).value();
-          if (expected.equals("fresh")) assertTrue(loads.add(loaded.registrations().getFirst()));
-          else assertTrue(loaded.registrations().isEmpty());
-        } else {
-          var finding = ((Outcome.Refused<Loaded>) inspection.outcome()).findings().getFirst();
-          assertEquals(expected, finding.code().text() + ":" + finding.cause().text());
-        }
-        if (jarKind.equals("original")
-            && !lockKind.equals("invalid")
-            && !lockKind.equals("absent")) {
+        assertCaptureIdentity(event, field(inspection, "generation"));
+        assertCaptureOutcome(string(event, "outcome"), inspection.outcome());
+        if (originalJar && !lockKind.equals("invalid") && !lockKind.equals("absent")) {
           assertArrayEquals(archive, inspection.jarBytes().values().iterator().next());
           if (original == null) original = inspection;
+        }
+      }
+    }
+
+    private void writeCaptureInputs(String lockKind, String jarKind) throws IOException {
+      Path lockPath = site.resolve("ae.lock");
+      switch (lockKind) {
+        case "absent" -> Files.deleteIfExists(lockPath);
+        case "original" -> Files.write(lockPath, lock);
+        case "changed" ->
+            Files.write(lockPath, (text(lock) + " ").getBytes(StandardCharsets.UTF_8));
+        case "invalid" -> Files.writeString(lockPath, "{");
+        default -> throw new AssertionError(lockKind);
+      }
+      switch (jarKind) {
+        case "absent" -> Files.deleteIfExists(jar);
+        case "original" -> Files.write(jar, archive);
+        case "changed" -> Files.write(jar, Arrays.copyOf(archive, archive.length + 1));
+        default -> throw new AssertionError(jarKind);
+      }
+    }
+
+    private void assertCaptureIdentity(JsonObject event, Object generation) {
+      Object known = generations.putIfAbsent(string(event, "generation"), generation);
+      if (known != null) assertSame(known, generation);
+      Object previous = fingerprints.putIfAbsent(string(event, "fingerprint"), generation);
+      if (previous != null) assertSame(previous, generation);
+      else assertEquals(fingerprints.size(), new HashSet<>(fingerprints.values()).size());
+    }
+
+    private void assertCaptureOutcome(String expected, Outcome<Loaded> outcome) {
+      switch (expected) {
+        case "fresh" ->
+            assertTrue(
+                loads.add(((Outcome.Done<Loaded>) outcome).value().registrations().getFirst()));
+        case "empty" ->
+            assertTrue(((Outcome.Done<Loaded>) outcome).value().registrations().isEmpty());
+        default -> {
+          var finding = ((Outcome.Refused<Loaded>) outcome).findings().getFirst();
+          assertEquals(expected, finding.code().text() + ":" + finding.cause().text());
         }
       }
     }
@@ -210,6 +218,7 @@ class LspLifetimeConformanceTest {
     /// Starts an editor compile on its own thread and holds it once its load has captured the
     /// inputs.
     private void start(JsonObject event) throws Exception {
+      assertTrue(compile == null, "the previous compile must finish before starting another");
       running = string(event, "id");
       assertTrue(
           ((Map<?, ?>) field(session, "generations"))
@@ -217,43 +226,12 @@ class LspLifetimeConformanceTest {
       assertTrue(loadNames.add(string(event, "load")));
       cancelled = false;
 
-      worker = compileThread();
-      held = HeldLoad.of(worker);
-      worker.start();
-      awaitHeld(held::awaitCaptured);
-    }
-
-    /// Builds the thread that compiles the stored snapshot for the editor and records how it ended.
-    private Thread compileThread() throws IOException {
       var planner = new Planner(site, BUILD, session);
       var snapshot = stored(site.resolve(".ae/snapshots"));
       var registry = stored(site.resolve(".ae/registry"));
-      return Thread.ofPlatform()
-          .name("lifetime-compile")
-          .daemon()
-          .unstarted(() -> compile(planner, snapshot, registry));
-    }
-
-    /// Runs on the compile thread. A compile that ignores its interrupt still ends with the flag
-    /// set, which the test reads to learn that the cancel reached it.
-    private void compile(Planner planner, DigestPrefix snapshot, DigestPrefix registry) {
-      try {
-        result.set(planner.compileForEditor(snapshot, registry, Map.of()));
-        endedInterrupted.set(Thread.currentThread().isInterrupted());
-      } catch (Throwable error) {
-        failure.set(error);
-      }
-    }
-
-    /// Waits for the compile to reach a hold point, and reports how it died if it never does.
-    private void awaitHeld(HeldWait wait) throws InterruptedException {
-      try {
-        wait.await();
-      } catch (IllegalStateException unreached) {
-        Throwable died = failure.get();
-        if (died != null) unreached.addSuppressed(died);
-        throw unreached;
-      }
+      compile = new HeldCompile(planner, snapshot, registry);
+      compile.worker.start();
+      compile.awaitHeld(compile.held::awaitCaptured);
     }
 
     /// Lets the held compile run to its inspection's close, checks the retained generations there,
@@ -261,23 +239,19 @@ class LspLifetimeConformanceTest {
     /// fixture expects one lowering, and both products of the compile's lowering.
     private void finish(JsonObject event) throws Exception {
       assertEquals(running, string(event, "id"));
-      held.releaseCaptured();
-      awaitHeld(held::awaitClosing);
+      compile.held.releaseCaptured();
+      compile.awaitHeld(compile.held::awaitClosing);
       retained(event);
-      held.releaseClosing();
+      compile.held.releaseClosing();
+      var completed = compile.completed();
+      close();
 
-      worker.join(10_000);
-      assertFalse(worker.isAlive());
-      held.close();
-
-      assertNull(failure.get());
-      assertEquals(cancelled, endedInterrupted.get());
+      assertEquals(cancelled, completed.interrupted());
       assertEquals("once", string(event, "kind"));
       assertEquals(1, ((JsonInteger) event.members().get("lowerings")).value());
 
-      var compilation = result.get();
-      assertEditor(compilation, event);
-      assertPlan(compilation, event);
+      assertEditor(completed.compilation(), event);
+      assertPlan(completed.compilation(), event);
     }
 
     private static void assertEditor(Planner.Compilation compilation, JsonObject event) {
@@ -318,9 +292,63 @@ class LspLifetimeConformanceTest {
               .containsAll(expected));
     }
 
-    void close() throws Exception {
-      if (held != null) held.close();
-      if (worker != null) worker.join(10_000);
+    @Override
+    public void close() {
+      if (compile != null) {
+        compile.close();
+        compile = null;
+      }
+    }
+  }
+
+  /// The compile product and whether cancellation was still visible when it returned.
+  private record CompletedCompile(Planner.Compilation compilation, boolean interrupted) {}
+
+  /// Owns the hook and the result of a single worker, including any failure before publication.
+  private static final class HeldCompile implements AutoCloseable {
+    private final FutureTask<CompletedCompile> result;
+    private final Thread worker;
+    private final HeldLoad held;
+
+    HeldCompile(Planner planner, DigestPrefix snapshot, DigestPrefix registry) {
+      result =
+          new FutureTask<>(() -> {
+            var compilation = planner.compileForEditor(snapshot, registry, Map.of());
+            // The held load preserves the interrupt so the trace can check that cancel reached it.
+            return new CompletedCompile(compilation, Thread.currentThread().isInterrupted());
+          });
+      worker = Thread.ofPlatform().name("lifetime-compile").daemon().unstarted(result);
+      held = HeldLoad.of(worker);
+    }
+
+    void awaitHeld(HeldWait wait) throws InterruptedException {
+      try {
+        wait.await();
+      } catch (IllegalStateException unreached) {
+        if (result.state() == Future.State.FAILED) unreached.addSuppressed(result.exceptionNow());
+        throw unreached;
+      }
+    }
+
+    CompletedCompile completed() throws Exception {
+      join();
+      return result.get();
+    }
+
+    private void join() throws InterruptedException {
+      assertTrue(worker.join(Duration.ofSeconds(10)), "the compile thread did not exit");
+    }
+
+    @Override
+    public void close() {
+      held.close();
+      if (!worker.isAlive()) return;
+      try {
+        join();
+      } catch (InterruptedException interrupted) {
+        Thread.currentThread().interrupt();
+        throw new AssertionError("interrupted while joining the compile thread", interrupted);
+      }
     }
   }
 

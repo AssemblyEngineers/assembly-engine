@@ -27,6 +27,7 @@ import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
@@ -434,13 +435,21 @@ class DesignRecipeCodecTest {
 
   @Test
   void rejectsMalformedRecipe() {
-    byte[] valid =
-        Engine.encodeDesignRecipe(
-            recipe(List.of(), new TreeMap<>(), List.of(), Set.of(), PlanData.airChunk()));
-    JsonObject root = (JsonObject) ((ReadResult.Accepted) CanonicalJson.read(valid)).value();
+    var root =
+        encodedRecipe(recipe(List.of(), new TreeMap<>(), List.of(), Set.of(), PlanData.airChunk()));
     assertThrows(EngineFault.class, () -> Engine.decodeDesignRecipe(new byte[] {1}));
     assertRefused(root, "version", new JsonInteger(2));
     assertRefused(root, "registry", new JsonObject(Map.of()));
+    assertMalformedSnapshotRefused(root);
+    assertRefused(root, "setting_boxes", new JsonArray(List.of(new JsonString("missing"))));
+    assertRefused(root, "held", new JsonArray(List.of(new JsonString("a"), new JsonString("a"))));
+    assertInvalidFamilyPhysicsRefused(root);
+    assertUnknownSharedSourceRefused(root);
+    assertMalformedBoxesRefused();
+    assertDuplicateSparseCellRefused();
+  }
+
+  private static void assertMalformedSnapshotRefused(JsonObject root) {
     assertRefused(root, "snapshot", new JsonObject(Map.of()));
     var snapshot = (JsonObject) root.members().get("snapshot");
     assertRefused(root, "snapshot", replace(snapshot, "kind", new JsonString("future")));
@@ -453,8 +462,9 @@ class DesignRecipeCodecTest {
             snapshot,
             "tiles",
             new JsonArray(List.of(replace(tile, "chunks", new JsonArray(List.of()))))));
-    assertRefused(root, "setting_boxes", new JsonArray(List.of(new JsonString("missing"))));
-    assertRefused(root, "held", new JsonArray(List.of(new JsonString("a"), new JsonString("a"))));
+  }
+
+  private static void assertInvalidFamilyPhysicsRefused(JsonObject root) {
     var families = (JsonObject) root.members().get("families");
     var physics =
         new JsonObject(
@@ -467,30 +477,31 @@ class DesignRecipeCodecTest {
                         "kept",
                         new JsonObject(Map.of("persistent", new JsonString("true")))))));
     assertRefused(root, "families", replace(families, "physics", physics));
-    assertRefused(
-        root,
-        "shared",
-        new JsonArray(
-            List.of(
-                new JsonObject(
-                    Map.of(
-                        "at",
-                        new JsonArray(
-                            List.of(new JsonInteger(0), new JsonInteger(0), new JsonInteger(0))),
-                        "kind",
-                        new JsonString("won"),
-                        "source",
-                        new JsonString("missing"),
-                        "content",
-                        new JsonObject(
-                            Map.of(
-                                "block",
-                                new JsonString("minecraft:stone"),
-                                "properties",
-                                new JsonObject(Map.of()),
-                                "payload",
-                                org.assemblyengine.canonical.json.JsonNull.NULL)))))));
+  }
 
+  private static void assertUnknownSharedSourceRefused(JsonObject root) {
+    var at = new JsonArray(List.of(new JsonInteger(0), new JsonInteger(0), new JsonInteger(0)));
+    var content =
+        new JsonObject(
+            Map.of(
+                "block", new JsonString("minecraft:stone"),
+                "properties", new JsonObject(Map.of()),
+                "payload", JsonNull.NULL));
+    var shared =
+        new JsonObject(
+            Map.of(
+                "at",
+                at,
+                "kind",
+                new JsonString("won"),
+                "source",
+                new JsonString("missing"),
+                "content",
+                content));
+    assertRefused(root, "shared", new JsonArray(List.of(shared)));
+  }
+
+  private static void assertMalformedBoxesRefused() {
     var at = new Position(0, 0, 0);
     var box =
         new RecipeData.BoxElement(
@@ -498,21 +509,21 @@ class DesignRecipeCodecTest {
             new Box(at, at),
             new Composition.Block(
                 "minecraft:stone", Optional.empty(), Map.of(), Optional.empty(), Optional.empty()));
-    byte[] withBox =
-        Engine.encodeDesignRecipe(
+    JsonObject boxed =
+        encodedRecipe(
             recipe(List.of(box), new TreeMap<>(), List.of("wall"), Set.of(), PlanData.airChunk()));
-    JsonObject boxed = (JsonObject) ((ReadResult.Accepted) CanonicalJson.read(withBox)).value();
-    JsonValue encodedBox = ((JsonArray) boxed.members().get("boxes")).elements().getFirst();
+    var encodedBox = (JsonObject) ((JsonArray) boxed.members().get("boxes")).elements().getFirst();
     assertRefused(boxed, "boxes", new JsonArray(List.of(encodedBox, encodedBox)));
-    var invalidBox = new LinkedHashMap<>(((JsonObject) encodedBox).members());
-    invalidBox.put(
-        "max",
+    var outsideIntRange =
         new JsonArray(
-            List.of(new JsonInteger(Long.MAX_VALUE), new JsonInteger(0), new JsonInteger(0))));
-    assertRefused(boxed, "boxes", new JsonArray(List.of(new JsonObject(invalidBox))));
+            List.of(new JsonInteger(Long.MAX_VALUE), new JsonInteger(0), new JsonInteger(0)));
+    assertRefused(
+        boxed, "boxes", new JsonArray(List.of(replace(encodedBox, "max", outsideIntRange))));
+  }
 
+  private static void assertDuplicateSparseCellRefused() {
     var cells = new TreeMap<Position, Content>();
-    cells.put(at, new Content.Plain("minecraft:stone", Map.of()));
+    cells.put(new Position(0, 0, 0), new Content.Plain("minecraft:stone", Map.of()));
     var sparse = new RecipeData.SparseElement("sparse", cells);
     var sparseRecipe =
         new RecipeData(
@@ -525,10 +536,7 @@ class DesignRecipeCodecTest {
             PlanData.airChunk(),
             PlanData.supported(),
             FamilyDeclarations.NONE);
-    JsonObject sparseRoot =
-        (JsonObject)
-            ((ReadResult.Accepted) CanonicalJson.read(Engine.encodeDesignRecipe(sparseRecipe)))
-                .value();
+    JsonObject sparseRoot = encodedRecipe(sparseRecipe);
     JsonObject encodedSparse =
         (JsonObject) ((JsonArray) sparseRoot.members().get("sparse")).elements().getFirst();
     JsonValue encodedCell =
@@ -540,6 +548,11 @@ class DesignRecipeCodecTest {
             List.of(
                 replace(
                     encodedSparse, "cells", new JsonArray(List.of(encodedCell, encodedCell))))));
+  }
+
+  private static JsonObject encodedRecipe(RecipeData recipe) {
+    return (JsonObject)
+        ((ReadResult.Accepted) CanonicalJson.read(Engine.encodeDesignRecipe(recipe))).value();
   }
 
   @Test
@@ -568,7 +581,10 @@ class DesignRecipeCodecTest {
 
   private static void assertRefused(JsonObject root, String key, JsonValue value) {
     byte[] bytes = CanonicalJson.write(replace(root, key, value));
-    assertThrows(EngineFault.class, () -> Engine.decodeDesignRecipe(bytes));
+    assertThrows(
+        EngineFault.class,
+        () -> Engine.decodeDesignRecipe(bytes),
+        () -> "accepted malformed " + key + " = " + value);
   }
 
   private static JsonObject replace(JsonObject root, String key, JsonValue value) {

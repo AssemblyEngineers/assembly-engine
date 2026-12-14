@@ -503,9 +503,46 @@ class CheckpointCodecTest {
     byte[] bytes =
         Files.readAllBytes(
             Path.of(System.getProperty("assembly.fixtureRoot"), "lowering", "base", "site", path));
-    var world =
-        new EditorResult.WorldSelection.Selected(
-            path, Map.of(path, new EditorResult.Source(bytes)));
+    var world = selectedWorld(path, bytes);
+    var inputs = List.of(new EditorResult.Input("snapshot", path, Optional.of(digest)));
+    var selected =
+        assertInstanceOf(
+            EditorResult.WorldSelection.Selected.class,
+            roundTripWorldSelection(snapshotWithWorld(world, inputs)));
+    assertEquals(path, selected.path());
+    assertArrayEquals(bytes, selected.files().get(path).bytes());
+
+    byte[] changedBytes = bytes.clone();
+    changedBytes[0] ^= 1;
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> snapshotWithWorld(selectedWorld(path, changedBytes), inputs),
+        "the selected bytes must match the captured input digest");
+
+    var otherInput =
+        List.of(new EditorResult.Input("snapshot", path, Optional.of("a".repeat(DIGEST_LENGTH))));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> snapshotWithWorld(world, otherInput),
+        "a different digest cannot name the selected bytes");
+
+    var absent = new EditorResult.WorldSelection.Absent();
+    assertInstanceOf(
+        EditorResult.WorldSelection.Absent.class,
+        roundTripWorldSelection(snapshotWithWorld(absent, List.of())));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> snapshotWithWorld(absent, inputs),
+        "a captured snapshot input requires a selected world");
+  }
+
+  private static EditorResult.WorldSelection.Selected selectedWorld(String path, byte[] bytes) {
+    return new EditorResult.WorldSelection.Selected(
+        path, Map.of(path, new EditorResult.Source(bytes)));
+  }
+
+  private static BoundSnapshot snapshotWithWorld(
+      EditorResult.WorldSelection world, List<EditorResult.Input> inputs) {
     var constraints =
         new EditorResult.SiteConstraints(
             new EditorResult.Box(SITE_ORIGIN, SITE_ORIGIN, SITE_ORIGIN, UNIT, UNIT, UNIT),
@@ -514,119 +551,28 @@ class CheckpointCodecTest {
     var capture =
         new EditorResult.AuthoringCapture(
             Map.of(), Map.of(), Map.of(), Map.of(), Optional.of(constraints));
-    var snapshot =
-        new BoundSnapshot(
-            "snap",
-            Map.of(),
-            Map.of(),
-            List.of(),
-            Optional.of(CHECKPOINT_SCHEMA_VERSION),
-            Optional.empty(),
-            List.of(),
-            Optional.of(List.of(new EditorResult.Input("snapshot", path, Optional.of(digest)))),
-            new BoundSnapshot.Unknown(),
-            Optional.empty(),
-            Optional.of(capture));
+    return new BoundSnapshot(
+        "snap",
+        Map.of(),
+        Map.of(),
+        List.of(),
+        Optional.of(CHECKPOINT_SCHEMA_VERSION),
+        Optional.empty(),
+        List.of(),
+        Optional.of(inputs),
+        new BoundSnapshot.Unknown(),
+        Optional.empty(),
+        Optional.of(capture));
+  }
 
-    var encoded = CheckpointCodec.write(snapshot);
-    var restored =
-        CheckpointCodec.read(encoded).authoring().orElseThrow().constraints().orElseThrow();
-    var selected =
-        assertInstanceOf(
-            EditorResult.WorldSelection.Selected.class, restored.world().orElseThrow());
-    assertEquals(path, selected.path());
-    assertArrayEquals(bytes, selected.files().get(path).bytes());
-
-    byte[] changedBytes = bytes.clone();
-    changedBytes[0] ^= 1;
-    var changedWorld =
-        new EditorResult.WorldSelection.Selected(
-            path, Map.of(path, new EditorResult.Source(changedBytes)));
-    var changedCapture =
-        new EditorResult.AuthoringCapture(
-            Map.of(),
-            Map.of(),
-            Map.of(),
-            Map.of(),
-            Optional.of(
-                new EditorResult.SiteConstraints(
-                    constraints.bounds(), Map.of(), Optional.of(changedWorld))));
-    assertThrows(
-        IllegalArgumentException.class,
-        () ->
-            new BoundSnapshot(
-                "snap",
-                Map.of(),
-                Map.of(),
-                List.of(),
-                Optional.of(CHECKPOINT_SCHEMA_VERSION),
-                Optional.empty(),
-                List.of(),
-                snapshot.inputs(),
-                new BoundSnapshot.Unknown(),
-                Optional.empty(),
-                Optional.of(changedCapture)));
-
-    var otherInput =
-        List.of(new EditorResult.Input("snapshot", path, Optional.of("a".repeat(DIGEST_LENGTH))));
-    assertThrows(
-        IllegalArgumentException.class,
-        () ->
-            new BoundSnapshot(
-                "snap",
-                Map.of(),
-                Map.of(),
-                List.of(),
-                Optional.of(CHECKPOINT_SCHEMA_VERSION),
-                Optional.empty(),
-                List.of(),
-                Optional.of(otherInput),
-                new BoundSnapshot.Unknown(),
-                Optional.empty(),
-                Optional.of(capture)));
-    var absentConstraints =
-        new EditorResult.SiteConstraints(
-            constraints.bounds(), Map.of(), Optional.of(new EditorResult.WorldSelection.Absent()));
-    var absent =
-        new EditorResult.AuthoringCapture(
-            Map.of(), Map.of(), Map.of(), Map.of(), Optional.of(absentConstraints));
-    var absentSnapshot =
-        new BoundSnapshot(
-            "snap",
-            Map.of(),
-            Map.of(),
-            List.of(),
-            Optional.of(CHECKPOINT_SCHEMA_VERSION),
-            Optional.empty(),
-            List.of(),
-            Optional.of(List.of()),
-            new BoundSnapshot.Unknown(),
-            Optional.empty(),
-            Optional.of(absent));
-    assertInstanceOf(
-        EditorResult.WorldSelection.Absent.class,
-        CheckpointCodec.read(CheckpointCodec.write(absentSnapshot))
-            .authoring()
-            .orElseThrow()
-            .constraints()
-            .orElseThrow()
-            .world()
-            .orElseThrow());
-    assertThrows(
-        IllegalArgumentException.class,
-        () ->
-            new BoundSnapshot(
-                "snap",
-                Map.of(),
-                Map.of(),
-                List.of(),
-                Optional.of(CHECKPOINT_SCHEMA_VERSION),
-                Optional.empty(),
-                List.of(),
-                snapshot.inputs(),
-                new BoundSnapshot.Unknown(),
-                Optional.empty(),
-                Optional.of(absent)));
+  private static EditorResult.WorldSelection roundTripWorldSelection(BoundSnapshot snapshot) {
+    return CheckpointCodec.read(CheckpointCodec.write(snapshot))
+        .authoring()
+        .orElseThrow()
+        .constraints()
+        .orElseThrow()
+        .world()
+        .orElseThrow();
   }
 
   @Test
@@ -971,6 +917,35 @@ class CheckpointCodecTest {
 
   @Test
   void capturedValuesAndUnloweredAvailabilitySurvive() {
+    BoundSnapshot snapshot = unloweredCapture();
+    JsonObject encoded = CheckpointCodec.write(snapshot);
+    var sources = (JsonObject) encoded.members().get("sources");
+    assertEquals(new JsonString("AA0K/w=="), sources.members().get("a.ae"));
+    BoundSnapshot back = CheckpointCodec.read(encoded);
+    assertEquals(snapshot.id(), back.id());
+    assertEquals(snapshot.versions(), back.versions());
+    assertArrayEquals(snapshot.sources().get("a.ae").bytes(), back.sources().get("a.ae").bytes());
+    assertEquals(snapshot.elements(), back.elements());
+    assertEquals(snapshot.compile(), back.compile());
+    assertEquals(snapshot.metadata(), back.metadata());
+    assertEquals(snapshot.settings(), back.settings());
+    assertEquals(snapshot.inputs(), back.inputs());
+    assertInstanceOf(BoundSnapshot.Unlowered.class, back.availability());
+    assertArrayEquals(
+        CanonicalJson.write(encoded), CanonicalJson.write(CheckpointCodec.write(back)));
+
+    var altered = new LinkedHashMap<>(encoded.members());
+    var entries = (JsonArray) altered.get("elements");
+    var extra = new LinkedHashMap<>(((JsonObject) entries.elements().getFirst()).members());
+    extra.put("solved", new JsonObject(Map.of("rows", new JsonString("CURRENT"))));
+    altered.put("elements", new JsonArray(List.of(new JsonObject(extra))));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> CheckpointCodec.read(new JsonObject(altered)),
+        "record values cannot be restored as solved facts");
+  }
+
+  private static BoundSnapshot unloweredCapture() {
     var start = new Place.Position("a.ae", 1, 1);
     var end = new Place.Position("a.ae", 2, 3);
     var value = new EditorResult.Value(new JsonString("1/6"), start, end);
@@ -1029,44 +1004,17 @@ class CheckpointCodecTest {
             List.of("minecraft:stone"),
             List.of());
     var source = new EditorResult.Source(new byte[] {0, 13, 10, -1});
-    var snapshot =
-        new BoundSnapshot(
-            "snap",
-            Map.of("a.ae", 9),
-            Map.of("a.ae", source),
-            List.of(entry),
-            Optional.of(7),
-            Optional.of(metadata),
-            List.of(
-                new EditorResult.Setting("traffic", "fixture", start, end, Map.of("size", value))),
-            Optional.of(
-                List.of(
-                    new EditorResult.Input("library", "lib/site.ae", Optional.of("a".repeat(64))))),
-            new BoundSnapshot.Unlowered());
-
-    JsonObject encoded = CheckpointCodec.write(snapshot);
-    var sources = (JsonObject) encoded.members().get("sources");
-    assertEquals(new JsonString("AA0K/w=="), sources.members().get("a.ae"));
-    BoundSnapshot back = CheckpointCodec.read(encoded);
-    assertEquals(snapshot.id(), back.id());
-    assertEquals(snapshot.versions(), back.versions());
-    assertArrayEquals(source.bytes(), back.sources().get("a.ae").bytes());
-    assertEquals(snapshot.elements(), back.elements());
-    assertEquals(snapshot.compile(), back.compile());
-    assertEquals(snapshot.metadata(), back.metadata());
-    assertEquals(snapshot.settings(), back.settings());
-    assertEquals(snapshot.inputs(), back.inputs());
-    assertInstanceOf(BoundSnapshot.Unlowered.class, back.availability());
-    assertArrayEquals(
-        CanonicalJson.write(encoded), CanonicalJson.write(CheckpointCodec.write(back)));
-
-    var altered = new LinkedHashMap<>(encoded.members());
-    var entries = (JsonArray) altered.get("elements");
-    var extra = new LinkedHashMap<>(((JsonObject) entries.elements().getFirst()).members());
-    extra.put("solved", new JsonObject(Map.of("rows", new JsonString("CURRENT"))));
-    altered.put("elements", new JsonArray(List.of(new JsonObject(extra))));
-    assertThrows(
-        IllegalArgumentException.class, () -> CheckpointCodec.read(new JsonObject(altered)));
+    return new BoundSnapshot(
+        "snap",
+        Map.of("a.ae", 9),
+        Map.of("a.ae", source),
+        List.of(entry),
+        Optional.of(7),
+        Optional.of(metadata),
+        List.of(new EditorResult.Setting("traffic", "fixture", start, end, Map.of("size", value))),
+        Optional.of(
+            List.of(new EditorResult.Input("library", "lib/site.ae", Optional.of("a".repeat(64))))),
+        new BoundSnapshot.Unlowered());
   }
 
   @Test
