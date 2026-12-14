@@ -226,6 +226,12 @@ final class VaryingSweep {
     return path;
   }
 
+  /// Keep the full path for stretch and join calculations at the last active station. Segmented
+  /// lines also validate coordinate limits as they advance, even beyond the final section.
+  private long sectionLimit() {
+    return path.laying() == Path.Laying.WALKED ? profile.sectionLimit(count) : count;
+  }
+
   /// Gives the cells of the sections: for each station and each section at it, the section's part
   /// to each cell of the station's stretch on the line of its offset, at each of its heights, and
   /// where the section moves to the next station, to the cells of its join. It also gives the cells
@@ -234,7 +240,8 @@ final class VaryingSweep {
   /// @throws IllegalArgumentException when a cell of a segmented path's line does not fit a `long`
   boolean sectionCells(Contributions sink) {
     var walk = new StationWalk(path, profile.acrosses(count, sections -> all(sections)));
-    while (walk.next()) {
+    long limit = sectionLimit();
+    while (walk.index() + 1 < limit && walk.next()) {
       long station = walk.index();
       List<Section> here = profile.at(station);
       List<Section> next = walk.last() ? List.of() : profile.at(station + 1);
@@ -379,7 +386,8 @@ final class VaryingSweep {
   /// @throws IllegalArgumentException when a cell of a segmented path's line does not fit a `long`
   boolean fillCells(Contributions sink, Holes holes) {
     var walk = new StationWalk(path, profile.acrosses(count, sections -> all(sections)));
-    while (walk.next()) {
+    long limit = sectionLimit();
+    while (walk.index() + 1 < limit && walk.next()) {
       List<Section> here = profile.at(walk.index());
       for (Layer layer : layers(here)) {
         for (HoleFill.Run run : HoleFill.runs(layer.acrosses(here))) {

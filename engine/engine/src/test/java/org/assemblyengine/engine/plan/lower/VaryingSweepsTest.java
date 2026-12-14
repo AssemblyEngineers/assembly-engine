@@ -272,6 +272,28 @@ class VaryingSweepsTest {
     return sweep(path, radii, List.of(), slots, keys, List.of());
   }
 
+  @Test
+  void onlyAnEmptyFinalKeyCanEndSectionTraversalEarly() {
+    var deck = section(0, 0, 0, "deck", "deck");
+    var start = key(0, 1, deck);
+    var gap = key(1, 3);
+    var resume = key(1, 2, deck);
+    var end = key(2, 3);
+    var path = List.of(at(0, 0, 0), at(10, 0, 0));
+    var radii = List.of(0L, 0L);
+    var sweep =
+        sweep(path, radii, List.of(), List.of(), List.of(start, gap, resume, end), List.of());
+    var profile = new StationProfile(sweep, 11);
+
+    assertEquals(7, profile.sectionLimit(11));
+    assertTrue(profile.at(4).isEmpty());
+    assertEquals(List.of(deck), profile.at(6));
+    assertTrue(profile.at(7).isEmpty());
+
+    var resumed = sweep(path, radii, List.of(), List.of(), List.of(start, gap, resume), List.of());
+    assertEquals(11, new StationProfile(resumed, 11).sectionLimit(11));
+  }
+
   // On a straight path the rib is at its keyed height at each station, and where it moves to the
   // next station the column under its higher end takes every height between, so the rib is the
   // places and those columns and nothing else.

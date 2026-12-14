@@ -53,6 +53,14 @@ final class StationProfile {
     return !keys.isEmpty();
   }
 
+  /// Exclusive upper bound for stations that can contribute sections. An empty intermediate key may
+  /// be followed by another span. Only the final key rules out the entire remaining path. A
+  /// fractional key takes effect at the first integer station at or after it.
+  long sectionLimit(long count) {
+    if (!keyed() || !keys.getLast().sections().isEmpty()) return count;
+    return Math.min(count, ceiling(positions.getLast()));
+  }
+
   /// The sections at a station, in the order of the key or the profile they come from.
   List<Section> at(long station) {
     if (!keyed()) {
