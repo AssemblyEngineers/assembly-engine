@@ -18,8 +18,6 @@ import com.sun.jdi.ThreadReference;
 import com.sun.jdi.VMDisconnectedException;
 import com.sun.jdi.Value;
 import com.sun.jdi.VirtualMachine;
-import com.sun.jdi.connect.Connector;
-import com.sun.jdi.connect.ListeningConnector;
 import com.sun.jdi.event.BreakpointEvent;
 import com.sun.jdi.event.ClassPrepareEvent;
 import com.sun.jdi.event.Event;
@@ -44,13 +42,12 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -95,7 +92,8 @@ final class LspOperationObserver implements AutoCloseable {
   private final boolean requireEventSink;
   private boolean childStopArmed;
   private boolean eventTargetPrepared;
-  private final ExecutorService childEvents = Executors.newCachedThreadPool();
+  // A descendant listener can be closed while its collector is blocked in socket I/O.
+  private final ExecutorService childEvents = Executors.newVirtualThreadPerTaskExecutor();
   private final List<Child> children = new CopyOnWriteArrayList<>();
   private final BlockingQueue<Child> launchedChildren = new LinkedBlockingQueue<>();
   private boolean closing;
@@ -114,12 +112,7 @@ final class LspOperationObserver implements AutoCloseable {
 
   /// A control and an observation can share a location. Dispatch by the request that fired.
   private sealed interface ObservationRequest
-      permits Control,
-          OperationEntry,
-          LaunchReturn,
-          ExpectedStop,
-          ChildCompilerEntry,
-          CheckpointEntry {
+      permits Control, OperationEntry, LaunchReturn, ChildCompilerEntry, CheckpointEntry {
     default void mark(EventRequest request) {
       request.putProperty(ObservationRequest.class, this);
     }
@@ -140,7 +133,7 @@ final class LspOperationObserver implements AutoCloseable {
     SESSION_EFFECT,
     FRONT_LAUNCH,
     STOP_INTENT,
-    AUTOMATIC_STOP,
+    FRONT_STOP,
     CANCELLATION_INTERRUPT,
     HOLD_COMPILE,
     COMPILER_EXIT,
@@ -158,8 +151,6 @@ final class LspOperationObserver implements AutoCloseable {
   }
 
   private record LaunchReturn(Child child) implements ObservationRequest {}
-
-  private record ExpectedStop(Child child) implements ObservationRequest {}
 
   private record ChildCompilerEntry(CompletableFuture<Void> barrier)
       implements ObservationRequest {}
@@ -379,6 +370,7 @@ final class LspOperationObserver implements AutoCloseable {
       failure.addSuppressed(interrupted);
     } finally {
       events.shutdownNow();
+      childEvents.shutdownNow();
     }
   }
 
@@ -817,28 +809,15 @@ final class LspOperationObserver implements AutoCloseable {
   /// Connects a suspended child through a bounded loopback listener.
   private static Launched launch(List<String> command, Path directory, Duration timeout)
       throws IOException {
-    var connector = listener();
-    var arguments = connector.defaultArguments();
-    arguments.get("localAddress").setValue("127.0.0.1");
-    arguments.get("timeout").setValue(Long.toString(timeout.toMillis()));
     Process child = null;
     VirtualMachine target = null;
-    boolean listening = false;
 
-    try {
-      String address = connector.startListening(arguments);
-      listening = true;
+    try (var listener = new DebugListener(timeout)) {
       var debugCommand = new ArrayList<>(command);
-      debugCommand.add(
-          1,
-          "-agentlib:jdwp=transport=dt_socket,server=n,suspend=y,"
-              + "includevirtualthreads=y,address="
-              + address);
+      debugCommand.add(1, listener.agentOption());
       child = new ProcessBuilder(debugCommand).directory(directory.toFile()).start();
 
-      target = connector.accept(arguments);
-      connector.stopListening(arguments);
-      listening = false;
+      target = listener.accept();
       return new Launched(target, child);
     } catch (Exception failure) {
       if (child != null) {
@@ -861,30 +840,12 @@ final class LspOperationObserver implements AutoCloseable {
           failure.addSuppressed(cleanup);
         }
       }
-      if (listening) {
-        try {
-          connector.stopListening(arguments);
-        } catch (Exception cleanup) {
-          failure.addSuppressed(cleanup);
-        }
-      }
       throw new IOException("cannot connect operation observer", failure);
     }
   }
 
   /// Holds the process and its connected debugger.
   private record Launched(VirtualMachine vm, Process process) {}
-
-  /// Each listener needs its own connector because the JDK connector's registry is unsynchronized.
-  private static ListeningConnector listener() throws IOException {
-    for (Connector connector : ServiceLoader.load(Connector.class)) {
-      if (connector instanceof ListeningConnector listening
-          && connector.name().equals("com.sun.jdi.SocketListen")) {
-        return listening;
-      }
-    }
-    throw new IOException("JDI socket listener is unavailable");
-  }
 
   /// Waits for the terminal VM event so queued entries cannot escape an assertion.
   List<String> entries() throws IOException, InterruptedException {
@@ -919,12 +880,11 @@ final class LspOperationObserver implements AutoCloseable {
     return child;
   }
 
-  private void requireAuthorizedStop(BreakpointEvent entry, Child child, ObjectReference stopped)
-      throws Exception {
+  private void requireAuthorizedStop(BreakpointEvent entry) throws Exception {
+    Child child = stoppedChild(entry.thread().frame(0).thisObject());
     var frame = entry.thread().frame(1);
     var caller = frame.location().method();
-    if (!stopped.equals(child.returnedProcess.getNow(null))
-        || stoppedChild(stopped) != child
+    if (!child.frontStopAllowed()
         || !child.stopIntent
         || !Objects.equals(frame.thisObject(), child.stopOwner)
         || !caller.declaringType().name().equals(SERVE_CHILD)
@@ -1032,13 +992,8 @@ final class LspOperationObserver implements AutoCloseable {
         }
         case Control.FRONT_LAUNCH -> interceptLaunch(entry);
         case Control.STOP_INTENT -> recordStopIntent(entry);
-        case Control.AUTOMATIC_STOP -> {
-          ObjectReference stopped = entry.thread().frame(0).thisObject();
-          requireAuthorizedStop(entry, stoppedChild(stopped), stopped);
-          stopEventHook.run();
-        }
-        case ExpectedStop stop -> {
-          requireAuthorizedStop(entry, stop.child(), entry.thread().frame(0).thisObject());
+        case Control.FRONT_STOP -> {
+          requireAuthorizedStop(entry);
           stopEventHook.run();
         }
         case Control.CANCELLATION_INTERRUPT -> recordCancellationInterrupt(entry.thread());
@@ -1087,7 +1042,7 @@ final class LspOperationObserver implements AutoCloseable {
     }
     Child child = stoppedChild(stopped);
     ProcessHandle handle = child.processHandle.getNow(null);
-    if ((!automaticChildren && !child.frontStopAllowed.get())
+    if (!child.frontStopAllowed()
         || handle == null
         || !handle.isAlive()
         || child.stoppedProcessExited()
@@ -1108,22 +1063,23 @@ final class LspOperationObserver implements AutoCloseable {
     }
     ProcessHandle.of(pid.value()).ifPresent(child.processHandle::complete);
     child.pid.complete((long) pid.value());
-    child.returnedProcess.complete(returned);
-    if (automaticChildren && !childStopArmed) {
-      // A daemon can reach this stop while the front's main thread is exiting.
-      armChildStop(returned, Control.AUTOMATIC_STOP, EventRequest.SUSPEND_ALL);
+    if (!childStopArmed) {
+      armChildStop(returned.referenceType());
       childStopArmed = true;
     }
+    child.returnedProcess.complete(returned);
     vm.eventRequestManager().deleteEventRequest(exit.request());
   }
 
-  private void armChildStop(ObjectReference returned, ObservationRequest purpose, int suspendPolicy)
-      throws IOException {
-    var methods = returned.referenceType().methodsByName("destroyForcibly", PROCESS_START);
+  /// All returned processes share this method. The event receiver selects the child.
+  private void armChildStop(ReferenceType processType) throws IOException {
+    var methods = processType.methodsByName("destroyForcibly", PROCESS_START);
     if (methods.size() != 1) {
       throw new IOException("child termination method is missing or ambiguous");
     }
-    armBreakpoint(vm, methods.getFirst(), purpose, suspendPolicy);
+    // In automatic mode a daemon can reach this stop while the front's main thread is exiting.
+    int policy = automaticChildren ? EventRequest.SUSPEND_ALL : EventRequest.SUSPEND_EVENT_THREAD;
+    armBreakpoint(vm, methods.getFirst(), Control.FRONT_STOP, policy);
   }
 
   private void requireEventTarget() throws IOException {
@@ -1175,12 +1131,7 @@ final class LspOperationObserver implements AutoCloseable {
     }
     try {
       var rewritten = new ArrayList<>(data.getValues(0, size));
-      rewritten.add(
-          1,
-          vm.mirrorOf(
-              "-agentlib:jdwp=transport=dt_socket,server=n,suspend=y,"
-                  + "includevirtualthreads=y,address="
-                  + child.address));
+      rewritten.add(1, vm.mirrorOf(child.listener.agentOption()));
       var replacement = ((ArrayType) data.referenceType()).newInstance(rewritten.size());
       replacement.setValues(rewritten);
       command.setValue(dataField, replacement);
@@ -1195,7 +1146,11 @@ final class LspOperationObserver implements AutoCloseable {
       childEvents.submit(child::collect);
       launchedChildren.add(child);
     } catch (Exception failure) {
-      child.close();
+      try {
+        child.close();
+      } catch (IOException cleanup) {
+        failure.addSuppressed(cleanup);
+      }
       throw failure;
     }
   }
@@ -1527,9 +1482,7 @@ final class LspOperationObserver implements AutoCloseable {
   /// One listener belongs to exactly one validated public start and its returned process.
   final class Child implements AutoCloseable {
     private final boolean automaticRelease;
-    private final ListeningConnector connector;
-    private final Map<String, Connector.Argument> arguments;
-    private final String address;
+    private final DebugListener listener;
     private final CompletableFuture<Long> pid = new CompletableFuture<>();
     private final CompletableFuture<EventSet> mainEntry = new CompletableFuture<>();
     private final CompletableFuture<List<String>> result = new CompletableFuture<>();
@@ -1540,11 +1493,9 @@ final class LspOperationObserver implements AutoCloseable {
     private volatile VirtualMachine target;
     private volatile Runnable disconnectProbe;
     private volatile CompletableFuture<Void> quiescing;
-    private boolean closed;
-    private boolean listening = true;
     private final AtomicBoolean released = new AtomicBoolean();
     private final AtomicBoolean expectedStop = new AtomicBoolean();
-    private final AtomicBoolean frontStopAllowed = new AtomicBoolean();
+    private final AtomicBoolean manualStopAllowed = new AtomicBoolean();
     private ObjectReference stopOwner;
     private boolean stopIntent;
     private CompletableFuture<HeldCheckpoint> checkpoint;
@@ -1606,15 +1557,7 @@ final class LspOperationObserver implements AutoCloseable {
 
     Child(boolean automaticRelease) throws IOException {
       this.automaticRelease = automaticRelease;
-      connector = listener();
-      arguments = connector.defaultArguments();
-      arguments.get("localAddress").setValue("127.0.0.1");
-      arguments.get("timeout").setValue(Long.toString(timeout.toMillis()));
-      try {
-        address = connector.startListening(arguments);
-      } catch (Exception failure) {
-        throw new IOException("cannot start descendant listener", failure);
-      }
+      listener = new DebugListener(timeout);
     }
 
     /// Allows only the front's observed termination of this exact returned process at session exit.
@@ -1622,13 +1565,16 @@ final class LspOperationObserver implements AutoCloseable {
       if (automaticChildren) {
         return;
       }
-      ObjectReference returned = await(returnedProcess, "returned child process object");
+      await(returnedProcess, "returned child process object");
       ProcessHandle handle = await(processHandle, "returned child process handle");
       if (!handle.isAlive() || stoppedProcessExited() || result.isDone()) {
         throw new IOException("child ended before front termination was expected");
       }
-      armChildStop(returned, new ExpectedStop(this), EventRequest.SUSPEND_EVENT_THREAD);
-      frontStopAllowed.set(true);
+      manualStopAllowed.set(true);
+    }
+
+    private boolean frontStopAllowed() {
+      return automaticChildren || manualStopAllowed.get();
     }
 
     synchronized void holdNextCompilerEntry() throws IOException {
@@ -2092,13 +2038,6 @@ final class LspOperationObserver implements AutoCloseable {
       held.resume();
     }
 
-    private synchronized void stopListening() throws Exception {
-      if (listening) {
-        connector.stopListening(arguments);
-        listening = false;
-      }
-    }
-
     private ProcessExitObservation processExitObservation() {
       ProcessHandle stopped = processHandle.getNow(null);
       if (stopped == null) {
@@ -2136,7 +2075,10 @@ final class LspOperationObserver implements AutoCloseable {
         return;
       }
       quiescing = drained;
-      await(drained, "descendant event drain before stop");
+      // The collector may have finished between the suspension reply and publication of the drain.
+      if (!result.isDone()) {
+        await(drained, "descendant event drain before stop");
+      }
     }
 
     /// An empty queue after the freeze is complete, because every event sent before the freeze was
@@ -2184,14 +2126,10 @@ final class LspOperationObserver implements AutoCloseable {
       }
     }
 
-    private void attach() throws Exception {
-      synchronized (this) {
-        if (closed) {
-          throw new IOException("descendant observer closed during attachment");
-        }
-        target = connector.accept(arguments);
+    private synchronized void attach() throws IOException {
+      try (listener) {
+        target = listener.accept();
       }
-      stopListening();
     }
 
     private void armChild() throws IOException {
@@ -2303,11 +2241,6 @@ final class LspOperationObserver implements AutoCloseable {
       CompletableFuture<Void> ended = quiescing;
       if (ended != null) {
         ended.complete(null);
-      }
-      try {
-        stopListening();
-      } catch (Exception failure) {
-        result.completeExceptionally(failure);
       }
     }
 
@@ -2425,28 +2358,46 @@ final class LspOperationObserver implements AutoCloseable {
     }
 
     @Override
-    public synchronized void close() throws IOException {
+    public void close() throws IOException {
+      IOException listenerFailure = null;
       try {
-        closed = true;
-        stopListening();
-        if (target != null) {
-          try {
-            releaseOriginal();
-            target.exit(1);
-          } catch (VMDisconnectedException _) {
-            // An orderly child may already have disconnected.
-          }
+        listener.close();
+      } catch (IOException | RuntimeException failure) {
+        listenerFailure = new IOException("cannot close descendant listener", failure);
+      }
+      try {
+        stopProcess(processForClose());
+      } catch (IOException | RuntimeException failure) {
+        var cleanup = new IOException("cannot stop descendant observer", failure);
+        if (listenerFailure != null) {
+          cleanup.addSuppressed(listenerFailure);
         }
-        ProcessHandle recorded = processHandle.getNow(null);
-        if (recorded != null && recorded.isAlive()) {
-          recorded.destroyForcibly();
-          recorded.onExit().get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+        throw cleanup;
+      }
+      if (listenerFailure != null) {
+        throw listenerFailure;
+      }
+    }
+
+    /// Attachment can finish before the front publishes the returned process. In that interval the
+    /// attached debugger is the only exact identity available for termination.
+    private synchronized ProcessHandle processForClose() {
+      ProcessHandle recorded = processHandle.getNow(null);
+      if (recorded == null && target != null) {
+        try {
+          target.exit(1);
+        } catch (VMDisconnectedException _) {
+          // The VM may have disconnected before the front sees the return.
         }
-      } catch (InterruptedException failure) {
-        Thread.currentThread().interrupt();
-        throw new IOException("interrupted while stopping descendant observer", failure);
-      } catch (Exception failure) {
-        throw new IOException("cannot stop descendant observer", failure);
+        return processHandle.getNow(null);
+      }
+      return recorded;
+    }
+
+    private void stopProcess(ProcessHandle recorded) throws IOException {
+      if (recorded != null && recorded.isAlive()) {
+        recorded.destroyForcibly();
+        awaitProcessExit(recorded.onExit(), "descendant process");
       }
     }
   }
@@ -2558,18 +2509,34 @@ final class LspOperationObserver implements AutoCloseable {
     new Shutdown().stop();
   }
 
+  /// Cleanup waits through interruption, with the original interrupt status intact.
+  private void awaitProcessExit(CompletableFuture<?> exited, String description)
+      throws IOException {
+    try {
+      exited.orTimeout(timeout.toMillis(), TimeUnit.MILLISECONDS).join();
+    } catch (CompletionException failure) {
+      throw new IOException(description + " could not be stopped", failure.getCause());
+    }
+  }
+
   private final class Shutdown {
     private boolean interrupted = Thread.interrupted();
     private IOException problem;
 
     void stop() throws IOException {
+      synchronized (children) {
+        closing = true;
+      }
       try {
         closeChildren();
         stopFront();
       } finally {
         try {
-          stopCollector(childEvents, "descendant collectors", true);
-          stopCollector(events, "operation observer", false);
+          childEvents.shutdownNow();
+          events.shutdownNow();
+          awaitCollector(childEvents, "descendant collectors");
+          awaitCollector(events, "operation observer");
+          stopLateReturns();
         } finally {
           if (interrupted) {
             Thread.currentThread().interrupt();
@@ -2582,51 +2549,65 @@ final class LspOperationObserver implements AutoCloseable {
     }
 
     private void closeChildren() {
-      synchronized (children) {
-        closing = true;
-        for (Child child : children) {
-          try {
-            child.close();
-          } catch (IOException failure) {
-            problem = failure;
-          }
+      for (Child child : children) {
+        try {
+          child.close();
+        } catch (IOException failure) {
+          remember(failure);
         }
       }
     }
 
     private void stopFront() {
-      if (process.isAlive()) {
-        process.destroyForcibly();
-        try {
-          if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
-            problem = new IOException("observed process could not be stopped");
-          }
-        } catch (InterruptedException failure) {
-          interrupted = true;
-          problem = new IOException("interrupted while stopping observed process", failure);
+      try {
+        if (process.isAlive()) {
+          awaitProcessExit(process.destroyForcibly().onExit(), "observed process");
         }
+      } catch (IOException failure) {
+        remember(failure);
+      } catch (RuntimeException failure) {
+        remember(new IOException("cannot stop observed process", failure));
       }
       try {
         vm.dispose();
       } catch (VMDisconnectedException _) {
         // A normally terminated target is already disconnected.
+      } catch (RuntimeException failure) {
+        remember(new IOException("cannot dispose operation observer", failure));
       }
     }
 
-    /// Once descendant cleanup has reported a failure, a later front collector wait keeps it.
-    private void stopCollector(
-        ExecutorService executor, String description, boolean reportInterruptFirst) {
-      executor.shutdownNow();
-      try {
-        if (!executor.awaitTermination(timeout.toMillis(), TimeUnit.MILLISECONDS)
-            && problem == null) {
-          problem = new IOException(description + " could not be stopped");
+    /// Launch returns can publish a handle while the first close is stopping its debugger.
+    private void stopLateReturns() {
+      for (Child child : children) {
+        try {
+          child.stopProcess(child.processHandle.getNow(null));
+        } catch (IOException | RuntimeException failure) {
+          remember(new IOException("cannot stop returned descendant", failure));
         }
-      } catch (InterruptedException failure) {
-        interrupted = true;
-        if (problem == null || reportInterruptFirst) {
-          problem = new IOException("interrupted while stopping " + description, failure);
+      }
+    }
+
+    private void awaitCollector(ExecutorService executor, String description) {
+      long deadline = System.nanoTime() + timeout.toNanos();
+      while (true) {
+        try {
+          if (!executor.awaitTermination(
+              Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)) {
+            remember(new IOException(description + " could not be stopped"));
+          }
+          return;
+        } catch (InterruptedException _) {
+          interrupted = true;
         }
+      }
+    }
+
+    private void remember(IOException failure) {
+      if (problem == null) {
+        problem = failure;
+      } else {
+        problem.addSuppressed(failure);
       }
     }
   }

@@ -1170,6 +1170,62 @@ class LspOperationObserverTest {
     }
   }
 
+  @Test
+  @Timeout(20)
+  void authorizesTwoReturnedChildrenBeforeTheFrontStopsEither() throws Exception {
+    var launch = manualStopLaunch();
+    try (var observer =
+        new LspOperationObserver(launch.front(), temporary, TIMEOUT, launch.descendants())) {
+      var first = releaseForFrontStop(observer);
+      var second = releaseForFrontStop(observer);
+      var firstHandle = ProcessHandle.of(first.pid()).orElseThrow();
+      var secondHandle = ProcessHandle.of(second.pid()).orElseThrow();
+
+      step(observer.process().getOutputStream());
+      assertEquals(List.of(), second.entries());
+      assertFalse(secondHandle.isAlive());
+      assertTrue(firstHandle.isAlive());
+
+      step(observer.process().getOutputStream());
+      assertEquals(List.of(), observer.entries());
+      assertFalse(firstHandle.isAlive());
+      assertTrue(observer.process().waitFor(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS));
+      assertEquals(0, observer.process().exitValue());
+    }
+  }
+
+  @Test
+  @Timeout(20)
+  void refusesToStopTheSiblingOfAnAuthorizedChild() throws Exception {
+    var launch = manualStopLaunch();
+    ProcessHandle first;
+    ProcessHandle second;
+    try (var observer =
+        new LspOperationObserver(launch.front(), temporary, TIMEOUT, launch.descendants())) {
+      first = ProcessHandle.of(releaseForFrontStop(observer).pid()).orElseThrow();
+      var sibling = observer.awaitChild();
+      second = ProcessHandle.of(sibling.pid()).orElseThrow();
+      sibling.release();
+
+      step(observer.process().getOutputStream());
+      IOException failure = assertThrows(IOException.class, observer::entries);
+      assertEquals("unexpected descendant termination intent", failure.getCause().getMessage());
+      assertTrue(first.isAlive());
+      assertTrue(second.isAlive());
+    }
+    assertFalse(first.isAlive());
+    assertFalse(second.isAlive());
+  }
+
+  private ShutdownLaunch manualStopLaunch() throws Exception {
+    String executable = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+    String classes =
+        Path.of(Front.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString();
+    String classpath =
+        System.getProperty("assembly.observerRuntimeClasspath") + File.pathSeparator + classes;
+    return shutdownLaunch(temporary, executable, classpath, "manual-stops", 2);
+  }
+
   static void concurrentFailureDuringShutdown(Path temporary, boolean automatic, boolean unrelated)
       throws Exception {
     String executable = Path.of(System.getProperty("java.home"), "bin", "java").toString();
@@ -1229,16 +1285,24 @@ class LspOperationObserverTest {
 
   private static ShutdownLaunch shutdownLaunch(
       Path temporary, String executable, String classpath, String mode) {
-    var child =
-        List.of(
-            executable,
-            "-cp",
-            classpath,
-            WaitingTarget.class.getName(),
-            temporary.resolve("entry-0").toString());
+    return shutdownLaunch(temporary, executable, classpath, mode, 1);
+  }
+
+  private static ShutdownLaunch shutdownLaunch(
+      Path temporary, String executable, String classpath, String mode, int count) {
+    var children = new ArrayList<List<String>>();
+    for (int index = 0; index < count; index++) {
+      children.add(
+          List.of(
+              executable,
+              "-cp",
+              classpath,
+              WaitingTarget.class.getName(),
+              temporary.resolve("entry-" + index).toString()));
+    }
     var descendants =
         new LspOperationObserver.DescendantLaunch(
-            Front.class.getName() + "#main", WaitingTarget.class.getName(), List.of(child));
+            Front.class.getName() + "#main", WaitingTarget.class.getName(), children);
     var front =
         List.of(
             executable,
@@ -1246,7 +1310,7 @@ class LspOperationObserverTest {
             classpath,
             Front.class.getName(),
             temporary.toString(),
-            "1",
+            Integer.toString(count),
             WaitingTarget.class.getName(),
             mode);
     return new ShutdownLaunch(front, descendants);
@@ -1608,8 +1672,14 @@ class LspOperationObserverTest {
   @Test
   void stopsAHeldOwnedChildAndItsCollectors() throws Exception {
     long pid;
-    try (var observer = observe("normal", EntryChild.class.getName())) {
-      pid = observer.awaitChild().pid();
+    try {
+      try (var observer = observe("normal", EntryChild.class.getName())) {
+        pid = observer.awaitChild().pid();
+        Thread.currentThread().interrupt();
+      }
+      assertTrue(Thread.currentThread().isInterrupted());
+    } finally {
+      Thread.interrupted();
     }
     assertTrue(ProcessHandle.of(pid).isEmpty());
     assertTrue(!Files.exists(temporary.resolve("entry-0")));
@@ -1918,13 +1988,36 @@ class LspOperationObserverTest {
           child.destroyForcibly();
         }
         if (pending.size() == 2 || index == Integer.parseInt(args[1]) - 1) {
-          for (Process waiting : pending) {
-            if (waiting.waitFor() != 0) {
-              throw new IOException("child failed");
-            }
-          }
-          pending.clear();
+          finishChildren(pending, args[3]);
         }
+      }
+    }
+
+    private static void finishChildren(List<Process> pending, String mode) throws Exception {
+      if (mode.equals("manual-stops")) {
+        stopInReverseOrder(pending);
+      } else {
+        for (Process waiting : pending) {
+          if (waiting.waitFor() != 0) {
+            throw new IOException("child failed");
+          }
+        }
+      }
+      pending.clear();
+    }
+
+    private static void stopInReverseOrder(List<Process> pending) throws Exception {
+      Class<?> type = Class.forName("org.assemblyengine.serve.Child");
+      var constructor = type.getDeclaredConstructor(Process.class);
+      constructor.setAccessible(true);
+      var end = type.getDeclaredMethod("end");
+      end.setAccessible(true);
+      for (Process child : pending.reversed()) {
+        if (System.in.read() < 0) {
+          throw new IOException("missing stop signal");
+        }
+        end.invoke(constructor.newInstance(child));
+        child.waitFor();
       }
     }
 
