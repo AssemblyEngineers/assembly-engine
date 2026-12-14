@@ -1,6 +1,7 @@
 package org.assemblyengine.build.fixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
@@ -55,8 +56,11 @@ class SyncProtocolFixturesGateTest {
 
     String output = build.fails("syncProtocolFixtures").getOutput();
 
-    assertTrue(output.contains("snapshot-queued-full must make 1 storage lookup(s), not 0"), output);
-    assertTrue(output.contains("snapshot-queued-full computes ok, not unreadable"), output);
+    assertFindingsInOrder(
+        output,
+        FIXTURES + "region-storage.json",
+        "snapshot-queued-full computes ok, not unreadable",
+        "snapshot-queued-full must make 1 storage lookup(s), not 0");
   }
 
   @Test
@@ -282,11 +286,11 @@ class SyncProtocolFixturesGateTest {
   }
 
   @Test
-  void everyBreakOfARuleOutsideTheSchemasIsReported() {
+  void transactionStateRulesOutsideTheSchemasAreCheckedInOrder() {
     var build = new NestedBuild(temp);
     copy(CONTRACT);
     copy(FIXTURES);
-    // Transaction states.
+
     replace(FIXTURES + "README.md", "`state-running` | `GET /v1/transactions/tx-4a4b", "`state-running` | `GET /v1/transactions/tx-5a4b");
     replace(FIXTURES + "state-running/response.json", "\"written\":2", "\"written\":4");
     replace(
@@ -295,7 +299,30 @@ class SyncProtocolFixturesGateTest {
         "\"key\":\"site-a:apply:0003\",\"request\":\"sha256:88e0");
     replace(FIXTURES + "transaction-accepted/response.json", "\"state\":\"queued\",\"written\":0", "\"state\":\"queued\",\"written\":1");
     replace(FIXTURES + "state-done/response.json", "\"request\":\"sha256:035a27bbad224f414ca1e54efc58a057ccf863cd15c522da2628cde98ced9434\",", "");
-    // Snapshots.
+
+    String output = build.fails("syncProtocolFixtures").getOutput();
+
+    assertFindingsInOrder(
+        output,
+        FIXTURES + "state-running/response.json",
+        "the id is not the one the request names",
+        "`written` exceeds `cells`");
+    assertFindingsInOrder(
+        output,
+        FIXTURES + "transaction-accepted/response.json",
+        "`request` must be sha256:78e0e05956d7e649cac12d9da080de8f6942d03937ab62d95d2b662d9d15c2e2, the fingerprint of the request's body (`R-SYNC-86`)",
+        "the id of the key `site-a:apply:0003` is ",
+        "the key is not the request's key",
+        "an accepted transaction is queued with nothing written");
+    assertTrue(output.contains(FIXTURES + "state-done/response.json:0: a transaction state must hold `request` (`R-SYNC-86`)"), output);
+  }
+
+  @Test
+  void snapshotRulesOutsideTheSchemasAreChecked() {
+    var build = new NestedBuild(temp);
+    copy(CONTRACT);
+    copy(FIXTURES);
+
     addCase("snapshot-dimension", "snapshot", SNAPSHOT.replace("minecraft:overworld", "minecraft:the_end"), "200");
     addCase("snapshot-box", "snapshot", SNAPSHOT.replace("cx=0", "cx=1"), "200");
     addCase("snapshot-count", "snapshot", SNAPSHOT.replace("count_x=4", "count_x=3"), "200");
@@ -323,7 +350,31 @@ class SyncProtocolFixturesGateTest {
 
     addCase("snapshot-repeated-entry", "snapshot", SNAPSHOT, "200");
     replace(FIXTURES + "snapshot-repeated-entry/response.json", "{\"block\":\"minecraft:air\",\"properties\":{}}", "{\"block\":\"minecraft:stone\",\"properties\":{}}");
-    // Info and the registry.
+
+    String output = build.fails("syncProtocolFixtures").getOutput();
+
+    assertTrue(output.contains(FIXTURES + "snapshot-dimension/response.json:0: the dimension is not the one the request reads"), output);
+    assertTrue(output.contains(FIXTURES + "snapshot-box/response.json:0: `box.cx` is not the request's 1"), output);
+    assertTrue(output.contains(FIXTURES + "snapshot-count/response.json:0: the box has 3 chunks, not 4 (`R-SYNC-23`)"), output);
+    assertTrue(output.contains(FIXTURES + "snapshot-big/response.json:0: the box has 2160 chunks, so it is answered `too_many_chunks` exactly when"), output);
+    assertTrue(output.contains(FIXTURES + "snapshot-few-chunks/response.json:0: the box has 1 chunks, so it is answered `too_many_chunks` exactly when"), output);
+    assertTrue(output.contains(FIXTURES + "snapshot-position/response.json:0: /chunks/1 is not chunk [1,0] (`R-SYNC-23`)"), output);
+
+    assertTrue(output.contains(FIXTURES + "snapshot-pairs/response.json:0: /chunks/0/runs is not pairs of an index and a count"), output);
+    assertTrue(output.contains(FIXTURES + "snapshot-index/response.json:0: /chunks/0/runs/6 is not an index of the palette"), output);
+    assertTrue(output.contains(FIXTURES + "snapshot-first-use/response.json:0: /chunks/0/runs/2 uses a palette entry before an earlier one"), output);
+    assertTrue(output.contains(FIXTURES + "snapshot-count-zero/response.json:0: /chunks/0/runs/5 is a count below 1"), output);
+    assertTrue(output.contains(FIXTURES + "snapshot-repeat/response.json:0: /chunks/0/runs/2 repeats the index of the run before it"), output);
+    assertTrue(output.contains(FIXTURES + "snapshot-unused/response.json:0: /chunks/0/palette lists a content no run uses"), output);
+    assertTrue(output.contains(FIXTURES + "snapshot-repeated-entry/response.json:0: /chunks/0/palette/3 repeats /chunks/0/palette/1 (`R-SYNC-53`)"), output);
+  }
+
+  @Test
+  void serverDescriptionRulesOutsideTheSchemasAreChecked() {
+    var build = new NestedBuild(temp);
+    copy(CONTRACT);
+    copy(FIXTURES);
+
     replace(FIXTURES + "info/response.json", "\"id\":\"minecraft:the_end\"", "\"id\":\"minecraft:zz_end\"");
     replace(FIXTURES + "info/response.json", "[[0,0],[1,0],[0,1]]", "[[1,0],[0,0],[0,1]]");
     replace(
@@ -377,40 +428,7 @@ class SyncProtocolFixturesGateTest {
     replace(FIXTURES + "sturdy-needless/response.json", top, top.replace("\"up\"", "\"down\""));
     replace(FIXTURES + "sturdy-needless/response.json", doubled, doubled.replace(sixFaces, "[\"down\"]"));
 
-    // Places and messages.
-    replace(FIXTURES + "transaction-key-used/response.json", "{\"member\":\"/key\"}", "{\"member\":\"/keys\"}");
-    replace(FIXTURES + "transaction-protected/response.json", "[{\"cell\":[10,64,10]},{\"cell\":[11,64,10]}]", "[{\"cell\":[11,64,10]},{\"cell\":[10,64,10]}]");
-    replace(FIXTURES + "state-unknown/response.json", "\"unlisted\":0", "\"unlisted\":3");
-    replace(FIXTURES + "transaction-invalid-cells/response.json", "A cell is outside", "Cell 400 is outside");
-    replace(FIXTURES + "transaction-active/response.json", "is running.", "is running at 5, 6.");
-
     String output = build.fails("syncProtocolFixtures").getOutput();
-
-    assertTrue(output.contains(FIXTURES + "state-running/response.json:0: the id is not the one the request names"), output);
-    assertTrue(output.contains(FIXTURES + "state-running/response.json:0: `written` exceeds `cells`"), output);
-    assertTrue(output.contains(FIXTURES + "transaction-accepted/response.json:0: the key is not the request's key"), output);
-    assertTrue(output.contains(FIXTURES + "transaction-accepted/response.json:0: an accepted transaction is queued with nothing written"), output);
-    assertTrue(
-        output.contains(
-            FIXTURES
-                + "transaction-accepted/response.json:0: `request` must be sha256:78e0e05956d7e649cac12d9da080de8f6942d03937ab62d95d2b662d9d15c2e2, the fingerprint of the request's body (`R-SYNC-86`)"),
-        output);
-    assertTrue(output.contains(FIXTURES + "state-done/response.json:0: a transaction state must hold `request` (`R-SYNC-86`)"), output);
-
-    assertTrue(output.contains(FIXTURES + "snapshot-dimension/response.json:0: the dimension is not the one the request reads"), output);
-    assertTrue(output.contains(FIXTURES + "snapshot-box/response.json:0: `box.cx` is not the request's 1"), output);
-    assertTrue(output.contains(FIXTURES + "snapshot-count/response.json:0: the box has 3 chunks, not 4 (`R-SYNC-23`)"), output);
-    assertTrue(output.contains(FIXTURES + "snapshot-big/response.json:0: the box has 2160 chunks, so it is answered `too_many_chunks` exactly when"), output);
-    assertTrue(output.contains(FIXTURES + "snapshot-few-chunks/response.json:0: the box has 1 chunks, so it is answered `too_many_chunks` exactly when"), output);
-    assertTrue(output.contains(FIXTURES + "snapshot-position/response.json:0: /chunks/1 is not chunk [1,0] (`R-SYNC-23`)"), output);
-
-    assertTrue(output.contains(FIXTURES + "snapshot-pairs/response.json:0: /chunks/0/runs is not pairs of an index and a count"), output);
-    assertTrue(output.contains(FIXTURES + "snapshot-index/response.json:0: /chunks/0/runs/6 is not an index of the palette"), output);
-    assertTrue(output.contains(FIXTURES + "snapshot-first-use/response.json:0: /chunks/0/runs/2 uses a palette entry before an earlier one"), output);
-    assertTrue(output.contains(FIXTURES + "snapshot-count-zero/response.json:0: /chunks/0/runs/5 is a count below 1"), output);
-    assertTrue(output.contains(FIXTURES + "snapshot-repeat/response.json:0: /chunks/0/runs/2 repeats the index of the run before it"), output);
-    assertTrue(output.contains(FIXTURES + "snapshot-unused/response.json:0: /chunks/0/palette lists a content no run uses"), output);
-    assertTrue(output.contains(FIXTURES + "snapshot-repeated-entry/response.json:0: /chunks/0/palette/3 repeats /chunks/0/palette/1 (`R-SYNC-53`)"), output);
 
     assertTrue(output.contains(FIXTURES + "info/response.json:0: /dimensions/2 is not after the one before it by id"), output);
     assertTrue(output.contains(FIXTURES + "info/response.json:0: the forceloaded chunks of `minecraft:overworld` are not ascending"), output);
@@ -437,7 +455,37 @@ class SyncProtocolFixturesGateTest {
     assertTrue(
         output.contains(FIXTURES + "sturdy-needless/response.json:0: the sturdy of `minecraft:oak_slab` names `type`, which changes no state's sturdy (`R-SYNC-222`)"),
         output);
+  }
 
+  @Test
+  void refusalPlacesAndMessagesAreChecked() {
+    var build = new NestedBuild(temp);
+    copy(CONTRACT);
+    copy(FIXTURES);
+
+    replace(FIXTURES + "transaction-key-used/response.json", "{\"member\":\"/key\"}", "{\"member\":\"/keys\"}");
+    replace(FIXTURES + "transaction-protected/response.json", "[{\"cell\":[10,64,10]},{\"cell\":[11,64,10]}]", "[{\"cell\":[11,64,10]},{\"cell\":[10,64,10]}]");
+    replace(FIXTURES + "state-unknown/response.json", "\"unlisted\":0", "\"unlisted\":3");
+    replace(FIXTURES + "transaction-invalid-cells/response.json", "A cell is outside", "Cell 400 is outside");
+    replace(FIXTURES + "transaction-active/response.json", "is running.", "is running at 5, 6.");
+
+    // Only places the request can rank affect ordering. A chunk shares its first cell's rank.
+    addCase("mixed-place-order", "transaction-protected", "POST /v1/transactions", "422");
+    String mixedResponse = FIXTURES + "mixed-place-order/response.json";
+    replace(
+        mixedResponse,
+        "[{\"cell\":[10,64,10]},{\"cell\":[11,64,10]}]",
+        "[{\"cell\":[11,64,10]},{\"chunk\":[5,5]},{\"chunk\":[0,0]},{\"cell\":[10,64,10]},{\"member\":\"/key\"}]");
+
+    String output = build.fails("syncProtocolFixtures").getOutput();
+
+    assertFindingsInOrder(
+        output,
+        mixedResponse,
+        "/places/2 comes before a place the request names after it (`R-SYNC-11`)",
+        "/places/4 comes before a place the request names after it (`R-SYNC-11`)");
+    assertFalse(output.contains(mixedResponse + ":0: /places/1"), output);
+    assertFalse(output.contains(mixedResponse + ":0: /places/3"), output);
     assertTrue(output.contains(FIXTURES + "transaction-key-used/response.json:0: /places/0 names a member the request does not have"), output);
     assertTrue(output.contains(FIXTURES + "transaction-protected/response.json:0: /places/1 comes before a place the request names after it (`R-SYNC-11`)"), output);
     assertTrue(output.contains(FIXTURES + "state-unknown/response.json:0: /unlisted is 3 though fewer than 64 places are listed (`R-SYNC-11`)"), output);
@@ -931,5 +979,14 @@ class SyncProtocolFixturesGateTest {
 
   private void remove(String relative) {
     fixtureFiles.remove(relative);
+  }
+
+  private static void assertFindingsInOrder(String output, String file, String... findings) {
+    int previous = -1;
+    for (String finding : findings) {
+      int position = output.indexOf(file + ":0: " + finding);
+      assertTrue(position > previous, () -> "Missing or out of order: " + finding + "\n" + output);
+      previous = position;
+    }
   }
 }

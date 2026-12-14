@@ -52,7 +52,7 @@ public final class SyncProtocolFixtures {
 
   private static final String INDEX = "README.md";
   private static final String REQUEST = "request.json";
-  private static final String RESPONSE = "response.json";
+  static final String RESPONSE = "response.json";
   // The cases that describe the one server every case is answered by.
   private static final String SERVER_INFO = "info";
   private static final String SERVER_REGISTRY = "registry";
@@ -71,21 +71,13 @@ public final class SyncProtocolFixtures {
   private static final Pattern NUMBER = Pattern.compile("-?\\d+");
   // Two numbers apart by only whitespace, commas, semicolons or brackets, as a coordinate is written.
   private static final Pattern NUMBERS = Pattern.compile("-?\\d+[\\s,;()\\[\\]{}<>]+-?\\d+");
-  // The most chunks a unit's reach may hold, the most a transaction retains at once. The contract
-  // states it only in prose, so no schema holds it.
-  private static final int UNIT_CHUNKS = 1024;
-  // How far a unit's reach spreads from each of its cells, in columns along x and along z: half the
-  // widest entity box the mod moves out of a cell that becomes solid, which is 16 cells wide. The
-  // contract states it only in prose, as it does the limit.
-  private static final long REACH_COLUMNS = 8;
   private static final List<String> METHODS = List.of("get", "put", "post", "delete", "patch");
   // The faces of a cell in the protocol's direction order.
   private static final List<String> FACES = List.of("down", "up", "north", "south", "west", "east");
   // The fields of the OpenAPI object, which the validator meets as the keywords of the document's root.
   private static final Set<String> ROOT_FIELDS =
       Set.of("openapi", "info", "jsonSchemaDialect", "servers", "paths", "webhooks", "components", "security", "tags");
-  private static final String REGION_STORAGE = "region-storage.json";
-  private static final Set<String> TOP_LEVEL = Set.of(INDEX, ".gitattributes", REGION_STORAGE);
+  private static final Set<String> TOP_LEVEL = Set.of(INDEX, ".gitattributes", RegionStorageFixtures.FILE);
   private static final Set<String> FILES = Set.of(REQUEST, RESPONSE);
   private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -103,6 +95,14 @@ public final class SyncProtocolFixtures {
   private record Operation(String method, String path, Pattern template, List<String> variables, String pointer, JsonNode node) {
     String label() {
       return method.toUpperCase(Locale.ROOT) + " " + path;
+    }
+
+    String id() {
+      return node.path("operationId").asString();
+    }
+
+    String bodySchema() {
+      return pointer + "/requestBody" + MEDIA;
     }
   }
 
@@ -136,20 +136,35 @@ public final class SyncProtocolFixtures {
   /// The members a refusal must name and their description.
   private record NamedMembers(List<String> members, String what, String requirement) {}
 
-  /// A checked request and its response.
-  private record AnswerInput(Request request, String status, Optional<JsonNode> body, JsonNode answer, String path) {}
+  /// A canonical response may still fail its schema. Its status and refusal code are used to
+  /// check request precedence either way, but only a schema-valid response can earn code coverage.
+  private record FixtureResponse(String status, JsonNode body, boolean schemaValid, String file) {
+    boolean isRefusal() {
+      return Integer.parseInt(status) >= 400;
+    }
 
-  /// The request and response evaluated against a scratch box.
-  private record ScratchInput(JsonNode body, JsonNode box, String status, JsonNode answer, String file) {}
+    boolean isAccepted() {
+      return status.equals("202");
+    }
+
+    String refusalCode() {
+      return body.path("code").isString() ? body.path("code").stringValue() : "";
+    }
+
+    boolean refusesAs(String expectedStatus, String expectedCode) {
+      return status.equals(expectedStatus) && refusalCode().equals(expectedCode);
+    }
+  }
+
+  /// An omitted body (for an allowed omission or a bodiless operation) does not fail the
+  /// canonical-byte check. A present body that fails that check cannot be validated further.
+  private record RequestBody(Optional<JsonNode> value, boolean canonical) {
+    private static final RequestBody OMITTED = new RequestBody(Optional.empty(), true);
+    private static final RequestBody NON_CANONICAL = new RequestBody(Optional.empty(), false);
+  }
 
   /// A block family and the trait rules to check.
   private record RuleInput(String id, JsonNode family, String trait, String given, String names, String order, String file) {}
-
-  /// Whether a region is held by the running server or queued for a storage read.
-  private enum RegionAccess {
-    HELD,
-    QUEUED
-  }
 
   private SyncProtocolFixtures(JsonNode document) {
     this.document = document;
@@ -256,47 +271,67 @@ public final class SyncProtocolFixtures {
     List<Operation> operations = operations();
     var index = new Markdown(FIXTURES + "/" + INDEX, Files.readString(fixtures.resolve(INDEX), StandardCharsets.UTF_8));
     Map<String, Listed> listed = listed(index, defined);
-    List<String> names = list(fixtures);
-    var cases = new ArrayList<String>();
-    for (String name : names) {
-      if (TOP_LEVEL.contains(name)) {
-        continue;
-      }
-      if (!Files.isDirectory(fixtures.resolve(name))) {
-        findings.add(new Finding(FIXTURES + "/" + name, 0, "is not part of the fixture layout"));
-        continue;
-      }
-      cases.add(name);
-    }
-
-    if (cases.isEmpty()) {
-      findings.add(new Finding(FIXTURES, 0, "there are no cases"));
-    }
-    for (String name : listed.keySet()) {
-      if (!cases.contains(name)) {
-        findings.add(index.finding(listed.get(name).row().line(), "`" + name + "` is listed but has no directory"));
-      }
-    }
-
+    List<String> cases = caseDirectories(fixtures);
+    checkListedDirectories(index, listed, cases);
     if (!cases.isEmpty()) {
       server = server(fixtures).<CheckedServer>map(ServerAvailable::new).orElseGet(ServerUnavailable::new);
     }
-    var answered = new TreeSet<String>();
-    var codes = new TreeSet<String>();
+    // Coverage depends on the status rows, validated reports and schemas visited during case checks.
+    var coverage = new Coverage(new TreeSet<>(), new TreeSet<>());
+    checkCases(fixtures, index, listed, cases, operations, coverage);
+    RegionStorageFixtures.check(fixtures, findings);
+    checkCoverage(operations, coverage);
+  }
+
+  private List<String> caseDirectories(Path fixtures) throws IOException {
+    var directories = new ArrayList<String>();
+    for (String name : list(fixtures)) {
+      if (TOP_LEVEL.contains(name)) {
+        continue;
+      }
+      if (Files.isDirectory(fixtures.resolve(name))) {
+        directories.add(name);
+      } else {
+        findings.add(new Finding(FIXTURES + "/" + name, 0, "is not part of the fixture layout"));
+      }
+    }
+    return directories;
+  }
+
+  private void checkListedDirectories(Markdown index, Map<String, Listed> listed, List<String> cases) {
+    if (cases.isEmpty()) {
+      findings.add(new Finding(FIXTURES, 0, "there are no cases"));
+    }
+    for (Map.Entry<String, Listed> entry : listed.entrySet()) {
+      if (!cases.contains(entry.getKey())) {
+        findings.add(index.finding(entry.getValue().row().line(), "`" + entry.getKey() + "` is listed but has no directory"));
+      }
+    }
+  }
+
+  private void checkCases(
+      Path fixtures,
+      Markdown index,
+      Map<String, Listed> listed,
+      List<String> cases,
+      List<Operation> operations,
+      Coverage coverage)
+      throws IOException {
     for (String name : cases) {
       String path = FIXTURES + "/" + name;
       Listed entry = listed.get(name);
       if (entry == null) {
         findings.add(new Finding(path, 0, "has no row under `## Cases` in " + INDEX));
-        continue;
+      } else {
+        checkCase(new CaseInput(index, entry, operations, fixtures.resolve(name), path), coverage);
       }
-      checkCase(new CaseInput(index, entry, operations, fixtures.resolve(name), path), new Coverage(answered, codes));
     }
+  }
 
-    checkRegionStorage(fixtures);
+  private void checkCoverage(List<Operation> operations, Coverage coverage) {
     for (Operation operation : operations) {
       for (String status : operation.node().path("responses").propertyNames()) {
-        if (!answered.contains(operation.label() + " " + status)) {
+        if (!coverage.answered().contains(operation.label() + " " + status)) {
           findings.add(new Finding(FIXTURES, 0, "no case answers " + operation.label() + " with " + status));
         }
       }
@@ -308,129 +343,14 @@ public final class SyncProtocolFixtures {
     }
     for (String schema : List.of("RefusalCode", "FailureCode")) {
       for (JsonNode code : document.at("/components/schemas/" + schema + "/enum")) {
-        if (!codes.contains(schema + " " + code.asString())) {
+        if (!coverage.codes().contains(schema + " " + code.asString())) {
           findings.add(new Finding(FIXTURES, 0, "no case answers with the " + schema + " `" + code.asString() + "`"));
         }
       }
     }
     if (!reachRefused) {
-      findings.add(new Finding(FIXTURES, 0, "no case answers `too_many_chunks` for a unit whose cells lie in at most " + UNIT_CHUNKS + " chunks but whose reach holds more (`R-SYNC-89`)"));
+      findings.add(new Finding(FIXTURES, 0, "no case answers `too_many_chunks` for a unit whose cells lie in at most " + TransactionUnitReach.CHUNK_LIMIT + " chunks but whose reach holds more (`R-SYNC-89`)"));
     }
-  }
-
-  // Checks the record lookup precedence cases from their declared region inputs, independently of
-  // the game implementation, and confirms each computed status is the one in the snapshot case.
-  private void checkRegionStorage(Path fixtures) throws IOException {
-    Path file = fixtures.resolve(REGION_STORAGE);
-    if (!Files.isRegularFile(file)) {
-      findings.add(new Finding(FIXTURES + "/" + REGION_STORAGE, 0, "is missing"));
-      return;
-    }
-    JsonNode scenarios;
-    try {
-      byte[] bytes = Files.readAllBytes(file);
-      ReferenceJson.read(bytes);
-      scenarios = JSON.readTree(bytes).path("scenarios");
-    } catch (ReferenceJson.Refused | JacksonException e) {
-      findings.add(new Finding(FIXTURES + "/" + REGION_STORAGE, 0, "is not canonical JSON"));
-      return;
-    }
-
-    Map<String, String> expected = new TreeMap<>();
-    expected.put("snapshot-queued-full", "ok");
-    expected.put("snapshot-zero-entry-queued-record", "unsafe");
-    expected.put("snapshot-queued-below-full-neighbor", "unsafe");
-    expected.put("snapshot-queued-record-absent", "unreadable");
-    expected.put("snapshot-held-corrupt-entry", "ok");
-    expected.put("snapshot-short-header-no-storage-read", "unreadable");
-    if (!scenarios.isArray() || scenarios.size() != expected.size()) {
-      findings.add(new Finding(FIXTURES + "/" + REGION_STORAGE, 0, "must list each saved-record precedence scenario once"));
-      return;
-    }
-
-    var seen = new TreeSet<String>();
-    for (JsonNode scenario : scenarios) {
-      String name = scenario.path("case").asString();
-      if (!expected.containsKey(name) || !seen.add(name)) {
-        findings.add(new Finding(FIXTURES + "/" + REGION_STORAGE, 0, "has an unknown or repeated case " + name));
-        continue;
-      }
-      int bytes = scenario.path("region_bytes").asInt(-1);
-      boolean held = scenario.path("held").asBoolean();
-      String entry = scenario.path("table_entry").asString();
-      String record = scenario.path("storage_record").asString();
-      boolean neighborsFull = scenario.path("neighbors_full").asBoolean();
-      int reads = scenario.path("storage_reads").asInt(-1);
-      boolean hasNeighbor = scenario.has("neighbor_table_entry") || scenario.has("neighbor_storage_record");
-      String neighborEntry = scenario.path("neighbor_table_entry").asString();
-      String neighborRecord = scenario.path("neighbor_storage_record").asString();
-      if (!scenario.path("held").isBoolean() || !scenario.path("neighbors_full").isBoolean()
-          || !scenario.path("region_bytes").isIntegralNumber() || bytes < 0
-          || !scenario.path("storage_reads").isIntegralNumber() || reads < 0
-          || !validRegionInput(entry, record)
-          || hasNeighbor != "snapshot-queued-below-full-neighbor".equals(name)
-          || (hasNeighbor && !validRegionInput(neighborEntry, neighborRecord))) {
-        findings.add(new Finding(FIXTURES + "/" + REGION_STORAGE, 0, name + " has invalid region inputs"));
-        continue;
-      }
-
-      String target = regionRecord(held ? RegionAccess.HELD : RegionAccess.QUEUED, bytes, entry, record);
-      int lookups = !held && bytes >= 4096 ? 1 : 0;
-      if (hasNeighbor && "full".equals(target)) {
-        String neighbor = regionRecord(RegionAccess.QUEUED, bytes, neighborEntry, neighborRecord);
-        neighborsFull = "full".equals(neighbor);
-        if (bytes >= 4096) {
-          lookups++;
-        }
-      }
-
-      String status = switch (target) {
-        case "full" -> neighborsFull ? "ok" : "unsafe";
-        case "below_full" -> "unsafe";
-        default -> target;
-      };
-      String statedStatus = scenario.path("expected_status").asString();
-      if (!status.equals(statedStatus) || !expected.get(name).equals(statedStatus)) {
-        findings.add(new Finding(FIXTURES + "/" + REGION_STORAGE, 0, name + " computes " + status + ", not " + statedStatus));
-      }
-      if (reads != lookups) {
-        findings.add(new Finding(FIXTURES + "/" + REGION_STORAGE, 0, name + " must make " + lookups + " storage lookup(s), not " + reads));
-      }
-
-      Path response = fixtures.resolve(name).resolve(RESPONSE);
-      if (Files.isRegularFile(response)) {
-        JsonNode answer = JSON.readTree(response);
-        String actual = answer.path("chunks").path(0).path("status").asString();
-        if (!status.equals(actual)) {
-          findings.add(new Finding(FIXTURES + "/" + name + "/" + RESPONSE, 0, "the chunk status is " + actual + ", but the region inputs require " + status));
-        }
-      }
-    }
-    for (String name : expected.keySet()) {
-      if (!seen.contains(name)) {
-        findings.add(new Finding(FIXTURES + "/" + REGION_STORAGE, 0, "does not describe " + name));
-      }
-    }
-  }
-
-  private static boolean validRegionInput(String entry, String record) {
-    return entry.matches("[0-9a-f]{8}") && Set.of("full", "below_full", "absent").contains(record);
-  }
-
-  private static String regionRecord(RegionAccess access, int bytes, String entry, String record) {
-    if (access == RegionAccess.HELD) {
-      return "full";
-    }
-    if (bytes == 0) {
-      return "ungenerated";
-    }
-    if (bytes < 4096) {
-      return "unreadable";
-    }
-    if ("absent".equals(record)) {
-      return "00000000".equals(entry) ? "ungenerated" : "unreadable";
-    }
-    return record;
   }
 
   // The server the `info` and `registry` cases describe, reporting either when it is not a valid
@@ -531,135 +451,186 @@ public final class SyncProtocolFixtures {
   }
 
   private void checkCase(CaseInput input, Coverage coverage) throws IOException {
-    Markdown index = input.index();
     Listed entry = input.entry();
-    List<Operation> operations = input.operations();
-    Path directory = input.directory();
-    String path = input.path();
-    Set<String> answered = coverage.answered();
-    Set<String> codes = coverage.codes();
-
-    Markdown.Row row = entry.row();
-    String statusCell = entry.status();
-    Optional<Request> request = request(index, row, entry.request(), operations);
-    if (!STATUS.matcher(statusCell).matches()) {
-      findings.add(index.finding(row.line(), "the status must be a three-digit HTTP status, not " + statusCell));
+    String status = entry.status();
+    Optional<Request> request = request(input.index(), entry.row(), entry.request(), input.operations());
+    boolean statusValid = STATUS.matcher(status).matches();
+    if (!statusValid) {
+      findings.add(input.index().finding(entry.row().line(), "the status must be a three-digit HTTP status, not " + status));
     }
 
-    List<String> files = list(directory);
+    List<String> files = caseFiles(input);
+    if (request.isEmpty() || !statusValid) {
+      return;
+    }
+    Optional<FixtureResponse> response = checkResponse(input, request.get().operation(), files, coverage);
+    if (response.isPresent()) {
+      checkRequest(input, request.get(), files, response.get());
+    }
+  }
+
+  private List<String> caseFiles(CaseInput input) throws IOException {
+    List<String> files = list(input.directory());
     for (String file : files) {
       if (!FILES.contains(file)) {
-        findings.add(new Finding(path + "/" + file, 0, "is not a file a case holds"));
+        findings.add(new Finding(input.path() + "/" + file, 0, "is not a file a case holds"));
       }
     }
-    if (request.isEmpty() || !STATUS.matcher(statusCell).matches()) {
-      return;
-    }
-    Operation operation = request.get().operation();
-    String status = statusCell;
+    return files;
+  }
+
+  private Optional<FixtureResponse> checkResponse(
+      CaseInput input, Operation operation, List<String> files, Coverage coverage)
+      throws IOException {
+    String status = input.entry().status();
     JsonNode declared = operation.node().path("responses").path(status);
     if (declared.isMissingNode()) {
-      findings.add(index.finding(row.line(), operation.label() + " has no " + status + " response"));
-      return;
+      findings.add(input.index().finding(input.entry().row().line(), operation.label() + " has no " + status + " response"));
+      return Optional.empty();
     }
-    answered.add(operation.label() + " " + status);
+    // A row that names a declared status covers it even if its response file is broken.
+    coverage.answered().add(operation.label() + " " + status);
     if (!files.contains(RESPONSE)) {
-      findings.add(new Finding(path, 0, "has no " + RESPONSE));
+      findings.add(new Finding(input.path(), 0, "has no " + RESPONSE));
+      return Optional.empty();
+    }
+    String file = input.path() + "/" + RESPONSE;
+    Optional<JsonNode> answer = canonical(input.directory().resolve(RESPONSE), file);
+    if (answer.isEmpty()) {
+      return Optional.empty();
+    }
+    String pointer = declared.has("$ref") ? declared.get("$ref").stringValue().substring(1) : operation.pointer() + "/responses/" + status;
+    var response = new FixtureResponse(status, answer.get(), validate(pointer + MEDIA, answer.get(), file), file);
+    if (response.schemaValid()) {
+      checkResponseReports(response, coverage);
+    }
+    return Optional.of(response);
+  }
+
+  private void checkResponseReports(FixtureResponse response, Coverage coverage) {
+    boolean refused = response.isRefusal();
+    if (refused) {
+      coverage.codes().add("RefusalCode " + response.refusalCode());
+    }
+    JsonNode failure = response.body().path("failure");
+    if (failure.isObject()) {
+      String code = failure.path("code").asString();
+      coverage.codes().add("FailureCode " + code);
+      checkReport(failure, "/failure", response.file());
+      switch (code) {
+        case "neighbor_unavailable" -> checkNeighborPlaces(failure, response.file());
+        case "support_removed" -> checkSupportPlaces(failure, response.file());
+        default -> {}
+      }
+    }
+    if (refused) {
+      checkReport(response.body(), "", response.file());
+    }
+  }
+
+  private void checkRequest(CaseInput input, Request request, List<String> files, FixtureResponse response) throws IOException {
+    // Parameter errors precede body errors in the invalid_members diagnostic.
+    var invalid = new ArrayList<>(parameters(request));
+    Operation operation = request.operation();
+    Optional<RequestBody> checked = checkRequestBody(input, operation, files.contains(REQUEST), response);
+    if (checked.isEmpty()) {
       return;
     }
-    Optional<JsonNode> response = canonical(directory.resolve(RESPONSE), path + "/" + RESPONSE);
-    if (response.isEmpty()) {
+    RequestBody body = checked.get();
+    if (body.value().isPresent()) {
+      collectBodyErrors(operation, body.value().get(), invalid);
+    }
+    if (response.schemaValid()) {
+      checkResponsePlaces(operation, body.value(), response);
+    }
+    // Authentication takes precedence over request validity, but a 401 still names real places.
+    if (response.status().equals("401")) {
       return;
     }
-    String responsePointer = (declared.has("$ref") ? declared.get("$ref").stringValue().substring(1) : operation.pointer() + "/responses/" + status) + MEDIA;
-    boolean answerValid = validate(responsePointer, response.get(), path + "/" + RESPONSE);
-    JsonNode answer = response.get();
-    String code = answer.path("code").isString() ? answer.path("code").stringValue() : "";
-    if (answerValid && Integer.parseInt(status) >= 400) {
-      codes.add("RefusalCode " + code);
+    checkRequestRefusal(input.path(), body.canonical(), invalid, response);
+    if (response.schemaValid() && invalid.isEmpty() && body.canonical()) {
+      checkAnswer(request, body.value(), response);
     }
-    if (answerValid && answer.path("failure").isObject()) {
-      codes.add("FailureCode " + answer.path("failure").path("code").asString());
-      checkReport(answer.path("failure"), "/failure", path + "/" + RESPONSE);
-      if (answer.path("failure").path("code").asString().equals("neighbor_unavailable")) {
-        checkNeighborPlaces(answer.path("failure"), path + "/" + RESPONSE);
+  }
+
+  // A missing required file stops the case. An allowed omission still leaves parameter checks.
+  private Optional<RequestBody> checkRequestBody(
+      CaseInput input, Operation operation, boolean hasFile, FixtureResponse response)
+      throws IOException {
+    if (!operation.node().has("requestBody")) {
+      if (hasFile) {
+        findings.add(new Finding(input.path() + "/" + REQUEST, 0, operation.label() + " takes no body"));
       }
-      if (answer.path("failure").path("code").asString().equals("support_removed")) {
-        checkSupportPlaces(answer.path("failure"), path + "/" + RESPONSE);
-      }
+      return Optional.of(RequestBody.OMITTED);
     }
-    if (answerValid && Integer.parseInt(status) >= 400) {
-      checkReport(answer, "", path + "/" + RESPONSE);
+    if (!hasFile) {
+      if (response.status().equals("413") || response.refusesAs("422", "too_many_cells")) {
+        return Optional.of(RequestBody.OMITTED);
+      }
+      findings.add(new Finding(input.path(), 0, "has no " + REQUEST + "; only a body too large to keep may be left out"));
+      return Optional.empty();
     }
 
-    var invalid = new ArrayList<String>();
-    invalid.addAll(parameters(request.get()));
-    boolean bodyCanonical = true;
-    Optional<JsonNode> body = Optional.empty();
-    if (operation.node().has("requestBody")) {
-      if (files.contains(REQUEST)) {
-        byte[] bytes = Files.readAllBytes(directory.resolve(REQUEST));
-        try {
-          ReferenceJson.read(bytes);
-          body = Optional.of(JSON.readTree(bytes));
-        } catch (ReferenceJson.Refused refused) {
-          bodyCanonical = false;
-        }
-        // An accepted transaction's state names the body the mod accepted, which only this case keeps.
-        if (answerValid && status.equals("202") && answer.has("request") && !answer.get("request").stringValue().equals(ReferenceJson.fingerprint(bytes))) {
-          findings.add(new Finding(path + "/" + RESPONSE, 0, "`request` must be " + ReferenceJson.fingerprint(bytes) + ", the fingerprint of the request's body (`R-SYNC-86`)"));
-        }
-        if (body.isPresent()) {
-          invalid.addAll(errors(operation.pointer() + "/requestBody" + MEDIA, body.get()));
-          if (invalid.isEmpty()) {
-            invalid.addAll(asymmetricMasks(body.get()));
-            for (String box : invertedBoxes(body.get())) {
-              invalid.add("the box " + box + " has a `min` above its `max`");
-            }
-          }
-        }
-      } else if (!(status.equals("413") || (status.equals("422") && code.equals("too_many_cells")))) {
-        findings.add(new Finding(path, 0, "has no " + REQUEST + "; only a body too large to keep may be left out"));
-        return;
-      }
-    } else if (files.contains(REQUEST)) {
-      findings.add(new Finding(path + "/" + REQUEST, 0, operation.label() + " takes no body"));
+    byte[] bytes = Files.readAllBytes(input.directory().resolve(REQUEST));
+    RequestBody body;
+    try {
+      ReferenceJson.read(bytes);
+      body = new RequestBody(Optional.of(JSON.readTree(bytes)), true);
+    } catch (ReferenceJson.Refused refused) {
+      body = RequestBody.NON_CANONICAL;
     }
+    checkRequestFingerprint(bytes, response);
+    return Optional.of(body);
+  }
 
-    // The places of every refusal are checked against its request, a 401 and an `invalid_members`
-    // answer included. A body the case does not keep, or one that is not canonical, cannot be.
-    if (answerValid) {
-      if (!operation.node().has("requestBody")) {
-        checkBodilessPlaces(answer, path + "/" + RESPONSE);
-      } else if (body.isPresent()) {
-        checkPlaces(body.get(), answer, path + "/" + RESPONSE);
-        if (status.equals("400") && code.equals("invalid_members")) {
-          checkMissingMembers(operation.pointer() + "/requestBody" + MEDIA, body.get(), answer, path + "/" + RESPONSE);
-          List<String> inverted = invertedBoxes(body.get());
-          if (!inverted.isEmpty() && errors(operation.pointer() + "/requestBody" + MEDIA, body.get()).isEmpty()) {
-            checkNamedMembers(new NamedMembers(inverted, "the inverted boxes", "R-SYNC-110"), answer, path + "/" + RESPONSE);
-          }
+  private void checkRequestFingerprint(byte[] bytes, FixtureResponse response) {
+    if (response.schemaValid() && response.isAccepted() && response.body().has("request")) {
+      // The fingerprint describes the submitted bytes independently of their validity.
+      String fingerprint = ReferenceJson.fingerprint(bytes);
+      if (!response.body().get("request").stringValue().equals(fingerprint)) {
+        findings.add(new Finding(response.file(), 0, "`request` must be " + fingerprint + ", the fingerprint of the request's body (`R-SYNC-86`)"));
+      }
+    }
+  }
+
+  private void collectBodyErrors(Operation operation, JsonNode body, List<String> invalid) {
+    invalid.addAll(errors(operation.bodySchema(), body));
+    if (invalid.isEmpty()) {
+      invalid.addAll(asymmetricMasks(body));
+      for (String box : invertedBoxes(body)) {
+        invalid.add("the box " + box + " has a `min` above its `max`");
+      }
+    }
+  }
+
+  private void checkResponsePlaces(Operation operation, Optional<JsonNode> body, FixtureResponse response) {
+    JsonNode answer = response.body();
+    String file = response.file();
+    if (!operation.node().has("requestBody")) {
+      checkBodilessPlaces(answer, file);
+    } else if (body.isPresent()) {
+      checkPlaces(body.get(), answer, file);
+      if (response.refusesAs("400", "invalid_members")) {
+        checkMissingMembers(operation.bodySchema(), body.get(), answer, file);
+        List<String> inverted = invertedBoxes(body.get());
+        if (!inverted.isEmpty() && errors(operation.bodySchema(), body.get()).isEmpty()) {
+          checkNamedMembers(new NamedMembers(inverted, "the inverted boxes", "R-SYNC-110"), answer, file);
         }
       }
     }
+  }
 
-    // The key is checked first, so a 401 request is refused whatever else it holds.
-    if (status.equals("401")) {
-      return;
-    }
-    if (!bodyCanonical) {
-      if (!(status.equals("400") && code.equals("invalid_json"))) {
+  private void checkRequestRefusal(String path, boolean canonical, List<String> invalid, FixtureResponse response) {
+    if (!canonical) {
+      if (!response.refusesAs("400", "invalid_json")) {
         findings.add(new Finding(path, 0, "the request body is not canonical JSON, so the answer is 400 `invalid_json` (`R-SYNC-6`)"));
       }
     } else if (!invalid.isEmpty()) {
-      if (!(status.equals("400") && code.equals("invalid_members"))) {
+      if (!response.refusesAs("400", "invalid_members")) {
         findings.add(new Finding(path, 0, "the request is invalid, so the answer is 400 `invalid_members` (`R-SYNC-7`): " + invalid.getFirst()));
       }
-    } else if (status.equals("400")) {
+    } else if (response.status().equals("400")) {
       findings.add(new Finding(path, 0, "the request is canonical and valid, so it is not answered 400"));
-    }
-    if (answerValid && invalid.isEmpty() && bodyCanonical) {
-      checkAnswer(new AnswerInput(request.get(), status, body, answer, path));
     }
   }
 
@@ -823,117 +794,150 @@ public final class SyncProtocolFixtures {
     }
   }
 
-  // The rules of an answer to a valid request that its schema cannot state.
-  private void checkAnswer(AnswerInput input) {
-    Request request = input.request();
-    String status = input.status();
-    Optional<JsonNode> body = input.body();
-    JsonNode answer = input.answer();
-    String path = input.path();
+  // Report transaction state consistency before checking the rules of the operation.
+  private void checkAnswer(Request request, Optional<JsonNode> body, FixtureResponse response) {
+    String operation = request.operation().id();
+    JsonNode answer = response.body();
+    String file = response.file();
+    checkTransactionIdentity(operation, request, answer, file);
+    checkAcceptance(operation, body, response);
+    checkTransactionProgress(answer, file);
 
-    String operation = request.operation().node().path("operationId").asString();
-    String file = path + "/" + RESPONSE;
-    if (answer.has("state") && answer.has("key")) {
-      String key = answer.get("key").stringValue();
-      if (!answer.get("id").stringValue().equals(transactionId(key))) {
-        findings.add(new Finding(file, 0, "the id of the key `" + key + "` is " + transactionId(key) + " (`R-SYNC-28`)"));
+    String code = answer.path("code").asString();
+    switch (operation) {
+      case "getSnapshot" -> checkSnapshotAnswer(request, code, response);
+      case "createTransaction" -> {
+        if (body.isPresent()) {
+          checkTransactionRules(body.get(), code, response);
+        }
       }
-      boolean byId = operation.equals("getTransaction") || operation.equals("restoreTransaction");
-      if (byId && !answer.get("id").stringValue().equals(request.path().get("id"))) {
-        findings.add(new Finding(file, 0, "the id is not the one the request names"));
+      case "getInfo" -> {
+        if (response.status().equals("200")) {
+          checkInfo(answer, file);
+        }
       }
-      // The schema leaves `request` optional so that a stored result from before it still reads.
-      if (!answer.has("request")) {
-        findings.add(new Finding(file, 0, "a transaction state must hold `request` (`R-SYNC-86`)"));
+      case "putProtections" -> {
+        if (body.isPresent() && !response.status().equals("401") && !response.status().equals("500")) {
+          checkProtections(response.status(), body.get(), answer, file);
+        }
       }
+      case "getRegistry" -> {
+        if (response.status().equals("200")) {
+          checkRegistry(answer, file);
+        }
+      }
+      default -> {}
     }
+  }
 
-    if (operation.equals("createTransaction") && status.equals("202") && body.isPresent()) {
-      long cells = 0;
-      for (JsonNode unit : body.get().path("units")) {
-        cells += unit.size();
-      }
-      if (!answer.path("key").equals(body.get().path("key"))) {
-        findings.add(new Finding(file, 0, "the key is not the request's key"));
-      }
-      if (!answer.path("state").asString().equals("queued") || answer.path("written").asLong() != 0) {
-        findings.add(new Finding(file, 0, "an accepted transaction is queued with nothing written"));
-      }
-      if (answer.path("cells").asLong() != cells) {
-        findings.add(new Finding(file, 0, "`cells` must be " + cells + ", the count of the request's cells (`R-SYNC-49`)"));
-      }
-      if (answer.has("purpose") != body.get().has("purpose")) {
-        findings.add(new Finding(file, 0, "an accepted transaction holds `purpose` exactly when the request does (`R-SYNC-121`)"));
-      }
+  private void checkTransactionIdentity(String operation, Request request, JsonNode answer, String file) {
+    if (!answer.has("state") || !answer.has("key")) {
+      return;
     }
+    String key = answer.get("key").stringValue();
+    String given = answer.get("id").stringValue();
+    String id = transactionId(key);
+    if (!given.equals(id)) {
+      findings.add(new Finding(file, 0, "the id of the key `" + key + "` is " + id + " (`R-SYNC-28`)"));
+    }
+    boolean byId = operation.equals("getTransaction") || operation.equals("restoreTransaction");
+    if (byId && !given.equals(request.path().get("id"))) {
+      findings.add(new Finding(file, 0, "the id is not the one the request names"));
+    }
+    // The schema leaves `request` optional so that a stored result from before it still reads.
+    if (!answer.has("request")) {
+      findings.add(new Finding(file, 0, "a transaction state must hold `request` (`R-SYNC-86`)"));
+    }
+  }
 
-    if (operation.equals("restoreTransaction") && status.equals("202")) {
-      boolean restoring = answer.path("state").asString().equals("done") && answer.has("purpose") && answer.path("cleanup").path("state").asString().equals("restoring");
-      if (!restoring) {
-        findings.add(new Finding(file, 0, "a restored transaction is a fidelity run that is `done` with cleanup `restoring` (`R-SYNC-125`)"));
-      }
+  private void checkAcceptance(String operation, Optional<JsonNode> body, FixtureResponse response) {
+    if (!response.isAccepted()) {
+      return;
     }
+    JsonNode answer = response.body();
+    if (operation.equals("createTransaction") && body.isPresent()) {
+      checkAcceptedTransaction(body.get(), answer, response.file());
+    } else if (operation.equals("restoreTransaction")
+        && !(answer.path("state").asString().equals("done") && answer.has("purpose") && answer.path("cleanup").path("state").asString().equals("restoring"))) {
+      findings.add(new Finding(response.file(), 0, "a restored transaction is a fidelity run that is `done` with cleanup `restoring` (`R-SYNC-125`)"));
+    }
+  }
 
-    JsonNode differing = answer.path("cleanup").path("differing");
-    for (int i = 1; i < differing.size(); i++) {
-      if (compareYzx(differing.get(i - 1), differing.get(i)) >= 0) {
-        findings.add(new Finding(file, 0, "/cleanup/differing/" + i + " is not after the one before it by y, z and x (`R-SYNC-124`)"));
-      }
+  private void checkAcceptedTransaction(JsonNode body, JsonNode answer, String file) {
+    long cells = 0;
+    for (JsonNode unit : body.path("units")) {
+      cells += unit.size();
     }
+    if (!answer.path("key").equals(body.path("key"))) {
+      findings.add(new Finding(file, 0, "the key is not the request's key"));
+    }
+    if (!answer.path("state").asString().equals("queued") || answer.path("written").asLong() != 0) {
+      findings.add(new Finding(file, 0, "an accepted transaction is queued with nothing written"));
+    }
+    if (answer.path("cells").asLong() != cells) {
+      findings.add(new Finding(file, 0, "`cells` must be " + cells + ", the count of the request's cells (`R-SYNC-49`)"));
+    }
+    if (answer.has("purpose") != body.has("purpose")) {
+      findings.add(new Finding(file, 0, "an accepted transaction holds `purpose` exactly when the request does (`R-SYNC-121`)"));
+    }
+  }
+
+  private void checkTransactionProgress(JsonNode answer, String file) {
+    checkPositionOrder(answer.path("cleanup").path("differing"), "/cleanup/differing", "R-SYNC-124", file);
     if (answer.has("written") && answer.path("written").asLong() > answer.path("cells").asLong()) {
       findings.add(new Finding(file, 0, "`written` exceeds `cells`"));
     }
-    JsonNode skipped = answer.path("skipped");
-    for (int i = 1; i < skipped.size(); i++) {
-      if (compareYzx(skipped.get(i - 1), skipped.get(i)) >= 0) {
-        findings.add(new Finding(file, 0, "/skipped/" + i + " is not after the one before it by y, z and x (`R-SYNC-70`)"));
-      }
-    }
+    checkPositionOrder(answer.path("skipped"), "/skipped", "R-SYNC-70", file);
+  }
 
-    String code = answer.path("code").asString();
-    if (operation.equals("getSnapshot")) {
-      long chunks = Long.parseLong(request.query().get("count_x")) * Long.parseLong(request.query().get("count_z"));
-      long limit = document.at("/components/schemas/Snapshot/properties/chunks/maxItems").asLong();
-      // A box over the limit is answered `too_many_chunks` in any dimension, the server's or not.
-      if (code.equals("too_many_chunks") != chunks > limit) {
-        findings.add(new Finding(file, 0, "the box has " + chunks + " chunks, so it is answered `too_many_chunks` exactly when that is more than " + limit + " (`R-SYNC-21`, `R-SYNC-73`)"));
+  private void checkPositionOrder(JsonNode positions, String pointer, String requirement, String file) {
+    for (int i = 1; i < positions.size(); i++) {
+      if (compareYzx(positions.get(i - 1), positions.get(i)) >= 0) {
+        findings.add(new Finding(file, 0, pointer + "/" + i + " is not after the one before it by y, z and x (`" + requirement + "`)"));
       }
     }
-    if (operation.equals("getSnapshot") && status.equals("200")) {
-      checkSnapshot(request, answer, file);
+  }
+
+  private void checkSnapshotAnswer(Request request, String code, FixtureResponse response) {
+    long chunks = Long.parseLong(request.query().get("count_x")) * Long.parseLong(request.query().get("count_z"));
+    long limit = document.at("/components/schemas/Snapshot/properties/chunks/maxItems").asLong();
+    // A box over the limit is answered `too_many_chunks` independently of the dimension.
+    if (code.equals("too_many_chunks") != (chunks > limit)) {
+      findings.add(new Finding(response.file(), 0, "the box has " + chunks + " chunks, so it is answered `too_many_chunks` exactly when that is more than " + limit + " (`R-SYNC-21`, `R-SYNC-73`)"));
     }
-    if (operation.equals("createTransaction") && body.isPresent() && server instanceof ServerAvailable available) {
-      long farthest = document.at("/components/schemas/ChunkCoordinate/maximum").asLong();
-      Map<String, String> invalid = invalidCells(body.get(), available.value(), farthest);
-      if (code.equals("invalid_cells")) {
-        if (invalid.isEmpty()) {
-          findings.add(new Finding(file, 0, "every cell of the request is valid, so it is not answered `invalid_cells` (`R-SYNC-39`)"));
-        }
-        JsonNode places = answer.path("places");
-        for (int i = 0; i < places.size(); i++) {
-          if (places.get(i).has("cell") && !invalid.containsKey(places.get(i).get("cell").toString())) {
-            findings.add(new Finding(file, 0, "/places/" + i + " names a cell that is valid (`R-SYNC-39`)"));
-          }
-        }
-      } else if (status.equals("202") && !invalid.isEmpty()) {
-        Map.Entry<String, String> first = invalid.entrySet().iterator().next();
-        findings.add(new Finding(file, 0, "the request is accepted, but its cell " + first.getKey() + " " + first.getValue() + " (`R-SYNC-39`)"));
+    if (response.status().equals("200")) {
+      checkSnapshot(request, response.body(), response.file());
+    }
+  }
+
+  private void checkTransactionRules(JsonNode body, String code, FixtureResponse response) {
+    // The reach is checked even when the server descriptions cannot be used.
+    if (server instanceof ServerAvailable available) {
+      checkInvalidCellAnswer(body, code, available.value(), response);
+    }
+    checkUnitChunks(body, code, response);
+    if (server instanceof ServerAvailable available) {
+      checkScratchBox(body, code, available.value().scratchBox(), response);
+    }
+  }
+
+  private void checkInvalidCellAnswer(JsonNode body, String code, Server server, FixtureResponse response) {
+    long farthest = document.at("/components/schemas/ChunkCoordinate/maximum").asLong();
+    Map<String, String> invalid = invalidCells(body, server, farthest);
+    String file = response.file();
+    if (code.equals("invalid_cells")) {
+      if (invalid.isEmpty()) {
+        findings.add(new Finding(file, 0, "every cell of the request is valid, so it is not answered `invalid_cells` (`R-SYNC-39`)"));
       }
-    }
-    if (operation.equals("createTransaction") && body.isPresent()) {
-      checkUnitChunks(body.get(), status, answer, file);
-    }
-    if (operation.equals("createTransaction") && body.isPresent() && server instanceof ServerAvailable available) {
-      checkScratchBox(new ScratchInput(body.get(), available.value().scratchBox(), status, answer, file));
-    }
-    if (operation.equals("getInfo") && status.equals("200")) {
-      checkInfo(answer, file);
-    }
-    if (operation.equals("putProtections") && body.isPresent() && !status.equals("401") && !status.equals("500")) {
-      checkProtections(status, body.get(), answer, file);
-    }
-    if (operation.equals("getRegistry") && status.equals("200")) {
-      checkRegistry(answer, file);
+      JsonNode places = response.body().path("places");
+      for (int i = 0; i < places.size(); i++) {
+        if (places.get(i).has("cell") && !invalid.containsKey(places.get(i).get("cell").toString())) {
+          findings.add(new Finding(file, 0, "/places/" + i + " names a cell that is valid (`R-SYNC-39`)"));
+        }
+      }
+    } else if (response.isAccepted() && !invalid.isEmpty()) {
+      Map.Entry<String, String> first = invalid.entrySet().iterator().next();
+      findings.add(new Finding(file, 0, "the request is accepted, but its cell " + first.getKey() + " " + first.getValue() + " (`R-SYNC-39`)"));
     }
   }
 
@@ -964,57 +968,81 @@ public final class SyncProtocolFixtures {
   // A plan transaction keeps out of the scratch box and a fidelity run keeps inside it, judged
   // against the `info` case's box. A server with no box answers a fidelity run `no_scratch_box`, by
   // its member `/purpose`.
-  private void checkScratchBox(ScratchInput input) {
-    JsonNode body = input.body();
-    JsonNode box = input.box();
-    String status = input.status();
-    JsonNode answer = input.answer();
-    String file = input.file();
-
-    String code = answer.path("code").asString();
-    boolean fidelity = body.has("purpose");
+  private void checkScratchBox(JsonNode body, String code, JsonNode box, FixtureResponse response) {
+    ScratchRestriction restriction = body.has("purpose") ? ScratchRestriction.FIDELITY : ScratchRestriction.PLAN;
     if (code.equals("no_scratch_box")) {
-      if (!fidelity) {
-        findings.add(new Finding(file, 0, "only a fidelity run is answered `no_scratch_box` (`R-SYNC-118`)"));
-      }
-      JsonNode places = answer.path("places");
-      if (places.size() != 1 || !places.get(0).path("member").asString().equals("/purpose") || answer.path("unlisted").asLong() != 0) {
-        findings.add(new Finding(file, 0, "`no_scratch_box` names the member `/purpose` and nothing else (`R-SYNC-118`)"));
-      }
+      checkNoScratchBox(restriction, response);
       return;
     }
-    String refusal = fidelity ? "outside_scratch_box" : "scratch_region";
-    String id = fidelity ? "R-SYNC-119" : "R-SYNC-133";
-    String where = fidelity ? "outside" : "in";
-    if (code.equals(fidelity ? "scratch_region" : "outside_scratch_box")) {
-      findings.add(new Finding(file, 0, "only a " + (fidelity ? "plan transaction" : "fidelity run") + " is answered `" + code + "`"));
+    ScratchRestriction opposite = restriction.opposite();
+    if (code.equals(opposite.refusal)) {
+      findings.add(new Finding(response.file(), 0, "only a " + opposite.purpose + " is answered `" + code + "`"));
       return;
     }
-    // The cells the purpose bars, in the order of the request: those in the box for a plan
-    // transaction, and those outside it for a fidelity run.
-    var barred = new ArrayList<JsonNode>();
-    String dimension = body.path("dimension").asString();
-    for (JsonNode unit : body.path("units")) {
-      for (JsonNode cell : unit) {
-        if (inBox(box, dimension, cell.path("at")) != fidelity) {
-          barred.add(cell.path("at"));
+    List<JsonNode> barred = restriction.barredCells(body, box);
+    if (code.equals(restriction.refusal)) {
+      checkScratchRefusal(restriction, barred, response);
+    } else if (response.isAccepted() && !barred.isEmpty()) {
+      findings.add(new Finding(response.file(), 0, "the request is accepted, but its cell " + barred.getFirst() + " lies " + restriction.where + " the scratch box (`" + restriction.requirement + "`)"));
+    }
+  }
+
+  private void checkNoScratchBox(ScratchRestriction restriction, FixtureResponse response) {
+    if (restriction == ScratchRestriction.PLAN) {
+      findings.add(new Finding(response.file(), 0, "only a fidelity run is answered `no_scratch_box` (`R-SYNC-118`)"));
+    }
+    JsonNode places = response.body().path("places");
+    if (places.size() != 1 || !places.get(0).path("member").asString().equals("/purpose") || response.body().path("unlisted").asLong() != 0) {
+      findings.add(new Finding(response.file(), 0, "`no_scratch_box` names the member `/purpose` and nothing else (`R-SYNC-118`)"));
+    }
+  }
+
+  private void checkScratchRefusal(ScratchRestriction restriction, List<JsonNode> barred, FixtureResponse response) {
+    int listed = Math.min(barred.size(), document.at("/components/schemas/Refusal/properties/places/maxItems").asInt());
+    var expected = JSON.createArrayNode();
+    for (JsonNode at : barred.subList(0, listed)) {
+      expected.addObject().set("cell", at);
+    }
+    if (barred.isEmpty()) {
+      findings.add(new Finding(response.file(), 0, "no cell lies " + restriction.where + " the scratch box, so the request is not answered `" + restriction.refusal + "` (`" + restriction.requirement + "`)"));
+    } else if (!response.body().path("places").equals(expected) || response.body().path("unlisted").asLong() != barred.size() - listed) {
+      findings.add(new Finding(response.file(), 0, "`" + restriction.refusal + "` names each cell " + restriction.where + " the scratch box and nothing else (`" + restriction.requirement + "`)"));
+    }
+  }
+
+  private enum ScratchRestriction {
+    PLAN("plan transaction", "scratch_region", "in", "R-SYNC-133"),
+    FIDELITY("fidelity run", "outside_scratch_box", "outside", "R-SYNC-119");
+
+    private final String purpose;
+    private final String refusal;
+    private final String where;
+    private final String requirement;
+
+    ScratchRestriction(String purpose, String refusal, String where, String requirement) {
+      this.purpose = purpose;
+      this.refusal = refusal;
+      this.where = where;
+      this.requirement = requirement;
+    }
+
+    ScratchRestriction opposite() {
+      return this == PLAN ? FIDELITY : PLAN;
+    }
+
+    // The refusal lists barred cells in request order, including across unit boundaries.
+    List<JsonNode> barredCells(JsonNode body, JsonNode box) {
+      var barred = new ArrayList<JsonNode>();
+      String dimension = body.path("dimension").asString();
+      for (JsonNode unit : body.path("units")) {
+        for (JsonNode cell : unit) {
+          JsonNode at = cell.path("at");
+          if (inBox(box, dimension, at) == (this == PLAN)) {
+            barred.add(at);
+          }
         }
       }
-    }
-
-    if (code.equals(refusal)) {
-      int listed = Math.min(barred.size(), document.at("/components/schemas/Refusal/properties/places/maxItems").asInt());
-      var expected = JSON.createArrayNode();
-      for (JsonNode at : barred.subList(0, listed)) {
-        expected.addObject().set("cell", at);
-      }
-      if (barred.isEmpty()) {
-        findings.add(new Finding(file, 0, "no cell lies " + where + " the scratch box, so the request is not answered `" + refusal + "` (`" + id + "`)"));
-      } else if (!answer.path("places").equals(expected) || answer.path("unlisted").asLong() != barred.size() - listed) {
-        findings.add(new Finding(file, 0, "`" + refusal + "` names each cell " + where + " the scratch box and nothing else (`" + id + "`)"));
-      }
-    } else if (status.equals("202") && !barred.isEmpty()) {
-      findings.add(new Finding(file, 0, "the request is accepted, but its cell " + barred.get(0) + " lies " + where + " the scratch box (`" + id + "`)"));
+      return barred;
     }
   }
 
@@ -1178,44 +1206,24 @@ public final class SyncProtocolFixtures {
   // place's rank is where the request names it first: a member's node, or the first cell at a
   // position or in a chunk, in the order of the body's canonical bytes.
   private void checkPlaces(JsonNode body, JsonNode answer, String file) {
-    var ranks = new TreeMap<String, Integer>();
-    rank(body, "", ranks);
-    var positions = new TreeMap<String, Integer>();
-    var chunks = new TreeMap<String, Integer>();
-    // The body may be one its schema refuses, so `units`, a unit or a position of the wrong shape
-    // names no position.
-    JsonNode units = body.path("units");
-    for (int i = 0; units.isArray() && i < units.size(); i++) {
-      for (int j = 0; j < units.get(i).size(); j++) {
-        JsonNode at = units.get(i).path(j).path("at");
-        if (!at.isArray() || at.size() != 3 || !at.get(0).isIntegralNumber() || !at.get(2).isIntegralNumber()) {
-          continue;
-        }
-        int rank = ranks.get("/units/" + i + "/" + j);
-        positions.putIfAbsent(at.toString(), rank);
-        chunks.putIfAbsent("[" + Math.floorDiv(at.get(0).asLong(), 16) + "," + Math.floorDiv(at.get(2).asLong(), 16) + "]", rank);
-      }
-    }
-
+    var ranks = new RequestPlaceRanks(body);
     JsonNode places = answer.path("places");
     int previous = -1;
     for (int i = 0; i < places.size(); i++) {
       JsonNode place = places.get(i);
-      if (place.has("member") && !ranks.containsKey(place.get("member").stringValue())) {
+      if (place.has("member") && !ranks.hasMember(place.get("member").stringValue())) {
         findings.add(new Finding(file, 0, "/places/" + i + " names a member the request does not have"));
       }
-      if (place.has("cell") && !positions.containsKey(place.get("cell").toString())) {
+      if (place.has("cell") && !ranks.hasCell(place.get("cell"))) {
         findings.add(new Finding(file, 0, "/places/" + i + " names a cell the request does not write"));
       }
-      Integer rank =
-          place.has("member") ? ranks.get(place.get("member").stringValue())
-              : place.has("cell") ? positions.get(place.get("cell").toString())
-              : place.has("chunk") ? chunks.get(place.get("chunk").toString())
-              : null;
-      if (rank != null && rank < previous) {
-        findings.add(new Finding(file, 0, "/places/" + i + " comes before a place the request names after it (`R-SYNC-11`)"));
+      Integer rank = ranks.rankOf(place);
+      if (rank != null) {
+        if (rank < previous) {
+          findings.add(new Finding(file, 0, "/places/" + i + " comes before a place the request names after it (`R-SYNC-11`)"));
+        }
+        previous = rank;
       }
-      previous = rank == null ? previous : rank;
     }
   }
 
@@ -1264,78 +1272,40 @@ public final class SyncProtocolFixtures {
     }
   }
 
-  // Numbers each node of a value by its place in the value's bytes, by JSON Pointer.
-  private static void rank(JsonNode node, String pointer, Map<String, Integer> ranks) {
-    ranks.put(pointer, ranks.size());
-    if (node.isObject()) {
-      for (Map.Entry<String, JsonNode> member : node.properties()) {
-        rank(member.getValue(), pointer + "/" + escape(member.getKey()), ranks);
-      }
-    } else if (node.isArray()) {
-      for (int i = 0; i < node.size(); i++) {
-        rank(node.get(i), pointer + "/" + i, ranks);
-      }
-    }
-  }
-
   // A transaction request is refused `too_many_chunks` only for a unit whose reach holds more
   // chunks than the limit, the refusal names each such unit and nothing else, and an accepted
   // request has none. A unit's reach is every chunk, within the range of
   // `ChunkCoordinate`, that holds a column within 8 of one of its cells in x and in z.
-  private void checkUnitChunks(JsonNode body, String status, JsonNode answer, String file) {
+  private void checkUnitChunks(JsonNode body, String code, FixtureResponse response) {
     long farthest = document.at("/components/schemas/ChunkCoordinate/maximum").asLong();
-    var over = new ArrayList<String>();
-    // The units over the limit whose cells lie in no more chunks than it, refused for the reach alone.
-    var reachOnly = new ArrayList<String>();
-    // The body may be one its schema refuses, so a position of the wrong shape lies in no chunk.
-    JsonNode units = body.path("units");
-    for (int i = 0; i < units.size(); i++) {
-      var chunks = new TreeSet<String>();
-      var own = new TreeSet<String>();
-      for (int j = 0; j < units.get(i).size(); j++) {
-        JsonNode at = units.get(i).path(j).path("at");
-        if (!at.isArray() || at.size() != 3 || !at.get(0).isIntegralNumber() || !at.get(2).isIntegralNumber()) {
-          continue;
-        }
-        long x = at.get(0).asLong();
-        long z = at.get(2).asLong();
-        own.add(Math.floorDiv(x, 16) + "," + Math.floorDiv(z, 16));
-        for (long cz = Math.floorDiv(z - REACH_COLUMNS, 16); cz <= Math.floorDiv(z + REACH_COLUMNS, 16); cz++) {
-          for (long cx = Math.floorDiv(x - REACH_COLUMNS, 16); cx <= Math.floorDiv(x + REACH_COLUMNS, 16); cx++) {
-            if (Math.abs(cx) <= farthest && Math.abs(cz) <= farthest) {
-              chunks.add(cx + "," + cz);
-            }
-          }
-        }
+    TransactionUnitReach reach = TransactionUnitReach.classify(body.path("units"), farthest);
+    if (code.equals("too_many_chunks")) {
+      checkUnitChunkRefusal(reach, response);
+    } else if (response.isAccepted() && !reach.overLimit().isEmpty()) {
+      findings.add(new Finding(response.file(), 0, "the request is accepted, but the reach of its unit " + reach.overLimit().getFirst() + " holds more than " + TransactionUnitReach.CHUNK_LIMIT + " chunks (`R-SYNC-89`)"));
+    }
+  }
+
+  private void checkUnitChunkRefusal(TransactionUnitReach reach, FixtureResponse response) {
+    List<String> over = reach.overLimit();
+    int limit = TransactionUnitReach.CHUNK_LIMIT;
+    String file = response.file();
+    if (over.isEmpty()) {
+      findings.add(new Finding(file, 0, "no unit's reach holds more than " + limit + " chunks, so the request is not answered `too_many_chunks` (`R-SYNC-89`)"));
+    }
+    JsonNode places = response.body().path("places");
+    for (int i = 0; i < places.size(); i++) {
+      String member = places.get(i).path("member").asString();
+      if (!over.contains(member)) {
+        findings.add(new Finding(file, 0, "/places/" + i + " is not the member of a unit whose reach holds more than " + limit + " chunks (`R-SYNC-89`)"));
       }
-      if (chunks.size() > UNIT_CHUNKS) {
-        over.add("/units/" + i);
-        if (own.size() <= UNIT_CHUNKS) {
-          reachOnly.add("/units/" + i);
-        }
+      if (reach.reachOnly().contains(member)) {
+        reachRefused = true;
       }
     }
-
-    if (answer.path("code").asString().equals("too_many_chunks")) {
-      if (over.isEmpty()) {
-        findings.add(new Finding(file, 0, "no unit's reach holds more than " + UNIT_CHUNKS + " chunks, so the request is not answered `too_many_chunks` (`R-SYNC-89`)"));
-      }
-      JsonNode places = answer.path("places");
-      for (int i = 0; i < places.size(); i++) {
-        String member = places.get(i).path("member").asString();
-        if (!over.contains(member)) {
-          findings.add(new Finding(file, 0, "/places/" + i + " is not the member of a unit whose reach holds more than " + UNIT_CHUNKS + " chunks (`R-SYNC-89`)"));
-        }
-        if (reachOnly.contains(member)) {
-          reachRefused = true;
-        }
-      }
-      long named = places.size() + answer.path("unlisted").asLong();
-      if (named != over.size()) {
-        findings.add(new Finding(file, 0, "the refusal names " + named + " units, but the reach of " + over.size() + " holds more than " + UNIT_CHUNKS + " chunks (`R-SYNC-89`)"));
-      }
-    } else if (status.equals("202") && !over.isEmpty()) {
-      findings.add(new Finding(file, 0, "the request is accepted, but the reach of its unit " + over.getFirst() + " holds more than " + UNIT_CHUNKS + " chunks (`R-SYNC-89`)"));
+    long named = places.size() + response.body().path("unlisted").asLong();
+    if (named != over.size()) {
+      findings.add(new Finding(file, 0, "the refusal names " + named + " units, but the reach of " + over.size() + " holds more than " + limit + " chunks (`R-SYNC-89`)"));
     }
   }
 
@@ -1398,7 +1368,7 @@ public final class SyncProtocolFixtures {
           invalid.putIfAbsent(at, "appears twice");
         } else if (!range.isEmpty() && (y < range.get(0) || y >= range.get(0) + range.get(1))) {
           invalid.put(at, "is outside the dimension's height");
-        } else if (Math.abs(Math.floorDiv(x, 16)) > farthest || Math.abs(Math.floorDiv(z, 16)) > farthest) {
+        } else if (!FixtureChunk.containing(x, z).withinRange(farthest)) {
           invalid.put(at, "lies in a chunk outside the range of `ChunkCoordinate`");
         }
 
@@ -1537,7 +1507,7 @@ public final class SyncProtocolFixtures {
   }
 
   // A JSON pointer reference token (RFC 6901).
-  private static String escape(String token) {
+  static String escape(String token) {
     return token.replace("~", "~0").replace("/", "~1");
   }
 
