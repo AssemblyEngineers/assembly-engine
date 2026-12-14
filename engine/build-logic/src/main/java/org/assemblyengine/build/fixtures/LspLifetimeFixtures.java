@@ -36,12 +36,39 @@ final class LspLifetimeFixtures {
     return List.copyOf(findings);
   }
 
-  /// Tracks only ownership obligations, not the implementation's allocation or disposal policy.
+  /// A missing or invalid lock cannot name a jar, so its capture identity ignores the jar bytes.
+  private record CapturedInputs(String lock, String jar) {
+    static CapturedInputs read(JsonNode event) {
+      String lock = event.path("lock").asString();
+      String jar = event.path("jar").asString();
+      if (!Set.of("original", "changed", "invalid", "absent").contains(lock)
+          || !Set.of("original", "changed", "absent").contains(jar)) {
+        return null;
+      }
+      return new CapturedInputs(
+          lock, lock.equals("absent") || lock.equals("invalid") ? "unreferenced" : jar);
+    }
+
+    String outcome() {
+      return switch (lock) {
+        case "absent" -> "empty";
+        case "invalid" -> "AE8005:not_a_value";
+        default ->
+            switch (jar) {
+              case "absent" -> "AE8006:missing";
+              case "changed" -> "AE8006:fingerprint_mismatch";
+              default -> "fresh";
+            };
+      };
+    }
+  }
+
+  /// Tracks the generations that the current capture and outstanding compiles still require.
   private static final class Trace {
     private final Path file;
     private final List<Finding> findings;
     private final Map<String, String> fingerprints = new HashMap<>();
-    private final Map<String, String> inputs = new HashMap<>();
+    private final Map<CapturedInputs, String> inputs = new HashMap<>();
     private final Map<String, String> running = new HashMap<>();
     private final Set<String> finished = new HashSet<>();
     private final Set<String> loads = new HashSet<>();
@@ -98,24 +125,32 @@ final class LspLifetimeFixtures {
     private void capture(JsonNode event) {
       String fingerprint = event.path("fingerprint").asString();
       String generation = event.path("generation").asString();
-      String lock = event.path("lock").asString();
-      String jar = event.path("jar").asString();
-      if (!Set.of("original", "changed", "invalid", "absent").contains(lock)
-          || !Set.of("original", "changed", "absent").contains(jar)) {
+      CapturedInputs input = CapturedInputs.read(event);
+      if (input == null) {
         fail("capture requires known lock and jar bytes");
         return;
       }
-      String input = lock + ":" + (lock.equals("absent") || lock.equals("invalid") ? "unreferenced" : jar);
-      String known = inputs.putIfAbsent(input, fingerprint);
-      if ((known != null && !known.equals(fingerprint))
-          || (known == null && inputs.values().stream().filter(fingerprint::equals).count() != 1)) {
-        fail("fingerprints must identify equal captured inputs");
-      }
-      outcome = lock.equals("absent") ? "empty" : lock.equals("invalid") ? "AE8005:not_a_value"
-          : jar.equals("absent") ? "AE8006:missing" : jar.equals("changed") ? "AE8006:fingerprint_mismatch" : "fresh";
+      recordFingerprint(input, fingerprint);
+      // An outcome follows from the bytes even when the trace omits the generation identity.
+      outcome = input.outcome();
       if (!outcome.equals(event.path("outcome").asString())) {
         fail("capture outcome does not match the locked bytes");
       }
+      captureGeneration(fingerprint, generation);
+    }
+
+    private void recordFingerprint(CapturedInputs input, String fingerprint) {
+      String known = inputs.putIfAbsent(input, fingerprint);
+      boolean consistent =
+          known == null
+              ? inputs.values().stream().filter(fingerprint::equals).count() == 1
+              : known.equals(fingerprint);
+      if (!consistent) {
+        fail("fingerprints must identify equal captured inputs");
+      }
+    }
+
+    private void captureGeneration(String fingerprint, String generation) {
       if (fingerprint.isEmpty() || generation.isEmpty()) {
         fail("capture requires fingerprint and generation");
         return;

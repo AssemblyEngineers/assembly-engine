@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.assemblyengine.build.reference.Ebnf;
@@ -26,6 +27,13 @@ final class LspEditorFixtures {
   private static final String LIBRARIES = ".ae/libraries/";
   private static final Comparator<String> ORDER = ReferenceJson::compareCodePoints;
   private static final Pattern HEADER = Pattern.compile("([a-z][a-z0-9_]*)\\s+([a-z][a-z0-9_]*)\\s*\\{");
+  private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9_]*");
+  private static final Pattern MEMBER_PREFIX = Pattern.compile("[a-z][a-z0-9_]*$");
+  private static final String ASSIGNMENT = "([a-z][a-z0-9_]*)\\s*=\\s*";
+  private static final Pattern VALUE_PREFIX = Pattern.compile(ASSIGNMENT + "(\"?)([^\"\\s]*)$");
+  private static final Pattern WORD_VALUE = Pattern.compile(ASSIGNMENT + "([a-z][a-z0-9_]*)");
+  private static final Pattern BEFORE_STRING = Pattern.compile(ASSIGNMENT + "$");
+  private static final Pattern QUOTED_VALUE = Pattern.compile("\"[^\"\\n]*\"");
   private final Path site;
   private final Language language;
   private final boolean utf32;
@@ -176,63 +184,101 @@ final class LspEditorFixtures {
   /// Recovers the unfinished header or member preceding the cursor without publishing a finding.
   private JsonNode completion(String text, int cursor) throws IOException {
     CompletionContext context = completionContext(text.substring(0, cursor));
-    String before = context.text();
     var values = new TreeMap<String, JsonNode>(ORDER);
-    String kindName = context.kind();
-    if (kindName.isEmpty()) {
-      if (before.matches("[a-z][a-z0-9_]*") || before.isEmpty()) {
-        for (var entry : kinds.entrySet()) {
-          if (entry.getKey().startsWith(before)) {
-            values.put(entry.getKey(), item(entry.getKey(), 7, entry.getValue().component()));
-          }
-        }
-      }
-      return completionList(values);
-    }
-
-    Kind kind = kinds.get(kindName);
-    if (kind == null) {
-      return completionList(values);
-    }
-    var value = Pattern.compile("([a-z][a-z0-9_]*)\\s*=\\s*(\"?)([^\"\\s]*)$").matcher(before);
-    if (value.find() && (!value.group(2).isEmpty() || "ELEMENT".equals(kind.members().get(value.group(1))))) {
-      String type = kind.members().get(value.group(1));
-      String prefix = value.group(3);
-      // A word names an element after `= `, and a quote there starts a string, which is never a name.
-      if ("ELEMENT".equals(type) && value.group(2).isEmpty()) {
-        for (Block block : blocks()) {
-          if (block.name().startsWith(prefix)) {
-            values.put(block.name(), item(block.name(), 18, block.kind()));
-          }
-        }
-      } else if ("ELEMENT".equals(type)) {
-        for (Block block : blocks()) {
-          if (block.name().startsWith(prefix)) {
-            values.put(block.name(), item(block.name(), 18, block.kind()));
-          }
-        }
-      } else if ("RESOURCE_ID".equals(type)) {
-        Path registry;
-        try (Stream<Path> files = Files.list(site.resolve(".ae/registry"))) {
-          registry = files.findFirst().orElseThrow();
-        }
-        collectIds(JSON.readTree(Files.readAllBytes(registry)), prefix, values);
-      }
+    if (context.kind().isEmpty()) {
+      completeKinds(context.text(), values);
     } else {
-      var prefix = Pattern.compile("([a-z][a-z0-9_]*)$").matcher(before);
-      if (prefix.find()) {
-        for (var member : kind.members().entrySet()) {
-          if (member.getKey().startsWith(prefix.group()) && !Pattern.compile("\\b" + member.getKey() + "\\s*=").matcher(before).find()) {
-            values.put(member.getKey(), item(member.getKey(), 10, member.getValue()));
-          }
-        }
+      Kind kind = kinds.get(context.kind());
+      if (kind != null) {
+        completeBlock(kind, context.text(), values);
       }
     }
     return completionList(values);
   }
 
+  private void completeKinds(String prefix, Map<String, JsonNode> values) {
+    if (!prefix.isEmpty() && !NAME.matcher(prefix).matches()) {
+      return;
+    }
+    for (var entry : kinds.entrySet()) {
+      String name = entry.getKey();
+      if (name.startsWith(prefix)) {
+        values.put(name, item(name, 7, entry.getValue().component()));
+      }
+    }
+  }
+
+  private void completeBlock(Kind kind, String before, Map<String, JsonNode> values)
+      throws IOException {
+    var value = VALUE_PREFIX.matcher(before);
+    if (value.find()) {
+      String type = kind.members().get(value.group(1));
+      // Element names can start with or without a quote. Other values enter value completion only
+      // after the opening quote, even if the member has no registered value completions.
+      if (!value.group(2).isEmpty() || "ELEMENT".equals(type)) {
+        completeValue(type, value.group(3), values);
+        return;
+      }
+    }
+    completeMembers(kind, before, values);
+  }
+
+  private void completeValue(String type, String prefix, Map<String, JsonNode> values)
+      throws IOException {
+    if ("ELEMENT".equals(type)) {
+      for (Block block : blocks()) {
+        if (block.name().startsWith(prefix)) {
+          values.put(block.name(), item(block.name(), 18, block.kind()));
+        }
+      }
+    } else if ("RESOURCE_ID".equals(type)) {
+      Path registry;
+      try (Stream<Path> files = Files.list(site.resolve(".ae/registry"))) {
+        registry = files.findFirst().orElseThrow();
+      }
+      collectIds(JSON.readTree(Files.readAllBytes(registry)), prefix, values);
+    }
+  }
+
+  private static void completeMembers(Kind kind, String before, Map<String, JsonNode> values) {
+    var prefix = MEMBER_PREFIX.matcher(before);
+    if (!prefix.find()) {
+      return;
+    }
+    for (var member : kind.members().entrySet()) {
+      String name = member.getKey();
+      if (name.startsWith(prefix.group())
+          && !Pattern.compile("\\b" + name + "\\s*=").matcher(before).find()) {
+        values.put(name, item(name, 10, member.getValue()));
+      }
+    }
+  }
+
   /// Finds the open top-level block while ignoring braces in strings and comments.
   private static CompletionContext completionContext(String before) {
+    String source = maskStringsAndComments(before);
+    int depth = 0;
+    int boundary = 0;
+    String kind = "";
+    for (int i = 0; i < source.length(); i++) {
+      if (source.charAt(i) == '{') {
+        if (depth++ == 0) {
+          var header = HEADER.matcher(source.substring(boundary, i + 1));
+          if (header.find()) {
+            kind = header.group(1);
+            boundary = i + 1;
+          }
+        }
+      } else if (source.charAt(i) == '}' && depth > 0 && --depth == 0) {
+        kind = "";
+        boundary = i + 1;
+      }
+    }
+    return new CompletionContext(kind, before.substring(boundary).stripLeading());
+  }
+
+  /// Keeps string offsets aligned with the original text so completion can still read value prefixes.
+  private static String maskStringsAndComments(String before) {
     char[] masked = before.toCharArray();
     boolean quoted = false;
     boolean comment = false;
@@ -259,25 +305,7 @@ final class LspEditorFixtures {
         masked[i] = ' ';
       }
     }
-    String source = new String(masked);
-    int depth = 0;
-    int boundary = 0;
-    String kind = "";
-    for (int i = 0; i < source.length(); i++) {
-      if (source.charAt(i) == '{') {
-        if (depth++ == 0) {
-          var header = HEADER.matcher(source.substring(boundary, i + 1));
-          if (header.find()) {
-            kind = header.group(1);
-            boundary = i + 1;
-          }
-        }
-      } else if (source.charAt(i) == '}' && depth > 0 && --depth == 0) {
-        kind = "";
-        boundary = i + 1;
-      }
-    }
-    return new CompletionContext(kind, before.substring(boundary).stripLeading());
+    return new String(masked);
   }
 
   /// Reads registered block ids from the registry's string values and object keys.
@@ -298,72 +326,88 @@ final class LspEditorFixtures {
     }
   }
 
-  /// Resolves kind, member, element name and string value tokens against independent registration
-  /// metadata. The expected value is the hover's title line; its prose is not derived here.
+  /// Declaration names and quoted values claim their spans even when they have no hover title.
   private JsonNode hover(String text, int cursor) throws IOException {
-    var tokens = Pattern.compile("[a-z][a-z0-9_]*").matcher(text);
-    String blockKind = "";
-    var headers = HEADER.matcher(text.substring(0, cursor));
+    Kind block = kinds.get(lastHeaderKind(text.substring(0, cursor)));
+    MatchResult name = matchAt(HEADER, 2, text, cursor);
+    if (name != null) {
+      return declaresElement(name.group(1))
+          ? titled(text, name.group(1) + " " + name.group(2), name.start(2), name.end(2))
+          : JSON.nullNode();
+    }
+    MatchResult string = matchAt(QUOTED_VALUE, 0, text, cursor);
+    if (string != null) {
+      return hoverString(text, block, string);
+    }
+    MatchResult wordValue = matchAt(WORD_VALUE, 2, text, cursor);
+    if (wordValue != null
+        && block != null
+        && "ELEMENT".equals(block.members().get(wordValue.group(1)))) {
+      String value = wordValue.group(2);
+      return titled(text, referenceTitle(value, value), wordValue.start(2), wordValue.end(2));
+    }
+    return hoverWord(text, block, matchAt(NAME, 0, text, cursor));
+  }
+
+  private static String lastHeaderKind(String before) {
+    String kind = "";
+    var headers = HEADER.matcher(before);
     while (headers.find()) {
-      blockKind = headers.group(1);
+      kind = headers.group(1);
     }
-    var names = HEADER.matcher(text);
-    while (names.find()) {
-      Kind kind = kinds.get(names.group(1));
-      boolean element = kind != null && (!kind.component().equals("kernel") || names.group(1).equals("cells"));
-      if (names.start(2) <= cursor && cursor < names.end(2)) {
-        return element ? titled(text, names.group(1) + " " + names.group(2), names.start(2), names.end(2)) : JSON.nullNode();
+    return kind;
+  }
+
+  private static MatchResult matchAt(Pattern pattern, int group, String text, int cursor) {
+    var matches = pattern.matcher(text);
+    while (matches.find()) {
+      if (matches.start(group) <= cursor && cursor < matches.end(group)) {
+        return matches.toMatchResult();
       }
     }
-    var strings = Pattern.compile("\"[^\"\\n]*\"").matcher(text);
-    while (strings.find()) {
-      if (strings.start() <= cursor && cursor < strings.end()) {
-        var member = Pattern.compile("([a-z][a-z0-9_]*)\\s*=\\s*$").matcher(text.substring(0, strings.start()));
-        String type = member.find() && kinds.containsKey(blockKind) ? kinds.get(blockKind).members().getOrDefault(member.group(1), "") : "";
-        String value = strings.group().substring(1, strings.group().length() - 1);
-        if (type.equals("ELEMENT")) {
-          List<Block> declared = blocks().stream()
-              .filter(b -> b.name().equals(value) && kinds.containsKey(b.kind())
-                  && (!kinds.get(b.kind()).component().equals("kernel") || b.kind().equals("cells")))
-              .toList();
-          String title = declared.size() == 1 ? declared.getFirst().kind() + " " + value : strings.group();
-          return titled(text, title, strings.start(), strings.end());
-        }
-        return type.equals("RESOURCE_ID") || type.equals("DATA_FILE")
-            ? titled(text, strings.group(), strings.start(), strings.end())
-            : JSON.nullNode();
-      }
+    return null;
+  }
+
+  private JsonNode hoverString(String text, Kind block, MatchResult string) throws IOException {
+    var member = BEFORE_STRING.matcher(text.substring(0, string.start()));
+    String type =
+        member.find() && block != null ? block.members().getOrDefault(member.group(1), "") : "";
+    String spelling = string.group();
+    String title =
+        switch (type) {
+          case "ELEMENT" -> referenceTitle(spelling.substring(1, spelling.length() - 1), spelling);
+          case "RESOURCE_ID", "DATA_FILE" -> spelling;
+          default -> null;
+        };
+    return title == null ? JSON.nullNode() : titled(text, title, string.start(), string.end());
+  }
+
+  private JsonNode hoverWord(String text, Kind block, MatchResult word) {
+    if (word == null) {
+      return JSON.nullNode();
     }
-    var elementWords = Pattern.compile("([a-z][a-z0-9_]*)\\s*=\\s*([a-z][a-z0-9_]*)").matcher(text);
-    while (elementWords.find()) {
-      if (elementWords.start(2) <= cursor && cursor < elementWords.end(2)
-          && kinds.containsKey(blockKind)
-          && "ELEMENT".equals(kinds.get(blockKind).members().get(elementWords.group(1)))) {
-        String value = elementWords.group(2);
-        List<Block> declared = blocks().stream()
-            .filter(b -> b.name().equals(value) && kinds.containsKey(b.kind())
-                && (!kinds.get(b.kind()).component().equals("kernel") || b.kind().equals("cells")))
+    String spelling = word.group();
+    Kind kind = kinds.get(spelling);
+    if (kind != null) {
+      return titled(text, spelling + " (" + kind.component() + ")", word.start(), word.end());
+    }
+    String type = block == null ? null : block.members().get(spelling);
+    return type == null
+        ? JSON.nullNode()
+        : titled(text, spelling + ": " + type, word.start(), word.end());
+  }
+
+  private boolean declaresElement(String name) {
+    Kind kind = kinds.get(name);
+    return kind != null && (!kind.component().equals("kernel") || name.equals("cells"));
+  }
+
+  private String referenceTitle(String name, String spelling) throws IOException {
+    List<Block> declarations =
+        blocks().stream()
+            .filter(block -> block.name().equals(name) && declaresElement(block.kind()))
             .toList();
-        String title = declared.size() == 1 ? declared.getFirst().kind() + " " + value : value;
-        return titled(text, title, elementWords.start(2), elementWords.end(2));
-      }
-    }
-    while (tokens.find()) {
-      if (tokens.start() <= cursor && cursor < tokens.end()) {
-        String word = tokens.group();
-        String value = "";
-        Kind kind = kinds.get(word);
-        if (kind != null) {
-          value = word + " (" + kind.component() + ")";
-        } else if (kinds.containsKey(blockKind) && kinds.get(blockKind).members().containsKey(word)) {
-          value = word + ": " + kinds.get(blockKind).members().get(word);
-        }
-        if (!value.isEmpty()) {
-          return titled(text, value, tokens.start(), tokens.end());
-        }
-      }
-    }
-    return JSON.nullNode();
+    return declarations.size() == 1 ? declarations.getFirst().kind() + " " + name : spelling;
   }
 
   /// A plaintext hover whose title is given, over a range of the text.
