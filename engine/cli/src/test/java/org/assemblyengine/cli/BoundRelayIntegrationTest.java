@@ -2,6 +2,7 @@ package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -32,23 +33,37 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.DigestPrefix;
 import org.assemblyengine.engine.core.EditorInputs;
 import org.assemblyengine.serve.Launcher;
 import org.assemblyengine.serve.ServeServer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
-/// Exercises a real front and compile process across a delayed checkpoint acknowledgment.
+/// Exercises the front and real compile processes across checkpoint, replay and lifecycle barriers.
+@Timeout(180)
 class BoundRelayIntegrationTest {
   private static final Path FIXTURE =
       Path.of(System.getProperty("assembly.fixtureRoot"), "plan-directory", "one-box");
+  private static final String SETTINGS = "ae/workspace/settings";
+  private static final String RESYNC = "ae/resync";
+  private static final String STOPPED = "ae/compile/stopped";
+  private static final String PARSE_ERROR =
+      "{\"error\":{\"code\":-32700,\"message\":\"Parse error\"},\"id\":null,\"jsonrpc\":\"2.0\"}";
+  private static final String FLOOR = "floor.ae";
+  private static final int QUEUE_LIMIT = 64 << 20;
+  private static final int FRAGMENTED_TEXT = 70_000;
   @TempDir Path site;
 
   /// The availability data delivered to the replacement process.
@@ -64,59 +79,56 @@ class BoundRelayIntegrationTest {
     for (SeedChange change :
         List.of(SeedChange.MALFORMED, SeedChange.UNSUPPORTED, SeedChange.LEGACY)) {
       Path directory = Files.createDirectory(site.resolve(change.name()));
-      try (var paths = Files.walk(FIXTURE)) {
-        for (Path path : paths.toList()) {
-          Path target = directory.resolve(FIXTURE.relativize(path));
-          if (Files.isDirectory(path)) Files.createDirectories(target);
-          else Files.copy(path, target);
-        }
-      }
-
-      try (var session = new Session(directory, false, change)) {
+      copySite(directory);
+      try (var session = new Session(directory, Scenario.SEED, change)) {
+        session.initialize(false);
+        String identity = retainLastGoodDesign(session, directory);
+        session.stopCompile();
         session.send(
-            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\""
-                + directory.toUri()
-                + "\"}}");
-        session.await(s -> s.contains("\"id\":1"));
-        session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
-        session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
-        String elements = session.await(s -> s.contains("\"id\":2"));
-        String identity = ((JsonString) result(elements).members().get("snapshot")).value();
-        String uri = directory.resolve("floor.ae").toUri().toString();
-
-        session.send(open(uri, 1, "invalid {"));
-        session.send("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/elements\"}");
-        String stale = session.await(s -> s.contains("\"id\":3"));
-        assertTrue(stale.contains("\"stale\":true") && stale.contains(identity), stale);
-
-        session.gate.child.destroyForcibly();
-        session.await(s -> s.contains("ae/compile/stopped"));
-        session.send(
-            "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/scene/designCells\",\"params\":{\"compile\":\""
-                + identity
-                + "\",\"region\":{\"min\":[0,0,0],\"max\":[0,0,0]}}}");
-        Process replacement = session.gate.replacement.get(30, TimeUnit.SECONDS);
-        if (change == SeedChange.LEGACY) {
-          String answer = session.await(s -> s.contains("\"id\":4"));
-          assertTrue(
-              answer.contains("\"code\":-32801") && answer.contains("Content modified"), answer);
-          assertTrue(replacement.isAlive());
-        } else {
-          String answer = session.await(s -> s.contains("\"id\":4"));
-          assertEquals(
-              "{\"error\":{\"code\":-32803,\"data\":{\"reason\":\"exited\"},\"message\":\"Compile stopped\"},\"id\":4,\"jsonrpc\":\"2.0\"}",
-              answer);
-          assertTrue(replacement.waitFor(30, TimeUnit.SECONDS), change.toString());
-          assertEquals(3, replacement.exitValue(), change.toString());
-          assertTrue(
-              session
-                  .gate
-                  .replacementError
-                  .get(30, TimeUnit.SECONDS)
-                  .contains("engine fault recipe-codec:"),
-              change.toString());
-        }
+            request(
+                4,
+                "ae/scene/designCells",
+                "{\"compile\":"
+                    + json(identity)
+                    + ",\"region\":{\"min\":[0,0,0],\"max\":[0,0,0]}}"));
+        assertSeedOutcome(session, change);
       }
+    }
+  }
+
+  private static void copySite(Path directory) throws IOException {
+    try (var paths = Files.walk(FIXTURE)) {
+      for (Path path : paths.toList()) {
+        Path target = directory.resolve(FIXTURE.relativize(path));
+        if (Files.isDirectory(path)) Files.createDirectories(target);
+        else Files.copy(path, target);
+      }
+    }
+  }
+
+  private static String retainLastGoodDesign(Session session, Path directory) throws Exception {
+    session.send(request(2, "ae/elements"));
+    JsonValue snapshot = result(session.reply(2)).members().get("snapshot");
+    session.send(open(designUri(directory), 1, "invalid {"));
+    session.send(request(3, "ae/elements"));
+    String stale = session.reply(3);
+    assertEquals(JsonBoolean.TRUE, result(stale).members().get("stale"), stale);
+    assertEquals(snapshot, result(stale).members().get("snapshot"), stale);
+    return assertInstanceOf(JsonString.class, snapshot).value();
+  }
+
+  private static void assertSeedOutcome(Session session, SeedChange change) throws Exception {
+    Process replacement = session.gate.replacement.get(30, TimeUnit.SECONDS);
+    String answer = session.reply(4);
+    if (change == SeedChange.LEGACY) {
+      assertEquals(error(4, -32801, "Content modified"), answer);
+      assertTrue(replacement.isAlive(), change.toString());
+    } else {
+      assertEquals(compileStopped(4, "exited"), answer);
+      assertTrue(replacement.waitFor(30, TimeUnit.SECONDS), change.toString());
+      assertEquals(3, replacement.exitValue(), change.toString());
+      String stderr = session.gate.replacementError.get(30, TimeUnit.SECONDS);
+      assertTrue(stderr.contains("engine fault recipe-codec:"), change + ": " + stderr);
     }
   }
 
@@ -125,230 +137,278 @@ class BoundRelayIntegrationTest {
     Files.copy(FIXTURE.resolve("site.ae"), site.resolve("site.ae"));
     var session = new Session(site);
     try (session) {
-      session.send(
-          "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\""
-              + site.toUri()
-              + "\"}}");
+      session.send(initializeRequest(site, false));
     }
-    assertTrue(
-        session.received.stream().anyMatch(s -> s.contains("\"id\":1") && s.contains("\"result\"")),
-        session.received.toString());
-    assertTrue(
-        session.messages.stream().noneMatch(s -> s.startsWith("reader failed:")),
-        session.messages.toString());
+    result(session.receivedReply(1));
   }
 
   @Test
   void aBoundCompileWaitsForAcknowledgmentBeforeEditorPublicationAndAnswer() throws Exception {
-    for (String name : List.of("site.ae", "floor.ae")) {
-      Files.copy(FIXTURE.resolve(name), site.resolve(name));
-    }
+    copyDesign();
     try (var session = new Session(site)) {
-      session.send(
-          "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\""
-              + site.toUri()
-              + "\",\"capabilities\":{\"experimental\":{\"ae\":{\"status\":true}}}}}");
-      session.await(s -> s.contains("\"id\":1"));
-      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
-      session.await(s -> s.contains("\"method\":\"ae/status\"") && s.contains("\"compile\":1"));
-      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
-      String a = session.await(s -> s.contains("\"id\":2") && s.contains("\"stale\":false"));
+      session.initialize(true);
+      session.await(status(1));
+      assertFailedEditKeepsSnapshot(session);
 
-      String uri = site.resolve("floor.ae").toUri().toString();
-      String valid = Files.readString(site.resolve("floor.ae"));
-      session.send(open(uri, 1, "cells floor {\n"));
-      session.await(s -> s.contains("AE1001") && s.contains("\"version\":1"));
-      session.await(s -> s.contains("\"method\":\"ae/status\"") && s.contains("\"compile\":2"));
-      session.send("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/elements\"}");
-      String stale = session.await(s -> s.contains("\"id\":4"));
-      assertTrue(stale.contains("\"stale\":true"), stale);
-      assertEquals(result(a).members().get("snapshot"), result(stale).members().get("snapshot"));
-      session.send(change(uri, 2, valid + " ".repeat(70_000)));
-      session.send("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/workspace/settings\"}");
+      String uri = designUri(site);
+      String design = fragmentedDesign();
+      session.send(change(uri, 2, design));
+      session.send(request(3, SETTINGS));
       assertTrue(
           session.gate.held.await(30, TimeUnit.SECONDS),
-          "B acknowledgment did not reach the gate: " + session.gate.fromChild);
-      List<String> prefix = session.gate.preparationPrefix;
-      assertFalse(
-          prefix.stream()
-              .anyMatch(s ->
-                  s.contains("\"id\":3")
-                      || s.contains("\"compile\":3")
-                      || (s.contains("\"version\":2") && s.contains("publishDiagnostics"))),
-          prefix.toString());
-      assertFalse(
-          session.gate.preparationCompiled.contains(3L),
-          session.gate.preparationCompiled.toString());
+          () -> "version 2 acknowledgment did not reach the gate: " + session.gate.diagnostic());
+      assertCheckpointStillPrivate(session.gate);
+      session.send(change(uri, 3, design + " "));
       assertTrue(
-          session.gate.preparationFragments > 0, "B checkpoint did not contain fragmented text");
-      assertEquals(List.of(1L, 3L), session.gate.preparations);
-      assertEquals(List.of(1L, 3L), session.gate.acknowledgments);
-
-      session.send(change(uri, 3, valid + " ".repeat(70_001)));
-      assertTrue(
-          session.gate.later.await(30, TimeUnit.SECONDS), "later input did not cross the pipe");
-      assertFalse(
-          session.received.stream().anyMatch(s -> s.contains("\"id\":3")),
-          session.received.toString());
+          session.gate.later.await(30, TimeUnit.SECONDS),
+          () -> "version 3 did not cross the pipe: " + session.gate.diagnostic());
+      assertEquals(0, session.count(replyTo(3)), session.received.toString());
       session.gate.release();
-
-      session.await(s ->
-          s.contains("publishDiagnostics")
-              && s.contains("\"version\":2")
-              && s.contains("\"diagnostics\":[]"));
-      session.await(s -> s.contains("\"method\":\"ae/status\"") && s.contains("\"compile\":3"));
-      String answer = session.await(s -> s.contains("\"id\":3"));
-      assertTrue(
-          answer.contains("\"compile\":3")
-              && answer.contains("\"stale\":false")
-              && answer.contains("\"floor.ae\":2"),
-          answer);
-      session.await(s -> s.contains("\"method\":\"ae/status\"") && s.contains("\"compile\":4"));
-      session.send("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ae/workspace/settings\"}");
-      String c = session.await(s -> s.contains("\"id\":5"));
-      assertTrue(c.contains("\"compile\":4") && c.contains("\"floor.ae\":3"), c);
-      assertEquals(1, session.gate.compiled.stream().filter(n -> n == 3).count());
-      assertEquals(
-          1,
-          session.received.stream()
-              .filter(s ->
-                  s.contains("publishDiagnostics")
-                      && s.contains("\"version\":2")
-                      && s.contains("\"diagnostics\":[]"))
-              .count());
-      assertEquals(
-          1,
-          session.received.stream()
-              .filter(s -> s.contains("\"method\":\"ae/status\"") && s.contains("\"compile\":3"))
-              .count());
-      assertEquals(1, session.received.stream().filter(s -> s.contains("\"id\":3")).count());
-      assertTrue(session.gate.acceptedVersion3.await(30, TimeUnit.SECONDS));
+      assertBoundPublication(session);
     }
+  }
+
+  private void assertFailedEditKeepsSnapshot(Session session) throws Exception {
+    session.send(request(2, "ae/elements"));
+    String good = session.reply(2);
+    assertEquals(JsonBoolean.FALSE, result(good).members().get("stale"), good);
+    session.send(open(designUri(site), 1, "cells floor {\n"));
+    session.await(diagnostics(1).and(s -> s.contains("AE1001")));
+    session.await(status(2));
+    session.send(request(4, "ae/elements"));
+    String stale = session.reply(4);
+    assertEquals(JsonBoolean.TRUE, result(stale).members().get("stale"), stale);
+    assertEquals(result(good).members().get("snapshot"), result(stale).members().get("snapshot"));
+  }
+
+  private static void assertCheckpointStillPrivate(Gate gate) {
+    List<String> prefix = gate.preparationPrefix;
+    assertFalse(
+        prefix.stream().anyMatch(replyTo(3).or(status(3)).or(diagnostics(2))), prefix.toString());
+    assertFalse(gate.preparationCompiled.contains(3L), gate.preparationCompiled.toString());
+    assertTrue(
+        gate.preparationFragments > 0, "version 2 checkpoint did not contain fragmented text");
+    assertEquals(List.of(1L, 3L), gate.preparations);
+    assertEquals(List.of(1L, 3L), gate.acknowledgments);
+  }
+
+  private static void assertBoundPublication(Session session) throws Exception {
+    var empty = new JsonArray(List.of());
+    Predicate<String> cleared =
+        diagnostics(2).and(s -> empty.equals(params(s).members().get("diagnostics")));
+    session.await(cleared);
+    session.await(status(3));
+    String answer = session.reply(3);
+    assertEquals(new JsonInteger(3), result(answer).members().get("compile"), answer);
+    assertEquals(JsonBoolean.FALSE, result(answer).members().get("stale"), answer);
+    assertSettingsVersion(2, answer);
+    session.await(status(4));
+    session.send(request(5, SETTINGS));
+    String subsequent = session.reply(5);
+    assertEquals(new JsonInteger(4), result(subsequent).members().get("compile"), subsequent);
+    assertSettingsVersion(3, subsequent);
+
+    assertEquals(1, session.gate.compiled.stream().filter(n -> n == 3).count());
+    assertEquals(1, session.count(cleared), session.received.toString());
+    assertEquals(1, session.count(status(3)), session.received.toString());
+    assertEquals(1, session.count(replyTo(3)), session.received.toString());
+    assertTrue(
+        session.gate.acceptedVersion3.await(30, TimeUnit.SECONDS), session.gate.diagnostic());
   }
 
   @Test
   void aReplacementRestoresBeforeReplayingChangesAndStartsWithTheirVersions() throws Exception {
-    for (String name : List.of("site.ae", "floor.ae")) {
-      Files.copy(FIXTURE.resolve(name), site.resolve(name));
-    }
-    try (var session = new Session(site, true)) {
-      session.send(
-          "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\""
-              + site.toUri()
-              + "\",\"capabilities\":{\"experimental\":{\"ae\":{\"status\":true}}}}}");
-      session.await(s -> s.contains("\"id\":1"));
-      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
-      session.await(s -> s.contains("\"method\":\"ae/status\"") && s.contains("\"compile\":1"));
-      String uri = site.resolve("floor.ae").toUri().toString();
-      String design = Files.readString(site.resolve("floor.ae")) + " ".repeat(70_000);
-      session.send(open(uri, 1, design));
-      assertTrue(
-          session.gate.replayHeld.await(30, TimeUnit.SECONDS), session.gate.trace.toString());
+    copyDesign();
+    try (var session = new Session(site, Scenario.REPLAY, SeedChange.NONE)) {
+      session.initialize(true);
+      session.await(status(1));
+      String uri = designUri(site);
+      String design = fragmentedDesign();
+      queueReplay(session, uri, design);
 
-      session.send(change(uri, 2, design + " "));
-      session.send("{");
-      session.await(s -> s.contains("Parse error"));
-      session.await(s -> s.contains("\"method\":\"ae/resync\""));
-      session.send(change(uri, 3, design + "  "));
-      session.send("{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"ae/tool/list\"}");
-      session.await(s -> s.contains("\"id\":9"));
-      session.gate.child.destroyForcibly();
-      session.await(s -> s.contains("\"method\":\"ae/compile/stopped\""));
-      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/workspace/settings\"}");
-      String answer = session.await(s -> s.contains("\"id\":2"));
-      assertTrue(answer.contains("\"floor.ae\":3"), answer);
+      session.send(request(8, SETTINGS));
+      session.send(request(9, "ae/tool/list"));
+      session.reply(9);
+      session.stopCompile();
+      assertEquals(compileStopped(8, "exited"), session.receivedReply(8));
+
+      // The old request is answered by the stop. A new request sees the replayed versions.
+      session.send(request(2, SETTINGS));
+      assertSettingsVersion(3, session.reply(2));
       assertEquals(List.of(3L), session.gate.startedVersions, session.gate.diagnostic());
-
-      List<String> trace = List.copyOf(session.gate.trace);
-      assertTrue(trace.indexOf("begin fragmented") >= 0, trace.toString());
-      assertTrue(trace.indexOf("begin fragmented") < trace.indexOf("change 2"), trace.toString());
-      assertTrue(trace.indexOf("change 2") < trace.indexOf("unreadable"), trace.toString());
-      assertTrue(trace.indexOf("unreadable") < trace.indexOf("change 3"), trace.toString());
-      assertTrue(trace.indexOf("change 3") < trace.indexOf("activate"), trace.toString());
-      assertTrue(trace.indexOf("activate") < trace.indexOf("started"), trace.toString());
-      assertEquals(1, session.received.stream().filter(s -> s.contains("Parse error")).count());
       assertEquals(
-          1, session.received.stream().filter(s -> s.contains("\"method\":\"ae/resync\"")).count());
+          List.of("begin fragmented", "change 2", "unreadable", "change 3", "activate", "started"),
+          List.copyOf(session.gate.trace));
+      assertResynchronizations(session, 1);
 
       session.send(change(uri, 4, design + "   "));
-      session.send("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/workspace/settings\"}");
-      String later = session.await(s -> s.contains("\"id\":3"));
-      assertTrue(later.contains("\"floor.ae\":4"), later);
-      assertEquals(1, session.received.stream().filter(s -> s.contains("Parse error")).count());
-      assertEquals(
-          1, session.received.stream().filter(s -> s.contains("\"method\":\"ae/resync\"")).count());
+      session.send(request(3, SETTINGS));
+      assertSettingsVersion(4, session.reply(3));
+      assertResynchronizations(session, 1);
+      assertEquals(1, session.count(replyTo(8)), session.received.toString());
     }
   }
 
   @Test
   void overflowReplaysPendingAndFreshResynchronizationsBeforeActivation() throws Exception {
-    for (String name : List.of("site.ae", "floor.ae")) {
-      Files.copy(FIXTURE.resolve(name), site.resolve(name));
-    }
-    try (var session = new Session(site, true)) {
-      session.send(
-          "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\""
-              + site.toUri()
-              + "\"}}");
-      session.await(s -> s.contains("\"id\":1"));
-      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
-      String uri = site.resolve("floor.ae").toUri().toString();
-      String design = Files.readString(site.resolve("floor.ae")) + " ".repeat(70_000);
-      session.send(open(uri, 1, design));
-      assertTrue(session.gate.replayHeld.await(30, TimeUnit.SECONDS), session.gate.diagnostic());
-
-      String change2 = change(uri, 2, design + " ");
-      String change3 = change(uri, 3, design + "  ");
-      session.send(change2);
-      session.send("{");
-      session.await(s -> s.contains("Parse error"));
-      session.await(s -> s.contains("\"method\":\"ae/resync\""));
-      session.send(change3);
-      String large = design + " ".repeat(978_000);
-      long queued =
-          change2.getBytes(StandardCharsets.UTF_8).length
-              + 1L
-              + change3.getBytes(StandardCharsets.UTF_8).length;
-      long bound = 64L * 1024 * 1024;
-      for (int version = 4; version <= 67; version++) {
-        long size = change(uri, version, large).getBytes(StandardCharsets.UTF_8).length;
-        if (version < 67) assertTrue(queued + size <= bound);
-        else assertTrue(queued + size > bound);
-        queued += size;
-        session.send(change(uri, version, large));
-      }
-      session.await(s -> s.contains("\"method\":\"ae/resync\""));
-      assertTrue(
-          session.gate.activationSettled.await(60, TimeUnit.SECONDS),
-          session.gate.diagnostic() + " client=" + session.received + " front=" + session.errors);
-      assertTrue(
-          session.received.stream().anyMatch(s -> s.contains("\"reason\":\"overflow\"")),
+    copyDesign();
+    try (var session = new Session(site, Scenario.REPLAY, SeedChange.NONE)) {
+      session.initialize(false);
+      String uri = designUri(site);
+      String design = fragmentedDesign();
+      int queued = queueReplay(session, uri, design);
+      String queuedRequest = request(8, SETTINGS);
+      session.send(queuedRequest);
+      overflowCompileQueue(session, uri, design, queued + utf8(queuedRequest).length);
+      session.await(method(RESYNC));
+      assertTrue(session.gate.activationSettled.await(60, TimeUnit.SECONDS), session::diagnostic);
+      assertEquals(compileStopped(8, "overflow"), session.receivedReply(8));
+      assertEquals(
+          1,
+          session.count(methodWithParam(STOPPED, "reason", new JsonString("overflow"))),
           session.received.toString());
       assertEquals(
-          1, session.received.stream().filter(s -> s.contains("\"reason\":\"overflow\"")).count());
-
-      List<String> trace = List.copyOf(session.gate.trace);
-      assertTrue(trace.contains("begin fragmented"), trace.toString());
-      assertTrue(trace.indexOf("begin fragmented") < trace.indexOf("change 2"), trace.toString());
-      assertTrue(trace.indexOf("change 2") < trace.indexOf("unreadable"), trace.toString());
-      assertTrue(trace.indexOf("unreadable") < trace.indexOf("change 3"), trace.toString());
-      assertTrue(trace.indexOf("change 3") < trace.lastIndexOf("unreadable"), trace.toString());
-      assertTrue(trace.lastIndexOf("unreadable") < trace.indexOf("activate"), trace.toString());
-      assertEquals(2, trace.stream().filter("unreadable"::equals).count());
-      assertFalse(trace.contains("started"), trace.toString());
-      assertEquals(1, session.received.stream().filter(s -> s.contains("Parse error")).count());
-      assertEquals(
-          2, session.received.stream().filter(s -> s.contains("\"method\":\"ae/resync\"")).count());
+          List.of(
+              "begin fragmented", "change 2", "unreadable", "change 3", "unreadable", "activate"),
+          List.copyOf(session.gate.trace));
+      assertResynchronizations(session, 2);
 
       session.send(change(uri, 100, design + "   "));
-      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/workspace/settings\"}");
-      String answer = session.await(s -> s.contains("\"id\":2"));
-      assertTrue(answer.contains("\"floor.ae\":100"), answer);
+      session.send(request(2, SETTINGS));
+      assertSettingsVersion(100, session.reply(2));
       assertEquals(List.of(100L), session.gate.startedVersions, session.gate.diagnostic());
-      assertEquals(1, session.received.stream().filter(s -> s.contains("Parse error")).count());
-      assertEquals(
-          2, session.received.stream().filter(s -> s.contains("\"method\":\"ae/resync\"")).count());
+      assertResynchronizations(session, 2);
+      assertEquals(1, session.count(replyTo(8)), session.received.toString());
     }
+  }
+
+  private void copyDesign() throws IOException {
+    for (String name : List.of("site.ae", FLOOR)) {
+      Files.copy(FIXTURE.resolve(name), site.resolve(name));
+    }
+  }
+
+  private String fragmentedDesign() throws IOException {
+    return Files.readString(site.resolve(FLOOR)) + " ".repeat(FRAGMENTED_TEXT);
+  }
+
+  private static String designUri(Path directory) {
+    return directory.resolve(FLOOR).toUri().toString();
+  }
+
+  private static int queueReplay(Session session, String uri, String design) throws Exception {
+    session.send(open(uri, 1, design));
+    assertTrue(session.gate.replayHeld.await(30, TimeUnit.SECONDS), session::diagnostic);
+
+    String change2 = change(uri, 2, design + " ");
+    String change3 = change(uri, 3, design + "  ");
+    session.send(change2);
+    session.send("{");
+    session.await(PARSE_ERROR::equals);
+    session.await(method(RESYNC));
+    session.send(change3);
+    return utf8(change2).length + 1 + utf8(change3).length;
+  }
+
+  private static void overflowCompileQueue(Session session, String uri, String design, int queued)
+      throws Exception {
+    String large = design + " ".repeat(978_000);
+    int version = 4;
+    // Keep room for a final frame whose document text fills the queue exactly.
+    while (true) {
+      String next = change(uri, version, large);
+      int size = utf8(next).length;
+      if (QUEUE_LIMIT - queued <= 2 * size) break;
+      session.send(next);
+      queued += size;
+      version++;
+    }
+    int remaining = QUEUE_LIMIT - queued;
+    int padding = remaining - utf8(change(uri, version, design)).length;
+    String exact = change(uri, version, design + " ".repeat(padding));
+    assertEquals(remaining, utf8(exact).length);
+    session.send(exact);
+    // The front handles the duplicate initialize itself, after it has routed all prior input.
+    session.send(request(10, "initialize"));
+    assertEquals(error(10, -32600, "Invalid Request"), session.reply(10));
+    assertEquals(0, session.count(method(STOPPED)), session.received.toString());
+    assertEquals(0, session.count(replyTo(8)), session.received.toString());
+    session.send(change(uri, version + 1, design));
+  }
+
+  private static void assertResynchronizations(Session session, int expected) {
+    assertEquals(1, session.count(PARSE_ERROR::equals), session.received.toString());
+    assertEquals(expected, session.count(method(RESYNC)), session.received.toString());
+  }
+
+  private static void assertSettingsVersion(int version, String answer) {
+    var versions =
+        assertInstanceOf(JsonObject.class, result(answer).members().get("versions"), answer);
+    assertEquals(new JsonInteger(version), versions.members().get(FLOOR), answer);
+  }
+
+  private static String initializeRequest(Path site, boolean status) {
+    String capabilities =
+        status ? ",\"capabilities\":{\"experimental\":{\"ae\":{\"status\":true}}}" : "";
+    return request(
+        1, "initialize", "{\"rootUri\":" + json(site.toUri().toString()) + capabilities + "}");
+  }
+
+  private static String request(int id, String method) {
+    return request(id, method, "");
+  }
+
+  private static String request(int id, String method, String params) {
+    return "{\"id\":"
+        + id
+        + ",\"jsonrpc\":\"2.0\",\"method\":"
+        + json(method)
+        + (params.isEmpty() ? "" : ",\"params\":" + params)
+        + "}";
+  }
+
+  private static String error(int id, int code, String message) {
+    return "{\"error\":{\"code\":"
+        + code
+        + ",\"message\":"
+        + json(message)
+        + "},\"id\":"
+        + id
+        + ",\"jsonrpc\":\"2.0\"}";
+  }
+
+  private static String compileStopped(int id, String reason) {
+    return "{\"error\":{\"code\":-32803,\"data\":{\"reason\":"
+        + json(reason)
+        + "},\"message\":\"Compile stopped\"},\"id\":"
+        + id
+        + ",\"jsonrpc\":\"2.0\"}";
+  }
+
+  private static Predicate<String> replyTo(int id) {
+    var expected = new JsonInteger(id);
+    return s -> expected.equals(object(s).members().get("id"));
+  }
+
+  private static Predicate<String> method(String name) {
+    var expected = new JsonString(name);
+    return s -> expected.equals(object(s).members().get("method"));
+  }
+
+  private static Predicate<String> status(int compile) {
+    return methodWithParam("ae/status", "compile", new JsonInteger(compile));
+  }
+
+  private static Predicate<String> diagnostics(int version) {
+    return methodWithParam("textDocument/publishDiagnostics", "version", new JsonInteger(version));
+  }
+
+  private static Predicate<String> methodWithParam(String name, String field, JsonValue value) {
+    return method(name).and(s -> value.equals(params(s).members().get(field)));
+  }
+
+  private static byte[] utf8(String text) {
+    return text.getBytes(StandardCharsets.UTF_8);
   }
 
   private static String open(String uri, int version, String text) {
@@ -371,24 +431,56 @@ class BoundRelayIntegrationTest {
         + "}]}}";
   }
 
+  private static long changeVersion(String body) {
+    if (!body.contains("\"textDocument/didChange\"")) return -1;
+    var members = object(body).members();
+    if (!new JsonString("textDocument/didChange").equals(members.get("method"))) return -1;
+    var params = (JsonObject) members.get("params");
+    var document = (JsonObject) params.members().get("textDocument");
+    return ((JsonInteger) document.members().get("version")).value();
+  }
+
   private static String json(String text) {
     return new String(CanonicalJson.write(new JsonString(text)), StandardCharsets.UTF_8);
   }
 
   private static JsonObject result(String message) {
-    var parsed = (ReadResult.Accepted) CanonicalJson.read(message.getBytes(StandardCharsets.UTF_8));
-    return (JsonObject) ((JsonObject) parsed.value()).members().get("result");
+    return assertInstanceOf(JsonObject.class, object(message).members().get("result"), message);
+  }
+
+  private static JsonObject params(String message) {
+    return assertInstanceOf(JsonObject.class, object(message).members().get("params"), message);
+  }
+
+  private static JsonObject object(String message) {
+    var parsed =
+        assertInstanceOf(
+            ReadResult.Accepted.class, CanonicalJson.readValue(utf8(message)), message);
+    return assertInstanceOf(JsonObject.class, parsed.value(), message);
   }
 
   private static byte[] changedSeed(byte[] bytes, SeedChange change) throws IOException {
+    List<JsonObject> frames = seedFrames(bytes);
+    int key = seedKey(frames, change == SeedChange.LEGACY ? "design" : "recipe");
+    if (change == SeedChange.LEGACY) {
+      omitDesign(frames, key);
+    } else {
+      replaceRecipe(frames, key, change);
+    }
+    return encodeSeed(frames);
+  }
+
+  private static List<JsonObject> seedFrames(byte[] bytes) throws IOException {
     var frames = new ArrayList<JsonObject>();
     var input = new ByteArrayInputStream(bytes);
     for (Wire frame = Wire.read(input, true); frame != null; frame = Wire.read(input, true)) {
-      frames.add((JsonObject) ((ReadResult.Accepted) CanonicalJson.read(frame.body())).value());
+      frames.add(controlEnvelope(frame.body()));
     }
+    return frames;
+  }
 
+  private static int seedKey(List<JsonObject> frames, String wanted) throws IOException {
     int key = -1;
-    String wanted = change == SeedChange.LEGACY ? "design" : "recipe";
     for (int index = 1; index < frames.size(); index++) {
       if (new JsonString(wanted).equals(frames.get(index).members().get("data"))
           && new JsonString("key").equals(frames.get(index - 1).members().get("event"))) {
@@ -397,32 +489,50 @@ class BoundRelayIntegrationTest {
       }
     }
     if (key < 0) throw new IOException("seed has no " + wanted);
+    return key;
+  }
 
-    if (change == SeedChange.LEGACY) {
-      int end = key + 3;
-      int depth = 0;
-      do {
-        String event = ((JsonString) frames.get(end++).members().get("event")).value();
-        if (List.of("object", "array", "key", "string").contains(event)) depth++;
-        if (event.equals("end")) depth--;
-      } while (depth > 0);
-      frames.subList(key, end).clear();
-    } else {
-      int text = key + 4;
-      JsonObject frame = frames.get(text);
-      String encoded = ((JsonString) frame.members().get("data")).value();
-      String replacement = "!";
-      if (change == SeedChange.UNSUPPORTED) {
-        String recipe = new String(Base64.getDecoder().decode(encoded), StandardCharsets.UTF_8);
-        String changed = recipe.replace("\"version\":1", "\"version\":2");
-        if (changed.equals(recipe)) throw new IOException("recipe version not found");
-        replacement = Base64.getEncoder().encodeToString(changed.getBytes(StandardCharsets.UTF_8));
+  private static void omitDesign(List<JsonObject> frames, int key) throws IOException {
+    // Skip the key's text and end event before finding the end of its object value.
+    int value = key + 3;
+    int depth = 0;
+    for (int index = value; index < frames.size(); index++) {
+      switch (event(frames.get(index))) {
+        case "object", "array", "key", "string" -> depth++;
+        case "end" -> depth--;
+        default -> {}
       }
-      var members = new LinkedHashMap<>(frame.members());
-      members.put("data", new JsonString(replacement));
-      frames.set(text, new JsonObject(members));
+      if (depth == 0) {
+        frames.subList(key, index + 1).clear();
+        return;
+      }
     }
+    throw new IOException("seed design did not end");
+  }
 
+  private static void replaceRecipe(List<JsonObject> frames, int key, SeedChange change)
+      throws IOException {
+    // This fixture has a single recipe fragment. Keep framing valid so the recipe codec refuses it.
+    int text = key + 4;
+    JsonObject frame = frames.get(text);
+    if (!event(frame).equals("text") || !event(frames.get(text + 1)).equals("end")) {
+      throw new IOException("expected a single recipe fragment");
+    }
+    String encoded = ((JsonString) frame.members().get("data")).value();
+    String replacement = change == SeedChange.UNSUPPORTED ? unsupportedRecipe(encoded) : "!";
+    var members = new LinkedHashMap<>(frame.members());
+    members.put("data", new JsonString(replacement));
+    frames.set(text, new JsonObject(members));
+  }
+
+  private static String unsupportedRecipe(String encoded) throws IOException {
+    String recipe = new String(Base64.getDecoder().decode(encoded), StandardCharsets.UTF_8);
+    String changed = recipe.replace("\"version\":1", "\"version\":2");
+    if (changed.equals(recipe)) throw new IOException("recipe version not found");
+    return Base64.getEncoder().encodeToString(utf8(changed));
+  }
+
+  private static byte[] encodeSeed(List<JsonObject> frames) throws IOException {
     var output = new ByteArrayOutputStream();
     for (int index = 0; index < frames.size(); index++) {
       var members = new LinkedHashMap<>(frames.get(index).members());
@@ -437,9 +547,28 @@ class BoundRelayIntegrationTest {
     return output.toByteArray();
   }
 
+  private static String event(JsonObject envelope) {
+    return ((JsonString) envelope.members().get("event")).value();
+  }
+
+  private static JsonObject controlEnvelope(byte[] body) throws IOException {
+    if (CanonicalJson.read(body) instanceof ReadResult.Accepted(JsonObject envelope)) {
+      return envelope;
+    }
+    throw new IOException("invalid control envelope: " + new String(body, StandardCharsets.UTF_8));
+  }
+
+  /// Which part of the relay the scenario controls.
+  private enum Scenario {
+    CHECKPOINT,
+    REPLAY,
+    SEED
+  }
+
   /// A client session with a gate around the real compile child.
   private static final class Session implements AutoCloseable {
     private final PipedOutputStream client = new PipedOutputStream();
+    private final Path site;
     private final InputStream output;
     private final BlockingQueue<String> messages = new LinkedBlockingQueue<>();
     private final List<String> received = new CopyOnWriteArrayList<>();
@@ -448,17 +577,15 @@ class BoundRelayIntegrationTest {
     private final CompletableFuture<Integer> server;
     private final Thread reader;
     private volatile Thread serverThread;
+    private volatile IOException readerFailure;
 
     Session(Path site) throws IOException {
-      this(site, false);
+      this(site, Scenario.CHECKPOINT, SeedChange.NONE);
     }
 
-    Session(Path site, boolean replay) throws IOException {
-      this(site, replay, SeedChange.NONE);
-    }
-
-    Session(Path site, boolean replay, SeedChange seedChange) throws IOException {
-      gate = new Gate(replay, seedChange);
+    Session(Path site, Scenario scenario, SeedChange seedChange) throws IOException {
+      this.site = site;
+      gate = new Gate(scenario, seedChange);
       var input = new PipedInputStream(client, 1 << 20);
       // EOF follows stream ownership, not the lifetime of the last writer thread.
       var outputPipe = Pipe.open();
@@ -473,32 +600,35 @@ class BoundRelayIntegrationTest {
       var launcher = new ChildLauncher(site, startup);
       var compileCommand = new ArrayList<String>();
       server =
-          CompletableFuture.supplyAsync(() -> {
-            serverThread = Thread.currentThread();
-            try (serverOutput) {
-              return ServeServer.run(
-                  new ServeServer.Streams(input, serverOutput, new PrintStream(errors)),
-                  new RelayedProtocol(),
-                  role -> {
-                    Process child;
-                    if (role == Launcher.Role.COMPILE
-                        && seedChange != SeedChange.NONE
-                        && !compileCommand.isEmpty()) {
-                      child = new ProcessBuilder(compileCommand).directory(site.toFile()).start();
-                    } else {
-                      child = launcher.start(role);
-                      if (role == Launcher.Role.COMPILE && seedChange != SeedChange.NONE) {
-                        ProcessHandle.Info info = child.info();
-                        compileCommand.add(info.command().orElseThrow());
-                        compileCommand.addAll(List.of(info.arguments().orElseThrow()));
-                      }
-                    }
-                    return role == Launcher.Role.COMPILE ? gate.wrap(child) : child;
-                  });
-            } catch (IOException failure) {
-              throw new IllegalStateException(failure);
-            }
-          });
+          CompletableFuture.supplyAsync(
+              () -> {
+                serverThread = Thread.currentThread();
+                try (serverOutput) {
+                  return ServeServer.run(
+                      new ServeServer.Streams(input, serverOutput, new PrintStream(errors)),
+                      new RelayedProtocol(),
+                      role -> {
+                        Process child;
+                        if (role == Launcher.Role.COMPILE
+                            && seedChange != SeedChange.NONE
+                            && !compileCommand.isEmpty()) {
+                          child =
+                              new ProcessBuilder(compileCommand).directory(site.toFile()).start();
+                        } else {
+                          child = launcher.start(role);
+                          if (role == Launcher.Role.COMPILE && seedChange != SeedChange.NONE) {
+                            ProcessHandle.Info info = child.info();
+                            compileCommand.add(info.command().orElseThrow());
+                            compileCommand.addAll(List.of(info.arguments().orElseThrow()));
+                          }
+                        }
+                        return role == Launcher.Role.COMPILE ? gate.wrap(child) : child;
+                      });
+                } catch (IOException failure) {
+                  throw new IllegalStateException(failure);
+                }
+              },
+              task -> Thread.ofVirtual().name("relay-test-front").start(task));
       reader =
           Thread.ofVirtual()
               .start(() -> {
@@ -511,28 +641,68 @@ class BoundRelayIntegrationTest {
                     messages.add(body);
                   }
                 } catch (IOException failure) {
-                  messages.add("reader failed: " + failure);
+                  readerFailure = failure;
                 }
               });
     }
 
     void send(String body) throws IOException {
-      byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+      byte[] bytes = utf8(body);
       client.write(
           ("Content-Length: " + bytes.length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
       client.write(bytes);
       client.flush();
     }
 
+    void initialize(boolean status) throws Exception {
+      send(initializeRequest(site, status));
+      result(reply(1));
+      send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+    }
+
+    void stopCompile() throws InterruptedException {
+      gate.child.destroyForcibly();
+      await("compile stopped", method(STOPPED));
+    }
+
+    String reply(int id) throws InterruptedException {
+      return await("reply to " + id, replyTo(id));
+    }
+
+    String receivedReply(int id) {
+      List<String> replies = received.stream().filter(replyTo(id)).toList();
+      assertEquals(1, replies.size(), diagnostic());
+      return replies.getFirst();
+    }
+
+    long count(Predicate<String> match) {
+      return received.stream().filter(match).count();
+    }
+
+    String diagnostic() {
+      return gate.diagnostic()
+          + " client="
+          + received
+          + " front="
+          + errors
+          + " reader failure="
+          + readerFailure;
+    }
+
     String await(Predicate<String> match) throws InterruptedException {
+      return await("matching message", match);
+    }
+
+    private String await(String expected, Predicate<String> match) throws InterruptedException {
       long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
-      while (true) {
-        long left = deadline - System.nanoTime();
-        if (left <= 0) throw new AssertionError("missing message; received " + received);
+      for (long left = deadline - System.nanoTime();
+          left > 0;
+          left = deadline - System.nanoTime()) {
         String next = messages.poll(left, TimeUnit.NANOSECONDS);
-        if (next == null) throw new AssertionError("missing message; received " + received);
+        if (next == null) break;
         if (match.test(next)) return next;
       }
+      throw new AssertionError("missing " + expected + "; " + diagnostic());
     }
 
     @Override
@@ -550,7 +720,8 @@ class BoundRelayIntegrationTest {
       try {
         server.get(10, TimeUnit.SECONDS);
         reader.join(10_000);
-        assertFalse(reader.isAlive());
+        assertFalse(reader.isAlive(), this::diagnostic);
+        if (readerFailure != null) throw new IOException("client reader failed", readerFailure);
       } catch (InterruptedException interrupted) {
         Thread.currentThread().interrupt();
         throw new IOException("interrupted while stopping session", interrupted);
@@ -627,73 +798,90 @@ class BoundRelayIntegrationTest {
     private long id = -1;
     private long ordinal;
     private int depth;
-    private String mode = "";
-    private String key = "";
+    private int textDepth;
+    private String textEvent = "";
+    private String rootKey = "";
+    private String nestedKey = "";
     private final StringBuilder text = new StringBuilder();
     private String kind = "";
     private String snapshot = "";
     private long compile = -1;
-    private boolean version3;
-    private boolean versionKey;
-    private boolean floorKey;
+    private long bufferVersion = -1;
     private long floorVersion = -1;
     private int fragments;
 
     boolean add(Wire frame) throws IOException {
       bytes.write(frame.bytes());
       if (bytes.size() > 32 * 1024 * 1024) throw new IOException("control transfer too large");
-      JsonObject e = (JsonObject) ((ReadResult.Accepted) CanonicalJson.read(frame.body())).value();
-      long identity = number(e, "id");
+      JsonObject envelope = controlEnvelope(frame.body());
+      long identity = number(envelope, "id");
       if (id == -1) id = identity;
-      if (identity != id || number(e, "version") != 1)
+      if (identity != id || number(envelope, "version") != 1)
         throw new IOException("transfer identity mismatch");
-      if (e.members().containsKey("count")) {
-        if (number(e, "count") != ordinal || ordinal == 0)
+      if (envelope.members().containsKey("count")) {
+        if (number(envelope, "count") != ordinal || ordinal == 0 || depth != 0)
           throw new IOException("transfer count mismatch");
         return true;
       }
-      if (number(e, "ordinal") != ordinal++) throw new IOException("transfer ordinal mismatch");
-      String event = ((JsonString) e.members().get("event")).value();
-      if (event.equals("text")
-          && e.members().get("data") instanceof JsonString value
-          && value.value().length() == 65_536) fragments++;
-      if (event.equals("object")
-          || event.equals("array")
-          || event.equals("key")
-          || event.equals("string")) {
-        if (depth == 1 && (event.equals("key") || event.equals("string"))) {
-          mode = event;
-          text.setLength(0);
-        }
-        depth++;
-      } else if (event.equals("end")) {
-        if (depth == 2 && !mode.isEmpty()) {
-          if (mode.equals("key")) key = text.toString();
-          else if (key.equals("kind")) kind = text.toString();
-          else if (key.equals("snapshot")) snapshot = text.toString();
-          mode = "";
-        }
-        depth--;
-      } else if (depth == 2 && event.equals("text") && !mode.isEmpty()) {
-        text.append(((JsonString) e.members().get("data")).value());
-      } else if (depth == 1 && event.equals("scalar") && key.equals("compile")) {
-        compile = ((JsonInteger) e.members().get("data")).value();
-      }
-      if (event.equals("text")
-          && e.members().get("data") instanceof JsonString s
-          && s.value().equals("version")) versionKey = true;
-      if (versionKey && event.equals("scalar")) {
-        version3 = e.members().get("data") instanceof JsonInteger n && n.value() == 3;
-        versionKey = false;
-      }
-      if (event.equals("text")
-          && e.members().get("data") instanceof JsonString s
-          && s.value().equals("floor.ae")) floorKey = true;
-      if (floorKey && event.equals("scalar")) {
-        if (e.members().get("data") instanceof JsonInteger n) floorVersion = n.value();
-        floorKey = false;
-      }
+      if (number(envelope, "ordinal") != ordinal++)
+        throw new IOException("transfer ordinal mismatch");
+      observe(event(envelope), envelope.members().get("data"));
       return false;
+    }
+
+    private void observe(String event, JsonValue data) throws IOException {
+      switch (event) {
+        case "object", "array" -> depth++;
+        case "key", "string" -> startText(event);
+        case "text" -> {
+          String value = ((JsonString) data).value();
+          if (value.length() == 65_536) fragments++;
+          if (textDepth == depth) text.append(value);
+        }
+        case "scalar" -> {
+          if (data instanceof JsonInteger number) observeNumber(number.value());
+        }
+        case "end" -> {
+          if (textDepth == depth) finishText();
+          depth--;
+        }
+        default -> throw new IOException("unknown transfer event: " + event);
+      }
+    }
+
+    private void startText(String event) {
+      boolean rootField =
+          depth == 1
+              && (event.equals("key") || rootKey.equals("kind") || rootKey.equals("snapshot"));
+      boolean nestedField =
+          depth == 2
+              && event.equals("key")
+              && (rootKey.equals("buffer") || rootKey.equals("versions"));
+      depth++;
+      if (rootField || nestedField) {
+        textDepth = depth;
+        textEvent = event;
+        text.setLength(0);
+      }
+    }
+
+    private void finishText() {
+      String value = text.toString();
+      if (depth == 3) nestedKey = value;
+      else if (textEvent.equals("key")) rootKey = value;
+      else if (rootKey.equals("kind")) kind = value;
+      else if (rootKey.equals("snapshot")) snapshot = value;
+      textDepth = 0;
+    }
+
+    private void observeNumber(long number) {
+      if (depth == 1 && rootKey.equals("compile")) compile = number;
+      if (depth == 2 && rootKey.equals("buffer") && nestedKey.equals("version")) {
+        bufferVersion = number;
+      }
+      if (depth == 2 && rootKey.equals("versions") && nestedKey.equals(FLOOR)) {
+        floorVersion = number;
+      }
     }
 
     private static long number(JsonObject value, String key) {
@@ -703,7 +891,7 @@ class BoundRelayIntegrationTest {
 
   /// Relays complete original frames while withholding one complete acknowledgment.
   private static final class Gate implements AutoCloseable {
-    private final boolean replay;
+    private final Scenario scenario;
     private final SeedChange seedChange;
     private final CompletableFuture<Process> replacement = new CompletableFuture<>();
     private final CompletableFuture<String> replacementError = new CompletableFuture<>();
@@ -711,8 +899,7 @@ class BoundRelayIntegrationTest {
     private final CountDownLatch activationSettled = new CountDownLatch(1);
     private final List<String> trace = new CopyOnWriteArrayList<>();
     private final List<Long> startedVersions = new CopyOnWriteArrayList<>();
-    private int children;
-    private boolean activationSent;
+    private final AtomicInteger children = new AtomicInteger();
     private final CountDownLatch held = new CountDownLatch(1);
     private final CountDownLatch later = new CountDownLatch(1);
     private final CountDownLatch acceptedVersion3 = new CountDownLatch(1);
@@ -720,8 +907,8 @@ class BoundRelayIntegrationTest {
     private final List<Long> compiled = new CopyOnWriteArrayList<>();
     private final List<Long> preparations = new CopyOnWriteArrayList<>();
     private final List<Long> acknowledgments = new CopyOnWriteArrayList<>();
-    private final List<Thread> pumps = new ArrayList<>();
-    private final List<Process> processes = new ArrayList<>();
+    private final List<Thread> pumps = new CopyOnWriteArrayList<>();
+    private final List<Process> processes = new CopyOnWriteArrayList<>();
     private final Object lock = new Object();
     private volatile Process child;
     private HeldAcknowledgment waiting;
@@ -730,8 +917,8 @@ class BoundRelayIntegrationTest {
     private volatile List<Long> preparationCompiled = List.of();
     private volatile int preparationFragments;
 
-    Gate(boolean replay, SeedChange seedChange) {
-      this.replay = replay;
+    Gate(Scenario scenario, SeedChange seedChange) {
+      this.scenario = scenario;
       this.seedChange = seedChange;
     }
 
@@ -740,9 +927,9 @@ class BoundRelayIntegrationTest {
     }
 
     Process wrap(Process process) throws IOException {
-      int generation = ++children;
+      var generation = new Generation(children.incrementAndGet());
       child = process;
-      if (generation == 2 && seedChange != SeedChange.NONE) {
+      if (generation.isReplacement() && seedChange != SeedChange.NONE) {
         replacement.complete(process);
         Thread.ofVirtual()
             .start(() -> {
@@ -758,18 +945,8 @@ class BoundRelayIntegrationTest {
       var fromFront = new PipedInputStream(toGate, 1 << 20);
       var toFront = new PipedInputStream(1 << 20);
       var fromChildPipe = new PipedOutputStream(toFront);
-      var generationLock = new Object();
-      pumps.add(
-          Thread.ofVirtual()
-              .name("gate-" + generation + "-to-child")
-              .start(() ->
-                  pump(fromFront, process.getOutputStream(), true, generation, generationLock)));
-      pumps.add(
-          Thread.ofVirtual()
-              .name("gate-" + generation + "-from-child")
-              .start(() ->
-                  pump(
-                      process.getInputStream(), fromChildPipe, false, generation, generationLock)));
+      startRelay(generation, Direction.TO_CHILD, fromFront, process.getOutputStream());
+      startRelay(generation, Direction.FROM_CHILD, process.getInputStream(), fromChildPipe);
       Process wrapper =
           new Process() {
             @Override
@@ -790,6 +967,11 @@ class BoundRelayIntegrationTest {
             @Override
             public int waitFor() throws InterruptedException {
               return process.waitFor();
+            }
+
+            @Override
+            public boolean waitFor(long time, TimeUnit unit) throws InterruptedException {
+              return process.waitFor(time, unit);
             }
 
             @Override
@@ -825,108 +1007,184 @@ class BoundRelayIntegrationTest {
       return wrapper;
     }
 
-    private void pump(
-        InputStream input,
-        OutputStream output,
-        boolean towardChild,
-        int generation,
-        Object generationLock) {
-      try (input;
-          output) {
-        Transfer transfer = new Transfer();
-        boolean holdTake = false;
-        for (Wire frame = Wire.read(input, true); frame != null; frame = Wire.read(input, true)) {
-          if (frame.kind().equals("message")) {
-            String body = new String(frame.body(), StandardCharsets.UTF_8);
-            if (replay && generation == 2 && towardChild && body.contains("didChange")) {
-              if (body.contains("\"version\":2")) trace.add("change 2");
-              if (body.contains("\"version\":3")) trace.add("change 3");
-            }
-            if (!towardChild) fromChild.add(body);
-            write(output, frame.bytes(), generationLock);
-            if (towardChild && held.getCount() == 0 && body.contains("\"version\":3"))
-              later.countDown();
-          } else if (transfer.add(frame)) {
-            if (generation == 2
-                && towardChild
-                && transfer.kind.equals("begin")
-                && seedChange != SeedChange.NONE) {
-              write(output, changedSeed(transfer.bytes.toByteArray(), seedChange), generationLock);
-              transfer = new Transfer();
-              continue;
-            }
-            if (replay && generation == 1 && !towardChild && transfer.kind.equals("buffer")) {
-              holdTake = true;
-            }
-            if (replay
-                && generation == 1
-                && !towardChild
-                && holdTake
-                && transfer.kind.equals("take")) {
-              replayHeld.countDown();
-              transfer = new Transfer();
-              continue;
-            }
-            if (replay && generation == 2) {
-              if (towardChild && transfer.kind.equals("begin") && transfer.fragments > 0)
-                trace.add("begin fragmented");
-              if (towardChild && transfer.kind.equals("unreadable")) trace.add("unreadable");
-              if (towardChild && transfer.kind.equals("activate")) trace.add("activate");
-              if (!towardChild && transfer.kind.equals("started")) {
-                trace.add("started");
-                startedVersions.add(transfer.floorVersion);
-              }
-              if (!towardChild && transfer.kind.equals("take")) {
-                synchronized (generationLock) {
-                  if (activationSent) activationSettled.countDown();
-                }
-              }
-              if (towardChild && transfer.kind.equals("activate")) {
-                synchronized (generationLock) {
-                  write(output, transfer.bytes.toByteArray(), generationLock);
-                  activationSent = true;
-                }
-                transfer = new Transfer();
-                continue;
-              }
-            }
-            if (!towardChild && transfer.kind.equals("prepare_bound"))
-              preparations.add(transfer.compile);
-            if (towardChild && transfer.kind.equals("bound_ack"))
-              acknowledgments.add(transfer.compile);
-            if (!towardChild && transfer.kind.equals("prepare_bound") && transfer.compile == 3) {
-              preparedSnapshot = transfer.snapshot;
-              preparationPrefix = List.copyOf(fromChild);
-              preparationCompiled = List.copyOf(compiled);
-              preparationFragments = transfer.fragments;
-            }
-            if (!towardChild && transfer.kind.equals("compiled")) compiled.add(transfer.compile);
-            if (!towardChild && transfer.kind.equals("buffer") && transfer.version3)
-              acceptedVersion3.countDown();
-            if (!replay
-                && towardChild
-                && transfer.kind.equals("bound_ack")
-                && transfer.compile == 3) {
-              if (!transfer.snapshot.equals(preparedSnapshot))
-                throw new IOException("acknowledgment mismatch");
-              synchronized (lock) {
-                waiting = new HeldAcknowledgment(transfer.bytes, output, generationLock);
-              }
-              held.countDown();
-            } else {
-              write(output, transfer.bytes.toByteArray(), generationLock);
-            }
-            transfer = new Transfer();
+    private void startRelay(
+        Generation generation, Direction direction, InputStream input, OutputStream output) {
+      var relay = new Relay(generation, direction, output);
+      pumps.add(
+          Thread.ofVirtual()
+              .name("gate-" + generation.number + "-" + direction)
+              .start(() -> relay.pump(input)));
+    }
+
+    private void observeReport(Transfer transfer) {
+      switch (transfer.kind) {
+        case "prepare_bound" -> {
+          preparations.add(transfer.compile);
+          if (transfer.compile == 3) {
+            preparedSnapshot = transfer.snapshot;
+            preparationPrefix = List.copyOf(fromChild);
+            preparationCompiled = List.copyOf(compiled);
+            preparationFragments = transfer.fragments;
           }
         }
-      } catch (IOException failure) {
-        fromChild.add("relay " + generation + " " + towardChild + " failed: " + failure);
+        case "compiled" -> compiled.add(transfer.compile);
+        case "buffer" -> {
+          if (transfer.bufferVersion == 3) acceptedVersion3.countDown();
+        }
+        default -> {}
       }
     }
 
-    private void write(OutputStream output, byte[] bytes, Object generationLock)
-        throws IOException {
-      synchronized (generationLock) {
+    /// The processes at each end write different controls on the relayed pipes.
+    private enum Direction {
+      TO_CHILD,
+      FROM_CHILD
+    }
+
+    /// Both halves of a child's relay share the activation barrier for that child.
+    private static final class Generation {
+      private final int number;
+      private volatile boolean activating;
+
+      Generation(int number) {
+        this.number = number;
+      }
+
+      boolean isReplacement() {
+        return number == 2;
+      }
+    }
+
+    /// Pumps one direction without holding up traffic in the opposite direction.
+    private final class Relay {
+      private final Generation generation;
+      private final Direction direction;
+      private final OutputStream output;
+      private boolean holdTake;
+
+      Relay(Generation generation, Direction direction, OutputStream output) {
+        this.generation = generation;
+        this.direction = direction;
+        this.output = output;
+      }
+
+      private void pump(InputStream input) {
+        try (input;
+            output) {
+          var transfer = new Transfer();
+          for (Wire frame = Wire.read(input, true); frame != null; frame = Wire.read(input, true)) {
+            switch (frame.kind()) {
+              case "message" -> message(frame);
+              case "control" -> {
+                if (transfer.add(frame)) {
+                  control(transfer);
+                  transfer = new Transfer();
+                }
+              }
+              default -> throw new IOException("unexpected frame kind: " + frame.kind());
+            }
+          }
+        } catch (IOException | RuntimeException failure) {
+          fromChild.add(Thread.currentThread().getName() + " failed: " + failure);
+        }
+      }
+
+      private void message(Wire frame) throws IOException {
+        String body = new String(frame.body(), StandardCharsets.UTF_8);
+        if (direction == Direction.FROM_CHILD) {
+          fromChild.add(body);
+          write(frame.bytes());
+          return;
+        }
+        long version = changeVersion(body);
+        if (scenario == Scenario.REPLAY
+            && generation.isReplacement()
+            && (version == 2 || version == 3)) {
+          trace.add("change " + version);
+        }
+        write(frame.bytes());
+        if (version == 3 && held.getCount() == 0) later.countDown();
+      }
+
+      private void control(Transfer transfer) throws IOException {
+        if (direction == Direction.FROM_CHILD) {
+          observeReport(transfer);
+        }
+        if (scenario == Scenario.REPLAY && replayControl(transfer)) return;
+        if (transfer.kind.equals("bound_ack") && direction == Direction.TO_CHILD) {
+          acknowledgments.add(transfer.compile);
+          if (scenario == Scenario.CHECKPOINT && transfer.compile == 3) {
+            holdAcknowledgment(transfer);
+            return;
+          }
+        }
+        byte[] bytes = transfer.bytes.toByteArray();
+        if (seedChange != SeedChange.NONE
+            && generation.isReplacement()
+            && direction == Direction.TO_CHILD
+            && transfer.kind.equals("begin")) {
+          bytes = changedSeed(bytes, seedChange);
+        }
+        write(bytes);
+      }
+
+      private boolean replayControl(Transfer transfer) {
+        if (direction == Direction.TO_CHILD) {
+          if (generation.isReplacement()) observeReplayInput(transfer);
+        } else if (generation.isReplacement()) {
+          observeReplayReport(transfer);
+        } else {
+          if (transfer.kind.equals("buffer")) holdTake = true;
+          if (holdTake && transfer.kind.equals("take")) {
+            // Keep the accepted buffer in the seed while leaving its following changes queued.
+            replayHeld.countDown();
+            return true;
+          }
+        }
+        return false;
+      }
+
+      private void observeReplayInput(Transfer transfer) {
+        switch (transfer.kind) {
+          case "begin" -> {
+            if (transfer.fragments > 0) trace.add("begin fragmented");
+          }
+          case "unreadable" -> trace.add("unreadable");
+          case "activate" -> {
+            trace.add("activate");
+            // The take that requested activation has already crossed this relay pair.
+            generation.activating = true;
+          }
+          default -> {}
+        }
+      }
+
+      private void observeReplayReport(Transfer transfer) {
+        switch (transfer.kind) {
+          case "started" -> {
+            trace.add("started");
+            startedVersions.add(transfer.floorVersion);
+          }
+          case "take" -> {
+            if (generation.activating) activationSettled.countDown();
+          }
+          default -> {}
+        }
+      }
+
+      private void holdAcknowledgment(Transfer transfer) throws IOException {
+        if (!transfer.snapshot.equals(preparedSnapshot)) {
+          throw new IOException(
+              "acknowledgment mismatch: " + transfer.snapshot + " vs " + preparedSnapshot);
+        }
+        synchronized (lock) {
+          waiting = new HeldAcknowledgment(transfer.bytes, this);
+        }
+        held.countDown();
+      }
+
+      /// Release and ordinary traffic share this output, so each transfer has one writer at a time.
+      private synchronized void write(byte[] bytes) throws IOException {
         output.write(bytes);
         output.flush();
       }
@@ -939,15 +1197,11 @@ class BoundRelayIntegrationTest {
         waiting = null;
       }
       if (acknowledgment != null)
-        write(
-            acknowledgment.output(),
-            acknowledgment.bytes().toByteArray(),
-            acknowledgment.generationLock());
+        acknowledgment.relay().write(acknowledgment.bytes().toByteArray());
     }
 
     /// Keeps a held acknowledgment paired with its generation's output and serialization lock.
-    private record HeldAcknowledgment(
-        ByteArrayOutputStream bytes, OutputStream output, Object generationLock) {}
+    private record HeldAcknowledgment(ByteArrayOutputStream bytes, Relay relay) {}
 
     @Override
     public void close() throws IOException {

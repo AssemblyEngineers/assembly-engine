@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
-import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
@@ -15,17 +15,18 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
-/// Pins the 400 `invalid_members` refusal for each rule of the schemas that a model holds: a body
-/// that is a valid one with a single member broken is refused, and the place of the refusal is that
-/// member. The fixtures reach three of these rules; the rest are here, each beside the valid body
-/// it was broken from. Those of a fidelity run pin its purpose, which transactions hold a cleanup
-/// and the order of the cells that differ.
+/// Pins each invalid body's refusal and JSON Pointer. The valid bodies establish the starting point
+/// for the edits, including fidelity cleanup and the ordering of differing cells.
 class InvalidBodiesTest {
   private static final Function<JsonValue, Parsed<?>> REQUEST = TransactionRequest::fromJson;
   private static final Function<JsonValue, Parsed<?>> STATE = TransactionState::fromJson;
   private static final Function<JsonValue, Parsed<?>> SNAPSHOT = Snapshot::fromJson;
   private static final Function<JsonValue, Parsed<?>> INFO = Info::fromJson;
   private static final Function<JsonValue, Parsed<?>> REGISTRY = Registry::fromJson;
+
+  private static final BodyFixture REQUEST_BODY = new BodyFixture(REQUEST, Bodies.REQUEST);
+  private static final BodyFixture SNAPSHOT_BODY = new BodyFixture(SNAPSHOT, Bodies.SNAPSHOT);
+  private static final BodyFixture REGISTRY_BODY = new BodyFixture(REGISTRY, Bodies.REGISTRY);
 
   private static final String MASKS = "/masks/minecraft:grass_block";
   private static final String WRITE = "/units/0/0/write";
@@ -45,45 +46,70 @@ class InvalidBodiesTest {
   /// A body that should be refused, and the pointer of the member that should be named.
   record Case(String name, Function<JsonValue, Parsed<?>> reader, JsonValue body, String place) {}
 
+  /// Each edit starts from the same valid body. Cases with a different refusal location name it
+  /// explicitly, for example when deleting a member or breaking the order of an array.
+  private record BodyFixture(Function<JsonValue, Parsed<?>> reader, String valid) {
+    Case replace(String name, String member, String replacement) {
+      return replace(name, member, replacement, member);
+    }
+
+    Case replace(String name, String member, String replacement, String place) {
+      return invalid(name, with(valid, member, replacement), place);
+    }
+
+    Case remove(String name, String member, String place) {
+      return invalid(name, without(valid, member), place);
+    }
+
+    Case invalid(String name, JsonValue body, String place) {
+      return new Case(name, reader, body, place);
+    }
+  }
+
   @TestFactory
   Stream<DynamicTest> validBodiesAreAccepted() {
     return Stream.of(
-            valid("request", REQUEST, Bodies.REQUEST),
-            valid("fidelity request", REQUEST, Bodies.FIDELITY_REQUEST),
-            valid("queued", STATE, Bodies.QUEUED),
-            valid("cleaned", STATE, Bodies.CLEANED),
-            valid(
-                "awaiting cleanup",
-                STATE,
-                Bodies.CLEANED.replace(
-                    "{\"differing\":[[1,64,1],[2,64,1]],\"state\":\"restored\"}",
-                    "{\"state\":\"awaiting\"}")),
-            valid(
-                "restored with no cell differing",
-                STATE,
-                Bodies.CLEANED.replace("[[1,64,1],[2,64,1]]", "[]")),
-            valid("running", STATE, Bodies.RUNNING),
-            valid("restoring", STATE, Bodies.RESTORING),
-            valid("done", STATE, Bodies.DONE),
-            valid("failed", STATE, Bodies.FAILED),
-            valid("snapshot", SNAPSHOT, Bodies.SNAPSHOT),
-            valid("info", INFO, Bodies.INFO),
-            valid("registry", REGISTRY, Bodies.REGISTRY))
-        .map(body ->
-            dynamicTest(
-                body.name(),
-                () -> assertInstanceOf(Parsed.Accepted.class, body.reader().apply(body.body()))));
+        valid("request", REQUEST, Bodies.REQUEST),
+        valid("fidelity request", REQUEST, Bodies.FIDELITY_REQUEST),
+        valid("queued", STATE, Bodies.QUEUED),
+        valid("cleaned", STATE, Bodies.CLEANED),
+        valid(
+            "awaiting cleanup",
+            STATE,
+            Bodies.CLEANED.replace(
+                "{\"differing\":[[1,64,1],[2,64,1]],\"state\":\"restored\"}",
+                "{\"state\":\"awaiting\"}")),
+        valid(
+            "restored with no cell differing",
+            STATE,
+            Bodies.CLEANED.replace("[[1,64,1],[2,64,1]]", "[]")),
+        valid("running", STATE, Bodies.RUNNING),
+        valid("restoring", STATE, Bodies.RESTORING),
+        valid("done", STATE, Bodies.DONE),
+        valid("failed", STATE, Bodies.FAILED),
+        valid("snapshot", SNAPSHOT, Bodies.SNAPSHOT),
+        valid("info", INFO, Bodies.INFO),
+        valid("registry", REGISTRY, Bodies.REGISTRY));
   }
 
   @TestFactory
   Stream<DynamicTest> brokenBodiesAreRefusedAtTheBrokenMember() {
-    var cases = new ArrayList<Case>();
-    cases.addAll(requests());
-    cases.addAll(states());
-    cases.addAll(snapshots());
-    cases.addAll(infos());
-    cases.addAll(registries());
-    return cases.stream()
+    return Stream.of(
+            requests(),
+            stateMetadata(),
+            stateLifecycle(),
+            cleanupStates(),
+            failedStates(),
+            failureDetails(),
+            snapshotChunks(),
+            snapshotRuns(),
+            infoMetadata(),
+            infoSettings(),
+            registryFamilies(),
+            supportAndPartnerRules(),
+            sturdyRules(),
+            registryStates())
+        .flatMap(Collection::stream)
         .map(broken ->
             dynamicTest(
                 broken.name(),
@@ -97,188 +123,123 @@ class InvalidBodiesTest {
                 }));
   }
 
-  private static Case valid(String name, Function<JsonValue, Parsed<?>> reader, String text) {
-    return new Case(name, reader, Bodies.json(text), "");
+  private static DynamicTest valid(
+      String name, Function<JsonValue, Parsed<?>> reader, String text) {
+    JsonValue body = Bodies.json(text);
+    return dynamicTest(name, () -> assertInstanceOf(Parsed.Accepted.class, reader.apply(body)));
   }
 
   /// The broken request bodies, which `RequestScanTest` also reads.
   static List<Case> requests() {
-    String text = Bodies.REQUEST;
+    return Stream.of(requestEnvelope(), requestCells(), requestMasks(), maskTransitions())
+        .flatMap(Collection::stream)
+        .toList();
+  }
+
+  private static List<Case> requestEnvelope() {
     return List.of(
-        new Case("request lacks key", REQUEST, without(text, "/key"), ""),
-        new Case(
-            "request has a member the schema lacks", REQUEST, with(text, "/extra", "1"), "/extra"),
+        REQUEST_BODY.remove("request lacks key", "/key", ""),
+        REQUEST_BODY.replace("request has a member the schema lacks", "/extra", "1"),
         // Canonical keys ascend, so `z` comes after `units`, the last member a request has.
-        new Case(
-            "request has a member the schema lacks after units",
-            REQUEST,
-            with(text, "/z", "1"),
-            "/z"),
-        new Case("key is a number", REQUEST, with(text, "/key", "1"), "/key"),
-        new Case("key has a space", REQUEST, with(text, "/key", "\"a b\""), "/key"),
-        new Case("key is empty", REQUEST, with(text, "/key", "\"\""), "/key"),
-        new Case(
-            "dimension has an uppercase letter",
-            REQUEST,
-            with(text, "/dimension", "\"Minecraft:x\""),
-            "/dimension"),
-        new Case(
-            "dimension has no namespace",
-            REQUEST,
-            with(text, "/dimension", "\"overworld\""),
-            "/dimension"),
-        new Case(
-            "not_after_tick is negative",
-            REQUEST,
-            with(text, "/not_after_tick", "-1"),
-            "/not_after_tick"),
-        new Case(
-            "not_after_tick is a string",
-            REQUEST,
-            with(text, "/not_after_tick", "\"1\""),
-            "/not_after_tick"),
-        new Case(
-            "purpose is plan (R-SYNC-121)",
-            REQUEST,
-            with(text, "/purpose", "\"plan\""),
-            "/purpose"),
-        new Case("purpose is a number", REQUEST, with(text, "/purpose", "1"), "/purpose"),
-        new Case("units is empty", REQUEST, with(text, "/units", "[]"), "/units"),
-        new Case("a unit is empty", REQUEST, with(text, "/units/0", "[]"), "/units/0"),
-        new Case(
-            "a position has two coordinates",
-            REQUEST,
-            with(text, "/units/0/0/at", "[1,2]"),
-            "/units/0/0/at"),
-        new Case(
-            "a coordinate is a string",
-            REQUEST,
-            with(text, "/units/0/0/at/1", "\"64\""),
-            "/units/0/0/at/1"),
-        new Case("a cell lacks expect", REQUEST, without(text, "/units/0/0/expect"), "/units/0/0"),
-        new Case(
-            "a content has a member the schema lacks",
-            REQUEST,
-            with(text, WRITE + "/extra", "1"),
-            WRITE + "/extra"),
-        new Case(
-            "a property name has an uppercase letter",
-            REQUEST,
-            with(text, WRITE + "/properties/Facing", "\"north\""),
-            WRITE + "/properties/Facing"),
-        new Case(
-            "a property value has an uppercase letter",
-            REQUEST,
-            with(text, WRITE + "/properties/facing", "\"North\""),
-            WRITE + "/properties/facing"),
-        new Case(
-            "a property value is a number",
-            REQUEST,
-            with(text, WRITE + "/properties/facing", "1"),
-            WRITE + "/properties/facing"),
-        new Case(
-            "a payload is not whole base64 groups",
-            REQUEST,
-            with(text, WRITE + "/payload", "\"AAA\""),
-            WRITE + "/payload"),
-        new Case(
-            "a payload is empty",
-            REQUEST,
-            with(text, WRITE + "/payload", "\"\""),
-            WRITE + "/payload"),
-        new Case(
-            "a payload has padding in the middle",
-            REQUEST,
-            with(text, WRITE + "/payload", "\"AA=AAAAA\""),
-            WRITE + "/payload"),
-        new Case(
-            "a payload has too much padding",
-            REQUEST,
-            with(text, WRITE + "/payload", "\"A===\""),
-            WRITE + "/payload"),
-        new Case(
-            "a payload has a digit outside the alphabet",
-            REQUEST,
-            with(text, WRITE + "/payload", "\"AA-A\""),
-            WRITE + "/payload"),
-        new Case(
-            "a mask has a member the schema lacks",
-            REQUEST,
-            with(text, "/masks/minecraft:dirt/extra", "1"),
-            "/masks/minecraft:dirt/extra"),
-        new Case("a mask lacks transition", REQUEST, without(text, MASKS + "/transition"), MASKS),
-        new Case(
+        REQUEST_BODY.replace("request has a member the schema lacks after units", "/z", "1"),
+        REQUEST_BODY.replace("key is a number", "/key", "1"),
+        REQUEST_BODY.replace("key has a space", "/key", "\"a b\""),
+        REQUEST_BODY.replace("key is empty", "/key", "\"\""),
+        REQUEST_BODY.replace("dimension has an uppercase letter", "/dimension", "\"Minecraft:x\""),
+        REQUEST_BODY.replace("dimension has no namespace", "/dimension", "\"overworld\""),
+        REQUEST_BODY.replace("not_after_tick is negative", "/not_after_tick", "-1"),
+        REQUEST_BODY.replace("not_after_tick is a string", "/not_after_tick", "\"1\""),
+        REQUEST_BODY.replace("purpose is plan (R-SYNC-121)", "/purpose", "\"plan\""),
+        REQUEST_BODY.replace("purpose is a number", "/purpose", "1"));
+  }
+
+  private static List<Case> requestCells() {
+    return List.of(
+        REQUEST_BODY.replace("units is empty", "/units", "[]"),
+        REQUEST_BODY.replace("a unit is empty", "/units/0", "[]"),
+        REQUEST_BODY.replace("a position has two coordinates", "/units/0/0/at", "[1,2]"),
+        REQUEST_BODY.replace("a coordinate is a string", "/units/0/0/at/1", "\"64\""),
+        REQUEST_BODY.remove("a cell lacks expect", "/units/0/0/expect", "/units/0/0"),
+        REQUEST_BODY.replace("a content has a member the schema lacks", WRITE + "/extra", "1"),
+        REQUEST_BODY.replace(
+            "a property name has an uppercase letter", WRITE + "/properties/Facing", "\"north\""),
+        REQUEST_BODY.replace(
+            "a property value has an uppercase letter", WRITE + "/properties/facing", "\"North\""),
+        REQUEST_BODY.replace("a property value is a number", WRITE + "/properties/facing", "1"),
+        REQUEST_BODY.replace("a payload is not whole base64 groups", WRITE + "/payload", "\"AAA\""),
+        REQUEST_BODY.replace("a payload is empty", WRITE + "/payload", "\"\""),
+        REQUEST_BODY.replace(
+            "a payload has padding in the middle", WRITE + "/payload", "\"AA=AAAAA\""),
+        REQUEST_BODY.replace("a payload has too much padding", WRITE + "/payload", "\"A===\""),
+        REQUEST_BODY.replace(
+            "a payload has a digit outside the alphabet", WRITE + "/payload", "\"AA-A\""));
+  }
+
+  private static List<Case> requestMasks() {
+    return List.of(
+        REQUEST_BODY.replace(
+            "a mask has a member the schema lacks", "/masks/minecraft:dirt/extra", "1"),
+        REQUEST_BODY.remove("a mask lacks transition", MASKS + "/transition", MASKS),
+        REQUEST_BODY.replace(
             "a mask repeats a property",
-            REQUEST,
-            with(text, MASKS + "/properties", "[\"snowy\",\"snowy\"]"),
+            MASKS + "/properties",
+            "[\"snowy\",\"snowy\"]",
             MASKS + "/properties/1"),
-        new Case(
-            "a mask property is not a name",
-            REQUEST,
-            with(text, MASKS + "/properties/0", "\"Snowy\""),
-            MASKS + "/properties/0"),
-        new Case(
-            "a mask field starts with id",
-            REQUEST,
-            with(text, MASKS + "/fields", "[[\"id\"]]"),
-            MASKS + "/fields/0/0"),
-        new Case(
-            "a mask field starts with x",
-            REQUEST,
-            with(text, MASKS + "/fields", "[[\"x\"]]"),
-            MASKS + "/fields/0/0"),
-        new Case(
+        REQUEST_BODY.replace("a mask property is not a name", MASKS + "/properties/0", "\"Snowy\""),
+        REQUEST_BODY.replace(
+            "a mask field starts with id", MASKS + "/fields", "[[\"id\"]]", MASKS + "/fields/0/0"),
+        REQUEST_BODY.replace(
+            "a mask field starts with x", MASKS + "/fields", "[[\"x\"]]", MASKS + "/fields/0/0"),
+        REQUEST_BODY.replace(
             "a mask field has a path that is empty",
-            REQUEST,
-            with(text, MASKS + "/fields", "[[]]"),
+            MASKS + "/fields",
+            "[[]]",
             MASKS + "/fields/0"),
-        new Case(
+        REQUEST_BODY.replace(
             "a mask field has an empty name",
-            REQUEST,
-            with(text, MASKS + "/fields", "[[\"Items\",\"\"]]"),
+            MASKS + "/fields",
+            "[[\"Items\",\"\"]]",
             MASKS + "/fields/0/1"),
-        new Case(
+        REQUEST_BODY.replace(
             "a mask repeats a field",
-            REQUEST,
-            with(text, MASKS + "/fields", "[[\"Items\"],[\"Items\"]]"),
-            MASKS + "/fields/1"),
-        new Case(
+            MASKS + "/fields",
+            "[[\"Items\"],[\"Items\"]]",
+            MASKS + "/fields/1"));
+  }
+
+  private static List<Case> maskTransitions() {
+    return List.of(
+        REQUEST_BODY.replace(
             "a mask transition is not a resource location",
-            REQUEST,
-            with(text, MASKS + "/transition", "[\"dirt\"]"),
+            MASKS + "/transition",
+            "[\"dirt\"]",
             MASKS + "/transition/0"),
-        new Case(
+        REQUEST_BODY.replace(
             "a mask repeats a transition",
-            REQUEST,
-            with(text, MASKS + "/transition", "[\"minecraft:dirt\",\"minecraft:dirt\"]"),
+            MASKS + "/transition",
+            "[\"minecraft:dirt\",\"minecraft:dirt\"]",
             MASKS + "/transition/1"),
-        new Case(
+        REQUEST_BODY.remove(
             "a transition has no mask to come back (R-SYNC-44)",
-            REQUEST,
-            without(text, "/masks/minecraft:dirt"),
+            "/masks/minecraft:dirt",
             MASKS + "/transition/0"),
-        new Case(
+        REQUEST_BODY.replace(
             "a transition is not listed back (R-SYNC-44)",
-            REQUEST,
-            with(text, "/masks/minecraft:dirt/transition", "[]"),
+            "/masks/minecraft:dirt/transition",
+            "[]",
             MASKS + "/transition/0"),
-        new Case(
+        REQUEST_BODY.replace(
             "a transition goes to a block with no mask (R-SYNC-44)",
-            REQUEST,
-            with(text, "/masks/minecraft:dirt/transition/0", "\"minecraft:stone\""),
-            "/masks/minecraft:dirt/transition/0"),
-        new Case(
+            "/masks/minecraft:dirt/transition/0",
+            "\"minecraft:stone\""),
+        REQUEST_BODY.replace(
             "a place with a slash in a block id is escaped (RFC 6901)",
-            REQUEST,
-            with(
-                text,
-                "/masks",
-                "{\"minecraft:a/b\":{\"fields\":[],\"properties\":[],\"transition\":[\"minecraft:c\"]}}"),
+            "/masks",
+            "{\"minecraft:a/b\":{\"fields\":[],\"properties\":[],\"transition\":[\"minecraft:c\"]}}",
             "/masks/minecraft:a~1b/transition/0"));
   }
 
-  private static List<Case> states() {
-    String failed = Bodies.FAILED;
+  private static List<Case> stateMetadata() {
     return List.of(
         new Case(
             "request has an uppercase digit",
@@ -306,7 +267,11 @@ class InvalidBodiesTest {
             "state is not one the schema lists",
             STATE,
             with(Bodies.QUEUED, "/state", "\"paused\""),
-            "/state"),
+            "/state"));
+  }
+
+  private static List<Case> stateLifecycle() {
+    return List.of(
         new Case(
             "queued has finished_tick",
             STATE,
@@ -332,7 +297,11 @@ class InvalidBodiesTest {
             STATE,
             with(Bodies.DONE, "/failure", String.format(Locale.ROOT, FAILED_WITH, "[]", "0")),
             "/failure"),
-        new Case("done has skipped", STATE, with(Bodies.DONE, "/skipped", "[]"), "/skipped"),
+        new Case("done has skipped", STATE, with(Bodies.DONE, "/skipped", "[]"), "/skipped"));
+  }
+
+  private static List<Case> cleanupStates() {
+    return List.of(
         new Case(
             "purpose is plan (R-SYNC-121)",
             STATE,
@@ -382,7 +351,12 @@ class InvalidBodiesTest {
             "cleanup has a member the schema lacks",
             STATE,
             with(Bodies.CLEANED, CLEANUP + "/extra", "1"),
-            CLEANUP + "/extra"),
+            CLEANUP + "/extra"));
+  }
+
+  private static List<Case> failedStates() {
+    String failed = Bodies.FAILED;
+    return List.of(
         new Case("failed lacks skipped", STATE, without(failed, "/skipped"), ""),
         new Case("failed lacks finished_tick", STATE, without(failed, "/finished_tick"), ""),
         new Case("failed lacks failure", STATE, without(failed, "/failure"), ""),
@@ -410,7 +384,12 @@ class InvalidBodiesTest {
             "skipped repeats a cell (R-SYNC-70)",
             STATE,
             with(failed, "/skipped", "[[1,64,1],[1,64,1]]"),
-            "/skipped/1"),
+            "/skipped/1"));
+  }
+
+  private static List<Case> failureDetails() {
+    String failed = Bodies.FAILED;
+    return List.of(
         new Case(
             "failure code is not one the schema lists",
             STATE,
@@ -468,113 +447,73 @@ class InvalidBodiesTest {
             FAILURE + "/places/0/chunk/0"));
   }
 
-  private static List<Case> snapshots() {
-    String text = Bodies.SNAPSHOT;
+  private static List<Case> snapshotChunks() {
     String chunk = "/chunks/0";
     return List.of(
-        new Case(
-            "height is not a multiple of 16", SNAPSHOT, with(text, "/height", "17"), "/height"),
-        new Case("height is below 16", SNAPSHOT, with(text, "/height", "0"), "/height"),
-        new Case("tick is negative", SNAPSHOT, with(text, "/tick", "-1"), "/tick"),
-        new Case("chunks is empty", SNAPSHOT, with(text, "/chunks", "[]"), "/chunks"),
-        new Case(
-            "a chunk of the box is missing (R-SYNC-23)",
-            SNAPSHOT,
-            without(text, "/chunks/1"),
-            "/chunks"),
-        new Case(
+        SNAPSHOT_BODY.replace("height is not a multiple of 16", "/height", "17"),
+        SNAPSHOT_BODY.replace("height is below 16", "/height", "0"),
+        SNAPSHOT_BODY.replace("tick is negative", "/tick", "-1"),
+        SNAPSHOT_BODY.replace("chunks is empty", "/chunks", "[]"),
+        SNAPSHOT_BODY.remove("a chunk of the box is missing (R-SYNC-23)", "/chunks/1", "/chunks"),
+        SNAPSHOT_BODY.invalid(
             "chunks are not ascending (R-SYNC-23)",
-            SNAPSHOT,
-            with(with(text, "/chunks/0/chunk", "[1,0]"), "/chunks/1/chunk", "[0,0]"),
+            with(with(Bodies.SNAPSHOT, "/chunks/0/chunk", "[1,0]"), "/chunks/1/chunk", "[0,0]"),
             chunk + "/chunk"),
-        new Case(
-            "a chunk repeats (R-SYNC-23)",
-            SNAPSHOT,
-            with(text, "/chunks/1/chunk", "[0,0]"),
-            "/chunks/1/chunk"),
-        new Case("box count_x is 0", SNAPSHOT, with(text, "/box/count_x", "0"), "/box/count_x"),
-        new Case(
-            "box count_z is over 2112",
-            SNAPSHOT,
-            with(text, "/box/count_z", "2113"),
-            "/box/count_z"),
-        new Case("box cx is out of range", SNAPSHOT, with(text, "/box/cx", "1875001"), "/box/cx"),
-        new Case("an ok chunk lacks runs", SNAPSHOT, without(text, chunk + "/runs"), chunk),
-        new Case("an ok chunk lacks palette", SNAPSHOT, without(text, chunk + "/palette"), chunk),
-        new Case(
-            "a chunk that is not ok has a palette",
-            SNAPSHOT,
-            with(text, "/chunks/1/palette", "[]"),
-            "/chunks/1/palette"),
-        new Case(
-            "a chunk that is not ok has runs",
-            SNAPSHOT,
-            with(text, "/chunks/1/runs", "[]"),
-            "/chunks/1/runs"),
-        new Case(
-            "a chunk status is not one the schema lists",
-            SNAPSHOT,
-            with(text, "/chunks/1/status", "\"lost\""),
-            "/chunks/1/status"),
-        new Case(
-            "runs are not pairs",
-            SNAPSHOT,
-            with(text, chunk + "/runs", "[0,2048,1]"),
-            chunk + "/runs"),
-        new Case("runs are empty", SNAPSHOT, with(text, chunk + "/runs", "[]"), chunk + "/runs"),
-        new Case(
-            "runs cover fewer cells than the chunk (R-SYNC-54)",
-            SNAPSHOT,
-            with(text, chunk + "/runs/1", "2047"),
-            chunk + "/runs"),
-        new Case(
-            "runs cover more cells than the chunk (R-SYNC-54)",
-            SNAPSHOT,
-            with(text, chunk + "/runs/3", "2049"),
-            chunk + "/runs"),
-        new Case(
-            "a run counts 0 (R-SYNC-54)",
-            SNAPSHOT,
-            with(text, chunk + "/runs", "[0,0,1,4096]"),
-            chunk + "/runs/1"),
-        new Case(
-            "a run names no palette entry (R-SYNC-54)",
-            SNAPSHOT,
-            with(text, chunk + "/runs/2", "2"),
-            chunk + "/runs/2"),
-        new Case(
-            "a run index is negative (R-SYNC-54)",
-            SNAPSHOT,
-            with(text, chunk + "/runs/2", "-1"),
-            chunk + "/runs/2"),
-        new Case(
-            "adjacent runs have one index (R-SYNC-55)",
-            SNAPSHOT,
-            with(text, chunk + "/runs", "[0,1024,0,1024,1,2048]"),
-            chunk + "/runs/2"),
-        new Case(
-            "the palette holds an entry no run uses (R-SYNC-53)",
-            SNAPSHOT,
-            with(text, chunk + "/runs", "[0,4096]"),
-            chunk + "/palette"),
-        new Case(
-            "the palette repeats a content (R-SYNC-53)",
-            SNAPSHOT,
-            with(text, chunk + "/palette/1", "{\"block\":\"minecraft:air\",\"properties\":{}}"),
-            chunk + "/palette/1"),
-        new Case(
-            "the palette is not in first-use order (R-SYNC-53)",
-            SNAPSHOT,
-            with(text, chunk + "/runs", "[1,2048,0,2048]"),
-            chunk + "/runs/0"),
-        new Case(
-            "a palette content has a bad block",
-            SNAPSHOT,
-            with(text, chunk + "/palette/0/block", "\"AIR\""),
-            chunk + "/palette/0/block"));
+        SNAPSHOT_BODY.replace("a chunk repeats (R-SYNC-23)", "/chunks/1/chunk", "[0,0]"),
+        SNAPSHOT_BODY.replace("box count_x is 0", "/box/count_x", "0"),
+        SNAPSHOT_BODY.replace("box count_z is over 2112", "/box/count_z", "2113"),
+        SNAPSHOT_BODY.replace("box cx is out of range", "/box/cx", "1875001"),
+        SNAPSHOT_BODY.remove("an ok chunk lacks runs", chunk + "/runs", chunk),
+        SNAPSHOT_BODY.remove("an ok chunk lacks palette", chunk + "/palette", chunk),
+        SNAPSHOT_BODY.replace("a chunk that is not ok has a palette", "/chunks/1/palette", "[]"),
+        SNAPSHOT_BODY.replace("a chunk that is not ok has runs", "/chunks/1/runs", "[]"),
+        SNAPSHOT_BODY.replace(
+            "a chunk status is not one the schema lists", "/chunks/1/status", "\"lost\""));
   }
 
-  private static List<Case> infos() {
+  private static List<Case> snapshotRuns() {
+    String chunk = "/chunks/0";
+    return List.of(
+        SNAPSHOT_BODY.replace("runs are not pairs", chunk + "/runs", "[0,2048,1]"),
+        SNAPSHOT_BODY.replace("runs are empty", chunk + "/runs", "[]"),
+        SNAPSHOT_BODY.replace(
+            "runs cover fewer cells than the chunk (R-SYNC-54)",
+            chunk + "/runs/1",
+            "2047",
+            chunk + "/runs"),
+        SNAPSHOT_BODY.replace(
+            "runs cover more cells than the chunk (R-SYNC-54)",
+            chunk + "/runs/3",
+            "2049",
+            chunk + "/runs"),
+        SNAPSHOT_BODY.replace(
+            "a run counts 0 (R-SYNC-54)", chunk + "/runs", "[0,0,1,4096]", chunk + "/runs/1"),
+        SNAPSHOT_BODY.replace("a run names no palette entry (R-SYNC-54)", chunk + "/runs/2", "2"),
+        SNAPSHOT_BODY.replace("a run index is negative (R-SYNC-54)", chunk + "/runs/2", "-1"),
+        SNAPSHOT_BODY.replace(
+            "adjacent runs have one index (R-SYNC-55)",
+            chunk + "/runs",
+            "[0,1024,0,1024,1,2048]",
+            chunk + "/runs/2"),
+        SNAPSHOT_BODY.replace(
+            "the palette holds an entry no run uses (R-SYNC-53)",
+            chunk + "/runs",
+            "[0,4096]",
+            chunk + "/palette"),
+        SNAPSHOT_BODY.replace(
+            "the palette repeats a content (R-SYNC-53)",
+            chunk + "/palette/1",
+            "{\"block\":\"minecraft:air\",\"properties\":{}}"),
+        SNAPSHOT_BODY.replace(
+            "the palette is not in first-use order (R-SYNC-53)",
+            chunk + "/runs",
+            "[1,2048,0,2048]",
+            chunk + "/runs/0"),
+        SNAPSHOT_BODY.replace(
+            "a palette content has a bad block", chunk + "/palette/0/block", "\"AIR\""));
+  }
+
+  private static List<Case> infoMetadata() {
     String text = Bodies.INFO;
     String overworld = "{\"height\":384,\"id\":\"minecraft:overworld\",\"min_y\":-64}";
     String nether = "{\"height\":256,\"id\":\"minecraft:the_nether\",\"min_y\":0}";
@@ -642,7 +581,12 @@ class InvalidBodiesTest {
             INFO,
             with(text, "/scratch_box", "{\"dimension\":\"minecraft:overworld\",\"max\":[1,1,1]}"),
             "/scratch_box"),
-        new Case("scratch_box is absent", INFO, without(text, "/scratch_box"), ""),
+        new Case("scratch_box is absent", INFO, without(text, "/scratch_box"), ""));
+  }
+
+  private static List<Case> infoSettings() {
+    String text = Bodies.INFO;
+    return List.of(
         new Case("settings lacks saving", INFO, without(text, "/settings/saving"), "/settings"),
         new Case(
             "saving is a string",
@@ -691,35 +635,26 @@ class InvalidBodiesTest {
             "/settings/forceloaded/Over"));
   }
 
-  private static List<Case> registries() {
-    String text = Bodies.REGISTRY;
-    String states = FAMILY + "/states";
+  private static List<Case> registryFamilies() {
     return List.of(
-        new Case("game is empty", REGISTRY, with(text, "/game", "\"\""), "/game"),
-        new Case("mods is empty", REGISTRY, with(text, "/mods", "{}"), "/mods"),
-        new Case(
-            "a mod has no version",
-            REGISTRY,
-            with(text, "/mods/minecraft", "\"\""),
-            "/mods/minecraft"),
-        new Case("blocks is empty", REGISTRY, with(text, "/blocks", "{}"), "/blocks"),
-        new Case(
+        REGISTRY_BODY.replace("game is empty", "/game", "\"\""),
+        REGISTRY_BODY.replace("mods is empty", "/mods", "{}"),
+        REGISTRY_BODY.replace("a mod has no version", "/mods/minecraft", "\"\""),
+        REGISTRY_BODY.replace("blocks is empty", "/blocks", "{}"),
+        REGISTRY_BODY.replace(
             "a block id is not a resource location",
-            REGISTRY,
-            with(text, "/blocks", "{\"Grass\":" + family() + "}"),
+            "/blocks",
+            "{\"Grass\":" + family() + "}",
             "/blocks/Grass"),
-        new Case(
-            "a family has no mod", REGISTRY, with(text, FAMILY + "/mod", "\"\""), FAMILY + "/mod"),
-        new Case(
-            "traits lacks block_entity",
-            REGISTRY,
-            with(text, FAMILY + "/traits", "{}"),
-            FAMILY + "/traits"),
-        new Case(
-            "block_entity is a string",
-            REGISTRY,
-            with(text, FAMILY + "/traits/block_entity", "\"no\""),
-            FAMILY + "/traits/block_entity"),
+        REGISTRY_BODY.replace("a family has no mod", FAMILY + "/mod", "\"\""),
+        REGISTRY_BODY.replace("traits lacks block_entity", FAMILY + "/traits", "{}"),
+        REGISTRY_BODY.replace(
+            "block_entity is a string", FAMILY + "/traits/block_entity", "\"no\""));
+  }
+
+  private static List<Case> supportAndPartnerRules() {
+    String text = Bodies.REGISTRY;
+    return List.of(
         new Case("support holds no rule", REGISTRY, with(text, SUPPORT, "[]"), SUPPORT),
         new Case(
             "a support direction is not one of the six",
@@ -784,7 +719,12 @@ class InvalidBodiesTest {
                 PARTNER,
                 "[{\"direction\":\"up\",\"when\":{\"half\":\"lower\"}},"
                     + "{\"direction\":\"down\",\"when\":{\"half\":\"upper\"}}]"),
-            PARTNER + "/1/when"),
+            PARTNER + "/1/when"));
+  }
+
+  private static List<Case> sturdyRules() {
+    String text = Bodies.REGISTRY;
+    return List.of(
         new Case("sturdy holds no rule", REGISTRY, with(text, STURDY, "[]"), STURDY),
         new Case(
             "a sturdy face is not one of the six",
@@ -833,15 +773,18 @@ class InvalidBodiesTest {
             REGISTRY,
             with(text, STURDY + "/1/when/type", "\"top\""),
             STURDY + "/1/when"),
-        new Case(
+        REGISTRY_BODY.replace(
             "sturdy rules are out of product order (R-SYNC-223)",
-            REGISTRY,
-            with(
-                text,
-                STURDY,
-                "[{\"faces\":[\"down\"],\"when\":{\"type\":\"bottom\"}},"
-                    + "{\"faces\":[\"up\"],\"when\":{\"type\":\"top\"}}]"),
-            STURDY + "/1/when"),
+            STURDY,
+            "[{\"faces\":[\"down\"],\"when\":{\"type\":\"bottom\"}},"
+                + "{\"faces\":[\"up\"],\"when\":{\"type\":\"top\"}}]",
+            STURDY + "/1/when"));
+  }
+
+  private static List<Case> registryStates() {
+    String text = Bodies.REGISTRY;
+    String states = FAMILY + "/states";
+    return List.of(
         new Case(
             "replaceable is false, which the wire leaves out (R-SYNC-280)",
             REGISTRY,
