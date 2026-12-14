@@ -29,9 +29,8 @@ import org.assemblyengine.workspace.BoundSnapshot;
 import org.assemblyengine.workspace.CheckpointCodec;
 import org.jspecify.annotations.Nullable;
 
-/// The reader's decisions and the state of the front: what the client sent and where it went, the
-/// queue and the child process of each destination, what the front tells the client itself, and
-/// what it keeps of the compile process so that a process taking its place starts where it ended.
+/// Routes client messages and supervises the compile and worker processes. Captures accepted
+/// compile state for a replacement and keeps worker resources fenced until their owner exits.
 ///
 /// The reader, the pumps and the timers call in from their own threads, one at a time under this
 /// object's monitor, and none of them waits inside it: putting a message in a queue, handing a
@@ -100,11 +99,11 @@ final class Router implements Child.Listener {
     DROP
   }
 
-  /// The queue of a destination, the requests its child took and has not answered, and its child.
+  /// A destination's delivery queue and its current connection to a child.
   private static final class Destination {
+    private final Launcher.Role role;
     private final DestinationQueue queue = new DestinationQueue();
-    private final Map<JsonValue, Relayed> taken = new LinkedHashMap<>();
-    private final Set<JsonValue> calling = new LinkedHashSet<>();
+    private final Map<Relayed, RoutedRequests.Request> cancels = new LinkedHashMap<>();
     private @Nullable Child child;
     // The child asked for its next input and the queue had none.
     private boolean asked;
@@ -114,6 +113,42 @@ final class Router implements Child.Listener {
     // For a worker, the version of the retained snapshot and blocked state it last heard.
     private long heard = -1;
     private boolean heardCompleted;
+
+    private Destination(Launcher.Role role) {
+      this.role = role;
+    }
+
+    /// A forwarded cancel has queue priority only while its original request has reply ownership.
+    private void queueCancel(Relayed cancel, RoutedRequests.Request request) {
+      cancels.put(cancel, request);
+      queue.addFirst(cancel);
+    }
+
+    /// Unsent cancellations no longer count toward the bound once their request is answered.
+    private void removeCancels(RoutedRequests.Request request) {
+      var iterator = cancels.entrySet().iterator();
+      while (iterator.hasNext()) {
+        var cancel = iterator.next();
+        if (cancel.getValue() == request) {
+          queue.remove(cancel.getKey());
+          iterator.remove();
+        }
+      }
+    }
+
+    private void clearQueue() {
+      queue.clear();
+      cancels.clear();
+    }
+
+    /// Discards all delivery state so a new child must ask for its own first input.
+    private void forgetDelivery() {
+      clearQueue();
+      asked = false;
+      handed = null;
+      seedAttempt = null;
+      heardCompleted = false;
+    }
   }
 
   /// A compile that started and has not ended: the versions of the buffers it compiles and the
@@ -127,9 +162,8 @@ final class Router implements Child.Listener {
   /// they have once `settled` reaches `after`.
   private record Held(Relayed message, long after) {}
 
-  /// An append in flight for one request object, even when its client id is reused.
-  private record Registration(
-      Child child, Relayed request, String job, CompletableFuture<Void> settled) {}
+  /// An append in flight for one request occurrence, even when its client id is reused.
+  private record Registration(Child child, RoutedRequests.Request request, String job) {}
 
   /// Stores job ownership and cleans job data for a stopped worker.
   @FunctionalInterface
@@ -161,10 +195,9 @@ final class Router implements Child.Listener {
   private final ClientQueue client;
   private final PrintStream error;
   private final long bound;
-  private final Destination compile = new Destination();
-  private final Destination worker = new Destination();
-  // The ids of the job starts put into the worker queue and not yet answered, first to last.
-  private final Set<JsonValue> starts = new LinkedHashSet<>();
+  private final Destination compile = new Destination(Launcher.Role.COMPILE);
+  private final Destination worker = new Destination(Launcher.Role.WORKER);
+  private final RoutedRequests requests = new RoutedRequests();
   private final SortedSet<String> jobs = new TreeSet<>(CodePointOrder.INSTANCE);
   private final SortedMap<String, JsonValue> completedJobs = new TreeMap<>(CodePointOrder.INSTANCE);
   private final @Nullable JobLedger jobLedger;
@@ -183,7 +216,7 @@ final class Router implements Child.Listener {
   private final Set<CompletableFuture<Void>> retiredCompiles = new LinkedHashSet<>();
   private CompletableFuture<Void> stoppedWorker = CompletableFuture.completedFuture(null);
   private @Nullable CompletableFuture<Void> finishing;
-  private @Nullable Registration registration;
+  private @Nullable CompletableFuture<Void> registration;
   private boolean workerStopping;
   private Phase phase = Phase.NEW;
   private Delivery.@Nullable Begin begin;
@@ -288,7 +321,7 @@ final class Router implements Child.Listener {
 
   /// A pipe of the front failed, which ends the session with the failure.
   synchronized void failed(IOException failure) {
-    phase = Phase.ENDED;
+    closeSession();
     end.completeExceptionally(failure);
   }
 
@@ -300,18 +333,14 @@ final class Router implements Child.Listener {
   /// Ends the current children and waits for all current and retired processes and job cleanup.
   synchronized CompletableFuture<Void> finishAsync() {
     if (finishing != null) return finishing;
-    phase = Phase.ENDED;
+    closeSession();
     var exits = new ArrayList<>(retiredCompiles);
     exits.add(stoppedWorker);
-    if (registration != null) exits.add(registration.settled());
-    for (Destination destination : List.of(compile, worker)) {
-      Child child = destination.child;
-      if (child != null) {
-        child.end();
-        exits.add(child.exited());
-        destination.child = null;
-      }
-    }
+    if (registration != null) exits.add(registration);
+    Child compiler = end(compile);
+    Child author = end(worker);
+    if (compiler != null) exits.add(compiler.exited());
+    if (author != null) exits.add(author.exited());
     var result = CompletableFuture.allOf(exits.toArray(CompletableFuture[]::new));
     finishing = result;
     return result;
@@ -323,6 +352,7 @@ final class Router implements Child.Listener {
   private void unreadable(byte[] body) {
     send(Messages.error(JsonNull.NULL, -32700, "Parse error"));
     send(Messages.notification("ae/resync"));
+    if (phase == Phase.ENDED) return;
     pendingResynchronizations++;
     toCompile(new Unparsed(body.length));
   }
@@ -339,8 +369,12 @@ final class Router implements Child.Listener {
     } else if (phase == Phase.NEW) {
       send(Messages.error(id, -32002, "Server not initialized"));
     } else if (request.method().equals("shutdown")) {
-      phase = Phase.SHUTDOWN;
-      send(Messages.result(id, JsonNull.NULL));
+      if (requests.find(id) != null) {
+        invalidRequest(id);
+      } else {
+        phase = Phase.SHUTDOWN;
+        send(Messages.result(id, JsonNull.NULL));
+      }
     } else {
       route(Relayed.request(body, request));
     }
@@ -398,28 +432,42 @@ final class Router implements Child.Listener {
   /// before it has settled.
   private void route(Relayed message) {
     String method = message.method();
-    if (!method.startsWith("ae/tool/") && !method.startsWith("ae/job/")) {
+    Destination destination =
+        method.startsWith("ae/tool/") || method.startsWith("ae/job/") ? worker : compile;
+    if (destination == worker && (refuseUnreadyWorker(message) || refuseQueuedJob(message))) {
+      return;
+    }
+    if (!requests.admit(message, destination.role)) {
+      invalidRequest(message.request().orElseThrow());
+    } else if (destination == compile) {
       toCompile(message);
-      return;
+    } else {
+      routeWorker(message);
     }
-    if (message.request().isPresent() && resynchronizing()) {
-      send(Messages.error(message.request().orElseThrow(), -32801, "Content modified"));
-      return;
-    }
-    if (refuseQueuedJob(message)) {
-      return;
-    }
-    if (waitsForCompile(method)) {
+  }
+
+  private void invalidRequest(JsonValue id) {
+    send(Messages.error(id, -32600, "Invalid Request"));
+  }
+
+  /// Readiness takes precedence over a job barrier when refusing a worker request.
+  private boolean refuseUnreadyWorker(Relayed message) {
+    Optional<JsonValue> id = message.request();
+    if (id.isEmpty() || !resynchronizing()) return false;
+    send(Messages.error(id.orElseThrow(), -32801, "Content modified"));
+    return true;
+  }
+
+  /// Accounts for held and deliverable inputs against the same worker bound.
+  private void routeWorker(Relayed message) {
+    if (waitsForCompile(message.method())) {
       DestinationQueue combined = workerQueue();
       if (combined.holding(message) > bound) {
-        stop(worker, Reason.OVERFLOW, message.request().stream().toList());
+        stopWorker(Reason.OVERFLOW);
         return;
       }
       combined.replacedEntry(message).ifPresent(this::removeWorkerEntry);
       held.add(new Held(message, changes));
-      if (method.equals("ae/job/start")) {
-        message.request().ifPresent(starts::add);
-      }
       // A request starts the compile process needed to settle the changes it waits for.
       if (compile.child == null && message.request().isPresent()) {
         startCompile();
@@ -486,8 +534,9 @@ final class Router implements Child.Listener {
     if (compile.child == null && entry.request().isPresent()) {
       startCompile();
     }
+    if (phase == Phase.ENDED) return;
     if (compile.queue.bytes() + entry.size() > bound) {
-      stop(compile, Reason.OVERFLOW, entry.request().stream().toList());
+      stopCompile(Reason.OVERFLOW, null, null);
       return;
     }
     compile.queue.add(entry);
@@ -505,7 +554,11 @@ final class Router implements Child.Listener {
   private void toWorker(Relayed message, QueueStatus status) {
     Optional<JsonValue> id = message.request();
     if (id.isPresent() && resynchronizing()) {
-      starts.remove(id.orElseThrow());
+      var request = requests.find(id.orElseThrow());
+      if (request == null || request.taken()) {
+        throw new IllegalStateException("refusing a worker request outside its queue");
+      }
+      requests.complete(request);
       send(Messages.error(id.orElseThrow(), -32801, "Content modified"));
       return;
     }
@@ -516,7 +569,7 @@ final class Router implements Child.Listener {
       }
     }
     if (status == QueueStatus.NEW && worker.queue.holding(message) > bound) {
-      stop(worker, Reason.OVERFLOW, message.request().stream().toList());
+      stopWorker(Reason.OVERFLOW);
       return;
     }
     if (status == QueueStatus.HELD) {
@@ -524,27 +577,24 @@ final class Router implements Child.Listener {
     } else {
       worker.queue.add(message);
     }
-    if (message.method().equals("ae/job/start")) {
-      message.request().ifPresent(starts::add);
-    }
     hand(worker);
   }
 
   /// Refuses a tool message at arrival while a job start is queued.
   private boolean refuseQueuedJob(Relayed message) {
+    if (!message.method().startsWith("ae/tool/")) return false;
+    Optional<JsonValue> start = requests.firstStart();
+    if (start.isEmpty() && jobs.isEmpty()) return false;
     Optional<JsonValue> id = message.request();
-    if (message.method().startsWith("ae/tool/") && (!starts.isEmpty() || !jobs.isEmpty())) {
-      // A queued start or running solve keeps tools out until the solve ends.
-      if (id.isPresent()) {
-        var data =
-            jobs.isEmpty()
-                ? new JsonObject(Map.of("start", starts.iterator().next()))
-                : new JsonObject(Map.of("job", new JsonString(jobs.first())));
-        send(Messages.error(id.orElseThrow(), SERVER_ERROR, "Job running", data));
-      }
-      return true;
+    // Name the first queued start until there is a running job to name.
+    if (id.isPresent()) {
+      var data =
+          jobs.isEmpty()
+              ? new JsonObject(Map.of("start", start.orElseThrow()))
+              : new JsonObject(Map.of("job", new JsonString(jobs.first())));
+      send(Messages.error(id.orElseThrow(), SERVER_ERROR, "Job running", data));
     }
-    return false;
+    return true;
   }
 
   /// Combines both parts of the worker's queue for coalescing and byte accounting.
@@ -563,50 +613,62 @@ final class Router implements Child.Listener {
   /// A cancel of a queued or held request removes it and answers it; one of a request a child took
   /// goes to the front of that child's queue; any other has no effect.
   private void cancel(byte[] body, ClientProtocol.Notification notification) {
-    // An id of a type no request can have is found in no queue, and has no effect.
     Optional<JsonValue> id = new Params(notification.params()).member("id");
-    if (id.isEmpty()) {
-      return;
-    }
-    for (Destination destination : List.of(compile, worker)) {
-      Optional<Relayed> removed = destination.queue.removeRequest(id.orElseThrow());
-      if (removed.isPresent()) {
-        unqueued(removed.orElseThrow());
-        starts.remove(id.orElseThrow());
-        send(Messages.error(id.orElseThrow(), -32800, "Request cancelled"));
-        return;
-      }
-    }
-    if (held.removeIf(waiting -> waiting.message().request().equals(id))) {
-      starts.remove(id.orElseThrow());
-      send(Messages.error(id.orElseThrow(), -32800, "Request cancelled"));
-      return;
-    }
-
-    for (Destination destination : List.of(compile, worker)) {
-      if (destination.taken.containsKey(id.orElseThrow())) {
-        Relayed forwarded = Relayed.notification(body, notification);
-        if ((destination == worker ? workerQueue().bytes() : destination.queue.bytes())
-                + forwarded.size()
-            > bound) {
-          stop(destination, Reason.OVERFLOW, List.of());
-          return;
-        }
-        destination.queue.addFirst(forwarded);
-        hand(destination);
-        return;
-      }
+    if (id.isEmpty()) return;
+    var request = requests.find(id.orElseThrow());
+    if (request == null) return;
+    Destination destination = request.role() == Launcher.Role.COMPILE ? compile : worker;
+    if (request.taken()) {
+      forwardCancel(destination, request, Relayed.notification(body, notification));
+    } else {
+      cancelQueued(destination, request);
     }
   }
 
-  /// A cancel removed a request from its queue. A context the process will never act on settles
-  /// nothing, so what waits for it waits no longer than the changes that remain.
-  private void unqueued(Relayed removed) {
-    if (changes(removed)) {
-      changes--;
-      held.replaceAll(waiting -> new Held(waiting.message(), Math.min(waiting.after(), changes)));
-      release();
+  /// Counts a cancel against the entire destination, including worker inputs held for compile.
+  private void forwardCancel(
+      Destination destination, RoutedRequests.Request request, Relayed cancel) {
+    long queued = destination == worker ? workerQueue().bytes() : destination.queue.bytes();
+    if (queued + cancel.size() > bound) {
+      stop(destination, Reason.OVERFLOW);
+      return;
     }
+    destination.queueCancel(cancel, request);
+    hand(destination);
+  }
+
+  /// Releases a queued occurrence before any worker inputs it held back can be delivered.
+  private void cancelQueued(Destination destination, RoutedRequests.Request request) {
+    JsonValue id = request.id();
+    long change =
+        destination == compile && request.method().equals(SET_CONTEXT) ? queuedChange(id) : 0;
+    if (destination.queue.removeRequest(id).isEmpty()
+        && !(destination == worker
+            && held.removeIf(item -> item.message().request().filter(id::equals).isPresent()))) {
+      throw new IllegalStateException("cancelling a request outside its queue");
+    }
+    requests.complete(request);
+    if (change != 0) removeChange(change);
+    send(Messages.error(id, -32800, "Request cancelled"));
+  }
+
+  /// Only changes at or after a cancelled context move back, including an unreadable input.
+  private long queuedChange(JsonValue id) {
+    long change = changes;
+    for (Entry entry : compile.queue.entries().reversed()) {
+      if (entry.request().filter(id::equals).isPresent()) return change;
+      if (changes(entry)) change--;
+    }
+    throw new IllegalStateException("a queued context has no compile change");
+  }
+
+  /// Reindexes barriers before releasing work that is now ready.
+  private void removeChange(long change) {
+    changes--;
+    if (unreadable >= change) unreadable--;
+    held.replaceAll(
+        item -> item.after() < change ? item : new Held(item.message(), item.after() - 1));
+    release();
   }
 
   /// `exit` writes what waits for the client, ends the children and ends with status 0 after
@@ -616,8 +678,21 @@ final class Router implements Child.Listener {
       return;
     }
     int status = phase == Phase.SHUTDOWN ? 0 : 1;
-    phase = Phase.ENDED;
+    closeSession();
     end.complete(new End(status, Drain.WRITE));
+  }
+
+  /// Ends admission and delivery immediately. The server may still drain client output, and
+  /// finishing still waits for children and ledger operations that own resources.
+  private void closeSession() {
+    if (phase == Phase.ENDED) return;
+    phase = Phase.ENDED;
+    requests.clear();
+    compile.forgetDelivery();
+    worker.forgetDelivery();
+    held.clear();
+    running.clear();
+    client.close();
   }
 
   // The children's messages.
@@ -633,20 +708,15 @@ final class Router implements Child.Listener {
     Destination destination = from.orElseThrow();
     switch (frame) {
       case Frames.Control control -> report(destination, control.value());
-      case Frames.Message message -> relay(destination, message.body());
-      case Frames.Oversized oversized -> {
-        // The client is answered with an error in its place, so a start it answers starts nothing.
-        answered(destination, oversized.id());
-        var data = new JsonObject(Map.of("limit", new JsonInteger(bound)));
-        send(Messages.error(oversized.id(), SERVER_ERROR, "Response too large", data));
-      }
+      case Frames.Message message -> relay(destination, child, message.body());
+      case Frames.Oversized oversized -> oversized(destination, child, oversized.id());
     }
   }
 
   @Override
   public synchronized void ended(Child child) {
     if (phase != Phase.ENDED) {
-      current(child).ifPresent(destination -> stop(destination, Reason.EXITED, List.of()));
+      current(child).ifPresent(destination -> stop(destination, Reason.EXITED));
     }
   }
 
@@ -665,7 +735,7 @@ final class Router implements Child.Listener {
       report = Controls.report(control);
     } catch (IOException failure) {
       error.println("ae serve: a child process wrote a control it cannot: " + failure.getMessage());
-      stop(destination, Reason.EXITED, List.of());
+      stop(destination, Reason.EXITED);
       return;
     }
     switch (report) {
@@ -681,9 +751,9 @@ final class Router implements Child.Listener {
         if (destination == compile
             && attempt != null
             && sameStarting(attempt, destination.handed)) {
-          stopCompile(Reason.RESOURCE, List.of(), null, attempt.versions());
+          stopCompile(Reason.RESOURCE, null, attempt.versions());
         } else {
-          stop(destination, Reason.EXITED, List.of());
+          stop(destination, Reason.EXITED);
         }
       }
       case Controls.Started started -> started(started);
@@ -706,10 +776,10 @@ final class Router implements Child.Listener {
               CheckpointKind.PREPARED);
       case Controls.ResourceFailed failed -> {
         if (destination != compile || failed.compile() <= compiled) {
-          stop(destination, Reason.EXITED, List.of());
+          stop(destination, Reason.EXITED);
           return;
         }
-        stopCompile(Reason.RESOURCE, List.of(), null, failed.versions());
+        stopCompile(Reason.RESOURCE, null, failed.versions());
       }
       case Controls.Resynchronization resync -> {
         waiting = resync.waiting();
@@ -755,9 +825,9 @@ final class Router implements Child.Listener {
         && !destination.asked
         && destination.handed instanceof Relayed request
         && request.method().startsWith("ae/tool/")) {
-      stopWorker(Reason.TOOL_FAILURE, List.of());
+      stopWorker(Reason.TOOL_FAILURE);
     } else {
-      stop(destination, Reason.EXITED, List.of());
+      stop(destination, Reason.EXITED);
     }
   }
 
@@ -777,7 +847,7 @@ final class Router implements Child.Listener {
     } catch (IllegalArgumentException | IllegalStateException failure) {
       error.println(
           "ae serve: a child process wrote an invalid checkpoint: " + failure.getMessage());
-      stop(destination, Reason.EXITED, List.of());
+      stop(destination, Reason.EXITED);
       return;
     }
     retained = snapshot;
@@ -845,13 +915,13 @@ final class Router implements Child.Listener {
   private synchronized void pastLimit(@Nullable Child child, int run) {
     Run stuck = running.get(run);
     if (phase != Phase.ENDED && child != null && compile.child == child && stuck != null) {
-      stopCompile(Reason.TIME_LIMIT, List.of(), stuck);
+      stopCompile(Reason.TIME_LIMIT, stuck, null);
     }
   }
 
   /// A message for the client: a response answers the request its child took, and a notification
   /// takes the place of the unsent one of its key.
-  private void relay(Destination destination, byte[] body) {
+  private void relay(Destination destination, Child child, byte[] body) {
     Optional<Messages.Sent> sent = Messages.sent(body);
     if (sent.isEmpty()) {
       error.println(
@@ -863,42 +933,59 @@ final class Router implements Child.Listener {
                   && request.method().startsWith("ae/tool/")
               ? Reason.TOOL_FAILURE
               : Reason.EXITED;
-      stop(destination, reason, List.of());
-      return;
-    }
-    if (destination == worker && !ToolOverlay.valid(sent.orElseThrow())) {
-      stopWorker(Reason.TOOL_FAILURE, List.of());
+      stop(destination, reason);
       return;
     }
     switch (sent.orElseThrow()) {
-      case Messages.Response response -> {
-        answered(destination, response.id());
-        client(body);
-      }
-      case Messages.Notice notice ->
+      case Messages.Response response -> reply(destination, child, response, body);
+      case Messages.Notice notice -> {
+        if (validWorkerMessage(destination, notice)) {
           Coalescing.key(notice).ifPresentOrElse(key -> replace(body, key), () -> client(body));
+        }
+      }
     }
+  }
+
+  /// Preserves relay for a child reply with no matching request. When the id is reserved, only its
+  /// owning child can use it, and only after the request has been handed.
+  private void reply(
+      Destination destination, Child child, Messages.Response response, byte[] body) {
+    var request = requests.find(response.id());
+    if (request != null && !request.takenBy(child)) return;
+    if (!validWorkerMessage(destination, response)) return;
+    if (request != null) answered(destination, request);
+    client(body);
+  }
+
+  /// A worker that publishes malformed tool state loses its session.
+  private boolean validWorkerMessage(Destination destination, Messages.Sent message) {
+    if (destination != worker || ToolOverlay.valid(message)) return true;
+    stopWorker(Reason.TOOL_FAILURE);
+    return false;
+  }
+
+  /// An oversized reply consumes the same request occurrence as a normal reply.
+  private void oversized(Destination destination, Child child, JsonValue id) {
+    var request = requests.find(id);
+    if (request != null && !request.takenBy(child)) return;
+    if (request != null) answered(destination, request);
+    var data = new JsonObject(Map.of("limit", new JsonInteger(bound)));
+    send(Messages.error(id, SERVER_ERROR, "Response too large", data));
   }
 
   /// Records the worker's lifecycle before its potentially oversized response.
   private void toolSession(Destination destination, Controls.ToolSession state) {
+    Child child = destination.child;
     if (destination != worker
+        || child == null
         || destination.asked
         || !(destination.handed instanceof Relayed request)
-        || request.request().filter(destination.taken::containsKey).isEmpty()) {
-      stop(destination, Reason.EXITED, List.of());
+        || request.request().filter(id -> requests.taken(child, id) != null).isEmpty()) {
+      stop(destination, Reason.EXITED);
       return;
     }
     if (state.session().isEmpty()) {
-      String session = toolSession;
-      if (session == null
-          || !(request.method().equals("ae/tool/commit")
-              || request.method().equals("ae/tool/cancel"))
-          || request.session().filter(session::equals).isEmpty()) {
-        stop(destination, Reason.EXITED, List.of());
-      } else {
-        toolSession = null;
-      }
+      closeToolSession(request);
       return;
     }
     String id = state.session().orElseThrow();
@@ -906,7 +993,7 @@ final class Router implements Child.Listener {
         || toolSession != null
         || toolSessions == Long.MAX_VALUE
         || !id.equals(Long.toString(toolSessions + 1))) {
-      stop(destination, Reason.EXITED, List.of());
+      stop(destination, Reason.EXITED);
       return;
     }
     toolSessions++;
@@ -914,77 +1001,85 @@ final class Router implements Child.Listener {
     retainedVersion++;
   }
 
+  /// A commit or cancel can release only the session named by its request.
+  private void closeToolSession(Relayed request) {
+    String session = toolSession;
+    if (session == null
+        || !(request.method().equals("ae/tool/commit") || request.method().equals("ae/tool/cancel"))
+        || request.session().filter(session::equals).isEmpty()) {
+      stopWorker(Reason.EXITED);
+      return;
+    }
+    toolSession = null;
+  }
+
   /// A request a child took is answered. A start answered with an error holds no tool request back;
   /// one answered with its job holds them until the job ends.
-  private void answered(Destination destination, JsonValue id) {
-    destination.taken.remove(id);
-    destination.calling.remove(id);
+  private void answered(Destination destination, RoutedRequests.Request request) {
+    destination.removeCancels(request);
+    requests.complete(request);
     if (destination == worker) {
-      starts.remove(id);
       retireChangedWorker();
     }
   }
 
   /// Starts the tool clock only once its request begins execution in the worker.
   private void toolCalling(Destination destination, JsonValue id) {
-    Relayed request = destination.taken.get(id);
     Child child = destination.child;
-    if (destination != worker
-        || child == null
-        || request == null
-        || !request.method().startsWith("ae/tool/")
-        || !destination.calling.add(id)) {
-      stop(destination, Reason.EXITED, List.of());
+    var request = destination == worker && child != null ? requests.beginToolCall(child, id) : null;
+    if (request == null) {
+      stop(destination, Reason.EXITED);
       return;
     }
-    timers.after(UNRESPONSIVE, () -> overdue(child, request, Reason.UNRESPONSIVE));
+    timers.after(UNRESPONSIVE, () -> overdue(request, Reason.UNRESPONSIVE));
   }
 
   /// Records a worker's job before acknowledging permission to create its directory.
   private void registerJob(Destination destination, JsonValue requestId, String job) {
     JobLedger ledger = jobLedger;
-    Relayed request = destination.taken.get(requestId);
     Child child = destination.child;
+    var request = child == null ? null : requests.taken(child, requestId);
     if (destination != worker
         || ledger == null
         || child == null
-        || !starts.contains(requestId)
         || request == null
         || !request.method().equals("ae/job/start")
         || registration != null
         || jobs.contains(job)
         || !job.matches("[0-9a-f]{64}")) {
-      stop(destination, Reason.EXITED, List.of());
+      stop(destination, Reason.EXITED);
       return;
     }
-    var settled = new CompletableFuture<Void>();
-    var pending = new Registration(child, request, job, settled);
-    registration = pending;
-    Thread.ofVirtual().start(() -> appendJob(ledger, pending));
+    var pending = new Registration(child, request, job);
+    registration =
+        CompletableFuture.runAsync(
+                () -> appendJob(ledger, job), task -> Thread.ofVirtual().start(task))
+            .whenCompleteAsync((_, failure) -> registrationSettled(pending, failure));
   }
 
-  /// Appends without holding the monitor, then acknowledges only the original outstanding request.
-  private void appendJob(JobLedger ledger, Registration pending) {
+  /// Storage may block, so the reader and process pumps never share its thread.
+  private void appendJob(JobLedger ledger, String job) {
     try {
-      jobStorage.append(ledger, pending.job());
-      synchronized (this) {
-        if (pending.equals(registration)) {
-          if (worker.child == pending.child() && phase != Phase.ENDED) acknowledgeJob(pending);
-          registration = null;
-        }
-      }
-      pending.settled().complete(null);
+      jobStorage.append(ledger, job);
     } catch (IOException failure) {
-      failed(failure);
-      pending.settled().completeExceptionally(failure);
+      throw new CompletionException(failure);
     }
   }
 
-  /// A reused client id cannot authorize the job reserved for the previous request object.
+  /// Acknowledges under the monitor only after the append and its exit fence have been published.
+  private synchronized void registrationSettled(Registration pending, @Nullable Throwable failure) {
+    if (failure != null) {
+      failed(resourceFailure("job registration failed", failure));
+      return;
+    }
+    if (worker.child == pending.child() && phase != Phase.ENDED) acknowledgeJob(pending);
+    registration = null;
+  }
+
+  /// A reused client id cannot authorize the job reserved for the previous occurrence.
   private void acknowledgeJob(Registration pending) {
-    JsonValue id = pending.request().request().orElseThrow();
-    if (worker.taken.get(id) != pending.request() || !starts.contains(id)) {
-      stopWorker(Reason.EXITED, List.of());
+    if (requests.taken(pending.child(), pending.request().id()) != pending.request()) {
+      stopWorker(Reason.EXITED);
       return;
     }
     if (completedJobs.remove(pending.job()) != null) retainedVersion++;
@@ -995,7 +1090,7 @@ final class Router implements Child.Listener {
   /// Releases the tool barrier when a registered solve has actually ended.
   private void endedJob(Destination destination, String job, JsonObject record) {
     if (destination != worker || !jobs.remove(job)) {
-      stop(destination, Reason.EXITED, List.of());
+      stop(destination, Reason.EXITED);
       return;
     }
     completedJobs.put(job, record);
@@ -1005,7 +1100,7 @@ final class Router implements Child.Listener {
   /// Forgets a completed job only after the worker removes its directory.
   private void discardedJob(Destination destination, String job) {
     if (destination != worker || completedJobs.remove(job) == null) {
-      stop(destination, Reason.EXITED, List.of());
+      stop(destination, Reason.EXITED);
       return;
     }
     retainedVersion++;
@@ -1036,9 +1131,9 @@ final class Router implements Child.Listener {
       resynchronizationAcknowledged = false;
     }
     frames.add(entry.outbound());
-    if (entry instanceof Relayed relayed && relayed.request().isPresent()) {
-      destination.taken.put(relayed.request().orElseThrow(), relayed);
-      watch(destination, child, relayed);
+    if (entry instanceof Relayed relayed) {
+      destination.cancels.remove(relayed);
+      relayed.request().ifPresent(id -> handRequest(destination, child, id));
     }
     child.send(List.copyOf(frames), this);
   }
@@ -1075,77 +1170,54 @@ final class Router implements Child.Listener {
     }
   }
 
-  /// Starts the clock of a worker's call: 30 seconds for a tool request and 10 for a job's cancel,
-  /// from when the worker takes it.
-  private void watch(Destination destination, Child child, Relayed request) {
-    if (destination != worker) {
-      return;
-    }
+  /// A job cancel's deadline starts on delivery. A tool's starts when the worker reports its call.
+  private void handRequest(Destination destination, Child child, JsonValue id) {
+    var request = requests.hand(id, destination.role, child);
     if (request.method().equals("ae/job/cancel")) {
-      timers.after(CANCEL_TIMEOUT, () -> overdue(child, request, Reason.CANCEL_TIMEOUT));
+      timers.after(CANCEL_TIMEOUT, () -> overdue(request, Reason.CANCEL_TIMEOUT));
     }
   }
 
   /// Ends the worker if the session is live and it still holds the timed request.
-  private synchronized void overdue(Child child, Relayed request, Reason reason) {
-    JsonValue id = request.request().orElseThrow();
-    if (phase != Phase.ENDED && worker.child == child && worker.taken.get(id) == request) {
-      stop(worker, reason, List.of());
+  private synchronized void overdue(RoutedRequests.Request request, Reason reason) {
+    if (phase != Phase.ENDED && request.taken()) {
+      stopWorker(reason);
     }
   }
 
   // Ending and starting children.
 
   /// Ends a destination's child, for a compile process with no compile past its limit.
-  private void stop(Destination destination, Reason reason, List<JsonValue> overflowed) {
+  private void stop(Destination destination, Reason reason) {
     if (destination == compile) {
-      stopCompile(reason, overflowed, null);
+      stopCompile(reason, null, null);
     } else {
-      stopWorker(reason, overflowed);
+      stopWorker(reason);
     }
   }
 
-  /// Ends the compile process: every request it took and every request in its queue, and the
-  /// request that overflowed the queue when one did, is answered with the reason, and the client is
-  /// told why, with the versions of the compile that was stopped, of the latest running, or of the
-  /// buffers the overflow kept from compiling. After an overflow the client is asked for the text
-  /// of its documents again, since a change that overflowed is lost. The changes the process had
-  /// not acted on go to the process that takes its place, after its seed: one that ran past the
-  /// limit or overflowed is replaced at once, and one that ended by itself by the next request for
-  /// it. A compile past the limit blocks the identity of its inputs. A process that ends before the
-  /// session is initialized ends unannounced: a server sends no notification before its answer to
-  /// `initialize`, and no request or document of the client's waited on it.
-  private void stopCompile(Reason reason, List<JsonValue> overflowed, @Nullable Run stuck) {
-    stopCompile(reason, overflowed, stuck, null);
-  }
-
-  /// Stops a compile with captured versions when the failed checkpoint supplied them.
-  private void stopCompile(
-      Reason reason,
-      List<JsonValue> overflowed,
-      @Nullable Run stuck,
-      @Nullable JsonObject captured) {
-    List<Entry> kept = unsettled();
-    long keptResynchronizations = kept.stream().filter(Unparsed.class::isInstance).count();
-    for (long i = keptResynchronizations; i < pendingResynchronizations; i++) {
-      kept.add(new Unparsed(0));
-    }
-    var answered = new ArrayList<JsonValue>(compile.taken.keySet());
-    kept.stream().flatMap(entry -> entry.request().stream()).forEach(answered::add);
-    answered.addAll(overflowed);
-    retireCompile();
-
-    answer(answered, COMPILE_STOPPED, reason);
+  /// Answers the interrupted generation before announcing the stop and replaying its changes. A
+  /// resource failure can supply versions from its failed checkpoint instead of live buffers.
+  private void stopCompile(Reason reason, @Nullable Run stuck, @Nullable JsonObject captured) {
+    List<Entry> carried = carriedInputs();
+    List<JsonValue> answered = requests.stop(compile.role);
     JsonObject versions =
         captured != null ? captured : stuck != null ? stuck.versions() : stoppedVersions();
+    retireCompile();
     running.clear();
+    answer(answered, COMPILE_STOPPED, reason);
+    if (phase == Phase.ENDED) return;
     announce(reason, versions);
+    if (phase == Phase.ENDED) return;
     if (stuck != null) {
       blocked = stuck.identity().orElse(null);
       retainedVersion++;
     }
+    replayCompile(carried, reason);
+  }
 
-    var carried = new ArrayList<>(kept.stream().filter(Router::carried).toList());
+  /// An overflow loses an input, so its replacement also waits for fresh open-buffer text.
+  private void replayCompile(List<Entry> carried, Reason reason) {
     if (reason == Reason.OVERFLOW) {
       carried.add(new Unparsed(0));
       pendingResynchronizations++;
@@ -1157,6 +1229,7 @@ final class Router implements Child.Listener {
       handOn(carried);
       release();
     }
+    if (phase == Phase.ENDED) return;
     if (phase == Phase.OPEN) {
       carried.add(new Activating());
       replaying = true;
@@ -1172,47 +1245,43 @@ final class Router implements Child.Listener {
 
   /// Keeps a stopped compile in shutdown's ownership while its replacement can start immediately.
   private void retireCompile() {
-    Child child = compile.child;
-    end(compile);
+    Child child = end(compile);
     if (child == null) return;
     // Keep failed waits visible to shutdown alongside the still-running processes.
     retiredCompiles.removeIf(exit -> exit.isDone() && !exit.isCompletedExceptionally());
     retiredCompiles.add(child.exited());
   }
 
-  /// What the compile process had not acted on, first to last: the input it was handed and had not
-  /// asked past, which may or may not have been acted on, and then its queue. A change of a
-  /// document is refused when the seed already holds it, so the handed one can go to the next
-  /// process again.
-  private List<Entry> unsettled() {
-    var unsettled = new ArrayList<Entry>();
+  /// Carries only changes. A handed document change may have been accepted, but is safe to replay
+  /// because the new process rejects versions already in its seed.
+  private List<Entry> carriedInputs() {
+    var kept = new ArrayList<Entry>();
     if (compile.handed != null
         && carried(compile.handed)
         && !(compile.handed instanceof Unparsed && resynchronizationAcknowledged)) {
-      unsettled.add(compile.handed);
+      kept.add(compile.handed);
     }
-    unsettled.addAll(compile.queue.drain());
-    return unsettled;
+    compile.queue.entries().stream().filter(Router::carried).forEach(kept::add);
+    long resynchronizations = kept.stream().filter(Unparsed.class::isInstance).count();
+    for (long i = resynchronizations; i < pendingResynchronizations; i++) {
+      kept.add(new Unparsed(0));
+    }
+    return kept;
   }
 
-  /// Ends a destination's child and forgets what it took, asked for and was handed.
-  private void end(Destination destination) {
+  /// Detaches the child before requesting its exit so its final reports have no owner.
+  private @Nullable Child end(Destination destination) {
     Child child = destination.child;
+    destination.child = null;
+    destination.forgetDelivery();
     if (child != null) {
       child.end();
     }
-    destination.child = null;
-    destination.heardCompleted = false;
-    destination.asked = false;
-    destination.handed = null;
-    destination.seedAttempt = null;
-    destination.taken.clear();
-    destination.calling.clear();
-    destination.queue.clear();
     if (destination == worker) {
       workerLoad = null;
       toolSession = null;
     }
+    return child;
   }
 
   /// Retires an idle worker whose registered load changed, leaving queued requests for its
@@ -1221,19 +1290,19 @@ final class Router implements Child.Listener {
     Child child = worker.child;
     if (child == null
         || !worker.asked
-        || !worker.taken.isEmpty()
         || toolSession != null
-        || !starts.isEmpty()
         || !jobs.isEmpty()
         || workerLoad == null
         || retainedLoad == null
-        || workerLoad.equals(retainedLoad.fingerprints())) {
+        || workerLoad.equals(retainedLoad.fingerprints())
+        || requests.firstStart().isPresent()
+        || requests.hasTaken(child)) {
       return;
     }
-    child.end();
     worker.child = null;
     worker.asked = false;
     workerLoad = null;
+    child.end();
     awaitWorkerExit(child, () -> workerExited(null));
   }
 
@@ -1253,6 +1322,7 @@ final class Router implements Child.Listener {
   private void answer(List<JsonValue> requests, String message, Reason reason) {
     var data = new JsonObject(Map.of("reason", new JsonString(reason.word())));
     for (JsonValue id : requests) {
+      if (phase == Phase.ENDED) return;
       send(Messages.error(id, SERVER_ERROR, message, data));
     }
   }
@@ -1316,64 +1386,55 @@ final class Router implements Child.Listener {
   /// Ends the worker: every request it took and every request in its queue, and the request that
   /// overflowed the queue when one did, is answered with the reason, and the client is told why. A
   /// start it held is answered, so no tool request waits behind it any longer.
-  private void stopWorker(Reason reason, List<JsonValue> overflowed) {
-    List<JsonValue> answered = clearWorkerRequests(overflowed);
+  private void stopWorker(Reason reason) {
+    List<JsonValue> answered = requests.stop(worker.role);
+    held.clear();
     if (workerStopping) {
+      worker.clearQueue();
       answer(answered, WORKER_STOPPED, reason);
       return;
     }
     List<JsonValue> sessions =
         toolSession == null ? List.of() : List.of(new JsonString(toolSession));
-    Child child = worker.child;
     List<String> stopped = List.copyOf(jobs);
     List<JsonValue> stoppedJobs = stopped.stream().<JsonValue>map(JsonString::new).toList();
-    end(worker);
+    Child child = end(worker);
     jobs.clear();
 
-    answer(answered, WORKER_STOPPED, reason);
     var params =
         new JsonObject(
             Map.of(
                 "reason", new JsonString(reason.word()),
                 "sessions", new JsonArray(sessions),
                 "jobs", new JsonArray(stoppedJobs)));
-    if (child == null) {
-      send(Messages.notification("ae/worker/stopped", params));
-      return;
-    }
-    awaitWorkerExit(child, () -> cleanupStopped(stopped, params));
-  }
-
-  /// Collects errors in delivery order and drops queued work from the stopped generation.
-  private List<JsonValue> clearWorkerRequests(List<JsonValue> overflowed) {
-    var answered = new ArrayList<JsonValue>(worker.taken.keySet());
-    answered.addAll(worker.queue.requests());
-    held.stream().flatMap(item -> item.message().request().stream()).forEach(answered::add);
-    answered.addAll(overflowed);
-    worker.queue.clear();
-    held.clear();
-    starts.clear();
-    return answered;
+    // A reply may disconnect the client. Shutdown must then already own this child's exit.
+    if (child != null) awaitWorkerExit(child, () -> cleanupStopped(stopped, params));
+    answer(answered, WORKER_STOPPED, reason);
+    if (child == null) send(Messages.notification("ae/worker/stopped", params));
   }
 
   /// Both the process and its last ledger append must be done before a replacement can start.
   /// Completion runs off the monitor even when the process has already exited.
   private void awaitWorkerExit(Child child, Runnable afterExit) {
     workerStopping = true;
-    Registration pending = registration;
+    CompletableFuture<Void> pending = registration;
     CompletableFuture<Void> exited = child.exited();
-    if (pending != null) exited = CompletableFuture.allOf(exited, pending.settled());
+    if (pending != null) exited = CompletableFuture.allOf(exited, pending);
     stoppedWorker =
         exited
             .thenRunAsync(afterExit)
             .whenComplete((_, failure) -> {
-              if (failure instanceof CompletionException completion
-                  && completion.getCause() instanceof IOException io) {
-                failed(io);
-              } else if (failure != null) {
-                failed(new IOException("worker exit failed", failure));
-              }
+              if (failure != null) failed(resourceFailure("worker exit failed", failure));
             });
+  }
+
+  /// Preserves the I/O cause across a future boundary, while still reporting unexpected failures.
+  private static IOException resourceFailure(String message, Throwable failure) {
+    Throwable cause =
+        failure instanceof CompletionException completion && completion.getCause() != null
+            ? completion.getCause()
+            : failure;
+    return cause instanceof IOException io ? io : new IOException(message, cause);
   }
 
   /// Cleans a stopped generation after its process exits, then releases the replacement fence.
@@ -1400,7 +1461,9 @@ final class Router implements Child.Listener {
     }
   }
 
+  /// A successor must hear retained state on its first delivery.
   private void startWorker() {
+    if (phase == Phase.ENDED) return;
     worker.child = launch(Launcher.Role.WORKER);
     worker.heard = -1;
     worker.heardCompleted = false;
@@ -1409,6 +1472,7 @@ final class Router implements Child.Listener {
   /// Starts a compile process and, once the session has begun, begins its session first, seeded
   /// with what the ended one reported.
   private void startCompile() {
+    if (phase == Phase.ENDED || compile.child != null) return;
     compile.child = launch(Launcher.Role.COMPILE);
     Delivery.Begin begun = begin;
     if (compile.child != null && begun != null) {
@@ -1501,7 +1565,7 @@ final class Router implements Child.Listener {
     if (phase == Phase.ENDED) {
       return;
     }
-    phase = Phase.ENDED;
+    closeSession();
     error.println(
         "ae serve: ended the session, since the client read nothing for 30 seconds while more than "
             + bound
