@@ -143,7 +143,7 @@ class BuiltElementsConformanceTest {
 
   private static void run(BuiltCases.Case each) throws IOException {
     List<Unit> units = units(each);
-    var protections = new ArrayList<Box>();
+    var published = new SiteParts();
     var runs = new ArrayList<List<Unit>>();
     for (Unit unit : units) {
       place(unit, runs);
@@ -151,13 +151,11 @@ class BuiltElementsConformanceTest {
 
     Registry registry = registry(each, units);
     var results = new ArrayList<Result>();
-    var elements = new ArrayList<Site.Element>();
-    var extensions = new ArrayList<Site.Extension>();
     var roles = new TreeMap<String, Set<String>>();
 
     if (!each.otherDimension()) {
       for (List<Unit> run : runs) {
-        results.add(plan(each, run, registry, protections, elements, extensions, roles));
+        results.add(plan(each, run, registry, published, roles));
       }
     }
 
@@ -180,7 +178,7 @@ class BuiltElementsConformanceTest {
     assertEquals(
         each.expected().get("contributors"), joined(called(units, results, false)), "contributors");
 
-    applied(each, planned, registry, released, elements, extensions, protections, roles);
+    applied(each, planned, registry, released, published.site(roles));
   }
 
   // The units the engine plans for the case's elements, with their cells laid out in a row each.
@@ -417,111 +415,126 @@ class BuiltElementsConformanceTest {
         List.of(new SnapshotChunk.Ok(new ChunkPos(0, 0), palette, runs)));
   }
 
+  /// Collects the generated site geometry both per planner run and across the published plan.
+  private static final class SiteParts {
+    private final List<Site.Element> elements = new ArrayList<>();
+    private final List<Site.Extension> extensions = new ArrayList<>();
+    private final List<Box> protections = new ArrayList<>();
+
+    private Site site(Map<String, Set<String>> roles) {
+      return new Site(
+          OVERWORLD,
+          BOUNDS,
+          sortedElements(elements),
+          sortedExtensions(extensions),
+          protections,
+          List.of(),
+          roles);
+    }
+
+    private void include(SiteParts run) {
+      elements.addAll(run.elements);
+      extensions.addAll(run.extensions);
+      protections.addAll(run.protections);
+    }
+  }
+
   private static Result plan(
       BuiltCases.Case each,
       List<Unit> run,
       Registry registry,
-      List<Box> protections,
-      List<Site.Element> elements,
-      List<Site.Extension> extensions,
+      SiteParts published,
       Map<String, Set<String>> roles) {
-    var payloads = new TreeMap<String, String>();
-    var lowered = new ArrayList<Lowered>();
-    var runElements = new ArrayList<Site.Element>();
-    var runExtensions = new ArrayList<Site.Extension>();
-    var runProtections = new ArrayList<Box>();
-
+    var inputs = new PlannerInputs();
     for (Unit unit : run) {
+      inputs.add(unit, roles);
+    }
+    var masks = new TreeMap<String, Mask>(each.masks().getOrDefault("site", Map.of()));
+    var calls = new PlannerCalls();
+    CellPlanner.Planned planned =
+        CellPlanner.plan(
+            new CellPlanner.SiteInput(inputs.parts.site(roles), inputs.lowered),
+            new CellPlanner.Stored(snapshot(run), registry),
+            inputs.families(masks),
+            calls.declared());
+    published.include(inputs.parts);
+    return new Result(planned, calls.ruled, calls.reported);
+  }
+
+  /// Assembles the geometry and block defaults for one run's compatible payloads.
+  private static final class PlannerInputs {
+    private final SiteParts parts = new SiteParts();
+    private final List<Lowered> lowered = new ArrayList<>();
+    private final Map<String, String> payloads = new TreeMap<>();
+
+    private void add(Unit unit, Map<String, Set<String>> roles) {
       if (unit.element().kind().equals("cells_without_base")) {
-        var element =
+        var origin = new Position(0, 0, 0);
+        parts.elements.add(
             new Site.Element(
-                unit.name(),
-                unit.place(),
-                new Box(new Position(0, 0, 0), new Position(0, 0, 0)),
-                "minecraft:stone",
-                false);
-        runElements.add(element);
+                unit.name(), unit.place(), new Box(origin, origin), "minecraft:stone", false));
         roles.put(unit.name(), Set.of("shapes:surface"));
       } else if (unit.extension()) {
-        extend(unit, lowered, runExtensions, runProtections);
+        extend(unit, lowered, parts.extensions, parts.protections);
       } else {
-        var element =
+        parts.elements.add(
             new Site.Element(
                 unit.name(),
                 unit.place(),
                 unit.box(),
                 unit.planned().block(),
-                unit.element().adopts());
-        runElements.add(element);
+                unit.element().adopts()));
         payload(unit).ifPresent(payload -> payloads.put(unit.planned().block(), payload));
-        if (unit.element().finding().equals("AE5001")) {
-          runProtections.add(unit.box());
-        }
+        if (unit.element().finding().equals("AE5001")) parts.protections.add(unit.box());
       }
     }
 
-    var masks = new TreeMap<String, Mask>(each.masks().getOrDefault("site", Map.of()));
-    var families =
-        new FamilyDeclarations(payloads, Map.of(), Map.of(), Map.of(), Set.of(), Map.of(), masks);
+    private FamilyDeclarations families(Map<String, Mask> masks) {
+      return new FamilyDeclarations(
+          payloads, Map.of(), Map.of(), Map.of(), Set.of(), Map.of(), masks);
+    }
+  }
 
-    var ruled = new TreeSet<String>(CodePointOrder.INSTANCE);
-    var reported = new TreeSet<String>(CodePointOrder.INSTANCE);
-    var rules = new ArrayList<Rules.Registered>();
-    var contributors = new ArrayList<Reports.Registered>();
-    for (String kind : List.of("kr", "kc", "krc")) {
-      if (kind.startsWith("kr")) {
-        rules.add(
-            new Rules.Registered(
-                COMPONENT,
-                kind,
-                CHECK,
-                1,
-                (element, view) -> {
-                  ruled.add(element.name().text());
-                  return List.of();
-                },
-                List.of(),
-                List.of(),
-                List.of()));
-      }
-      if (kind.endsWith("c")) {
-        contributors.add(
-            new Reports.Registered(
-                COMPONENT,
-                kind,
-                CHECK,
-                (element, planned) -> {
-                  reported.add(element.name().text());
-                  return Report.Bool.TRUE;
-                },
-                List.of(),
-                List.of(),
-                List.of()));
-      }
+  /// Records which elements reach planner callbacks without adding findings or changing cells.
+  private static final class PlannerCalls {
+    private final Set<String> ruled = new TreeSet<>(CodePointOrder.INSTANCE);
+    private final Set<String> reported = new TreeSet<>(CodePointOrder.INSTANCE);
+
+    private CellPlanner.Declared declared() {
+      return new CellPlanner.Declared(
+          Conditions.NONE,
+          new Rules(List.of(rule("kr"), rule("krc")), Map.of()),
+          new Reports(List.of(contributor("kc"), contributor("krc")), Map.of()));
     }
 
-    var site =
-        new Site(
-            OVERWORLD,
-            BOUNDS,
-            sortedElements(runElements),
-            sortedExtensions(runExtensions),
-            runProtections,
-            List.of(),
-            roles);
-    CellPlanner.Planned planned =
-        CellPlanner.plan(
-            new CellPlanner.SiteInput(site, lowered),
-            new CellPlanner.Stored(snapshot(run), registry),
-            families,
-            new CellPlanner.Declared(
-                Conditions.NONE, new Rules(rules, Map.of()), new Reports(contributors, Map.of())));
+    private Rules.Registered rule(String kind) {
+      return new Rules.Registered(
+          COMPONENT,
+          kind,
+          CHECK,
+          1,
+          (element, view) -> {
+            ruled.add(element.name().text());
+            return List.of();
+          },
+          List.of(),
+          List.of(),
+          List.of());
+    }
 
-    elements.addAll(runElements);
-    extensions.addAll(runExtensions);
-    protections.addAll(runProtections);
-
-    return new Result(planned, ruled, reported);
+    private Reports.Registered contributor(String kind) {
+      return new Reports.Registered(
+          COMPONENT,
+          kind,
+          CHECK,
+          (element, planned) -> {
+            reported.add(element.name().text());
+            return Report.Bool.TRUE;
+          },
+          List.of(),
+          List.of(),
+          List.of());
+    }
   }
 
   // The lowered form of an extension unit, and the twin or the protection that holds it out.
@@ -700,22 +713,10 @@ class BuiltElementsConformanceTest {
       CellPlanner.Planned planned,
       Registry registry,
       List<String> released,
-      List<Site.Element> elements,
-      List<Site.Extension> extensions,
-      List<Box> protections,
-      Map<String, Set<String>> roles)
+      Site site)
       throws IOException {
     Path directory = Files.createTempDirectory("built-elements");
     try {
-      var site =
-          new Site(
-              OVERWORLD,
-              BOUNDS,
-              sortedElements(elements),
-              sortedExtensions(extensions),
-              protections,
-              List.of(),
-              roles);
       var source =
           new PlanFiles.Source(site, List.of(), "sha256:" + "0".repeat(64), registry.toBytes());
       var capture = new WriteOrder.Capture(Long.MAX_VALUE, ignored -> Optional.of(WriteCell.AIR));

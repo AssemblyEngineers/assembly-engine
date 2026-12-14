@@ -15,10 +15,13 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
+import java.time.Duration;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongPredicate;
 import java.util.stream.Stream;
@@ -26,6 +29,7 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.render.scene.SceneStore;
+import org.assemblyengine.lsp.LspProtocol;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -320,17 +324,7 @@ class SceneRecoveryConformanceTest {
     try (var run = new Run("non-secure-failure")) {
       run.makeDead(STALE);
       run.server = run.child("serve", "fail-delete-no-secure");
-      Path error = run.control.resolve("error");
-      Path firstRead = run.control.resolve("first-read");
-      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT);
-      while (!Files.exists(error)
-          && !Files.exists(firstRead)
-          && run.server.isAlive()
-          && System.nanoTime() < deadline) {
-        Thread.sleep(10);
-      }
 
-      assertTrue(Files.exists(error), "failure did not reach the command boundary before input");
       assertEquals("EngineIoException", run.error("error"));
       assertEquals("dead-scratch", run.error("error-path"));
       assertEquals("AccessDeniedException", run.error("cause"));
@@ -360,7 +354,7 @@ class SceneRecoveryConformanceTest {
     final Path outside;
     final byte[] complete;
     final byte[] partial;
-    final java.util.Map<String, String> seen = new java.util.HashMap<>();
+    final Map<String, String> seen = new HashMap<>();
     Process writer;
     Process server;
     Path scratch;
@@ -378,7 +372,7 @@ class SceneRecoveryConformanceTest {
       SceneCases.lay(
           GRID,
           site,
-          java.util.Set.of(
+          Set.of(
               "case.txt", "request.json", "design.txt", "findings.txt", "command.txt", "expected"));
       Path inputs = FIXTURES.resolve("scene-tiles/inputs");
       try (Stream<Path> archives = Files.list(inputs)) {
@@ -407,20 +401,7 @@ class SceneRecoveryConformanceTest {
     void operation(String operation) throws Exception {
       switch (operation) {
         case "start-writer:partial" -> writer = child("writer", "normal");
-        case "await-scratch" -> {
-          await(control.resolve("scratch"), writer);
-          scratch = Path.of(Files.readString(control.resolve("scratch")));
-          seen.put(
-              "writer-name",
-              scratch
-                      .getFileName()
-                      .toString()
-                      .matches("scratch-" + writer.pid() + "-[0-9]+-[0-9]+\\.tmp")
-                  ? "own-pid"
-                  : "wrong");
-          seen.put("before-scratch", content(scratch));
-          seen.put("before-final", content(tile()));
-        }
+        case "await-scratch" -> observePausedWriter();
         case "kill-writer" -> stop(writer);
         case "resume-writer" -> {
           Files.writeString(control.resolve("resume"), "resume");
@@ -430,17 +411,17 @@ class SceneRecoveryConformanceTest {
         case "make-dead-scratch:stale" -> makeDead(STALE);
         case "make-dead-scratch:partial" -> makeDead(partial);
         case "make-unrelated:original" -> put(scene.resolve("notes.tmp"), ORIGINAL);
-        case "send-no-message" -> await(control.resolve("first-read"), server);
         case "prepare-initialize" -> prepareInitialize();
         case "make-published:original" -> put(scene.resolve("tiles/published.json"), ORIGINAL);
         case "fail-delete:AccessDeniedException" -> failureMode = "fail-delete";
         case "fail-list:AccessDeniedException" -> failureMode = "fail-list";
         case "start-serve" -> server = child("serve", failureMode);
         case "send-initialize" -> initialize();
-        case "await-recovery:recovery-completed",
+        case "send-no-message",
+            "await-recovery:recovery-completed",
             "await-recovery:scene-recovery-completed",
             "await-recovery:scratch-recovery-completed" ->
-            await(control.resolve("first-read"), server);
+            awaitCheckpoint(server, "first-read");
         case "observe:pre-resume" -> {
           seen.put("pre-resume-scratch", content(scratch));
           seen.put("pre-resume-dead-scratch", content(dead));
@@ -454,12 +435,7 @@ class SceneRecoveryConformanceTest {
           stop(server);
           Files.deleteIfExists(control.resolve("first-read"));
         }
-        case "make-outside-dead-scratch:stale" -> {
-          Files.createDirectories(outside);
-          put(outside.resolve("sentinel"), ORIGINAL);
-          dead = outside.resolve("scratch-" + exitedPid() + "-0-0.tmp");
-          put(dead, STALE);
-        }
+        case "make-outside-dead-scratch:stale" -> makeOutsideScratch();
         case "make-scene-link:outside" -> {
           Files.createDirectories(scene.getParent());
           Files.createSymbolicLink(scene, outside);
@@ -468,31 +444,54 @@ class SceneRecoveryConformanceTest {
           Files.delete(scene);
           Files.createDirectory(scene);
         }
-        case "make-scratch-link:outside" -> {
-          Path target = Files.write(root.resolve("target"), ORIGINAL);
-          scratch = scene.resolve("scratch-" + exitedPid() + "-0-0.tmp");
-          Files.createSymbolicLink(scratch, target);
-        }
-        case "observe:scene-recovery-completed" -> {
-          seen.put(
-              "scene-recovery-completed-link",
-              Files.isSymbolicLink(scene) && Files.readSymbolicLink(scene).equals(outside)
-                  ? "unchanged"
-                  : "changed");
-          seen.put("scene-recovery-completed-sentinel", content(outside.resolve("sentinel")));
-          seen.put("scene-recovery-completed-outside-scratch", content(dead));
-        }
-        case "observe:scratch-recovery-completed" -> {
-          seen.put(
-              "scratch-recovery-completed-link",
-              Files.isSymbolicLink(scratch)
-                      && Files.readSymbolicLink(scratch).equals(root.resolve("target"))
-                  ? "unchanged"
-                  : "changed");
-          seen.put("scratch-recovery-completed-outside", content(root.resolve("target")));
-        }
+        case "make-scratch-link:outside" -> makeScratchLink();
+        case "observe:scene-recovery-completed" -> observeSceneLink();
+        case "observe:scratch-recovery-completed" -> observeScratchLink();
         default -> throw new AssertionError("unknown operation: " + operation);
       }
+    }
+
+    private void observePausedWriter() throws Exception {
+      scratch = Path.of(Files.readString(awaitCheckpoint(writer, "scratch")));
+      boolean owned =
+          scratch
+              .getFileName()
+              .toString()
+              .matches("scratch-" + writer.pid() + "-[0-9]+-[0-9]+\\.tmp");
+      seen.put("writer-name", owned ? "own-pid" : "wrong");
+      seen.put("before-scratch", content(scratch));
+      seen.put("before-final", content(tile()));
+    }
+
+    private void makeOutsideScratch() throws Exception {
+      Files.createDirectories(outside);
+      put(outside.resolve("sentinel"), ORIGINAL);
+      dead = outside.resolve("scratch-" + exitedPid() + "-0-0.tmp");
+      put(dead, STALE);
+    }
+
+    private void makeScratchLink() throws Exception {
+      Path target = Files.write(root.resolve("target"), ORIGINAL);
+      scratch = scene.resolve("scratch-" + exitedPid() + "-0-0.tmp");
+      Files.createSymbolicLink(scratch, target);
+    }
+
+    private void observeSceneLink() throws IOException {
+      seen.put("scene-recovery-completed-link", linkState(scene, outside));
+      seen.put("scene-recovery-completed-sentinel", content(outside.resolve("sentinel")));
+      seen.put("scene-recovery-completed-outside-scratch", content(dead));
+    }
+
+    private void observeScratchLink() throws IOException {
+      Path target = root.resolve("target");
+      seen.put("scratch-recovery-completed-link", linkState(scratch, target));
+      seen.put("scratch-recovery-completed-outside", content(target));
+    }
+
+    private String linkState(Path link, Path target) throws IOException {
+      return Files.isSymbolicLink(link) && Files.readSymbolicLink(link).equals(target)
+          ? "unchanged"
+          : "changed";
     }
 
     /// Checks the observation captured at its checkpoint or at the end of the scenario.
@@ -517,22 +516,23 @@ class SceneRecoveryConformanceTest {
     }
 
     private String readMove() throws Exception {
-      assertTrue(writer.waitFor(TIMEOUT, TimeUnit.SECONDS));
-      assertEquals(0, writer.exitValue());
+      assertTrue(
+          writer.waitFor(TIMEOUT, TimeUnit.SECONDS), "writer did not exit after publication");
+      if (writer.exitValue() != 0) throw new AssertionError(processState(writer, "writer"));
       return Files.readString(control.resolve("move")).trim();
     }
 
     private void publication() throws Exception {
-      assertTrue(writer.waitFor(TIMEOUT, TimeUnit.SECONDS));
-      assertEquals(0, writer.exitValue());
-
-      seen.put("move", Files.readString(control.resolve("move")).trim());
+      seen.put("move", readMove());
     }
 
     private String error(String field) throws Exception {
-
-      await(control.resolve("error"), server);
-      List<String> lines = Files.readAllLines(control.resolve("error"));
+      Path checkpoint = awaitCheckpoint(server, "first-read", "error");
+      assertEquals(
+          control.resolve("error"),
+          checkpoint,
+          "failure did not reach the command boundary before input");
+      List<String> lines = Files.readAllLines(checkpoint);
       return switch (field) {
         case "error" ->
             lines.get(0).equals(EngineIoException.class.getName())
@@ -612,18 +612,8 @@ class SceneRecoveryConformanceTest {
     }
 
     private void initialize() throws Exception {
-      await(control.resolve("first-read"), server);
-      var response =
-          CompletableFuture.supplyAsync(
-                  () -> {
-                    try {
-                      return org.assemblyengine.lsp.LspProtocol.read(server.getInputStream());
-                    } catch (IOException failure) {
-                      throw new java.io.UncheckedIOException(failure);
-                    }
-                  })
-              .get(TIMEOUT, TimeUnit.SECONDS);
-      String body = new String(response.orElseThrow(), StandardCharsets.UTF_8);
+      awaitCheckpoint(server, "first-read");
+      String body = new String(initializeReply(), StandardCharsets.UTF_8);
       JsonObject message = SceneCases.json(body);
       boolean answered =
           new JsonInteger(1).equals(message.members().get("id"))
@@ -631,27 +621,55 @@ class SceneRecoveryConformanceTest {
       seen.put("initialize", answered ? "answered" : body);
     }
 
+    private byte[] initializeReply() throws Exception {
+      try (var reader = Executors.newVirtualThreadPerTaskExecutor()) {
+        var frame = reader.submit(() -> LspProtocol.read(server.getInputStream()));
+        try {
+          var reply = frame.get(TIMEOUT, TimeUnit.SECONDS);
+          if (reply.isEmpty()) throw new AssertionError(processState(server, "serve"));
+          return reply.orElseThrow();
+        } finally {
+          // A timed-out read can still be blocked on the child pipe.
+          if (!frame.isDone()) stop(server);
+        }
+      }
+    }
+
+    private Path awaitCheckpoint(Process process, String... names) throws Exception {
+      var checkpoint =
+          FixtureCheckpoints.await(
+              control, Duration.ofSeconds(TIMEOUT), () -> !process.isAlive(), names);
+      if (checkpoint.isPresent()) return checkpoint.orElseThrow();
+      String kind = process.equals(writer) ? "writer" : "serve";
+      throw new AssertionError(
+          "checkpoint missing: " + Arrays.toString(names) + "\n" + processState(process, kind));
+    }
+
+    private String processState(Process process, String kind) throws IOException {
+      String status = process.isAlive() ? "still running" : "exit " + process.exitValue();
+      return kind + " " + status + "\n" + Files.readString(root.resolve(kind + "-stderr"));
+    }
+
     @Override
     public void close() {
       if (writer != null) writer.destroyForcibly();
       if (server != null) server.destroyForcibly();
       try {
-        if (writer != null) assertTrue(writer.waitFor(TIMEOUT, TimeUnit.SECONDS));
-        if (server != null) assertTrue(server.waitFor(TIMEOUT, TimeUnit.SECONDS));
-      } catch (InterruptedException failure) {
-        Thread.currentThread().interrupt();
-        throw new AssertionError("interrupted while stopping recovery processes", failure);
+        reap(writer, "writer");
+      } finally {
+        reap(server, "server");
       }
     }
-  }
 
-  /// Waits for a checkpoint without accepting a child that exited first.
-  private static void await(Path marker, Process process) throws Exception {
-    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT);
-    while (!Files.exists(marker) && process.isAlive() && System.nanoTime() < deadline) {
-      Thread.sleep(10);
+    private void reap(Process process, String name) {
+      if (process == null) return;
+      try {
+        assertTrue(process.waitFor(TIMEOUT, TimeUnit.SECONDS), name + " still running");
+      } catch (InterruptedException failure) {
+        Thread.currentThread().interrupt();
+        throw new AssertionError("interrupted while stopping recovery " + name, failure);
+      }
     }
-    assertTrue(Files.exists(marker), "checkpoint missing: " + marker);
   }
 
   private static void stop(Process process) throws Exception {

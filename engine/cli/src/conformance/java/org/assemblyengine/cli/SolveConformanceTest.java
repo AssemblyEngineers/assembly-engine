@@ -8,17 +8,18 @@ import com.networknt.schema.SchemaLocation;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SchemaRegistryConfig;
 import com.networknt.schema.dialect.Dialects;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CanonicalJson;
@@ -30,15 +31,16 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /// Exercises the independent command-line examples against the command.
 class SolveConformanceTest {
   private static final Path FIXTURE = Path.of(System.getProperty("assembly.fixtureRoot"), "solve");
   private static final ObjectMapper JSON = new ObjectMapper();
-  private static final int WAIT_ATTEMPTS = 3000;
-  private static final int POLL_MILLIS = 10;
-  private static final int JOIN_MILLIS = 30000;
+  private static final Duration TIMEOUT = Duration.ofSeconds(30);
+  private static final String INVALID_SERVERS = "invalid server configuration";
+  private static final String CHANGED_SITE = "invalid changed site";
   @TempDir Path site;
 
   /// Selects which stored world inputs the case installs.
@@ -77,8 +79,8 @@ class SolveConformanceTest {
 
   @Test
   void humanOutputPrintsTheSavedResultAndFindingWithoutProgress() throws Exception {
-    install();
-    marker("solve-progress");
+    install(site, WorkerListFixtures.Variant.SOLVE);
+    markers(site, "solve-progress");
     var run =
         CaseFiles.run(
             List.of("solve", "track", "--component", "fixture.transport", "--solver", "route"),
@@ -116,11 +118,7 @@ class SolveConformanceTest {
   }
 
   /// Installs the same registered solver used by the command's subprocess tests.
-  private void install() throws Exception {
-    install(WorkerListFixtures.Variant.SOLVE);
-  }
-
-  private void install(WorkerListFixtures.Variant variant) throws Exception {
+  private static void install(Path site, WorkerListFixtures.Variant variant) throws Exception {
     var mapping = new TreeMap<>(WorkerListFixtures.install(site, variant));
     mapping.remove("fixture.roads");
     String components =
@@ -137,10 +135,9 @@ class SolveConformanceTest {
 
   @Test
   void planningReplaysTheSolveAgainstTheSelectedSnapshot() throws Exception {
-    install(WorkerListFixtures.Variant.ACCEPTANCE);
-    snapshot(StoredFiles.WITH_REGISTRY);
-    marker("solve-read-state");
-    marker("solve-done");
+    install(site, WorkerListFixtures.Variant.ACCEPTANCE);
+    snapshot(site, StoredFiles.WITH_REGISTRY);
+    markers(site, "solve-read-state", "solve-done");
     var solved =
         CaseFiles.run(
             List.of(
@@ -156,7 +153,8 @@ class SolveConformanceTest {
                 "--registry",
                 "0fd2"),
             site);
-    var terminal = verifyEvents(solved, "finished,0", "captured state");
+    var terminal =
+        verifyEvents(site, solved, new TerminalExpectation("finished", 0), "captured state");
     String job = terminal.path("result").path("job").stringValue();
     Path accepted = Files.createDirectories(site.resolve("data/solved")).resolve("track.answer");
     Files.copy(site.resolve(".ae/jobs").resolve(job).resolve("solution"), accepted);
@@ -195,8 +193,8 @@ class SolveConformanceTest {
   @TestFactory
   Stream<DynamicTest> runsCases() throws IOException {
     return Files.readAllLines(FIXTURE.resolve("cases.txt")).stream()
-        .map(line -> line.split("\\|", -1))
-        .map(fields -> dynamicTest(fields[0], () -> runCase(fields)));
+        .map(Scenario::parse)
+        .map(scenario -> dynamicTest(scenario.name(), () -> runScenario(scenario)));
   }
 
   @TestFactory
@@ -206,76 +204,84 @@ class SolveConformanceTest {
   }
 
   private void diagnosticFiles(String name) throws Exception {
-    Path root = site;
-    site = Files.createTempDirectory(root, name + "-files-");
-    try {
-      install();
-      marker("solve-diagnostics");
-      if (name.equals("failed")) marker("solve-fail");
-      var run =
-          CaseFiles.run(
-              List.of(
-                  "--json",
-                  "solve",
-                  "track",
-                  "--component",
-                  "fixture.transport",
-                  "--solver",
-                  "route"),
-              site);
-      var expected = JSON.readTree(Files.readString(FIXTURE.resolve(name + "-files.json")));
-      String outcome = name.equals("failed") ? "solver_failed" : "stopped";
-      var terminal = verifyEvents(run, outcome + ",1", name);
-      assertEquals(
-          expected.path("result").path("outcome"), terminal.path("result").path("outcome"));
-      String actualJob = terminal.path("result").path("job").stringValue();
-      String expectedJob = expected.path("result").path("job").stringValue();
-      assertEquals(
-          expected.path("result").path("files").toString(),
-          terminal.path("result").path("files").toString().replace(actualJob, expectedJob));
-      checkJobs(terminal, "save_result", name, "serve-1");
-    } finally {
-      site = root;
+    Path caseSite = Files.createTempDirectory(site, name + "-files-");
+    install(caseSite, WorkerListFixtures.Variant.SOLVE);
+    markers(caseSite, "solve-diagnostics");
+    if (name.equals("failed")) markers(caseSite, "solve-fail");
+    var run = CaseFiles.run(solveArguments("track", "route", List.of()), caseSite);
+    var expected = JSON.readTree(Files.readString(FIXTURE.resolve(name + "-files.json")));
+    String outcome = name.equals("failed") ? "solver_failed" : "stopped";
+    var terminal = verifyEvents(caseSite, run, new TerminalExpectation(outcome, 1), name);
+    assertEquals(expected.path("result").path("outcome"), terminal.path("result").path("outcome"));
+    String actualJob = terminal.path("result").path("job").stringValue();
+    String expectedJob = expected.path("result").path("job").stringValue();
+    assertEquals(
+        expected.path("result").path("files").toString(),
+        terminal.path("result").path("files").toString().replace(actualJob, expectedJob));
+    checkJobs(caseSite, terminal, List.of("save_result"), name, "serve-1");
+  }
+
+  /// The expected event outcome or refusal and the CLI status that accompanies it.
+  private record TerminalExpectation(String result, int status) {
+    static TerminalExpectation parse(String field) {
+      String[] parts = field.split(",", -1);
+      assertEquals(2, parts.length, field);
+      return new TerminalExpectation(parts[0], Integer.parseInt(parts[1]));
     }
   }
 
-  private void runCase(String[] fields) throws Exception {
-    Path root = site;
-    site = Files.createTempDirectory(root, fields[0] + "-");
-    try {
-      runScenario(fields);
-    } finally {
-      site = root;
+  /// The identity and expected observations from a row of the standalone solve fixture.
+  private record Scenario(String name, TerminalExpectation terminal, List<String> effects) {
+    static Scenario parse(String row) {
+      String[] fields = row.split("\\|", -1);
+      assertEquals(4, fields.length, row);
+      return new Scenario(
+          fields[0], TerminalExpectation.parse(fields[2]), List.of(fields[3].split(",", -1)));
     }
   }
 
-  private void runScenario(String[] fields) throws Exception {
-    assertEquals(4, fields.length);
-    String name = fields[0];
+  private void runScenario(Scenario scenario) throws Exception {
+    String name = scenario.name();
+    Path caseSite = Files.createTempDirectory(site, name + "-");
     if (name.equals("usage")) {
-      var run = CaseFiles.run(List.of("solve"), site);
-      assertEquals(2, run.status());
+      var run = CaseFiles.run(List.of("solve"), caseSite);
+      assertEquals(scenario.terminal().status(), run.status());
       assertEquals("", run.out());
       return;
     }
 
-    install();
-    marker("solve-observe");
-    Files.writeString(site.resolve("servers.json"), "invalid server configuration");
+    List<String> args = prepareScenario(caseSite, name);
+    Path destination = caseSite.resolve("data/solved/track.answer");
+    if (name.equals("collision")) seedCollision(caseSite, scenario, args, destination);
+    var design = OriginalDesign.read(caseSite);
+    CaseFiles.Run run = run(caseSite, args, name);
+    var terminal = verifyEvents(caseSite, run, scenario.terminal(), name);
+
+    checkScenarioOutput(caseSite, name, run, terminal, destination);
+    design.check(caseSite, name.equals("pinned"));
+    assertEquals(INVALID_SERVERS, Files.readString(caseSite.resolve("servers.json")));
+
+    checkWorker(caseSite, scenario);
+    checkJobs(
+        caseSite,
+        terminal,
+        scenario.effects(),
+        name,
+        name.equals("collision") ? "serve-2" : "serve-1");
+  }
+
+  private static List<String> prepareScenario(Path site, String name) throws Exception {
+    install(site, WorkerListFixtures.Variant.SOLVE);
+    markers(site, "solve-observe");
+    Files.writeString(site.resolve("servers.json"), INVALID_SERVERS);
     String target = "track";
     String solver = "route";
-    var options = new ArrayList<String>();
+    List<String> options = List.of();
     switch (name) {
-      case "done" -> {
-        marker("solve-done");
-        marker("solve-progress");
-      }
-      case "no-snapshot" -> {
-        marker("solve-done");
-        marker("solve-world-record");
-      }
-      case "collision" -> marker("solve-done");
-      case "compile" -> Files.writeString(site.resolve("track.ae"), "transport track {\n");
+      case "done" -> markers(site, "solve-done", "solve-progress");
+      case "no-snapshot" -> markers(site, "solve-done", "solve-world-record");
+      case "collision" -> markers(site, "solve-done");
+      case "compile" -> breakDesign(site);
       case "solver" -> solver = "missing";
       case "solver-target" -> {
         solver = "missing";
@@ -283,112 +289,142 @@ class SolveConformanceTest {
       }
       case "target" -> target = "missing";
       case "target-kind" -> {
-        wrongKind();
+        wrongKind(site);
         target = "missing";
       }
       case "kind" -> {
-        wrongKind();
+        wrongKind(site);
         target = "embankment";
       }
       case "kind-library" -> {
-        library();
+        library(site);
         target = "embankment";
       }
-      case "failed" -> marker("solve-fail");
-      case "io" -> marker("solve-worker-io");
+      case "failed" -> markers(site, "solve-fail");
+      case "io" -> markers(site, "solve-worker-io");
       case "stopped" -> {}
-      case "cancelled" -> marker("solve-cancel");
-      case "timeout" -> marker("solve-ignore");
-      case "pinned" -> {
-        marker("solve-ignore");
-        marker("solve-done");
-      }
+      case "cancelled" -> markers(site, "solve-cancel");
+      case "timeout" -> markers(site, "solve-ignore");
+      case "pinned" -> markers(site, "solve-ignore", "solve-done");
       case "capture", "capture-solver", "compile-capture", "precedence" -> {
         if (name.equals("precedence")) {
-          library();
+          library(site);
           target = "missing";
         }
-        snapshot(StoredFiles.SNAPSHOT_ONLY);
-        options.addAll(List.of("--snapshot", "bda5"));
+        snapshot(site, StoredFiles.SNAPSHOT_ONLY);
+        options = List.of("--snapshot", "bda5");
         if (!name.equals("capture")) solver = "missing";
-        if (name.equals("compile-capture"))
-          Files.writeString(site.resolve("track.ae"), "transport track {\n");
+        if (name.equals("compile-capture")) breakDesign(site);
       }
-      case "snapshot-missing" -> options.addAll(List.of("--snapshot", "f"));
+      case "snapshot-missing" -> options = List.of("--snapshot", "f");
       case "snapshot-unique" -> {
-        snapshot(StoredFiles.WITH_REGISTRY);
-        options.addAll(List.of("--snapshot", "bda5", "--registry", "0fd2"));
-        marker("solve-done");
-        marker("solve-world-record");
+        snapshot(site, StoredFiles.WITH_REGISTRY);
+        options = List.of("--snapshot", "bda5", "--registry", "0fd2");
+        markers(site, "solve-done", "solve-world-record");
       }
       case "snapshot-ambiguous" -> {
-        snapshot(StoredFiles.WITH_REGISTRY);
-        options.addAll(List.of("--snapshot", "b"));
+        snapshot(site, StoredFiles.WITH_REGISTRY);
+        options = List.of("--snapshot", "b");
       }
-      case "library" -> library();
-      default -> throw new IllegalStateException("unknown solve case " + name);
+      case "library" -> library(site);
+      default -> throw new AssertionError("unknown solve case " + name);
     }
+    return solveArguments(target, solver, options);
+  }
 
-    var args =
+  private static List<String> solveArguments(String target, String solver, List<String> options) {
+    var arguments =
         new ArrayList<>(
             List.of(
                 "--json", "solve", target, "--component", "fixture.transport", "--solver", solver));
-    args.addAll(options);
-    Path destination = site.resolve("data/solved/track.answer");
-    if (name.equals("collision")) {
-      var first = verifyEvents(run(args, name), fields[2], name);
-      checkJobs(first, fields[3], name, "serve-1");
-      Files.createDirectories(destination.getParent());
-      Files.copy(
-          site.resolve(".ae/jobs")
-              .resolve(first.path("result").path("job").asString())
-              .resolve("solution"),
-          destination);
-    }
-    String originalSite = Files.readString(site.resolve("site.ae"));
-    String originalTrack =
-        Files.exists(site.resolve("track.ae")) ? Files.readString(site.resolve("track.ae")) : null;
-    CaseFiles.Run run = run(args, name);
-    var terminal = verifyEvents(run, fields[2], name);
-
-    if (name.equals("done")) {
-      var progress = JSON.readTree(run.out().lines().toList().get(1));
-      assertEquals("progress", progress.path("event").stringValue());
-      assertEquals(1, progress.path("done").intValue());
-    }
-
-    if (name.equals("no-snapshot"))
-      assertEquals("Unknown cell at 0,0,0", Files.readString(site.resolve("solve-world-value")));
-    if (name.equals("snapshot-unique"))
-      assertEquals("minecraft:chest", Files.readString(site.resolve("solve-world-value")));
-    if (name.equals("pinned"))
-      assertEquals(
-          "solved:9", terminal.path("result").path("report").path("summary").stringValue());
-    if (name.equals("collision")) {
-      var offer = terminal.path("result").path("edit").path("documentChanges").path(0);
-      assertEquals(destination.toRealPath().toUri().toString(), offer.path("newUri").asString());
-      assertEquals(
-          Fingerprint.of(Files.readAllBytes(destination)).text(),
-          offer.path("previousFingerprint").asString());
-    } else assertTrue(Files.notExists(site.resolve("data")));
-
-    if (!name.equals("pinned"))
-      assertEquals(originalSite, Files.readString(site.resolve("site.ae")));
-    if (originalTrack != null)
-      assertEquals(originalTrack, Files.readString(site.resolve("track.ae")));
-    assertEquals("invalid server configuration", Files.readString(site.resolve("servers.json")));
-    assertEquals(fields[3].contains("start"), Files.exists(site.resolve("solve-called")));
-    if (fields[3].contains("start")) {
-      long pid = Long.parseLong(Files.readString(site.resolve("solve-called")));
-      assertTrue(ProcessHandle.of(pid).isEmpty() || !ProcessHandle.of(pid).orElseThrow().isAlive());
-    } else assertTrue(Files.notExists(site.resolve(".ae/jobs")));
-    checkJobs(terminal, fields[3], name, name.equals("collision") ? "serve-2" : "serve-1");
+    arguments.addAll(options);
+    return arguments;
   }
 
-  private tools.jackson.databind.JsonNode verifyEvents(
-      CaseFiles.Run run, String expectedResult, String name) throws IOException {
-    String[] expected = expectedResult.split(",", -1);
-    assertEquals(Integer.parseInt(expected[1]), run.status(), name + ": " + run.err());
+  private static void breakDesign(Path site) throws IOException {
+    Files.writeString(site.resolve("track.ae"), "transport track {\n");
+  }
+
+  /// Seeds the destination with a real proposal so the second run must offer its old fingerprint.
+  private static void seedCollision(
+      Path site, Scenario scenario, List<String> args, Path destination) throws IOException {
+    String name = scenario.name();
+    var first = verifyEvents(site, CaseFiles.run(args, site), scenario.terminal(), name);
+    checkJobs(site, first, scenario.effects(), name, "serve-1");
+    Files.createDirectories(destination.getParent());
+    Files.copy(
+        site.resolve(".ae/jobs")
+            .resolve(first.path("result").path("job").asString())
+            .resolve("solution"),
+        destination);
+  }
+
+  private static void checkScenarioOutput(
+      Path site, String name, CaseFiles.Run run, JsonNode terminal, Path destination)
+      throws IOException {
+    switch (name) {
+      case "done" -> {
+        var progress = JSON.readTree(run.out().lines().toList().get(1));
+        assertEquals("progress", progress.path("event").stringValue());
+        assertEquals(1, progress.path("done").intValue());
+      }
+      case "no-snapshot" ->
+          assertEquals(
+              "Unknown cell at 0,0,0", Files.readString(site.resolve("solve-world-value")));
+      case "snapshot-unique" ->
+          assertEquals("minecraft:chest", Files.readString(site.resolve("solve-world-value")));
+      case "pinned" ->
+          assertEquals(
+              "solved:9", terminal.path("result").path("report").path("summary").stringValue());
+      case "collision" -> {
+        var offer = terminal.path("result").path("edit").path("documentChanges").path(0);
+        assertEquals(destination.toRealPath().toUri().toString(), offer.path("newUri").asString());
+        assertEquals(
+            Fingerprint.of(Files.readAllBytes(destination)).text(),
+            offer.path("previousFingerprint").asString());
+      }
+      default -> {}
+    }
+    if (!name.equals("collision")) assertTrue(Files.notExists(site.resolve("data")));
+  }
+
+  /// The design on disk before solve, which can include a track held in a locked library.
+  private record OriginalDesign(String siteText, Optional<String> trackText) {
+    static OriginalDesign read(Path site) throws IOException {
+      Path track = site.resolve("track.ae");
+      return new OriginalDesign(
+          Files.readString(site.resolve("site.ae")),
+          Files.exists(track) ? Optional.of(Files.readString(track)) : Optional.empty());
+    }
+
+    void check(Path site, boolean replacedSite) throws IOException {
+      assertEquals(
+          replacedSite ? CHANGED_SITE : siteText, Files.readString(site.resolve("site.ae")));
+      Path track = site.resolve("track.ae");
+      assertEquals(trackText.isPresent(), Files.exists(track), "track.ae presence");
+      if (trackText.isPresent()) {
+        assertEquals(trackText.orElseThrow(), Files.readString(track));
+      }
+    }
+  }
+
+  private static void checkWorker(Path site, Scenario scenario) throws IOException {
+    Path called = site.resolve("solve-called");
+    boolean started = scenario.effects().contains("start");
+    assertEquals(started, Files.exists(called), scenario.name());
+    if (started) {
+      long pid = Long.parseLong(Files.readString(called));
+      assertTrue(
+          ProcessHandle.of(pid).filter(ProcessHandle::isAlive).isEmpty(),
+          "solver process still running: " + pid);
+    } else {
+      assertTrue(Files.notExists(site.resolve(".ae/jobs")), scenario.name());
+    }
+  }
+
+  private static JsonNode verifyEvents(
+      Path site, CaseFiles.Run run, TerminalExpectation expected, String name) throws IOException {
+    assertEquals(expected.status(), run.status(), name + ": " + run.err());
     assertEquals("", run.err());
     assertTrue(run.out().endsWith("\n"));
     var lines = run.out().lines().toList();
@@ -411,7 +447,7 @@ class SolveConformanceTest {
     if (offered.path("edit").isObject())
       OfferDecoder.decode(
           site.toRealPath(), new OfferEnvelope(OfferEnvelope.Transport.STANDALONE, offered));
-    String result = expected[0];
+    String result = expected.result();
     String event =
         result.equals("finished")
             ? "finished"
@@ -445,18 +481,18 @@ class SolveConformanceTest {
     return terminal;
   }
 
-  private void marker(String name) throws IOException {
-    Files.writeString(site.resolve(name), "");
+  private static void markers(Path site, String... names) throws IOException {
+    for (String name : names) Files.writeString(site.resolve(name), "");
   }
 
-  private void wrongKind() throws IOException {
+  private static void wrongKind(Path site) throws IOException {
     Files.writeString(
         site.resolve("site.ae"),
         "site town { language = 1 dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = [9, 9, 9] } uses = [\"fixture.transport\", \"fixture.earthworks\"] }");
     Files.writeString(site.resolve("bank.ae"), "bank embankment { width = 1 }\n");
   }
 
-  private void snapshot(StoredFiles files) throws IOException {
+  private static void snapshot(Path site, StoredFiles files) throws IOException {
     Path snapshots = site.resolve(".ae/snapshots");
     Files.createDirectories(snapshots);
 
@@ -498,40 +534,77 @@ class SolveConformanceTest {
     }
   }
 
-  private CaseFiles.Run run(List<String> args, String name) throws Exception {
+  private static CaseFiles.Run run(Path site, List<String> args, String name) throws Exception {
     if (!List.of("cancelled", "timeout", "pinned").contains(name)) return CaseFiles.run(args, site);
-    var out = new ByteArrayOutputStream();
-    var err = new ByteArrayOutputStream();
-    var status = new AtomicInteger(-1);
-    var thread =
-        new Thread(
-            () -> status.set(Ae.run(args, site, new PrintStream(out), new PrintStream(err))));
-    thread.start();
-
-    try {
-      for (int attempt = 0;
-          attempt < WAIT_ATTEMPTS && Files.notExists(site.resolve("solve-waiting"));
-          attempt++) Thread.sleep(POLL_MILLIS);
-      assertTrue(Files.exists(site.resolve("solve-waiting")));
+    try (var command = new RunningSolve(site, args)) {
+      command.awaitWorker();
       if (name.equals("pinned")) {
-        Files.writeString(site.resolve("site.ae"), "invalid changed site");
+        Files.writeString(site.resolve("site.ae"), CHANGED_SITE);
         Files.delete(site.resolve("solve-ignore"));
-      } else thread.interrupt();
-      thread.join(JOIN_MILLIS);
-      assertTrue(!thread.isAlive());
-    } finally {
-      Files.deleteIfExists(site.resolve("solve-ignore"));
-      if (thread.isAlive()) {
-        thread.interrupt();
-        thread.join(JOIN_MILLIS);
+      } else {
+        command.thread.interrupt();
       }
+      return command.result.get(TIMEOUT.toSeconds(), TimeUnit.SECONDS);
     }
-    return new CaseFiles.Run(
-        status.get(), out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
   }
 
-  private void library() throws IOException {
-    wrongKind();
+  /// Owns the command thread so an interrupt reaches the CLI and any failure reaches the test.
+  private static final class RunningSolve implements AutoCloseable {
+    private final Path site;
+    private final FutureTask<CaseFiles.Run> result;
+    private final Thread thread;
+
+    RunningSolve(Path site, List<String> args) {
+      this.site = site;
+      result = new FutureTask<>(() -> CaseFiles.run(args, site));
+      thread = Thread.ofPlatform().daemon().name("conformance-solve").start(result);
+    }
+
+    void awaitWorker() throws Exception {
+      if (FixtureCheckpoints.await(site, TIMEOUT, result::isDone, "solve-waiting").isPresent()) {
+        return;
+      }
+      if (result.isDone()) {
+        var early = result.get();
+        throw new AssertionError(
+            "solve exited with "
+                + early.status()
+                + " before its worker was ready:\n"
+                + early.printed());
+      }
+      throw new AssertionError("solver did not publish solve-waiting");
+    }
+
+    @Override
+    public void close() throws IOException {
+      IOException releaseFailure = null;
+      try {
+        Files.deleteIfExists(site.resolve("solve-ignore"));
+      } catch (IOException failure) {
+        releaseFailure = failure;
+      }
+      try {
+        stopThread();
+      } catch (IOException stopFailure) {
+        if (releaseFailure == null) throw stopFailure;
+        releaseFailure.addSuppressed(stopFailure);
+      }
+      if (releaseFailure != null) throw releaseFailure;
+    }
+
+    private void stopThread() throws IOException {
+      if (!result.isDone()) thread.interrupt();
+      try {
+        if (!thread.join(TIMEOUT)) throw new IOException("solve command thread did not exit");
+      } catch (InterruptedException failure) {
+        Thread.currentThread().interrupt();
+        throw new IOException("interrupted while joining the solve command", failure);
+      }
+    }
+  }
+
+  private static void library(Path site) throws IOException {
+    wrongKind(site);
     byte[] declaration =
         "{\"uses\":[\"fixture.earthworks\",\"fixture.transport\"]}\n"
             .getBytes(StandardCharsets.UTF_8);
@@ -565,8 +638,8 @@ class SolveConformanceTest {
         List.of(new JsonString(name), new JsonString(Fingerprint.of(bytes).text())));
   }
 
-  private void checkJobs(
-      tools.jackson.databind.JsonNode terminal, String effects, String name, String owner)
+  private static void checkJobs(
+      Path site, JsonNode terminal, List<String> effects, String name, String owner)
       throws IOException {
     Path jobs = site.resolve(".ae/jobs");
     if (effects.contains("save_result")) {

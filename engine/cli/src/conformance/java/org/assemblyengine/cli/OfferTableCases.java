@@ -152,73 +152,13 @@ record OfferTableCases(Path temporary, List<DynamicTest> tests) {
       return;
     }
     if (f.grammar.startsWith("Fingerprint") || f.grammar.startsWith("Job:")) {
-      String prefix = f.grammar.startsWith("Job:") ? "" : "sha256:";
-      for (String d :
-          List.of(
-              "a".repeat(63),
-              "a".repeat(65),
-              "A".repeat(64),
-              "g".repeat(64),
-              "a".repeat(64) + "\n")) string(example, f, prefix + d, false, false);
-      string(example, f, "wrong:" + "0".repeat(64), false, false);
-      string(example, f, prefix + "0".repeat(64), true, true);
+      digests(example, f);
       return;
     }
     switch (f.grammar.substring(0, f.grammar.indexOf(' '))) {
-      case "Version:" -> {
-        long min = f.bound(0), max = f.bound(1);
-        for (long n : List.of(min - 1, min, 0L, max, max + 1)) {
-          boolean valid = n >= min && n <= max;
-          add(example, "version " + n, valid, valid, r -> f.parent(r).put(f.key, n));
-        }
-        add(
-            example,
-            "version fractional syntax with integer value",
-            true,
-            false,
-            r -> f.parent(r).put(f.key, 1.0));
-      }
-      case "Store" -> {
-        int limit = f.bound(1);
-        for (String p :
-            List.of(
-                "",
-                ".",
-                "..",
-                "A",
-                "0a",
-                "a-b",
-                "a.",
-                "a.b.c",
-                "Owner/a",
-                "x.y/a",
-                "/a",
-                "a/",
-                "a//b",
-                "a/b/c",
-                "a\\b",
-                "a/" + "b".repeat(limit + 1),
-                "b".repeat(limit + 1),
-                "a\n")) string(example, f, p, false, false);
-        for (String p : List.of("a", "a.0_", "a/" + "b".repeat(limit), "a".repeat(limit)))
-          string(example, f, p, true, true);
-      }
-      case "Directory:" -> {
-        for (String p :
-            List.of(
-                "",
-                "Data/stores/a",
-                "data/stores/",
-                "data/stores/.a",
-                "data/stores/A",
-                "data/stores/a..b",
-                "data/stores/a/",
-                "data/stores/a.0",
-                "data/stores/a-b",
-                "data/stores/a\n")) string(example, f, p, false, false);
-        for (String p : List.of("data/stores/a", "data/stores/a.b_0"))
-          string(example, f, p, true, true);
-      }
+      case "Version:" -> versions(example, f);
+      case "Store" -> storePaths(example, f);
+      case "Directory:" -> storeDirectories(example, f);
       case "Literal" -> {
         string(example, f, f.grammar.split("`", -1)[1], true, true);
         string(example, f, "unknown", false, false);
@@ -230,6 +170,73 @@ record OfferTableCases(Path temporary, List<DynamicTest> tests) {
       }
       default -> throw new AssertionError(f.label());
     }
+  }
+
+  private void digests(ObjectNode example, Field f) {
+    String prefix = f.grammar.startsWith("Job:") ? "" : "sha256:";
+    for (String d :
+        List.of(
+            "a".repeat(63), "a".repeat(65), "A".repeat(64), "g".repeat(64), "a".repeat(64) + "\n"))
+      string(example, f, prefix + d, false, false);
+    string(example, f, "wrong:" + "0".repeat(64), false, false);
+    string(example, f, prefix + "0".repeat(64), true, true);
+  }
+
+  private void versions(ObjectNode example, Field f) {
+    long min = f.bound(0), max = f.bound(1);
+    for (long n : List.of(min - 1, min, 0L, max, max + 1)) {
+      boolean valid = n >= min && n <= max;
+      add(example, "version " + n, valid, valid, r -> f.parent(r).put(f.key, n));
+    }
+    add(
+        example,
+        "version fractional syntax with integer value",
+        true,
+        false,
+        r -> f.parent(r).put(f.key, 1.0));
+  }
+
+  private void storePaths(ObjectNode example, Field f) {
+    int limit = f.bound(1);
+    for (String p :
+        List.of(
+            "",
+            ".",
+            "..",
+            "A",
+            "0a",
+            "a-b",
+            "a.",
+            "a.b.c",
+            "Owner/a",
+            "x.y/a",
+            "/a",
+            "a/",
+            "a//b",
+            "a/b/c",
+            "a\\b",
+            "a/" + "b".repeat(limit + 1),
+            "b".repeat(limit + 1),
+            "a\n")) string(example, f, p, false, false);
+    for (String p : List.of("a", "a.0_", "a/" + "b".repeat(limit), "a".repeat(limit)))
+      string(example, f, p, true, true);
+  }
+
+  private void storeDirectories(ObjectNode example, Field f) {
+    for (String p :
+        List.of(
+            "",
+            "Data/stores/a",
+            "data/stores/",
+            "data/stores/.a",
+            "data/stores/A",
+            "data/stores/a..b",
+            "data/stores/a/",
+            "data/stores/a.0",
+            "data/stores/a-b",
+            "data/stores/a\n")) string(example, f, p, false, false);
+    for (String p : List.of("data/stores/a", "data/stores/a.b_0"))
+      string(example, f, p, true, true);
   }
 
   /// Tests transport-only fields against the schema without giving them an offer identity.

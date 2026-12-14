@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
 import fixture.gestures.Tools;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -24,6 +25,8 @@ import org.assemblyengine.serve.ToolFrontFixture;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -33,9 +36,12 @@ class ToolGesturesConformanceTest {
   static final ObjectMapper JSON = new ObjectMapper();
   private static final Path FIXTURES =
       Path.of(System.getProperty("assembly.fixtureRoot"), "tool-gestures");
+  private static final String CALLBACK = "assembly.gesture.callback";
   @TempDir Path site;
 
+  // Coded input and lifecycle cases share the same callback channel across isolated loaders.
   @TestFactory
+  @Execution(ExecutionMode.SAME_THREAD)
   Stream<DynamicTest> everyGestureFixture() throws Exception {
     List<Path> files;
     try (var paths = Files.list(FIXTURES)) {
@@ -174,83 +180,98 @@ class ToolGesturesConformanceTest {
 
   private static JsonNode input(Path site, String operation, JsonNode input) throws Exception {
     try (var worker = new WorkerGestureFixture(site)) {
-      String tool =
-          input.path("handlesOnly").asBoolean()
-              ? "handles"
-              : input.path("default").asBoolean()
-                  ? "defaults"
-                  : input.path("min").asInt(1) == 0 ? "empty" : "coded";
-      JsonNode begun = node(worker.begin(tool));
-      assertTrue(begun.has("result"), begun.toString());
-      if (!tool.equals("handles") && !tool.equals("defaults")) {
-        assertTrue(
-            node(worker.request(
-                    "pick", "{\"session\":\"1\",\"pick\":\"targets\",\"elements\":[\"a\"]}"))
-                .has("result"));
-        assertTrue(
-            node(worker.request(
-                    "range",
-                    "{\"session\":\"1\",\"range\":\"station\",\"from\":\"0\",\"to\":\"1\"}"))
-                .has("result"));
-      }
-      if (input.path("changed").asBoolean()) worker.changeText();
-      System.clearProperty("assembly.gesture.callback");
-      JsonNode response;
-      boolean floating = input.path("request").path("from").isFloatingPointNumber();
-      if (input.path("job").asBoolean() || floating) {
-        ToolFrontFixture.Condition condition =
-            input.path("pending").asBoolean()
-                ? ToolFrontFixture.Condition.PENDING_JOB
-                : input.path("job").asBoolean()
-                    ? ToolFrontFixture.Condition.JOB_RUNNING
-                    : ToolFrontFixture.Condition.NONE;
-        response =
-            node(
-                ToolFrontFixture.refusal(
-                    site, "ae/tool/" + operation, input.path("request").toString(), condition));
-      } else {
-        response = node(worker.request(operation, input.path("request").toString()));
-      }
-      String observed = System.getProperty("assembly.gesture.callback", "");
+      openInputSession(worker, inputTool(input));
+      boolean changed = input.path("changed").asBoolean();
+      if (changed) worker.changeText();
+      System.clearProperty(CALLBACK);
+      JsonNode response = requestInput(site, worker, operation, input);
+      String observed = System.getProperty(CALLBACK, "");
       if (response.has("error")) {
-        ObjectNode result = JSON.createObjectNode();
-        result.set("error", response.path("error"));
-        result.put(
-            "called",
-            !observed.isEmpty()
-                || response.path("error").path("message").asString().equals("Input refused"));
-        if (input.path("changed").asBoolean()) {
-          Files.writeString(
-              site.resolve("route.ae"),
-              "route a { height = 7 }\nroute b { height = 8 }\nother c {}\n");
-        }
-        JsonNode committed = node(worker.request("commit", "{\"session\":\"1\"}"));
-        result.put("retained", committed.has("result"));
-        return result;
+        return refusedInput(worker, response.path("error"), observed, changed);
       }
+      assertTrue(response.path("result").isObject(), response::toString);
       ObjectNode result = (ObjectNode) response.path("result").deepCopy();
       assertFalse(observed.isEmpty(), "accepted input did not call its session");
-      String[] parts = observed.split(":", -1);
-      ObjectNode callback = JSON.createObjectNode();
-      if (operation.equals("pick")) {
-        callback.put("session", "1").put("pick", parts[1]);
-        var elements = callback.putArray("elements");
-        if (!parts[2].isEmpty()) for (String name : parts[2].split(",", -1)) elements.add(name);
-      } else {
-        callback.put("range", parts[1]);
-        for (int i = 0; i < 2; i++) {
-          String[] rational = parts[i + 2].split("/", -1);
-          callback
-              .putArray(i == 0 ? "from" : "to")
-              .add(Long.parseLong(rational[0]))
-              .add(Long.parseLong(rational[1]));
-        }
-      }
-      result.set("callback", callback);
+      result.set("callback", callback(operation, observed));
       return JSON.readTree(JSON.writeValueAsBytes(result));
     } finally {
-      System.clearProperty("assembly.gesture.callback");
+      System.clearProperty(CALLBACK);
     }
+  }
+
+  private static String inputTool(JsonNode input) {
+    if (input.path("handlesOnly").asBoolean()) return "handles";
+    if (input.path("default").asBoolean()) return "defaults";
+    return input.path("min").asInt(1) == 0 ? "empty" : "coded";
+  }
+
+  private static void openInputSession(WorkerGestureFixture worker, String tool)
+      throws IOException {
+    assertResult(worker.begin(tool));
+    if (tool.equals("handles") || tool.equals("defaults")) return;
+    assertResult(
+        worker.request("pick", "{\"session\":\"1\",\"pick\":\"targets\",\"elements\":[\"a\"]}"));
+    assertResult(
+        worker.request(
+            "range", "{\"session\":\"1\",\"range\":\"station\",\"from\":\"0\",\"to\":\"1\"}"));
+  }
+
+  private static void assertResult(JsonValue value) {
+    JsonNode response = node(value);
+    assertTrue(response.has("result"), response::toString);
+  }
+
+  private static JsonNode requestInput(
+      Path site, WorkerGestureFixture worker, String operation, JsonNode input) throws Exception {
+    JsonNode request = input.path("request");
+    boolean job = input.path("job").asBoolean();
+    if (!job && !request.path("from").isFloatingPointNumber()) {
+      return node(worker.request(operation, request.toString()));
+    }
+    var condition = ToolFrontFixture.Condition.NONE;
+    if (input.path("pending").asBoolean()) condition = ToolFrontFixture.Condition.PENDING_JOB;
+    else if (job) condition = ToolFrontFixture.Condition.JOB_RUNNING;
+    return node(
+        ToolFrontFixture.refusal(site, "ae/tool/" + operation, request.toString(), condition));
+  }
+
+  private static ObjectNode refusedInput(
+      WorkerGestureFixture worker, JsonNode error, String observed, boolean changed)
+      throws IOException {
+    ObjectNode result = JSON.createObjectNode();
+    result.set("error", error);
+    result.put(
+        "called", !observed.isEmpty() || error.path("message").asString().equals("Input refused"));
+    // Restore the captured text so commit checks whether the refused input left the session open.
+    if (changed) worker.restoreText();
+    JsonNode committed = node(worker.request("commit", "{\"session\":\"1\"}"));
+    return result.put("retained", committed.has("result"));
+  }
+
+  private static ObjectNode callback(String operation, String observed) {
+    String[] parts = observed.split(":", -1);
+    assertEquals(operation, parts[0], observed);
+    ObjectNode callback = JSON.createObjectNode();
+    if (operation.equals("pick")) {
+      assertEquals(3, parts.length, observed);
+      callback.put("session", "1").put("pick", parts[1]);
+      var elements = callback.putArray("elements");
+      if (!parts[2].isEmpty()) {
+        for (String name : parts[2].split(",", -1)) elements.add(name);
+      }
+    } else {
+      assertEquals(4, parts.length, observed);
+      callback.put("range", parts[1]);
+      rational(callback, "from", parts[2]);
+      rational(callback, "to", parts[3]);
+    }
+    return callback;
+  }
+
+  private static void rational(ObjectNode callback, String name, String value) {
+    String[] terms = value.split("/", -1);
+    assertEquals(2, terms.length, value);
+    callback.putArray(name).add(Long.parseLong(terms[0])).add(Long.parseLong(terms[1]));
   }
 
   static List<Name> names(JsonNode values) {

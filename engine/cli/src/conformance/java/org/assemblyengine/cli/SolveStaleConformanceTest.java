@@ -196,93 +196,104 @@ class SolveStaleConformanceTest {
     return text.replace(prefix.endsWith("/") ? prefix : prefix + "/", "file:///site/");
   }
 
-  /// Reads the jobs the run started, what each captured and how each ended, into the lines of the
-  /// case's `run.txt`, and gives the review set when the run finished with one.
+  /// One job's position in the event stream binds its captured inputs, artifacts and review.
+  private record ObservedJob(
+      String element, String id, String component, String solver, List<String> capture) {
+    static ObservedJob read(Path site, JsonNode event) throws IOException {
+      String element = event.path("element").stringValue();
+      return new ObservedJob(
+          element,
+          event.path("job").stringValue(),
+          event.path("component").stringValue(),
+          event.path("solver").stringValue(),
+          captured(site, element));
+    }
+
+    String payload() {
+      return capture.stream()
+          .filter(line -> line.startsWith("payload "))
+          .findFirst()
+          .orElseThrow(() -> new AssertionError("missing captured payload for " + element))
+          .substring("payload ".length());
+    }
+
+    Path directory(Path site) {
+      return site.resolve(".ae/jobs").resolve(id);
+    }
+  }
+
+  /// Projects the command's observations to run.txt, preserving the order of job events.
   private List<StaleAcceptance.Offer> observe(
       StaleCase c, Path site, List<JsonNode> events, List<String> actual) throws IOException {
-    var jobs = new ArrayList<JsonNode>();
-    events.stream().filter(e -> e.path("event").stringValue().equals("job")).forEach(jobs::add);
+    var jobs = new ArrayList<ObservedJob>();
+    for (JsonNode event : events) {
+      if (event.path("event").stringValue().equals("job")) jobs.add(ObservedJob.read(site, event));
+    }
     if (jobs.isEmpty()) return List.of();
 
-    var payloads = new TreeMap<String, String>(CodePointOrder.INSTANCE);
-    var elements = new ArrayList<String>();
-    boolean owned = true;
-    for (JsonNode job : jobs) {
-      String element = job.path("element").stringValue();
-      elements.add(element);
-      var captured = captured(site, element);
-      owned &= captured.contains("owner true");
-      payloads.put(
-          element,
-          captured.stream()
-              .filter(l -> l.startsWith("payload "))
-              .findFirst()
-              .orElseThrow()
-              .substring(8));
-    }
+    boolean owned = jobs.stream().allMatch(job -> job.capture().contains("owner true"));
     actual.add(owned ? "writes .ae/jobs/serve-1" : "no ownership file");
 
     var proposals = new TreeMap<String, String>(CodePointOrder.INSTANCE);
-    for (JsonNode job : jobs) {
-      String element = job.path("element").stringValue();
+    for (ObservedJob job : jobs) {
+      actual.add("job " + job.element() + " " + job.component() + " " + job.solver());
+      appendCapture(site, job, proposals, actual);
       actual.add(
-          "job "
-              + element
-              + " "
-              + job.path("component").stringValue()
-              + " "
-              + job.path("solver").stringValue());
-      var stores = new ArrayList<String>();
-      for (String line : captured(site, element)) {
-        String[] words = line.split(" ", -1);
-        if (words[0].equals("store")) {
-          stores.add(
-              "capture data/stores/"
-                  + job.path("component").stringValue()
-                  + "/"
-                  + words[1]
-                  + " proposal "
-                  + words[2]);
-        } else if (words[0].contains(".")) {
-          String other = words[0].substring(0, words[0].indexOf('.'));
-          actual.add("capture " + words[0] + " " + classify(site, proposals, other, words));
-        }
-      }
-      actual.addAll(stores);
-      actual.add("outcome " + element + " " + c.outcomes().getOrDefault(element, "done"));
-      proposals.put(element, payloads.get(element));
+          "outcome " + job.element() + " " + c.outcomes().getOrDefault(job.element(), "done"));
+      proposals.put(job.element(), job.payload());
     }
 
-    var finished = events.getLast();
-    var directories = new ArrayList<String>();
-    for (JsonNode job : jobs) directories.add(job.path("job").stringValue());
-    for (int index = 0; index < jobs.size(); index++) {
-      Path directory = site.resolve(".ae/jobs").resolve(directories.get(index));
-      boolean saved = Files.exists(directory.resolve("result.json"));
-      if (saved) actual.add("saves " + elements.get(index));
-      assertEquals(
-          finished.path("event").stringValue().equals("finished"),
-          Files.exists(directory.resolve("review.json")));
-    }
-    for (int index = 0; index < jobs.size(); index++) {
-      if (Files.notExists(site.resolve(".ae/jobs").resolve(directories.get(index)))) {
-        actual.add("removes " + elements.get(index));
-      }
-    }
+    var terminal = events.getLast();
+    boolean finished = terminal.path("event").stringValue().equals("finished");
+    appendArtifacts(site, jobs, finished, actual);
+    return finished ? review(jobs, terminal.path("review"), actual) : List.of();
+  }
 
-    var set = new ArrayList<StaleAcceptance.Offer>();
-    if (finished.path("event").stringValue().equals("finished")) {
-      String expected = String.join(",", directories);
-      var ids = new ArrayList<String>();
-      for (JsonNode result : finished.path("review")) {
-        ids.add(result.path("job").stringValue());
-        assertTrue(result.path("files").toString().indexOf("review.json") < 0);
-        set.add(new StaleAcceptance.Offer(elements.get(ids.size() - 1), result));
+  private static void appendCapture(
+      Path site, ObservedJob job, Map<String, String> proposals, List<String> actual)
+      throws IOException {
+    // Only earlier jobs can supply proposals. The fixture lists stores after solved inputs.
+    var stores = new ArrayList<String>();
+    for (String line : job.capture()) {
+      String[] words = line.split(" ", -1);
+      if (words[0].equals("store")) {
+        stores.add(
+            "capture data/stores/" + job.component() + "/" + words[1] + " proposal " + words[2]);
+      } else if (words[0].contains(".")) {
+        String other = words[0].substring(0, words[0].indexOf('.'));
+        actual.add("capture " + words[0] + " " + classify(site, proposals, other, words));
       }
-      assertEquals(expected, String.join(",", ids));
-      actual.add("review " + String.join(" ", elements));
     }
-    return set;
+    actual.addAll(stores);
+  }
+
+  private static void appendArtifacts(
+      Path site, List<ObservedJob> jobs, boolean finished, List<String> actual) {
+    for (ObservedJob job : jobs) {
+      Path directory = job.directory(site);
+      if (Files.exists(directory.resolve("result.json"))) actual.add("saves " + job.element());
+      assertEquals(finished, Files.exists(directory.resolve("review.json")), directory::toString);
+    }
+    for (ObservedJob job : jobs) {
+      if (Files.notExists(job.directory(site))) actual.add("removes " + job.element());
+    }
+  }
+
+  private static List<StaleAcceptance.Offer> review(
+      List<ObservedJob> jobs, JsonNode review, List<String> actual) {
+    var ids = new ArrayList<String>();
+    for (JsonNode result : review) {
+      ids.add(result.path("job").stringValue());
+      assertTrue(result.path("files").toString().indexOf("review.json") < 0, result::toString);
+    }
+    assertEquals(jobs.stream().map(ObservedJob::id).toList(), ids, "review job order");
+
+    var offers = new ArrayList<StaleAcceptance.Offer>();
+    for (int index = 0; index < jobs.size(); index++) {
+      offers.add(new StaleAcceptance.Offer(jobs.get(index).element(), review.get(index)));
+    }
+    actual.add("review " + String.join(" ", jobs.stream().map(ObservedJob::element).toList()));
+    return offers;
   }
 
   /// Whether a solved file a job captured is an earlier job's proposal, the accepted file or none.
@@ -382,11 +393,11 @@ class SolveStaleConformanceTest {
     var pending = new TreeSet<String>();
     for (String line : c.plan()) pending.add(line.split(" ", -1)[2]);
     var current = c.accepted().stream().filter(element -> !pending.contains(element)).toList();
-    var genuine = current.isEmpty() ? Map.<String, byte[]>of() : bootstrap(c, c.design());
+    var genuine = current.isEmpty() ? Map.<String, byte[]>of() : bootstrap(temp, c, c.design());
 
     var files = new TreeMap<String, byte[]>();
     for (String element : c.accepted()) {
-      files.put(element, current.contains(element) ? genuine.get(element) : donor(c));
+      files.put(element, current.contains(element) ? genuine.get(element) : donor(temp));
     }
     c.install(site, files);
     site = site.toRealPath();
@@ -400,17 +411,20 @@ class SolveStaleConformanceTest {
     return site;
   }
 
-  private byte[] donor(StaleCase c) throws Exception {
+  /// The stale envelope comes from the same design and component regardless of case order.
+  private static synchronized byte[] donor(Path temporary) throws Exception {
     if (donor == null) {
-      donor = bootstrap(c, "road donor {\n  width = 1\n}\n").get("donor");
+      var chain = StaleCase.read(StaleCase.ROOT.resolve("chain"));
+      donor = bootstrap(temporary, chain, "road donor {\n  width = 1\n}\n").get("donor");
     }
     return donor;
   }
 
   /// Solves the design with the command on a site of its own, accepts the review set, and gives the
   /// solved file of each element.
-  private Map<String, byte[]> bootstrap(StaleCase c, String design) throws Exception {
-    Path site = Files.createTempDirectory(temp, "bootstrap").toRealPath();
+  private static Map<String, byte[]> bootstrap(Path temporary, StaleCase c, String design)
+      throws Exception {
+    Path site = Files.createTempDirectory(temporary, "bootstrap").toRealPath();
     var kinds = new ArrayList<String>();
     c.kinds().lines().filter(l -> l.startsWith("kind ")).forEach(l -> kinds.add(l.substring(5)));
     StaleCase.install(
