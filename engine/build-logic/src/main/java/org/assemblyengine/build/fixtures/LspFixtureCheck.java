@@ -39,6 +39,9 @@ public abstract class LspFixtureCheck extends DefaultTask {
     var planner = new LspPlanning(getPlannerClasspath().getAsPath());
     var repository = getRepository().get().getAsFile().toPath();
     var fixtures = getFixtureRoot().get().getAsFile().toPath();
-    Findings.failIfAny("lspFixtures", FixtureRoots.withRoot(repository, fixtures, () -> LspFixtures.check(repository, planner::plan)));
+    Findings.failIfAny(
+        "lspFixtures",
+        FixtureRoots.withRoot(
+            repository, fixtures, () -> LspFixtures.check(repository, planner::plan)));
   }
 }

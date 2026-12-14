@@ -24,7 +24,8 @@ class EclipseDiagnosticsGateTest {
 
   private static final String MAIN = "sample/src/main/java/sample/Sample.java";
   private static final String TEST = "sample/src/test/java/sample/SampleTest.java";
-  private static final String CONFORMANCE = "sample/src/conformance/java/sample/SampleConformanceTest.java";
+  private static final String CONFORMANCE =
+      "sample/src/conformance/java/sample/SampleConformanceTest.java";
   private static final String UNUSED_IMPORT = "The import java.util.List is never used";
 
   @TempDir Path temp;
@@ -34,7 +35,8 @@ class EclipseDiagnosticsGateTest {
     var build = build();
     // The editor's server ignores an unused lambda parameter, and the preferences say so for the
     // compiler run as well.
-    build.writeInEngine(MAIN, clean("Sample", "java.util.function.Function<String, String> f = x -> \"a\";"));
+    build.writeInEngine(
+        MAIN, clean("Sample", "java.util.function.Function<String, String> f = x -> \"a\";"));
 
     BuildResult result = build.succeeds(":sample:ecjCheck");
 
@@ -206,10 +208,13 @@ class EclipseDiagnosticsGateTest {
     Path preferences = build.repository().resolve(".vscode/java.prefs");
     String committed = Files.readString(preferences);
 
-    Files.writeString(preferences, committed + "\norg.eclipse.jdt.core.compiler.problem.unusedImport=ignore\n");
+    Files.writeString(
+        preferences, committed + "\norg.eclipse.jdt.core.compiler.problem.unusedImport=ignore\n");
     BuildResult ignored = build.succeeds(":sample:ecjJava");
     assertEquals(TaskOutcome.SUCCESS, ignored.task(":sample:ecjJava").getOutcome());
-    assertEquals(TaskOutcome.UP_TO_DATE, build.succeeds(":sample:ecjJava").task(":sample:ecjJava").getOutcome());
+    assertEquals(
+        TaskOutcome.UP_TO_DATE,
+        build.succeeds(":sample:ecjJava").task(":sample:ecjJava").getOutcome());
 
     Files.writeString(preferences, committed);
     BuildResult reported = build.fails(":sample:ecjJava");
@@ -230,8 +235,14 @@ class EclipseDiagnosticsGateTest {
 
     String output = build.succeeds("check", "--dry-run").getOutput();
 
-    for (String task : List.of(":sample:ecjJava", ":sample:ecjTestJava", ":sample:ecjConformanceJava", ":ecjGateChecks")) {
-      assertTrue(output.lines().anyMatch(line -> line.startsWith(task + " ")), task + " in " + output);
+    for (String task :
+        List.of(
+            ":sample:ecjJava",
+            ":sample:ecjTestJava",
+            ":sample:ecjConformanceJava",
+            ":ecjGateChecks")) {
+      assertTrue(
+          output.lines().anyMatch(line -> line.startsWith(task + " ")), task + " in " + output);
     }
   }
 
@@ -242,7 +253,8 @@ class EclipseDiagnosticsGateTest {
         "gate-checks/src/main/java/gate/Gate.java",
         "package gate;\n\nimport com.sun.tools.javac.tree.JCTree;\n\n/// A sample.\nfinal class Gate {\n  JCTree tree;\n}\n");
 
-    assertEquals(TaskOutcome.SUCCESS, build.succeeds(":ecjGateChecks").task(":ecjGateChecks").getOutcome());
+    assertEquals(
+        TaskOutcome.SUCCESS, build.succeeds(":ecjGateChecks").task(":ecjGateChecks").getOutcome());
 
     build.writeInEngine(
         "gate-checks/src/main/java/gate/Gate.java",
@@ -285,19 +297,21 @@ class EclipseDiagnosticsGateTest {
 
   private static String potentialNull() {
     return """
-        package sample;
+    package sample;
 
-        /// A sample.
-        final class SampleTest {
-          int length(boolean empty) {
-            String value = empty ? null : "a";
-            return value.length();
-          }
-        }
-        """;
+    /// A sample.
+    final class SampleTest {
+      int length(boolean empty) {
+        String value = empty ? null : "a";
+        return value.length();
+      }
+    }
+    """;
   }
 
   private static String unusedImport(String name) {
-    return "package sample;\n\nimport java.util.List;\n\n/// A sample.\nfinal class " + name + " {}\n";
+    return "package sample;\n\nimport java.util.List;\n\n/// A sample.\nfinal class "
+        + name
+        + " {}\n";
   }
 }

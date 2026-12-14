@@ -1,12 +1,12 @@
 package fixture.reports;
 
+import java.util.List;
+import java.util.Map;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.read.Facet;
 import org.assemblyengine.extension.api.report.Report;
 import org.assemblyengine.extension.api.report.ReportContributor;
 import org.assemblyengine.extension.api.space.Box;
-import java.util.List;
-import java.util.Map;
 
 /// The report contributors of the component, by mode. The allow-list gives a component no member of
 /// `String` and no map that keeps an order, so a report is built from `Map.ofEntries`, whose order

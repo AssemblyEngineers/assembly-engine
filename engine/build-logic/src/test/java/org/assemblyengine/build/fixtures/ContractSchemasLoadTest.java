@@ -31,7 +31,8 @@ class ContractSchemasLoadTest {
     assertTrue(malformed.loaded().isEmpty());
     assertTrue(findings.get(2).message().startsWith("is not JSON"));
 
-    Files.writeString(file, "{\"$schema\":\"wrong\",\"$ref\":\"#/$defs/missing\",\"required\":\"bad\"}");
+    Files.writeString(
+        file, "{\"$schema\":\"wrong\",\"$ref\":\"#/$defs/missing\",\"required\":\"bad\"}");
     var invalid = ContractSchemas.load(repository, "test.json");
     findings.addAll(invalid.findings());
     assertTrue(invalid.loaded().isEmpty());
@@ -39,13 +40,15 @@ class ContractSchemasLoadTest {
     assertTrue(findings.get(4).message().startsWith("the reference"));
     assertTrue(findings.get(5).message().startsWith("is not a JSON Schema"));
 
-    Files.writeString(file, "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"minimun\":1}");
+    Files.writeString(
+        file, "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"minimun\":1}");
     var unknown = ContractSchemas.load(repository, "test.json");
     findings.addAll(unknown.findings());
     assertTrue(unknown.loaded().isPresent());
     assertTrue(findings.get(6).message().startsWith("uses `minimun`"));
 
-    Files.writeString(file, "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"string\"}");
+    Files.writeString(
+        file, "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"string\"}");
     var valid = ContractSchemas.load(repository, "test.json");
     findings.addAll(valid.findings());
     assertTrue(valid.loaded().isPresent());

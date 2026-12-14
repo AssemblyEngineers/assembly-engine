@@ -18,14 +18,19 @@ import tools.jackson.databind.node.ObjectNode;
 /// A model of the reader, the destinations and their queues of `ae serve`, which replays a trace of
 /// the `ae serve` fixtures: what the client sends, what the compile process and the worker take and
 /// send, and what the client reads. After each event a trace may state part of the model's state,
-/// and the model holds it to the contract's rules for routing, coalescing, the bounds of the queues,
-/// cancels, `shutdown` and `exit`, the restarts of the compile process and the worker, the state the
-/// front process keeps across a restart, and the life of tool sessions and jobs.
+/// and the model holds it to the contract's rules for routing, coalescing, the bounds of the
+/// queues, cancels, `shutdown` and `exit`, the restarts of the compile process and the worker, the
+/// state the front process keeps across a restart, and the life of tool sessions and jobs.
 final class ServeTraces {
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final int SHOWN_DIGITS = 12;
   private static final Set<String> CARRIED =
-      Set.of("textDocument/didOpen", "textDocument/didChange", "textDocument/didClose", "textDocument/didSave", "workspace/didChangeWatchedFiles");
+      Set.of(
+          "textDocument/didOpen",
+          "textDocument/didChange",
+          "textDocument/didClose",
+          "textDocument/didSave",
+          "workspace/didChangeWatchedFiles");
 
   // A message in a queue: its label, its bytes, the request id when it is a request, and the key
   // it coalesces by when it has one.
@@ -123,14 +128,20 @@ final class ServeTraces {
     this.path = path;
     this.bound = bound;
     for (String method : needingCompile) {
-      (method.startsWith("ae/tool/") || method.startsWith("ae/job/") ? targeted : needsCompile).add(method);
+      (method.startsWith("ae/tool/") || method.startsWith("ae/job/") ? targeted : needsCompile)
+          .add(method);
     }
     this.findings = findings;
   }
 
   /// Replays a trace with the contract's bound of a queue and its list of the requests that need a
   /// compile, and returns the situations it shows.
-  static Set<String> check(String path, List<String> lines, long bound, Set<String> needingCompile, List<Finding> findings) {
+  static Set<String> check(
+      String path,
+      List<String> lines,
+      long bound,
+      Set<String> needingCompile,
+      List<Finding> findings) {
     var model = new ServeTraces(path, bound, needingCompile, findings);
     for (int i = 0; i < lines.size(); i++) {
       model.line = i + 1;
@@ -192,8 +203,11 @@ final class ServeTraces {
     if (parts.length == 3 && parts[1].equals("garbage")) {
       facts.add("resync-started");
       toClient(response("null", "error -32700 Parse error", 0));
-      toClient(new Entry("ae/resync", 0, Optional.empty(), Optional.empty(), "ae/resync", Map.of()));
-      compileQueue.add(new Entry("resynchronize", 0, Optional.empty(), Optional.empty(), "resynchronize", Map.of()));
+      toClient(
+          new Entry("ae/resync", 0, Optional.empty(), Optional.empty(), "ae/resync", Map.of()));
+      compileQueue.add(
+          new Entry(
+              "resynchronize", 0, Optional.empty(), Optional.empty(), "resynchronize", Map.of()));
       return true;
     }
     if (parts.length == 2 && parts[1].equals("reads")) {
@@ -210,7 +224,8 @@ final class ServeTraces {
       disconnectIfStalled();
       return true;
     }
-    return problem("a client line is `client request <id> <method> <bytes> [<name>=<value>...]`, `client notify <method> <bytes> [...]`, `client cancel <id> <bytes>`, `client garbage <bytes>`, `client reads` or `client stalls`");
+    return problem(
+        "a client line is `client request <id> <method> <bytes> [<name>=<value>...]`, `client notify <method> <bytes> [...]`, `client cancel <id> <bytes>`, `client garbage <bytes>`, `client reads` or `client stalls`");
   }
 
   private Map<String, String> params(String[] parts, int from) {
@@ -226,13 +241,19 @@ final class ServeTraces {
     return params;
   }
 
-  private boolean message(Optional<String> id, String method, String bytes, Map<String, String> params) {
+  private boolean message(
+      Optional<String> id, String method, String bytes, Map<String, String> params) {
     if (!bytes.matches("0|[1-9][0-9]*")) {
       return problem("the bytes of a message are a whole number");
     }
     long size = Long.parseLong(bytes);
-    Optional<String> key = method.equals("ae/tool/move") ? Optional.of(params.get("session") + "/" + params.get("handle") + "/" + params.get("index")) : Optional.empty();
-    String label = id.map(i -> "#" + i + " " + method).orElse(method + key.map(k -> " " + k).orElse(""));
+    Optional<String> key =
+        method.equals("ae/tool/move")
+            ? Optional.of(
+                params.get("session") + "/" + params.get("handle") + "/" + params.get("index"))
+            : Optional.empty();
+    String label =
+        id.map(i -> "#" + i + " " + method).orElse(method + key.map(k -> " " + k).orElse(""));
     var entry = new Entry(label, size, id, key, method, params);
     if (params.containsKey("identity")) {
       current = params.get("identity");
@@ -249,7 +270,10 @@ final class ServeTraces {
       }
       case "shutdown" -> {
         facts.add("shutdown-at-once");
-        if (!compileQueue.isEmpty() || !workerQueue.isEmpty() || !compileTaken.isEmpty() || !workerTaken.isEmpty()) {
+        if (!compileQueue.isEmpty()
+            || !workerQueue.isEmpty()
+            || !compileTaken.isEmpty()
+            || !workerTaken.isEmpty()) {
           facts.add("shutdown-with-work-waiting");
         }
         shutdown = true;
@@ -430,7 +454,9 @@ final class ServeTraces {
     }
     int replaced = entry.key().isPresent() ? coalescible(workerQueue, entry) : -1;
     long held = bytes(workerQueue) - (replaced < 0 ? 0 : workerQueue.get(replaced).bytes());
-    if (replaced >= 0 && bytes(workerQueue) + entry.bytes() > bound && held + entry.bytes() <= bound) {
+    if (replaced >= 0
+        && bytes(workerQueue) + entry.bytes() > bound
+        && held + entry.bytes() <= bound) {
       facts.add("bound-after-replaced-move");
     }
     if (held + entry.bytes() > bound) {
@@ -477,8 +503,9 @@ final class ServeTraces {
       return older;
     }
     String session = entry.params().get("session");
-    boolean barrier = queue.subList(older + 1, queue.size()).stream()
-        .anyMatch(e -> e.id().isPresent() && session.equals(e.params().get("session")));
+    boolean barrier =
+        queue.subList(older + 1, queue.size()).stream()
+            .anyMatch(e -> e.id().isPresent() && session.equals(e.params().get("session")));
     if (barrier) {
       facts.add("move-kept-across-barrier");
       return -1;
@@ -506,7 +533,8 @@ final class ServeTraces {
     queue.add(entry);
   }
 
-  // Puts a message in the client queue. A client that is still reading may hold more than the bound;
+  // Puts a message in the client queue. A client that is still reading may hold more than the
+  // bound;
   // one that has stopped reading is disconnected once its unread messages pass it.
   private void toClient(Entry entry) {
     if (exit.isPresent()) {
@@ -514,7 +542,12 @@ final class ServeTraces {
     }
     if (entry.key().isPresent()) {
       String method = entry.method();
-      coalesce(clientQueue, entry, method.equals("textDocument/publishDiagnostics") ? "diagnostics" : method.substring(method.lastIndexOf('/') + 1));
+      coalesce(
+          clientQueue,
+          entry,
+          method.equals("textDocument/publishDiagnostics")
+              ? "diagnostics"
+              : method.substring(method.lastIndexOf('/') + 1));
     } else {
       clientQueue.add(entry);
     }
@@ -534,7 +567,8 @@ final class ServeTraces {
 
   private boolean cancel(String id, long size) {
     for (List<Entry> queue : List.of(compileQueue, workerQueue)) {
-      Optional<Entry> queued = queue.stream().filter(e -> e.id().equals(Optional.of(id))).findFirst();
+      Optional<Entry> queued =
+          queue.stream().filter(e -> e.id().equals(Optional.of(id))).findFirst();
       if (queued.isPresent()) {
         facts.add("cancel-queued");
         queue.remove(queued.get());
@@ -547,7 +581,14 @@ final class ServeTraces {
       }
     }
 
-    var cancel = new Entry("$/cancelRequest #" + id, size, Optional.empty(), Optional.empty(), "$/cancelRequest", Map.of());
+    var cancel =
+        new Entry(
+            "$/cancelRequest #" + id,
+            size,
+            Optional.empty(),
+            Optional.empty(),
+            "$/cancelRequest",
+            Map.of());
     if (compileTaken.containsKey(id)) {
       facts.add("cancel-taken");
       if (bytes(compileQueue) + size > bound) {
@@ -612,7 +653,8 @@ final class ServeTraces {
           return problem("a compile start is `compile starts <identity>`");
         }
         if (parts[2].equals(blocked)) {
-          return problem("a compile of the inputs a stuck compile had starts again, which the contract forbids");
+          return problem(
+              "a compile of the inputs a stuck compile had starts again, which the contract forbids");
         }
         compiling = parts[2];
         current = parts[2];
@@ -630,7 +672,8 @@ final class ServeTraces {
         return true;
       }
       default -> {
-        return problem("a compile line is `compile takes`, `answers <id> [<bytes>]`, `publishes <uri>`, `clears <uri>`, `status [bound]`, `starts <identity>`, `past-limit` or `exits`");
+        return problem(
+            "a compile line is `compile takes`, `answers <id> [<bytes>]`, `publishes <uri>`, `clears <uri>`, `status [bound]`, `starts <identity>`, `past-limit` or `exits`");
       }
     }
   }
@@ -640,8 +683,12 @@ final class ServeTraces {
       return problem("a publication is `compile publishes <uri>` or `compile clears <uri>`");
     }
     String uri = parts[2];
-    if (thisCompile.stream().anyMatch(earlier -> ReferenceJson.compareCodePoints(earlier, uri) >= 0)) {
-      return problem("the compile publishes " + uri + " after a path that does not come before it in code point order");
+    if (thisCompile.stream()
+        .anyMatch(earlier -> ReferenceJson.compareCodePoints(earlier, uri) >= 0)) {
+      return problem(
+          "the compile publishes "
+              + uri
+              + " after a path that does not come before it in code point order");
     }
     thisCompile.add(uri);
     if (cleared) {
@@ -659,7 +706,13 @@ final class ServeTraces {
   }
 
   private static Entry diagnostics(String uri, boolean cleared) {
-    return new Entry("textDocument/publishDiagnostics " + uri + (cleared ? " []" : ""), 0, Optional.empty(), Optional.of("diagnostics " + uri), "textDocument/publishDiagnostics", Map.of());
+    return new Entry(
+        "textDocument/publishDiagnostics " + uri + (cleared ? " []" : ""),
+        0,
+        Optional.empty(),
+        Optional.of("diagnostics " + uri),
+        "textDocument/publishDiagnostics",
+        Map.of());
   }
 
   // A compile's status, after its diagnostics. Every compile, the first of a new compile process
@@ -671,7 +724,8 @@ final class ServeTraces {
     }
     for (String uri : published) {
       if (!thisCompile.contains(uri)) {
-        return problem("the compile does not publish " + uri + ", which an earlier compile published");
+        return problem(
+            "the compile does not publish " + uri + ", which an earlier compile published");
       }
     }
     compileNumber++;
@@ -685,7 +739,9 @@ final class ServeTraces {
       facts.add("retained-across-restart");
     }
     thisCompile.clear();
-    toClient(new Entry("ae/status", 0, Optional.empty(), Optional.of("ae/status"), "ae/status", Map.of()));
+    toClient(
+        new Entry(
+            "ae/status", 0, Optional.empty(), Optional.of("ae/status"), "ae/status", Map.of()));
     return true;
   }
 
@@ -703,7 +759,9 @@ final class ServeTraces {
     }
     // A tool request the worker takes after a start, behind a solve; the reader refuses any that
     // arrives once a start is queued, so none should be here.
-    boolean behindStart = jobs.containsValue("running") || taken.values().stream().anyMatch(e -> e.method().equals("ae/job/start"));
+    boolean behindStart =
+        jobs.containsValue("running")
+            || taken.values().stream().anyMatch(e -> e.method().equals("ae/job/start"));
     if (entry.method().startsWith("ae/tool/") && behindStart) {
       entry.id().ifPresent(takenBehindStart::add);
     }
@@ -724,7 +782,9 @@ final class ServeTraces {
     } else if (uri != null && entry.method().equals("textDocument/didClose")) {
       openBuffers.remove(uri);
       waitingBuffers.remove(uri);
-    } else if (uri != null && entry.method().equals("textDocument/didChange") && entry.params().containsKey("full")) {
+    } else if (uri != null
+        && entry.method().equals("textDocument/didChange")
+        && entry.params().containsKey("full")) {
       waitingBuffers.remove(uri);
     }
   }
@@ -748,7 +808,10 @@ final class ServeTraces {
   }
 
   private boolean answer(Map<String, Entry> taken, String[] parts, String destination) {
-    if (parts.length < 3 || parts.length > 4 || !taken.containsKey(parts[2]) || (parts.length == 4 && !parts[3].matches("0|[1-9][0-9]*"))) {
+    if (parts.length < 3
+        || parts.length > 4
+        || !taken.containsKey(parts[2])
+        || (parts.length == 4 && !parts[3].matches("0|[1-9][0-9]*"))) {
       return problem("the " + destination + " answers a request it has not taken");
     }
     if (destination.equals("compile") && behindScene(taken, parts[2])) {
@@ -781,12 +844,17 @@ final class ServeTraces {
       facts.add("late-response-dropped");
       return true;
     }
-    boolean ended = parts.length == 4 && (parts[1].equals("compile") ? compileProcesses > 1 || !compileRunning : workerProcesses > 1 || !workerRunning && workerProcesses > 0);
+    boolean ended =
+        parts.length == 4
+            && (parts[1].equals("compile")
+                ? compileProcesses > 1 || !compileRunning
+                : workerProcesses > 1 || !workerRunning && workerProcesses > 0);
     if (process && ended && Set.of("publishes", "previews", "progress").contains(parts[2])) {
       facts.add("late-notification-dropped");
       return true;
     }
-    return problem("a late message is `old compile answers <id>` or `old worker answers <id>` of a request a stop answered, or `old compile publishes <uri>`, `old worker previews <session>` or `old worker progress <job>` of a process that ended");
+    return problem(
+        "a late message is `old compile answers <id>` or `old worker answers <id>` of a request a stop answered, or `old compile publishes <uri>`, `old worker previews <session>` or `old worker progress <job>` of a process that ended");
   }
 
   // Ends the compile process: each request it had taken and each request in its queue is answered
@@ -858,8 +926,16 @@ final class ServeTraces {
             Map.of()));
     if (stop == CompileStop.OVERFLOW) {
       facts.add("overflow-resync");
-      toClient(new Entry("ae/resync", 0, Optional.empty(), Optional.empty(), "ae/resync", Map.of()));
-      compileQueue.add(new Entry("overflow-resynchronize", 0, Optional.empty(), Optional.empty(), "overflow-resynchronize", Map.of()));
+      toClient(
+          new Entry("ae/resync", 0, Optional.empty(), Optional.empty(), "ae/resync", Map.of()));
+      compileQueue.add(
+          new Entry(
+              "overflow-resynchronize",
+              0,
+              Optional.empty(),
+              Optional.empty(),
+              "overflow-resynchronize",
+              Map.of()));
     }
   }
 
@@ -889,7 +965,9 @@ final class ServeTraces {
         return true;
       }
       case "ends" -> {
-        if (parts.length != 4 || !"running".equals(jobs.get(parts[2])) || !Set.of("done", "failed", "stopped").contains(parts[3])) {
+        if (parts.length != 4
+            || !"running".equals(jobs.get(parts[2]))
+            || !Set.of("done", "failed", "stopped").contains(parts[3])) {
           return problem("a job end is `worker ends <job> <done|failed|stopped>` of a running job");
         }
         jobs.put(parts[2], parts[3]);
@@ -904,8 +982,11 @@ final class ServeTraces {
         if (workerTaken.values().stream().noneMatch(e -> e.method().startsWith("ae/tool/"))) {
           return problem("the worker is unresponsive only while it holds a tool request");
         }
-        if (workerTaken.values().stream().filter(e -> e.method().startsWith("ae/tool/")).allMatch(e -> e.id().map(takenBehindStart::contains).orElse(false))) {
-          return problem("the worker is unresponsive in a tool call it took behind a start, which no tool request reaches");
+        if (workerTaken.values().stream()
+            .filter(e -> e.method().startsWith("ae/tool/"))
+            .allMatch(e -> e.id().map(takenBehindStart::contains).orElse(false))) {
+          return problem(
+              "the worker is unresponsive in a tool call it took behind a start, which no tool request reaches");
         }
         facts.add("worker-unresponsive");
         if (!pendingStarts.isEmpty() || jobs.containsValue("running")) {
@@ -925,7 +1006,8 @@ final class ServeTraces {
         return true;
       }
       default -> {
-        return problem("a worker line is `worker takes`, `answers <id> [<bytes>]`, `previews <session>`, `progress <job>`, `writes <job> <file>`, `ends <job> <outcome>`, `exits`, `unresponsive` or `cancel-overdue`");
+        return problem(
+            "a worker line is `worker takes`, `answers <id> [<bytes>]`, `previews <session>`, `progress <job>`, `writes <job> <file>`, `ends <job> <outcome>`, `exits`, `unresponsive` or `cancel-overdue`");
       }
     }
   }
@@ -956,7 +1038,8 @@ final class ServeTraces {
         facts.add("session-ended-by-" + request.method().substring("ae/tool/".length()));
         yield "result";
       }
-      case "ae/tool/insert", "ae/tool/remove" -> sessions.contains(session) ? "result" : "error -32602 Unknown session";
+      case "ae/tool/insert", "ae/tool/remove" ->
+          sessions.contains(session) ? "result" : "error -32602 Unknown session";
       case "ae/job/start" -> start(params);
       case "ae/job/cancel" -> cancelJob(job, false);
       case "ae/job/discard" -> cancelJob(job, true);
@@ -985,7 +1068,9 @@ final class ServeTraces {
       named.put(member, params.getOrDefault(member, ""));
     }
     named.put("serve", Long.parseLong(serve));
-    String id = ReferenceJson.fingerprint(ServeValues.canonical(named).getBytes(StandardCharsets.UTF_8)).substring("sha256:".length(), "sha256:".length() + SHOWN_DIGITS);
+    String id =
+        ReferenceJson.fingerprint(ServeValues.canonical(named).getBytes(StandardCharsets.UTF_8))
+            .substring("sha256:".length(), "sha256:".length() + SHOWN_DIGITS);
     if ("running".equals(jobs.get(id))) {
       facts.add("job-start-running-same");
       return "result job=" + id;
@@ -1066,7 +1151,14 @@ final class ServeTraces {
       facts.add("worker-stop-ends-sessions-and-jobs");
     }
 
-    toClient(new Entry("ae/worker/stopped " + reason + " sessions=" + list(sessions) + " jobs=" + list(ended), 0, Optional.empty(), Optional.empty(), "ae/worker/stopped", Map.of()));
+    toClient(
+        new Entry(
+            "ae/worker/stopped " + reason + " sessions=" + list(sessions) + " jobs=" + list(ended),
+            0,
+            Optional.empty(),
+            Optional.empty(),
+            "ae/worker/stopped",
+            Map.of()));
     sessions.clear();
     workerTaken.clear();
     workerQueue.clear();
@@ -1083,7 +1175,8 @@ final class ServeTraces {
   }
 
   private static Entry response(String id, String text, long bytes) {
-    return new Entry("#" + id + " " + text, bytes, Optional.empty(), Optional.empty(), "", Map.of());
+    return new Entry(
+        "#" + id + " " + text, bytes, Optional.empty(), Optional.empty(), "", Map.of());
   }
 
   private boolean state(String[] parts) {
@@ -1091,32 +1184,46 @@ final class ServeTraces {
       return problem("a state line is `= <part> <value>`");
     }
     String stated = String.join(" ", List.of(parts).subList(2, parts.length));
-    String actual = switch (parts[1]) {
-      case "compile" -> labels(compileQueue);
-      case "worker" -> labels(workerQueue);
-      case "client" -> labels(clientQueue);
-      case "taken" -> parts[2].equals("compile") ? "compile " + ids(compileTaken) : "worker " + ids(workerTaken);
-      case "sessions" -> list(sessions);
-      case "jobs" -> jobs.isEmpty() ? "-" : String.join(" ", jobs.entrySet().stream().map(e -> e.getKey() + ":" + e.getValue()).toList());
-      case "directories" -> list(directories);
-      case "files" -> list(files);
-      case "open" -> list(openBuffers);
-      case "waiting" -> list(waitingBuffers);
-      case "seed-open" -> list(new TreeSet<>(seedOpen));
-      case "seed-waiting" -> list(new TreeSet<>(seedWaiting));
-      case "started" -> parts[2].equals("compile") ? "compile " + compileProcesses : "worker " + workerProcesses;
-      case "blocked" -> blocked;
-      case "scheduled" -> scheduled ? "yes" : "no";
-      case "compile-number" -> Integer.toString(compileNumber);
-      case "retained" -> Integer.toString(retained);
-      case "exit" -> exit.map(String::valueOf).orElse("-");
-      default -> null;
-    };
+    String actual =
+        switch (parts[1]) {
+          case "compile" -> labels(compileQueue);
+          case "worker" -> labels(workerQueue);
+          case "client" -> labels(clientQueue);
+          case "taken" ->
+              parts[2].equals("compile")
+                  ? "compile " + ids(compileTaken)
+                  : "worker " + ids(workerTaken);
+          case "sessions" -> list(sessions);
+          case "jobs" ->
+              jobs.isEmpty()
+                  ? "-"
+                  : String.join(
+                      " ",
+                      jobs.entrySet().stream().map(e -> e.getKey() + ":" + e.getValue()).toList());
+          case "directories" -> list(directories);
+          case "files" -> list(files);
+          case "open" -> list(openBuffers);
+          case "waiting" -> list(waitingBuffers);
+          case "seed-open" -> list(new TreeSet<>(seedOpen));
+          case "seed-waiting" -> list(new TreeSet<>(seedWaiting));
+          case "started" ->
+              parts[2].equals("compile")
+                  ? "compile " + compileProcesses
+                  : "worker " + workerProcesses;
+          case "blocked" -> blocked;
+          case "scheduled" -> scheduled ? "yes" : "no";
+          case "compile-number" -> Integer.toString(compileNumber);
+          case "retained" -> Integer.toString(retained);
+          case "exit" -> exit.map(String::valueOf).orElse("-");
+          default -> null;
+        };
     if (actual == null) {
       return problem("`" + parts[1] + "` is no part of the state");
     }
     if (!actual.equals(stated)) {
-      findings.add(new Finding(path, line, "the " + parts[1] + " must be `" + actual + "`, not `" + stated + "`"));
+      findings.add(
+          new Finding(
+              path, line, "the " + parts[1] + " must be `" + actual + "`, not `" + stated + "`"));
     }
     return true;
   }

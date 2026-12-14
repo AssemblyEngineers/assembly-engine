@@ -77,11 +77,15 @@ class ConformanceInputsTest {
   void aPackOnlyChangeRerunsTheTask() {
     var build = new NestedBuild(temp);
     build.module("fixtured", "");
-    build.writeInEngine("fixtured/src/test/java/org/assemblyengine/fixtured/PackTest.java", PACK_TEST);
+    build.writeInEngine(
+        "fixtured/src/test/java/org/assemblyengine/fixtured/PackTest.java", PACK_TEST);
     build.writeInEngine("packs/pack/pack.txt", "ok");
 
-    assertEquals(TaskOutcome.SUCCESS, build.succeeds(":fixtured:test").task(":fixtured:test").getOutcome());
-    assertEquals(TaskOutcome.UP_TO_DATE, build.succeeds(":fixtured:test").task(":fixtured:test").getOutcome());
+    assertEquals(
+        TaskOutcome.SUCCESS, build.succeeds(":fixtured:test").task(":fixtured:test").getOutcome());
+    assertEquals(
+        TaskOutcome.UP_TO_DATE,
+        build.succeeds(":fixtured:test").task(":fixtured:test").getOutcome());
 
     build.writeInEngine("packs/pack/pack.txt", "wrong");
     var failure = build.fails(":fixtured:test");
@@ -94,11 +98,16 @@ class ConformanceInputsTest {
   void aFixtureOnlyChangeRerunsTheTask() {
     var build = new NestedBuild(temp);
     build.module("fixtured", "");
-    build.writeInEngine("fixtured/src/conformance/java/org/assemblyengine/fixtured/FixtureTest.java", TEST);
+    build.writeInEngine(
+        "fixtured/src/conformance/java/org/assemblyengine/fixtured/FixtureTest.java", TEST);
     build.writeInEngine("conformance/fixtures/case.txt", "ok");
 
-    assertEquals(TaskOutcome.SUCCESS, build.succeeds(":fixtured:conformance").task(":fixtured:conformance").getOutcome());
-    assertEquals(TaskOutcome.UP_TO_DATE, build.succeeds(":fixtured:conformance").task(":fixtured:conformance").getOutcome());
+    assertEquals(
+        TaskOutcome.SUCCESS,
+        build.succeeds(":fixtured:conformance").task(":fixtured:conformance").getOutcome());
+    assertEquals(
+        TaskOutcome.UP_TO_DATE,
+        build.succeeds(":fixtured:conformance").task(":fixtured:conformance").getOutcome());
 
     build.writeInEngine("conformance/fixtures/case.txt", "wrong");
     var failure = build.fails(":fixtured:conformance");
@@ -113,9 +122,11 @@ class ConformanceInputsTest {
     Path contract = temp.resolve("contracts/findings.json");
     build.module("fixtured", "");
     build.writeInEngine(
-        "fixtured/src/test/java/org/assemblyengine/fixtured/UnitTest.java", CONTRACT_TEST.formatted("Unit"));
+        "fixtured/src/test/java/org/assemblyengine/fixtured/UnitTest.java",
+        CONTRACT_TEST.formatted("Unit"));
     build.writeInEngine(
-        "fixtured/src/conformance/java/org/assemblyengine/fixtured/SuiteTest.java", CONTRACT_TEST.formatted("Suite"));
+        "fixtured/src/conformance/java/org/assemblyengine/fixtured/SuiteTest.java",
+        CONTRACT_TEST.formatted("Suite"));
     build.write(contract, "ok");
     build.writeInEngine("conformance/fixtures/case.txt", "ok");
     String[] tasks = {":fixtured:test", ":fixtured:conformance"};
@@ -124,13 +135,17 @@ class ConformanceInputsTest {
     var again = build.succeeds(tasks);
     for (String task : tasks) {
       assertEquals(TaskOutcome.SUCCESS, first.task(task).getOutcome(), task + " on the first run");
-      assertEquals(TaskOutcome.UP_TO_DATE, again.task(task).getOutcome(), task + " with nothing changed");
+      assertEquals(
+          TaskOutcome.UP_TO_DATE, again.task(task).getOutcome(), task + " with nothing changed");
     }
 
     build.write(contract, "wrong");
     var contractFailure = build.fails("--continue", ":fixtured:test", ":fixtured:conformance");
     for (String task : tasks) {
-      assertEquals(TaskOutcome.FAILED, contractFailure.task(task).getOutcome(), task + " after the contract changed");
+      assertEquals(
+          TaskOutcome.FAILED,
+          contractFailure.task(task).getOutcome(),
+          task + " after the contract changed");
     }
 
     // Settle the tree first: after a failed build and a revert both tasks would rerun on those
@@ -138,13 +153,19 @@ class ConformanceInputsTest {
     build.write(contract, "ok");
     var settled = build.succeeds(tasks);
     for (String task : tasks) {
-      assertEquals(TaskOutcome.SUCCESS, settled.task(task).getOutcome(), task + " after the contract went back");
+      assertEquals(
+          TaskOutcome.SUCCESS,
+          settled.task(task).getOutcome(),
+          task + " after the contract went back");
     }
 
     build.writeInEngine("conformance/fixtures/case.txt", "wrong");
     var fixtureFailure = build.fails("--continue", ":fixtured:test", ":fixtured:conformance");
     for (String task : tasks) {
-      assertEquals(TaskOutcome.FAILED, fixtureFailure.task(task).getOutcome(), task + " after the fixture changed");
+      assertEquals(
+          TaskOutcome.FAILED,
+          fixtureFailure.task(task).getOutcome(),
+          task + " after the fixture changed");
     }
   }
 }

@@ -2,10 +2,10 @@ package org.assemblyengine.build;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.charset.StandardCharsets;
-import java.io.IOException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -27,7 +27,8 @@ class FormattingGateTest {
     assertTrue(failure.getOutput().contains("Messy.java"), failure.getOutput());
 
     build.succeeds(":types:spotlessApply");
-    String formatted = Files.readString(temp.resolve("engine").resolve(file), StandardCharsets.UTF_8);
+    String formatted =
+        Files.readString(temp.resolve("engine").resolve(file), StandardCharsets.UTF_8);
     assertTrue(formatted.contains("  private Messy() {}"), formatted);
     build.succeeds(":types:spotlessCheck");
   }

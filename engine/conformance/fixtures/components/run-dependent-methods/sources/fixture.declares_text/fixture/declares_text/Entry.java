@@ -27,8 +27,18 @@ public final class Entry implements Component {
     order = "";
     new AssertionError(
         Map.of(
-            new Entry(1), "a", new Entry(2), "a", new Entry(3), "a", new Entry(4), "a",
-            new Entry(5), "a", new Entry(6), "a"));
+            new Entry(1),
+            "a",
+            new Entry(2),
+            "a",
+            new Entry(3),
+            "a",
+            new Entry(4),
+            "a",
+            new Entry(5),
+            "a",
+            new Entry(6),
+            "a"));
     registry.elementKind(new ElementKind(new Name("order_" + order)));
   }
 

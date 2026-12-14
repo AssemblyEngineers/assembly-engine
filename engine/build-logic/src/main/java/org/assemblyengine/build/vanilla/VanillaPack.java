@@ -32,9 +32,9 @@ import tools.jackson.databind.ObjectMapper;
 
 /// The generator and the gate of the vanilla 1.20.1 block pack. The pack's source is
 /// `engine/packs/vanilla-1.20.1/source.txt`, a list of block ids with their kind, and its jar is a
-/// pure function of that file: the tool writes the jar, and the check fails when the checked-in
-/// jar differs from what the tool writes, or when the source disagrees with the game's registry
-/// dump kept beside it.
+/// pure function of that file: the tool writes the jar, and the check fails when the checked-in jar
+/// differs from what the tool writes, or when the source disagrees with the game's registry dump
+/// kept beside it.
 public final class VanillaPack {
   public static final String DIRECTORY = "engine/packs/vanilla-1.20.1";
   static final String SOURCE = DIRECTORY + "/source.txt";
@@ -206,7 +206,13 @@ public final class VanillaPack {
     findings.addAll(againstRegistry(source.blocks(), Files.readAllBytes(registryFile)));
 
     if (findings.isEmpty() && !Arrays.equals(jar(source.blocks()), Files.readAllBytes(jarFile))) {
-      findings.add(new Finding(JAR, 0, "is not what the generator writes for " + SOURCE + "; run vanillaPackGenerate and commit the jar"));
+      findings.add(
+          new Finding(
+              JAR,
+              0,
+              "is not what the generator writes for "
+                  + SOURCE
+                  + "; run vanillaPackGenerate and commit the jar"));
     }
 
     return List.copyOf(findings);
@@ -217,7 +223,8 @@ public final class VanillaPack {
   static List<Finding> generate(Path repository) throws IOException {
     Source source = parse(Files.readString(repository.resolve(SOURCE), StandardCharsets.UTF_8));
     var findings = new ArrayList<>(source.findings());
-    findings.addAll(againstRegistry(source.blocks(), Files.readAllBytes(repository.resolve(REGISTRY))));
+    findings.addAll(
+        againstRegistry(source.blocks(), Files.readAllBytes(repository.resolve(REGISTRY))));
 
     if (findings.isEmpty()) {
       Files.write(repository.resolve(JAR), jar(source.blocks()));
@@ -244,7 +251,11 @@ public final class VanillaPack {
       String[] words = line.split(" ", -1);
       Optional<Kind> kind = words.length == 2 ? kindOf(words[0]) : Optional.empty();
       if (kind.isEmpty() || !BLOCK_ID.matcher(words[1]).matches()) {
-        findings.add(new Finding(SOURCE, number, "is not a kind of the vanilla pack, a space and a minecraft block id"));
+        findings.add(
+            new Finding(
+                SOURCE,
+                number,
+                "is not a kind of the vanilla pack, a space and a minecraft block id"));
         continue;
       }
 
@@ -277,97 +288,106 @@ public final class VanillaPack {
     return Optional.empty();
   }
 
-  // Each listed block is in the dump, with the properties and values of its kind when the kind has
-  // one shape, and each block of the dump with the properties and values of a kind whose list the
-  // dump can hold complete is listed with a kind of that shape. Fences, panes and iron bars share
-  // one shape, so the dump cannot say which of the three a block is; the source does, and a wrong
-  // choice shows in the generated rules. The dump holds no tags, so the falling blocks and the logs
-  // are only checked to exist.
+  /// Check both directions. Every entry must exist, but only a complete shape in the registry
+  /// demands an entry. The dump contains no tags for falling blocks or logs.
   private static List<Finding> againstRegistry(List<Block> blocks, byte[] dump) {
     var findings = new ArrayList<Finding>();
-    Map<String, Dumped> registry = new TreeMap<>();
     JsonNode root = JSON.readTree(dump);
     if (!"1.20.1".equals(root.path("game").asString())) {
       findings.add(new Finding(REGISTRY, 0, "is not a dump of game 1.20.1"));
     }
-
-    root.path("blocks")
-        .properties()
-        .forEach(
-            entry -> {
-              var properties = new TreeMap<String, Set<String>>();
-
-              entry
-                  .getValue()
-                  .path("states")
-                  .path("properties")
-                  .properties()
-                  .forEach(
-                      property -> {
-                        var values = new TreeSet<String>();
-                        property.getValue().forEach(value -> values.add(value.asString()));
-
-                        properties.put(property.getKey(), values);
-                      });
-
-              registry.put(entry.getKey(), new Dumped(properties));
-            });
-
+    var registry = registryShapes(root.path("blocks"));
     var listed = new LinkedHashMap<String, Block>();
     for (Block block : blocks) {
       listed.put(block.id(), block);
 
       Dumped dumped = registry.get(block.id());
       if (dumped == null) {
-        findings.add(new Finding(SOURCE, block.line(), block.id() + " is no block of the registry dump " + REGISTRY));
+        findings.add(
+            new Finding(
+                SOURCE,
+                block.line(),
+                block.id() + " is no block of the registry dump " + REGISTRY));
       } else if (block.kind().shaped() && !dumped.properties().equals(block.kind().properties)) {
-        findings.add(new Finding(SOURCE, block.line(), block.id() + " does not have the properties and values of a " + block.kind().word + " in " + REGISTRY));
+        findings.add(
+            new Finding(
+                SOURCE,
+                block.line(),
+                block.id()
+                    + " does not have the properties and values of a "
+                    + block.kind().word
+                    + " in "
+                    + REGISTRY));
       }
     }
 
-    registry.forEach(
-        (id, dumped) -> {
-          for (Kind kind : Kind.values()) {
-            if (!kind.complete() || !dumped.properties().equals(kind.properties)) {
-              continue;
-            }
-
-            Block block = listed.get(id);
-            if (block == null) {
-              findings.add(new Finding(SOURCE, 0, id + " has the properties and values of a " + kind.word + " in " + REGISTRY + " and is not listed"));
-              return;
-            }
-
-            // A block of any complete kind's shape listed as a falling block, the one kind whose
-            // shape is not checked, would otherwise pass. The finding names the shape by every
-            // kind that has it, since the dump cannot say which of them the block is.
-            if (!block.kind().shaped()) {
-              var sharing = new ArrayList<String>();
-              for (Kind other : Kind.values()) {
-                if (other.complete() && dumped.properties().equals(other.properties)) {
-                  sharing.add(other.word);
-                }
-              }
-
-              String shape =
-                  sharing.size() == 1
-                      ? sharing.get(0)
-                      : String.join(", ", sharing.subList(0, sharing.size() - 1)) + " or " + sharing.get(sharing.size() - 1);
-
-              findings.add(new Finding(SOURCE, block.line(), id + " has the shape of " + shape + " in " + REGISTRY + " and is listed as " + block.kind().word));
-              return;
-            }
-          }
-        });
-
+    registry.forEach((id, dumped) -> checkCoverage(id, dumped, listed.get(id), findings));
     return List.copyOf(findings);
   }
 
-  /// The jar for the blocks: stored entries dated 1980-01-01 00:00:02 in a fixed order. Each entry's
-  /// size and checksum are set before it is written and its time is a local date-time, so the jar
-  /// is a function of the source alone, whatever the machine's clock or time zone is.
+  private static Map<String, Dumped> registryShapes(JsonNode blocks) {
+    var registry = new TreeMap<String, Dumped>();
+    for (var entry : blocks.properties()) {
+      var properties = new TreeMap<String, Set<String>>();
+      for (var property : entry.getValue().path("states").path("properties").properties()) {
+        var values = new TreeSet<String>();
+        for (var value : property.getValue()) values.add(value.asString());
+        properties.put(property.getKey(), values);
+      }
+      registry.put(entry.getKey(), new Dumped(properties));
+    }
+    return registry;
+  }
+
+  /// Fences, panes and iron bars share a shape. The source, not the dump, distinguishes them.
+  /// Report a missing shape once, with its first matching kind in declaration order.
+  private static void checkCoverage(String id, Dumped dumped, Block block, List<Finding> findings) {
+    if (block != null && block.kind().shaped()) return;
+    var sharing = new ArrayList<String>();
+    for (Kind kind : Kind.values()) {
+      if (kind.complete() && dumped.properties().equals(kind.properties)) sharing.add(kind.word);
+    }
+    if (sharing.isEmpty()) return;
+    if (block == null) {
+      findings.add(
+          new Finding(
+              SOURCE,
+              0,
+              id
+                  + " has the properties and values of a "
+                  + sharing.getFirst()
+                  + " in "
+                  + REGISTRY
+                  + " and is not listed"));
+      return;
+    }
+
+    String shape =
+        sharing.size() == 1
+            ? sharing.get(0)
+            : String.join(", ", sharing.subList(0, sharing.size() - 1))
+                + " or "
+                + sharing.get(sharing.size() - 1);
+
+    findings.add(
+        new Finding(
+            SOURCE,
+            block.line(),
+            id
+                + " has the shape of "
+                + shape
+                + " in "
+                + REGISTRY
+                + " and is listed as "
+                + block.kind().word));
+  }
+
+  /// The jar for the blocks: stored entries dated 1980-01-01 00:00:02 in a fixed order. Each
+  /// entry's size and checksum are set before it is written and its time is a local date-time, so
+  /// the jar is a function of the source alone, whatever the machine's clock or time zone is.
   static byte[] jar(List<Block> blocks) {
-    var names = List.of("component.json", ENTRY_CLASS.replace('.', '/') + ".class", "families.json");
+    var names =
+        List.of("component.json", ENTRY_CLASS.replace('.', '/') + ".class", "families.json");
     var data = List.of(componentJson(), entryClass(), familiesJson(blocks));
     var jar = new ByteArrayOutputStream();
 
@@ -402,7 +422,13 @@ public final class VanillaPack {
 
   private static byte[] componentJson() {
     String json =
-        "{\"api\":\"" + API_LEVEL + "\",\"entry\":\"" + ENTRY_CLASS + "\",\"exports\":[],\"id\":\"" + COMPONENT_ID + "\",\"requires\":[]}\n";
+        "{\"api\":\""
+            + API_LEVEL
+            + "\",\"entry\":\""
+            + ENTRY_CLASS
+            + "\",\"exports\":[],\"id\":\""
+            + COMPONENT_ID
+            + "\",\"requires\":[]}\n";
 
     return json.getBytes(StandardCharsets.UTF_8);
   }
@@ -414,7 +440,8 @@ public final class VanillaPack {
   // The class file is at version 65 (Java 21), which any runtime that loads a component reads. The
   // class has no branch, so it needs no stack map.
   static byte[] entryClass() {
-    var registerType = MethodTypeDesc.ofDescriptor("(Lorg/assemblyengine/extension/api/Registry;)V");
+    var registerType =
+        MethodTypeDesc.ofDescriptor("(Lorg/assemblyengine/extension/api/Registry;)V");
 
     return ClassFile.of()
         .build(
@@ -423,13 +450,21 @@ public final class VanillaPack {
                 builder
                     .withVersion(65, 0)
                     .withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL | ClassFile.ACC_SUPER)
-                    .withInterfaceSymbols(ClassDesc.of("org.assemblyengine.extension.api.Component"))
+                    .withInterfaceSymbols(
+                        ClassDesc.of("org.assemblyengine.extension.api.Component"))
                     .withMethodBody(
                         ConstantDescs.INIT_NAME,
                         ConstantDescs.MTD_void,
                         ClassFile.ACC_PUBLIC,
-                        code -> code.aload(0).invokespecial(ConstantDescs.CD_Object, ConstantDescs.INIT_NAME, ConstantDescs.MTD_void).return_())
-                    .withMethodBody("register", registerType, ClassFile.ACC_PUBLIC, code -> code.return_()));
+                        code ->
+                            code.aload(0)
+                                .invokespecial(
+                                    ConstantDescs.CD_Object,
+                                    ConstantDescs.INIT_NAME,
+                                    ConstantDescs.MTD_void)
+                                .return_())
+                    .withMethodBody(
+                        "register", registerType, ClassFile.ACC_PUBLIC, code -> code.return_()));
   }
 
   /// The `families.json` of the pack: a family for each block of the source, in code point order of
@@ -468,7 +503,8 @@ public final class VanillaPack {
     }
 
     json.append("\"mask\":{\"fields\":[],\"properties\":[");
-    json.append(String.join(",", kind.mask().stream().map(property -> "\"" + property + "\"").toList()));
+    json.append(
+        String.join(",", kind.mask().stream().map(property -> "\"" + property + "\"").toList()));
     json.append("],\"transition\":[]}");
 
     kind.physics().ifPresent(physics -> json.append(",\"physics\":").append(physics));
@@ -489,7 +525,11 @@ public final class VanillaPack {
     json.append("\"connections\":{");
     for (int i = 0; i < SIDES.size(); i++) {
       String side = SIDES.get(i);
-      json.append(i == 0 ? "" : ",").append('"').append(side).append("\":{\"connected\":\"").append(kind.connected);
+      json.append(i == 0 ? "" : ",")
+          .append('"')
+          .append(side)
+          .append("\":{\"connected\":\"")
+          .append(kind.connected);
       json.append("\",\"direction\":\"").append(side).append("\",\"neighbors\":[");
 
       boolean first = true;
@@ -497,7 +537,12 @@ public final class VanillaPack {
         for (String id : byKind.get(neighborKind)) {
           if (neighborKind == Kind.GATE) {
             for (String facing : across(side)) {
-              json.append(first ? "" : ",").append("{\"block\":\"").append(id).append("\",\"when\":{\"facing\":\"").append(facing).append("\"}}");
+              json.append(first ? "" : ",")
+                  .append("{\"block\":\"")
+                  .append(id)
+                  .append("\",\"when\":{\"facing\":\"")
+                  .append(facing)
+                  .append("\"}}");
 
               first = false;
             }
@@ -531,6 +576,8 @@ public final class VanillaPack {
   // The facings of a fence gate that connect to a block on the given side: the gate's axis is the
   // one across the side, as `FenceGateBlock.connectsToDirection` has it in the game.
   private static List<String> across(String side) {
-    return side.equals("north") || side.equals("south") ? List.of("east", "west") : List.of("north", "south");
+    return side.equals("north") || side.equals("south")
+        ? List.of("east", "west")
+        : List.of("north", "south");
   }
 }

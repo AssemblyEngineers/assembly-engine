@@ -20,7 +20,8 @@ import java.util.zip.ZipOutputStream;
 
 /// Checks the inventory against a repaired copy of a retained CRC specimen.
 final class FixtureJarOracleControls {
-  private static final Path REPOSITORY = Path.of(System.getProperty("assembly.engineDir")).getParent();
+  private static final Path REPOSITORY =
+      Path.of(System.getProperty("assembly.engineDir")).getParent();
   private static final String RETAINED_CRC =
       "engine/conformance/fixtures/components/jar-crc-mismatch/.ae/components/"
           + "f88bfdf2f317db8d0f982e8b70f7b4c62df761929682b33d945ffb16352dcff8.jar";
@@ -39,7 +40,8 @@ final class FixtureJarOracleControls {
 
     IOException refusal =
         assertThrows(IOException.class, () -> FixtureJars.validateInventory(source));
-    assertTrue(refusal.getMessage().contains("retained or excluded bytes changed"), refusal.getMessage());
+    assertTrue(
+        refusal.getMessage().contains("retained or excluded bytes changed"), refusal.getMessage());
     assertTrue(refusal.getMessage().contains(RETAINED_CRC), refusal.getMessage());
 
     Files.write(jar, original);
@@ -51,7 +53,8 @@ final class FixtureJarOracleControls {
         List.of("engine/conformance/jars.json", "engine/conformance/jar-inputs/inventory.json")) {
       copy(source, relative);
     }
-    var catalog = FixtureJarManifest.readJson(source.resolve("engine/conformance/jar-inputs/inventory.json"));
+    var catalog =
+        FixtureJarManifest.readJson(source.resolve("engine/conformance/jar-inputs/inventory.json"));
     for (var row : catalog.get("artifacts").array()) {
       if (!row.get("classification").text().equals("generated")) {
         copy(source, row.get("path").path());
@@ -68,7 +71,8 @@ final class FixtureJarOracleControls {
   /// Recomputes archive integrity fields while preserving each entry's payload.
   private static byte[] repack(Path source) throws IOException {
     var bytes = new ByteArrayOutputStream();
-    try (var input = new ZipFile(source.toFile()); var output = new ZipOutputStream(bytes)) {
+    try (var input = new ZipFile(source.toFile());
+        var output = new ZipOutputStream(bytes)) {
       for (ZipEntry entry : Collections.list(input.entries())) {
         var written = new ZipEntry(entry.getName());
         written.setTimeLocal(LocalDateTime.of(1980, 1, 1, 0, 0));

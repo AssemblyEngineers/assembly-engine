@@ -1,7 +1,7 @@
 package org.assemblyengine.build;
 
-import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.tree.ClassTree;
+import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.tree.MemberSelectTree;
 import com.sun.source.util.JavacTask;
 import com.sun.source.util.TreeScanner;
@@ -37,7 +37,15 @@ public abstract class PackageCycleCheck extends DefaultTask {
 
     var compiler = ToolProvider.getSystemJavaCompiler();
     try (var manager = compiler.getStandardFileManager(null, null, null)) {
-      var task = (JavacTask) compiler.getTask(null, manager, null, List.of("-proc:none"), null, manager.getJavaFileObjectsFromFiles(files));
+      var task =
+          (JavacTask)
+              compiler.getTask(
+                  null,
+                  manager,
+                  null,
+                  List.of("-proc:none"),
+                  null,
+                  manager.getJavaFileObjectsFromFiles(files));
       var units = new ArrayList<CompilationUnitTree>();
       task.parse().forEach(units::add);
 
@@ -71,7 +79,8 @@ public abstract class PackageCycleCheck extends DefaultTask {
           String name = imported.getQualifiedIdentifier().toString();
           if (!imported.isStatic() && name.endsWith(".*")) {
             String target = name.substring(0, name.length() - 2);
-            if (packages.contains(target) && !target.equals(source)) edges.putIfAbsent(target, file + ": " + name);
+            if (packages.contains(target) && !target.equals(source))
+              edges.putIfAbsent(target, file + ": " + name);
           }
           addEdge(types, source, edges, name, file);
         }
@@ -88,20 +97,32 @@ public abstract class PackageCycleCheck extends DefaultTask {
       var cycles = new ArrayList<String>();
       for (String start : packages) findCycles(start, start, graph, new ArrayList<>(), cycles);
 
-      if (!cycles.isEmpty()) throw new GradleException("packageCycleCheck: cycles:\n" + String.join("\n", cycles));
+      if (!cycles.isEmpty())
+        throw new GradleException("packageCycleCheck: cycles:\n" + String.join("\n", cycles));
     }
   }
 
-  private static void addEdge(Map<String, String> types, String source, Map<String, String> edges, String name, String file) {
+  private static void addEdge(
+      Map<String, String> types,
+      String source,
+      Map<String, String> edges,
+      String name,
+      String file) {
     for (var type : types.entrySet()) {
       String target = type.getValue();
-      if (!target.equals(source) && (name.equals(type.getKey()) || name.startsWith(type.getKey() + "."))) {
+      if (!target.equals(source)
+          && (name.equals(type.getKey()) || name.startsWith(type.getKey() + "."))) {
         edges.putIfAbsent(target, file + ": " + name);
       }
     }
   }
 
-  private static void findCycles(String start, String current, Map<String, Map<String, String>> graph, List<String> path, List<String> cycles) {
+  private static void findCycles(
+      String start,
+      String current,
+      Map<String, Map<String, String>> graph,
+      List<String> path,
+      List<String> cycles) {
     path.add(current);
 
     for (var edge : graph.getOrDefault(current, Map.of()).entrySet()) {

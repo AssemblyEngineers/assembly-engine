@@ -32,11 +32,19 @@ final class ServeRuntimeParity implements LspRuntimeReplay.TurnObserver {
   record Buffer(String text, int version) {}
 
   /// Runs the saved-edit comparison after replay has checked every actual transcript turn.
-  static void run(Path engine, Path fixture, Path site, List<String> command, UnaryOperator<String> expected)
+  static void run(
+      Path engine, Path fixture, Path site, List<String> command, UnaryOperator<String> expected)
       throws Exception {
     var parity = new ServeRuntimeParity(site);
-    LspRuntimeReplay.run(engine.getParent(), fixture, site, command, LspRuntimeConformance.TIMEOUT,
-        LspRuntimeProcess.Observation.ISOLATED, expected, parity);
+    LspRuntimeReplay.run(
+        engine.getParent(),
+        fixture,
+        site,
+        command,
+        LspRuntimeConformance.TIMEOUT,
+        LspRuntimeProcess.Observation.ISOLATED,
+        expected,
+        parity);
     parity.finish(() -> plan(engine, site, command));
   }
 
@@ -126,7 +134,9 @@ final class ServeRuntimeParity implements LspRuntimeReplay.TurnObserver {
     String path = path(change.path("textDocument").path("uri").asString());
     Buffer buffer = buffers.get(path);
     JsonNode edits = change.path("edits");
-    if (buffer == null || edit.path("documentChanges").size() != 1 || edits.size() != 1
+    if (buffer == null
+        || edit.path("documentChanges").size() != 1
+        || edits.size() != 1
         || change.path("textDocument").path("version").asInt() != buffer.version()) {
       throw new IOException("print edit does not target one open buffer");
     }
@@ -137,14 +147,20 @@ final class ServeRuntimeParity implements LspRuntimeReplay.TurnObserver {
       throw new IOException("print edit range is reversed");
     }
     editedPath = path;
-    offered = buffer.text().substring(0, start) + replacement.path("newText").asString() + buffer.text().substring(end);
+    offered =
+        buffer.text().substring(0, start)
+            + replacement.path("newText").asString()
+            + buffer.text().substring(end);
   }
 
   private static int offset(String text, JsonNode position) throws IOException {
     String[] lines = text.split("\n", -1);
     int line = position.path("line").asInt(-1);
     int column = position.path("character").asInt(-1);
-    if (line < 0 || line >= lines.length || column < 0 || column > lines[line].codePointCount(0, lines[line].length())) {
+    if (line < 0
+        || line >= lines.length
+        || column < 0
+        || column > lines[line].codePointCount(0, lines[line].length())) {
       throw new IOException("print edit position outside buffer");
     }
     int offset = 0;
@@ -173,7 +189,8 @@ final class ServeRuntimeParity implements LspRuntimeReplay.TurnObserver {
       throw new IOException("print edit did not reach its compile");
     }
     for (var entry : buffers.entrySet()) {
-      Files.writeString(site.resolve(entry.getKey()), entry.getValue().text(), StandardCharsets.UTF_8);
+      Files.writeString(
+          site.resolve(entry.getKey()), entry.getValue().text(), StandardCharsets.UTF_8);
     }
     JsonNode findings = planner.plan();
     requireParity(findings);
@@ -236,14 +253,21 @@ final class ServeRuntimeParity implements LspRuntimeReplay.TurnObserver {
     command.add("--json");
     command.add("plan");
     int word = serve.indexOf("serve");
-    if (word < 0 || serve.size() != word + 5 || !serve.get(word + 1).equals("--snapshot")
+    if (word < 0
+        || serve.size() != word + 5
+        || !serve.get(word + 1).equals("--snapshot")
         || !serve.get(word + 3).equals("--registry")) {
       throw new IOException("print parity requires both stored selectors");
     }
     command.addAll(serve.subList(word + 1, serve.size()));
     Path output = site.resolveSibling("plan.stdout");
     Path errors = site.resolveSibling("plan.stderr");
-    Process process = new ProcessBuilder(command).directory(site.toFile()).redirectOutput(output.toFile()).redirectError(errors.toFile()).start();
+    Process process =
+        new ProcessBuilder(command)
+            .directory(site.toFile())
+            .redirectOutput(output.toFile())
+            .redirectError(errors.toFile())
+            .start();
     if (!process.waitFor(LspRuntimeConformance.TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
       process.destroyForcibly();
       throw new IOException("planner timed out");

@@ -22,7 +22,9 @@ final class FixtureRoots {
 
   /// Runs a gate against its selected fixture tree without changing other concurrent gates.
   static <T> T withRoot(Path repository, Path fixtures, Operation<T> operation) throws IOException {
-    var selection = new Selection(repository.toAbsolutePath().normalize(), fixtures.toAbsolutePath().normalize());
+    var selection =
+        new Selection(
+            repository.toAbsolutePath().normalize(), fixtures.toAbsolutePath().normalize());
     return ScopedValue.where(SELECTED, selection).call(operation::get);
   }
 
@@ -45,7 +47,8 @@ final class FixtureRoots {
     return absolute.resolve("conformance/fixtures");
   }
 
-  /// Keeps finding locations repository-relative even when their bytes came from the generated view.
+  /// Keeps finding locations repository-relative even when their bytes came from the generated
+  /// view.
   static Path relativize(Path repository, Path file) {
     Path fixtures = fixtures(repository).toAbsolutePath().normalize();
     Path absolute = file.toAbsolutePath().normalize();
@@ -62,8 +65,11 @@ final class FixtureRoots {
       return SELECTED.get().fixtures();
     }
     String engine = System.getProperty("assembly.engineDir");
-    if (engine != null && Path.of(engine).toAbsolutePath().normalize().getParent().equals(absolute)) {
-      return Path.of(Objects.requireNonNull(System.getProperty("assembly.fixtureRoot"), "assembly.fixtureRoot"));
+    if (engine != null
+        && Path.of(engine).toAbsolutePath().normalize().getParent().equals(absolute)) {
+      return Path.of(
+          Objects.requireNonNull(
+              System.getProperty("assembly.fixtureRoot"), "assembly.fixtureRoot"));
     }
     return repository.resolve(FIXTURES);
   }

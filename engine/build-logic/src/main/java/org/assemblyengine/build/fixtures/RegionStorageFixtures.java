@@ -14,7 +14,8 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/// Checks saved-record precedence independently of the game and compares it with the snapshot fixtures.
+/// Checks saved-record precedence independently of the game and compares it with the snapshot
+/// fixtures.
 final class RegionStorageFixtures {
   static final String FILE = "region-storage.json";
 
@@ -25,12 +26,18 @@ final class RegionStorageFixtures {
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final Map<String, String> EXPECTED_STATUS =
       Map.of(
-          "snapshot-queued-full", "ok",
-          "snapshot-zero-entry-queued-record", "unsafe",
-          NEIGHBOR_CASE, "unsafe",
-          "snapshot-queued-record-absent", "unreadable",
-          "snapshot-held-corrupt-entry", "ok",
-          "snapshot-short-header-no-storage-read", "unreadable");
+          "snapshot-queued-full",
+          "ok",
+          "snapshot-zero-entry-queued-record",
+          "unsafe",
+          NEIGHBOR_CASE,
+          "unsafe",
+          "snapshot-queued-record-absent",
+          "unreadable",
+          "snapshot-held-corrupt-entry",
+          "ok",
+          "snapshot-short-header-no-storage-read",
+          "unreadable");
 
   private RegionStorageFixtures() {}
 
@@ -56,7 +63,8 @@ final class RegionStorageFixtures {
     checkScenarios(fixtures, scenarios, findings);
   }
 
-  private static void checkScenarios(Path fixtures, JsonNode scenarios, List<Finding> findings) throws IOException {
+  private static void checkScenarios(Path fixtures, JsonNode scenarios, List<Finding> findings)
+      throws IOException {
     var missing = new TreeSet<>(EXPECTED_STATUS.keySet());
     for (JsonNode scenario : scenarios) {
       String name = scenario.path("case").asString();
@@ -70,7 +78,12 @@ final class RegionStorageFixtures {
         continue;
       }
       Result result = input.get().evaluate();
-      checkDeclaredResult(name, scenario.path("expected_status").asString(), input.get().expectedLookups(), result, findings);
+      checkDeclaredResult(
+          name,
+          scenario.path("expected_status").asString(),
+          input.get().expectedLookups(),
+          result,
+          findings);
       checkSnapshotResult(fixtures, name, result.status(), findings);
     }
     for (String name : missing) {
@@ -78,23 +91,39 @@ final class RegionStorageFixtures {
     }
   }
 
-  private static void checkDeclaredResult(String name, String statedStatus, int statedLookups, Result result, List<Finding> findings) {
+  private static void checkDeclaredResult(
+      String name, String statedStatus, int statedLookups, Result result, List<Finding> findings) {
     if (!result.status().equals(statedStatus) || !EXPECTED_STATUS.get(name).equals(statedStatus)) {
-      findings.add(new Finding(PATH, 0, name + " computes " + result.status() + ", not " + statedStatus));
+      findings.add(
+          new Finding(PATH, 0, name + " computes " + result.status() + ", not " + statedStatus));
     }
     if (statedLookups != result.lookups()) {
-      findings.add(new Finding(PATH, 0, name + " must make " + result.lookups() + " storage lookup(s), not " + statedLookups));
+      findings.add(
+          new Finding(
+              PATH,
+              0,
+              name
+                  + " must make "
+                  + result.lookups()
+                  + " storage lookup(s), not "
+                  + statedLookups));
     }
   }
 
-  private static void checkSnapshotResult(Path fixtures, String name, String status, List<Finding> findings) throws IOException {
+  private static void checkSnapshotResult(
+      Path fixtures, String name, String status, List<Finding> findings) throws IOException {
     Path response = fixtures.resolve(name).resolve(SyncProtocolFixtures.RESPONSE);
     if (Files.isRegularFile(response)) {
       JsonNode answer = JSON.readTree(response);
       String actual = answer.path("chunks").path(0).path("status").asString();
       if (!status.equals(actual)) {
-        String path = SyncProtocolFixtures.FIXTURES + "/" + name + "/" + SyncProtocolFixtures.RESPONSE;
-        findings.add(new Finding(path, 0, "the chunk status is " + actual + ", but the region inputs require " + status));
+        String path =
+            SyncProtocolFixtures.FIXTURES + "/" + name + "/" + SyncProtocolFixtures.RESPONSE;
+        findings.add(
+            new Finding(
+                path,
+                0,
+                "the chunk status is " + actual + ", but the region inputs require " + status));
       }
     }
   }
@@ -118,7 +147,8 @@ final class RegionStorageFixtures {
       boolean neighborsFullValue = neighborsFull.asBoolean();
       JsonNode storageReads = scenario.path("storage_reads");
       int reads = storageReads.asInt(-1);
-      boolean hasNeighbor = scenario.has("neighbor_table_entry") || scenario.has("neighbor_storage_record");
+      boolean hasNeighbor =
+          scenario.has("neighbor_table_entry") || scenario.has("neighbor_storage_record");
       var neighbor =
           new RegionEntry(
               scenario.path("neighbor_table_entry").asString(),
@@ -160,7 +190,8 @@ final class RegionStorageFixtures {
         return new Result(neighborsFull ? "ok" : "unsafe", lookups);
       }
       RecordLookup adjacent = neighbor.get().lookup(false, bytes);
-      return new Result(adjacent.status() == RecordStatus.FULL ? "ok" : "unsafe", lookups + adjacent.lookups());
+      return new Result(
+          adjacent.status() == RecordStatus.FULL ? "ok" : "unsafe", lookups + adjacent.lookups());
     }
   }
 

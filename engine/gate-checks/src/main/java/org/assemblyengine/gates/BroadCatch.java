@@ -15,7 +15,8 @@ import java.util.Set;
 
 /// Refuses a `catch` clause that names `Exception`, `RuntimeException` or `Throwable`.
 @BugPattern(
-    summary = "Catching Exception, RuntimeException or Throwable hides faults; catch the specific type",
+    summary =
+        "Catching Exception, RuntimeException or Throwable hides faults; catch the specific type",
     severity = ERROR)
 public final class BroadCatch extends BugChecker implements CatchTreeMatcher {
   private static final Set<String> BROAD =
@@ -26,7 +27,6 @@ public final class BroadCatch extends BugChecker implements CatchTreeMatcher {
     Tree typeTree = tree.getParameter().getType();
     List<? extends Tree> alternatives =
         typeTree instanceof UnionTypeTree union ? union.getTypeAlternatives() : List.of(typeTree);
-
 
     for (Tree alternative : alternatives) {
       var type = com.google.errorprone.util.ASTHelpers.getType(alternative);

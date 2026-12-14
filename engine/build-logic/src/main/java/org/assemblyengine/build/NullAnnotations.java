@@ -34,7 +34,8 @@ record NullAnnotations(String nonNull, String nullable, String nonNullByDefault)
           "org.eclipse.jdt.annotation.NonNullByDefault",
           "org.springframework.lang.NonNullApi",
           "org.jspecify.annotations.NullMarked");
-  private static final String FALLBACK_NON_NULL_BY_DEFAULT = "org.eclipse.jdt.annotation.NonNullByDefault";
+  private static final String FALLBACK_NON_NULL_BY_DEFAULT =
+      "org.eclipse.jdt.annotation.NonNullByDefault";
 
   /// The annotations the classpath implies, or empty when the server leaves null analysis off.
   static Optional<NullAnnotations> onClasspath(List<Path> classpath) throws IOException {
@@ -57,21 +58,22 @@ record NullAnnotations(String nonNull, String nullable, String nonNullByDefault)
   /// annotation names and the null problems it raises to warnings.
   String preferences() {
     return """
-        org.eclipse.jdt.core.compiler.annotation.nullanalysis=enabled
-        org.eclipse.jdt.core.compiler.annotation.nonnull=%s
-        org.eclipse.jdt.core.compiler.annotation.nullable=%s
-        org.eclipse.jdt.core.compiler.annotation.nonnullbydefault=%s
-        org.eclipse.jdt.core.compiler.problem.nullReference=warning
-        org.eclipse.jdt.core.compiler.problem.potentialNullReference=warning
-        org.eclipse.jdt.core.compiler.problem.nullSpecViolation=warning
-        org.eclipse.jdt.core.compiler.problem.nullAnnotationInferenceConflict=warning
-        org.eclipse.jdt.core.compiler.annotation.missingNonNullByDefaultAnnotation=ignore
-        org.eclipse.jdt.core.compiler.problem.syntacticNullAnalysisForFields=enabled
-        """
+    org.eclipse.jdt.core.compiler.annotation.nullanalysis=enabled
+    org.eclipse.jdt.core.compiler.annotation.nonnull=%s
+    org.eclipse.jdt.core.compiler.annotation.nullable=%s
+    org.eclipse.jdt.core.compiler.annotation.nonnullbydefault=%s
+    org.eclipse.jdt.core.compiler.problem.nullReference=warning
+    org.eclipse.jdt.core.compiler.problem.potentialNullReference=warning
+    org.eclipse.jdt.core.compiler.problem.nullSpecViolation=warning
+    org.eclipse.jdt.core.compiler.problem.nullAnnotationInferenceConflict=warning
+    org.eclipse.jdt.core.compiler.annotation.missingNonNullByDefaultAnnotation=ignore
+    org.eclipse.jdt.core.compiler.problem.syntacticNullAnalysisForFields=enabled
+    """
         .formatted(nonNull, nullable, nonNullByDefault);
   }
 
-  private static Optional<String> firstOnClasspath(List<String> names, List<Path> classpath) throws IOException {
+  private static Optional<String> firstOnClasspath(List<String> names, List<Path> classpath)
+      throws IOException {
     for (String name : names) {
       if (holds(classpath, name.replace('.', '/') + ".class")) {
         return Optional.of(name);
@@ -83,7 +85,9 @@ record NullAnnotations(String nonNull, String nullable, String nonNullByDefault)
 
   private static boolean holds(List<Path> classpath, String classFile) throws IOException {
     for (Path entry : classpath) {
-      if (Files.isDirectory(entry) ? Files.isRegularFile(entry.resolve(classFile)) : inArchive(entry, classFile)) {
+      if (Files.isDirectory(entry)
+          ? Files.isRegularFile(entry.resolve(classFile))
+          : inArchive(entry, classFile)) {
         return true;
       }
     }

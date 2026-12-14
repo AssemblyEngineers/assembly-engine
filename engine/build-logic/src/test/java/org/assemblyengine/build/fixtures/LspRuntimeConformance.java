@@ -21,23 +21,45 @@ public final class LspRuntimeConformance {
 
   private LspRuntimeConformance() {}
 
-  /// One test for the forbidden-operation controls, one for the superseded running compiles and
-  /// one per fixture case, so a failure names the case and the others still run.
+  /// One test for the forbidden-operation controls, one for the superseded running compiles and one
+  /// per fixture case, so a failure names the case and the others still run.
   public static Stream<DynamicTest> tests(Path engineDir) throws IOException {
     Path engine = engineDir.toAbsolutePath();
-    var controls = DynamicTest.dynamicTest("forbidden-operation controls", () -> inTemporary(
-        "ae-lsp-operation-controls-", temporary -> LspOperationControls.verify(engine, temporary.resolve("site"), TIMEOUT)));
-    var running = DynamicTest.dynamicTest("superseded running compiles", () -> inTemporary(
-        "ae-lsp-running-compile-", temporary -> LspRunningCompile.verify(engine, temporary)));
-    Stream<DynamicTest> cases = LspRuntimeCases.enumerate(FixtureRoots.fromEngine(engine)).stream().map(fixture ->
-        DynamicTest.dynamicTest(fixture.getFileName().toString(), () -> inTemporary(
-            "ae-lsp-replay-", temporary -> replay(engine, fixture, temporary.resolve("site")))));
+    var controls =
+        DynamicTest.dynamicTest(
+            "forbidden-operation controls",
+            () ->
+                inTemporary(
+                    "ae-lsp-operation-controls-",
+                    temporary ->
+                        LspOperationControls.verify(engine, temporary.resolve("site"), TIMEOUT)));
+    var running =
+        DynamicTest.dynamicTest(
+            "superseded running compiles",
+            () ->
+                inTemporary(
+                    "ae-lsp-running-compile-",
+                    temporary -> LspRunningCompile.verify(engine, temporary)));
+    Stream<DynamicTest> cases =
+        LspRuntimeCases.enumerate(FixtureRoots.fromEngine(engine)).stream()
+            .map(fixture ->
+                DynamicTest.dynamicTest(
+                    fixture.getFileName().toString(),
+                    () ->
+                        inTemporary(
+                            "ae-lsp-replay-",
+                            temporary -> replay(engine, fixture, temporary.resolve("site")))));
     return Stream.concat(Stream.of(controls, running), cases);
   }
 
   /// Replays one case against the packaged server, observing its operation entries.
   private static void replay(Path engine, Path fixture, Path site) throws Exception {
-    LspRuntimeReplay.run(engine.getParent(), fixture, site, command(engine, fixture), TIMEOUT,
+    LspRuntimeReplay.run(
+        engine.getParent(),
+        fixture,
+        site,
+        command(engine, fixture),
+        TIMEOUT,
         LspRuntimeProcess.Observation.REQUIRED);
   }
 
@@ -67,7 +89,8 @@ public final class LspRuntimeConformance {
     Path staging = Files.createTempDirectory("ae-lsp-selectors-");
     try {
       var scenario =
-          LspRuntimeCases.materialize(FixtureRoots.fromEngine(engine), fixture, staging.resolve("site"));
+          LspRuntimeCases.materialize(
+              FixtureRoots.fromEngine(engine), fixture, staging.resolve("site"));
       Path stagedSite = staging.resolve("site");
       var selected = LspRuntimeCases.selected(scenario);
       var options = new ArrayList<String>();
@@ -90,21 +113,28 @@ public final class LspRuntimeConformance {
 
   /// The command that runs the packaged `ae` from the built jars, before its arguments.
   static List<String> cli(Path engine) {
-    String modulePath = String.join(File.pathSeparator, List.of(
-        engine.resolve("cli/build/libs/cli.jar").toString(),
-        engine.resolve("authoring/build/libs/authoring.jar").toString(),
-        engine.resolve("authoring-api/build/libs/authoring-api.jar").toString(),
-        engine.resolve("lsp/build/libs/lsp.jar").toString(),
-        engine.resolve("serve/build/libs/serve.jar").toString(),
-        engine.resolve("workspace/build/libs/workspace.jar").toString(),
-        engine.resolve("engine/build/libs/engine.jar").toString(),
-        engine.resolve("canonical-json/build/libs/canonical-json.jar").toString(),
-        engine.resolve("extension-api/build/libs/extension-api.jar").toString(),
-        engine.resolve("sync-protocol/build/libs/sync-protocol.jar").toString(),
-        engine.resolve("world/build/libs/world.jar").toString(),
-        engine.resolve("cli/build/library-jars").toString()));
+    String modulePath =
+        String.join(
+            File.pathSeparator,
+            List.of(
+                engine.resolve("cli/build/libs/cli.jar").toString(),
+                engine.resolve("authoring/build/libs/authoring.jar").toString(),
+                engine.resolve("authoring-api/build/libs/authoring-api.jar").toString(),
+                engine.resolve("lsp/build/libs/lsp.jar").toString(),
+                engine.resolve("serve/build/libs/serve.jar").toString(),
+                engine.resolve("workspace/build/libs/workspace.jar").toString(),
+                engine.resolve("engine/build/libs/engine.jar").toString(),
+                engine.resolve("canonical-json/build/libs/canonical-json.jar").toString(),
+                engine.resolve("extension-api/build/libs/extension-api.jar").toString(),
+                engine.resolve("sync-protocol/build/libs/sync-protocol.jar").toString(),
+                engine.resolve("world/build/libs/world.jar").toString(),
+                engine.resolve("cli/build/library-jars").toString()));
     String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-    return List.of(java, "--module-path", modulePath, "--module",
+    return List.of(
+        java,
+        "--module-path",
+        modulePath,
+        "--module",
         "org.assemblyengine.cli/org.assemblyengine.cli.Main");
   }
 

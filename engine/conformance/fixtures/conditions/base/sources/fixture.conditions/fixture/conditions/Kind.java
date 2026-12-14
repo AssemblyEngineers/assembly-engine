@@ -1,5 +1,7 @@
 package fixture.conditions;
 
+import java.util.List;
+import java.util.Map;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Role;
@@ -9,12 +11,10 @@ import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.space.BlockState;
-import java.util.List;
-import java.util.Map;
 
 /// The lowerer of every element kind of the component. A sweep kind lays one section of its block
-/// along the straight path from the first cell of its `from` to the first cell of its `to`, and
-/// the other kinds set their `at` box to their block.
+/// along the straight path from the first cell of its `from` to the first cell of its `to`, and the
+/// other kinds set their `at` box to their block.
 final class Kind implements Lowerer {
   static final Name FROM = new Name("from");
   static final Name TO = new Name("to");

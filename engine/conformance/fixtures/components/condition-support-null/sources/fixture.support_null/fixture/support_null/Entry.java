@@ -1,11 +1,11 @@
 package fixture.support_null;
 
+import java.util.List;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Registry;
 import org.assemblyengine.extension.api.SupportCondition;
 import org.assemblyengine.extension.api.space.Side;
-import java.util.List;
 
 public final class Entry implements Component {
   @Override

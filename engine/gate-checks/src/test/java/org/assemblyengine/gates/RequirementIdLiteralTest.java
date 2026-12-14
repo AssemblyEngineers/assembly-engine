@@ -8,7 +8,9 @@ class RequirementIdLiteralTest {
   @Test
   void refusesALiteralThatHoldsAnId() {
     CompilationTestHelper.newInstance(RequirementIdLiteral.class, getClass())
-        .addSourceLines("Ids.java", """
+        .addSourceLines(
+            "Ids.java",
+            """
             class Ids {
               // BUG: Diagnostic contains: requirement id
               static final String RULE = "R-INDEX-4";
@@ -31,7 +33,9 @@ class RequirementIdLiteralTest {
   @Test
   void acceptsTextThatOnlyLooksLikeAnId() {
     CompilationTestHelper.newInstance(RequirementIdLiteral.class, getClass())
-        .addSourceLines("Words.java", """
+        .addSourceLines(
+            "Words.java",
+            """
             class Words {
               static final String NO_NUMBER = "R-INDEX-";
               static final String NO_AREA = "R-4";

@@ -20,7 +20,8 @@ import tools.jackson.databind.ObjectMapper;
 
 /// The generator of the vanilla block pack and the check on its jar and source.
 class VanillaPackTest {
-  private static final Path REPOSITORY = Path.of(System.getProperty("assembly.engineDir")).getParent();
+  private static final Path REPOSITORY =
+      Path.of(System.getProperty("assembly.engineDir")).getParent();
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final String SOURCE =
       """
@@ -74,7 +75,8 @@ class VanillaPackTest {
     assertArrayEquals(VanillaPack.jar(blocks), VanillaPack.jar(blocks));
     assertArrayEquals(
         Files.readAllBytes(REPOSITORY.resolve(VanillaPack.JAR)),
-        VanillaPack.jar(VanillaPack.parse(Files.readString(REPOSITORY.resolve(VanillaPack.SOURCE))).blocks()));
+        VanillaPack.jar(
+            VanillaPack.parse(Files.readString(REPOSITORY.resolve(VanillaPack.SOURCE))).blocks()));
   }
 
   @Test
@@ -120,20 +122,45 @@ class VanillaPackTest {
       for (String fence : fences) {
         assertRule(families, fence, side, "true", "false", concat(gates, fences));
       }
-      assertRule(families, "minecraft:nether_brick_fence", side, "true", "false", concat(gates, List.of("minecraft:nether_brick_fence")));
+      assertRule(
+          families,
+          "minecraft:nether_brick_fence",
+          side,
+          "true",
+          "false",
+          concat(gates, List.of("minecraft:nether_brick_fence")));
       for (String pane : bars) {
-        assertRule(families, pane, side, "true", "false", concat(bars, List.of("minecraft:cobblestone_wall")));
+        assertRule(
+            families,
+            pane,
+            side,
+            "true",
+            "false",
+            concat(bars, List.of("minecraft:cobblestone_wall")));
       }
-      assertRule(families, "minecraft:cobblestone_wall", side, "low", "none", concat(concat(bars, gates), List.of("minecraft:cobblestone_wall")));
+      assertRule(
+          families,
+          "minecraft:cobblestone_wall",
+          side,
+          "low",
+          "none",
+          concat(concat(bars, gates), List.of("minecraft:cobblestone_wall")));
     }
 
-    for (String id : List.of("minecraft:oak_fence", "minecraft:spruce_fence", "minecraft:nether_brick_fence", "minecraft:glass_pane", "minecraft:iron_bars")) {
+    for (String id :
+        List.of(
+            "minecraft:oak_fence",
+            "minecraft:spruce_fence",
+            "minecraft:nether_brick_fence",
+            "minecraft:glass_pane",
+            "minecraft:iron_bars")) {
       assertEquals(sides, names(families.path(id).path("connections")), id);
       assertEquals(sides, names(families.path(id).path("mask").path("properties")), id);
     }
     // No family of a connection kind declares physics or any member beyond its rules and mask.
     families.propertyNames().forEach(id -> assertFalse(families.path(id).has("physics"), id));
-    assertEquals(List.of("connections", "mask", "post"), names(families.path("minecraft:cobblestone_wall")));
+    assertEquals(
+        List.of("connections", "mask", "post"), names(families.path("minecraft:cobblestone_wall")));
   }
 
   // Every family of a source with each kind, so a post or a `raises_post` on another kind, a post
@@ -144,40 +171,60 @@ class VanillaPackTest {
     JsonNode families = families(POSTS);
     String bareMask = "{\"fields\":[],\"properties\":[],\"transition\":[]}";
 
-    assertEquals(JSON.readTree("{\"lowered\":\"false\",\"property\":\"up\",\"raised\":\"true\"}"), families.path("minecraft:cobblestone_wall").path("post"));
+    assertEquals(
+        JSON.readTree("{\"lowered\":\"false\",\"property\":\"up\",\"raised\":\"true\"}"),
+        families.path("minecraft:cobblestone_wall").path("post"));
     for (String id : List.of("minecraft:oak_sign", "minecraft:torch")) {
-      assertEquals(JSON.readTree("{\"mask\":" + bareMask + ",\"raises_post\":true}"), families.path(id), id);
+      assertEquals(
+          JSON.readTree("{\"mask\":" + bareMask + ",\"raises_post\":true}"), families.path(id), id);
     }
     families
         .propertyNames()
-        .forEach(
-            id -> {
-              assertEquals(id.equals("minecraft:cobblestone_wall"), families.path(id).has("post"), id);
-              assertEquals(id.equals("minecraft:oak_sign") || id.equals("minecraft:torch"), families.path(id).has("raises_post"), id);
-            });
+        .forEach(id -> {
+          assertEquals(id.equals("minecraft:cobblestone_wall"), families.path(id).has("post"), id);
+          assertEquals(
+              id.equals("minecraft:oak_sign") || id.equals("minecraft:torch"),
+              families.path(id).has("raises_post"),
+              id);
+        });
     // No rule lists a block that raises a post as a neighbor.
     for (String side : List.of("east", "north", "south", "west")) {
-      assertFalse(blocks(families.path("minecraft:cobblestone_wall").path("connections").path(side)).contains("minecraft:torch"), side);
+      assertFalse(
+          blocks(families.path("minecraft:cobblestone_wall").path("connections").path(side))
+              .contains("minecraft:torch"),
+          side);
     }
   }
 
   // A block that raises a post may have any properties, so it is checked only to exist, and a block
   // of a connection kind's shape listed as one is reported.
   @Test
-  void aBlockThatRaisesAPostTheDumpLacksOrOfAConnectionShapeIsReportedAtItsLine() throws IOException {
+  void aBlockThatRaisesAPostTheDumpLacksOrOfAConnectionShapeIsReportedAtItsLine()
+      throws IOException {
     String source = read(VanillaPack.SOURCE);
     String mutated =
         source
             .replace("raises_post minecraft:torch\n", "raises_post minecraft:torchh\n")
-            .replace("raises_post minecraft:redstone_torch\n", "raises_post minecraft:redstone_torch\nraises_post minecraft:sandstone_wall\n")
+            .replace(
+                "raises_post minecraft:redstone_torch\n",
+                "raises_post minecraft:redstone_torch\nraises_post minecraft:sandstone_wall\n")
             .replace("wall minecraft:sandstone_wall\n", "");
     assertEquals(source.lines().count(), mutated.lines().count());
     Path site = repository(mutated, read(VanillaPack.REGISTRY));
 
     assertEquals(
         List.of(
-            VanillaPack.SOURCE + ":" + line(mutated, "raises_post minecraft:torchh") + ": minecraft:torchh is no block of the registry dump " + VanillaPack.REGISTRY,
-            VanillaPack.SOURCE + ":" + line(mutated, "raises_post minecraft:sandstone_wall") + ": minecraft:sandstone_wall has the shape of wall in " + VanillaPack.REGISTRY + " and is listed as raises_post"),
+            VanillaPack.SOURCE
+                + ":"
+                + line(mutated, "raises_post minecraft:torchh")
+                + ": minecraft:torchh is no block of the registry dump "
+                + VanillaPack.REGISTRY,
+            VanillaPack.SOURCE
+                + ":"
+                + line(mutated, "raises_post minecraft:sandstone_wall")
+                + ": minecraft:sandstone_wall has the shape of wall in "
+                + VanillaPack.REGISTRY
+                + " and is listed as raises_post"),
         VanillaPack.check(site).stream().map(Finding::toString).toList());
   }
 
@@ -187,10 +234,14 @@ class VanillaPackTest {
     String bareMask = "{\"fields\":[],\"properties\":[],\"transition\":[]}";
 
     assertEquals(
-        JSON.readTree("{\"mask\":" + bareMask + ",\"physics\":{\"role\":\"falls\"}}"), families.path("minecraft:sand"));
+        JSON.readTree("{\"mask\":" + bareMask + ",\"physics\":{\"role\":\"falls\"}}"),
+        families.path("minecraft:sand"));
     assertEquals(
-        JSON.readTree("{\"mask\":" + bareMask + ",\"physics\":{\"role\":\"falls\"}}"), families.path("minecraft:anvil"));
-    assertEquals(JSON.readTree("{\"mask\":" + bareMask + ",\"physics\":{\"role\":\"log\"}}"), families.path("minecraft:oak_log"));
+        JSON.readTree("{\"mask\":" + bareMask + ",\"physics\":{\"role\":\"falls\"}}"),
+        families.path("minecraft:anvil"));
+    assertEquals(
+        JSON.readTree("{\"mask\":" + bareMask + ",\"physics\":{\"role\":\"log\"}}"),
+        families.path("minecraft:oak_log"));
     assertEquals(
         JSON.readTree(
             "{\"mask\":{\"fields\":[],\"properties\":[\"distance\"],\"transition\":[]},"
@@ -203,7 +254,10 @@ class VanillaPackTest {
     JsonNode families = families(PHYSICS);
 
     for (String side : List.of("east", "north", "south", "west")) {
-      assertEquals(List.of("minecraft:oak_fence"), blocks(families.path("minecraft:oak_fence").path("connections").path(side)), side);
+      assertEquals(
+          List.of("minecraft:oak_fence"),
+          blocks(families.path("minecraft:oak_fence").path("connections").path(side)),
+          side);
       assertEquals(
           List.of("minecraft:glass_pane", "minecraft:cobblestone_wall"),
           blocks(families.path("minecraft:glass_pane").path("connections").path(side)),
@@ -213,19 +267,25 @@ class VanillaPackTest {
           blocks(families.path("minecraft:cobblestone_wall").path("connections").path(side)),
           side);
     }
-    var connecting = List.of("minecraft:cobblestone_wall", "minecraft:glass_pane", "minecraft:oak_fence");
-    families.propertyNames().forEach(id -> assertEquals(connecting.contains(id), !families.path(id).has("physics"), id));
+    var connecting =
+        List.of("minecraft:cobblestone_wall", "minecraft:glass_pane", "minecraft:oak_fence");
+    families
+        .propertyNames()
+        .forEach(
+            id -> assertEquals(connecting.contains(id), !families.path(id).has("physics"), id));
   }
 
   // A falling block of no shape the dump can check is only checked to exist, a log has exactly
-  // `axis`, and the leaf list is held complete, a leaf listed as a falling block included. A falling
+  // `axis`, and the leaf list is held complete, a leaf listed as a falling block included. A
+  // falling
   // block or a log the source drops gives no finding, since the dump holds no tags to find it by.
   @Test
   void aPhysicsSourceThatDisagreesWithTheRegistryDumpIsReportedAtItsLine() throws IOException {
     String source = read(VanillaPack.SOURCE);
     String mutated =
         source
-            .replace("falls minecraft:anvil\n", "falls minecraft:anvil\nfalls minecraft:birch_leaves\n")
+            .replace(
+                "falls minecraft:anvil\n", "falls minecraft:anvil\nfalls minecraft:birch_leaves\n")
             .replace("leaf minecraft:birch_leaves\n", "")
             .replace("falls minecraft:sand\n", "falls minecraft:sandd\n")
             .replace("log minecraft:acacia_log\n", "log minecraft:acacia_leaves\n")
@@ -238,10 +298,26 @@ class VanillaPackTest {
     String dump = " in " + VanillaPack.REGISTRY;
     assertEquals(
         List.of(
-            VanillaPack.SOURCE + ":" + line(mutated, "falls minecraft:sandd") + ": minecraft:sandd is no block of the registry dump " + VanillaPack.REGISTRY,
-            VanillaPack.SOURCE + ":" + line(mutated, "log minecraft:acacia_leaves") + ": minecraft:acacia_leaves does not have the properties and values of a log" + dump,
-            VanillaPack.SOURCE + ":" + line(mutated, "falls minecraft:birch_leaves") + ": minecraft:birch_leaves has the shape of leaf" + dump + " and is listed as falls",
-            VanillaPack.SOURCE + ":0: minecraft:oak_leaves has the properties and values of a leaf" + dump + " and is not listed"),
+            VanillaPack.SOURCE
+                + ":"
+                + line(mutated, "falls minecraft:sandd")
+                + ": minecraft:sandd is no block of the registry dump "
+                + VanillaPack.REGISTRY,
+            VanillaPack.SOURCE
+                + ":"
+                + line(mutated, "log minecraft:acacia_leaves")
+                + ": minecraft:acacia_leaves does not have the properties and values of a log"
+                + dump,
+            VanillaPack.SOURCE
+                + ":"
+                + line(mutated, "falls minecraft:birch_leaves")
+                + ": minecraft:birch_leaves has the shape of leaf"
+                + dump
+                + " and is listed as falls",
+            VanillaPack.SOURCE
+                + ":0: minecraft:oak_leaves has the properties and values of a leaf"
+                + dump
+                + " and is not listed"),
         VanillaPack.check(site).stream().map(Finding::toString).toList());
   }
 
@@ -308,11 +384,15 @@ class VanillaPackTest {
 
   @Test
   void theNetherBrickFenceConnectsToNoWoodenFence() {
-    JsonNode south = families(SOURCE).path("minecraft:nether_brick_fence").path("connections").path("south");
+    JsonNode south =
+        families(SOURCE).path("minecraft:nether_brick_fence").path("connections").path("south");
 
     // Its gates are there, which the game connects to every fence, and no wooden fence is.
     assertEquals(
-        List.of("minecraft:oak_fence_gate east", "minecraft:oak_fence_gate west", "minecraft:nether_brick_fence"),
+        List.of(
+            "minecraft:oak_fence_gate east",
+            "minecraft:oak_fence_gate west",
+            "minecraft:nether_brick_fence"),
         List.of(neighbor(south, 0), neighbor(south, 1), neighbor(south, 2)));
     assertEquals("sturdy north", neighbor(south, 3));
     assertEquals(4, south.path("neighbors").size());
@@ -323,8 +403,11 @@ class VanillaPackTest {
     JsonNode west = families(SOURCE).path("minecraft:glass_pane").path("connections").path("west");
 
     assertEquals(
-        List.of("minecraft:glass_pane", "minecraft:iron_bars", "minecraft:cobblestone_wall"), blocks(west));
-    assertEquals(blocks(west), blocks(families(SOURCE).path("minecraft:iron_bars").path("connections").path("west")));
+        List.of("minecraft:glass_pane", "minecraft:iron_bars", "minecraft:cobblestone_wall"),
+        blocks(west));
+    assertEquals(
+        blocks(west),
+        blocks(families(SOURCE).path("minecraft:iron_bars").path("connections").path("west")));
   }
 
   @Test
@@ -343,7 +426,8 @@ class VanillaPackTest {
             "minecraft:cobblestone_wall"),
         blocks(east));
     assertEquals(List.of("east", "north", "south", "west"), names(wall.path("connections")));
-    assertEquals(List.of("east", "north", "south", "west"), names(wall.path("mask").path("properties")));
+    assertEquals(
+        List.of("east", "north", "south", "west"), names(wall.path("mask").path("properties")));
   }
 
   @Test
@@ -367,9 +451,12 @@ class VanillaPackTest {
             VanillaPack.SOURCE + ":4: minecraft:a_wall is out of order",
             VanillaPack.SOURCE + ":5: minecraft:a_wall is listed twice",
             VanillaPack.SOURCE + ":6: minecraft:c is out of order",
-            VanillaPack.SOURCE + ":7: is not a kind of the vanilla pack, a space and a minecraft block id",
-            VanillaPack.SOURCE + ":8: is not a kind of the vanilla pack, a space and a minecraft block id",
-            VanillaPack.SOURCE + ":9: is not a kind of the vanilla pack, a space and a minecraft block id"),
+            VanillaPack.SOURCE
+                + ":7: is not a kind of the vanilla pack, a space and a minecraft block id",
+            VanillaPack.SOURCE
+                + ":8: is not a kind of the vanilla pack, a space and a minecraft block id",
+            VanillaPack.SOURCE
+                + ":9: is not a kind of the vanilla pack, a space and a minecraft block id"),
         source.findings().stream().map(Finding::toString).toList());
   }
 
@@ -379,7 +466,10 @@ class VanillaPackTest {
     String dump = read(VanillaPack.REGISTRY);
 
     // A block the dump lacks, a block of another shape, and a block of a shape that is not listed.
-    String wrongShape = source.replace("wall minecraft:andesite_wall\n", "wall minecraft:andesite_wall\nwall minecraft:oak_fence_gate\n");
+    String wrongShape =
+        source.replace(
+            "wall minecraft:andesite_wall\n",
+            "wall minecraft:andesite_wall\nwall minecraft:oak_fence_gate\n");
     wrongShape = wrongShape.replace("gate minecraft:oak_fence_gate\n", "");
     wrongShape = wrongShape.replace("bars minecraft:iron_bars\n", "bars minecraft:iron_barz\n");
     wrongShape = wrongShape.replace("wooden_fence minecraft:oak_fence\n", "");
@@ -387,15 +477,35 @@ class VanillaPackTest {
 
     List<String> findings = VanillaPack.check(site).stream().map(Finding::toString).toList();
 
-    assertTrue(findings.stream().anyMatch(f -> f.endsWith("minecraft:iron_barz is no block of the registry dump " + VanillaPack.REGISTRY)), findings.toString());
-    assertTrue(findings.stream().anyMatch(f -> f.endsWith("minecraft:oak_fence_gate does not have the properties and values of a wall in " + VanillaPack.REGISTRY)), findings.toString());
     assertTrue(
         findings.stream()
-            .anyMatch(f -> f.endsWith("minecraft:oak_fence has the properties and values of a bars in " + VanillaPack.REGISTRY + " and is not listed")),
+            .anyMatch(f ->
+                f.endsWith(
+                    "minecraft:iron_barz is no block of the registry dump "
+                        + VanillaPack.REGISTRY)),
         findings.toString());
     assertTrue(
         findings.stream()
-            .anyMatch(f -> f.endsWith("minecraft:iron_bars has the properties and values of a bars in " + VanillaPack.REGISTRY + " and is not listed")),
+            .anyMatch(f ->
+                f.endsWith(
+                    "minecraft:oak_fence_gate does not have the properties and values of a wall in "
+                        + VanillaPack.REGISTRY)),
+        findings.toString());
+    assertTrue(
+        findings.stream()
+            .anyMatch(f ->
+                f.endsWith(
+                    "minecraft:oak_fence has the properties and values of a bars in "
+                        + VanillaPack.REGISTRY
+                        + " and is not listed")),
+        findings.toString());
+    assertTrue(
+        findings.stream()
+            .anyMatch(f ->
+                f.endsWith(
+                    "minecraft:iron_bars has the properties and values of a bars in "
+                        + VanillaPack.REGISTRY
+                        + " and is not listed")),
         findings.toString());
   }
 
@@ -407,7 +517,11 @@ class VanillaPackTest {
     Files.write(site.resolve(VanillaPack.JAR), jar);
 
     assertEquals(
-        List.of(VanillaPack.JAR + ":0: is not what the generator writes for " + VanillaPack.SOURCE + "; run vanillaPackGenerate and commit the jar"),
+        List.of(
+            VanillaPack.JAR
+                + ":0: is not what the generator writes for "
+                + VanillaPack.SOURCE
+                + "; run vanillaPackGenerate and commit the jar"),
         VanillaPack.check(site).stream().map(Finding::toString).toList());
   }
 
@@ -417,7 +531,10 @@ class VanillaPackTest {
     Files.createDirectories(site);
 
     assertEquals(
-        List.of(VanillaPack.SOURCE + ":0: is missing", VanillaPack.REGISTRY + ":0: is missing", VanillaPack.JAR + ":0: is missing"),
+        List.of(
+            VanillaPack.SOURCE + ":0: is missing",
+            VanillaPack.REGISTRY + ":0: is missing",
+            VanillaPack.JAR + ":0: is missing"),
         VanillaPack.check(site).stream().map(Finding::toString).toList());
   }
 
@@ -431,7 +548,9 @@ class VanillaPackTest {
 
     assertEquals(List.of(), VanillaPack.generate(site));
     assertEquals(List.of(), VanillaPack.check(site));
-    assertArrayEquals(Files.readAllBytes(REPOSITORY.resolve(VanillaPack.JAR)), Files.readAllBytes(site.resolve(VanillaPack.JAR)));
+    assertArrayEquals(
+        Files.readAllBytes(REPOSITORY.resolve(VanillaPack.JAR)),
+        Files.readAllBytes(site.resolve(VanillaPack.JAR)));
   }
 
   private Path repository(String source, String dump) throws IOException {
@@ -454,7 +573,8 @@ class VanillaPackTest {
     assertTrue(lines.remove(kind + " " + id), id);
     int at = 0;
     for (int i = 0; i < lines.size(); i++) {
-      if (lines.get(i).startsWith("falls ") && lines.get(i).substring("falls ".length()).compareTo(id) < 0) {
+      if (lines.get(i).startsWith("falls ")
+          && lines.get(i).substring("falls ".length()).compareTo(id) < 0) {
         at = i + 1;
       }
     }
@@ -488,7 +608,13 @@ class VanillaPackTest {
   }
 
   // The rule has the neighbors and then the sturdy entry of the face toward the block.
-  private static void assertRule(JsonNode families, String id, String side, String connected, String unconnected, List<String> neighbors) {
+  private static void assertRule(
+      JsonNode families,
+      String id,
+      String side,
+      String connected,
+      String unconnected,
+      List<String> neighbors) {
     JsonNode rule = families.path(id).path("connections").path(side);
     String at = id + " " + side;
 
@@ -497,7 +623,10 @@ class VanillaPackTest {
     assertEquals(unconnected, rule.path("unconnected").asString(), at);
     assertEquals(
         concat(neighbors, List.of("sturdy " + opposite(side))),
-        Stream.iterate(0, i -> i + 1).limit(rule.path("neighbors").size()).map(i -> neighbor(rule, i)).toList(),
+        Stream.iterate(0, i -> i + 1)
+            .limit(rule.path("neighbors").size())
+            .map(i -> neighbor(rule, i))
+            .toList(),
         at);
   }
 

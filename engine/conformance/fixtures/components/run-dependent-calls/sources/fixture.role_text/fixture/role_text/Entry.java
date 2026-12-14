@@ -10,6 +10,8 @@ import org.assemblyengine.extension.api.SpatialClass;
 public final class Entry implements Component {
   @Override
   public void register(Registry registry) {
-    registry.role(new RoleDeclaration(new Name("body"), SpatialClass.BODY, Scope.UNSCOPED)).toString();
+    registry
+        .role(new RoleDeclaration(new Name("body"), SpatialClass.BODY, Scope.UNSCOPED))
+        .toString();
   }
 }

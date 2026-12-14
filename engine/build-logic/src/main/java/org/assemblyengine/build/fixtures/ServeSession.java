@@ -30,28 +30,40 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /// One session case of the `ae serve` fixtures, replayed by a model of the contract: the client
-/// lines are read in the transcript format of the language server's fixtures, each design file is parsed with the language
-/// grammar at each compile barrier, and every server line is compared with what the model sends.
-/// The model answers `initialize`, `shutdown` and the requests of `ae/workspace/`, `ae/tool/` and
-/// `ae/job/` exactly, and holds a diagnostics notification to its uri, its version and whether it
-/// has diagnostics, since what a diagnostic says is the language server’s responsibility. A session starts with no stored file
-/// selected, so a compile runs the checks that need none, and a design binds to `kinds.txt`.
+/// lines are read in the transcript format of the language server's fixtures, each design file is
+/// parsed with the language grammar at each compile barrier, and every server line is compared with
+/// what the model sends. The model answers `initialize`, `shutdown` and the requests of
+/// `ae/workspace/`, `ae/tool/` and `ae/job/` exactly, and holds a diagnostics notification to its
+/// uri, its version and whether it has diagnostics, since what a diagnostic says is the language
+/// server’s responsibility. A session starts with no stored file selected, so a compile runs the
+/// checks that need none, and a design binds to `kinds.txt`.
 final class ServeSession {
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final String URI = "file:///site/";
   private static final String LIBRARIES = ".ae/libraries/";
-  private static final List<String> FILES = List.of("case.txt", "scenario.json", "client.jsonl", "server.jsonl", "site", "kinds.txt");
-  private static final Set<String> KERNEL_BLOCKS = Set.of("site", "protection", "owns", "downgrade", "view");
+  private static final List<String> FILES =
+      List.of("case.txt", "scenario.json", "client.jsonl", "server.jsonl", "site", "kinds.txt");
+  private static final Set<String> KERNEL_BLOCKS =
+      Set.of("site", "protection", "owns", "downgrade", "view");
 
   /// What every session case is checked against: the grammar, the capabilities of `ae lsp`, the
   /// member `ae serve` adds to them, and the schema of each method's result.
-  record Contracts(Language language, JsonNode lspCapabilities, JsonNode serveMember, Map<String, ContractSchemas.Loaded> schemas) {}
+  record Contracts(
+      Language language,
+      JsonNode lspCapabilities,
+      JsonNode serveMember,
+      Map<String, ContractSchemas.Loaded> schemas) {}
 
   /// Where a case is: the repository, the case's path for findings, and its directory.
   record Repository(Path repository, String path, Path directory) {}
 
   // A compile that bound: the compile number, its identity, the versions and the sources by path.
-  private record Bound(int compile, String snapshot, ObjectNode versions, Map<String, Language.Source> sources, Set<String> data) {}
+  private record Bound(
+      int compile,
+      String snapshot,
+      ObjectNode versions,
+      Map<String, Language.Source> sources,
+      Set<String> data) {}
 
   // A server line the model expects: an exact line, with the method whose result schema it is
   // checked against, or a diagnostics notification held to its uri, version and whether it has
@@ -71,7 +83,9 @@ final class ServeSession {
     }
 
     static Reply error(int code, String message) {
-      return new Reply(Optional.empty(), Optional.of(JSON.createObjectNode().put("code", code).put("message", message)));
+      return new Reply(
+          Optional.empty(),
+          Optional.of(JSON.createObjectNode().put("code", code).put("message", message)));
     }
 
     static Reply error(int code, String message, String member, String value) {
@@ -99,7 +113,8 @@ final class ServeSession {
   private boolean changed;
   private boolean selected;
   // The edits print offered for a document since its last change, which a client may apply.
-  private final Map<String, List<JsonNode>> offered = new TreeMap<>(ReferenceJson::compareCodePoints);
+  private final Map<String, List<JsonNode>> offered =
+      new TreeMap<>(ReferenceJson::compareCodePoints);
   private int compiles;
   private boolean stale = true;
   private Optional<Bound> retained = Optional.empty();
@@ -116,7 +131,8 @@ final class ServeSession {
   }
 
   /// Replays one session case and returns the situations it shows.
-  static Set<String> check(Repository at, Contracts contracts, List<Finding> findings) throws IOException {
+  static Set<String> check(Repository at, Contracts contracts, List<Finding> findings)
+      throws IOException {
     var session = new ServeSession(at, contracts, findings);
     session.run();
     return session.facts;
@@ -130,7 +146,10 @@ final class ServeSession {
       }
     }
 
-    declared = ServeKinds.read(path + "/kinds.txt", Files.readAllLines(directory.resolve("kinds.txt"), StandardCharsets.UTF_8));
+    declared =
+        ServeKinds.read(
+            path + "/kinds.txt",
+            Files.readAllLines(directory.resolve("kinds.txt"), StandardCharsets.UTF_8));
     findings.addAll(declared.problems());
     JsonNode scenario = JSON.readTree(Files.readAllBytes(directory.resolve("scenario.json")));
     if (!declared.problems().isEmpty() || !scenario(scenario)) {
@@ -141,7 +160,10 @@ final class ServeSession {
     disk = work.resolve("site");
     try {
       for (JsonNode base : scenario.path("base")) {
-        copy(FixtureRoots.resolve(repository, "engine/conformance/fixtures").resolve(base.asString()), true);
+        copy(
+            FixtureRoots.resolve(repository, "engine/conformance/fixtures")
+                .resolve(base.asString()),
+            true);
       }
       copy(directory.resolve("site"), false);
       replay(scenario);
@@ -152,19 +174,27 @@ final class ServeSession {
 
   // The scenario selects both stored files or neither and can mark a bound checkpoint incomplete.
   private boolean scenario(JsonNode scenario) {
-    if (!scenario.path("base").isArray() || !scenario.path("turns").isArray() || scenario.path("turns").isEmpty()) {
+    if (!scenario.path("base").isArray()
+        || !scenario.path("turns").isArray()
+        || scenario.path("turns").isEmpty()) {
       fail("scenario.json", "needs base and nonempty turns arrays");
       return false;
     }
     selected = scenario.path("inputs").path("snapshot").asBoolean(true);
     if (selected != scenario.path("inputs").path("registry").asBoolean(true)) {
-      fail("scenario.json", "must select both stored files or neither, since the model compiles with both or without them");
+      fail(
+          "scenario.json",
+          "must select both stored files or neither, since the model compiles with both or without them");
       return false;
     }
     facts.add(selected ? "stored-files-selected" : "no-stored-file");
     for (JsonNode turn : scenario.path("turns")) {
-      if (turn.has("disk") || !turn.path("client").isIntegralNumber() || !turn.path("server").isIntegralNumber()) {
-        fail("scenario.json", "a turn holds client and server counts, an optional compile, and no disk changes");
+      if (turn.has("disk")
+          || !turn.path("client").isIntegralNumber()
+          || !turn.path("server").isIntegralNumber()) {
+        fail(
+            "scenario.json",
+            "a turn holds client and server counts, an optional compile, and no disk changes");
         return false;
       }
       if (turn.has("legacyRetained") && !legacyRetainedShape(turn.path("legacyRetained"))) {
@@ -183,10 +213,13 @@ final class ServeSession {
         || !legacy.path("authoringDeclarations").isBoolean()
         || legacy.has("inputsCaptured") && !legacy.path("inputsCaptured").isBoolean()
         || legacy.size() != (legacy.has("inputsCaptured") ? 3 : 2)) {
-      fail("scenario.json", "legacyRetained must hold boolean bindingNumber and authoringDeclarations members and an optional boolean inputsCaptured member");
+      fail(
+          "scenario.json",
+          "legacyRetained must hold boolean bindingNumber and authoringDeclarations members and an optional boolean inputsCaptured member");
       return false;
     }
-    if (legacy.path("bindingNumber").asBoolean() && legacy.path("authoringDeclarations").asBoolean()
+    if (legacy.path("bindingNumber").asBoolean()
+        && legacy.path("authoringDeclarations").asBoolean()
         && legacy.path("inputsCaptured").asBoolean(true)) {
       fail("scenario.json", "legacyRetained must mark at least one retained declaration as absent");
       return false;
@@ -195,8 +228,10 @@ final class ServeSession {
   }
 
   private void replay(JsonNode scenario) throws IOException {
-    List<String> client = Files.readAllLines(directory.resolve("client.jsonl"), StandardCharsets.UTF_8);
-    List<String> server = Files.readAllLines(directory.resolve("server.jsonl"), StandardCharsets.UTF_8);
+    List<String> client =
+        Files.readAllLines(directory.resolve("client.jsonl"), StandardCharsets.UTF_8);
+    List<String> server =
+        Files.readAllLines(directory.resolve("server.jsonl"), StandardCharsets.UTF_8);
     int ci = 0;
     int si = 0;
     for (JsonNode turn : scenario.path("turns")) {
@@ -240,7 +275,8 @@ final class ServeSession {
     return true;
   }
 
-  private boolean receive(int number, String line, List<Expected> expected, boolean barrier) throws IOException {
+  private boolean receive(int number, String line, List<Expected> expected, boolean barrier)
+      throws IOException {
     if (!canonical(line)) {
       fail("client.jsonl", "line " + number + " is not canonical JSON");
       return false;
@@ -260,12 +296,18 @@ final class ServeSession {
       case "ae/tool/move" -> facts.add("tool-move-ignored");
       default -> {
         if (barrier || changed) {
-          fail("client.jsonl", "line " + number + " sends a request in a turn that changes the inputs or compiles; it belongs to a turn after the compile");
+          fail(
+              "client.jsonl",
+              "line "
+                  + number
+                  + " sends a request in a turn that changes the inputs or compiles; it belongs to a turn after the compile");
           return false;
         }
         Optional<Reply> reply = request(method, params);
         if (reply.isEmpty()) {
-          fail("client.jsonl", "line " + number + " sends `" + method + "`, which the serve model does not answer");
+          fail(
+              "client.jsonl",
+              "line " + number + " sends `" + method + "`, which the serve model does not answer");
           return false;
         }
         expected.add(response(id, reply.get(), method));
@@ -294,10 +336,13 @@ final class ServeSession {
   private Reply initialize(JsonNode params) {
     JsonNode options = params.path("initializationOptions").path("ae");
     if (options.has("context")) {
-      fail("client.jsonl", "an initialize with a context is the language server’s responsibility, which the serve model does not answer");
+      fail(
+          "client.jsonl",
+          "an initialize with a context is the language server’s responsibility, which the serve model does not answer");
     }
     boolean offered = false;
-    for (JsonNode encoding : params.path("capabilities").path("general").path("positionEncodings")) {
+    for (JsonNode encoding :
+        params.path("capabilities").path("general").path("positionEncodings")) {
       offered |= encoding.asString("").equals("utf-32");
     }
 
@@ -307,8 +352,15 @@ final class ServeSession {
       return Reply.error(-32602, "Invalid params");
     }
     JsonNode limit = serve.path("compileLimit");
-    if (!limit.isMissingNode() && !(limit.isIntegralNumber() && limit.canConvertToLong() && limit.asLong() >= 1 && limit.asLong() <= 86400)) {
-      facts.add(!limit.isIntegralNumber() ? "limit-not-integer" : limit.asLong() < 1 ? "limit-below" : "limit-above");
+    if (!limit.isMissingNode()
+        && !(limit.isIntegralNumber()
+            && limit.canConvertToLong()
+            && limit.asLong() >= 1
+            && limit.asLong() <= 86400)) {
+      facts.add(
+          !limit.isIntegralNumber()
+              ? "limit-not-integer"
+              : limit.asLong() < 1 ? "limit-below" : "limit-above");
       return Reply.error(-32602, "Invalid params");
     }
 
@@ -317,7 +369,8 @@ final class ServeSession {
     utf32 = offered;
     ObjectNode capabilities = (ObjectNode) contracts.lspCapabilities().deepCopy();
     capabilities.put("positionEncoding", offered ? "utf-32" : "utf-16");
-    ((ObjectNode) capabilities.path("experimental").path("ae")).set("serve", contracts.serveMember());
+    ((ObjectNode) capabilities.path("experimental").path("ae"))
+        .set("serve", contracts.serveMember());
     ObjectNode result = JSON.createObjectNode();
     result.set("capabilities", capabilities);
     return Reply.of(result);
@@ -325,7 +378,10 @@ final class ServeSession {
 
   private void change(JsonNode params) throws IOException {
     JsonNode document = params.path("textDocument");
-    String text = document.has("text") ? document.path("text").asString() : params.path("contentChanges").path(0).path("text").asString();
+    String text =
+        document.has("text")
+            ? document.path("text").asString()
+            : params.path("contentChanges").path(0).path("text").asString();
     String file = relative(document.path("uri").asString());
     applied(file, text);
     buffers.put(file, new Buffer(text, document.path("version").asInt()));
@@ -346,14 +402,20 @@ final class ServeSession {
         return;
       }
     }
-    fail("client.jsonl", "the change of " + file + " after print offered an edit is not the text of one of those edits applied");
+    fail(
+        "client.jsonl",
+        "the change of "
+            + file
+            + " after print offered an edit is not the text of one of those edits applied");
   }
 
   private String apply(String text, JsonNode edit) {
     int[] points = text.codePoints().toArray();
     int from = offset(points, edit.path("range").path("start"));
     int to = offset(points, edit.path("range").path("end"));
-    return new String(points, 0, from) + edit.path("newText").asString() + new String(points, to, points.length - to);
+    return new String(points, 0, from)
+        + edit.path("newText").asString()
+        + new String(points, to, points.length - to);
   }
 
   // The code point index of an LSP position in the negotiated encoding.
@@ -366,7 +428,9 @@ final class ServeSession {
       }
     }
     int units = 0;
-    while (index < text.length && text[index] != '\n' && units < position.path("character").asInt()) {
+    while (index < text.length
+        && text[index] != '\n'
+        && units < position.path("character").asInt()) {
       units += utf32 ? 1 : Character.charCount(text[index]);
       index++;
     }
@@ -400,7 +464,8 @@ final class ServeSession {
     if (misnamedBoundary(disk, true)) broken.add("site.ae");
     JsonNode lock = JSON.readTree(Files.readAllBytes(disk.resolve("ae.lock")));
     for (var library : lock.path("libraries").properties()) {
-      Path owner = disk.resolve(LIBRARIES + library.getValue().asString().substring("sha256:".length()));
+      Path owner =
+          disk.resolve(LIBRARIES + library.getValue().asString().substring("sha256:".length()));
       if (misnamedBoundary(owner, false)) broken.add("site.ae");
     }
 
@@ -409,7 +474,8 @@ final class ServeSession {
     paths.addAll(published);
     for (String file : paths) {
       Buffer buffer = buffers.get(file);
-      expected.add(new Diagnostics(file, buffer == null ? null : buffer.version(), broken.contains(file)));
+      expected.add(
+          new Diagnostics(file, buffer == null ? null : buffer.version(), broken.contains(file)));
     }
     published.clear();
     published.addAll(broken);
@@ -417,7 +483,8 @@ final class ServeSession {
     Set<String> data = dataInputs();
     stale = !broken.isEmpty();
     if (broken.isEmpty() && binds(sources, data)) {
-      retained = Optional.of(new Bound(compiles, identity(sources, data), versions(), sources, data));
+      retained =
+          Optional.of(new Bound(compiles, identity(sources, data), versions(), sources, data));
       retainedBindingNumber = true;
       retainedAuthoringDeclarations = true;
       retainedInputsCaptured = true;
@@ -428,7 +495,8 @@ final class ServeSession {
   }
 
   // Whether each block binds to the kernel's block types and the declarations, which the model
-  // holds the case to, since the binding findings of a design are the language server’s responsibility and not this model's.
+  // holds the case to, since the binding findings of a design are the language server’s
+  // responsibility and not this model's.
   private boolean binds(Map<String, Language.Source> sources, Set<String> data) throws IOException {
     for (var entry : sources.entrySet()) {
       Language.Source source = entry.getValue();
@@ -437,10 +505,16 @@ final class ServeSession {
         if (KERNEL_BLOCKS.contains(type)) {
           continue;
         }
-        Optional<Declaration> declaration = type.equals("settings") ? declared.group(name(source, block, 1)) : declared.kind(type);
-        if (declaration.isEmpty() || !usesComponent(entry.getKey(), declaration.get().component(), sources, disk)
+        Optional<Declaration> declaration =
+            type.equals("settings") ? declared.group(name(source, block, 1)) : declared.kind(type);
+        if (declaration.isEmpty()
+            || !usesComponent(entry.getKey(), declaration.get().component(), sources, disk)
             || !bindsMembers(declaration.get(), block, source.text(), entry.getKey(), data)) {
-          fail(entry.getKey(), "a block of type `" + type + "` does not bind to kinds.txt, and the serve model holds every design to bind");
+          fail(
+              entry.getKey(),
+              "a block of type `"
+                  + type
+                  + "` does not bind to kinds.txt, and the serve model holds every design to bind");
           return false;
         }
       }
@@ -448,7 +522,9 @@ final class ServeSession {
     return true;
   }
 
-  static boolean usesComponent(String file, String component, Map<String, Language.Source> sources, Path disk) throws IOException {
+  static boolean usesComponent(
+      String file, String component, Map<String, Language.Source> sources, Path disk)
+      throws IOException {
     if (component.equals(ServeKinds.KERNEL)) {
       return true;
     }
@@ -477,19 +553,26 @@ final class ServeSession {
         }
         Member strings = new Member("uses", "STRINGS", false, List.of(), List.of());
         return ServeValues.read(strings, uses, site.text()).stream()
-            .flatMap(value -> value.valueStream()).anyMatch(value -> value.asString().equals(component));
+            .flatMap(value -> value.valueStream())
+            .anyMatch(value -> value.asString().equals(component));
       }
     }
     return false;
   }
 
-  private static boolean bindsMembers(Declaration declaration, Ebnf.Symbol block, int[] text, String file, Set<String> data) {
+  private static boolean bindsMembers(
+      Declaration declaration, Ebnf.Symbol block, int[] text, String file, Set<String> data) {
     Map<String, Ebnf.Symbol> held = members(block, text);
     for (Member member : declaration.members()) {
       Ebnf.Symbol value = held.remove(member.name());
-      Optional<JsonNode> read = value == null ? Optional.empty() : ServeValues.read(member, value, text);
-      if (value == null ? member.required() : read.isEmpty() || member.type().equals("DATA_FILE")
-          && (ServeValues.print(member, read.get()).isEmpty() || !data.contains(dataPath(file, read.get().asString())))) {
+      Optional<JsonNode> read =
+          value == null ? Optional.empty() : ServeValues.read(member, value, text);
+      if (value == null
+          ? member.required()
+          : read.isEmpty()
+              || member.type().equals("DATA_FILE")
+                  && (ServeValues.print(member, read.get()).isEmpty()
+                      || !data.contains(dataPath(file, read.get().asString())))) {
         return false;
       }
     }
@@ -524,11 +607,15 @@ final class ServeSession {
 
   // The snapshot identity the language server gives a bound compile, for one with no stored file
   // selected: the digest of each input and the open versions.
-  private String identity(Map<String, Language.Source> sources, Set<String> data) throws IOException {
+  private String identity(Map<String, Language.Source> sources, Set<String> data)
+      throws IOException {
     var records = new TreeMap<String, JsonNode>(ReferenceJson::compareCodePoints);
     JsonNode lock = JSON.readTree(Files.readAllBytes(disk.resolve("ae.lock")));
     for (var component : lock.path("components").properties()) {
-      String jar = ".ae/components/" + component.getValue().asString().substring("sha256:".length()) + ".jar";
+      String jar =
+          ".ae/components/"
+              + component.getValue().asString().substring("sha256:".length())
+              + ".jar";
       record(records, "jar", jar, disk.resolve(jar));
     }
     for (String file : sources.keySet()) {
@@ -550,14 +637,20 @@ final class ServeSession {
     }
     for (String named : namedData(sources)) {
       if (!records.containsKey("data:" + named)) {
-        fail("site", "a design names the absent data file " + named + ", which the serve model does not hold");
+        fail(
+            "site",
+            "a design names the absent data file "
+                + named
+                + ", which the serve model does not hold");
       }
     }
 
     ObjectNode identity = JSON.createObjectNode();
     identity.set("inputs", JSON.valueToTree(records.values()));
     identity.set("versions", versions());
-    return ReferenceJson.fingerprint(ServeValues.canonical(identity).getBytes(StandardCharsets.UTF_8)).substring("sha256:".length());
+    return ReferenceJson.fingerprint(
+            ServeValues.canonical(identity).getBytes(StandardCharsets.UTF_8))
+        .substring("sha256:".length());
   }
 
   private Set<String> namedData(Map<String, Language.Source> sources) {
@@ -565,20 +658,31 @@ final class ServeSession {
     sources.forEach((file, source) -> {
       for (Ebnf.Symbol block : ShapeSyntax.blocks(source.tree().orElseThrow())) {
         Map<String, Ebnf.Symbol> held = members(block, source.text());
-        declared.kind(name(source, block, 0)).ifPresent(kind -> kind.members().stream()
-            .filter(m -> m.type().equals("DATA_FILE") && held.containsKey(m.name()))
-            .map(m -> dataPath(file, ServeValues.read(m, held.get(m.name()), source.text()).orElseThrow().asString()))
-            .filter(path -> !excludedInput(path)).forEach(named::add));
+        declared
+            .kind(name(source, block, 0))
+            .ifPresent(kind ->
+                kind.members().stream()
+                    .filter(m -> m.type().equals("DATA_FILE") && held.containsKey(m.name()))
+                    .map(m ->
+                        dataPath(
+                            file,
+                            ServeValues.read(m, held.get(m.name()), source.text())
+                                .orElseThrow()
+                                .asString()))
+                    .filter(path -> !excludedInput(path))
+                    .forEach(named::add));
       }
     });
     return named;
   }
 
-  private static void record(Map<String, JsonNode> records, String kind, String file, Path at) throws IOException {
+  private static void record(Map<String, JsonNode> records, String kind, String file, Path at)
+      throws IOException {
     recordBytes(records, kind, file, FixtureInputBytes.read(at, file));
   }
 
-  private static void recordBytes(Map<String, JsonNode> records, String kind, String file, Optional<byte[]> bytes) {
+  private static void recordBytes(
+      Map<String, JsonNode> records, String kind, String file, Optional<byte[]> bytes) {
     ObjectNode record = JSON.createObjectNode().put("kind", kind).put("path", file);
     if (bytes.isPresent()) {
       record.put("digest", ReferenceJson.fingerprint(bytes.get()).substring("sha256:".length()));
@@ -602,7 +706,8 @@ final class ServeSession {
   private Set<String> files() throws IOException {
     var files = new TreeSet<String>(ReferenceJson::compareCodePoints);
     try (Stream<Path> walk = Files.walk(disk)) {
-      walk.filter(Files::isRegularFile).forEach(p -> files.add(disk.relativize(p).toString().replace('\\', '/')));
+      walk.filter(Files::isRegularFile)
+          .forEach(p -> files.add(disk.relativize(p).toString().replace('\\', '/')));
     }
     files.addAll(buffers.keySet());
     return files;
@@ -610,7 +715,9 @@ final class ServeSession {
 
   private byte[] bytes(String file) throws IOException {
     Buffer buffer = buffers.get(file);
-    return buffer != null ? buffer.text().getBytes(StandardCharsets.UTF_8) : Files.readAllBytes(disk.resolve(file));
+    return buffer != null
+        ? buffer.text().getBytes(StandardCharsets.UTF_8)
+        : Files.readAllBytes(disk.resolve(file));
   }
 
   private Optional<Reply> request(String method, JsonNode params) throws IOException {
@@ -623,8 +730,20 @@ final class ServeSession {
       case "ae/tool/begin" -> Optional.of(targeted(TargetedOperation.BEGIN, params));
       case "ae/tool/scratch" -> Optional.of(targeted(TargetedOperation.SCRATCH, params));
       case "ae/job/start" -> Optional.of(targeted(TargetedOperation.START, params));
-      case "ae/tool/insert", "ae/tool/remove", "ae/tool/commit", "ae/tool/cancel" -> Optional.of(unknown("Unknown session", "session", params, "unknown-session-" + method.substring("ae/tool/".length())));
-      case "ae/job/cancel", "ae/job/result", "ae/job/discard" -> Optional.of(unknown("Unknown job", "job", params, "unknown-job-" + method.substring("ae/job/".length())));
+      case "ae/tool/insert", "ae/tool/remove", "ae/tool/commit", "ae/tool/cancel" ->
+          Optional.of(
+              unknown(
+                  "Unknown session",
+                  "session",
+                  params,
+                  "unknown-session-" + method.substring("ae/tool/".length())));
+      case "ae/job/cancel", "ae/job/result", "ae/job/discard" ->
+          Optional.of(
+              unknown(
+                  "Unknown job",
+                  "job",
+                  params,
+                  "unknown-job-" + method.substring("ae/job/".length())));
       default -> Optional.empty();
     };
   }
@@ -683,7 +802,8 @@ final class ServeSession {
       return Reply.error(-32602, "Invalid params");
     }
     JsonNode snapshot = target.path("snapshot");
-    if (retained.isEmpty() || (snapshot.isString() && !snapshot.asString().equals(retained.get().snapshot()))) {
+    if (retained.isEmpty()
+        || (snapshot.isString() && !snapshot.asString().equals(retained.get().snapshot()))) {
       facts.add(retained.isEmpty() ? "targeted-before-bound" : "targeted-other-snapshot");
       return Reply.error(-32801, "Content modified");
     }
@@ -701,7 +821,9 @@ final class ServeSession {
   }
 
   private Reply members(JsonNode params) {
-    if (!params.path("path").isString() || !position(params.path("start")) || (params.has("snapshot") && !params.path("snapshot").isString())) {
+    if (!params.path("path").isString()
+        || !position(params.path("start"))
+        || (params.has("snapshot") && !params.path("snapshot").isString())) {
       facts.add("members-invalid-params");
       invalidParamsBeforeIncomplete("members");
       return Reply.error(-32602, "Invalid params");
@@ -717,10 +839,14 @@ final class ServeSession {
       return Reply.error(-32602, "Unknown element");
     }
 
-    Declaration kind = declared.kind(name(element.get().source(), element.get().block(), 0)).orElseThrow();
+    Declaration kind =
+        declared.kind(name(element.get().source(), element.get().block(), 0)).orElseThrow();
     ObjectNode result = tagged();
     ObjectNode described = result.putObject("element");
-    described.put("name", name(element.get().source(), element.get().block(), 1)).put("kind", kind.name()).put("component", kind.component());
+    described
+        .put("name", name(element.get().source(), element.get().block(), 1))
+        .put("kind", kind.name())
+        .put("component", kind.component());
     result.set("members", entries(kind, element));
     facts.add(kind.component().equals(ServeKinds.KERNEL) ? "members-cells" : "members-extension");
     if (kind.owner() == ServeKinds.Owner.CELLS || kind.owner() == ServeKinds.Owner.PART) {
@@ -739,7 +865,9 @@ final class ServeSession {
     }
     for (Ebnf.Symbol block : ShapeSyntax.blocks(source.tree().orElseThrow())) {
       String type = name(source, block, 0);
-      if (!type.equals("settings") && declared.kind(type).isPresent() && position(source.text(), block.start()).equals(start)) {
+      if (!type.equals("settings")
+          && declared.kind(type).isPresent()
+          && position(source.text(), block.start()).equals(start)) {
         return Optional.of(new Located(file, block, source));
       }
     }
@@ -748,26 +876,45 @@ final class ServeSession {
 
   private ArrayNode entries(Declaration declaration, Optional<Located> block) {
     ArrayNode entries = JSON.createArrayNode();
-    Map<String, Ebnf.Symbol> held = block.map(b -> members(b.block(), b.source().text())).orElse(Map.of());
+    Map<String, Ebnf.Symbol> held =
+        block.map(b -> members(b.block(), b.source().text())).orElse(Map.of());
     for (Member member : declaration.members()) {
       ObjectNode entry = entries.addObject();
-      entry.put("name", member.name()).put("type", member.type()).put("presence", member.required() ? "required" : "optional");
-      entry.set("words", member.type().equals("CHOICE") ? JSON.valueToTree(member.words()) : JSON.nullNode());
+      entry
+          .put("name", member.name())
+          .put("type", member.type())
+          .put("presence", member.required() ? "required" : "optional");
+      entry.set(
+          "words",
+          member.type().equals("CHOICE") ? JSON.valueToTree(member.words()) : JSON.nullNode());
       if (member.type().equals("RECORDS")) {
         ArrayNode fields = entry.putArray("fields");
-        member.fields().forEach(f -> fields.addObject().put("name", f.name()).put("type", f.type()).set("words", f.type().equals("CHOICE") ? JSON.valueToTree(f.words()) : JSON.nullNode()));
+        member
+            .fields()
+            .forEach(f ->
+                fields
+                    .addObject()
+                    .put("name", f.name())
+                    .put("type", f.type())
+                    .set(
+                        "words",
+                        f.type().equals("CHOICE") ? JSON.valueToTree(f.words()) : JSON.nullNode()));
       } else {
         entry.putNull("fields");
       }
 
       Ebnf.Symbol value = held.get(member.name());
       int[] text = block.map(b -> b.source().text()).orElse(new int[0]);
-      JsonNode read = value == null ? JSON.nullNode() : ServeValues.read(member, value, text).orElseThrow();
+      JsonNode read =
+          value == null ? JSON.nullNode() : ServeValues.read(member, value, text).orElseThrow();
       entry.set("value", read);
       entry.set("range", value == null ? JSON.nullNode() : span(text, value.start(), value.end()));
-      ServeKinds.kernelPresentation(declaration, member.name()).ifPresent(presentation -> present(entry, presentation));
+      ServeKinds.kernelPresentation(declaration, member.name())
+          .ifPresent(presentation -> present(entry, presentation));
       facts.add(value == null ? "value-absent" : "value-" + member.type());
-      if (member.type().equals("NUMBER") && value != null && !read.asString().equals(Language.spelling(text, value))) {
+      if (member.type().equals("NUMBER")
+          && value != null
+          && !read.asString().equals(Language.spelling(text, value))) {
         facts.add("number-respelled");
       }
     }
@@ -776,17 +923,27 @@ final class ServeSession {
 
   /// Adds the kernel's text for a declaration and, for a choice, for each of its words.
   private static void present(ObjectNode entry, ServeKinds.Presentation presentation) {
-    entry.put("label", presentation.text().label()).put("description", presentation.text().description());
+    entry
+        .put("label", presentation.text().label())
+        .put("description", presentation.text().description());
     if (presentation.choices().isEmpty()) return;
 
     ArrayNode choices = entry.putArray("choices");
     for (ServeKinds.Choice choice : presentation.choices()) {
-      choices.addObject().put("word", choice.word()).put("label", choice.text().label()).put("description", choice.text().description());
+      choices
+          .addObject()
+          .put("word", choice.word())
+          .put("label", choice.text().label())
+          .put("description", choice.text().description());
     }
   }
 
   private Reply settings(JsonNode params) {
-    boolean onlySnapshot = params.isMissingNode() || (params.isObject() && params.properties().stream().allMatch(e -> e.getKey().equals("snapshot") && e.getValue().isString()));
+    boolean onlySnapshot =
+        params.isMissingNode()
+            || (params.isObject()
+                && params.properties().stream()
+                    .allMatch(e -> e.getKey().equals("snapshot") && e.getValue().isString()));
     if (!onlySnapshot) {
       facts.add("settings-invalid-params");
       invalidParamsBeforeIncomplete("settings");
@@ -799,14 +956,29 @@ final class ServeSession {
 
     ObjectNode result = tagged();
     ArrayNode groups = result.putArray("groups");
-    List<Declaration> used = declared.groups().stream()
-        .sorted(Comparator.comparing(Declaration::name, ReferenceJson::compareCodePoints).thenComparing(Declaration::component, ReferenceJson::compareCodePoints))
-        .toList();
+    List<Declaration> used =
+        declared.groups().stream()
+            .sorted(
+                Comparator.comparing(Declaration::name, ReferenceJson::compareCodePoints)
+                    .thenComparing(Declaration::component, ReferenceJson::compareCodePoints))
+            .toList();
     for (Declaration group : used) {
       Optional<Located> block = settingsBlock(group.name());
-      ObjectNode entry = groups.addObject().put("group", group.name()).put("component", group.component());
+      ObjectNode entry =
+          groups.addObject().put("group", group.name()).put("component", group.component());
       entry.set("members", entries(group, block));
-      entry.set("block", block.isEmpty() ? JSON.nullNode() : JSON.createObjectNode().put("path", block.get().file()).set("range", span(block.get().source().text(), block.get().block().start(), block.get().block().end())));
+      entry.set(
+          "block",
+          block.isEmpty()
+              ? JSON.nullNode()
+              : JSON.createObjectNode()
+                  .put("path", block.get().file())
+                  .set(
+                      "range",
+                      span(
+                          block.get().source().text(),
+                          block.get().block().start(),
+                          block.get().block().end())));
       facts.add(block.isEmpty() ? "settings-no-block" : "settings-block");
     }
     if (used.size() > 1) {
@@ -829,7 +1001,10 @@ final class ServeSession {
 
   private ObjectNode tagged() {
     Bound bound = retained.orElseThrow();
-    facts.add(bound.compile() < compiles ? "tagged-older-compile" : bound.compile() > 1 ? "tagged-later-compile" : "tagged-first-compile");
+    facts.add(
+        bound.compile() < compiles
+            ? "tagged-older-compile"
+            : bound.compile() > 1 ? "tagged-later-compile" : "tagged-first-compile");
     ObjectNode result = JSON.createObjectNode();
     result.put("compile", bound.compile()).put("snapshot", bound.snapshot()).put("stale", stale);
     result.set("versions", bound.versions().deepCopy());
@@ -845,7 +1020,8 @@ final class ServeSession {
     if (incompleteRetained(method)) {
       return Optional.of(Reply.error(-32801, "Content modified"));
     }
-    if (params.has("snapshot") && !params.path("snapshot").asString().equals(retained.get().snapshot())) {
+    if (params.has("snapshot")
+        && !params.path("snapshot").asString().equals(retained.get().snapshot())) {
       facts.add(method + "-other-snapshot");
       return Optional.of(Reply.error(-32801, "Content modified"));
     }
@@ -983,7 +1159,8 @@ final class ServeSession {
         };
     boolean otherText = file.isPresent() && !sameText(file.get());
     if (otherSnapshot || otherText) {
-      String textFact = target.isEmpty() ? "print-file-changed-unknown-start" : "print-file-changed";
+      String textFact =
+          target.isEmpty() ? "print-file-changed-unknown-start" : "print-file-changed";
       facts.add(otherSnapshot ? "print-other-snapshot" : textFact);
       return Optional.of(new Refusal("content", Reply.error(-32801, "Content modified")));
     }
@@ -1094,18 +1271,22 @@ final class ServeSession {
   // Which bound of the syntax stage a number spelling meets: a number at the top of the range or at
   // the limit of digits is accepted, and one past either is refused.
   private static String numberFact(String spelling) {
-    if (List.of("Integer", "Decimal", "Fraction").stream().noneMatch(kind -> NumberSyntax.spelledAsNumber(kind, spelling))) {
+    if (List.of("Integer", "Decimal", "Fraction").stream()
+        .noneMatch(kind -> NumberSyntax.spelledAsNumber(kind, spelling))) {
       return "number-not-a-token";
     }
     if (NumberSyntax.tooLong(spelling)) {
       return "number-past-digit-limit";
     }
-    if (List.of(spelling.replace("-", "").split("[./]")).stream().anyMatch(part -> part.length() == NumberSyntax.MAX_DIGITS)) {
+    if (List.of(spelling.replace("-", "").split("[./]")).stream()
+        .anyMatch(part -> part.length() == NumberSyntax.MAX_DIGITS)) {
       return "number-at-digit-limit";
     }
     if (spelling.indexOf('/') < 0 && spelling.indexOf('.') < 0) {
       BigInteger integer = new BigInteger(spelling);
-      return integer.compareTo(NumberSyntax.LONG_MAX) > 0 ? "integer-past-range" : integer.equals(NumberSyntax.LONG_MAX) ? "integer-at-range" : "number-in-range";
+      return integer.compareTo(NumberSyntax.LONG_MAX) > 0
+          ? "integer-past-range"
+          : integer.equals(NumberSyntax.LONG_MAX) ? "integer-at-range" : "number-in-range";
     }
     if (NumberSyntax.zeroDenominator(spelling)) {
       return "number-zero-denominator";
@@ -1114,7 +1295,9 @@ final class ServeSession {
     if (!value.fits()) {
       return "number-past-range";
     }
-    return value.denominator().equals(NumberSyntax.LONG_MAX) ? "number-at-range" : "number-in-range";
+    return value.denominator().equals(NumberSyntax.LONG_MAX)
+        ? "number-at-range"
+        : "number-in-range";
   }
 
   private Reply edit(Located target, String member, Optional<String> printed) {
@@ -1123,7 +1306,11 @@ final class ServeSession {
     String changed = rewriteMember(text, block, member, printed);
     String canonical = ServeValues.canonicalBlock(contracts.language(), changed).orElseThrow();
     ObjectNode result = tagged();
-    result.set("text", printed.isEmpty() ? JSON.nullNode() : JSON.getNodeFactory().stringNode(valueText(canonical, member)));
+    result.set(
+        "text",
+        printed.isEmpty()
+            ? JSON.nullNode()
+            : JSON.getNodeFactory().stringNode(valueText(canonical, member)));
     ObjectNode change = result.putObject("edit").putArray("documentChanges").addObject();
     ObjectNode document = change.putObject("textDocument").put("uri", URI + target.file());
     Buffer buffer = buffers.get(target.file());
@@ -1204,11 +1391,17 @@ final class ServeSession {
   }
 
   private static String splice(int[] text, Ebnf.Symbol block, int from, int to, String inserted) {
-    return new String(text, block.start(), from - block.start()) + inserted + new String(text, to, block.end() - to);
+    return new String(text, block.start(), from - block.start())
+        + inserted
+        + new String(text, to, block.end() - to);
   }
 
   private String valueText(String block, String member) {
-    Language.Source source = contracts.language().read("block.ae", (block + "\n").getBytes(StandardCharsets.UTF_8)).source();
+    Language.Source source =
+        contracts
+            .language()
+            .read("block.ae", (block + "\n").getBytes(StandardCharsets.UTF_8))
+            .source();
     Ebnf.Symbol parsed = ShapeSyntax.blocks(source.tree().orElseThrow()).getFirst();
     return Language.spelling(source.text(), members(parsed, source.text()).get(member));
   }
@@ -1218,7 +1411,8 @@ final class ServeSession {
     for (int i = 0; i < Math.max(lines.size(), expected.size()); i++) {
       String where = "line " + (offset + i + 1);
       if (i >= lines.size()) {
-        fail("server.jsonl", where + " is missing, and must be `" + describe(expected.get(i)) + "`");
+        fail(
+            "server.jsonl", where + " is missing, and must be `" + describe(expected.get(i)) + "`");
         continue;
       }
       JsonNode message = JSON.readTree(lines.get(i));
@@ -1236,7 +1430,9 @@ final class ServeSession {
         case Line exact -> {
           checkSchema(message, exact.method(), where);
           if (!exact.text().equals(lines.get(i))) {
-            fail("server.jsonl", where + " must be `" + exact.text() + "`, not `" + lines.get(i) + "`");
+            fail(
+                "server.jsonl",
+                where + " must be `" + exact.text() + "`, not `" + lines.get(i) + "`");
           }
         }
         case Diagnostics diagnostics -> diagnostics(message, diagnostics, where);
@@ -1246,11 +1442,14 @@ final class ServeSession {
 
   private void diagnostics(JsonNode message, Diagnostics expected, String where) {
     JsonNode params = message.path("params");
-    boolean same = message.path("method").asString("").equals("textDocument/publishDiagnostics")
-        && params.path("uri").asString("").equals(URI + expected.path())
-        && (expected.version() == null ? !params.has("version") : params.path("version").asInt(-1) == expected.version())
-        && params.path("diagnostics").isArray()
-        && params.path("diagnostics").isEmpty() != expected.any();
+    boolean same =
+        message.path("method").asString("").equals("textDocument/publishDiagnostics")
+            && params.path("uri").asString("").equals(URI + expected.path())
+            && (expected.version() == null
+                ? !params.has("version")
+                : params.path("version").asInt(-1) == expected.version())
+            && params.path("diagnostics").isArray()
+            && params.path("diagnostics").isEmpty() != expected.any();
     if (!same) {
       fail("server.jsonl", where + " must be `" + describe(expected) + "`");
     }
@@ -1260,7 +1459,11 @@ final class ServeSession {
   private static String describe(Expected expected) {
     return switch (expected) {
       case Line line -> line.text();
-      case Diagnostics d -> "diagnostics of " + d.path() + (d.version() == null ? " with no version" : " at version " + d.version()) + (d.any() ? ", not empty" : ", empty");
+      case Diagnostics d ->
+          "diagnostics of "
+              + d.path()
+              + (d.version() == null ? " with no version" : " at version " + d.version())
+              + (d.any() ? ", not empty" : ", empty");
     };
   }
 
@@ -1268,12 +1471,18 @@ final class ServeSession {
   private void checkSchema(JsonNode message, String method, String where) {
     ContractSchemas.Loaded schema = contracts.schemas().get(method);
     if (schema != null && message.has("result")) {
-      schema.schema().validate(message.path("result")).forEach(e -> fail("server.jsonl", where + " does not match the schema of " + method + ": " + e));
+      schema
+          .schema()
+          .validate(message.path("result"))
+          .forEach(e ->
+              fail("server.jsonl", where + " does not match the schema of " + method + ": " + e));
     }
   }
 
   private static boolean position(JsonNode position) {
-    return position.isObject() && position.path("line").isIntegralNumber() && position.path("character").isIntegralNumber();
+    return position.isObject()
+        && position.path("line").isIntegralNumber()
+        && position.path("character").isIntegralNumber();
   }
 
   private JsonNode span(int[] text, int from, int to) {
@@ -1308,13 +1517,19 @@ final class ServeSession {
     try (Stream<Path> walk = Files.walk(from)) {
       for (Path source : walk.filter(p -> !p.equals(from)).toList()) {
         String file = from.relativize(source).toString().replace('\\', '/');
-        if (stores && !(file.equals("ae.lock") || file.startsWith(".ae/components/") || file.startsWith(".ae/snapshots/") || file.startsWith(".ae/registry/"))) {
+        if (stores
+            && !(file.equals("ae.lock")
+                || file.startsWith(".ae/components/")
+                || file.startsWith(".ae/snapshots/")
+                || file.startsWith(".ae/registry/"))) {
           continue;
         }
         Path target = disk.resolve(file);
         Files.createDirectories(target.getParent());
-        if (!Files.isDirectory(source, LinkOption.NOFOLLOW_LINKS) || !Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
-          Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING, LinkOption.NOFOLLOW_LINKS);
+        if (!Files.isDirectory(source, LinkOption.NOFOLLOW_LINKS)
+            || !Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
+          Files.copy(
+              source, target, StandardCopyOption.REPLACE_EXISTING, LinkOption.NOFOLLOW_LINKS);
         }
       }
     }
@@ -1333,10 +1548,12 @@ final class ServeSession {
     if (!parts[0].equals("data")) return parts[0].matches("(?i:data)");
     if (parts.length < 2) return false;
     String child = parts[1];
-    return (site && child.matches("(?i:stores)")) || (!child.equals("solved") && child.matches("(?i:solved)"));
+    return (site && child.matches("(?i:stores)"))
+        || (!child.equals("solved") && child.matches("(?i:solved)"));
   }
 
-  /// Only the entries in the owner and its exactly spelled data directory can supply a spelling finding.
+  /// Only the entries in the owner and its exactly spelled data directory can supply a spelling
+  /// finding.
   static boolean misnamedBoundary(Path owner, boolean site) throws IOException {
     if (!Files.isDirectory(owner)) return false;
     try (var names = Files.list(owner)) {
@@ -1345,7 +1562,9 @@ final class ServeSession {
     Path data = owner.resolve("data");
     if (!Files.isDirectory(data, LinkOption.NOFOLLOW_LINKS)) return false;
     try (var names = Files.list(data)) {
-      return names.map(p -> p.getFileName().toString()).anyMatch(name -> !name.equals("stores") && excludedData("data/" + name, site));
+      return names
+          .map(p -> p.getFileName().toString())
+          .anyMatch(name -> !name.equals("stores") && excludedData("data/" + name, site));
     }
   }
 
@@ -1366,12 +1585,17 @@ final class ServeSession {
 
   private Set<String> dataInputs() throws IOException {
     var paths = new TreeSet<String>(ReferenceJson::compareCodePoints);
-    captureData(disk.resolve("data")).stream().map(p -> "data/" + p).filter(p -> !excludedInput(p)).forEach(paths::add);
+    captureData(disk.resolve("data")).stream()
+        .map(p -> "data/" + p)
+        .filter(p -> !excludedInput(p))
+        .forEach(paths::add);
     JsonNode lock = JSON.readTree(Files.readAllBytes(disk.resolve("ae.lock")));
     for (var library : lock.path("libraries").properties()) {
       String root = LIBRARIES + library.getValue().asString().substring("sha256:".length());
-      captureData(disk.resolve(root).resolve("data")).stream().map(p -> "data/" + p)
-          .filter(p -> !excludedData(p, false)).forEach(p -> paths.add(root + "/" + p));
+      captureData(disk.resolve(root).resolve("data")).stream()
+          .map(p -> "data/" + p)
+          .filter(p -> !excludedData(p, false))
+          .forEach(p -> paths.add(root + "/" + p));
     }
     return Set.copyOf(paths);
   }

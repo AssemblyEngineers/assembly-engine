@@ -26,13 +26,28 @@ final class FixtureJarClasses {
   /// Emits the empty component with the current vanilla pack's ClassFile construction order.
   private static byte[] classfile(Generated generated) {
     var register = MethodTypeDesc.ofDescriptor("(Lorg/assemblyengine/extension/api/Registry;)V");
-    return ClassFile.of().build(ClassDesc.of(generated.className()), builder -> builder
-        .withVersion(generated.majorVersion(), 0)
-        .withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL | ClassFile.ACC_SUPER)
-        .withInterfaceSymbols(ClassDesc.of("org.assemblyengine.extension.api.Component"))
-        .withMethodBody(ConstantDescs.INIT_NAME, ConstantDescs.MTD_void, ClassFile.ACC_PUBLIC,
-            code -> code.aload(0).invokespecial(ConstantDescs.CD_Object, ConstantDescs.INIT_NAME, ConstantDescs.MTD_void).return_())
-        .withMethodBody("register", register, ClassFile.ACC_PUBLIC, code -> code.return_()));
+    return ClassFile.of()
+        .build(
+            ClassDesc.of(generated.className()),
+            builder ->
+                builder
+                    .withVersion(generated.majorVersion(), 0)
+                    .withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL | ClassFile.ACC_SUPER)
+                    .withInterfaceSymbols(
+                        ClassDesc.of("org.assemblyengine.extension.api.Component"))
+                    .withMethodBody(
+                        ConstantDescs.INIT_NAME,
+                        ConstantDescs.MTD_void,
+                        ClassFile.ACC_PUBLIC,
+                        code ->
+                            code.aload(0)
+                                .invokespecial(
+                                    ConstantDescs.CD_Object,
+                                    ConstantDescs.INIT_NAME,
+                                    ConstantDescs.MTD_void)
+                                .return_())
+                    .withMethodBody(
+                        "register", register, ClassFile.ACC_PUBLIC, code -> code.return_()));
   }
 
   /// Serializes the constructor-first pool used by the historical handwritten vanilla generator.
@@ -89,16 +104,30 @@ final class FixtureJarClasses {
     word(out, componentClass);
     word(out, 0);
     word(out, 2);
-    byte[] constructor = {(byte) 0x2a, (byte) 0xb7, (byte) (objectConstructor >>> 8), (byte) objectConstructor, (byte) 0xb1};
+    byte[] constructor = {
+      (byte) 0x2a,
+      (byte) 0xb7,
+      (byte) (objectConstructor >>> 8),
+      (byte) objectConstructor,
+      (byte) 0xb1
+    };
     historicalMethod(out, constructorName, constructorDescriptor, codeName, 1, 1, constructor);
-    historicalMethod(out, registerName, registerDescriptor, codeName, 0, 2, new byte[] {(byte) 0xb1});
+    historicalMethod(
+        out, registerName, registerDescriptor, codeName, 0, 2, new byte[] {(byte) 0xb1});
     word(out, 0);
 
     return out.toByteArray();
   }
 
   /// Writes one public method with no exception table or nested code attributes.
-  private static void historicalMethod(ByteArrayOutputStream out, int name, int descriptor, int codeName, int stack, int locals, byte[] code) {
+  private static void historicalMethod(
+      ByteArrayOutputStream out,
+      int name,
+      int descriptor,
+      int codeName,
+      int stack,
+      int locals,
+      byte[] code) {
     word(out, ClassFile.ACC_PUBLIC);
     word(out, name);
     word(out, descriptor);
@@ -143,17 +172,33 @@ final class FixtureJarClasses {
       case NOT_A_CLASS -> malformed(bytes, operands.get("case").text());
       case CALL_OWNER -> {
         var pool = new Pool(bytes);
-        yield put(bytes, pool.methodref(operands.get("method").nonempty()) + 1,
+        yield put(
+            bytes,
+            pool.methodref(operands.get("method").nonempty()) + 1,
             pool.classEntry(operands.get("owner").nonempty()));
       }
-      case JOIN_PARAMETER -> replaceUtf8(bytes, operands.get("from").nonempty(), operands.get("to").nonempty());
+      case JOIN_PARAMETER ->
+          replaceUtf8(bytes, operands.get("from").nonempty(), operands.get("to").nonempty());
       case JOIN_BOOTSTRAP -> {
         var pool = new Pool(bytes);
-        yield put(bytes, pool.first(15) + 2, pool.index(pool.methodref(operands.get("method").nonempty())));
+        yield put(
+            bytes,
+            pool.first(15) + 2,
+            pool.index(pool.methodref(operands.get("method").nonempty())));
       }
-      case RESIZE_PADDING, PART_LOCAL_NAME, PART_CRC, PART_SIZE, DUPLICATE_CLASS, DUPLICATE_ENTRY, DISTRIBUTION_COMMENT,
-          DISTRIBUTION_TRUNCATE, DISTRIBUTION_APPEND_ZERO, DISTRIBUTION_FLIP,
-          DISTRIBUTION_DAMAGED, DISTRIBUTION_BROKEN -> throw operands.error("archive operation used on class payload");
+      case RESIZE_PADDING,
+          PART_LOCAL_NAME,
+          PART_CRC,
+          PART_SIZE,
+          DUPLICATE_CLASS,
+          DUPLICATE_ENTRY,
+          DISTRIBUTION_COMMENT,
+          DISTRIBUTION_TRUNCATE,
+          DISTRIBUTION_APPEND_ZERO,
+          DISTRIBUTION_FLIP,
+          DISTRIBUTION_DAMAGED,
+          DISTRIBUTION_BROKEN ->
+          throw operands.error("archive operation used on class payload");
     };
   }
 
@@ -196,7 +241,8 @@ final class FixtureJarClasses {
   private static byte[] replaceUtf8(byte[] bytes, String from, String to) throws IOException {
     int at = new Pool(bytes).utf8(from);
     byte[] replacement = to.getBytes(StandardCharsets.UTF_8);
-    if (replacement.length > 65535) throw new IOException("replacement class constant exceeds 65535 bytes");
+    if (replacement.length > 65535)
+      throw new IOException("replacement class constant exceeds 65535 bytes");
     int length = from.getBytes(StandardCharsets.UTF_8).length;
     var out = new ByteArrayOutputStream(bytes.length - length + replacement.length);
     out.write(bytes, 0, at - 2);
@@ -224,7 +270,8 @@ final class FixtureJarClasses {
   }
 
   private static void require(byte[] bytes, int at, int length) throws IOException {
-    if (at < 0 || length < 0 || at > bytes.length - length) throw new IOException("class mutation target lies outside payload at " + at);
+    if (at < 0 || length < 0 || at > bytes.length - length)
+      throw new IOException("class mutation target lies outside payload at " + at);
   }
 
   /// Indexes unmodified javac classes solely to locate explicit mutation targets.
@@ -242,14 +289,15 @@ final class FixtureJarClasses {
         require(bytes, at, 1);
         offsets[index] = at;
         int tag = bytes[at] & 255;
-        int length = switch (tag) {
-          case 1 -> 3 + u2(bytes, at + 1);
-          case 3, 4, 9, 10, 11, 12, 17, 18 -> 5;
-          case 5, 6 -> 9;
-          case 7, 8, 16, 19, 20 -> 3;
-          case 15 -> 4;
-          default -> throw new IOException("unknown source class constant tag " + tag);
-        };
+        int length =
+            switch (tag) {
+              case 1 -> 3 + u2(bytes, at + 1);
+              case 3, 4, 9, 10, 11, 12, 17, 18 -> 5;
+              case 5, 6 -> 9;
+              case 7, 8, 16, 19, 20 -> 3;
+              case 15 -> 4;
+              default -> throw new IOException("unknown source class constant tag " + tag);
+            };
         require(bytes, at, length);
         at += length;
         if (tag == 5 || tag == 6) index++;
@@ -278,7 +326,9 @@ final class FixtureJarClasses {
       byte[] wanted = text.getBytes(StandardCharsets.UTF_8);
       int found = -1;
       for (int at : offsets) {
-        if (at != 0 && bytes[at] == 1 && u2(bytes, at + 1) == wanted.length
+        if (at != 0
+            && bytes[at] == 1
+            && u2(bytes, at + 1) == wanted.length
             && Arrays.equals(bytes, at + 3, at + 3 + wanted.length, wanted, 0, wanted.length)) {
           if (found != -1) throw new IOException("ambiguous UTF-8 mutation target " + text);
           found = at + 3;
@@ -290,7 +340,8 @@ final class FixtureJarClasses {
 
     /// Pool references must name live slots in the original unmodified source class.
     int offset(int index) throws IOException {
-      if (index <= 0 || index >= offsets.length || offsets[index] == 0) throw new IOException("invalid source class constant index " + index);
+      if (index <= 0 || index >= offsets.length || offsets[index] == 0)
+        throw new IOException("invalid source class constant index " + index);
       return offsets[index];
     }
 
@@ -304,7 +355,9 @@ final class FixtureJarClasses {
       int wanted = utf8(name) - 3;
       int found = -1;
       for (int at : offsets) {
-        if (at != 0 && bytes[at] == 10 && offset(u2(bytes, offset(u2(bytes, at + 3)) + 1)) == wanted) {
+        if (at != 0
+            && bytes[at] == 10
+            && offset(u2(bytes, offset(u2(bytes, at + 3)) + 1)) == wanted) {
           if (found != -1) throw new IOException("ambiguous Methodref mutation target " + name);
           found = at;
         }
@@ -338,7 +391,8 @@ final class FixtureJarClasses {
         at += 8;
         for (int attribute = 0; attribute < attributes; attribute++) {
           long length = ((long) u2(bytes, at + 2) << 16) | u2(bytes, at + 4);
-          if (length > Integer.MAX_VALUE) throw new IOException("source class attribute exceeds mutation range");
+          if (length > Integer.MAX_VALUE)
+            throw new IOException("source class attribute exceeds mutation range");
           require(bytes, at, 6 + (int) length);
           at += 6 + (int) length;
         }

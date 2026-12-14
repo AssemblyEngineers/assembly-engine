@@ -1,5 +1,7 @@
 package fixture.rules;
 
+import java.util.List;
+import java.util.Map;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Role;
@@ -7,8 +9,6 @@ import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
-import java.util.List;
-import java.util.Map;
 
 /// The lowerer of every element kind of the component: stone in the element's `at` box.
 final class Kind implements Lowerer {

@@ -21,39 +21,72 @@ public final class LspOperationControl {
     Object digest = digestType.getConstructor(String.class).newInstance("0");
     Object mode = modeType.getField("APPLY").get(null);
 
-    require("ApplyOutcome$Refused",
-        engineType.getMethod("apply", digestType, String.class, String.class, modeType,
-            Consumer.class),
-        engine, digest, "missing", "missing", mode, (Consumer<Object>) _ -> {});
-    requireStopped(engineType.getMethod("rollBack", String.class, String.class, String.class),
-        engine, "r-000000000000", "missing", "missing");
-    requireStopped(engineType.getMethod("rollBackStages", String.class, String.class,
-        String.class, Consumer.class), engine,
-        "r-000000000000", "missing", "missing", (Consumer<Object>) _ -> {});
+    require(
+        "ApplyOutcome$Refused",
+        engineType.getMethod(
+            "apply", digestType, String.class, String.class, modeType, Consumer.class),
+        engine,
+        digest,
+        "missing",
+        "missing",
+        mode,
+        (Consumer<Object>) _ -> {});
+    requireStopped(
+        engineType.getMethod("rollBack", String.class, String.class, String.class),
+        engine,
+        "r-000000000000",
+        "missing",
+        "missing");
+    requireStopped(
+        engineType.getMethod(
+            "rollBackStages", String.class, String.class, String.class, Consumer.class),
+        engine,
+        "r-000000000000",
+        "missing",
+        "missing",
+        (Consumer<Object>) _ -> {});
 
     Class<?> rollbackerType = Class.forName("org.assemblyengine.engine.apply.Rollbacker");
     Object rollbacker = rollbackerType.getConstructor(Path.class).newInstance(site);
-    requireStopped(rollbackerType.getMethod("rollBackStages", String.class, String.class,
-        String.class, Consumer.class), rollbacker,
-        "r-000000000000", "missing", "missing", (Consumer<Object>) _ -> {});
+    requireStopped(
+        rollbackerType.getMethod(
+            "rollBackStages", String.class, String.class, String.class, Consumer.class),
+        rollbacker,
+        "r-000000000000",
+        "missing",
+        "missing",
+        (Consumer<Object>) _ -> {});
 
-    require("Verification$NotChecked", engineType.getMethod("check", String.class, digestType),
-        engine, "r-000000000000", digest);
-    var check = new FutureTask<>(() -> {
-      require("Verification$NotChecked", engineType.getMethod("check", String.class, digestType),
-          engine, "r-000000000000", digest);
-      return null;
-    });
+    require(
+        "Verification$NotChecked",
+        engineType.getMethod("check", String.class, digestType),
+        engine,
+        "r-000000000000",
+        digest);
+    var check =
+        new FutureTask<>(() -> {
+          require(
+              "Verification$NotChecked",
+              engineType.getMethod("check", String.class, digestType),
+              engine,
+              "r-000000000000",
+              digest);
+          return null;
+        });
     Thread.ofVirtual().start(check);
     check.get();
 
     Class<?> serversType = Class.forName("org.assemblyengine.engine.store.Servers$Server");
-    Object server = serversType.getConstructor(int.class, String.class, boolean.class, List.class)
-        .newInstance(1, "\n", false, List.of());
+    Object server =
+        serversType
+            .getConstructor(int.class, String.class, boolean.class, List.class)
+            .newInstance(1, "\n", false, List.of());
     Class<?> clientType = Class.forName("org.assemblyengine.engine.store.SyncClient");
 
     try {
-      clientType.getMethod("get", serversType, String.class, String.class).invoke(null, server, "/", "");
+      clientType
+          .getMethod("get", serversType, String.class, String.class)
+          .invoke(null, server, "/", "");
       throw new IllegalStateException("invalid server key was accepted");
     } catch (InvocationTargetException failure) {
       if (!(failure.getCause() instanceof IllegalArgumentException)) {
@@ -65,7 +98,8 @@ public final class LspOperationControl {
   private static void requireStopped(Method method, Object receiver, Object... arguments)
       throws Exception {
     Object result = method.invoke(receiver, arguments);
-    if (!Class.forName("org.assemblyengine.engine.core.RollbackOutcome$Stopped").isInstance(result)) {
+    if (!Class.forName("org.assemblyengine.engine.core.RollbackOutcome$Stopped")
+        .isInstance(result)) {
       throw new IllegalStateException("rollback did not stop: " + result);
     }
   }

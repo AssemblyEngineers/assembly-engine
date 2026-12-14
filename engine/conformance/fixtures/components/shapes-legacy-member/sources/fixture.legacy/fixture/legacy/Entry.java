@@ -19,8 +19,7 @@ public final class Entry implements Component {
   @Override
   public void register(Registry registry) {
     var members =
-        List.of(
-            new Member(CLASS, Member.Type.RESOURCE_ID), new Member(SPEED, Member.Type.INTEGER));
+        List.of(new Member(CLASS, Member.Type.RESOURCE_ID), new Member(SPEED, Member.Type.INTEGER));
     registry.elementKind(
         new ElementKind(new Name("route"), members, List.of(), List.of(), new Forms()));
   }
@@ -28,7 +27,8 @@ public final class Entry implements Component {
   private static final class Forms implements Lowerer {
     @Override
     public List<Form> lower(Element element) {
-      if (!element.resourceId(CLASS).equals("transport:freeway_13") || element.integer(SPEED) != 80) {
+      if (!element.resourceId(CLASS).equals("transport:freeway_13")
+          || element.integer(SPEED) != 80) {
         throw new IllegalStateException("a required member read wrong");
       }
       return List.of();

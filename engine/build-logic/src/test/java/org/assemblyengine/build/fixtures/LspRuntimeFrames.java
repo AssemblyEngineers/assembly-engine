@@ -48,10 +48,13 @@ final class LspRuntimeFrames {
       throw new EOFException("frame body is shorter than Content-Length");
     }
     try {
-      return Optional.of(StandardCharsets.UTF_8.newDecoder()
-          .onMalformedInput(CodingErrorAction.REPORT)
-          .onUnmappableCharacter(CodingErrorAction.REPORT)
-          .decode(ByteBuffer.wrap(body)).toString());
+      return Optional.of(
+          StandardCharsets.UTF_8
+              .newDecoder()
+              .onMalformedInput(CodingErrorAction.REPORT)
+              .onUnmappableCharacter(CodingErrorAction.REPORT)
+              .decode(ByteBuffer.wrap(body))
+              .toString());
     } catch (CharacterCodingException failure) {
       throw new IOException("frame body is not UTF-8", failure);
     }
@@ -91,8 +94,10 @@ final class LspRuntimeFrames {
   private record HeaderField(String name, String value) {
     static HeaderField parse(String line) throws IOException {
       int colon = line.indexOf(':');
-      if (colon <= 0 || !line.substring(0, colon).chars().allMatch(LspRuntimeFrames::fieldCharacter)
-          || line.indexOf('\r') >= 0 || line.indexOf('\n') >= 0) {
+      if (colon <= 0
+          || !line.substring(0, colon).chars().allMatch(LspRuntimeFrames::fieldCharacter)
+          || line.indexOf('\r') >= 0
+          || line.indexOf('\n') >= 0) {
         throw new IOException("malformed frame header");
       }
       String name = line.substring(0, colon).toLowerCase(Locale.ROOT);
@@ -143,7 +148,9 @@ final class LspRuntimeFrames {
   }
 
   private static boolean fieldCharacter(int c) {
-    return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+    return c >= 'a' && c <= 'z'
+        || c >= 'A' && c <= 'Z'
+        || c >= '0' && c <= '9'
         || "!#$%&'*+-.^_`|~".indexOf(c) >= 0;
   }
 }

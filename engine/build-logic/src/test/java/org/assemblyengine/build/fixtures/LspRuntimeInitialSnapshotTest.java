@@ -38,7 +38,8 @@ class LspRuntimeInitialSnapshotTest {
     Path site = temporary.resolve("mixed");
     LspRuntimeCases.materialize(FIXTURES, fixture, site);
     String response = LspRuntimeCases.lines(fixture.resolve("server.jsonl"), site).get(2);
-    String expected = new ObjectMapper().readTree(response).path("result").path("snapshot").asString();
+    String expected =
+        new ObjectMapper().readTree(response).path("result").path("snapshot").asString();
     assertEquals(expected, LspRuntimeInitialSnapshot.of(ENGINE.getParent(), site));
   }
 
@@ -49,16 +50,29 @@ class LspRuntimeInitialSnapshotTest {
     LspRuntimeCases.materialize(FIXTURES, fixture, site);
 
     var json = new ObjectMapper();
-    var opened = json.readTree(LspRuntimeCases.lines(fixture.resolve("client.jsonl"), site).get(2))
-        .path("params").path("textDocument");
-    var buffer = new LspRuntimeInitialSnapshot.Buffer(opened.path("text").asString(), opened.path("version").asInt());
-    String expected = json.readTree(LspRuntimeCases.lines(fixture.resolve("server.jsonl"), site).get(1))
-        .path("result").path("snapshot").asString();
-    assertEquals(expected, LspRuntimeInitialSnapshot.of(ENGINE.getParent(), site, Map.of("floor.ae", buffer)));
+    var opened =
+        json.readTree(LspRuntimeCases.lines(fixture.resolve("client.jsonl"), site).get(2))
+            .path("params")
+            .path("textDocument");
+    var buffer =
+        new LspRuntimeInitialSnapshot.Buffer(
+            opened.path("text").asString(), opened.path("version").asInt());
+    String expected =
+        json.readTree(LspRuntimeCases.lines(fixture.resolve("server.jsonl"), site).get(1))
+            .path("result")
+            .path("snapshot")
+            .asString();
+    assertEquals(
+        expected,
+        LspRuntimeInitialSnapshot.of(ENGINE.getParent(), site, Map.of("floor.ae", buffer)));
 
     var newer = new LspRuntimeInitialSnapshot.Buffer(buffer.text(), buffer.version() + 1);
-    assertNotEquals(expected, LspRuntimeInitialSnapshot.of(ENGINE.getParent(), site, Map.of("floor.ae", newer)));
+    assertNotEquals(
+        expected,
+        LspRuntimeInitialSnapshot.of(ENGINE.getParent(), site, Map.of("floor.ae", newer)));
     Files.delete(site.resolve("floor.ae"));
-    assertNotEquals(expected, LspRuntimeInitialSnapshot.of(ENGINE.getParent(), site, Map.of("floor.ae", buffer)));
+    assertNotEquals(
+        expected,
+        LspRuntimeInitialSnapshot.of(ENGINE.getParent(), site, Map.of("floor.ae", buffer)));
   }
 }

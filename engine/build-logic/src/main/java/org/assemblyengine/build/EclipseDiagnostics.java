@@ -49,7 +49,8 @@ public final class EclipseDiagnostics {
   static String run(Request request) throws IOException {
     var output = new StringWriter();
     var writer = new PrintWriter(output);
-    boolean compiled = BatchCompiler.compile(arguments(request).toArray(String[]::new), writer, writer, null);
+    boolean compiled =
+        BatchCompiler.compile(arguments(request).toArray(String[]::new), writer, writer, null);
     writer.flush();
 
     if (!compiled && output.toString().isBlank()) {
@@ -62,9 +63,9 @@ public final class EclipseDiagnostics {
   /// Runs the compiler on the sources the arguments name, deleting the stamp first and writing it
   /// when nothing was reported, so that a failed run leaves no stamp for Gradle to trust.
   ///
-  /// The arguments are the stamp file, the preferences file, the work directory, the release, `true`
-  /// when the classpath goes on the module path, the classpath that decides the null annotations,
-  /// the classpath, and then the source files.
+  /// The arguments are the stamp file, the preferences file, the work directory, the release,
+  /// `true` when the classpath goes on the module path, the classpath that decides the null
+  /// annotations, the classpath, and then the source files.
   public static void main(String[] arguments) throws IOException {
     Path stamp = Path.of(arguments[0]);
     var request =
@@ -108,7 +109,10 @@ public final class EclipseDiagnostics {
   }
 
   private static List<Path> paths(String classpath) {
-    return Stream.of(classpath.split(File.pathSeparator)).filter(entry -> !entry.isEmpty()).map(Path::of).toList();
+    return Stream.of(classpath.split(File.pathSeparator))
+        .filter(entry -> !entry.isEmpty())
+        .map(Path::of)
+        .toList();
   }
 
   // The committed preferences, plus the null analysis settings the editor's server gives a project
@@ -122,7 +126,10 @@ public final class EclipseDiagnostics {
 
     Files.createDirectories(request.workDirectory());
     Path merged = request.workDirectory().resolve("java.prefs");
-    Files.writeString(merged, Files.readString(request.preferences()) + "\n" + annotations.get().preferences(), StandardCharsets.UTF_8);
+    Files.writeString(
+        merged,
+        Files.readString(request.preferences()) + "\n" + annotations.get().preferences(),
+        StandardCharsets.UTF_8);
     return merged;
   }
 }

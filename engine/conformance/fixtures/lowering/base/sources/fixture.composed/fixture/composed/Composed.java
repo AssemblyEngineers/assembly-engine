@@ -1,5 +1,7 @@
 package fixture.composed;
 
+import java.util.List;
+import java.util.Map;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.ElementKind;
@@ -20,8 +22,6 @@ import org.assemblyengine.extension.api.read.Read;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
-import java.util.List;
-import java.util.Map;
 
 /// The component of the composed facet cases. Its kinds and roles are those of `kinds.txt` and
 /// `roles.txt`, and what each lowerer gives is what the cases' `lowered.txt` lists. The jar also
@@ -121,9 +121,9 @@ public final class Composed implements Component {
 
   /// The lowerer of `echo`, which reads the composed facets of `composed:shell` and
   /// `composed:overlay` of the element `on` names. For each cell of its `at` box that the shell
-  /// facet holds it gives one solid of the cell above, tagged `echo`, under `composed:body` with the
-  /// facet's content, and for each the overlay facet holds the same under `composed:overlay`. When
-  /// neither facet holds any cell it gives one solid of bedrock tagged `empty`, under
+  /// facet holds it gives one solid of the cell above, tagged `echo`, under `composed:body` with
+  /// the facet's content, and for each the overlay facet holds the same under `composed:overlay`.
+  /// When neither facet holds any cell it gives one solid of bedrock tagged `empty`, under
   /// `composed:body`, in the cell above the top corner of `at`.
   private static final class Echo implements Lowerer {
     private final Role body;
@@ -182,7 +182,8 @@ public final class Composed implements Component {
     }
 
     // The calls whose results the composed facet fixes: `composedFacet` refuses a null and a read
-    // the kind does not declare, and its facet is a `Facet` that is empty and not null when it holds
+    // the kind does not declare, and its facet is a `Facet` that is empty and not null when it
+    // holds
     // no cell.
     private static void probe(Element element) {
       Throwable thrown = null;

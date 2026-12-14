@@ -24,7 +24,9 @@ class ContractSchemasProtocolTest {
     findings.addAll(missing.findings());
     assertTrue(missing.protocol().isEmpty());
     assertEquals(prior, findings.get(0));
-    assertEquals(new Finding(SyncProtocolFixtures.CONTRACT, 0, "the sync protocol contract is missing"), findings.get(1));
+    assertEquals(
+        new Finding(SyncProtocolFixtures.CONTRACT, 0, "the sync protocol contract is missing"),
+        findings.get(1));
 
     Path file = repository.resolve(SyncProtocolFixtures.CONTRACT);
     Files.createDirectories(file.getParent());

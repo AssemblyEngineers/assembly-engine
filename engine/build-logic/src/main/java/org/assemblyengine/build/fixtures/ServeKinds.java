@@ -13,17 +13,35 @@ import org.assemblyengine.build.findings.Finding;
 /// gives those members and a part's `on` and `slot`.
 final class ServeKinds {
   static final String KERNEL = "kernel";
-  static final Set<String> TYPES = Set.of("BOX", "INTEGER", "RESOURCE_ID", "ELEMENT", "DATA_FILE", "POSITIONS", "CHOICE", "RECORDS", "ELEMENTS", "NUMBER", "SLOT");
+  static final Set<String> TYPES =
+      Set.of(
+          "BOX",
+          "INTEGER",
+          "RESOURCE_ID",
+          "ELEMENT",
+          "DATA_FILE",
+          "POSITIONS",
+          "CHOICE",
+          "RECORDS",
+          "ELEMENTS",
+          "NUMBER",
+          "SLOT");
 
   /// A field of a records member: its name, type, presence and, for a choice, its words.
   record Field(String name, String type, boolean required, List<String> words) {}
 
   /// A member of a kind or a group: its name, type, whether it is required, and its words and
   /// fields, each empty when the type has none.
-  record Member(String name, String type, boolean required, List<String> words, List<Field> fields) {}
+  record Member(
+      String name, String type, boolean required, List<String> words, List<Field> fields) {}
 
   /// The declaration that owns the members, including the kernel's cells element.
-  enum Owner { ELEMENT, PART, SETTINGS, CELLS }
+  enum Owner {
+    ELEMENT,
+    PART,
+    SETTINGS,
+    CELLS
+  }
 
   /// An element kind or a group of settings of a component, with its members in the order declared.
   record Declaration(String component, String name, Owner owner, List<Member> members) {}
@@ -52,10 +70,15 @@ final class ServeKinds {
   }
 
   // The kernel's `cells` element as a form sees it.
-  static final Declaration CELLS = new Declaration(KERNEL, "cells", Owner.CELLS, List.of(
-      new Member("box", "BOX", true, List.of(), List.of()),
-      new Member("block", "RESOURCE_ID", true, List.of(), List.of()),
-      new Member("adopt", "CHOICE", false, List.of("in_place"), List.of())));
+  static final Declaration CELLS =
+      new Declaration(
+          KERNEL,
+          "cells",
+          Owner.CELLS,
+          List.of(
+              new Member("box", "BOX", true, List.of(), List.of()),
+              new Member("block", "RESOURCE_ID", true, List.of(), List.of()),
+              new Member("adopt", "CHOICE", false, List.of("in_place"), List.of())));
 
   /// The presentation the kernel supplies for a member of `cells` or for a part's `on` and `slot`,
   /// empty for a member an extension declares.
@@ -64,9 +87,17 @@ final class ServeKinds {
       return switch (member) {
         case "box" -> plain("Box", "Inclusive corners of the volume to fill.");
         case "block" -> plain("Block", "Block that fills the volume.");
-        case "adopt" -> Optional.of(new Presentation(
-            new Text("Adoption", "Whether to take ownership of matching blocks already in place."),
-            List.of(new Choice("in_place", new Text("In place", "Adopt matching blocks without replacing them.")))));
+        case "adopt" ->
+            Optional.of(
+                new Presentation(
+                    new Text(
+                        "Adoption",
+                        "Whether to take ownership of matching blocks already in place."),
+                    List.of(
+                        new Choice(
+                            "in_place",
+                            new Text(
+                                "In place", "Adopt matching blocks without replacing them.")))));
         default -> Optional.empty();
       };
     }
@@ -92,7 +123,8 @@ final class ServeKinds {
       reading.line(i + 1, lines.get(i));
     }
     reading.close();
-    return new Declared(List.copyOf(reading.kinds), List.copyOf(reading.groups), List.copyOf(reading.problems));
+    return new Declared(
+        List.copyOf(reading.kinds), List.copyOf(reading.groups), List.copyOf(reading.problems));
   }
 
   private static final class Reading {
@@ -120,7 +152,10 @@ final class ServeKinds {
         case "group" -> owner(number, parts, Owner.SETTINGS);
         case "member" -> member(number, parts);
         case "field" -> field(number, parts);
-        default -> problems.add(new Finding(path, number, "is not a component, kind, part, group, member or field line"));
+        default ->
+            problems.add(
+                new Finding(
+                    path, number, "is not a component, kind, part, group, member or field line"));
       }
     }
 
@@ -136,7 +171,11 @@ final class ServeKinds {
 
     private void owner(int number, String[] parts, Owner type) {
       if (parts.length != 2 || component == null || !parts[1].matches("[a-z][a-z0-9_]*")) {
-        problems.add(new Finding(path, number, "a kind, part or group line is `" + parts[0] + " <name>` after a component"));
+        problems.add(
+            new Finding(
+                path,
+                number,
+                "a kind, part or group line is `" + parts[0] + " <name>` after a component"));
         return;
       }
       close();
@@ -145,8 +184,15 @@ final class ServeKinds {
     }
 
     private void member(int number, String[] parts) {
-      if (parts.length < 4 || owner == null || !TYPES.contains(parts[2]) || !Set.of("required", "optional").contains(parts[3])) {
-        problems.add(new Finding(path, number, "a member line is `member <name> <TYPE> <required|optional> [<word>...]` after a kind or a group"));
+      if (parts.length < 4
+          || owner == null
+          || !TYPES.contains(parts[2])
+          || !Set.of("required", "optional").contains(parts[3])) {
+        problems.add(
+            new Finding(
+                path,
+                number,
+                "a member line is `member <name> <TYPE> <required|optional> [<word>...]` after a kind or a group"));
         return;
       }
       closeRecords();
@@ -156,7 +202,9 @@ final class ServeKinds {
         return;
       }
 
-      var member = new Member(parts[1], parts[2], parts[3].equals("required"), List.copyOf(words), List.of());
+      var member =
+          new Member(
+              parts[1], parts[2], parts[3].equals("required"), List.copyOf(words), List.of());
       if (parts[2].equals("RECORDS")) {
         records = member;
       } else {
@@ -165,8 +213,15 @@ final class ServeKinds {
     }
 
     private void field(int number, String[] parts) {
-      if (parts.length < 3 || records == null || !TYPES.contains(parts[2]) || Set.of("RECORDS", "BOX", "POSITIONS", "ELEMENTS").contains(parts[2])) {
-        problems.add(new Finding(path, number, "a field line is `field <name> <TYPE> [<word>...]` after a RECORDS member, of a scalar type"));
+      if (parts.length < 3
+          || records == null
+          || !TYPES.contains(parts[2])
+          || Set.of("RECORDS", "BOX", "POSITIONS", "ELEMENTS").contains(parts[2])) {
+        problems.add(
+            new Finding(
+                path,
+                number,
+                "a field line is `field <name> <TYPE> [<word>...]` after a RECORDS member, of a scalar type"));
         return;
       }
       List<String> words = List.of(parts).subList(3, parts.length);
@@ -179,7 +234,13 @@ final class ServeKinds {
 
     private void closeRecords() {
       if (records != null) {
-        members.add(new Member(records.name(), records.type(), records.required(), records.words(), List.copyOf(fields)));
+        members.add(
+            new Member(
+                records.name(),
+                records.type(),
+                records.required(),
+                records.words(),
+                List.copyOf(fields)));
         records = null;
         fields = new ArrayList<>();
       }
@@ -192,7 +253,8 @@ final class ServeKinds {
           members.add(new Member("on", "ELEMENT", true, List.of(), List.of()));
           members.add(new Member("slot", "SLOT", true, List.of(), List.of()));
         }
-        (ownerType == Owner.SETTINGS ? groups : kinds).add(new Declaration(component, owner, ownerType, List.copyOf(members)));
+        (ownerType == Owner.SETTINGS ? groups : kinds)
+            .add(new Declaration(component, owner, ownerType, List.copyOf(members)));
       }
       owner = null;
       members = new ArrayList<>();

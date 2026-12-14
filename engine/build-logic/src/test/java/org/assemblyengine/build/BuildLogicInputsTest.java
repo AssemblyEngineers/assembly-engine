@@ -40,14 +40,20 @@ class BuildLogicInputsTest {
   void anEditToAnyTreeTheTestsReadRerunsTheTask() throws IOException {
     Path buildLogic = repository.resolve("engine/build-logic");
     copy(ENGINE.resolve("build-logic/build.gradle.kts"), buildLogic.resolve("build.gradle.kts"));
-    copy(ENGINE.resolve("build-logic/settings.gradle.kts"), buildLogic.resolve("settings.gradle.kts"));
-    copy(ENGINE.resolve("gradle/libs.versions.toml"), repository.resolve("engine/gradle/libs.versions.toml"));
+    copy(
+        ENGINE.resolve("build-logic/settings.gradle.kts"),
+        buildLogic.resolve("settings.gradle.kts"));
+    copy(
+        ENGINE.resolve("gradle/libs.versions.toml"),
+        repository.resolve("engine/gradle/libs.versions.toml"));
     write(buildLogic.resolve("src/test/java/org/assemblyengine/inputs/InputsTest.java"), TEST);
     write(repository.resolve("contracts/language.ebnf"), "file ::= 'x'\n");
     write(repository.resolve("contracts/schemas/plan.schema.json"), "{}\n");
     write(repository.resolve("engine/conformance/fixtures/language/case/case.txt"), "valid\n");
     write(repository.resolve("engine/packs/vanilla/source.txt"), "block minecraft:dirt\n");
-    write(repository.resolve(".vscode/java.prefs"), "org.eclipse.jdt.core.compiler.problem.unusedImport=warning\n");
+    write(
+        repository.resolve(".vscode/java.prefs"),
+        "org.eclipse.jdt.core.compiler.problem.unusedImport=warning\n");
 
     assertEquals(TaskOutcome.SUCCESS, test(buildLogic), "the first run");
     assertEquals(TaskOutcome.UP_TO_DATE, test(buildLogic), "a run with nothing changed");
@@ -68,8 +74,11 @@ class BuildLogicInputsTest {
     assertEquals(TaskOutcome.SUCCESS, test(buildLogic), "a run after a pack changed");
     assertEquals(TaskOutcome.UP_TO_DATE, test(buildLogic), "a run after the pack run");
 
-    write(repository.resolve(".vscode/java.prefs"), "org.eclipse.jdt.core.compiler.problem.unusedImport=ignore\n");
-    assertEquals(TaskOutcome.SUCCESS, test(buildLogic), "a run after the editor preferences changed");
+    write(
+        repository.resolve(".vscode/java.prefs"),
+        "org.eclipse.jdt.core.compiler.problem.unusedImport=ignore\n");
+    assertEquals(
+        TaskOutcome.SUCCESS, test(buildLogic), "a run after the editor preferences changed");
     assertEquals(TaskOutcome.UP_TO_DATE, test(buildLogic), "a run after the preferences run");
   }
 
@@ -77,7 +86,11 @@ class BuildLogicInputsTest {
     return GradleRunner.create()
         .withProjectDir(buildLogic.toFile())
         .withTestKitDir(Path.of(GRADLE_HOME).toFile())
-        .withArguments(":test", "--stacktrace", "-Passembly.fixtureRoot=" + buildLogic.getParent().resolve("conformance/fixtures").toAbsolutePath())
+        .withArguments(
+            ":test",
+            "--stacktrace",
+            "-Passembly.fixtureRoot="
+                + buildLogic.getParent().resolve("conformance/fixtures").toAbsolutePath())
         .forwardOutput()
         .build()
         .task(":test")

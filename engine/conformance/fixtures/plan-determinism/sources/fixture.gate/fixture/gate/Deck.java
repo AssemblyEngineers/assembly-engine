@@ -35,11 +35,11 @@ import org.assemblyengine.extension.api.space.Side;
 /// - the owner decides whether the deck is of logs or of stone;
 /// - the mode `tunnel` widens the deck by one cell, and `viaduct` doubles the height of its piers;
 /// - the records of `piers` become columns below the deck, worked on in the order of a queue, and
-///   of two records at one x the later one decides the height, which stops above the ground when
-///   it is short;
-/// - the digest of the deck, of the element `after` names and of each of its arms, the bytes of
-///   its data file and the order of its arms decide where a marker stands on the deck, and the
-///   setting `style` what the marker is made of;
+///   of two records at one x the later one decides the height, which stops above the ground when it
+///   is short;
+/// - the digest of the deck, of the element `after` names and of each of its arms, the bytes of its
+///   data file and the order of its arms decide where a marker stands on the deck, and the setting
+///   `style` what the marker is made of;
 /// - the feature `top` and the facet of each arm decide the height of a marker;
 /// - the records of the setting `bands` become kerbs along the deck's far edge.
 ///
@@ -60,15 +60,23 @@ final class Deck implements Lowerer {
     long layers = StrictMath.min(StrictMath.max(grade.round() - 4 + lift, 1), clearance);
     long bottom = span.min().y() - (layers - 1);
 
-    String tag = element.has(Entry.OWNER) && element.resourceId(Entry.OWNER).equals("town:hall") ? "hall" : "deck";
-    BlockState content = tag.equals("hall") ? new BlockState("minecraft:oak_log", Map.of("axis", "y")) : new BlockState("minecraft:stone", Map.of());
+    String tag =
+        element.has(Entry.OWNER) && element.resourceId(Entry.OWNER).equals("town:hall")
+            ? "hall"
+            : "deck";
+    BlockState content =
+        tag.equals("hall")
+            ? new BlockState("minecraft:oak_log", Map.of("axis", "y"))
+            : new BlockState("minecraft:stone", Map.of());
     Part stone = Part.of(role, tag, content);
     Part sand = Part.of(role, "marker", new BlockState("minecraft:sand", Map.of()));
 
     boolean tunnel = element.has(Entry.MODE) && element.choice(Entry.MODE) == 1;
-    Position far = tunnel ? new Position(span.max().x(), span.max().y(), span.max().z() + 1) : span.max();
+    Position far =
+        tunnel ? new Position(span.max().x(), span.max().y(), span.max().z() + 1) : span.max();
     List<Form> forms = new ArrayList<>();
-    forms.add(new Form.Solid(new Box(new Position(span.min().x(), bottom, span.min().z()), far), stone));
+    forms.add(
+        new Form.Solid(new Box(new Position(span.min().x(), bottom, span.min().z()), far), stone));
     forms.add(new Form.Terminal(span.max(), Side.EAST));
 
     TreeMap<Position, Part> below = piers(element, span, bottom, stone);
@@ -87,7 +95,10 @@ final class Deck implements Lowerer {
       for (Position cell : above.keySet()) {
         highest = StrictMath.max(highest, cell.y());
       }
-      forms.add(new Form.Mark(new Name("crown"), new Anchor.At(new Position(span.min().x(), highest, span.min().z()))));
+      forms.add(
+          new Form.Mark(
+              new Name("crown"),
+              new Anchor.At(new Position(span.min().x(), highest, span.min().z()))));
     }
     return forms;
   }
@@ -117,7 +128,8 @@ final class Deck implements Lowerer {
     long top = bottom - 1;
     for (Map.Entry<Long, Long> column : heights.entrySet()) {
       long x = column.getKey().longValue();
-      long lowest = StrictMath.max(top - Link.reach(column.getValue().longValue()) + 1, Ground.sill());
+      long lowest =
+          StrictMath.max(top - Link.reach(column.getValue().longValue()) + 1, Ground.sill());
       for (long y = lowest; y <= top; y++) {
         cells.put(new Position(x, y, z), stone);
       }
@@ -129,21 +141,25 @@ final class Deck implements Lowerer {
   }
 
   // Every `slope`th of the first waypoints, as many as twice the reach of the grade and clearance.
-  private static void waypoints(Element element, Rational grade, long clearance, Part rail, TreeMap<Position, Part> above) {
+  private static void waypoints(
+      Element element, Rational grade, long clearance, Part rail, TreeMap<Position, Part> above) {
     if (!element.has(Entry.WAYPOINTS)) {
       return;
     }
     Setting slope = element.setting(Entry.SLOPE);
     int stride = (int) (slope.has() ? StrictMath.max(slope.number().ceil(), 1) : 1);
-    long reach = (long) StrictMath.sqrt((double) (clearance * clearance + grade.round() * grade.round()));
+    long reach =
+        (long) StrictMath.sqrt((double) (clearance * clearance + grade.round() * grade.round()));
     List<Position> points = element.positions(Entry.WAYPOINTS);
     for (int i = 0; i < points.size() && i < reach * 2; i += stride) {
       above.put(points.get(i), rail);
     }
   }
 
-  // A kerb along the far edge for each band of the settings, sand for a viaduct and stone otherwise.
-  private static void bands(Element element, Box span, Part rail, Part sand, TreeMap<Position, Part> above) {
+  // A kerb along the far edge for each band of the settings, sand for a viaduct and stone
+  // otherwise.
+  private static void bands(
+      Element element, Box span, Part rail, Part sand, TreeMap<Position, Part> above) {
     Setting bands = element.setting(Entry.BANDS);
     if (!bands.has()) {
       return;
@@ -163,7 +179,9 @@ final class Deck implements Lowerer {
   // Markers on rows of the deck's own: where the digest of the deck says, where the digest of the
   // element `after` names says, one for each arm where the arm's digest says, and one where the
   // data file and the order of the arms say.
-  private void markers(Element element, Box span, Part stone, Part sand, TreeMap<Position, Part> above) throws LoweringRefusal {
+  private void markers(
+      Element element, Box span, Part stone, Part sand, TreeMap<Position, Part> above)
+      throws LoweringRefusal {
     Setting style = element.setting(Entry.STYLE);
     Part marker = style.has() && style.choice() == 1 ? sand : stone;
     long y = span.max().y() + 1;
@@ -173,7 +191,8 @@ final class Deck implements Lowerer {
 
     if (element.has(Entry.AFTER)) {
       ByteBuffer after = element.digestOf(Entry.AFTER);
-      above.put(new Position(span.min().x() + (after.get(0) & 3) + (after.get(1) & 1), y, z), marker);
+      above.put(
+          new Position(span.min().x() + (after.get(0) & 3) + (after.get(1) & 1), y, z), marker);
     }
 
     int arms = element.has(Entry.ARMS) ? element.count(Entry.ARMS) : 0;
@@ -193,12 +212,15 @@ final class Deck implements Lowerer {
       }
       ByteBuffer named = element.digestOf(Entry.ARMS, i);
       chain = (chain * 2 + (named.get(0) & 3)) & 3;
-      above.put(new Position(span.max().x() - (named.get(0) & 3), arm.bounds().max().y(), z + 2 + i), marker);
+      above.put(
+          new Position(span.max().x() - (named.get(0) & 3), arm.bounds().max().y(), z + 2 + i),
+          marker);
     }
 
     if (element.has(Entry.PROFILE)) {
       ByteBuffer profile = element.dataFile(Entry.PROFILE);
-      above.put(new Position(span.min().x() + ((chain + profile.get(0)) & 3), armTop + 1, z + 4), marker);
+      above.put(
+          new Position(span.min().x() + ((chain + profile.get(0)) & 3), armTop + 1, z + 4), marker);
     }
   }
 }

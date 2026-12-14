@@ -1,10 +1,10 @@
 package fixture.bytebuffer;
 
+import java.nio.ByteBuffer;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Registry;
-import java.nio.ByteBuffer;
 
 public final class Entry implements Component {
   @Override

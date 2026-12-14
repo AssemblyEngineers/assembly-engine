@@ -14,8 +14,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /// The reader's handling of carriage returns, bytes that are not UTF-8 and design-file paths,
-/// tested on the reader itself so a failure names the rule rather than a fixture. They run
-/// against the checked-in grammar, as the fixtures do.
+/// tested on the reader itself so a failure names the rule rather than a fixture. They run against
+/// the checked-in grammar, as the fixtures do.
 class LanguageTest {
   private static Language language;
 
@@ -37,7 +37,8 @@ class LanguageTest {
   void aCarriageReturnIsAColumnOfItsOwnAndALoneOneIsRefused() {
     Language.Reading reading = language.read("a.ae", utf8("cells a {\r\n  b = 1\r\r\n}\n"));
 
-    assertEquals(List.of(new Language.Syntax("a.ae", 2, 9, "unexpected_character")), reading.findings());
+    assertEquals(
+        List.of(new Language.Syntax("a.ae", 2, 9, "unexpected_character")), reading.findings());
   }
 
   @Test
@@ -48,42 +49,65 @@ class LanguageTest {
     findings.addAll(first.findings());
     findings.addAll(language.read("b.ae", bytes(utf8("cells b {}\n#"), 0xE2, 0x82)).findings());
 
-    assertEquals("cells a {}\n# é", new String(first.source().text(), 0, first.source().text().length));
+    assertEquals(
+        "cells a {}\n# é", new String(first.source().text(), 0, first.source().text().length));
     assertTrue(first.source().tree().isEmpty());
     assertEquals(
-        List.of(new Language.Syntax("a.ae", 2, 4, "invalid_encoding"), new Language.Syntax("b.ae", 2, 2, "invalid_encoding")),
+        List.of(
+            new Language.Syntax("a.ae", 2, 4, "invalid_encoding"),
+            new Language.Syntax("b.ae", 2, 2, "invalid_encoding")),
         findings);
   }
 
   @Test
   void aFileThatIsNotUtf8GetsNoOtherFinding() {
-    Language.Reading reading = language.read("a.ae", bytes(utf8("cells a { b = 99999999999999999999 }\n'"), 0xC0));
+    Language.Reading reading =
+        language.read("a.ae", bytes(utf8("cells a { b = 99999999999999999999 }\n'"), 0xC0));
 
-    assertEquals(List.of(new Language.Syntax("a.ae", 2, 2, "invalid_encoding")), reading.findings());
+    assertEquals(
+        List.of(new Language.Syntax("a.ae", 2, 2, "invalid_encoding")), reading.findings());
   }
 
   @Test
   void theDesignFilesSkipTheSiteFileDataAndDotDirectories() {
-    List<String> paths = List.of("z/site.ae", "notes.txt", "plots/.y/e.ae", ".x/d.ae", "plots/data/c.ae", "data/b.ae", "a.ae", "._a.ae", "site.ae");
+    List<String> paths =
+        List.of(
+            "z/site.ae",
+            "notes.txt",
+            "plots/.y/e.ae",
+            ".x/d.ae",
+            "plots/data/c.ae",
+            "data/b.ae",
+            "a.ae",
+            "._a.ae",
+            "site.ae");
 
     // A dot file is a design file: only a dot directory is skipped.
-    assertEquals(List.of("site.ae", "._a.ae", "a.ae", "plots/data/c.ae", "z/site.ae"), Language.files(paths));
+    assertEquals(
+        List.of("site.ae", "._a.ae", "a.ae", "plots/data/c.ae", "z/site.ae"),
+        Language.files(paths));
   }
 
   @Test
   void anIntegerAtEachEndOfTheRangeIsAccepted() {
-    Language.Reading reading = language.read("a.ae", utf8("cells a {\n  b = [9223372036854775807, -9223372036854775808]\n}\n"));
+    Language.Reading reading =
+        language.read(
+            "a.ae", utf8("cells a {\n  b = [9223372036854775807, -9223372036854775808]\n}\n"));
 
     assertTrue(reading.findings().isEmpty(), reading.findings().toString());
   }
 
   @Test
   void multipleOutOfRangeIntegersKeepTheirTreeAndFindingOrder() {
-    Language.Reading reading = language.read("a.ae", utf8("cells a {\n  b = [9223372036854775808, -9223372036854775809]\n}\n"));
+    Language.Reading reading =
+        language.read(
+            "a.ae", utf8("cells a {\n  b = [9223372036854775808, -9223372036854775809]\n}\n"));
 
     assertTrue(reading.source().tree().isPresent());
     assertEquals(
-        List.of(new Language.Syntax("a.ae", 2, 8, "integer_out_of_range"), new Language.Syntax("a.ae", 2, 29, "integer_out_of_range")),
+        List.of(
+            new Language.Syntax("a.ae", 2, 8, "integer_out_of_range"),
+            new Language.Syntax("a.ae", 2, 29, "integer_out_of_range")),
         reading.findings());
   }
 

@@ -24,8 +24,11 @@ final class LspRuntimeComparison {
     Messages received = partition(actual);
     if (!wanted.responses().keySet().equals(received.responses().keySet())
         || wanted.notifications().size() != received.notifications().size()) {
-      throw new IOException("unexpected or missing response IDs or notifications; expected "
-          + expected + ", got " + actual);
+      throw new IOException(
+          "unexpected or missing response IDs or notifications; expected "
+              + expected
+              + ", got "
+              + actual);
     }
     for (var entry : wanted.responses().entrySet()) {
       requireEqual(entry.getValue(), received.responses().get(entry.getKey()));

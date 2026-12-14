@@ -32,12 +32,15 @@ public abstract class ModuleTableListCheck extends DefaultTask {
   @TaskAction
   public void check() throws IOException {
     ModuleTable table =
-        ModuleTable.parse(Files.readString(getTable().get().getAsFile().toPath(), StandardCharsets.UTF_8));
+        ModuleTable.parse(
+            Files.readString(getTable().get().getAsFile().toPath(), StandardCharsets.UTF_8));
     var findings = new ArrayList<Finding>();
 
     for (String listed : table.modules()) {
       if (!getProjects().get().contains(listed)) {
-        findings.add(new Finding("module-table.txt", 0, listed + " is listed but is not a project of the build"));
+        findings.add(
+            new Finding(
+                "module-table.txt", 0, listed + " is listed but is not a project of the build"));
       }
     }
 

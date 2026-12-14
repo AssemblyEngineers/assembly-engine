@@ -39,10 +39,12 @@ final class FixtureFiles {
     }
   }
 
-  /// Resolves real fixture inputs from the generated view without redirecting throwaway repositories.
+  /// Resolves real fixture inputs from the generated view without redirecting throwaway
+  /// repositories.
   static Path source(Path repository, String relative) {
     String prefix = "engine/conformance/fixtures";
-    Path checkout = Path.of(System.getProperty("assembly.engineDir")).getParent().toAbsolutePath().normalize();
+    Path checkout =
+        Path.of(System.getProperty("assembly.engineDir")).getParent().toAbsolutePath().normalize();
     if (repository.toAbsolutePath().normalize().equals(checkout)
         && (relative.equals(prefix) || relative.startsWith(prefix + "/"))) {
       Path root = Path.of(System.getProperty("assembly.fixtureRoot"));

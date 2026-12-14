@@ -8,7 +8,9 @@ class OptionalPositionTest {
   @Test
   void checksPositions() {
     CompilationTestHelper.newInstance(OptionalPosition.class, getClass())
-        .addSourceLines("Positions.java", """
+        .addSourceLines(
+            "Positions.java",
+            """
             import java.util.List;
             import java.util.Map;
             import java.util.Optional;
@@ -52,7 +54,9 @@ class OptionalPositionTest {
   @Test
   void allowsTheEarlierConstructorOfARecordThatGainedAComponent() {
     CompilationTestHelper.newInstance(OptionalPosition.class, getClass())
-        .addSourceLines("Shorter.java", """
+        .addSourceLines(
+            "Shorter.java",
+            """
             import java.util.Optional;
 
             record Grown(String name, Optional<String> note, Optional<String> extra) {
@@ -94,7 +98,9 @@ class OptionalPositionTest {
   @Test
   void checksInheritedElementTypes() {
     CompilationTestHelper.newInstance(OptionalPosition.class, getClass())
-        .addSourceLines("Specializations.java", """
+        .addSourceLines(
+            "Specializations.java",
+            """
             import java.util.*;
 
             class OptionalList extends ArrayList<Optional<String>> {}

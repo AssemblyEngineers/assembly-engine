@@ -13,29 +13,54 @@ final class WireOffer {
 
   /// Reads the offer projection of a validated result envelope, not its transport metadata.
   static CanonicalOffer decode(Path root, JsonNode result) {
-    require(Set.of("job", "outcome", "files", "report", "edit", "refused").containsAll(result.propertyNames()));
+    require(
+        Set.of("job", "outcome", "files", "report", "edit", "refused")
+            .containsAll(result.propertyNames()));
     var paths = new CanonicalOffer.Paths(root);
     var edit = result.path("edit");
     fields(edit, "documentChanges");
     var changes = edit.path("documentChanges");
     require(changes.isArray() && changes.size() >= 1 && changes.size() <= 2);
     var solved = solved(paths, changes.path(0));
-    var store = changes.size() == 2 ? Optional.of(store(paths, changes.path(1))) : Optional.<CanonicalOffer.Store>empty();
+    var store =
+        changes.size() == 2
+            ? Optional.of(store(paths, changes.path(1)))
+            : Optional.<CanonicalOffer.Store>empty();
     return paths.finish(new CanonicalOffer.Identity(text(result, "job"), solved, store));
   }
 
   /// Reads the guarded solved replacement, distinguishing absence from explicit null.
   private static CanonicalOffer.Solved solved(CanonicalOffer.Paths paths, JsonNode op) {
-    fields(op, "kind", "designUri", "oldUri", "newUri", "version", "designFingerprint", "solutionFingerprint", "previousFingerprint");
+    fields(
+        op,
+        "kind",
+        "designUri",
+        "oldUri",
+        "newUri",
+        "version",
+        "designFingerprint",
+        "solutionFingerprint",
+        "previousFingerprint");
     require("solvedFile".equals(text(op, "kind")));
     var previous = op.path("previousFingerprint");
-    return new CanonicalOffer.Solved(paths.decode(text(op, "designUri")), version(op.path("version")),
-        text(op, "designFingerprint"), previous.isNull() ? null : text(op, "previousFingerprint"), move(paths, op, "solutionFingerprint"));
+    return new CanonicalOffer.Solved(
+        paths.decode(text(op, "designUri")),
+        version(op.path("version")),
+        text(op, "designFingerprint"),
+        previous.isNull() ? null : text(op, "previousFingerprint"),
+        move(paths, op, "solutionFingerprint"));
   }
 
   /// Checks wire-object uniqueness before URI canonicalization can collapse distinct moves.
   private static CanonicalOffer.Store store(CanonicalOffer.Paths paths, JsonNode op) {
-    fields(op, "kind", "directory", "fingerprint", "solutionFingerprint", "designFingerprint", "files");
+    fields(
+        op,
+        "kind",
+        "directory",
+        "fingerprint",
+        "solutionFingerprint",
+        "designFingerprint",
+        "files");
     var files = op.path("files");
     require("solverStore".equals(text(op, "kind")) && files.isArray() && files.size() <= 1024);
     var seen = new HashSet<JsonNode>();
@@ -45,11 +70,20 @@ final class WireOffer {
       require(seen.add(file));
       moves.add(new CanonicalOffer.Companion(text(file, "path"), move(paths, file, "fingerprint")));
     }
-    return new CanonicalOffer.Store(text(op, "directory"), text(op, "fingerprint"), text(op, "designFingerprint"), text(op, "solutionFingerprint"), moves);
+    return new CanonicalOffer.Store(
+        text(op, "directory"),
+        text(op, "fingerprint"),
+        text(op, "designFingerprint"),
+        text(op, "solutionFingerprint"),
+        moves);
   }
 
-  private static CanonicalOffer.Move move(CanonicalOffer.Paths paths, JsonNode file, String fingerprint) {
-    return new CanonicalOffer.Move(paths.decode(text(file, "oldUri")), paths.decode(text(file, "newUri")), text(file, fingerprint));
+  private static CanonicalOffer.Move move(
+      CanonicalOffer.Paths paths, JsonNode file, String fingerprint) {
+    return new CanonicalOffer.Move(
+        paths.decode(text(file, "oldUri")),
+        paths.decode(text(file, "newUri")),
+        text(file, fingerprint));
   }
 
   static Long version(JsonNode value) {

@@ -31,16 +31,19 @@ class NullAnnotationsTest {
 
   @Test
   void aProjectWithOnlyJspecifyGetsTheJspecifyNames() throws IOException {
-    Path jspecify = jar("jspecify-1.0.0.jar", JSPECIFY_NON_NULL, JSPECIFY_NULLABLE, JSPECIFY_NULL_MARKED);
+    Path jspecify =
+        jar("jspecify-1.0.0.jar", JSPECIFY_NON_NULL, JSPECIFY_NULLABLE, JSPECIFY_NULL_MARKED);
 
     assertEquals(
-        Optional.of(new NullAnnotations(JSPECIFY_NON_NULL, JSPECIFY_NULLABLE, JSPECIFY_NULL_MARKED)),
+        Optional.of(
+            new NullAnnotations(JSPECIFY_NON_NULL, JSPECIFY_NULLABLE, JSPECIFY_NULL_MARKED)),
         NullAnnotations.onClasspath(List.of(jspecify)));
   }
 
   @Test
   void aNameEarlierInTheClientListWinsWhateverTheJarIsCalled() throws IOException {
-    Path jspecify = jar("jspecify-1.0.0.jar", JSPECIFY_NON_NULL, JSPECIFY_NULLABLE, JSPECIFY_NULL_MARKED);
+    Path jspecify =
+        jar("jspecify-1.0.0.jar", JSPECIFY_NON_NULL, JSPECIFY_NULLABLE, JSPECIFY_NULL_MARKED);
     Path other = jar("gradle-api-9.8.1.jar", JAVAX_NONNULL, JAVAX_NULLABLE, JAVAX_BY_DEFAULT);
 
     // The server's order is the client's list, not the classpath's: javax comes first in the list.
@@ -70,7 +73,8 @@ class NullAnnotationsTest {
   }
 
   @Test
-  void aClassDirectoryCountsAndAClasspathWithoutTheAnnotationsLeavesAnalysisOff() throws IOException {
+  void aClassDirectoryCountsAndAClasspathWithoutTheAnnotationsLeavesAnalysisOff()
+      throws IOException {
     Path directory = temp.resolve("classes");
     for (String name : List.of(JSPECIFY_NON_NULL, JSPECIFY_NULLABLE, JSPECIFY_NULL_MARKED)) {
       Path file = directory.resolve(name.replace('.', '/') + ".class");
@@ -79,13 +83,16 @@ class NullAnnotationsTest {
     }
 
     assertTrue(NullAnnotations.onClasspath(List.of(directory)).isPresent());
-    assertEquals(Optional.empty(), NullAnnotations.onClasspath(List.of(jar("empty.jar", "other.Thing"))));
-    assertEquals(Optional.empty(), NullAnnotations.onClasspath(List.of(temp.resolve("missing.jar"))));
+    assertEquals(
+        Optional.empty(), NullAnnotations.onClasspath(List.of(jar("empty.jar", "other.Thing"))));
+    assertEquals(
+        Optional.empty(), NullAnnotations.onClasspath(List.of(temp.resolve("missing.jar"))));
   }
 
   @Test
   void thePreferencesTurnOnEveryNullCheckTheServerTurnsOn() {
-    String preferences = new NullAnnotations(JAVAX_NONNULL, JAVAX_NULLABLE, JAVAX_BY_DEFAULT).preferences();
+    String preferences =
+        new NullAnnotations(JAVAX_NONNULL, JAVAX_NULLABLE, JAVAX_BY_DEFAULT).preferences();
 
     for (String line :
         List.of(

@@ -24,7 +24,9 @@ final class NumberSyntax {
   record Value(BigInteger numerator, BigInteger denominator) {
     /// Whether both parts fit a `long`, which for a positive denominator is the bound.
     boolean fits() {
-      return numerator.compareTo(LONG_MIN) >= 0 && numerator.compareTo(LONG_MAX) <= 0 && denominator.compareTo(LONG_MAX) <= 0;
+      return numerator.compareTo(LONG_MIN) >= 0
+          && numerator.compareTo(LONG_MAX) <= 0
+          && denominator.compareTo(LONG_MAX) <= 0;
     }
 
     /// The value as `numerator/denominator`, the way `reads.txt` writes a `Rational`.
@@ -39,16 +41,19 @@ final class NumberSyntax {
   /// A part of a decimal or a fraction and how many digits it has.
   record Part(String name, int digits) {}
 
-  /// The digit parts of the spelling of a decimal or a fraction: the whole part and the digits after
-  /// the point, or the numerator and the denominator. The sign is no digit.
+  /// The digit parts of the spelling of a decimal or a fraction: the whole part and the digits
+  /// after the point, or the numerator and the denominator. The sign is no digit.
   static List<Part> parts(String spelling) {
     String unsigned = spelling.startsWith("-") ? spelling.substring(1) : spelling;
     int slash = unsigned.indexOf('/');
     int point = unsigned.indexOf('.');
     if (slash >= 0) {
-      return List.of(new Part("numerator", slash), new Part("denominator", unsigned.length() - slash - 1));
+      return List.of(
+          new Part("numerator", slash), new Part("denominator", unsigned.length() - slash - 1));
     }
-    return point >= 0 ? List.of(new Part("whole", point), new Part("digits", unsigned.length() - point - 1)) : List.of();
+    return point >= 0
+        ? List.of(new Part("whole", point), new Part("digits", unsigned.length() - point - 1))
+        : List.of();
   }
 
   /// Whether a part of the number has more digits than the limit.
@@ -63,25 +68,27 @@ final class NumberSyntax {
     }
   }
 
-  /// Whether the spelling of a fraction has the denominator 0, which the grammar spells as that
-  /// one digit.
+  /// Whether the spelling of a fraction has the denominator 0, which the grammar spells as that one
+  /// digit.
   static boolean zeroDenominator(String spelling) {
     int slash = spelling.indexOf('/');
     return slash >= 0 && spelling.substring(slash + 1).equals("0");
   }
 
   private static final Pattern INTEGER = Pattern.compile("0|-?[1-9][0-9]*");
-  private static final Pattern DECIMAL = Pattern.compile("(?:0|-?[1-9][0-9]*)\\.[0-9]+|-0\\.[0-9]*[1-9][0-9]*");
+  private static final Pattern DECIMAL =
+      Pattern.compile("(?:0|-?[1-9][0-9]*)\\.[0-9]+|-0\\.[0-9]*[1-9][0-9]*");
   private static final Pattern FRACTION = Pattern.compile("(?:0|-?[1-9][0-9]*)/(?:0|[1-9][0-9]*)");
 
   /// Whether the spelling of a token of the given kind, `Integer`, `Decimal` or `Fraction`, is a
   /// number as the contract spells it, whatever grammar read it.
   static boolean spelledAsNumber(String kind, String spelling) {
-    Pattern pattern = switch (kind) {
-      case "Decimal" -> DECIMAL;
-      case "Fraction" -> FRACTION;
-      default -> INTEGER;
-    };
+    Pattern pattern =
+        switch (kind) {
+          case "Decimal" -> DECIMAL;
+          case "Fraction" -> FRACTION;
+          default -> INTEGER;
+        };
     return pattern.matcher(spelling).matches();
   }
 
@@ -96,14 +103,18 @@ final class NumberSyntax {
     int slash = spelling.indexOf('/');
     int point = spelling.indexOf('.');
     if (slash >= 0) {
-      return Optional.of(reduced(new BigInteger(spelling.substring(0, slash)), new BigInteger(spelling.substring(slash + 1))));
+      return Optional.of(
+          reduced(
+              new BigInteger(spelling.substring(0, slash)),
+              new BigInteger(spelling.substring(slash + 1))));
     }
     if (point >= 0) {
       boolean negative = spelling.startsWith("-");
       String whole = spelling.substring(negative ? 1 : 0, point);
       String digits = spelling.substring(point + 1);
       BigInteger scaled = new BigInteger(whole + digits);
-      return Optional.of(reduced(negative ? scaled.negate() : scaled, BigInteger.TEN.pow(digits.length())));
+      return Optional.of(
+          reduced(negative ? scaled.negate() : scaled, BigInteger.TEN.pow(digits.length())));
     }
     return Optional.of(new Value(new BigInteger(spelling), BigInteger.ONE));
   }
@@ -134,7 +145,11 @@ final class NumberSyntax {
       }
     }
 
-    found.sort(Comparator.comparingInt(Located::line).thenComparingInt(Located::column).thenComparing(Located::code).thenComparing(Located::cause));
+    found.sort(
+        Comparator.comparingInt(Located::line)
+            .thenComparingInt(Located::column)
+            .thenComparing(Located::code)
+            .thenComparing(Located::cause));
     return List.copyOf(found);
   }
 
@@ -168,7 +183,10 @@ final class NumberSyntax {
         return spelling;
       }
       int slash = spelling.indexOf('/');
-      Value reduced = reduced(new BigInteger(spelling.substring(0, slash)), new BigInteger(spelling.substring(slash + 1)));
+      Value reduced =
+          reduced(
+              new BigInteger(spelling.substring(0, slash)),
+              new BigInteger(spelling.substring(slash + 1)));
       return reduced.numerator() + "/" + reduced.denominator();
     }
     return spelling;
@@ -194,5 +212,4 @@ final class NumberSyntax {
   static Ebnf.Symbol value(Ebnf.Symbol member) {
     return (Ebnf.Symbol) member.first("value").children().getFirst();
   }
-
 }

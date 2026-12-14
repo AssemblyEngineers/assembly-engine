@@ -18,7 +18,9 @@ import javax.lang.model.element.Modifier;
 
 /// Requires a doc comment on every public method and on every method longer than five lines.
 /// Overrides, generated constructors and short compact record constructors are exempt.
-@BugPattern(summary = "Every public method and every method over five lines needs a doc comment", severity = ERROR)
+@BugPattern(
+    summary = "Every public method and every method over five lines needs a doc comment",
+    severity = ERROR)
 public final class MissingMethodDoc extends BugChecker implements MethodTreeMatcher {
   private static final int LONG_METHOD_LINES = 5;
 

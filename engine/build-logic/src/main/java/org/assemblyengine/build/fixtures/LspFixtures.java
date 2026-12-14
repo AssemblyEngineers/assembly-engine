@@ -118,15 +118,21 @@ final class LspFixtures {
   }
 
   /// The schema validators and grammar shared by every case.
-  private record Contracts(ContractSchemas.Loaded elements, ContractSchemas.Loaded cells, ContractSchemas.Loaded status,
-      ContractSchemas.Loaded context, Language language, Set<String> ids) {
+  private record Contracts(
+      ContractSchemas.Loaded elements,
+      ContractSchemas.Loaded cells,
+      ContractSchemas.Loaded status,
+      ContractSchemas.Loaded context,
+      Language language,
+      Set<String> ids) {
     Contracts {
       ids = Set.copyOf(ids);
     }
   }
 
   /// Loads every schema a transcript's results are checked against, or reports why one cannot be.
-  private static java.util.Optional<Contracts> contracts(Path repository, List<Finding> findings) throws IOException {
+  private static java.util.Optional<Contracts> contracts(Path repository, List<Finding> findings)
+      throws IOException {
     var elements = ContractSchemas.load(repository, "lsp-elements.schema.json");
     var cells = ContractSchemas.load(repository, "lsp-element-cells.schema.json");
     var status = ContractSchemas.load(repository, "lsp-status.schema.json");
@@ -137,17 +143,25 @@ final class LspFixtures {
         return java.util.Optional.empty();
       }
     }
-    return java.util.Optional.of(new Contracts(elements.loaded().orElseThrow(), cells.loaded().orElseThrow(),
-        status.loaded().orElseThrow(), context.loaded().orElseThrow(), language(repository), requirementIds(repository)));
+    return java.util.Optional.of(
+        new Contracts(
+            elements.loaded().orElseThrow(),
+            cells.loaded().orElseThrow(),
+            status.loaded().orElseThrow(),
+            context.loaded().orElseThrow(),
+            language(repository),
+            requirementIds(repository)));
   }
 
   static Language language(Path repository) throws IOException {
-    return new Language(Ebnf.read(Files.readString(repository.resolve(GRAMMAR), StandardCharsets.UTF_8)));
+    return new Language(
+        Ebnf.read(Files.readString(repository.resolve(GRAMMAR), StandardCharsets.UTF_8)));
   }
 
   /// Reads the independent coverage inventory so a missing fixture cannot erase a requirement.
   static Set<String> requirementIds(Path repository) throws IOException {
-    List<String> lines = Files.readAllLines(repository.resolve(REQUIREMENTS), StandardCharsets.UTF_8);
+    List<String> lines =
+        Files.readAllLines(repository.resolve(REQUIREMENTS), StandardCharsets.UTF_8);
     if (lines.isEmpty()) {
       throw new IOException(REQUIREMENTS + " must declare at least one requirement ID");
     }
@@ -155,23 +169,29 @@ final class LspFixtures {
     for (int i = 0; i < lines.size(); i++) {
       String id = lines.get(i);
       if (!CITATION.matcher(id).matches() || !ids.add(id)) {
-        throw new IOException(REQUIREMENTS + ":" + (i + 1) + ": expected a unique LSP requirement ID");
+        throw new IOException(
+            REQUIREMENTS + ":" + (i + 1) + ": expected a unique LSP requirement ID");
       }
     }
     return Set.copyOf(ids);
   }
 
   /// The negotiated unit of an LSP position's character member.
-  enum Encoding { UTF32, UTF16 }
+  enum Encoding {
+    UTF32,
+    UTF16
+  }
 
   private LspFixtures() {}
 
   /// Checks one transcript against the real contracts while a test supplies its planner boundary.
-  static List<Finding> checkCase(Path repository, Path directory, Planner planner) throws IOException {
+  static List<Finding> checkCase(Path repository, Path directory, Planner planner)
+      throws IOException {
     var findings = new ArrayList<Finding>();
     var contracts = contracts(repository, findings);
     if (contracts.isPresent()) {
-      new Session(repository, directory, contracts.orElseThrow(), planner, findings).check(new TreeSet<>(ORDER));
+      new Session(repository, directory, contracts.orElseThrow(), planner, findings)
+          .check(new TreeSet<>(ORDER));
     }
     return List.copyOf(findings);
   }
@@ -193,7 +213,11 @@ final class LspFixtures {
     }
 
     var cited = new TreeSet<String>(ORDER);
-    findings.addAll(LspLifetimeFixtures.check(FixtureRoots.resolve(repository, "engine/conformance/fixtures/lsp-lifetime"), ids, cited));
+    findings.addAll(
+        LspLifetimeFixtures.check(
+            FixtureRoots.resolve(repository, "engine/conformance/fixtures/lsp-lifetime"),
+            ids,
+            cited));
     for (Path directory : cases) {
       if (!Files.isDirectory(directory)) {
         findings.add(new Finding(FIXTURES, 0, "only case directories are allowed"));
@@ -243,7 +267,12 @@ final class LspFixtures {
     private Path effective;
 
     /// Creates one read-only transcript session and its independent planner boundary.
-    Session(Path repository, Path directory, Contracts contracts, Planner planner, List<Finding> findings) {
+    Session(
+        Path repository,
+        Path directory,
+        Contracts contracts,
+        Planner planner,
+        List<Finding> findings) {
       this.repository = repository;
       this.directory = directory;
       this.contracts = contracts;
@@ -258,20 +287,28 @@ final class LspFixtures {
       }
       recordCitations(cited);
       JsonNode scenario = JSON.readTree(Files.readAllBytes(directory.resolve("scenario.json")));
-      if (!scenario.path("base").isArray() || !scenario.path("turns").isArray() || scenario.path("turns").isEmpty()) {
+      if (!scenario.path("base").isArray()
+          || !scenario.path("turns").isArray()
+          || scenario.path("turns").isEmpty()) {
         fail("scenario requires base and nonempty turns arrays");
         return;
       }
       selectsSnapshot = scenario.path("inputs").path("snapshot").asBoolean(true);
       selectsRegistry = scenario.path("inputs").path("registry").asBoolean(true);
-      List<String> client = Files.readAllLines(directory.resolve("client.jsonl"), StandardCharsets.UTF_8);
-      List<String> server = Files.readAllLines(directory.resolve("server.jsonl"), StandardCharsets.UTF_8);
+      List<String> client =
+          Files.readAllLines(directory.resolve("client.jsonl"), StandardCharsets.UTF_8);
+      List<String> server =
+          Files.readAllLines(directory.resolve("server.jsonl"), StandardCharsets.UTF_8);
       Path work = Files.createTempDirectory("ae-lsp-fixture-");
       disk = work.resolve("disk");
       Files.createDirectories(disk);
       try {
         for (JsonNode base : scenario.path("base")) {
-          copy(FixtureRoots.resolve(repository, "engine/conformance/fixtures").resolve(base.asString()), disk, CopyMode.STORES);
+          copy(
+              FixtureRoots.resolve(repository, "engine/conformance/fixtures")
+                  .resolve(base.asString()),
+              disk,
+              CopyMode.STORES);
         }
         copy(directory.resolve("site"), disk, CopyMode.ALL);
         replay(work, scenario.path("turns"), client, server);
@@ -372,11 +409,13 @@ final class LspFixtures {
       }
     }
 
-    /// Accepts valid full-text notifications and records request identities before checking replies.
+    /// Accepts valid full-text notifications and records request identities before checking
+    /// replies.
     private void receive(String line) throws IOException {
       try {
-        ReferenceJson.Json value = ReferenceJson.parse(line.getBytes(StandardCharsets.UTF_8));
-        if (!Arrays.equals(ReferenceJson.write(value), line.getBytes(StandardCharsets.UTF_8))) {
+        byte[] bytes = line.getBytes(StandardCharsets.UTF_8);
+        ReferenceJson.Json value = ReferenceJson.parse(bytes);
+        if (!Arrays.equals(ReferenceJson.write(value), bytes)) {
           fail("client message is not canonical JSON");
         }
       } catch (ReferenceJson.Refused refused) {
@@ -402,18 +441,8 @@ final class LspFixtures {
       switch (method) {
         case "initialize" -> {
           if (!errors.containsKey(message.path("id").toString())) {
-            utf32 = params.path("capabilities").path("general").path("positionEncodings").toString().contains("utf-32");
-            statusOptIn = params.path("capabilities").path("experimental").path("ae").path("status").asBoolean(false);
-            hoverKind = "plaintext";
-            for (JsonNode format : params.path("capabilities").path("textDocument").path("hover").path("contentFormat")) {
-              if (format.asString().equals("markdown") || format.asString().equals("plaintext")) {
-                hoverKind = format.asString();
-                break;
-              }
-            }
-            JsonNode context = params.path("initializationOptions").path("ae").path("context");
-            selectsSnapshot = select(context, "snapshot", selectsSnapshot);
-            selectsRegistry = select(context, "registry", selectsRegistry);
+            acceptCapabilities(params.path("capabilities"));
+            selectContext(params.path("initializationOptions").path("ae").path("context"));
             initializeAccepted = true;
           }
         }
@@ -422,8 +451,7 @@ final class LspFixtures {
           // The server applies an accepted change before it answers, so a compile barrier after the
           // request already uses the new selection.
           if (initializeAccepted && !shutdown && contextError(params) == null) {
-            selectsSnapshot = select(params, "snapshot", selectsSnapshot);
-            selectsRegistry = select(params, "registry", selectsRegistry);
+            selectContext(params);
           }
         }
         case "shutdown" -> {
@@ -439,7 +467,9 @@ final class LspFixtures {
         }
         case "textDocument/didOpen" -> {
           JsonNode doc = params.path("textDocument");
-          buffers.put(path(doc.path("uri").asString()), new Buffer(doc.path("text").asString(), doc.path("version").asInt()));
+          buffers.put(
+              path(doc.path("uri").asString()),
+              new Buffer(doc.path("text").asString(), doc.path("version").asInt()));
           stale = true;
         }
         case "textDocument/didChange" -> change(params);
@@ -450,8 +480,28 @@ final class LspFixtures {
           stale = true;
         }
         case "textDocument/didSave", "workspace/didChangeWatchedFiles" -> stale = true;
-        default -> { }
+        default -> {}
       }
+    }
+
+    private void acceptCapabilities(JsonNode capabilities) {
+      utf32 = false;
+      for (var encoding : capabilities.path("general").path("positionEncodings")) {
+        if ("utf-32".equals(encoding.asString())) utf32 = true;
+      }
+      statusOptIn = capabilities.path("experimental").path("ae").path("status").asBoolean(false);
+      hoverKind = "plaintext";
+      for (var format : capabilities.path("textDocument").path("hover").path("contentFormat")) {
+        if (format.asString().equals("markdown") || format.asString().equals("plaintext")) {
+          hoverKind = format.asString();
+          break;
+        }
+      }
+    }
+
+    private void selectContext(JsonNode context) {
+      selectsSnapshot = select(context, "snapshot", selectsSnapshot);
+      selectsRegistry = select(context, "registry", selectsRegistry);
     }
 
     /// Whether a context member leaves an input selected: absent keeps it, null clears it, and a
@@ -469,7 +519,11 @@ final class LspFixtures {
       Buffer before = buffers.get(path);
       JsonNode changes = params.path("contentChanges");
       int version = params.path("textDocument").path("version").asInt();
-      if (before == null || version <= before.version() || changes.size() != 1 || changes.get(0).has("range") || !changes.get(0).path("text").isString()) {
+      if (before == null
+          || version <= before.version()
+          || changes.size() != 1
+          || changes.get(0).has("range")
+          || !changes.get(0).path("text").isString()) {
         return;
       }
       buffers.put(path, new Buffer(changes.get(0).path("text").asString(), version));
@@ -505,9 +559,12 @@ final class LspFixtures {
         ArrayNode sourceOnly = JSON.createArrayNode();
         for (JsonNode finding : currentFindings) {
           String code = finding.path("code").asString();
-          boolean source = code.startsWith("AE1") || code.startsWith("AE2")
-              || List.of("AE3001", "AE3002", "AE3480").contains(code)
-              || code.equals("AE3003") && finding.path("cause").asString().equals("unknown_read");
+          boolean source =
+              code.startsWith("AE1")
+                  || code.startsWith("AE2")
+                  || List.of("AE3001", "AE3002", "AE3480").contains(code)
+                  || code.equals("AE3003")
+                      && finding.path("cause").asString().equals("unknown_read");
           if (source) {
             sourceOnly.add(finding);
           }
@@ -532,7 +589,10 @@ final class LspFixtures {
       if (message.path("method").asString().equals("textDocument/publishDiagnostics")) {
         JsonNode params = message.path("params");
         String path = path(params.path("uri").asString());
-        if (!published.isEmpty() && ORDER.compare(published.keySet().stream().reduce((_, last) -> last).orElseThrow(), path) >= 0) {
+        if (!published.isEmpty()
+            && ORDER.compare(
+                    published.keySet().stream().reduce((_, last) -> last).orElseThrow(), path)
+                >= 0) {
           fail("diagnostic publications are not in path order");
         }
         if (published.put(path, params) != null) {
@@ -573,7 +633,8 @@ final class LspFixtures {
       String method = request.path("method").asString();
       JsonNode result = response.path("result");
       JsonNode expectedError = errors.remove(response.path("id").toString());
-      if (expectedError == null && (method.startsWith("ae/") || method.startsWith("textDocument/"))) {
+      if (expectedError == null
+          && (method.startsWith("ae/") || method.startsWith("textDocument/"))) {
         expectedError = modelError(request);
       }
       if (expectedError != null) {
@@ -586,7 +647,11 @@ final class LspFixtures {
       }
 
       switch (method) {
-        case "initialize" -> equal(capabilities(utf32 ? Encoding.UTF32 : Encoding.UTF16), result, "initialize capabilities");
+        case "initialize" ->
+            equal(
+                capabilities(utf32 ? Encoding.UTF32 : Encoding.UTF16),
+                result,
+                "initialize capabilities");
         case "shutdown" -> equal(true, result.isNull(), "shutdown result is null");
         case "ae/elements" -> elements(result);
         case "ae/elementCells" -> cells(request.path("params"), result);
@@ -610,37 +675,62 @@ final class LspFixtures {
         case "ae/status" -> status(result);
         default -> fail("unrecognized request received a successful response: " + method);
       }
-      if (List.of("textDocument/completion", "textDocument/hover", "textDocument/definition", "textDocument/references", "textDocument/documentSymbol").contains(method)) {
-        var editor = new LspEditorFixtures(new LspEditorFixtures.Inputs(repository, effective == null ? disk : effective, contracts.language(), utf32));
-        JsonNode expected = method.equals("textDocument/hover") ? diagnosticHover(request.path("params")) : null;
+      if (List.of(
+              "textDocument/completion",
+              "textDocument/hover",
+              "textDocument/definition",
+              "textDocument/references",
+              "textDocument/documentSymbol")
+          .contains(method)) {
+        var editor =
+            new LspEditorFixtures(
+                new LspEditorFixtures.Inputs(
+                    repository, effective == null ? disk : effective, contracts.language(), utf32));
+        JsonNode expected =
+            method.equals("textDocument/hover") ? diagnosticHover(request.path("params")) : null;
         if (expected == null) {
           expected = editor.answer(request);
         }
         if (method.equals("textDocument/hover")) {
-          equal(hover(expected), hover(result), "hover differs from grammar, registrations and findings");
+          equal(
+              hover(expected),
+              hover(result),
+              "hover differs from grammar, registrations and findings");
         } else {
           equal(expected, result, "editor result differs from grammar and registrations");
         }
       }
     }
 
-    /// What a hover is about, compared without its prose: its range, and the name its title
-    /// begins with followed by the type or owner the reference gives, or the finding's code and
-    /// cause. The prose itself is the review corpus's to judge.
+    /// What a hover is about, compared without its prose: its range, and the name its title begins
+    /// with followed by the type or owner the reference gives, or the finding's code and cause. The
+    /// prose itself is the review corpus's to judge.
     private JsonNode hover(JsonNode hover) {
       if (hover.isNull()) {
         return hover;
       }
       String value = hover.path("contents").path("value").asString();
-      String title = hoverKind.equals("markdown") && hover.path("contents").path("kind").asString().equals("markdown")
-          ? value.lines().skip(1).findFirst().orElse("")
-          : value.lines().findFirst().orElse("");
+      String title =
+          hoverKind.equals("markdown")
+                  && hover.path("contents").path("kind").asString().equals("markdown")
+              ? value.lines().skip(1).findFirst().orElse("")
+              : value.lines().findFirst().orElse("");
       ObjectNode identity = JSON.createObjectNode();
       identity.set("range", hover.path("range"));
       int owner = title.lastIndexOf("  (");
       identity.put("head", title.split("[ :]", 2)[0]);
-      identity.put("type", title.contains(": ") && !title.contains(" <name> ") ? title.substring(title.indexOf(": ") + 2).split(" ", 2)[0] : "");
-      identity.put("owner", owner >= 0 ? title.substring(owner + 3, title.length() - 1) : title.matches("[a-z][a-z0-9_]* \\([^)]*\\)") ? title.substring(title.indexOf('(') + 1, title.length() - 1) : "");
+      identity.put(
+          "type",
+          title.contains(": ") && !title.contains(" <name> ")
+              ? title.substring(title.indexOf(": ") + 2).split(" ", 2)[0]
+              : "");
+      identity.put(
+          "owner",
+          owner >= 0
+              ? title.substring(owner + 3, title.length() - 1)
+              : title.matches("[a-z][a-z0-9_]* \\([^)]*\\)")
+                  ? title.substring(title.indexOf('(') + 1, title.length() - 1)
+                  : "");
       identity.put("cause", title.matches("AE[0-9]{4} [a-z_]+") ? title.substring(7) : "");
       return identity;
     }
@@ -652,8 +742,10 @@ final class LspFixtures {
         return;
       }
       for (JsonNode action : result) {
-        if (!action.path("title").isString() || !action.path("kind").asString().equals("quickfix")
-            || action.path("diagnostics").size() != 1 || !action.path("edit").path("changes").isObject()
+        if (!action.path("title").isString()
+            || !action.path("kind").asString().equals("quickfix")
+            || action.path("diagnostics").size() != 1
+            || !action.path("edit").path("changes").isObject()
             || !action.path("data").path("effect").isString()) {
           fail("a code action is not a described quick fix with one diagnostic and an edit");
         }
@@ -702,10 +794,14 @@ final class LspFixtures {
           continue;
         }
         JsonNode range = diagnosticRange(path, finding);
-        if (ORDER.compare(cursor, positionKey(range.path("start"))) >= 0 && ORDER.compare(cursor, positionKey(range.path("end"))) < 0) {
+        if (ORDER.compare(cursor, positionKey(range.path("start"))) >= 0
+            && ORDER.compare(cursor, positionKey(range.path("end"))) < 0) {
           String title = finding.path("code").asString() + " " + finding.path("cause").asString();
           ObjectNode hover = JSON.createObjectNode();
-          hover.putObject("contents").put("kind", hoverKind).put("value", hoverKind.equals("markdown") ? "```ae\n" + title : title);
+          hover
+              .putObject("contents")
+              .put("kind", hoverKind)
+              .put("value", hoverKind.equals("markdown") ? "```ae\n" + title : title);
           hover.set("range", range);
           return hover;
         }
@@ -725,7 +821,21 @@ final class LspFixtures {
       if (!initializeAccepted) {
         return error(-32002, "Server not initialized");
       }
-      if (!List.of("shutdown", "ae/elements", "ae/elementCells", "ae/context", "ae/setContext", "ae/status", "textDocument/completion", "textDocument/hover", "textDocument/definition", "textDocument/references", "textDocument/documentSymbol", "textDocument/formatting", "textDocument/codeAction").contains(method)) {
+      if (!List.of(
+              "shutdown",
+              "ae/elements",
+              "ae/elementCells",
+              "ae/context",
+              "ae/setContext",
+              "ae/status",
+              "textDocument/completion",
+              "textDocument/hover",
+              "textDocument/definition",
+              "textDocument/references",
+              "textDocument/documentSymbol",
+              "textDocument/formatting",
+              "textDocument/codeAction")
+          .contains(method)) {
         return error(-32601, "Method not found");
       }
       return null;
@@ -762,9 +872,9 @@ final class LspFixtures {
       return SELECTOR.matcher(digits).matches() ? digits : null;
     }
 
-    /// The error `ae/setContext` gives, worked out from the stored files on disk: invalid params for
-    /// a malformed request, a rejection naming each selector that matches no file or several, and
-    /// none for a request it accepts.
+    /// The error `ae/setContext` gives, worked out from the stored files on disk: invalid params
+    /// for a malformed request, a rejection naming each selector that matches no file or several,
+    /// and none for a request it accepts.
     private JsonNode contextError(JsonNode params) throws IOException {
       if (!params.isObject() || !(params.has("snapshot") || params.has("registry"))) {
         return error(-32602, "Invalid params");
@@ -793,7 +903,8 @@ final class LspFixtures {
       if (problems.isEmpty()) {
         return null;
       }
-      ObjectNode rejected = JSON.createObjectNode().put("code", -32803).put("message", "Context rejected");
+      ObjectNode rejected =
+          JSON.createObjectNode().put("code", -32803).put("message", "Context rejected");
       rejected.putObject("data").set("problems", problems);
       return rejected;
     }
@@ -884,7 +995,9 @@ final class LspFixtures {
       }
       for (JsonNode element : retained.path("elements")) {
         if (matchesElement(element, params)) {
-          return element.path("lowered").asBoolean() ? null : error(-32602, "Element was not lowered");
+          return element.path("lowered").asBoolean()
+              ? null
+              : error(-32602, "Element was not lowered");
         }
       }
       return error(-32602, "Unknown element");
@@ -895,7 +1008,8 @@ final class LspFixtures {
           && element.path("range").path("start").equals(params.path("start"));
     }
 
-    /// Verifies bound-snapshot identity and preserves previous model bytes on syntax or bind failure.
+    /// Verifies bound-snapshot identity and preserves previous model bytes on syntax or bind
+    /// failure.
     private void elements(JsonNode result) throws IOException {
       var violations = contracts.elements().schema().validate(result);
       violations.forEach(e -> fail("elements schema: " + e));
@@ -908,7 +1022,8 @@ final class LspFixtures {
         bindFailed |= code.startsWith("AE1") || code.startsWith("AE2") || code.startsWith("AE8");
       }
       if (currentSnapshot == null || bindFailed) {
-        ObjectNode expected = retained == null ? JSON.createObjectNode() : (ObjectNode) retained.deepCopy();
+        ObjectNode expected =
+            retained == null ? JSON.createObjectNode() : (ObjectNode) retained.deepCopy();
         if (retained == null) {
           expected.set("elements", JSON.createArrayNode());
           expected.set("versions", JSON.createObjectNode());
@@ -926,7 +1041,10 @@ final class LspFixtures {
       var metadata = JSON.createArrayNode();
       String previous = "";
       for (JsonNode element : result.path("elements")) {
-        String key = element.path("path").asString() + ":" + positionKey(element.path("range").path("start"));
+        String key =
+            element.path("path").asString()
+                + ":"
+                + positionKey(element.path("range").path("start"));
         if (ORDER.compare(previous, key) >= 0) {
           fail("elements are not in source order");
         }
@@ -938,7 +1056,9 @@ final class LspFixtures {
           entry.set(field, element.path(field));
         }
       }
-      var editor = new LspEditorFixtures(new LspEditorFixtures.Inputs(repository, effective, contracts.language(), utf32));
+      var editor =
+          new LspEditorFixtures(
+              new LspEditorFixtures.Inputs(repository, effective, contracts.language(), utf32));
       equal(editor.elementMetadata(), metadata, "bound element metadata");
       retained = result.deepCopy();
       retainedLowered = currentLowered.deepCopy();
@@ -969,7 +1089,8 @@ final class LspFixtures {
         return false;
       }
       String block = text.substring(from, to);
-      if (!block.startsWith(element.path("kind").asString() + " " + element.path("name").asString()) || !block.endsWith("}")) {
+      if (!block.startsWith(element.path("kind").asString() + " " + element.path("name").asString())
+          || !block.endsWith("}")) {
         fail("element range does not cover its declared block");
       }
       if (reading.source().tree().isEmpty()) {
@@ -998,7 +1119,8 @@ final class LspFixtures {
       }
       if (element.has("box")) {
         for (int axis = 0; axis < 3; axis++) {
-          if (element.path("box").path("min").get(axis).asLong() > element.path("box").path("max").get(axis).asLong()) {
+          if (element.path("box").path("min").get(axis).asLong()
+              > element.path("box").path("max").get(axis).asLong()) {
             fail("element has an inverted box");
           }
         }
@@ -1074,8 +1196,12 @@ final class LspFixtures {
     private void verifyPlannedCells(JsonNode element, JsonNode runs) {
       var actual = new TreeMap<String, String>(ORDER);
       for (JsonNode run : runs) {
-        for (long x = run.path("x").asLong(); x < run.path("x").asLong() + run.path("length").asLong(); x++) {
-          actual.put(x + ":" + run.path("y").asLong() + ":" + run.path("z").asLong(), run.path("role").asString() + ":" + run.path("block").asString(""));
+        for (long x = run.path("x").asLong();
+            x < run.path("x").asLong() + run.path("length").asLong();
+            x++) {
+          actual.put(
+              x + ":" + run.path("y").asLong() + ":" + run.path("z").asLong(),
+              run.path("role").asString() + ":" + run.path("block").asString(""));
         }
       }
       var expected = new TreeMap<String, String>(ORDER);
@@ -1083,7 +1209,9 @@ final class LspFixtures {
         JsonNode at = cell.path("at");
         String role = cell.path("role").asString();
         String block = cell.path("block").asString("");
-        expected.put(at.get(0).asLong() + ":" + at.get(1).asLong() + ":" + at.get(2).asLong(), role + ":" + block);
+        expected.put(
+            at.get(0).asLong() + ":" + at.get(1).asLong() + ":" + at.get(2).asLong(),
+            role + ":" + block);
       }
       equal(expected, actual, "cell roles and blocks differ from the lowering oracle");
     }
@@ -1112,7 +1240,10 @@ final class LspFixtures {
       String previous = "";
       for (JsonNode item : result.path("items")) {
         String label = item.path("label").asString();
-        if (item.size() != 3 || !item.path("kind").isIntegralNumber() || !item.path("detail").isString() || ORDER.compare(previous, label) >= 0) {
+        if (item.size() != 3
+            || !item.path("kind").isIntegralNumber()
+            || !item.path("detail").isString()
+            || ORDER.compare(previous, label) >= 0) {
           fail("invalid completion shape or order");
         }
         previous = label;
@@ -1128,7 +1259,10 @@ final class LspFixtures {
       String previous = "";
       for (JsonNode item : result) {
         JsonNode location = member.isEmpty() ? item : item.path(member);
-        String key = location.path("uri").asString() + ":" + positionKey(location.path("range").path("start"));
+        String key =
+            location.path("uri").asString()
+                + ":"
+                + positionKey(location.path("range").path("start"));
         if (!location.path("uri").asString().startsWith(URI) || ORDER.compare(previous, key) >= 0) {
           fail("invalid navigation URI or order");
         }
@@ -1150,7 +1284,17 @@ final class LspFixtures {
           ObjectNode identity = (ObjectNode) diagnostic.deepCopy();
           identity.remove(List.of("message", "relatedInformation"));
           ObjectNode data = (ObjectNode) identity.path("data");
-          data.remove(List.of("category", "compile", "context", "facts", "steps", "details", "fixes", "references", "root"));
+          data.remove(
+              List.of(
+                  "category",
+                  "compile",
+                  "context",
+                  "facts",
+                  "steps",
+                  "details",
+                  "fixes",
+                  "references",
+                  "root"));
           diagnostics.add(identity);
         }
         copy.set("diagnostics", diagnostics);
@@ -1186,11 +1330,15 @@ final class LspFixtures {
       if (!steps.isEmpty() && !message.endsWith("\n" + steps.get(0).path("text").asString())) {
         fail("a diagnostic message does not end with its first step");
       }
-      if (!List.of("source", "input", "component", "environment", "engine").contains(data.path("category").asString())) {
+      if (!List.of("source", "input", "component", "environment", "engine")
+          .contains(data.path("category").asString())) {
         fail("a diagnostic has no valid category");
       }
-      if (!data.path("compile").isIntegralNumber() || data.path("compile").asInt() < 1 || data.path("compile").asInt() < lastCompile
-          || !data.path("context").isIntegralNumber() || data.path("context").asInt() < 0) {
+      if (!data.path("compile").isIntegralNumber()
+          || data.path("compile").asInt() < 1
+          || data.path("compile").asInt() < lastCompile
+          || !data.path("context").isIntegralNumber()
+          || data.path("context").asInt() < 0) {
         fail("a diagnostic does not name its compile and context");
       }
       // A malformed diagnostic cannot lower the compile number required of later publications.
@@ -1202,8 +1350,11 @@ final class LspFixtures {
         fail("diagnostic data has no cells array and count of cells left out");
       }
       for (JsonNode cell : data.path("cells")) {
-        if (!cell.isArray() || cell.size() != 3 || !cell.get(0).isIntegralNumber()
-            || !cell.get(1).isIntegralNumber() || !cell.get(2).isIntegralNumber()) {
+        if (!cell.isArray()
+            || cell.size() != 3
+            || !cell.get(0).isIntegralNumber()
+            || !cell.get(1).isIntegralNumber()
+            || !cell.get(2).isIntegralNumber()) {
           fail("a cell is not an array of three integers");
         }
       }
@@ -1216,7 +1367,9 @@ final class LspFixtures {
         }
       }
       for (JsonNode fix : data.path("fixes")) {
-        if (!fix.path("title").isString() || !fix.path("effect").isString() || !fix.path("preferred").isBoolean()) {
+        if (!fix.path("title").isString()
+            || !fix.path("effect").isString()
+            || !fix.path("preferred").isBoolean()) {
           fail("a fix has no title, effect or preference");
         }
       }
@@ -1225,16 +1378,25 @@ final class LspFixtures {
     /// Projects the planner's exact ordered findings and clears documents no longer diagnosed.
     private Map<String, JsonNode> expectedDiagnostics() throws IOException {
       var next = new TreeMap<String, JsonNode>(ORDER);
-      JsonNode catalog = JSON.readTree(Files.readAllBytes(repository.resolve("contracts/findings.json")));
+      JsonNode catalog =
+          JSON.readTree(Files.readAllBytes(repository.resolve("contracts/findings.json")));
       for (JsonNode finding : currentFindings) {
         String path = finding.path("path").asString("site.ae");
         ObjectNode params = (ObjectNode) next.computeIfAbsent(path, this::publication);
         ObjectNode diagnostic = ((ArrayNode) params.path("diagnostics")).addObject();
         diagnostic.put("code", finding.path("code").asString());
         diagnostic.put("source", "ae");
-        boolean warning = catalog.path(finding.path("code").asString()).path("severity").asString().equals("warning");
+        boolean warning =
+            catalog
+                .path(finding.path("code").asString())
+                .path("severity")
+                .asString()
+                .equals("warning");
         for (JsonNode downgrade : downgraded) {
-          warning |= downgrade.path("code").equals(finding.path("code")) && downgrade.path("cause").equals(finding.path("cause")) && downgrade.path("element").equals(finding.path("name"));
+          warning |=
+              downgrade.path("code").equals(finding.path("code"))
+                  && downgrade.path("cause").equals(finding.path("cause"))
+                  && downgrade.path("element").equals(finding.path("name"));
         }
         diagnostic.put("severity", warning ? 2 : 1);
         ObjectNode data = diagnostic.putObject("data");
@@ -1293,8 +1455,13 @@ final class LspFixtures {
       for (int i = 0; i < line; i++) {
         from += lines[i].length() + 1;
       }
-      from += lines[line].offsetByCodePoints(0, Math.min(column, lines[line].codePointCount(0, lines[line].length())));
-      var tokens = Pattern.compile("#[^\\r\\n]*|\"(?:\\\\.|[^\"\\\\])*\"|[a-zA-Z_][a-zA-Z_0-9]*|-?[0-9]+|[^\\s]").matcher(text);
+      from +=
+          lines[line].offsetByCodePoints(
+              0, Math.min(column, lines[line].codePointCount(0, lines[line].length())));
+      var tokens =
+          Pattern.compile(
+                  "#[^\\r\\n]*|\"(?:\\\\.|[^\"\\\\])*\"|[a-zA-Z_][a-zA-Z_0-9]*|-?[0-9]+|[^\\s]")
+              .matcher(text);
       int end = from;
       while (tokens.find()) {
         if (tokens.start() <= from && from < tokens.end()) {
@@ -1341,10 +1508,14 @@ final class LspFixtures {
       if (Files.isRegularFile(lock)) {
         JsonNode locked = JSON.readTree(Files.readAllBytes(lock));
         for (var library : locked.path("libraries").properties()) {
-          libraries.add(".ae/libraries/" + library.getValue().asString().substring("sha256:".length()));
+          libraries.add(
+              ".ae/libraries/" + library.getValue().asString().substring("sha256:".length()));
         }
         for (var component : locked.path("components").properties()) {
-          String path = ".ae/components/" + component.getValue().asString().substring("sha256:".length()) + ".jar";
+          String path =
+              ".ae/components/"
+                  + component.getValue().asString().substring("sha256:".length())
+                  + ".jar";
           input(records, "jar", path, disk);
         }
       }
@@ -1401,7 +1572,9 @@ final class LspFixtures {
           start = i + 1;
         }
       }
-      return JSON.createObjectNode().put("line", line).put("character", utf32 ? text.codePointCount(start, offset) : offset - start);
+      return JSON.createObjectNode()
+          .put("line", line)
+          .put("character", utf32 ? text.codePointCount(start, offset) : offset - start);
     }
 
     /// Converts a valid negotiated position back to an absolute source offset.
@@ -1420,7 +1593,8 @@ final class LspFixtures {
 
     /// Rejects reversed or structurally incomplete ranges.
     private void range(JsonNode range) {
-      if (!range.path("start").path("line").isIntegralNumber() || !range.path("end").path("line").isIntegralNumber()
+      if (!range.path("start").path("line").isIntegralNumber()
+          || !range.path("end").path("line").isIntegralNumber()
           || ORDER.compare(positionKey(range.path("start")), positionKey(range.path("end"))) > 0) {
         fail("invalid half-open range");
       }
@@ -1444,12 +1618,22 @@ final class LspFixtures {
     caps.put("positionEncoding", encoding == Encoding.UTF32 ? "utf-32" : "utf-16");
     caps.putObject("textDocumentSync").put("openClose", true).put("change", 1).put("save", true);
     caps.putObject("completionProvider");
-    for (String name : List.of("hoverProvider", "definitionProvider", "referencesProvider", "documentSymbolProvider", "documentFormattingProvider")) {
+    for (String name :
+        List.of(
+            "hoverProvider",
+            "definitionProvider",
+            "referencesProvider",
+            "documentSymbolProvider",
+            "documentFormattingProvider")) {
       caps.put(name, true);
     }
     caps.putObject("codeActionProvider").putArray("codeActionKinds").add("quickfix");
-    caps.putObject("experimental").putObject("ae")
-        .put("protocol", 1).put("context", true).put("status", true).put("diagnosticDetails", true);
+    caps.putObject("experimental")
+        .putObject("ae")
+        .put("protocol", 1)
+        .put("context", true)
+        .put("status", true)
+        .put("diagnosticDetails", true);
     return result;
   }
 
@@ -1458,7 +1642,11 @@ final class LspFixtures {
   }
 
   private static String positionKey(JsonNode position) {
-    return String.format(java.util.Locale.ROOT, "%010d:%010d", position.path("line").asInt(), position.path("character").asInt());
+    return String.format(
+        java.util.Locale.ROOT,
+        "%010d:%010d",
+        position.path("line").asInt(),
+        position.path("character").asInt());
   }
 
   private static String path(String uri) {
@@ -1479,7 +1667,8 @@ final class LspFixtures {
   }
 
   /// Adds an input's digest or an explicit absence marker in deterministic kind/path order.
-  private static void input(Map<String, JsonNode> records, String kind, String path, Path root) throws IOException {
+  private static void input(Map<String, JsonNode> records, String kind, String path, Path root)
+      throws IOException {
     ObjectNode record = JSON.createObjectNode().put("kind", kind).put("path", path);
     Path file = inside(root, path);
     var bytes = FixtureInputBytes.read(file, path);
@@ -1507,7 +1696,11 @@ final class LspFixtures {
   /// Tests raw disk bytes before deciding whether a decoded overlay may replace them.
   private static boolean validUtf8(byte[] bytes) {
     try {
-      StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes));
+      StandardCharsets.UTF_8
+          .newDecoder()
+          .onMalformedInput(CodingErrorAction.REPORT)
+          .onUnmappableCharacter(CodingErrorAction.REPORT)
+          .decode(ByteBuffer.wrap(bytes));
       return true;
     } catch (CharacterCodingException e) {
       return false;
@@ -1515,21 +1708,32 @@ final class LspFixtures {
   }
 
   /// Whether a base contributes stored inputs only or a case contributes its complete site.
-  private enum CopyMode { STORES, ALL }
+  private enum CopyMode {
+    STORES,
+    ALL
+  }
 
   /// Copies fixture inputs into temporary storage, decoding explicit raw-byte source files.
   private static void copy(Path from, Path to, CopyMode mode) throws IOException {
     try (Stream<Path> paths = Files.walk(from)) {
       for (Path source : paths.filter(Files::isRegularFile).toList()) {
         String path = relative(from, source);
-        if (mode == CopyMode.STORES && !(path.equals("ae.lock") || path.startsWith(".ae/components/") || path.startsWith(".ae/snapshots/") || path.startsWith(".ae/registry/"))) {
+        if (mode == CopyMode.STORES
+            && !(path.equals("ae.lock")
+                || path.startsWith(".ae/components/")
+                || path.startsWith(".ae/snapshots/")
+                || path.startsWith(".ae/registry/"))) {
           continue;
         }
         boolean hex = path.endsWith(".hex");
         Path target = inside(to, hex ? path.substring(0, path.length() - 4) : path);
         Files.createDirectories(target.getParent());
         if (hex) {
-          Files.write(target, HexFormat.of().parseHex(Files.readString(source, StandardCharsets.UTF_8).replaceAll("\\s", "")));
+          Files.write(
+              target,
+              HexFormat.of()
+                  .parseHex(
+                      Files.readString(source, StandardCharsets.UTF_8).replaceAll("\\s", "")));
         } else {
           Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
         }

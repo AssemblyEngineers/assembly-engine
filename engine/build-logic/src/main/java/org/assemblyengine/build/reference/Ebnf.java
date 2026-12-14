@@ -13,9 +13,9 @@ import java.util.TreeMap;
 /// language the grammar describes, and it reports how far the text is a prefix of some sentence,
 /// which is where a syntax finding is placed.
 ///
-/// The reader supports what the language grammar uses: rules, alternatives, sequences,
-/// grouping, `?`, `*`, `+`, quoted strings, `#xN` characters and character classes. It refuses the
-/// `A - B` exclusion and any other notation rather than reading it wrongly.
+/// The reader supports what the language grammar uses: rules, alternatives, sequences, grouping,
+/// `?`, `*`, `+`, quoted strings, `#xN` characters and character classes. It refuses the `A - B`
+/// exclusion and any other notation rather than reading it wrongly.
 public final class Ebnf {
   private final Map<String, Expr> rules;
 
@@ -54,7 +54,8 @@ public final class Ebnf {
     switch (expr) {
       case Ref(String name) -> {
         if (!rules.containsKey(name)) {
-          throw new IllegalArgumentException("rule " + rule + " refers to " + name + ", which is not defined");
+          throw new IllegalArgumentException(
+              "rule " + rule + " refers to " + name + ", which is not defined");
         }
       }
       case Seq(List<Expr> items) -> items.forEach(e -> checkReferences(rule, e, rules));
@@ -81,7 +82,10 @@ public final class Ebnf {
   public record Symbol(String name, int start, int end, List<Node> children) implements Node {
     /// The children that are matches of a rule with this name, in order.
     public List<Symbol> all(String rule) {
-      return children.stream().filter(c -> c instanceof Symbol s && s.name().equals(rule)).map(Symbol.class::cast).toList();
+      return children.stream()
+          .filter(c -> c instanceof Symbol s && s.name().equals(rule))
+          .map(Symbol.class::cast)
+          .toList();
     }
 
     /// The first child that is a match of a rule with this name.
@@ -135,7 +139,8 @@ public final class Ebnf {
 
       String key = name + "@" + position;
       if (active.contains(key)) {
-        throw new IllegalStateException("rule " + name + " is left-recursive, which the recognizer does not support");
+        throw new IllegalStateException(
+            "rule " + name + " is left-recursive, which the recognizer does not support");
       }
       active.add(key);
       var result = new TreeMap<Integer, Node>();
@@ -484,7 +489,12 @@ public final class Ebnf {
     }
 
     private int line() {
-      return (int) text.substring(0, Math.min(position, text.length())).chars().filter(c -> c == '\n').count() + 1;
+      return (int)
+              text.substring(0, Math.min(position, text.length()))
+                  .chars()
+                  .filter(c -> c == '\n')
+                  .count()
+          + 1;
     }
 
     private static boolean isSymbolStart(char c) {

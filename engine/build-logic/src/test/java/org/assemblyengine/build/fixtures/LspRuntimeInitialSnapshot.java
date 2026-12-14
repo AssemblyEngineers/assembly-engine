@@ -44,14 +44,17 @@ final class LspRuntimeInitialSnapshot {
     return of(repository, site, buffers, Selected.BOTH);
   }
 
-  /// Computes an identity for effective source bytes, open document versions and the stored
-  /// files the session selects; an unselected stored file is no input of the compile.
+  /// Computes an identity for effective source bytes, open document versions and the stored files
+  /// the session selects; an unselected stored file is no input of the compile.
   static String of(Path repository, Path site, Map<String, Buffer> buffers, Selected selected)
       throws IOException {
     List<String> files;
     try (Stream<Path> paths = Files.walk(site)) {
-      files = paths.filter(Files::isRegularFile)
-          .map(path -> site.relativize(path).toString().replace('\\', '/')).toList();
+      files =
+          paths
+              .filter(Files::isRegularFile)
+              .map(path -> site.relativize(path).toString().replace('\\', '/'))
+              .toList();
     }
     Map<String, JsonNode> records = new TreeMap<>(ReferenceJson::compareCodePoints);
     var libraries = new ArrayList<String>();
@@ -62,7 +65,8 @@ final class LspRuntimeInitialSnapshot {
         libraries.add(".ae/libraries/" + item.getValue().asString().substring("sha256:".length()));
       }
       for (var item : contents.path("components").properties()) {
-        String path = ".ae/components/" + item.getValue().asString().substring("sha256:".length()) + ".jar";
+        String path =
+            ".ae/components/" + item.getValue().asString().substring("sha256:".length()) + ".jar";
         add(records, site, "jar", path);
       }
     }
@@ -76,8 +80,11 @@ final class LspRuntimeInitialSnapshot {
       String path = entry.getKey();
       add(records, site, "disk", path);
       byte[] source = entry.getValue().text().getBytes(StandardCharsets.UTF_8);
-      ObjectNode effective = JSON.createObjectNode().put("kind", "design").put("path", path)
-          .put("digest", ReferenceJson.fingerprint(source).substring("sha256:".length()));
+      ObjectNode effective =
+          JSON.createObjectNode()
+              .put("kind", "design")
+              .put("path", path)
+              .put("digest", ReferenceJson.fingerprint(source).substring("sha256:".length()));
       records.put("design:" + path, effective);
       versions.put(path, entry.getValue().version());
     }
@@ -97,7 +104,8 @@ final class LspRuntimeInitialSnapshot {
     }
 
     var language = LspFixtures.language(repository);
-    var editor = new LspEditorFixtures(new LspEditorFixtures.Inputs(repository, site, language, false));
+    var editor =
+        new LspEditorFixtures(new LspEditorFixtures.Inputs(repository, site, language, false));
     for (String path : editor.dataFiles()) {
       add(records, site, "data", path);
     }
@@ -113,14 +121,17 @@ final class LspRuntimeInitialSnapshot {
   }
 
   /// Records a digest or an explicit absence for one site-relative input.
-  private static void add(Map<String, JsonNode> records, Path site, String kind, String path) throws IOException {
+  private static void add(Map<String, JsonNode> records, Path site, String kind, String path)
+      throws IOException {
     Path file = site.resolve(path).normalize();
     if (!file.startsWith(site.normalize())) {
       throw new IOException("input escapes the site: " + path);
     }
     ObjectNode input = JSON.createObjectNode().put("kind", kind).put("path", path);
     if (Files.isRegularFile(file)) {
-      input.put("digest", ReferenceJson.fingerprint(Files.readAllBytes(file)).substring("sha256:".length()));
+      input.put(
+          "digest",
+          ReferenceJson.fingerprint(Files.readAllBytes(file)).substring("sha256:".length()));
     } else {
       input.putNull("digest");
     }

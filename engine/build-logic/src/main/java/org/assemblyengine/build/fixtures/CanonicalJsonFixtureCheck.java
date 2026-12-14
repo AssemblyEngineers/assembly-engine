@@ -30,6 +30,7 @@ public abstract class CanonicalJsonFixtureCheck extends DefaultTask {
   public void check() throws IOException {
     Findings.failIfAny(
         "canonicalJsonFixtures",
-        CanonicalJsonFixtures.check(getContract().get().getAsFile().toPath(), getFixtures().get().getAsFile().toPath()));
+        CanonicalJsonFixtures.check(
+            getContract().get().getAsFile().toPath(), getFixtures().get().getAsFile().toPath()));
   }
 }

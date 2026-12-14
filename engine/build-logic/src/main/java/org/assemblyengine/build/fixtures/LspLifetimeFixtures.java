@@ -82,8 +82,10 @@ final class LspLifetimeFixtures {
 
     void check(Set<String> ids, Set<String> cited) throws IOException {
       JsonNode trace = JSON.readTree(Files.readAllBytes(file));
-      if (!trace.path("requirements").isArray() || trace.path("requirements").isEmpty()
-          || !trace.path("events").isArray() || trace.path("events").isEmpty()) {
+      if (!trace.path("requirements").isArray()
+          || trace.path("requirements").isEmpty()
+          || !trace.path("events").isArray()
+          || trace.path("events").isEmpty()) {
         fail("requirements and events must be nonempty arrays");
         return;
       }
@@ -117,7 +119,7 @@ final class LspLifetimeFixtures {
           }
           running.remove(id);
         }
-        case "unrelated-watch" -> { }
+        case "unrelated-watch" -> {}
         default -> fail("unknown operation: " + operation);
       }
     }
@@ -167,7 +169,12 @@ final class LspLifetimeFixtures {
 
     private void start(JsonNode event, String id) {
       String load = event.path("load").asString();
-      if (current == null || !"fresh".equals(outcome) || id.isEmpty() || running.containsKey(id) || load.isEmpty() || !loads.add(load)) {
+      if (current == null
+          || !"fresh".equals(outcome)
+          || id.isEmpty()
+          || running.containsKey(id)
+          || load.isEmpty()
+          || !loads.add(load)) {
         fail("start requires a current generation and fresh compile and load identities");
         return;
       }
@@ -182,7 +189,8 @@ final class LspLifetimeFixtures {
         fail("finish requires a running compile: " + id);
       }
       JsonNode lowerings = event.path("lowerings");
-      if (!event.path("kind").asString().equals("once") || !lowerings.isIntegralNumber()
+      if (!event.path("kind").asString().equals("once")
+          || !lowerings.isIntegralNumber()
           || !lowerings.canConvertToInt()
           || lowerings.intValue() != 1
           || !event.path("planBlock").asString().equals("minecraft:stone")

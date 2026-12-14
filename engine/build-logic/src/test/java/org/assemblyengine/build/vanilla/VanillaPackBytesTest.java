@@ -22,16 +22,18 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
 
-/// The bytes of the vanilla block pack's jar do not depend on the machine that writes them: a
-/// Linux agent and a developer's Mac give the same jar, under any time zone and locale, as the
+/// The bytes of the vanilla block pack's jar do not depend on the machine that writes them: a Linux
+/// agent and a developer's Mac give the same jar, under any time zone and locale, as the
 /// determinism rule requires. The class is isolated because a case changes the JVM's default time
 /// zone and locale.
 @Isolated
 class VanillaPackBytesTest {
   // The SHA-256 of the entry class the build's JDK writes. A JDK whose class-file library lays the
   // class out differently gives other bytes, which fails here before it fails the jar check.
-  private static final String ENTRY_CLASS_SHA256 = "90573402eaec10020e387f52b0cc4a344d530748ed20c0a4ac8a1344fe231c82";
-  private static final Path REPOSITORY = Path.of(System.getProperty("assembly.engineDir")).getParent();
+  private static final String ENTRY_CLASS_SHA256 =
+      "90573402eaec10020e387f52b0cc4a344d530748ed20c0a4ac8a1344fe231c82";
+  private static final Path REPOSITORY =
+      Path.of(System.getProperty("assembly.engineDir")).getParent();
 
   @TempDir Path temp;
 
@@ -53,14 +55,14 @@ class VanillaPackBytesTest {
     var names = new ArrayList<String>();
     try (var zip = new ZipFile(file.toFile())) {
       zip.stream()
-          .forEach(
-              entry -> {
-                names.add(entry.getName());
-                assertEquals(ZipEntry.STORED, entry.getMethod(), entry.getName());
-                assertEquals(LocalDateTime.of(1980, 1, 1, 0, 0, 2), entry.getTimeLocal(), entry.getName());
-                assertNull(entry.getExtra(), entry.getName());
-                assertNull(entry.getComment(), entry.getName());
-              });
+          .forEach(entry -> {
+            names.add(entry.getName());
+            assertEquals(ZipEntry.STORED, entry.getMethod(), entry.getName());
+            assertEquals(
+                LocalDateTime.of(1980, 1, 1, 0, 0, 2), entry.getTimeLocal(), entry.getName());
+            assertNull(entry.getExtra(), entry.getName());
+            assertNull(entry.getComment(), entry.getName());
+          });
     }
 
     assertEquals(List.of("component.json", "vanilla/v1_20_1/Entry.class", "families.json"), names);
@@ -74,7 +76,8 @@ class VanillaPackBytesTest {
     Locale locale = Locale.getDefault();
     try {
       for (String id : List.of("Pacific/Kiritimati", "America/Adak", "UTC")) {
-        for (Locale other : List.of(Locale.forLanguageTag("tr-TR"), Locale.forLanguageTag("ar-EG"), Locale.ROOT)) {
+        for (Locale other :
+            List.of(Locale.forLanguageTag("tr-TR"), Locale.forLanguageTag("ar-EG"), Locale.ROOT)) {
           TimeZone.setDefault(TimeZone.getTimeZone(id));
           Locale.setDefault(other);
           assertArrayEquals(here, VanillaPack.jar(blocks), id + " " + other);

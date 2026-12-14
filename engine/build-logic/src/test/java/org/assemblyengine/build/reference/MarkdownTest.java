@@ -17,7 +17,8 @@ class MarkdownTest {
   @Test
   void blockWithoutANonblankBodyLineHasNoKind() {
     assertEquals(Optional.empty(), new Markdown.Block(1, "mermaid", List.of()).kind());
-    assertEquals(Optional.empty(), new Markdown.Block(1, "mermaid", List.of("", "  ", "\t")).kind());
+    assertEquals(
+        Optional.empty(), new Markdown.Block(1, "mermaid", List.of("", "  ", "\t")).kind());
   }
 
   @Test
@@ -29,7 +30,9 @@ class MarkdownTest {
 
   @Test
   void textAfterAReportsTheLineOfTextRightAfterTheLastRowOfThatTableOnly() {
-    var doc = new Markdown("a.md", "| A |\n|---|\n| 1 |\n| 2 |\nSwallowed.\n\n| B |\n|---|\n| 3 |\n\nFree.\n");
+    var doc =
+        new Markdown(
+            "a.md", "| A |\n|---|\n| 1 |\n| 2 |\nSwallowed.\n\n| B |\n|---|\n| 3 |\n\nFree.\n");
 
     List<Markdown.Table> tables = doc.tables(doc.all());
 
@@ -42,12 +45,15 @@ class MarkdownTest {
   void textAfterATableWithNoRowsIsTheLineAfterItsSeparator() {
     var doc = new Markdown("a.md", "| A |\n|---|\nSwallowed.\n");
 
-    assertEquals(Optional.of(new Markdown.Line(3, "Swallowed.")), doc.textAfter(doc.tables(doc.all()).get(0)));
+    assertEquals(
+        Optional.of(new Markdown.Line(3, "Swallowed.")),
+        doc.textAfter(doc.tables(doc.all()).get(0)));
   }
 
   @Test
   void aHeadingAFenceABlankLineOrTheEndOfTheFileEndsATableWithoutText() {
-    for (String after : List.of("\n", "## Next\n", "```text\n", "~~~\n", "````md\n", "  \n", "   ```text\n", "")) {
+    for (String after :
+        List.of("\n", "## Next\n", "```text\n", "~~~\n", "````md\n", "  \n", "   ```text\n", "")) {
       var doc = new Markdown("a.md", "| A |\n|---|\n| 1 |\n" + after);
 
       assertEquals(Optional.empty(), doc.textAfter(doc.tables(doc.all()).get(0)), after);
@@ -57,7 +63,8 @@ class MarkdownTest {
   @Test
   void aLineOfSpacesOrAnIndentedFenceAfterATableIsNotText() {
     var spaces = new Markdown("a.md", "| A |\n|---|\n| 1 |\n   \nProse.\n");
-    var indented = new Markdown("a.md", "- item\n\n  | A |\n  |---|\n  | 1 |\n  ```text\n  code\n  ```\n");
+    var indented =
+        new Markdown("a.md", "- item\n\n  | A |\n  |---|\n  | 1 |\n  ```text\n  code\n  ```\n");
 
     assertEquals(Optional.empty(), spaces.textAfter(spaces.tables(spaces.all()).get(0)));
     assertEquals(Optional.empty(), indented.textAfter(indented.tables(indented.all()).get(0)));
@@ -67,7 +74,9 @@ class MarkdownTest {
   void aLineThatOnlyLooksLikeAFenceIsText() {
     var doc = new Markdown("a.md", "| A |\n|---|\n| 1 |\n```code``` is inline.\n");
 
-    assertEquals(Optional.of(new Markdown.Line(4, "```code``` is inline.")), doc.textAfter(doc.tables(doc.all()).get(0)));
+    assertEquals(
+        Optional.of(new Markdown.Line(4, "```code``` is inline.")),
+        doc.textAfter(doc.tables(doc.all()).get(0)));
   }
 
   @Test
@@ -136,11 +145,15 @@ class MarkdownTest {
 
   @Test
   void aSeparatorRowInTheBodyOfATableIsFoundWhenItHasLongDashesOrNoSpaces() {
-    var doc = new Markdown("a.md", "| A | B |\n|---|---|\n| 1 | 2 |\n| C | D |\n|:---:|---|\n| 3 | 4 |\n| - | - |\n| -- | -- |\n|-|:-:|\n| 5 | 6 |\n| --- | :---: |\n");
+    var doc =
+        new Markdown(
+            "a.md",
+            "| A | B |\n|---|---|\n| 1 | 2 |\n| C | D |\n|:---:|---|\n| 3 | 4 |\n| - | - |\n| -- | -- |\n|-|:-:|\n| 5 | 6 |\n| --- | :---: |\n");
 
     Markdown.Table table = doc.tables(doc.all()).get(0);
 
-    assertEquals(List.of(5, 9, 11), doc.joinedSeparators(table).stream().map(Markdown.Row::line).toList());
+    assertEquals(
+        List.of(5, 9, 11), doc.joinedSeparators(table).stream().map(Markdown.Row::line).toList());
   }
 
   @Test
@@ -154,7 +167,11 @@ class MarkdownTest {
   void twoTablesThatLostTheirBlankLineAreFoundWithSingleDashSeparatorsToo() {
     var doc = new Markdown("a.md", "| A | B |\n|-|-|\n| 1 | 2 |\n| C | D |\n|-|-|\n| 3 | 4 |\n");
 
-    assertEquals(List.of(5), doc.joinedSeparators(doc.tables(doc.all()).get(0)).stream().map(Markdown.Row::line).toList());
+    assertEquals(
+        List.of(5),
+        doc.joinedSeparators(doc.tables(doc.all()).get(0)).stream()
+            .map(Markdown.Row::line)
+            .toList());
   }
 
   @Test
@@ -168,14 +185,23 @@ class MarkdownTest {
     var nested = new Markdown("a.md", "> > | A | B |\n> > |---|---|\n> > | 1 | 2 |\n> > Text.\n");
     var fenced = new Markdown("a.md", "> | A |\n> |---|\n> | 1 |\n> ```text\n");
 
-    assertEquals(Optional.of(new Markdown.Line(4, "> Text.")), swallowed.textAfter(swallowed.tables(swallowed.all()).get(0)));
+    assertEquals(
+        Optional.of(new Markdown.Line(4, "> Text.")),
+        swallowed.textAfter(swallowed.tables(swallowed.all()).get(0)));
     assertEquals(Optional.empty(), blank.textAfter(blank.tables(blank.all()).get(0)));
     // A line with no quote marker continues the quote's paragraph, so the table swallows it too.
-    assertEquals(Optional.of(new Markdown.Line(4, "Text.")), lazy.textAfter(lazy.tables(lazy.all()).get(0)));
-    assertEquals(Optional.empty(), endedByBlank.textAfter(endedByBlank.tables(endedByBlank.all()).get(0)));
-    assertEquals(Optional.empty(), endedByHeading.textAfter(endedByHeading.tables(endedByHeading.all()).get(0)));
-    assertEquals(Optional.empty(), endedByFence.textAfter(endedByFence.tables(endedByFence.all()).get(0)));
-    assertEquals(Optional.of(new Markdown.Line(4, "> > Text.")), nested.textAfter(nested.tables(nested.all()).get(0)));
+    assertEquals(
+        Optional.of(new Markdown.Line(4, "Text.")), lazy.textAfter(lazy.tables(lazy.all()).get(0)));
+    assertEquals(
+        Optional.empty(), endedByBlank.textAfter(endedByBlank.tables(endedByBlank.all()).get(0)));
+    assertEquals(
+        Optional.empty(),
+        endedByHeading.textAfter(endedByHeading.tables(endedByHeading.all()).get(0)));
+    assertEquals(
+        Optional.empty(), endedByFence.textAfter(endedByFence.tables(endedByFence.all()).get(0)));
+    assertEquals(
+        Optional.of(new Markdown.Line(4, "> > Text.")),
+        nested.textAfter(nested.tables(nested.all()).get(0)));
     assertEquals(Optional.empty(), fenced.textAfter(fenced.tables(fenced.all()).get(0)));
     assertEquals(List.of("A"), swallowed.tables(swallowed.all()).get(0).header());
   }
@@ -186,9 +212,13 @@ class MarkdownTest {
     var before = new Markdown("a.md", "Prose.\n\n    ```text\n\n| A |\n|---|\n| 1 |\nText.\n");
     var inList = new Markdown("a.md", "- item\n\n      ```text\n      code\n      ```\n");
 
-    assertEquals(Optional.of(new Markdown.Line(4, "    ```text")), after.textAfter(after.tables(after.all()).get(0)));
+    assertEquals(
+        Optional.of(new Markdown.Line(4, "    ```text")),
+        after.textAfter(after.tables(after.all()).get(0)));
     assertEquals(1, before.tables(before.all()).size());
-    assertEquals(Optional.of(new Markdown.Line(8, "Text.")), before.textAfter(before.tables(before.all()).get(0)));
+    assertEquals(
+        Optional.of(new Markdown.Line(8, "Text.")),
+        before.textAfter(before.tables(before.all()).get(0)));
     assertEquals(List.of(), before.blocks(before.all()));
     assertEquals(1, inList.blocks(inList.all()).size());
   }

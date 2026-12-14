@@ -39,6 +39,7 @@ public final class ForbiddenApi extends BugChecker
 
   private static final String STRING = "java.lang.String";
   private static final String VARARGS = "java.lang.Object[]";
+  private static final String CHARSET_ADVICE = "default charset: pass StandardCharsets.UTF_8";
   private static final List<Rule> RULES = rules();
 
   @Override
@@ -129,9 +130,7 @@ public final class ForbiddenApi extends BugChecker
                 .namedAnyOf("systemUTC", "systemDefaultZone", "system"),
             advice));
     rules.add(new Rule(constructor().forClass("java.util.Date").withNoParameters(), advice));
-    rules.add(
-        new Rule(
-            staticMethod().onClass("java.util.Calendar").named("getInstance"), advice));
+    rules.add(new Rule(staticMethod().onClass("java.util.Calendar").named("getInstance"), advice));
   }
 
   private static void randomness(List<Rule> rules) {
@@ -141,12 +140,14 @@ public final class ForbiddenApi extends BugChecker
         new Rule(constructor().forClass("java.util.SplittableRandom").withNoParameters(), advice));
     rules.add(new Rule(constructor().forClass("java.security.SecureRandom"), advice));
     rules.add(new Rule(staticMethod().onClass("java.lang.Math").named("random"), advice));
-    rules.add(
-        new Rule(staticMethod().onClass("java.util.concurrent.ThreadLocalRandom"), advice));
+    rules.add(new Rule(staticMethod().onClass("java.util.concurrent.ThreadLocalRandom"), advice));
     rules.add(new Rule(staticMethod().onClass("java.util.UUID").named("randomUUID"), advice));
     rules.add(
         new Rule(
-            staticMethod().onClass("java.util.Collections").named("shuffle").withParametersOfType(parameters("java.util.List")),
+            staticMethod()
+                .onClass("java.util.Collections")
+                .named("shuffle")
+                .withParametersOfType(parameters("java.util.List")),
             advice));
   }
 
@@ -167,7 +168,12 @@ public final class ForbiddenApi extends BugChecker
         new Rule(
             staticMethod().onClass(collectors).namedAnyOf("toSet", "toUnmodifiableSet"), advice));
     rules.add(
-        new Rule(staticMethod().onClass(collectors).named("toMap").withParametersOfType(parameters(fn, fn)), advice));
+        new Rule(
+            staticMethod()
+                .onClass(collectors)
+                .named("toMap")
+                .withParametersOfType(parameters(fn, fn)),
+            advice));
     rules.add(
         new Rule(
             staticMethod()
@@ -176,7 +182,12 @@ public final class ForbiddenApi extends BugChecker
                 .withParametersOfType(parameters(fn, fn, "java.util.function.BinaryOperator")),
             advice));
     rules.add(
-        new Rule(staticMethod().onClass(collectors).named("groupingBy").withParametersOfType(parameters(fn)), advice));
+        new Rule(
+            staticMethod()
+                .onClass(collectors)
+                .named("groupingBy")
+                .withParametersOfType(parameters(fn)),
+            advice));
     rules.add(
         new Rule(
             staticMethod()
@@ -201,7 +212,11 @@ public final class ForbiddenApi extends BugChecker
             advice));
     rules.add(
         new Rule(
-            staticMethod().onClass(STRING).named("format").withParametersOfType(parameters(STRING, VARARGS)), advice));
+            staticMethod()
+                .onClass(STRING)
+                .named("format")
+                .withParametersOfType(parameters(STRING, VARARGS)),
+            advice));
     rules.add(new Rule(instanceMethod().onExactClass(STRING).named("formatted"), advice));
     rules.add(
         new Rule(
@@ -212,44 +227,26 @@ public final class ForbiddenApi extends BugChecker
             advice));
   }
 
+  private static Rule defaultCharset(String type, String... signature) {
+    return new Rule(
+        constructor().forClass(type).withParametersOfType(parameters(signature)), CHARSET_ADVICE);
+  }
+
   private static void charset(List<Rule> rules) {
-    String advice = "default charset: pass StandardCharsets.UTF_8";
+    rules.add(defaultCharset("java.io.FileReader", STRING));
+    rules.add(defaultCharset("java.io.FileReader", "java.io.File"));
+    rules.add(defaultCharset("java.io.FileWriter", STRING));
+    rules.add(defaultCharset("java.io.FileWriter", "java.io.File"));
+    rules.add(defaultCharset("java.io.FileWriter", STRING, "boolean"));
+    rules.add(defaultCharset("java.io.FileWriter", "java.io.File", "boolean"));
+    rules.add(defaultCharset("java.io.InputStreamReader", "java.io.InputStream"));
+    rules.add(defaultCharset("java.io.OutputStreamWriter", "java.io.OutputStream"));
+    rules.add(defaultCharset(STRING, "byte[]"));
+    rules.add(defaultCharset(STRING, "byte[]", "int", "int"));
+    String advice = CHARSET_ADVICE;
     rules.add(
         new Rule(
-            constructor().forClass("java.io.FileReader").withParametersOfType(parameters("java.lang.String")), advice));
-    rules.add(
-        new Rule(constructor().forClass("java.io.FileReader").withParametersOfType(parameters("java.io.File")), advice));
-    rules.add(
-        new Rule(
-            constructor().forClass("java.io.FileWriter").withParametersOfType(parameters("java.lang.String")), advice));
-    rules.add(
-        new Rule(constructor().forClass("java.io.FileWriter").withParametersOfType(parameters("java.io.File")), advice));
-    rules.add(
-        new Rule(
-            constructor()
-                .forClass("java.io.FileWriter")
-                .withParametersOfType(parameters("java.lang.String", "boolean")),
-            advice));
-    rules.add(
-        new Rule(
-            constructor().forClass("java.io.FileWriter").withParametersOfType(parameters("java.io.File", "boolean")),
-            advice));
-    rules.add(
-        new Rule(
-            constructor().forClass("java.io.InputStreamReader").withParametersOfType(parameters("java.io.InputStream")),
-            advice));
-    rules.add(
-        new Rule(
-            constructor()
-                .forClass("java.io.OutputStreamWriter")
-                .withParametersOfType(parameters("java.io.OutputStream")),
-            advice));
-    rules.add(
-        new Rule(constructor().forClass(STRING).withParametersOfType(parameters("byte[]")), advice));
-    rules.add(
-        new Rule(constructor().forClass(STRING).withParametersOfType(parameters("byte[]", "int", "int")), advice));
-    rules.add(
-        new Rule(instanceMethod().onExactClass(STRING).named("getBytes").withNoParameters(), advice));
+            instanceMethod().onExactClass(STRING).named("getBytes").withNoParameters(), advice));
     rules.add(
         new Rule(
             staticMethod()
@@ -262,24 +259,26 @@ public final class ForbiddenApi extends BugChecker
             staticMethod()
                 .onClass("java.nio.file.Files")
                 .named("newBufferedWriter")
-                .withParametersOfType(parameters("java.nio.file.Path", "java.nio.file.OpenOption[]")),
+                .withParametersOfType(
+                    parameters("java.nio.file.Path", "java.nio.file.OpenOption[]")),
             advice));
     rules.add(
         new Rule(
             staticMethod()
                 .onClass("java.nio.file.Files")
                 .named("writeString")
-                .withParametersOfType(parameters(
-                    "java.nio.file.Path", "java.lang.CharSequence", "java.nio.file.OpenOption[]")),
+                .withParametersOfType(
+                    parameters(
+                        "java.nio.file.Path",
+                        "java.lang.CharSequence",
+                        "java.nio.file.OpenOption[]")),
             advice));
   }
 
   private static void ordering(List<Rule> rules) {
     rules.add(
         new Rule(
-            instanceMethod()
-                .onExactClass(STRING)
-                .namedAnyOf("compareTo", "compareToIgnoreCase"),
+            instanceMethod().onExactClass(STRING).namedAnyOf("compareTo", "compareToIgnoreCase"),
             "String.compareTo orders by UTF-16 code unit: use the code point comparator in canonical-json"));
   }
 }

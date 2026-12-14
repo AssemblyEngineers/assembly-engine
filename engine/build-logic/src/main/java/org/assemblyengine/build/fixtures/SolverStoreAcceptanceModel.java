@@ -41,13 +41,14 @@ public final class SolverStoreAcceptanceModel {
 
   /// Computes each outcome from the supplied capture, filesystem description or transaction trace.
   static void check(JsonNode row, JsonNode context, OfferSchemas schemas) {
-    JsonNode result = switch (row.path("phase").asString()) {
-      case "accept" -> replay(row, context, schemas);
-      case "read" -> read(row);
-      case "entry" -> JSON.valueToTree(confined(row));
-      case "overlay" -> JSON.valueToTree(fits(row));
-      default -> throw new IllegalArgumentException("unknown acceptance fixture phase");
-    };
+    JsonNode result =
+        switch (row.path("phase").asString()) {
+          case "accept" -> replay(row, context, schemas);
+          case "read" -> read(row);
+          case "entry" -> JSON.valueToTree(confined(row));
+          case "overlay" -> JSON.valueToTree(fits(row));
+          default -> throw new IllegalArgumentException("unknown acceptance fixture phase");
+        };
     require(result.equals(row.path("expected")), "expected " + result);
   }
 
@@ -61,11 +62,13 @@ public final class SolverStoreAcceptanceModel {
     JsonNode capture = row.path("capture");
     require(capture.isObject() && row.path("live").isObject(), "missing captured or live store");
     return switch (row.path("read").asString()) {
-      case "names" -> JSON.valueToTree(capture.properties().stream().map(Map.Entry::getKey).sorted().toList());
+      case "names" ->
+          JSON.valueToTree(capture.properties().stream().map(Map.Entry::getKey).sorted().toList());
       case "file" -> {
         require(row.path("name").isString(), "missing lookup name");
         yield capture.path(row.path("name").asString()).isMissingNode()
-            ? JSON.getNodeFactory().nullNode() : capture.path(row.path("name").asString());
+            ? JSON.getNodeFactory().nullNode()
+            : capture.path(row.path("name").asString());
       }
       default -> throw new IllegalArgumentException("unknown store read");
     };
@@ -74,8 +77,11 @@ public final class SolverStoreAcceptanceModel {
   /// Rejects a linked ancestor or a linked or nonregular leaf.
   private static boolean confined(JsonNode row) {
     JsonNode ancestors = row.path("ancestors");
-    require(ancestors.isArray() && ancestors.size() >= 3 && row.path("entry").isString(), "invalid store path fixture");
-    if (!ancestors.valueStream().allMatch(node -> node.asString().equals("directory"))) return false;
+    require(
+        ancestors.isArray() && ancestors.size() >= 3 && row.path("entry").isString(),
+        "invalid store path fixture");
+    if (!ancestors.valueStream().allMatch(node -> node.asString().equals("directory")))
+      return false;
     return switch (row.path("entry").asString()) {
       case "directory" -> ancestors.size() == 3;
       case "regular" -> ancestors.size() <= 4;
@@ -87,30 +93,51 @@ public final class SolverStoreAcceptanceModel {
   private static boolean fits(JsonNode row) {
     int count = row.path("count").intValue();
     long each = row.path("bytesEach").longValue();
-    require(row.path("count").isIntegralNumber() && count > 0 && count <= MAX_FILES
-        && row.path("bytesEach").isIntegralNumber() && each >= 0 && each <= MAX_FILE
-        && count * each <= MAX_STORE && row.path("writes").isObject(), "invalid capture sizes");
+    require(
+        row.path("count").isIntegralNumber()
+            && count > 0
+            && count <= MAX_FILES
+            && row.path("bytesEach").isIntegralNumber()
+            && each >= 0
+            && each <= MAX_FILE
+            && count * each <= MAX_STORE
+            && row.path("writes").isObject(),
+        "invalid capture sizes");
     var sizes = new TreeMap<String, Long>();
     for (int i = 0; i < count; i++) sizes.put("n" + i, each);
     for (var entry : row.path("writes").properties()) {
       JsonNode size = entry.getValue();
-      require(size.isIntegralNumber() && size.canConvertToLong() && size.longValue() >= 0,
+      require(
+          size.isIntegralNumber() && size.canConvertToLong() && size.longValue() >= 0,
           "invalid replacement size");
       if (size.longValue() > MAX_FILE) return false;
       sizes.put(entry.getKey(), size.longValue());
     }
-    return sizes.size() <= MAX_FILES && sizes.values().stream().mapToLong(Long::longValue).sum() <= MAX_STORE;
+    return sizes.size() <= MAX_FILES
+        && sizes.values().stream().mapToLong(Long::longValue).sum() <= MAX_STORE;
   }
 
-
   /// The independently observed host reads, distinct from the captured preconditions.
-  private record Inputs(Long version, String buffer, boolean bufferReadable, String unavailable,
-      String unreadable, String unlistable, String linkAt, boolean legacyLink) {
+  private record Inputs(
+      Long version,
+      String buffer,
+      boolean bufferReadable,
+      String unavailable,
+      String unreadable,
+      String unlistable,
+      String linkAt,
+      boolean legacyLink) {
     static Inputs from(JsonNode row) {
       var open = row.path("openBuffer");
-      return new Inputs(ModeledOffer.version(open.path("version")), ModeledOffer.bytes(open, "text", null),
-          open.path("readable").asBoolean(true), row.path("unavailable").asString(""), row.path("unreadable").asString(""),
-          row.path("unlistable").asString(""), row.path("linkAt").asString(""), row.path("solvedDestinationLink").asBoolean() || row.has("link"));
+      return new Inputs(
+          ModeledOffer.version(open.path("version")),
+          ModeledOffer.bytes(open, "text", null),
+          open.path("readable").asBoolean(true),
+          row.path("unavailable").asString(""),
+          row.path("unreadable").asString(""),
+          row.path("unlistable").asString(""),
+          row.path("linkAt").asString(""),
+          row.path("solvedDestinationLink").asBoolean() || row.has("link"));
     }
   }
 
@@ -142,12 +169,19 @@ public final class SolverStoreAcceptanceModel {
       storeRoot = "data/stores/" + context.path("component").asString() + "/";
       job = context.path("job").asString();
       staged.put(job + "/solution", ModeledOffer.bytes(row, "solution", ENVELOPE));
-      for (var move : row.path("companions")) staged.put(job + "/store/" + move.path("path").asString(), ModeledOffer.bytes(move, "staged", move.path("bytes").stringValue()));
-      context.path("initial").properties().forEach(e -> disk.put(e.getKey(), e.getValue().asString()));
+      for (var move : row.path("companions"))
+        staged.put(
+            job + "/store/" + move.path("path").asString(),
+            ModeledOffer.bytes(move, "staged", move.path("bytes").stringValue()));
+      context
+          .path("initial")
+          .properties()
+          .forEach(e -> disk.put(e.getKey(), e.getValue().asString()));
       if (row.path("emptyCapture").asBoolean()) liveStore().clear();
       if (row.has("unlistable")) {
         String path = row.path("unlistable").asString();
-        if (!path.equals(".") && disk.keySet().stream().noneMatch(key -> key.startsWith(path + "/")))
+        if (!path.equals(".")
+            && disk.keySet().stream().noneMatch(key -> key.startsWith(path + "/")))
           disk.put(path + "/", "directory");
       }
       capture = new ModeledOffer(job, design, solved, storeRoot, disk.get(design), inventory());
@@ -156,10 +190,15 @@ public final class SolverStoreAcceptanceModel {
       // A second client keeps the capture but starts from the first client's resulting files.
       if (context.has("current")) {
         disk.clear();
-        context.path("current").properties().forEach(e -> disk.put(e.getKey(), e.getValue().asString()));
+        context
+            .path("current")
+            .properties()
+            .forEach(e -> disk.put(e.getKey(), e.getValue().asString()));
       }
-      if (row.has("listedDirectory")) disk.put(row.path("listedDirectory").asString() + "/", "directory");
-      if (row.has("previous") && !context.has("current")) disk.put(solved, row.path("previous").asString());
+      if (row.has("listedDirectory"))
+        disk.put(row.path("listedDirectory").asString() + "/", "directory");
+      if (row.has("previous") && !context.has("current"))
+        disk.put(solved, row.path("previous").asString());
       if (row.path("solvedDestinationLink").asBoolean()) disk.put(solved, "link to new solved");
       if (row.has("partialData")) disk.put(solved, row.path("partialData").asString());
       for (var entry : row.path("pending").path("files").properties()) {
@@ -168,7 +207,13 @@ public final class SolverStoreAcceptanceModel {
       }
     }
 
-    private enum State { READY, LOCKED, COMMITTED, INTERRUPTED, INTERRUPTED_COMMIT }
+    private enum State {
+      READY,
+      LOCKED,
+      COMMITTED,
+      INTERRUPTED,
+      INTERRUPTED_COMMIT
+    }
 
     private enum Refusal {
       RETIRED("retired"),
@@ -192,7 +237,8 @@ public final class SolverStoreAcceptanceModel {
       JsonNode steps = row.path("steps");
       require(steps.isArray() && !steps.isEmpty(), "missing acceptance steps");
       for (var step : steps) step(step.asString());
-      require(state != State.LOCKED && state != State.INTERRUPTED && state != State.INTERRUPTED_COMMIT,
+      require(
+          state != State.LOCKED && state != State.INTERRUPTED && state != State.INTERRUPTED_COMMIT,
           "trace did not finish acceptance or recovery");
       return JSON.valueToTree(List.of(result, disk));
     }
@@ -210,7 +256,8 @@ public final class SolverStoreAcceptanceModel {
         }
         case "data", "store" -> change(step);
         case "sync" -> {
-          require(state == State.LOCKED && changes.equals(writes()), "not all destinations installed");
+          require(
+              state == State.LOCKED && changes.equals(writes()), "not all destinations installed");
           durable = true;
         }
         case "commit" -> {
@@ -232,8 +279,10 @@ public final class SolverStoreAcceptanceModel {
           if (state == State.INTERRUPTED) rollback();
           if (state == State.INTERRUPTED_COMMIT) state = State.COMMITTED;
         }
-        case "compete" -> require(state == State.LOCKED, "second accept was not blocked by the lock");
-        case "discard" -> require(state != State.LOCKED, "discard while the client still holds the lock");
+        case "compete" ->
+            require(state == State.LOCKED, "second accept was not blocked by the lock");
+        case "discard" ->
+            require(state != State.LOCKED, "discard while the client still holds the lock");
         case "modify-design" -> disk.put(design, "external");
         case "modify-data" -> disk.put(solved, "external");
         case "remove-design" -> disk.remove(design);
@@ -415,9 +464,9 @@ public final class SolverStoreAcceptanceModel {
       return disk.subMap(storeRoot, false, storeRoot + Character.MAX_VALUE, false);
     }
 
-
     private boolean stagedMatches(CanonicalOffer.Move move) {
-      return !unreadable(move.source()) && move.fingerprint().equals(hash(staged.get(move.source())));
+      return !unreadable(move.source())
+          && move.fingerprint().equals(hash(staged.get(move.source())));
     }
 
     private String inventory() {
@@ -435,7 +484,8 @@ public final class SolverStoreAcceptanceModel {
       int end = boundary.length();
       for (String path : disk.keySet()) {
         if (path.length() < end || path.length() > end && path.charAt(end) != '/') continue;
-        if (!path.startsWith(boundary) && path.regionMatches(true, 0, boundary, 0, end)
+        if (!path.startsWith(boundary)
+            && path.regionMatches(true, 0, boundary, 0, end)
             && path.chars().limit(end).allMatch(c -> c < 128)) return true;
       }
       return false;
@@ -487,7 +537,8 @@ public final class SolverStoreAcceptanceModel {
     /// Distinguishes no journal from a journal the reader cannot recover.
     private boolean cannotRecoverPending() {
       String manifest = disk.get(PENDING + "manifest");
-      if (manifest == null) return disk.keySet().stream().anyMatch(path -> path.startsWith(PENDING));
+      if (manifest == null)
+        return disk.keySet().stream().anyMatch(path -> path.startsWith(PENDING));
       var readable = row.path("pending").path("readable");
       require(readable.isBoolean(), "pending journal readability is missing");
       return !readable.booleanValue() || !Integer.toString(JOURNAL_VERSION).equals(manifest);
@@ -495,7 +546,10 @@ public final class SolverStoreAcceptanceModel {
 
     private void change(String key) {
       var writes = writes();
-      require(state == State.LOCKED && changes.size() < writes.size() && writes.get(changes.size()).equals(key),
+      require(
+          state == State.LOCKED
+              && changes.size() < writes.size()
+              && writes.get(changes.size()).equals(key),
           "out-of-order write");
       changes.add(key);
       if (key.equals("data")) {
@@ -517,7 +571,9 @@ public final class SolverStoreAcceptanceModel {
     }
 
     private void rollback() {
-      require(state == State.LOCKED || state == State.INTERRUPTED, "rollback without an uncommitted journal");
+      require(
+          state == State.LOCKED || state == State.INTERRUPTED,
+          "rollback without an uncommitted journal");
       restoreOriginals();
       result = "rolled_back";
     }

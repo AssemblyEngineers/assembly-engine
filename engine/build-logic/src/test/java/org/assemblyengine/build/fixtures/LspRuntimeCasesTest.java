@@ -41,13 +41,15 @@ class LspRuntimeCasesTest {
     Path raw = FIXTURES.resolve("lsp/invalid-disk-overlay");
     Path rawSite = temporary.resolve("raw");
     LspRuntimeCases.materialize(FIXTURES, raw, rawSite);
-    assertArrayEquals(new byte[] {(byte) 0xff, (byte) 0xfe}, Files.readAllBytes(rawSite.resolve("floor.ae")));
+    assertArrayEquals(
+        new byte[] {(byte) 0xff, (byte) 0xfe}, Files.readAllBytes(rawSite.resolve("floor.ae")));
 
     Path fixture = FIXTURES.resolve("lsp/resync-surrogate");
     Path site = temporary.resolve("surrogate");
     LspRuntimeCases.materialize(FIXTURES, fixture, site);
-    assertTrue(LspRuntimeCases.lines(fixture.resolve("client.jsonl"), site).stream()
-        .anyMatch(line -> line.contains("\\ud800") && line.contains(site.toUri().getPath())));
+    assertTrue(
+        LspRuntimeCases.lines(fixture.resolve("client.jsonl"), site).stream()
+            .anyMatch(line -> line.contains("\\ud800") && line.contains(site.toUri().getPath())));
   }
 
   @Test
@@ -74,13 +76,17 @@ class LspRuntimeCasesTest {
     Path site = temporary.resolve("members");
     var scenario = LspRuntimeCases.materialize(FIXTURES, fixture, site);
     var turns = LspRuntimeCases.turns(fixture, site, scenario);
-    assertEquals(new LspRuntimeCases.LegacyRetained(false, true, true),
+    assertEquals(
+        new LspRuntimeCases.LegacyRetained(false, true, true),
         turns.get(3).legacyRetained().orElseThrow());
-    assertEquals(new LspRuntimeCases.LegacyRetained(true, false, true),
+    assertEquals(
+        new LspRuntimeCases.LegacyRetained(true, false, true),
         turns.get(4).legacyRetained().orElseThrow());
-    assertEquals(new LspRuntimeCases.LegacyRetained(true, true, false),
+    assertEquals(
+        new LspRuntimeCases.LegacyRetained(true, true, false),
         turns.get(7).legacyRetained().orElseThrow());
-    ((ObjectNode) scenario.path("turns").get(3).path("legacyRetained")).put("inputsCaptured", "false");
+    ((ObjectNode) scenario.path("turns").get(3).path("legacyRetained"))
+        .put("inputsCaptured", "false");
     assertThrows(IOException.class, () -> LspRuntimeCases.turns(fixture, site, scenario));
   }
 

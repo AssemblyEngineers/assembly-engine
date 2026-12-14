@@ -17,11 +17,11 @@ import org.assemblyengine.build.fixtures.CurvedPaths.Corner;
 import org.assemblyengine.build.fixtures.CurvedPaths.Laying;
 
 /// The band of a path between two offsets, worked out from the band contract alone: the cells of
-/// its lines at each whole offset, and the holes they leave in plan, the cells on no line whose group
-/// of such cells lies wholly within a distance of the lines that grows with the band's width. Each
-/// line cell has the offset of least size of the lines it is on, and each hole the offset and the y
-/// of its neighbors, round by round. The lines come from the walked paths model; nothing here is
-/// shared with the engine.
+/// its lines at each whole offset, and the holes they leave in plan, the cells on no line whose
+/// group of such cells lies wholly within a distance of the lines that grows with the band's width.
+/// Each line cell has the offset of least size of the lines it is on, and each hole the offset and
+/// the y of its neighbors, round by round. The lines come from the walked paths model; nothing here
+/// is shared with the engine.
 final class Bands {
   /// The largest size of an offset a band takes, for every laying.
   static final long BOUND = 33554432L;
@@ -29,13 +29,21 @@ final class Bands {
   // The four face steps in plan.
   private static final long[][] STEPS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
-  // The order of the cells a column or a hole takes its offset and y from: the offset of least size,
+  // The order of the cells a column or a hole takes its offset and y from: the offset of least
+  // size,
   // the negative one of two, then the lowest y.
-  private static final Comparator<BandCell> KEY = Comparator.<BandCell>comparingLong(cell -> Math.abs(cell.across())).thenComparingLong(BandCell::across).thenComparingLong(BandCell::y);
+  private static final Comparator<BandCell> KEY =
+      Comparator.<BandCell>comparingLong(cell -> Math.abs(cell.across()))
+          .thenComparingLong(BandCell::across)
+          .thenComparingLong(BandCell::y);
 
-  private static final Comparator<BandCell> ORDER = Comparator.comparingLong(BandCell::y).thenComparingLong(BandCell::z).thenComparingLong(BandCell::x);
+  private static final Comparator<BandCell> ORDER =
+      Comparator.comparingLong(BandCell::y)
+          .thenComparingLong(BandCell::z)
+          .thenComparingLong(BandCell::x);
 
-  private static final Comparator<Spot> PLAN = Comparator.comparingLong(Spot::z).thenComparingLong(Spot::x);
+  private static final Comparator<Spot> PLAN =
+      Comparator.comparingLong(Spot::z).thenComparingLong(Spot::x);
 
   private Bands() {}
 
@@ -83,7 +91,8 @@ final class Bands {
   /// hole with its offset and its y; the groups in the order of their first hole in plan.
   static List<List<BandCell>> holeGroups(List<Corner> corners, Laying laying, long from, long to) {
     Map<Spot, BandCell> keys = new HashMap<>();
-    lineCells(corners, laying, from, to).forEach(cell -> keys.merge(cell.spot(), cell, (a, b) -> KEY.compare(a, b) <= 0 ? a : b));
+    lineCells(corners, laying, from, to)
+        .forEach(cell -> keys.merge(cell.spot(), cell, (a, b) -> KEY.compare(a, b) <= 0 ? a : b));
     Set<Spot> holes = holes(keys.keySet(), reach(to - from + 1));
     Map<Spot, BandCell> found = keyed(keys, holes);
 
@@ -122,7 +131,8 @@ final class Bands {
     return Math.min(a, b);
   }
 
-  // The holes in plan: each column on no line whose group of such columns lies wholly within `reach`
+  // The holes in plan: each column on no line whose group of such columns lies wholly within
+  // `reach`
   // of a line column. A walk is followed from each column beside a line and stops at the first
   // column farther than that, so it visits only columns within `reach` of a line and the ones next
   // to them.
@@ -151,9 +161,11 @@ final class Bands {
     return List.copyOf(beside);
   }
 
-  // The group of columns on no line that holds `start`, when every one of them is within `reach` of a
+  // The group of columns on no line that holds `start`, when every one of them is within `reach` of
+  // a
   // line column; otherwise empty, with the columns visited added to `open`.
-  private static Optional<Set<Spot>> enclosed(Spot start, Set<Spot> lines, long reach, Set<Spot> open) {
+  private static Optional<Set<Spot>> enclosed(
+      Spot start, Set<Spot> lines, long reach, Set<Spot> open) {
     var reached = new HashSet<Spot>(List.of(start));
     var queue = new ArrayDeque<Spot>(List.of(start));
     while (!queue.isEmpty()) {
@@ -196,7 +208,9 @@ final class Bands {
     while (!left.isEmpty()) {
       var round = new HashMap<Spot, BandCell>();
       for (Spot hole : left) {
-        neighbors(hole, known).ifPresent(key -> round.put(hole, new BandCell(hole.x(), key.y(), hole.z(), key.across())));
+        neighbors(hole, known)
+            .ifPresent(
+                key -> round.put(hole, new BandCell(hole.x(), key.y(), hole.z(), key.across())));
       }
       if (round.isEmpty()) {
         throw new IllegalStateException("a hole shares a face with no cell of the band");

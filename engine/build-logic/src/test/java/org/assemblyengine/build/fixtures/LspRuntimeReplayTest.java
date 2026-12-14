@@ -27,18 +27,55 @@ class LspRuntimeReplayTest {
 
   @Test
   void pinsCompileAndWorkerLaunchesSeparately() throws Exception {
-    var front = List.of("java", "--module-path", "modules", "--module", "cli/main", "serve",
-        "--snapshot", "abc");
-    var compile = List.of("java", "--module-path", "modules", "--module",
-        "org.assemblyengine.cli/org.assemblyengine.cli.ServeChild", "compile", "--snapshot", "abc");
-    var worker = List.of("java", "--add-modules", "ALL-DEFAULT", "--enable-native-access=org.assemblyengine.cli", "--module-path", "modules",
-        "--module", "org.assemblyengine.cli/org.assemblyengine.cli.ServeChild", "worker");
+    var front =
+        List.of(
+            "java",
+            "--module-path",
+            "modules",
+            "--module",
+            "cli/main",
+            "serve",
+            "--snapshot",
+            "abc");
+    var compile =
+        List.of(
+            "java",
+            "--module-path",
+            "modules",
+            "--module",
+            "org.assemblyengine.cli/org.assemblyengine.cli.ServeChild",
+            "compile",
+            "--snapshot",
+            "abc");
+    var worker =
+        List.of(
+            "java",
+            "--add-modules",
+            "ALL-DEFAULT",
+            "--enable-native-access=org.assemblyengine.cli",
+            "--module-path",
+            "modules",
+            "--module",
+            "org.assemblyengine.cli/org.assemblyengine.cli.ServeChild",
+            "worker");
     assertEquals(List.of(compile, worker), LspRuntimeReplay.compileChild(front, true).commands());
     assertEquals(List.of(compile), LspRuntimeReplay.compileChild(front, false).commands());
-    var wrong = List.of("java", "--add-modules", "ALL-DEFAULT", "--enable-native-access=org.assemblyengine.cli", "--module-path", "modules",
-        "--module", "org.assemblyengine.cli/org.assemblyengine.cli.ServeChild", "other");
-    assertThrows(IllegalArgumentException.class, () -> new LspOperationObserver.DescendantLaunch(
-        "caller", "org.assemblyengine.cli.ServeChild", List.of(wrong)));
+    var wrong =
+        List.of(
+            "java",
+            "--add-modules",
+            "ALL-DEFAULT",
+            "--enable-native-access=org.assemblyengine.cli",
+            "--module-path",
+            "modules",
+            "--module",
+            "org.assemblyengine.cli/org.assemblyengine.cli.ServeChild",
+            "other");
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new LspOperationObserver.DescendantLaunch(
+                "caller", "org.assemblyengine.cli.ServeChild", List.of(wrong)));
   }
 
   @Test
@@ -115,8 +152,13 @@ class LspRuntimeReplayTest {
                       fixture.command(behavior),
                       Duration.ofSeconds(2)));
       String primary = failure.getMessage();
-      assertTrue(behavior.equals("wrong-write") ? primary.contains("turn 1")
-          : behavior.equals("hang-write") ? primary.contains("timed out") : primary.contains("exited 7"), primary);
+      assertTrue(
+          behavior.equals("wrong-write")
+              ? primary.contains("turn 1")
+              : behavior.equals("hang-write")
+                  ? primary.contains("timed out")
+                  : primary.contains("exited 7"),
+          primary);
       assertTrue(failure.getSuppressed().length == 1, primary);
       String siteFailure = failure.getSuppressed()[0].getMessage();
       assertTrue(siteFailure.contains("site contents changed"), siteFailure);
@@ -157,7 +199,8 @@ class LspRuntimeReplayTest {
   void checksTheExactServeLedgerThroughoutTheSession() throws Throwable {
     var fixture = lifecycle();
 
-    for (String behavior : List.of("serve-good", "serve-ledger", "serve-extra", "serve-design", "serve-leak")) {
+    for (String behavior :
+        List.of("serve-good", "serve-ledger", "serve-extra", "serve-design", "serve-leak")) {
       Executable action =
           () ->
               LspRuntimeReplay.run(
@@ -326,7 +369,8 @@ class LspRuntimeReplayTest {
 
     private static void frame(String message) throws IOException {
       byte[] body = message.getBytes(StandardCharsets.UTF_8);
-      System.out.write(("Content-Length: " + body.length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+      System.out.write(
+          ("Content-Length: " + body.length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
       System.out.write(body);
       System.out.flush();
     }

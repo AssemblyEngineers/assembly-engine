@@ -18,8 +18,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /// Runs the Eclipse compiler gate of the `build-logic` build, which cannot apply the convention
-/// plugins and so wires the compiler through its own build script. The build under test is a copy of
-/// the real script laid out like the repository, with the real gate classes as its only main
+/// plugins and so wires the compiler through its own build script. The build under test is a copy
+/// of the real script laid out like the repository, with the real gate classes as its only main
 /// sources and the repository's editor preferences, so removing a declaration from the real script
 /// fails these cases.
 class BuildLogicGateTest {
@@ -40,7 +40,8 @@ class BuildLogicGateTest {
     BuildResult result = run(buildLogic, ":ecjJava", ":ecjTestJava");
 
     for (String task : List.of(":ecjJava", ":ecjTestJava")) {
-      assertTrue(dryRun.lines().anyMatch(line -> line.startsWith(task + " ")), task + " in " + dryRun);
+      assertTrue(
+          dryRun.lines().anyMatch(line -> line.startsWith(task + " ")), task + " in " + dryRun);
     }
     assertEquals(TaskOutcome.SUCCESS, result.task(":ecjJava").getOutcome());
     assertEquals(TaskOutcome.SUCCESS, result.task(":ecjTestJava").getOutcome());
@@ -55,7 +56,9 @@ class BuildLogicGateTest {
     run(buildLogic, ":ecjTestJava");
     assertTrue(Files.exists(stamp));
 
-    write(buildLogic.resolve(TEST_SOURCE), "package sample;\n\nimport java.util.List;\n\n/// A sample.\nfinal class SampleTest {}\n");
+    write(
+        buildLogic.resolve(TEST_SOURCE),
+        "package sample;\n\nimport java.util.List;\n\n/// A sample.\nfinal class SampleTest {}\n");
     BuildResult result = fails(buildLogic, ":ecjTestJava");
 
     assertEquals(TaskOutcome.FAILED, result.task(":ecjTestJava").getOutcome());
@@ -68,11 +71,15 @@ class BuildLogicGateTest {
     Path buildLogic = layout();
     Path preferences = repository.resolve(".vscode/java.prefs");
     String committed = Files.readString(preferences);
-    write(buildLogic.resolve(TEST_SOURCE), "package sample;\n\nimport java.util.List;\n\n/// A sample.\nfinal class SampleTest {}\n");
+    write(
+        buildLogic.resolve(TEST_SOURCE),
+        "package sample;\n\nimport java.util.List;\n\n/// A sample.\nfinal class SampleTest {}\n");
 
     write(preferences, committed + "\norg.eclipse.jdt.core.compiler.problem.unusedImport=ignore\n");
-    assertEquals(TaskOutcome.SUCCESS, run(buildLogic, ":ecjTestJava").task(":ecjTestJava").getOutcome());
-    assertEquals(TaskOutcome.UP_TO_DATE, run(buildLogic, ":ecjTestJava").task(":ecjTestJava").getOutcome());
+    assertEquals(
+        TaskOutcome.SUCCESS, run(buildLogic, ":ecjTestJava").task(":ecjTestJava").getOutcome());
+    assertEquals(
+        TaskOutcome.UP_TO_DATE, run(buildLogic, ":ecjTestJava").task(":ecjTestJava").getOutcome());
 
     write(preferences, committed);
     BuildResult result = fails(buildLogic, ":ecjTestJava");
@@ -87,7 +94,8 @@ class BuildLogicGateTest {
     // editor analyzes this build for nulls with them and reports a potential null dereference.
     write(
         buildLogic.resolve(TEST_SOURCE),
-        sample("int length(boolean empty) {\n    String value = empty ? null : \"a\";\n    return value.length();\n  }"));
+        sample(
+            "int length(boolean empty) {\n    String value = empty ? null : \"a\";\n    return value.length();\n  }"));
 
     BuildResult result = fails(buildLogic, ":ecjTestJava");
 
@@ -98,12 +106,19 @@ class BuildLogicGateTest {
   private Path layout() throws IOException {
     Path buildLogic = repository.resolve("engine/build-logic");
     copy(ENGINE.resolve("build-logic/build.gradle.kts"), buildLogic.resolve("build.gradle.kts"));
-    copy(ENGINE.resolve("build-logic/settings.gradle.kts"), buildLogic.resolve("settings.gradle.kts"));
-    copy(ENGINE.resolve("gradle/libs.versions.toml"), repository.resolve("engine/gradle/libs.versions.toml"));
-    copy(ENGINE.getParent().resolve(".vscode/java.prefs"), repository.resolve(".vscode/java.prefs"));
+    copy(
+        ENGINE.resolve("build-logic/settings.gradle.kts"),
+        buildLogic.resolve("settings.gradle.kts"));
+    copy(
+        ENGINE.resolve("gradle/libs.versions.toml"),
+        repository.resolve("engine/gradle/libs.versions.toml"));
+    copy(
+        ENGINE.getParent().resolve(".vscode/java.prefs"), repository.resolve(".vscode/java.prefs"));
 
     for (String gateClass : List.of("EclipseDiagnostics.java", "NullAnnotations.java")) {
-      copy(ENGINE.resolve("build-logic/" + GATE_SOURCES + gateClass), buildLogic.resolve(GATE_SOURCES + gateClass));
+      copy(
+          ENGINE.resolve("build-logic/" + GATE_SOURCES + gateClass),
+          buildLogic.resolve(GATE_SOURCES + gateClass));
     }
 
     write(repository.resolve("contracts/language.ebnf"), "file ::= 'x'\n");

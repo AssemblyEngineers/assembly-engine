@@ -23,10 +23,27 @@ import org.assemblyengine.build.reference.ReferenceJson.Text;
 /// whole, because a validator that skipped a keyword it does not know would pass instances the
 /// schema rejects.
 final class JsonSchema {
-  private static final Set<String> KEYWORDS = Set.of(
-      "$schema", "$defs", "title", "description", "$ref", "type", "enum", "const", "properties", "required",
-      "additionalProperties", "propertyNames", "items", "minItems", "uniqueItems", "minLength", "pattern");
-  private static final Set<String> TYPES = Set.of("object", "array", "string", "number", "integer", "boolean", "null");
+  private static final Set<String> KEYWORDS =
+      Set.of(
+          "$schema",
+          "$defs",
+          "title",
+          "description",
+          "$ref",
+          "type",
+          "enum",
+          "const",
+          "properties",
+          "required",
+          "additionalProperties",
+          "propertyNames",
+          "items",
+          "minItems",
+          "uniqueItems",
+          "minLength",
+          "pattern");
+  private static final Set<String> TYPES =
+      Set.of("object", "array", "string", "number", "integer", "boolean", "null");
   private static final String DEFS = "#/$defs/";
   private static final String DIALECT = "https://json-schema.org/draft/2020-12/schema";
 
@@ -36,7 +53,8 @@ final class JsonSchema {
     this.root = root;
   }
 
-  /// A schema whose keywords are all supported and well formed, or the problems that stop it being one.
+  /// A schema whose keywords are all supported and well formed, or the problems that stop it being
+  /// one.
   static JsonSchema of(Json schema) {
     var problems = new ArrayList<String>();
     checkSchema(schema, schema, "#", problems);
@@ -75,12 +93,14 @@ final class JsonSchema {
       switch (name) {
         case "$defs", "properties" -> {
           if (value instanceof JsonObject children) {
-            members(children).forEach((child, sub) -> checkSchema(sub, root, at + "/" + child, problems));
+            members(children)
+                .forEach((child, sub) -> checkSchema(sub, root, at + "/" + child, problems));
           } else {
             problems.add(at + " must be an object");
           }
         }
-        case "additionalProperties", "propertyNames", "items" -> checkSchema(value, root, at, problems);
+        case "additionalProperties", "propertyNames", "items" ->
+            checkSchema(value, root, at, problems);
         case "$ref" -> {
           if (!(value instanceof Text(String ref, int _)) || resolve(root, ref) == null) {
             problems.add(at + " must name a schema under " + DEFS);
@@ -129,7 +149,8 @@ final class JsonSchema {
     }
   }
 
-  private void validate(Json schema, Json instance, String pointer, String path, List<Finding> findings) {
+  private void validate(
+      Json schema, Json instance, String pointer, String path, List<Finding> findings) {
     String at = pointer.isEmpty() ? "the document" : pointer;
     if (schema instanceof Literal(String allowed, int _)) {
       if (allowed.equals("false")) {
@@ -144,25 +165,37 @@ final class JsonSchema {
     }
 
     if (members.get("type") instanceof Text(String type, int _) && !hasType(instance, type)) {
-      findings.add(new Finding(path, instance.line(), at + " must be of type " + type + ", not " + type(instance)));
+      findings.add(
+          new Finding(
+              path, instance.line(), at + " must be of type " + type + ", not " + type(instance)));
       return;
     }
 
-    if (members.get("enum") instanceof JsonArray(List<Json> options, int _) && options.stream().noneMatch(o -> same(o, instance))) {
-      findings.add(new Finding(path, instance.line(), at + " must be one of " + options.stream().map(JsonSchema::show).toList()));
+    if (members.get("enum") instanceof JsonArray(List<Json> options, int _)
+        && options.stream().noneMatch(o -> same(o, instance))) {
+      findings.add(
+          new Finding(
+              path,
+              instance.line(),
+              at + " must be one of " + options.stream().map(JsonSchema::show).toList()));
     }
     if (members.containsKey("const") && !same(members.get("const"), instance)) {
-      findings.add(new Finding(path, instance.line(), at + " must be " + show(members.get("const"))));
+      findings.add(
+          new Finding(path, instance.line(), at + " must be " + show(members.get("const"))));
     }
 
     switch (instance) {
       case JsonObject object -> validateObject(members, object, pointer, path, findings);
       case JsonArray array -> validateArray(members, array, pointer, path, findings);
       case Text(String value, int line) -> {
-        if (members.get("minLength") instanceof Numeral min && value.codePointCount(0, value.length()) < integer(min).intValue()) {
-          findings.add(new Finding(path, line, at + " must be at least " + integer(min) + " characters long"));
+        if (members.get("minLength") instanceof Numeral min
+            && value.codePointCount(0, value.length()) < integer(min).intValue()) {
+          findings.add(
+              new Finding(
+                  path, line, at + " must be at least " + integer(min) + " characters long"));
         }
-        if (members.get("pattern") instanceof Text(String pattern, int _) && !Pattern.compile(pattern).matcher(value).find()) {
+        if (members.get("pattern") instanceof Text(String pattern, int _)
+            && !Pattern.compile(pattern).matcher(value).find()) {
           findings.add(new Finding(path, line, at + " must match " + pattern));
         }
       }
@@ -170,7 +203,12 @@ final class JsonSchema {
     }
   }
 
-  private void validateObject(Map<String, Json> schema, JsonObject object, String pointer, String path, List<Finding> findings) {
+  private void validateObject(
+      Map<String, Json> schema,
+      JsonObject object,
+      String pointer,
+      String path,
+      List<Finding> findings) {
     String at = pointer.isEmpty() ? "the document" : pointer;
     Map<String, Json> members = members(object);
     if (schema.get("required") instanceof JsonArray(List<Json> required, int _)) {
@@ -182,11 +220,17 @@ final class JsonSchema {
       }
     }
 
-    Map<String, Json> properties = schema.get("properties") instanceof JsonObject p ? members(p) : Map.of();
+    Map<String, Json> properties =
+        schema.get("properties") instanceof JsonObject p ? members(p) : Map.of();
     for (var member : members.entrySet()) {
       String child = pointer + "/" + member.getKey();
       if (schema.containsKey("propertyNames")) {
-        validate(schema.get("propertyNames"), new Text(member.getKey(), member.getValue().line()), "the key " + child, path, findings);
+        validate(
+            schema.get("propertyNames"),
+            new Text(member.getKey(), member.getValue().line()),
+            "the key " + child,
+            path,
+            findings);
       }
       if (properties.containsKey(member.getKey())) {
         validate(properties.get(member.getKey()), member.getValue(), child, path, findings);
@@ -196,18 +240,26 @@ final class JsonSchema {
     }
   }
 
-  private void validateArray(Map<String, Json> schema, JsonArray array, String pointer, String path, List<Finding> findings) {
+  private void validateArray(
+      Map<String, Json> schema,
+      JsonArray array,
+      String pointer,
+      String path,
+      List<Finding> findings) {
     String at = pointer.isEmpty() ? "the document" : pointer;
     List<Json> items = array.elements();
     if (schema.get("minItems") instanceof Numeral min && items.size() < integer(min).intValue()) {
-      findings.add(new Finding(path, array.line(), at + " must have at least " + integer(min) + " items"));
+      findings.add(
+          new Finding(path, array.line(), at + " must have at least " + integer(min) + " items"));
     }
 
-    if (schema.get("uniqueItems") instanceof Literal(String unique, int _) && unique.equals("true")) {
+    if (schema.get("uniqueItems") instanceof Literal(String unique, int _)
+        && unique.equals("true")) {
       for (int i = 0; i < items.size(); i++) {
         for (int j = 0; j < i; j++) {
           if (same(items.get(i), items.get(j))) {
-            findings.add(new Finding(path, items.get(i).line(), at + "/" + i + " repeats item " + j));
+            findings.add(
+                new Finding(path, items.get(i).line(), at + "/" + i + " repeats item " + j));
           }
         }
       }
@@ -249,7 +301,8 @@ final class JsonSchema {
   }
 
   private static boolean hasType(Json instance, String type) {
-    return type(instance).equals(type) || (type.equals("number") && type(instance).equals("integer"));
+    return type(instance).equals(type)
+        || (type.equals("number") && type(instance).equals("integer"));
   }
 
   private static Json resolve(Json root, String ref) {
@@ -268,18 +321,23 @@ final class JsonSchema {
   // value was written.
   private static boolean same(Json a, Json b) {
     return switch (a) {
-      case JsonObject object -> b instanceof JsonObject other && same(members(object), members(other));
-      case JsonArray(List<Json> items, int _) -> b instanceof JsonArray(List<Json> other, int _)
-          && items.size() == other.size()
-          && IntStream.range(0, items.size()).allMatch(i -> same(items.get(i), other.get(i)));
-      case Text(String value, int _) -> b instanceof Text(String other, int _) && value.equals(other);
+      case JsonObject object ->
+          b instanceof JsonObject other && same(members(object), members(other));
+      case JsonArray(List<Json> items, int _) ->
+          b instanceof JsonArray(List<Json> other, int _)
+              && items.size() == other.size()
+              && IntStream.range(0, items.size()).allMatch(i -> same(items.get(i), other.get(i)));
+      case Text(String value, int _) ->
+          b instanceof Text(String other, int _) && value.equals(other);
       case Numeral number -> b instanceof Numeral other && integer(number).equals(integer(other));
-      case Literal(String word, int _) -> b instanceof Literal(String other, int _) && word.equals(other);
+      case Literal(String word, int _) ->
+          b instanceof Literal(String other, int _) && word.equals(other);
     };
   }
 
   private static boolean same(Map<String, Json> members, Map<String, Json> other) {
-    return members.keySet().equals(other.keySet()) && members.keySet().stream().allMatch(k -> same(members.get(k), other.get(k)));
+    return members.keySet().equals(other.keySet())
+        && members.keySet().stream().allMatch(k -> same(members.get(k), other.get(k)));
   }
 
   private static String show(Json value) {

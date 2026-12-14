@@ -1,16 +1,16 @@
 package fixture.positioned;
 
+import java.util.List;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.rule.PositionedRule;
 import org.assemblyengine.extension.api.rule.WorldView;
 import org.assemblyengine.extension.api.space.Position;
-import java.util.List;
 
 /// The rules of the component, by mode. Each returns the same problems for every element and reads
 /// nothing, so the cells it names are the ones the fixtures state, in or out of the rule's margin.
 final class Problems implements PositionedRule {
-  /// Five problems: one text with a cell two steps past the margin of a box from [4, 0, 3] to
-  /// [6, 0, 3], one with three listed cells and a repeat, one whose cells are a prefix of those, and
+  /// Five problems: one text with a cell two steps past the margin of a box from [4, 0, 3] to [6,
+  /// 0, 3], one with three listed cells and a repeat, one whose cells are a prefix of those, and
   /// one text twice, with no cell and with one.
   static final int GROUNDED = 0;
 
@@ -27,7 +27,8 @@ final class Problems implements PositionedRule {
   @Override
   public List<Problem> problems(Element element, WorldView view) {
     if (mode == CROWDED) {
-      return List.of(new Problem("too many cells", row(18)), new Problem("too many cells", row(17)));
+      return List.of(
+          new Problem("too many cells", row(18)), new Problem("too many cells", row(17)));
     }
     String under = "nothing under the cell";
     return List.of(

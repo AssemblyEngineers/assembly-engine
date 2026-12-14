@@ -25,7 +25,9 @@ class FindingCatalogTest {
   @BeforeEach
   void copySchema() throws IOException {
     Path real = Path.of(System.getProperty("assembly.engineDir")).getParent();
-    write(FindingCatalog.SCHEMA, Files.readString(real.resolve(FindingCatalog.SCHEMA), StandardCharsets.UTF_8));
+    write(
+        FindingCatalog.SCHEMA,
+        Files.readString(real.resolve(FindingCatalog.SCHEMA), StandardCharsets.UTF_8));
   }
 
   @Test
@@ -42,13 +44,18 @@ class FindingCatalogTest {
   void everyDisagreementIsReported() throws IOException {
     write(FindingCatalog.CATALOG, catalog("AE2003", "AE2004", "AE2005"));
     write(LIVE + "/a/findings.txt", "AE2003 missing site.ae 1:1\nAE2004 missing site.ae 1:1\n");
-    write(QUIET + "/a/findings.txt", "AE2003 unheard site.ae 1:1\nAE2009 missing site.ae 1:1\nAE2003\n");
+    write(
+        QUIET + "/a/findings.txt",
+        "AE2003 unheard site.ae 1:1\nAE2009 missing site.ae 1:1\nAE2003\n");
     write(SOURCE, "class Bind {\n  String code = \"AE2003\";\n  String other = \"AE2008\";\n}\n");
 
     List<Finding> findings = check();
 
     assertReported(findings, FindingCatalog.CATALOG, "AE2005 has no fixture that expects it");
-    assertReported(findings, LIVE + "/a/findings.txt", "AE2004 is expected by a contract whose conformance run is on");
+    assertReported(
+        findings,
+        LIVE + "/a/findings.txt",
+        "AE2004 is expected by a contract whose conformance run is on");
     assertReported(findings, QUIET + "/a/findings.txt", "unheard is not a cause kind of AE2003");
     assertReported(findings, QUIET + "/a/findings.txt", "AE2009 is expected but is not in");
     assertReported(findings, QUIET + "/a/findings.txt", "starts with a code and a cause kind");
@@ -108,14 +115,22 @@ class FindingCatalogTest {
 
     List<Finding> findings = check();
 
-    assertTrue(findings.stream().allMatch(f -> f.path().equals(FindingCatalog.CATALOG) && f.message().contains("is missing")), findings.toString());
+    assertTrue(
+        findings.stream()
+            .allMatch(
+                f -> f.path().equals(FindingCatalog.CATALOG) && f.message().contains("is missing")),
+        findings.toString());
   }
 
   @Test
   void anIdOrAPathInAnEntrysProseIsReportedAtItsField() throws IOException {
     write(
         FindingCatalog.CATALOG,
-        proseCatalog("see R-PLAN-12", "read examples/syntax.md", "QS-5 and R-EXTCOND-8, QG-1", "examples/x.md\\n"));
+        proseCatalog(
+            "see R-PLAN-12",
+            "read examples/syntax.md",
+            "QS-5 and R-EXTCOND-8, QG-1",
+            "examples/x.md\\n"));
     write(QUIET + "/a/findings.txt", "AE2003 missing site.ae 1:1\n");
 
     List<Finding> findings = check();
@@ -133,7 +148,8 @@ class FindingCatalogTest {
   void proseThatOnlyLooksLikeAnIdOrAPathPasses() throws IOException {
     write(
         FindingCatalog.CATALOG,
-        proseCatalog("R-1 and BAR-PLAN-3", "see the input folder", "xexamples/y and QS-0", "sample data"));
+        proseCatalog(
+            "R-1 and BAR-PLAN-3", "see the input folder", "xexamples/y and QS-0", "sample data"));
     write(QUIET + "/a/findings.txt", "AE2003 missing site.ae 1:1\n");
 
     assertEquals(List.of(), check());
@@ -145,13 +161,19 @@ class FindingCatalogTest {
   }
 
   private List<Finding> check() throws IOException {
-    return FindingCatalog.check(repository, Files.exists(repository.resolve(SOURCE)) ? List.of(SOURCE) : List.of(), List.of(LIVE));
+    return FindingCatalog.check(
+        repository,
+        Files.exists(repository.resolve(SOURCE)) ? List.of(SOURCE) : List.of(),
+        List.of(LIVE));
   }
 
   private static String catalog(String... codes) {
     var out = new StringBuilder("{\n");
     for (int i = 0; i < codes.length; i++) {
-      out.append("  \"").append(codes[i]).append("\": {\"name\": \"bind.member\", \"owner\": \"kernel\", \"severity\": \"error\", ")
+      out.append("  \"")
+          .append(codes[i])
+          .append(
+              "\": {\"name\": \"bind.member\", \"owner\": \"kernel\", \"severity\": \"error\", ")
           .append("\"downgradable\": false, \"causes\": [\"missing\"], \"message\": \"m\", ")
           .append("\"remedy\": \"r\", \"explanation\": \"e\", \"example\": \"x\"}")
           .append(i < codes.length - 1 ? ",\n" : "\n");
@@ -159,11 +181,20 @@ class FindingCatalogTest {
     return out.append("}\n").toString();
   }
 
-  private static String proseCatalog(String message, String remedy, String explanation, String example) {
+  private static String proseCatalog(
+      String message, String remedy, String explanation, String example) {
     return "{\n  \"AE2003\": {\"name\": \"bind.member\", \"owner\": \"kernel\", \"severity\": \"error\", "
-        + "\"downgradable\": false, \"causes\": [\"missing\"], \"message\": \"" + message + "\", "
-        + "\"remedy\": \"" + remedy + "\", \"explanation\": \"" + explanation + "\", "
-        + "\"example\": \"" + example + "\"}\n}\n";
+        + "\"downgradable\": false, \"causes\": [\"missing\"], \"message\": \""
+        + message
+        + "\", "
+        + "\"remedy\": \""
+        + remedy
+        + "\", \"explanation\": \""
+        + explanation
+        + "\", "
+        + "\"example\": \""
+        + example
+        + "\"}\n}\n";
   }
 
   private void write(String relative, String content) throws IOException {

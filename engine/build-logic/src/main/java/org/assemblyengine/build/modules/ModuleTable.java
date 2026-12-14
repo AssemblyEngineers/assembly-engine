@@ -11,13 +11,19 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.assemblyengine.build.findings.Finding;
 
-/// The module table: which engine modules may depend on which, and the checks that hold a build
-/// to it. The file has one line per module, `name: dependency dependency`, with `#` comments.
+/// The module table: which engine modules may depend on which, and the checks that hold a build to
+/// it. The file has one line per module, `name: dependency dependency`, with `#` comments.
 final class ModuleTable {
   static final String MODULE_PREFIX = "org.assemblyengine.";
 
   private static final List<String> GAME_GROUPS =
-      List.of("net.minecraft", "net.fabricmc", "com.mojang", "net.minecraftforge", "net.neoforged", "org.spongepowered");
+      List.of(
+          "net.minecraft",
+          "net.fabricmc",
+          "com.mojang",
+          "net.minecraftforge",
+          "net.neoforged",
+          "org.spongepowered");
   private static final Pattern REQUIRES =
       Pattern.compile("\\brequires\\s+(?:(?:static|transitive)\\s+)*([\\w.]+)\\s*;");
 
@@ -77,14 +83,20 @@ final class ModuleTable {
 
     for (String edge : facts.mainProjectEdges()) {
       if (!allowed.contains(edge)) {
-        findings.add(new Finding(where, 0, "depends on " + edge + ", which the module table does not allow"));
+        findings.add(
+            new Finding(
+                where, 0, "depends on " + edge + ", which the module table does not allow"));
       }
     }
 
     for (String edge : facts.testProjectEdges()) {
       // An edge already refused for main code is not reported a second time for tests.
       if (!allowed.contains(edge) && !facts.mainProjectEdges().contains(edge)) {
-        findings.add(new Finding(where, 0, "test code depends on " + edge + ", which the module table does not allow"));
+        findings.add(
+            new Finding(
+                where,
+                0,
+                "test code depends on " + edge + ", which the module table does not allow"));
       }
     }
 
@@ -99,9 +111,14 @@ final class ModuleTable {
   private void checkCoordinates(ModuleFacts facts, List<Finding> findings) {
     for (String coordinate : facts.externalCoordinates()) {
       for (String group : GAME_GROUPS) {
-        if (coordinate.equals(group) || coordinate.startsWith(group + ".") || coordinate.startsWith(group + ":")) {
+        if (coordinate.equals(group)
+            || coordinate.startsWith(group + ".")
+            || coordinate.startsWith(group + ":")) {
           findings.add(
-              new Finding(facts.module(), 0, "uses " + coordinate + ", a game coordinate outside the version modules"));
+              new Finding(
+                  facts.module(),
+                  0,
+                  "uses " + coordinate + ", a game coordinate outside the version modules"));
         }
       }
     }
@@ -110,7 +127,9 @@ final class ModuleTable {
   private void checkModuleInfo(ModuleFacts facts, Set<String> allowed, List<Finding> findings) {
     String where = facts.module() + "/module-info.java";
     if (facts.moduleInfo().isEmpty()) {
-      findings.add(new Finding(where, 0, "every module except the version modules needs a module-info.java"));
+      findings.add(
+          new Finding(
+              where, 0, "every module except the version modules needs a module-info.java"));
       return;
     }
 
@@ -127,10 +146,13 @@ final class ModuleTable {
     }
   }
 
-  private void checkRequires(String where, String required, Set<String> allowed, List<Finding> findings) {
+  private void checkRequires(
+      String where, String required, Set<String> allowed, List<Finding> findings) {
     for (String group : GAME_GROUPS) {
       if (required.startsWith(group)) {
-        findings.add(new Finding(where, 0, "requires " + required + ", a game module outside the version modules"));
+        findings.add(
+            new Finding(
+                where, 0, "requires " + required + ", a game module outside the version modules"));
       }
     }
 
@@ -140,7 +162,9 @@ final class ModuleTable {
 
     for (String project : edges.keySet()) {
       if (moduleName(project).equals(required) && !allowed.contains(project)) {
-        findings.add(new Finding(where, 0, "requires " + required + ", which the module table does not allow"));
+        findings.add(
+            new Finding(
+                where, 0, "requires " + required + ", which the module table does not allow"));
       }
     }
   }

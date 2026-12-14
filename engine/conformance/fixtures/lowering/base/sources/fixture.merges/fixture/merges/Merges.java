@@ -1,5 +1,7 @@
 package fixture.merges;
 
+import java.util.List;
+import java.util.Map;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.ElementKind;
@@ -14,8 +16,6 @@ import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
-import java.util.List;
-import java.util.Map;
 
 /// The component of the merge cases. Its one kind, `lap`, is a solid of one block over its `at` box
 /// under an overlay role, so the cases can set the properties that two elements' overlays merge.
@@ -45,9 +45,9 @@ public final class Merges implements Component {
 
   /// The lowerer of `lap`: one solid of the block, tagged `lap`, under `merges:overlay` for `role`
   /// 0 and `merges:glaze`, an overlay under a scoped role, for 1. The bits of `sets` give the
-  /// block's state: 1 sets `north` to `true`, 2 `east`, 4 `south`, 8 `west`, 16 `waterlogged`,
-  /// 32 `snowy`, 64 `facing` to `south` and 128 `half` to `top`, and a property whose bit is clear
-  /// is left to the block's default.
+  /// block's state: 1 sets `north` to `true`, 2 `east`, 4 `south`, 8 `west`, 16 `waterlogged`, 32
+  /// `snowy`, 64 `facing` to `south` and 128 `half` to `top`, and a property whose bit is clear is
+  /// left to the block's default.
   private static final class Lap implements Lowerer {
     static final Name AT = new Name("at");
     static final Name BLOCK = new Name("block");

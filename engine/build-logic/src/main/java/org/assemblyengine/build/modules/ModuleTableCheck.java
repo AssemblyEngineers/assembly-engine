@@ -55,10 +55,13 @@ public abstract class ModuleTableCheck extends DefaultTask {
   @TaskAction
   public void check() throws IOException {
     ModuleTable table =
-        ModuleTable.parse(Files.readString(getTable().get().getAsFile().toPath(), StandardCharsets.UTF_8));
+        ModuleTable.parse(
+            Files.readString(getTable().get().getAsFile().toPath(), StandardCharsets.UTF_8));
     var moduleInfo =
         getModuleInfo().isPresent()
-            ? java.util.Optional.of(Files.readString(getModuleInfo().get().getAsFile().toPath(), StandardCharsets.UTF_8))
+            ? java.util.Optional.of(
+                Files.readString(
+                    getModuleInfo().get().getAsFile().toPath(), StandardCharsets.UTF_8))
             : java.util.Optional.<String>empty();
     var facts =
         new ModuleTable.ModuleFacts(

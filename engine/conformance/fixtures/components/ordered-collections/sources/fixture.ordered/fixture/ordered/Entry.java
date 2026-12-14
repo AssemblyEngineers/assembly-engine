@@ -1,5 +1,13 @@
 package fixture.ordered;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.ElementKind;
@@ -16,19 +24,11 @@ import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Iterator;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.TreeMap;
 
-/// A component whose `ordered` lowerer keeps its working state in the ordered collections of
-/// the allow-list. It queues the cells of its box from the far corner back, gives each the whole
-/// number below its distance from the column at the origin, and keeps them in a `TreeMap` of
-/// positions, so the forms come out in the map's order and not in the order the cells went in.
+/// A component whose `ordered` lowerer keeps its working state in the ordered collections of the
+/// allow-list. It queues the cells of its box from the far corner back, gives each the whole number
+/// below its distance from the column at the origin, and keeps them in a `TreeMap` of positions, so
+/// the forms come out in the map's order and not in the order the cells went in.
 public final class Entry implements Component {
   @Override
   public void register(Registry registry) {
@@ -89,7 +89,10 @@ public final class Entry implements Component {
 
   // The members of the allow-list that the lowerer above does not call. The load never calls it.
   static long rest(
-      List<Long> numbers, ArrayList<Long> kept, ArrayDeque<Long> work, TreeMap<String, Long> named) {
+      List<Long> numbers,
+      ArrayList<Long> kept,
+      ArrayDeque<Long> work,
+      TreeMap<String, Long> named) {
     numbers.add(1L);
     kept.add(numbers.get(0));
     long total = kept.get(0) + kept.size();

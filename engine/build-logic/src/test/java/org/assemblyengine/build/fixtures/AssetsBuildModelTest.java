@@ -15,15 +15,20 @@ import java.util.zip.ZipOutputStream;
 import org.assemblyengine.build.reference.ReferenceJson;
 import org.junit.jupiter.api.Test;
 
-/// The model of the assets build gate writes the zip file the contract lays out. A writer of
-/// the Java platform gives the same bytes for stored entries dated the day the contract names, so
-/// the layout is one an implementation can write with the tools it has.
+/// The model of the assets build gate writes the zip file the contract lays out. A writer of the
+/// Java platform gives the same bytes for stored entries dated the day the contract names, so the
+/// layout is one an implementation can write with the tools it has.
 class AssetsBuildModelTest {
   @Test
   void theLayoutOfTheContractIsTheBytesTheJavaZipWriterGivesStoredEntries() throws IOException {
-    NavigableMap<String, AssetsBuildModel.Content> entries = new TreeMap<>(ReferenceJson::compareCodePoints);
-    entries.put("assembly-assets.json", new AssetsBuildModel.Literal("{\"game\":\"1.20.1\"}".getBytes(StandardCharsets.UTF_8)));
-    entries.put("assets/a-b/models/x.json", new AssetsBuildModel.Literal("x".getBytes(StandardCharsets.UTF_8)));
+    NavigableMap<String, AssetsBuildModel.Content> entries =
+        new TreeMap<>(ReferenceJson::compareCodePoints);
+    entries.put(
+        "assembly-assets.json",
+        new AssetsBuildModel.Literal("{\"game\":\"1.20.1\"}".getBytes(StandardCharsets.UTF_8)));
+    entries.put(
+        "assets/a-b/models/x.json",
+        new AssetsBuildModel.Literal("x".getBytes(StandardCharsets.UTF_8)));
     entries.put("assets/a/models/x.json", new AssetsBuildModel.Literal(new byte[0]));
 
     var model = new ByteArrayOutputStream();
@@ -54,9 +59,12 @@ class AssetsBuildModelTest {
   @Test
   void theLayoutAroundTheZip64ThresholdIsTheBytesTheJavaZipWriterGives() throws IOException {
     for (int count : new int[] {65_534, 65_535, 65_536}) {
-      NavigableMap<String, AssetsBuildModel.Content> entries = new TreeMap<>(ReferenceJson::compareCodePoints);
+      NavigableMap<String, AssetsBuildModel.Content> entries =
+          new TreeMap<>(ReferenceJson::compareCodePoints);
       for (int i = 0; i < count; i++) {
-        entries.put("e" + "0".repeat(6 - Integer.toString(i).length()) + i, new AssetsBuildModel.Literal(new byte[0]));
+        entries.put(
+            "e" + "0".repeat(6 - Integer.toString(i).length()) + i,
+            new AssetsBuildModel.Literal(new byte[0]));
       }
 
       var model = new ByteArrayOutputStream();
@@ -81,9 +89,11 @@ class AssetsBuildModelTest {
 
   @Test
   void aRunOfZeroBytesIsWrittenAndCountedAsTheBytesItStandsFor() throws IOException {
-    NavigableMap<String, AssetsBuildModel.Content> run = new TreeMap<>(ReferenceJson::compareCodePoints);
+    NavigableMap<String, AssetsBuildModel.Content> run =
+        new TreeMap<>(ReferenceJson::compareCodePoints);
     run.put("zeros.bin", new AssetsBuildModel.Zeros(3_000_000));
-    NavigableMap<String, AssetsBuildModel.Content> written = new TreeMap<>(ReferenceJson::compareCodePoints);
+    NavigableMap<String, AssetsBuildModel.Content> written =
+        new TreeMap<>(ReferenceJson::compareCodePoints);
     written.put("zeros.bin", new AssetsBuildModel.Literal(new byte[3_000_000]));
 
     assertEquals(AssetsBuildModel.fingerprint(written), AssetsBuildModel.fingerprint(run));

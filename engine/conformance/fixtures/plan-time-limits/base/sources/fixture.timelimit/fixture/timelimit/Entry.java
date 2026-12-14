@@ -1,5 +1,6 @@
 package fixture.timelimit;
 
+import java.util.List;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Member;
@@ -9,11 +10,10 @@ import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.RoleDeclaration;
 import org.assemblyengine.extension.api.Scope;
 import org.assemblyengine.extension.api.SpatialClass;
-import java.util.List;
 
 /// The component of the plan time limit fixtures. `slab` sets its `at` box to stone and returns,
-/// and `spin` takes the same member and never returns from its lowerer, so a plan of a design
-/// with a `spin` element ends only when the process does.
+/// and `spin` takes the same member and never returns from its lowerer, so a plan of a design with
+/// a `spin` element ends only when the process does.
 public final class Entry implements Component {
   @Override
   public void register(Registry registry) {
@@ -23,7 +23,6 @@ public final class Entry implements Component {
 
     registry.elementKind(
         new ElementKind(new Name("slab"), at, List.of(), List.of(), new Kind(body)));
-    registry.elementKind(
-        new ElementKind(new Name("spin"), at, List.of(), List.of(), new Spin()));
+    registry.elementKind(new ElementKind(new Name("spin"), at, List.of(), List.of(), new Spin()));
   }
 }

@@ -49,7 +49,8 @@ class EclipseDiagnosticsTest {
     Path source = write("src/Sample.java", POTENTIAL_NULL);
     Path annotations = annotations();
 
-    String report = EclipseDiagnostics.run(request(source, List.of(annotations), List.of(annotations)));
+    String report =
+        EclipseDiagnostics.run(request(source, List.of(annotations), List.of(annotations)));
 
     assertTrue(report.contains("Potential null pointer access"), report);
   }
@@ -100,17 +101,30 @@ class EclipseDiagnosticsTest {
     assertEquals("passed\n", Files.readString(stamp));
   }
 
-  private EclipseDiagnostics.Request request(Path source, List<Path> classpath, List<Path> annotationClasspath) {
+  private EclipseDiagnostics.Request request(
+      Path source, List<Path> classpath, List<Path> annotationClasspath) {
     return new EclipseDiagnostics.Request(
-        List.of(source), classpath, annotationClasspath, false, 25, List.of(), PREFERENCES, temp.resolve("work"));
+        List.of(source),
+        classpath,
+        annotationClasspath,
+        false,
+        25,
+        List.of(),
+        PREFERENCES,
+        temp.resolve("work"));
   }
 
-  // Compiles stand-ins for the annotations a project may carry, named as the editor's list names them.
+  // Compiles stand-ins for the annotations a project may carry, named as the editor's list names
+  // them.
   private Path annotations() throws IOException {
     Path directory = temp.resolve("annotations");
     var files = new ArrayList<String>();
     for (String name : List.of("Nonnull", "Nullable", "ParametersAreNonnullByDefault")) {
-      files.add(write("annotation-sources/javax/annotation/" + name + ".java", "package javax.annotation;\npublic @interface " + name + " {}\n").toString());
+      files.add(
+          write(
+                  "annotation-sources/javax/annotation/" + name + ".java",
+                  "package javax.annotation;\npublic @interface " + name + " {}\n")
+              .toString());
     }
 
     Files.createDirectories(directory);
@@ -122,8 +136,11 @@ class EclipseDiagnosticsTest {
   }
 
   private Process main(Path stamp, Path source) throws IOException, URISyntaxException {
-    Path classes = Path.of(EclipseDiagnostics.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-    Path ecj = Path.of(BatchCompiler.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+    Path classes =
+        Path.of(
+            EclipseDiagnostics.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+    Path ecj =
+        Path.of(BatchCompiler.class.getProtectionDomain().getCodeSource().getLocation().toURI());
     var command =
         List.of(
             Path.of(System.getProperty("java.home"), "bin", "java").toString(),

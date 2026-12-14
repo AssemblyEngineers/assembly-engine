@@ -1,10 +1,10 @@
 package fixture.optional_get;
 
+import java.util.Optional;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Registry;
-import java.util.Optional;
 
 public final class Entry implements Component {
   @Override

@@ -46,7 +46,8 @@ final class TunedCanonical {
   /// Whether a record value may be written on one line when its line fits: it holds no list that
   /// holds a record and no comment, at any depth.
   static boolean joinable(Ebnf.Symbol record) {
-    return Language.all(record, "Comment").isEmpty() && Language.all(record, "recordItems").isEmpty();
+    return Language.all(record, "Comment").isEmpty()
+        && Language.all(record, "recordItems").isEmpty();
   }
 
   /// The one-line form of a record value, `{`, its members separated by spaces and `}`.
@@ -71,7 +72,10 @@ final class TunedCanonical {
       List<Ebnf.Symbol> names = item.all("Name");
       String head = spelling(names.get(0)) + " " + spelling(names.get(1)) + " ";
       Ebnf.Symbol record = item.first("record");
-      boolean fits = !ShapeSyntax.members(record).isEmpty() && joinable(record) && codePoints(head + oneLineRecord(record)) <= LIMIT;
+      boolean fits =
+          !ShapeSyntax.members(record).isEmpty()
+              && joinable(record)
+              && codePoints(head + oneLineRecord(record)) <= LIMIT;
       if (fits) {
         facts.add("block-short");
       }
@@ -120,7 +124,8 @@ final class TunedCanonical {
     out.append('\n');
   }
 
-  // A record value on one line when it may be and its line fits, and one member to a line otherwise.
+  // A record value on one line when it may be and its line fits, and one member to a line
+  // otherwise.
   private void recordValue(Ebnf.Symbol record, Place place) {
     if (ShapeSyntax.recordItems(record).isEmpty()) {
       facts.add("record-empty");
@@ -191,7 +196,13 @@ final class TunedCanonical {
     if (members.isEmpty()) {
       return "{}";
     }
-    return "{ " + String.join(" ", members.stream().map(m -> spelling(m.first("Name")) + " = " + oneLineValue(ShapeSyntax.value(m))).toList()) + " }";
+    return "{ "
+        + String.join(
+            " ",
+            members.stream()
+                .map(m -> spelling(m.first("Name")) + " = " + oneLineValue(ShapeSyntax.value(m)))
+                .toList())
+        + " }";
   }
 
   private String oneLineValue(Ebnf.Symbol value) {
@@ -202,7 +213,8 @@ final class TunedCanonical {
     };
   }
 
-  // A list that holds a record or a comment is written one item to a line, and any other on one line
+  // A list that holds a record or a comment is written one item to a line, and any other on one
+  // line
   // when its line fits.
   private void list(Ebnf.Symbol list, Place place) {
     List<Ebnf.Symbol> items = ShapeSyntax.items(list);
@@ -220,7 +232,16 @@ final class TunedCanonical {
   }
 
   private String oneLineList(List<Ebnf.Symbol> items) {
-    return "[" + String.join(", ", items.stream().map(item -> item.name().equals("record") ? oneLineRecord(item) : ShapeSyntax.oneLine(text, item)).toList()) + "]";
+    return "["
+        + String.join(
+            ", ",
+            items.stream()
+                .map(item ->
+                    item.name().equals("record")
+                        ? oneLineRecord(item)
+                        : ShapeSyntax.oneLine(text, item))
+                .toList())
+        + "]";
   }
 
   private void wrapped(Ebnf.Symbol list, Place place) {
@@ -244,7 +265,8 @@ final class TunedCanonical {
     out.append(']');
   }
 
-  // An item of a wrapped list: a record value, a scalar, or a list of scalars decided by its own line.
+  // An item of a wrapped list: a record value, a scalar, or a list of scalars decided by its own
+  // line.
   private void item(Ebnf.Symbol entry, Place place) {
     if (entry.name().equals("record")) {
       recordValue(entry, place);

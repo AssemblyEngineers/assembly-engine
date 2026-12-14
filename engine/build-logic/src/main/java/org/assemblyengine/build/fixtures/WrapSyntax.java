@@ -102,7 +102,14 @@ final class WrapSyntax {
     Ebnf.Symbol value = ShapeSyntax.value(member);
     switch (value.name()) {
       case "record" -> record(value, depth, false);
-      case "list" -> list(value, new Place(2 * depth, codePoints(name) + 3, false, listed ? Role.RECORD_MEMBER : Role.MEMBER));
+      case "list" ->
+          list(
+              value,
+              new Place(
+                  2 * depth,
+                  codePoints(name) + 3,
+                  false,
+                  listed ? Role.RECORD_MEMBER : Role.MEMBER));
       default -> out.append(spelling(value));
     }
     out.append('\n');
@@ -130,7 +137,9 @@ final class WrapSyntax {
   }
 
   private String oneLine(List<Ebnf.Symbol> items) {
-    return "[" + String.join(", ", items.stream().map(item -> ShapeSyntax.oneLine(text, item)).toList()) + "]";
+    return "["
+        + String.join(", ", items.stream().map(item -> ShapeSyntax.oneLine(text, item)).toList())
+        + "]";
   }
 
   // A list inside a list holds scalars alone.
@@ -309,7 +318,8 @@ final class WrapSyntax {
 
   // The code points of a text that combine with the one before them.
   private static int marks(String value) {
-    return (int) value.codePoints().filter(c -> Character.getType(c) == Character.NON_SPACING_MARK).count();
+    return (int)
+        value.codePoints().filter(c -> Character.getType(c) == Character.NON_SPACING_MARK).count();
   }
 
   private static int codePoints(String value) {

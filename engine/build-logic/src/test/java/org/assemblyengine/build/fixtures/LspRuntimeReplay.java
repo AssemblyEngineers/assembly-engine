@@ -35,16 +35,28 @@ final class LspRuntimeReplay {
   }
 
   /// Replays a case while observing the packaged server's operation entries.
-  static void run(Path repository, Path fixture, Path site, List<String> command, Duration timeout,
-      LspRuntimeProcess.Observation observation) throws IOException, InterruptedException {
+  static void run(
+      Path repository,
+      Path fixture,
+      Path site,
+      List<String> command,
+      Duration timeout,
+      LspRuntimeProcess.Observation observation)
+      throws IOException, InterruptedException {
     run(repository, fixture, site, command, timeout, observation, UnaryOperator.identity());
   }
 
   /// Replays a case, holding the server to each expected line as `expected` rewrites it, so a
   /// server that answers one message otherwise, as `ae serve` answers `initialize`, replays the
   /// cases of another.
-  static void run(Path repository, Path fixture, Path site, List<String> command, Duration timeout,
-      LspRuntimeProcess.Observation observation, UnaryOperator<String> expected)
+  static void run(
+      Path repository,
+      Path fixture,
+      Path site,
+      List<String> command,
+      Duration timeout,
+      LspRuntimeProcess.Observation observation,
+      UnaryOperator<String> expected)
       throws IOException, InterruptedException {
     run(repository, fixture, site, command, timeout, observation, expected, (_, _) -> {});
   }
@@ -54,8 +66,15 @@ final class LspRuntimeReplay {
     void accept(LspRuntimeCases.Turn turn, List<String> actual) throws IOException;
   }
 
-  static void run(Path repository, Path fixture, Path site, List<String> command, Duration timeout,
-      LspRuntimeProcess.Observation observation, UnaryOperator<String> expected, TurnObserver observer)
+  static void run(
+      Path repository,
+      Path fixture,
+      Path site,
+      List<String> command,
+      Duration timeout,
+      LspRuntimeProcess.Observation observation,
+      UnaryOperator<String> expected,
+      TurnObserver observer)
       throws IOException, InterruptedException {
     ServeMode serveMode =
         command.size() >= REQUIRED_SERVE_COMMAND_SIZE
@@ -65,9 +84,17 @@ final class LspRuntimeReplay {
     run(repository, fixture, site, command, timeout, observation, expected, observer, serveMode);
   }
 
-  static void run(Path repository, Path fixture, Path site, List<String> command, Duration timeout,
-      LspRuntimeProcess.Observation observation, UnaryOperator<String> expected, TurnObserver observer,
-      ServeMode serveMode) throws IOException, InterruptedException {
+  static void run(
+      Path repository,
+      Path fixture,
+      Path site,
+      List<String> command,
+      Duration timeout,
+      LspRuntimeProcess.Observation observation,
+      UnaryOperator<String> expected,
+      TurnObserver observer,
+      ServeMode serveMode)
+      throws IOException, InterruptedException {
     Path fixtures = FixtureRoots.resolve(repository, "engine/conformance/fixtures");
     JsonNode scenario = LspRuntimeCases.materialize(fixtures, fixture, site);
     ReplaySite sites = ReplaySite.prepare(fixtures, fixture, site, serveMode);
@@ -194,7 +221,9 @@ final class LspRuntimeReplay {
         try {
           replayTurn(repository, scenario, turns.get(index), index, observer);
         } catch (IOException failure) {
-          throw new IOException(fixture.getFileName() + " turn " + (index + 1) + ": " + failure.getMessage(), failure);
+          throw new IOException(
+              fixture.getFileName() + " turn " + (index + 1) + ": " + failure.getMessage(),
+              failure);
         }
       }
     }
@@ -255,7 +284,8 @@ final class LspRuntimeReplay {
         if (!shutdown) {
           String id = idPrefix + "shutdown";
           process.sendAll(List.of(request(id, "shutdown")));
-          LspRuntimeComparison.requireEqual("{\"jsonrpc\":\"2.0\",\"id\":\"" + id + "\",\"result\":null}", read(process));
+          LspRuntimeComparison.requireEqual(
+              "{\"jsonrpc\":\"2.0\",\"id\":\"" + id + "\",\"result\":null}", read(process));
           shutdown = true;
         }
         checkpoints.expectFrontTermination();
@@ -362,10 +392,12 @@ final class LspRuntimeReplay {
   }
 
   /// Pins the exact modular compile command selected by the packaged front.
-  static LspOperationObserver.DescendantLaunch compileChild(List<String> command, boolean includeWorker)
-      throws IOException {
-    if (command.size() < 6 || !command.get(1).equals("--module-path")
-        || !command.get(3).equals("--module") || !command.get(5).equals("serve")) {
+  static LspOperationObserver.DescendantLaunch compileChild(
+      List<String> command, boolean includeWorker) throws IOException {
+    if (command.size() < 6
+        || !command.get(1).equals("--module-path")
+        || !command.get(3).equals("--module")
+        || !command.get(5).equals("serve")) {
       throw new IOException("legacy replay requires the packaged serve command");
     }
     var child = new ArrayList<>(command.subList(0, 5));
@@ -376,12 +408,16 @@ final class LspRuntimeReplay {
     commands.add(child);
     if (includeWorker) {
       var worker = new ArrayList<>(child.subList(0, 5));
-      worker.addAll(1, List.of("--add-modules", "ALL-DEFAULT", "--enable-native-access=org.assemblyengine.cli"));
+      worker.addAll(
+          1,
+          List.of("--add-modules", "ALL-DEFAULT", "--enable-native-access=org.assemblyengine.cli"));
       worker.add("worker");
       commands.add(worker);
     }
-    return new LspOperationObserver.DescendantLaunch("org.assemblyengine.cli.ChildLauncher#start",
-        "org.assemblyengine.cli.ServeChild", commands);
+    return new LspOperationObserver.DescendantLaunch(
+        "org.assemblyengine.cli.ChildLauncher#start",
+        "org.assemblyengine.cli.ServeChild",
+        commands);
   }
 
   /// Collects fixture output while correlating compile replies to a distinct probe ID.
@@ -464,7 +500,9 @@ final class LspRuntimeReplay {
   }
 
   private static String read(LspRuntimeProcess process) throws IOException, InterruptedException {
-    return process.read().orElseThrow(() -> new IOException("server stdout closed before expected output"));
+    return process
+        .read()
+        .orElseThrow(() -> new IOException("server stdout closed before expected output"));
   }
 
   private static String request(String id, String method) {

@@ -23,22 +23,30 @@ final class LspRuntimeCases {
   private LspRuntimeCases() {}
 
   /// A turn's literal client and expected server messages with its disk edits and barrier.
-  record LegacyRetained(boolean bindingNumber, boolean authoringDeclarations, boolean inputsCaptured) {}
+  record LegacyRetained(
+      boolean bindingNumber, boolean authoringDeclarations, boolean inputsCaptured) {}
 
-  record Turn(List<String> client, List<String> server, JsonNode disk, boolean compile,
+  record Turn(
+      List<String> client,
+      List<String> server,
+      JsonNode disk,
+      boolean compile,
       Optional<LegacyRetained> legacyRetained) {
     Turn {
       client = List.copyOf(client);
       server = List.copyOf(server);
     }
-
   }
 
   /// Enumerates case directories in stable order and refuses an empty corpus.
   static List<Path> enumerate(Path fixtures) throws IOException {
     try (Stream<Path> entries = Files.list(fixtures.resolve("lsp"))) {
-      List<Path> cases = entries.sorted((left, right) -> ReferenceJson.compareCodePoints(
-          left.getFileName().toString(), right.getFileName().toString())).toList();
+      List<Path> cases =
+          entries
+              .sorted((left, right) ->
+                  ReferenceJson.compareCodePoints(
+                      left.getFileName().toString(), right.getFileName().toString()))
+              .toList();
       if (cases.isEmpty() || cases.stream().anyMatch(path -> !Files.isDirectory(path))) {
         throw new IOException("the runtime fixture corpus must contain case directories");
       }
@@ -83,8 +91,11 @@ final class LspRuntimeCases {
   /// Resolves the sole stored selector without relying on directory iteration order.
   static String selector(Path directory) throws IOException {
     try (Stream<Path> files = Files.list(directory)) {
-      List<Path> candidates = files.filter(Files::isRegularFile)
-          .filter(path -> path.getFileName().toString().endsWith(".json")).toList();
+      List<Path> candidates =
+          files
+              .filter(Files::isRegularFile)
+              .filter(path -> path.getFileName().toString().endsWith(".json"))
+              .toList();
       if (candidates.size() != 1) {
         throw new IOException("expected one stored selector in " + directory);
       }
@@ -120,7 +131,8 @@ final class LspRuntimeCases {
     String uri = site.toUri().toASCIIString();
     String root = uri.endsWith("/") ? uri.substring(0, uri.length() - 1) : uri;
     return Files.readAllLines(transcript, StandardCharsets.UTF_8).stream()
-        .map(line -> line.replace("file:///site", root)).toList();
+        .map(line -> line.replace("file:///site", root))
+        .toList();
   }
 
   /// Partitions both complete transcripts according to the declared turn boundaries.
@@ -137,9 +149,13 @@ final class LspRuntimeCases {
       if (clients > client.size() - clientOffset || servers > server.size() - serverOffset) {
         throw new IOException("turn consumes beyond its transcript: " + fixture);
       }
-      result.add(new Turn(client.subList(clientOffset, clientOffset + clients),
-          server.subList(serverOffset, serverOffset + servers), turn.path("disk"),
-          turn.path("compile").asBoolean(), legacyRetained(turn)));
+      result.add(
+          new Turn(
+              client.subList(clientOffset, clientOffset + clients),
+              server.subList(serverOffset, serverOffset + servers),
+              turn.path("disk"),
+              turn.path("compile").asBoolean(),
+              legacyRetained(turn)));
       clientOffset += clients;
       serverOffset += servers;
     }
@@ -154,14 +170,18 @@ final class LspRuntimeCases {
       return Optional.empty();
     }
     JsonNode legacy = turn.path("legacyRetained");
-    if (!legacy.isObject() || !legacy.path("bindingNumber").isBoolean()
+    if (!legacy.isObject()
+        || !legacy.path("bindingNumber").isBoolean()
         || !legacy.path("authoringDeclarations").isBoolean()
         || legacy.has("inputsCaptured") && !legacy.path("inputsCaptured").isBoolean()
         || legacy.size() != (legacy.has("inputsCaptured") ? 3 : 2)) {
       throw new IOException("invalid legacyRetained control");
     }
-    var result = new LegacyRetained(legacy.path("bindingNumber").asBoolean(),
-        legacy.path("authoringDeclarations").asBoolean(), legacy.path("inputsCaptured").asBoolean(true));
+    var result =
+        new LegacyRetained(
+            legacy.path("bindingNumber").asBoolean(),
+            legacy.path("authoringDeclarations").asBoolean(),
+            legacy.path("inputsCaptured").asBoolean(true));
     if (result.bindingNumber() && result.authoringDeclarations() && result.inputsCaptured()) {
       throw new IOException("legacyRetained must omit a retained field");
     }
@@ -188,7 +208,8 @@ final class LspRuntimeCases {
         Path target = inside(site, hex ? relative.substring(0, relative.length() - 4) : relative);
         Files.createDirectories(target.getParent());
         if (hex) {
-          Files.write(target, HexFormat.of().parseHex(Files.readString(file).replaceAll("\\s", "")));
+          Files.write(
+              target, HexFormat.of().parseHex(Files.readString(file).replaceAll("\\s", "")));
         } else {
           Files.copy(file, target, StandardCopyOption.REPLACE_EXISTING);
         }
@@ -197,12 +218,17 @@ final class LspRuntimeCases {
   }
 
   private static boolean stored(String path) {
-    return path.equals("ae.lock") || path.startsWith(".ae/components/")
-        || path.startsWith(".ae/snapshots/") || path.startsWith(".ae/registry/");
+    return path.equals("ae.lock")
+        || path.startsWith(".ae/components/")
+        || path.startsWith(".ae/snapshots/")
+        || path.startsWith(".ae/registry/");
   }
 
   /// Distinguishes stored base inputs from a case's complete site.
-  private enum CopyMode { STORES, ALL }
+  private enum CopyMode {
+    STORES,
+    ALL
+  }
 
   /// Refuses absolute paths and traversal outside the owned fixture tree.
   private static Path inside(Path root, String relative) throws IOException {

@@ -32,9 +32,10 @@ import org.assemblyengine.canonical.json.ReadResult;
 /// after building the jars of the modules it runs `ae` from. The jar on the class path is what the
 /// tool reads the JSON it gets back with. The options are `--name value` pairs. `--site` (the
 /// directory of the tool's site), `--servers` (the `servers.json`), `--assets` (the asset archive)
-/// and `--machine` (a label for the report) are required. `--engine` (the `engine/` directory, by default the working
-/// directory), `--cx` and `--cz` (the first chunk of the box, 0 and 0), `--y` (the layer to edit,
-/// -61) and `--sandbox` (the entry of `servers.json` to use, `sandbox`) are optional.
+/// and `--machine` (a label for the report) are required. `--engine` (the `engine/` directory, by
+/// default the working directory), `--cx` and `--cz` (the first chunk of the box, 0 and 0), `--y`
+/// (the layer to edit, -61) and `--sandbox` (the entry of `servers.json` to use, `sandbox`) are
+/// optional.
 ///
 /// Each run saves one design edit and then runs the stages as the user would, each as its own `ae`
 /// process, so the start of the JVM counts, since someone waits for it. The edit swaps the block of
@@ -44,10 +45,10 @@ import org.assemblyengine.canonical.json.ReadResult;
 /// over air is a floating component, which `ae plan` blocks (AE4090) and `ae apply` refuses, so the
 /// default `y` is the grass layer of the default flat world. The first loop (reported as `qs7`)
 /// saves the first such block, then runs `ae fetch registry`, `ae fetch snapshot`, `ae plan` and
-/// `ae apply`. The second loop (`qs8`) saves the second such block, which also differs in every cell
-/// from the snapshot the first loop stored, then runs `ae plan` against that snapshot and
-/// `ae render`. The tool reports times beside the limit of each loop and gives no verdict: the
-/// person judges them, on the machine the report names.
+/// `ae apply`. The second loop (`qs8`) saves the second such block, which also differs in every
+/// cell from the snapshot the first loop stored, then runs `ae plan` against that snapshot and `ae
+/// render`. The tool reports times beside the limit of each loop and gives no verdict: the person
+/// judges them, on the machine the report names.
 ///
 /// Which server is a sandbox is the person's to say, in their own `servers.json`, which every `ae`
 /// command here reads. The tool never writes a `servers.json` or a sandbox marker, and it stops
@@ -167,7 +168,9 @@ public final class TimeLoops {
       throw new IllegalArgumentException("--scenario is loops or " + QS6);
     }
     List<String> required =
-        qs6 ? List.of("site", "servers", "machine") : List.of("site", "servers", "assets", "machine");
+        qs6
+            ? List.of("site", "servers", "machine")
+            : List.of("site", "servers", "assets", "machine");
     for (String name : required) {
       if (!options.containsKey(name)) {
         throw new IllegalArgumentException("missing --" + name);
@@ -390,7 +393,9 @@ public final class TimeLoops {
     // The tiles the region crosses on the grid of 32 chunks, as many as the manifest lists.
     long tiles =
         (Math.floorDiv(cx + QS6_SIDE_CHUNKS - 1, TILE_SIDE) - Math.floorDiv(cx, TILE_SIDE) + 1)
-            * (Math.floorDiv(cz + QS6_SIDE_CHUNKS - 1, TILE_SIDE) - Math.floorDiv(cz, TILE_SIDE) + 1);
+            * (Math.floorDiv(cz + QS6_SIDE_CHUNKS - 1, TILE_SIDE)
+                - Math.floorDiv(cz, TILE_SIDE)
+                + 1);
     var json = new StringBuilder("{\n");
     json.append("  \"machine\": ").append(quote(options.get("machine"))).append(",\n");
     json.append("  \"java\": ").append(quote(System.getProperty("java.version"))).append(",\n");
@@ -423,15 +428,14 @@ public final class TimeLoops {
         int z = (cz + j) * 16 + 6;
         design.append(
             "cells chunk_%d_%d {\n  box = {\n    min = [%d, %s, %d]\n    max = [%d, %s, %d]\n  }\n  block = \"minecraft:stone\"\n}\n"
-                .formatted(
-                    i, j, x, y, z, x + QS6_ELEMENT_SIDE - 1, y, z + QS6_ELEMENT_SIDE - 1));
+                .formatted(i, j, x, y, z, x + QS6_ELEMENT_SIDE - 1, y, z + QS6_ELEMENT_SIDE - 1));
       }
     }
     return design.toString();
   }
 
-  /// The words that make `time` write the peak resident memory of the command behind it to the
-  /// file the tool reads afterwards: `-l` of BSD `time` on macOS, `-v` of GNU `time` elsewhere.
+  /// The words that make `time` write the peak resident memory of the command behind it to the file
+  /// the tool reads afterwards: `-l` of BSD `time` on macOS, `-v` of GNU `time` elsewhere.
   private List<String> peakMemoryWrapper() {
     boolean mac = System.getProperty("os.name").startsWith("Mac");
     return List.of("/usr/bin/time", mac ? "-l" : "-v", "-o", memoryReport().toString());
@@ -494,41 +498,40 @@ public final class TimeLoops {
     long[] marks = {-1, -1, -1};
     long started = System.nanoTime();
     Thread poller =
-        new Thread(
-            () -> {
-              long written = -1;
-              while (!Thread.currentThread().isInterrupted()) {
-                try {
-                  HttpResponse<String> answer =
-                      client.send(
-                          get(base + "transactions/" + id), HttpResponse.BodyHandlers.ofString());
-                  long at = (System.nanoTime() - started) / 1_000_000;
-                  if (answer.statusCode() == 200) {
-                    long now = integer(object(answer.body()), "written");
-                    if (marks[0] < 0) {
-                      marks[0] = at;
-                    }
-                    if (now > 0 && marks[1] < 0) {
-                      marks[1] = at;
-                    }
-                    if (now != written) {
-                      marks[2] = at;
-                      written = now;
-                    }
-                  }
-                  Thread.sleep(SAMPLE_MILLIS);
-                } catch (InterruptedException e) {
-                  return;
-                } catch (IOException e) {
-                  // A sample that fails is missing from the marks; the apply itself is unaffected.
-                  try {
-                    Thread.sleep(SAMPLE_MILLIS);
-                  } catch (InterruptedException interrupted) {
-                    return;
-                  }
+        new Thread(() -> {
+          long written = -1;
+          while (!Thread.currentThread().isInterrupted()) {
+            try {
+              HttpResponse<String> answer =
+                  client.send(
+                      get(base + "transactions/" + id), HttpResponse.BodyHandlers.ofString());
+              long at = (System.nanoTime() - started) / 1_000_000;
+              if (answer.statusCode() == 200) {
+                long now = integer(object(answer.body()), "written");
+                if (marks[0] < 0) {
+                  marks[0] = at;
+                }
+                if (now > 0 && marks[1] < 0) {
+                  marks[1] = at;
+                }
+                if (now != written) {
+                  marks[2] = at;
+                  written = now;
                 }
               }
-            });
+              Thread.sleep(SAMPLE_MILLIS);
+            } catch (InterruptedException e) {
+              return;
+            } catch (IOException e) {
+              // A sample that fails is missing from the marks; the apply itself is unaffected.
+              try {
+                Thread.sleep(SAMPLE_MILLIS);
+              } catch (InterruptedException interrupted) {
+                return;
+              }
+            }
+          }
+        });
     poller.start();
     Stage stage;
     try {
@@ -606,10 +609,10 @@ public final class TimeLoops {
   /// earlier run, which is left as it is. Any other directory is refused, so a site of the person's
   /// is never overwritten.
   ///
-  /// The id is there for the idempotency key of `ae apply`, the plan id and the receipt id joined by
-  /// a colon. Receipt ids start again at `r-000000000001` in every site, and the plan id comes from
-  /// the design alone (a comment changes it), so without the id two sites on one sandbox that plan
-  /// the same edit send the same key, and the mod refuses the second with `key_used`.
+  /// The id is there for the idempotency key of `ae apply`, the plan id and the receipt id joined
+  /// by a colon. Receipt ids start again at `r-000000000001` in every site, and the plan id comes
+  /// from the design alone (a comment changes it), so without the id two sites on one sandbox that
+  /// plan the same edit send the same key, and the mod refuses the second with `key_used`.
   private void prepareSite(int sideChunks) throws IOException {
     Files.createDirectories(site);
     Path siteFile = site.resolve("site.ae");

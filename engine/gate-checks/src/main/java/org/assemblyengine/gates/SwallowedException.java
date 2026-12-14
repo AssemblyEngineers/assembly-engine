@@ -15,7 +15,8 @@ import java.util.List;
 
 /// Refuses a `catch` clause that is empty or only returns a literal, which discards the failure.
 @BugPattern(
-    summary = "A catch clause must not discard the failure: rethrow, wrap with the cause, or handle it",
+    summary =
+        "A catch clause must not discard the failure: rethrow, wrap with the cause, or handle it",
     severity = ERROR)
 public final class SwallowedException extends BugChecker implements CatchTreeMatcher {
   @Override
@@ -26,7 +27,8 @@ public final class SwallowedException extends BugChecker implements CatchTreeMat
       return describeMatch(tree);
     }
     if (body.size() == 1 && body.getFirst() instanceof ReturnTree returned) {
-      boolean literal = returned.getExpression() == null || returned.getExpression() instanceof LiteralTree;
+      boolean literal =
+          returned.getExpression() == null || returned.getExpression() instanceof LiteralTree;
       return literal ? describeMatch(tree) : Description.NO_MATCH;
     }
     return Description.NO_MATCH;

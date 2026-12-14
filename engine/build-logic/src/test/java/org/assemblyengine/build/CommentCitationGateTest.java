@@ -21,7 +21,6 @@ class CommentCitationGateTest {
         assertTrue(build.fails("commentCitationCheck").getOutput().contains("comment cites"));
       }
     }
-
   }
 
   @Test
@@ -31,7 +30,9 @@ class CommentCitationGateTest {
 
     build.module("sample", "");
 
-    build.writeInEngine("sample/src/main/java/Sample.java", "class Sample { String value = \"// R-PLAN-9\"; String block = \"\"\"\n/* section 5.2 */\n\"\"\"; char quote = '\\\''; }\n");
+    build.writeInEngine(
+        "sample/src/main/java/Sample.java",
+        "class Sample { String value = \"// R-PLAN-9\"; String block = \"\"\"\n/* section 5.2 */\n\"\"\"; char quote = '\\\''; }\n");
     build.succeeds("commentCitationCheck");
   }
 
@@ -44,7 +45,8 @@ class CommentCitationGateTest {
 
     build.succeeds("commentCitationCheck");
 
-    build.writeInEngine(path, "// The check reads examples/sample.md. See examples/code.md.\nclass Sample {}\n");
+    build.writeInEngine(
+        path, "// The check reads examples/sample.md. See examples/code.md.\nclass Sample {}\n");
     assertTrue(build.fails("commentCitationCheck").getOutput().contains("comment cites"));
   }
 
@@ -53,7 +55,8 @@ class CommentCitationGateTest {
     var build = new NestedBuild(temp);
     build.module("sample", "");
     String path = "sample/src/main/java/Sample.java";
-    build.writeInEngine(path, "// The checker reads input\nclass Sample {}\n// See examples/sample.md\n");
+    build.writeInEngine(
+        path, "// The checker reads input\nclass Sample {}\n// See examples/sample.md\n");
     assertTrue(build.fails("commentCitationCheck").getOutput().contains("comment cites"));
 
     build.writeInEngine(path, "// The checker reads\n// examples/sample.md.\nclass Sample {}\n");
@@ -64,7 +67,9 @@ class CommentCitationGateTest {
   void rejectsReadPhraseInSeparateBlockComment() {
     var build = new NestedBuild(temp);
     build.module("sample", "");
-    build.writeInEngine("sample/src/main/java/Sample.java", "/* // The checker reads input */ // See examples/sample.md\n");
+    build.writeInEngine(
+        "sample/src/main/java/Sample.java",
+        "/* // The checker reads input */ // See examples/sample.md\n");
     assertTrue(build.fails("commentCitationCheck").getOutput().contains("comment cites"));
   }
 
@@ -74,20 +79,23 @@ class CommentCitationGateTest {
     build.module("sample", "");
     String path = "sample/src/main/java/Sample.java";
 
-    for (String source : new String[] {
-        "/* // The checker reads input */ // See examples/sample.md\n",
-        "/* The checker reads input */ /* See examples/sample.md */\n",
-        "// The checker reads input\n\n// See examples/sample.md\n",
-        "// The checker reads input\nString value = \"//\";\n// See examples/sample.md\n",
-        "String value = \"reads /* input */\"; // See examples/sample.md\n",
-        "String value = \"\"\"\nreads // input\n\"\"\"; // See examples/sample.md\n",
-        "/* reads // input */ /* See examples/sample.md */\n"
-    }) {
+    for (String source :
+        new String[] {
+          "/* // The checker reads input */ // See examples/sample.md\n",
+          "/* The checker reads input */ /* See examples/sample.md */\n",
+          "// The checker reads input\n\n// See examples/sample.md\n",
+          "// The checker reads input\nString value = \"//\";\n// See examples/sample.md\n",
+          "String value = \"reads /* input */\"; // See examples/sample.md\n",
+          "String value = \"\"\"\nreads // input\n\"\"\"; // See examples/sample.md\n",
+          "/* reads // input */ /* See examples/sample.md */\n"
+        }) {
       build.writeInEngine(path, source);
       assertTrue(build.fails("commentCitationCheck").getOutput().contains("comment cites"), source);
     }
 
-    build.writeInEngine(path, "/* The checker reads\n * examples/sample.md. */\n// The checker reads\n// examples/other.md\n");
+    build.writeInEngine(
+        path,
+        "/* The checker reads\n * examples/sample.md. */\n// The checker reads\n// examples/other.md\n");
     build.succeeds("commentCitationCheck");
   }
 }

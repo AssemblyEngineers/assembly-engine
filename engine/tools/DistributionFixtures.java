@@ -20,13 +20,13 @@ import java.util.TreeMap;
 import java.util.stream.Stream;
 
 /// Specifies the distribution case files, signing keys and expected outputs for author-time
-/// maintenance. Source-built jars come from an explicit materialized fixture tree; this tool
-/// never writes a compiled archive into the source fixture tree.
+/// maintenance. Source-built jars come from an explicit materialized fixture tree; this tool never
+/// writes a compiled archive into the source fixture tree.
 ///
-/// Run from `engine/` with Java 25 as
-/// `java tools/DistributionFixtures.java <materialized-fixture-root> [--check]`.
-/// Checking compares textual expectations in the source tree and archive bytes in the generated
-/// tree without rewriting either. Authoring case changes also updates the signed indexes.
+/// Run from `engine/` with Java 25 as `java tools/DistributionFixtures.java
+/// <materialized-fixture-root> [--check]`. Checking compares textual expectations in the source
+/// tree and archive bytes in the generated tree without rewriting either. Authoring case changes
+/// also updates the signed indexes.
 ///
 /// The three keys are for the fixtures only. Each private key is derived from the SHA-256 digest of
 /// a phrase printed below, so anyone can sign as them, and no machine trusts them unless its
@@ -34,9 +34,12 @@ import java.util.stream.Stream;
 public final class DistributionFixtures {
   private static final Path OUT = Path.of("conformance", "fixtures", "distribution");
   private static final String COMMENT = "assembly engine distribution fixture";
-  private static final String KEY_PHRASE = "assembly engine distribution fixtures: signing key, for tests only";
-  private static final String SECOND_PHRASE = "assembly engine distribution fixtures: second signing key, for tests only";
-  private static final String STRANGER_PHRASE = "assembly engine distribution fixtures: a key no machine lists, for tests only";
+  private static final String KEY_PHRASE =
+      "assembly engine distribution fixtures: signing key, for tests only";
+  private static final String SECOND_PHRASE =
+      "assembly engine distribution fixtures: second signing key, for tests only";
+  private static final String STRANGER_PHRASE =
+      "assembly engine distribution fixtures: a key no machine lists, for tests only";
   private static final HexFormat HEX = HexFormat.of();
   private static final String LIMIT_TEXT = "1048576";
 
@@ -152,8 +155,8 @@ public final class DistributionFixtures {
       return this;
     }
 
-    /// The host reads each of its first `count` requests for the path and closes the connection with
-    /// no status line, and answers the ones after them as it answers any path.
+    /// The host reads each of its first `count` requests for the path and closes the connection
+    /// with no status line, and answers the ones after them as it answers any path.
     Case closes(String path, int count) {
       closes.add(path + " " + count);
       return this;
@@ -236,28 +239,58 @@ public final class DistributionFixtures {
 
     String json() {
       // A finding whose message names a part has the name as a member, as every event does.
-      return "{\"cause\":\"" + cause + "\",\"code\":\"" + code + "\",\"message\":\"" + message + "\"" + (name == null ? "" : ",\"name\":\"" + name + "\"") + (place == null ? "" : ",\"path\":\"" + place + "\"") + "}";
+      return "{\"cause\":\""
+          + cause
+          + "\",\"code\":\""
+          + code
+          + "\",\"message\":\""
+          + message
+          + "\""
+          + (name == null ? "" : ",\"name\":\"" + name + "\"")
+          + (place == null ? "" : ",\"path\":\"" + place + "\"")
+          + "}";
     }
   }
 
   private static Found index(String cause, String name) {
-    return new Found("AE8019", cause, null, "The distribution " + name + " cannot be used: " + cause + ".", name);
+    return new Found(
+        "AE8019",
+        cause,
+        null,
+        "The distribution " + name + " cannot be used: " + cause + ".",
+        name);
   }
 
   private static Found config(String cause, String file) {
-    return new Found("AE8019", cause, file, "The distribution " + file + " cannot be used: " + cause + ".", file);
+    return new Found(
+        "AE8019",
+        cause,
+        file,
+        "The distribution " + file + " cannot be used: " + cause + ".",
+        file);
   }
 
   private static Found component(String cause, String name) {
-    return new Found("AE8020", cause, null, "The component " + name + " cannot be added: " + cause + ".", name);
+    return new Found(
+        "AE8020", cause, null, "The component " + name + " cannot be added: " + cause + ".", name);
   }
 
   private static Found loaded(String cause, String id, String jar) {
-    return new Found("AE8006", cause, jarPath(jar), "The component " + id + " cannot be loaded: " + cause + ".", id);
+    return new Found(
+        "AE8006",
+        cause,
+        jarPath(jar),
+        "The component " + id + " cannot be loaded: " + cause + ".",
+        id);
   }
 
   private static Found family(String jar) {
-    return new Found("AE8011", "shared_family", jarPath(jar), "The block pack family minecraft:chest cannot be used: shared_family.", "minecraft:chest");
+    return new Found(
+        "AE8011",
+        "shared_family",
+        jarPath(jar),
+        "The block pack family minecraft:chest cannot be used: shared_family.",
+        "minecraft:chest");
   }
 
   private static Found lockFile(String cause) {
@@ -317,15 +350,24 @@ public final class DistributionFixtures {
     sources.put("base", new String[] {"diamond", "fixture.base"});
     sources.put("ghost", new String[] {"missing-deep", "fixture.earthworks"});
     for (var source : sources.entrySet()) {
-      JARS.put(source.getKey(), withComment(find(fixtures, "transitive-requires", source.getValue()[0], source.getValue()[1])));
+      JARS.put(
+          source.getKey(),
+          withComment(
+              find(fixtures, "transitive-requires", source.getValue()[0], source.getValue()[1])));
     }
     // Two block packs that declare the same block, from the block pack fixtures.
-    JARS.put("chests", withComment(find(fixtures, "block-packs", "shared-family", "fixture.chests")));
-    JARS.put("storage", withComment(find(fixtures, "block-packs", "shared-family", "fixture.storage")));
-    JARS.put("broken", "this is not a jar, and it is longer than the shortest zip file\n".getBytes(StandardCharsets.UTF_8));
+    JARS.put(
+        "chests", withComment(find(fixtures, "block-packs", "shared-family", "fixture.chests")));
+    JARS.put(
+        "storage", withComment(find(fixtures, "block-packs", "shared-family", "fixture.storage")));
+    JARS.put(
+        "broken",
+        "this is not a jar, and it is longer than the shortest zip file\n"
+            .getBytes(StandardCharsets.UTF_8));
   }
 
-  private static byte[] find(Path fixtures, String group, String fixture, String id) throws IOException {
+  private static byte[] find(Path fixtures, String group, String fixture, String id)
+      throws IOException {
     Path directory = fixtures.resolve(group).resolve(fixture).resolve(".ae").resolve("components");
     try (Stream<Path> jars = Files.list(directory)) {
       for (Path jar : jars.sorted().toList()) {
@@ -353,9 +395,16 @@ public final class DistributionFixtures {
   // it has no comment, and its last two fields are the comment's length and the comment.
   private static byte[] withComment(byte[] jar) {
     int at = jar.length - 22;
-    boolean record = jar[at] == 0x50 && jar[at + 1] == 0x4b && jar[at + 2] == 5 && jar[at + 3] == 6 && jar[at + 20] == 0 && jar[at + 21] == 0;
+    boolean record =
+        jar[at] == 0x50
+            && jar[at + 1] == 0x4b
+            && jar[at + 2] == 5
+            && jar[at + 3] == 6
+            && jar[at + 20] == 0
+            && jar[at + 21] == 0;
     if (!record) {
-      throw new IllegalStateException("a jar with no end of central directory record or with a comment already");
+      throw new IllegalStateException(
+          "a jar with no end of central directory record or with a comment already");
     }
     byte[] comment = COMMENT.getBytes(StandardCharsets.US_ASCII);
     byte[] out = Arrays.copyOf(jar, jar.length + comment.length);
@@ -440,7 +489,9 @@ public final class DistributionFixtures {
     entries.put("fixture.bedrock", versions("1.0.0", "bedrock"));
     entries.put("fixture.broken", versions("1.0.0", "broken"));
     entries.put("fixture.chests", versions("1.0.0", "chests"));
-    entries.put("fixture.earthworks", versions("1.9.0", "earthworks19", "1.10.0", "earthworks110", "1.2.0", "earthworks12"));
+    entries.put(
+        "fixture.earthworks",
+        versions("1.9.0", "earthworks19", "1.10.0", "earthworks110", "1.2.0", "earthworks12"));
     entries.put("fixture.infrastructure", versions("1.0.0", "infrastructure"));
     entries.put("fixture.left", versions("1.0.0", "left"));
     entries.put("fixture.mislabeled", versions("1.0.0", "bedrock"));
@@ -460,7 +511,8 @@ public final class DistributionFixtures {
     return list;
   }
 
-  private static String indexOf(Map<String, List<String[]>> entries, String bedrockSize, String format) {
+  private static String indexOf(
+      Map<String, List<String[]>> entries, String bedrockSize, String format) {
     var out = new StringBuilder("{\n  \"format\": " + format + ",\n  \"components\": {\n");
     int i = 0;
     for (var entry : entries.entrySet()) {
@@ -468,8 +520,17 @@ public final class DistributionFixtures {
       List<String[]> versions = entry.getValue();
       for (int v = 0; v < versions.size(); v++) {
         String jar = versions.get(v)[1];
-        String size = jar.equals("bedrock") && entry.getKey().equals("fixture.bedrock") ? bedrockSize : String.valueOf(JARS.get(jar).length);
-        out.append("      \"").append(versions.get(v)[0]).append("\": {\"fingerprint\": \"").append(fp(jar)).append("\", \"size\": ").append(size).append("}");
+        String size =
+            jar.equals("bedrock") && entry.getKey().equals("fixture.bedrock")
+                ? bedrockSize
+                : String.valueOf(JARS.get(jar).length);
+        out.append("      \"")
+            .append(versions.get(v)[0])
+            .append("\": {\"fingerprint\": \"")
+            .append(fp(jar))
+            .append("\", \"size\": ")
+            .append(size)
+            .append("}");
         out.append(v + 1 < versions.size() ? ",\n" : "\n");
       }
       out.append("    }").append(++i < entries.size() ? ",\n" : "\n");
@@ -486,7 +547,11 @@ public final class DistributionFixtures {
   }
 
   private static String lockText(Map<String, String> components, Map<String, String> libraries) {
-    return "{\n  \"components\": " + members(components, 2) + ",\n  \"libraries\": " + members(libraries, 2) + "\n}\n";
+    return "{\n  \"components\": "
+        + members(components, 2)
+        + ",\n  \"libraries\": "
+        + members(libraries, 2)
+        + "\n}\n";
   }
 
   private static String members(Map<String, String> map, int indent) {
@@ -499,7 +564,13 @@ public final class DistributionFixtures {
     var out = new StringBuilder("{\n");
     int i = 0;
     for (var entry : sorted.entrySet()) {
-      out.append(pad).append('"').append(entry.getKey()).append("\": \"").append(entry.getValue()).append('"').append(++i < sorted.size() ? ",\n" : "\n");
+      out.append(pad)
+          .append('"')
+          .append(entry.getKey())
+          .append("\": \"")
+          .append(entry.getValue())
+          .append('"')
+          .append(++i < sorted.size() ? ",\n" : "\n");
     }
     return out.append(" ".repeat(indent)).append("}").toString();
   }
@@ -571,7 +642,9 @@ public final class DistributionFixtures {
     String bedrockOnly = lockOf(bedrock, fp("bedrock"));
 
     // The generated README lists cases in registration order.
-    usageCases(bedrock, dist);
+    optionSyntaxCases(bedrock, dist);
+    argumentCombinationCases(bedrock, dist);
+    usagePrecedenceCases(bedrock, dist);
     helpCases();
     configCases(bedrock);
     componentSelectionCases(bedrock, dist, bedrockOnly);
@@ -586,13 +659,15 @@ public final class DistributionFixtures {
     indexReadAndSignatureCases(bedrock, dist, baseIndex);
     indexValidationCases(bedrock, dist);
     downloadedJarCases(bedrock, dist);
-    walkCases(bedrock, dist);
+    dependencySelectionCases(dist);
+    registryConflictCases(dist);
     localFileRefusalCases();
     localFileLockCases(bedrock);
     indexEncodingCases(bedrock, dist, baseIndex);
     unfinishedResponseCases(bedrock, dist);
     connectionRetryCases(bedrock, dist);
     lockCases(bedrock, dist);
+    installLocalDependencies();
     fileCases(bedrock);
     jsonCases(bedrock, dist);
   }
@@ -927,17 +1002,26 @@ public final class DistributionFixtures {
   // The findings in the order of the registry's: code, cause, place, then named part.
   private static Found[] ordered(Found... found) {
     Found[] copy = found.clone();
-    Arrays.sort(copy, Comparator.comparing(Found::code).thenComparing(Found::cause).thenComparing(f -> f.place() == null ? "" : f.place()).thenComparing(Found::message));
+    Arrays.sort(
+        copy,
+        Comparator.comparing(Found::code)
+            .thenComparing(Found::cause)
+            .thenComparing(f -> f.place() == null ? "" : f.place())
+            .thenComparing(Found::message));
     return copy;
   }
 
-  // Cases about which version and which components a run adds, and what the registry's checks refuse.
-  private static void walkCases(String bedrock, String dist) throws Exception {
+  private static void dependencySelectionCases(String dist) throws Exception {
     var apexOnly = new LinkedHashMap<String, List<String[]>>();
     apexOnly.put("fixture.apex", versions("1.0.0", "apex"));
     apexOnly.put("fixture.left", versions("1.0.0", "left"));
     indexed(
-        new Case("unknown-dependency-after-listed", "fixture.apex requires fixture.left, which the index lists, and then fixture.right, which it does not. The unlisted one is refused as soon as the jar of fixture.apex is checked, before any request for fixture.left, whose jar the host does not serve.", "R-DIST-13", "R-DIST-15", "R-DIST-22")
+        new Case(
+                "unknown-dependency-after-listed",
+                "fixture.apex requires fixture.left, which the index lists, and then fixture.right, which it does not. The unlisted one is refused as soon as the jar of fixture.apex is checked, before any request for fixture.left, whose jar the host does not serve.",
+                "R-DIST-13",
+                "R-DIST-15",
+                "R-DIST-22")
             .removed(servedPath("left"))
             .run("component", "add", "fixture.apex", "--distribution", dist)
             .requests(INDEX, SIGNATURE, request("apex"))
@@ -947,47 +1031,85 @@ public final class DistributionFixtures {
     var patch = new LinkedHashMap<String, List<String[]>>();
     patch.put("fixture.earthworks", versions("1.10.2", "earthworks19", "1.10.10", "earthworks110"));
     indexed(
-        new Case("add-highest-patch", "Two versions that differ only in the patch number: 1.10.10 is higher than 1.10.2, though not as text.", "R-DIST-20")
+        new Case(
+                "add-highest-patch",
+                "Two versions that differ only in the patch number: 1.10.10 is higher than 1.10.2, though not as text.",
+                "R-DIST-20")
             .run("component", "add", "fixture.earthworks", "--distribution", dist)
             .requests(INDEX, SIGNATURE, request("earthworks110"))
             .prints(addedLine("fixture.earthworks", "earthworks110"))
-            .wrote(lockOf("fixture.earthworks", fp("earthworks110")), jarPath("earthworks110"), "ae.lock"),
+            .wrote(
+                lockOf("fixture.earthworks", fp("earthworks110")),
+                jarPath("earthworks110"),
+                "ae.lock"),
         bytes(indexOf(patch, "0", "1")));
     var major = new LinkedHashMap<String, List<String[]>>();
     major.put("fixture.earthworks", versions("2.0.0", "earthworks110", "1.9.0", "earthworks19"));
     indexed(
-        new Case("add-highest-major", "Two versions that differ in the major number: 2.0.0 is higher than 1.9.0, whatever their minor numbers are.", "R-DIST-20")
+        new Case(
+                "add-highest-major",
+                "Two versions that differ in the major number: 2.0.0 is higher than 1.9.0, whatever their minor numbers are.",
+                "R-DIST-20")
             .run("component", "add", "fixture.earthworks", "--distribution", dist)
             .requests(INDEX, SIGNATURE, request("earthworks110"))
             .prints(addedLine("fixture.earthworks", "earthworks110"))
-            .wrote(lockOf("fixture.earthworks", fp("earthworks110")), jarPath("earthworks110"), "ae.lock"),
+            .wrote(
+                lockOf("fixture.earthworks", fp("earthworks110")),
+                jarPath("earthworks110"),
+                "ae.lock"),
         bytes(indexOf(major, "0", "1")));
+  }
 
-    new Case("pack-shared-family", "A signed block pack declares minecraft:chest, which a locked pack declares too. The registry would refuse both packs, so the run is refused with a finding at each jar and nothing is written.", "R-DIST-29", "R-DIST-30")
+  private static void registryConflictCases(String dist) throws Exception {
+    new Case(
+            "pack-shared-family",
+            "A signed block pack declares minecraft:chest, which a locked pack declares too. The registry would refuse both packs, so the run is refused with a finding at each jar and nothing is written.",
+            "R-DIST-29",
+            "R-DIST-30")
         .site("ae.lock", lockOf("fixture.storage", fp("storage")))
         .storedJar("storage")
         .run("component", "add", "fixture.chests", "--distribution", dist)
         .requests(INDEX, SIGNATURE, request("chests"))
         .refused(ordered(family("chests"), family("storage")));
 
-    new Case("pack-shared-family-after-finding", "The lock already has a finding of the registry (fixture.mislabeled names a jar of another id). The block pack checks run only once the lock and its components have none, so the colliding pack adds no finding and the run goes on.", "R-DIST-29")
-        .site("ae.lock", lockOf("fixture.storage", fp("storage"), "fixture.mislabeled", fp("bedrock")))
+    new Case(
+            "pack-shared-family-after-finding",
+            "The lock already has a finding of the registry (fixture.mislabeled names a jar of another id). The block pack checks run only once the lock and its components have none, so the colliding pack adds no finding and the run goes on.",
+            "R-DIST-29")
+        .site(
+            "ae.lock",
+            lockOf("fixture.storage", fp("storage"), "fixture.mislabeled", fp("bedrock")))
         .storedJar("storage")
         .storedJar("bedrock")
         .run("component", "add", "fixture.chests", "--distribution", dist)
         .requests(INDEX, SIGNATURE, request("chests"))
         .prints(addedLine("fixture.chests", "chests"))
-        .wrote(lockOf("fixture.storage", fp("storage"), "fixture.mislabeled", fp("bedrock"), "fixture.chests", fp("chests")), jarPath("chests"), "ae.lock");
+        .wrote(
+            lockOf(
+                "fixture.storage",
+                fp("storage"),
+                "fixture.mislabeled",
+                fp("bedrock"),
+                "fixture.chests",
+                fp("chests")),
+            jarPath("chests"),
+            "ae.lock");
 
     var twice = new LinkedHashMap<String, List<String[]>>();
     twice.put("fixture.apex", versions("1.0.0", "apex"));
     twice.put("fixture.left", versions("1.0.0", "bedrock"));
     twice.put("fixture.right", versions("1.0.0", "bedrock"));
     indexed(
-        new Case("jar-id-differs-twice", "Two ids that the index lists with one jar, both reached by the walk: the registry's wrong_id is given for each, at the one place, and both are shown.", "R-DIST-29")
+        new Case(
+                "jar-id-differs-twice",
+                "Two ids that the index lists with one jar, both reached by the walk: the registry's wrong_id is given for each, at the one place, and both are shown.",
+                "R-DIST-29")
             .run("component", "add", "fixture.apex", "--distribution", dist)
             .requests(INDEX, SIGNATURE, request("apex"), request("bedrock"), request("bedrock"))
-            .refused(ordered(loaded("wrong_id", "fixture.left", "bedrock"), loaded("wrong_id", "fixture.right", "bedrock"))),
+            .refused(
+                ordered(
+                    loaded("wrong_id", "fixture.left", "bedrock"),
+                    loaded("wrong_id", "fixture.right", "bedrock"))),
         bytes(indexOf(twice, "0", "1")));
   }
 
@@ -1182,36 +1304,184 @@ public final class DistributionFixtures {
     return out;
   }
 
-  private static void usageCases(String bedrock, String dist) {
-    new Case("usage-second-id", "A second id is an unexpected argument.", "R-DIST-7", "R-DIST-10").run("component", "add", bedrock, "fixture.base", "--distribution", dist).usage("unexpected_argument");
-    new Case("usage-distribution-twice", "--distribution twice is an unexpected argument.", "R-DIST-7", "R-DIST-10").run("component", "add", bedrock, "--distribution", dist, "--distribution", dist).usage("unexpected_argument");
-    new Case("usage-version-twice", "--version twice is an unexpected argument.", "R-DIST-7", "R-DIST-10").run("component", "add", bedrock, "--distribution", dist, "--version", "1.0.0", "--version", "1.0.0").usage("unexpected_argument");
-    new Case("usage-version-twice-without-value", "A second --version with no word after it is an unexpected argument, not a missing option.", "R-DIST-7", "R-DIST-10").run("component", "add", bedrock, "--distribution", dist, "--version", "1.0.0", "--version").usage("unexpected_argument");
-    new Case("usage-distribution-without-value", "--distribution with no word after it is a missing option.", "R-DIST-7", "R-DIST-10").run("component", "add", bedrock, "--distribution").usage("missing_option");
-    new Case("usage-version-without-value", "--version with no word after it is a missing option.", "R-DIST-7", "R-DIST-10").run("component", "add", bedrock, "--distribution", dist, "--version").usage("missing_option");
-    new Case("usage-file-without-value", "--file with no word after it is a missing option.", "R-DIST-7", "R-DIST-10").run("component", "add", "--file").usage("missing_option");
-    new Case("usage-unknown-option", "An option the command does not take.", "R-DIST-7", "R-DIST-10").run("component", "add", bedrock, "--distribution", dist, "--force").usage("unknown_option");
-    new Case("usage-id-and-file", "An id and --file together are an unexpected argument.", "R-DIST-8", "R-DIST-10").run("component", "add", bedrock, "--file", "bedrock.jar").usage("unexpected_argument");
-    new Case("usage-file-and-distribution", "--file with --distribution is an unexpected argument.", "R-DIST-8", "R-DIST-10").run("component", "add", "--file", "bedrock.jar", "--distribution", dist).usage("unexpected_argument");
-    new Case("usage-file-and-version", "--file with --version is an unexpected argument.", "R-DIST-8", "R-DIST-10").run("component", "add", "--file", "bedrock.jar", "--version", "1.0.0").usage("unexpected_argument");
-    new Case("usage-nothing-to-add", "Neither an id nor --file is a missing option.", "R-DIST-8", "R-DIST-10").run("component", "add").usage("missing_option");
-    new Case("usage-id-without-distribution", "An id with no --distribution is a missing option.", "R-DIST-8", "R-DIST-10").run("component", "add", bedrock).usage("missing_option");
-    new Case("usage-invalid-id", "A word that is not a component id.", "R-DIST-9", "R-DIST-10").run("component", "add", "Fixture.Bedrock", "--distribution", dist).usage("invalid_value");
-    new Case("usage-invalid-version", "A version with two numbers.", "R-DIST-9", "R-DIST-10").run("component", "add", bedrock, "--distribution", dist, "--version", "1.0").usage("invalid_value");
-    new Case("usage-version-leading-zero", "A version with a leading zero.", "R-DIST-9", "R-DIST-10").run("component", "add", bedrock, "--distribution", dist, "--version", "01.0.0").usage("invalid_value");
-    new Case("usage-option-as-value", "--version takes the next word as its value, whatever it is, so --distribution here is a bad version and not an option.", "R-DIST-7", "R-DIST-9", "R-DIST-10").run("component", "add", bedrock, "--version", "--distribution", dist).usage("invalid_value");
-    new Case("usage-help-as-value", "--version takes --help as its value, so the line is a bad version and not a request for help.", "R-DIST-9", "R-DIST-10").run("component", "add", bedrock, "--distribution", dist, "--version", "--help").usage("invalid_value");
-    new Case("usage-earliest-word-id", "A bad id before an unknown option: the earliest word decides.", "R-DIST-7", "R-DIST-9", "R-DIST-10").run("component", "add", "Bad.Id", "--force").usage("invalid_value");
-    new Case("usage-earliest-word-option", "An unknown option before a bad id: the earliest word decides.", "R-DIST-7", "R-DIST-9", "R-DIST-10").run("component", "add", "--force", "Bad.Id").usage("unknown_option");
-    new Case("usage-second-id-invalid", "A second id that is not a component id is still an unexpected argument, not an invalid value.", "R-DIST-7", "R-DIST-10").run("component", "add", bedrock, "Bad.Id", "--distribution", dist).usage("unexpected_argument");
-    new Case("usage-json", "A usage error with --json prints the line on standard error and no event.", "R-DIST-10").run("--json", "component", "add").usage("missing_option");
-    new Case("usage-before-lock", "A usage error with a lock the registry refuses: the usage error comes first.", "R-DIST-10", "R-DIST-13").site("ae.lock", "[\n").run("component", "add").usage("missing_option");
-    new Case("usage-component-alone", "ae component with no word after it.", "R-DIST-11").run("component").usage("missing_command");
-    new Case("usage-component-unknown", "ae component followed by a word that is not add.", "R-DIST-11").run("component", "remove", bedrock).usage("unknown_command");
+  private static void optionSyntaxCases(String bedrock, String dist) {
+    new Case("usage-second-id", "A second id is an unexpected argument.", "R-DIST-7", "R-DIST-10")
+        .run("component", "add", bedrock, "fixture.base", "--distribution", dist)
+        .usage("unexpected_argument");
+    new Case(
+            "usage-distribution-twice",
+            "--distribution twice is an unexpected argument.",
+            "R-DIST-7",
+            "R-DIST-10")
+        .run("component", "add", bedrock, "--distribution", dist, "--distribution", dist)
+        .usage("unexpected_argument");
+    new Case(
+            "usage-version-twice",
+            "--version twice is an unexpected argument.",
+            "R-DIST-7",
+            "R-DIST-10")
+        .run(
+            "component",
+            "add",
+            bedrock,
+            "--distribution",
+            dist,
+            "--version",
+            "1.0.0",
+            "--version",
+            "1.0.0")
+        .usage("unexpected_argument");
+    new Case(
+            "usage-version-twice-without-value",
+            "A second --version with no word after it is an unexpected argument, not a missing option.",
+            "R-DIST-7",
+            "R-DIST-10")
+        .run("component", "add", bedrock, "--distribution", dist, "--version", "1.0.0", "--version")
+        .usage("unexpected_argument");
+    new Case(
+            "usage-distribution-without-value",
+            "--distribution with no word after it is a missing option.",
+            "R-DIST-7",
+            "R-DIST-10")
+        .run("component", "add", bedrock, "--distribution")
+        .usage("missing_option");
+    new Case(
+            "usage-version-without-value",
+            "--version with no word after it is a missing option.",
+            "R-DIST-7",
+            "R-DIST-10")
+        .run("component", "add", bedrock, "--distribution", dist, "--version")
+        .usage("missing_option");
+    new Case(
+            "usage-file-without-value",
+            "--file with no word after it is a missing option.",
+            "R-DIST-7",
+            "R-DIST-10")
+        .run("component", "add", "--file")
+        .usage("missing_option");
+    new Case(
+            "usage-unknown-option", "An option the command does not take.", "R-DIST-7", "R-DIST-10")
+        .run("component", "add", bedrock, "--distribution", dist, "--force")
+        .usage("unknown_option");
+  }
+
+  private static void argumentCombinationCases(String bedrock, String dist) {
+    new Case(
+            "usage-id-and-file",
+            "An id and --file together are an unexpected argument.",
+            "R-DIST-8",
+            "R-DIST-10")
+        .run("component", "add", bedrock, "--file", "bedrock.jar")
+        .usage("unexpected_argument");
+    new Case(
+            "usage-file-and-distribution",
+            "--file with --distribution is an unexpected argument.",
+            "R-DIST-8",
+            "R-DIST-10")
+        .run("component", "add", "--file", "bedrock.jar", "--distribution", dist)
+        .usage("unexpected_argument");
+    new Case(
+            "usage-file-and-version",
+            "--file with --version is an unexpected argument.",
+            "R-DIST-8",
+            "R-DIST-10")
+        .run("component", "add", "--file", "bedrock.jar", "--version", "1.0.0")
+        .usage("unexpected_argument");
+    new Case(
+            "usage-nothing-to-add",
+            "Neither an id nor --file is a missing option.",
+            "R-DIST-8",
+            "R-DIST-10")
+        .run("component", "add")
+        .usage("missing_option");
+    new Case(
+            "usage-id-without-distribution",
+            "An id with no --distribution is a missing option.",
+            "R-DIST-8",
+            "R-DIST-10")
+        .run("component", "add", bedrock)
+        .usage("missing_option");
+    new Case("usage-invalid-id", "A word that is not a component id.", "R-DIST-9", "R-DIST-10")
+        .run("component", "add", "Fixture.Bedrock", "--distribution", dist)
+        .usage("invalid_value");
+    new Case("usage-invalid-version", "A version with two numbers.", "R-DIST-9", "R-DIST-10")
+        .run("component", "add", bedrock, "--distribution", dist, "--version", "1.0")
+        .usage("invalid_value");
+    new Case(
+            "usage-version-leading-zero", "A version with a leading zero.", "R-DIST-9", "R-DIST-10")
+        .run("component", "add", bedrock, "--distribution", dist, "--version", "01.0.0")
+        .usage("invalid_value");
+    new Case(
+            "usage-option-as-value",
+            "--version takes the next word as its value, whatever it is, so --distribution here is a bad version and not an option.",
+            "R-DIST-7",
+            "R-DIST-9",
+            "R-DIST-10")
+        .run("component", "add", bedrock, "--version", "--distribution", dist)
+        .usage("invalid_value");
+    new Case(
+            "usage-help-as-value",
+            "--version takes --help as its value, so the line is a bad version and not a request for help.",
+            "R-DIST-9",
+            "R-DIST-10")
+        .run("component", "add", bedrock, "--distribution", dist, "--version", "--help")
+        .usage("invalid_value");
+  }
+
+  private static void usagePrecedenceCases(String bedrock, String dist) {
+    new Case(
+            "usage-earliest-word-id",
+            "A bad id before an unknown option: the earliest word decides.",
+            "R-DIST-7",
+            "R-DIST-9",
+            "R-DIST-10")
+        .run("component", "add", "Bad.Id", "--force")
+        .usage("invalid_value");
+    new Case(
+            "usage-earliest-word-option",
+            "An unknown option before a bad id: the earliest word decides.",
+            "R-DIST-7",
+            "R-DIST-9",
+            "R-DIST-10")
+        .run("component", "add", "--force", "Bad.Id")
+        .usage("unknown_option");
+    new Case(
+            "usage-second-id-invalid",
+            "A second id that is not a component id is still an unexpected argument, not an invalid value.",
+            "R-DIST-7",
+            "R-DIST-10")
+        .run("component", "add", bedrock, "Bad.Id", "--distribution", dist)
+        .usage("unexpected_argument");
+    new Case(
+            "usage-json",
+            "A usage error with --json prints the line on standard error and no event.",
+            "R-DIST-10")
+        .run("--json", "component", "add")
+        .usage("missing_option");
+    new Case(
+            "usage-before-lock",
+            "A usage error with a lock the registry refuses: the usage error comes first.",
+            "R-DIST-10",
+            "R-DIST-13")
+        .site("ae.lock", "[\n")
+        .run("component", "add")
+        .usage("missing_option");
+    new Case("usage-component-alone", "ae component with no word after it.", "R-DIST-11")
+        .run("component")
+        .usage("missing_command");
+    new Case(
+            "usage-component-unknown",
+            "ae component followed by a word that is not add.",
+            "R-DIST-11")
+        .run("component", "remove", bedrock)
+        .usage("unknown_command");
   }
 
   private static void helpCases() {
-    new Case("help-add", "The help of ae component add: both usage lines, then the three options.", "R-DIST-12")
+    new Case(
+            "help-add",
+            "The help of ae component add: both usage lines, then the three options.",
+            "R-DIST-12")
         .run("component", "add", "--help")
         .prints(
             "Usage: ae component add <id> --distribution <file> [--version <version>]\n"
@@ -1236,26 +1506,47 @@ public final class DistributionFixtures {
   }
 
   private static void configCases(String bedrock) {
-    new Case("config-not-a-value", "A distribution file that is not a JSON text: refused, named and placed by the file as written, and no request is sent.", "R-DIST-1", "R-DIST-39")
+    new Case(
+            "config-not-a-value",
+            "A distribution file that is not a JSON text: refused, named and placed by the file as written, and no request is sent.",
+            "R-DIST-1",
+            "R-DIST-39")
         .config("bad.json", "{\"index\": \n")
         .run("component", "add", bedrock, "--distribution", "{config}/bad.json")
         .refused(config("config_not_a_value", "{config}/bad.json"));
-    new Case("config-invalid-members", "A distribution file with no key does not match its schema.", "R-DIST-2")
+    new Case(
+            "config-invalid-members",
+            "A distribution file with no key does not match its schema.",
+            "R-DIST-2")
         .config("bad.json", "{\"index\": \"http://127.0.0.1:{port}/\", \"keys\": []}\n")
         .run("component", "add", bedrock, "--distribution", "{config}/bad.json")
         .refused(config("config_invalid_members", "{config}/bad.json"));
-    new Case("config-small-order-key", "A distribution file that lists the all-zero key, an encoding of a point of small order, does not match its schema: refused before any request, since a signature under that key needs no private key.", "R-DIST-2")
+    new Case(
+            "config-small-order-key",
+            "A distribution file that lists the all-zero key, an encoding of a point of small order, does not match its schema: refused before any request, since a signature under that key needs no private key.",
+            "R-DIST-2")
         .config("bad.json", distribution("http://127.0.0.1:{port}/", "0".repeat(64)))
         .run("component", "add", bedrock, "--distribution", "{config}/bad.json")
         .refused(config("config_invalid_members", "{config}/bad.json"));
-    new Case("config-index-without-slash", "An address that does not end in a slash does not match the schema.", "R-DIST-2")
+    new Case(
+            "config-index-without-slash",
+            "An address that does not end in a slash does not match the schema.",
+            "R-DIST-2")
         .config("bad.json", distribution("http://127.0.0.1:{port}", "a".repeat(64)))
         .run("component", "add", bedrock, "--distribution", "{config}/bad.json")
         .refused(config("config_invalid_members", "{config}/bad.json"));
-    new Case("config-missing", "A distribution file that cannot be read is an I/O failure at its path, with exit status 4.", "R-DIST-35", "R-DIST-38")
+    new Case(
+            "config-missing",
+            "A distribution file that cannot be read is an I/O failure at its path, with exit status 4.",
+            "R-DIST-35",
+            "R-DIST-38")
         .run("component", "add", bedrock, "--distribution", "{config}/missing.json")
         .ioFailure("{config}/missing.json", "reading the file failed: NoSuchFileException");
-    new Case("config-refused-json", "A distribution file refused, as a JSON stream: the finding carries its place.", "R-DIST-36", "R-DIST-39")
+    new Case(
+            "config-refused-json",
+            "A distribution file refused, as a JSON stream: the finding carries its place.",
+            "R-DIST-36",
+            "R-DIST-39")
         .config("bad.json", "{\"index\": \n")
         .run("--json", "component", "add", bedrock, "--distribution", "{config}/bad.json")
         .refusedJson(started(bedrock), config("config_not_a_value", "{config}/bad.json"));
@@ -1563,43 +1854,96 @@ public final class DistributionFixtures {
         .refused(lockFile("not_a_value"));
   }
 
-  private static void fileCases(String bedrock) {
-    new Case("file-add", "Three jars from disk, in an order that is not the lock's: no request, no distribution file, ids from the component.json of each jar, jars stored in the order given, and the lock in code point order.", "R-DIST-31", "R-DIST-32", "R-DIST-33", "R-DIST-34")
+  private static void installLocalDependencies() {
+    new Case(
+            "file-add",
+            "Three jars from disk, in an order that is not the lock's: no request, no distribution file, ids from the component.json of each jar, jars stored in the order given, and the lock in code point order.",
+            "R-DIST-31",
+            "R-DIST-32",
+            "R-DIST-33",
+            "R-DIST-34")
         .site("transport.jar", JARS.get("transport"))
         .site("earthworks.jar", JARS.get("earthworks19"))
         .site("infrastructure.jar", JARS.get("infrastructure"))
-        .run("component", "add", "--file", "transport.jar", "--file", "earthworks.jar", "--file", "infrastructure.jar")
-        .prints(addedLine("fixture.transport", "transport") + addedLine("fixture.earthworks", "earthworks19") + addedLine("fixture.infrastructure", "infrastructure"))
-        .wrote(lockOf("fixture.transport", fp("transport"), "fixture.earthworks", fp("earthworks19"), "fixture.infrastructure", fp("infrastructure")), jarPath("transport"), jarPath("earthworks19"), jarPath("infrastructure"), "ae.lock");
-    new Case("file-unknown-requirement", "A jar that requires a component the lock does not name: the registry's check of the new lock refuses it, and the second form does not look for the requirement.", "R-DIST-29", "R-DIST-33")
+        .run(
+            "component",
+            "add",
+            "--file",
+            "transport.jar",
+            "--file",
+            "earthworks.jar",
+            "--file",
+            "infrastructure.jar")
+        .prints(
+            addedLine("fixture.transport", "transport")
+                + addedLine("fixture.earthworks", "earthworks19")
+                + addedLine("fixture.infrastructure", "infrastructure"))
+        .wrote(
+            lockOf(
+                "fixture.transport",
+                fp("transport"),
+                "fixture.earthworks",
+                fp("earthworks19"),
+                "fixture.infrastructure",
+                fp("infrastructure")),
+            jarPath("transport"),
+            jarPath("earthworks19"),
+            jarPath("infrastructure"),
+            "ae.lock");
+  }
+
+  private static void fileCases(String bedrock) {
+    new Case(
+            "file-unknown-requirement",
+            "A jar that requires a component the lock does not name: the registry's check of the new lock refuses it, and the second form does not look for the requirement.",
+            "R-DIST-29",
+            "R-DIST-33")
         .site("transport.jar", JARS.get("transport"))
         .run("component", "add", "--file", "transport.jar")
         .refused(loaded("unknown_requirement", "fixture.transport", "transport"));
-    new Case("file-not-a-jar", "A file that is not a zip file is refused, named by its path as written.", "R-DIST-28", "R-DIST-39")
+    new Case(
+            "file-not-a-jar",
+            "A file that is not a zip file is refused, named by its path as written.",
+            "R-DIST-28",
+            "R-DIST-39")
         .site("notes.txt", "this is not a jar\n")
         .run("component", "add", "--file", "notes.txt")
         .refused(component("not_a_component", "notes.txt"));
-    new Case("file-missing", "A jar that cannot be read is an I/O failure at its path.", "R-DIST-35")
+    new Case(
+            "file-missing", "A jar that cannot be read is an I/O failure at its path.", "R-DIST-35")
         .run("component", "add", "--file", "missing.jar")
         .ioFailure("missing.jar", "reading the file failed: NoSuchFileException");
-    new Case("file-same-component-twice", "Two files of the same bytes: the second adds nothing and is unchanged.", "R-DIST-34")
+    new Case(
+            "file-same-component-twice",
+            "Two files of the same bytes: the second adds nothing and is unchanged.",
+            "R-DIST-34")
         .site("one.jar", JARS.get("bedrock"))
         .site("two.jar", JARS.get("bedrock"))
         .run("component", "add", "--file", "one.jar", "--file", "two.jar")
         .prints(addedLine(bedrock, "bedrock") + "unchanged: " + bedrock + "\n")
         .wrote(lockOf(bedrock, fp("bedrock")), jarPath("bedrock"), "ae.lock");
-    new Case("file-unchanged", "A jar the lock names already, with its fingerprint, and the site holds it: nothing is written.", "R-DIST-34")
+    new Case(
+            "file-unchanged",
+            "A jar the lock names already, with its fingerprint, and the site holds it: nothing is written.",
+            "R-DIST-34")
         .site("ae.lock", lockOf(bedrock, fp("bedrock")))
         .storedJar("bedrock")
         .site("bedrock.jar", JARS.get("bedrock"))
         .run("component", "add", "--file", "bedrock.jar")
         .prints("unchanged: " + bedrock + "\n");
-    new Case("file-conflict", "Two jars of one component with different bytes: the second is refused as locked.", "R-DIST-25", "R-DIST-34")
+    new Case(
+            "file-conflict",
+            "Two jars of one component with different bytes: the second is refused as locked.",
+            "R-DIST-25",
+            "R-DIST-34")
         .site("old.jar", JARS.get("earthworks19"))
         .site("new.jar", JARS.get("earthworks110"))
         .run("component", "add", "--file", "old.jar", "--file", "new.jar")
         .refused(component("locked", "fixture.earthworks"));
-    new Case("file-json", "A jar from disk as a JSON stream: started lists the files as written.", "R-DIST-36")
+    new Case(
+            "file-json",
+            "A jar from disk as a JSON stream: started lists the files as written.",
+            "R-DIST-36")
         .site("bedrock.jar", JARS.get("bedrock"))
         .run("--json", "component", "add", "--file", "bedrock.jar")
         .prints(startedFiles("bedrock.jar") + finished(addedJson(bedrock, "bedrock"), ""))
@@ -1607,7 +1951,11 @@ public final class DistributionFixtures {
   }
 
   private static void jsonCases(String bedrock, String dist) {
-    new Case("refused-json", "A refusal as a JSON stream: started with the id, then refused with the finding, which has no place.", "R-DIST-36", "R-DIST-38")
+    new Case(
+            "refused-json",
+            "A refusal as a JSON stream: started with the id, then refused with the finding, which has no place.",
+            "R-DIST-36",
+            "R-DIST-38")
         .config("distribution.json", distribution(HOST, publicKey(stranger)))
         .run("--json", "component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE)
@@ -1616,7 +1964,9 @@ public final class DistributionFixtures {
 
   private static void caseFiles(Case c) {
     String base = c.name + "/";
-    FILES.put(base + "case.txt", bytes(c.shows + " Verifies " + String.join(", ", c.requirements) + ".\n"));
+    FILES.put(
+        base + "case.txt",
+        bytes(c.shows + " Verifies " + String.join(", ", c.requirements) + ".\n"));
     FILES.put(base + "command.txt", bytes(String.join("\n", c.command) + "\n"));
     for (var file : c.site.entrySet()) {
       FILES.put(base + "site/" + file.getKey(), file.getValue());
@@ -1666,7 +2016,13 @@ public final class DistributionFixtures {
     for (Case c : CASES) {
       var ids = new ArrayList<String>();
       c.requirements.forEach(id -> ids.add("`" + id + "`"));
-      out.append("| `").append(c.name).append("` | ").append(String.join(", ", ids)).append(" | ").append(c.shows).append(" |\n");
+      out.append("| `")
+          .append(c.name)
+          .append("` | ")
+          .append(String.join(", ", ids))
+          .append(" | ")
+          .append(c.shows)
+          .append(" |\n");
     }
     FILES.put("README.md", bytes(out.toString()));
   }

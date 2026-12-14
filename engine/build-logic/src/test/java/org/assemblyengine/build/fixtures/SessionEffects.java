@@ -12,17 +12,17 @@ import com.sun.jdi.event.BreakpointEvent;
 import com.sun.jdi.request.EventRequest;
 import java.io.IOException;
 import java.lang.invoke.MethodType;
+import java.lang.reflect.Modifier;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.FileSystems;
+import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.lang.reflect.Modifier;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,21 +32,25 @@ import java.util.concurrent.TimeUnit;
 
 /// Resolves observed paths against the target's working directory before classifying effects.
 final class SessionEffects {
-  private static final Map<String, List<String>> TARGETS = Map.of(
-      "sun.nio.fs.UnixNativeDispatcher", List.of(
-          "open(Lsun/nio/fs/UnixPath;II)I", "openat(I[BII)I",
-          "rename(Lsun/nio/fs/UnixPath;Lsun/nio/fs/UnixPath;)V", "renameat(I[BI[B)V",
-          "unlink(Lsun/nio/fs/UnixPath;)V", "unlinkat(I[BI)V",
-          "mkdir(Lsun/nio/fs/UnixPath;I)V", "rmdir(Lsun/nio/fs/UnixPath;)V",
-          "link(Lsun/nio/fs/UnixPath;Lsun/nio/fs/UnixPath;)V", "symlink([BLsun/nio/fs/UnixPath;)V"),
-      "java.io.FileInputStream", List.of("open(Ljava/lang/String;)V"),
-      "java.io.FileOutputStream", List.of("open(Ljava/lang/String;Z)V"),
-      "java.io.RandomAccessFile", List.of("open(Ljava/lang/String;I)V"),
-      "sun.nio.ch.Net", List.of(
-          "connect(Ljava/io/FileDescriptor;Ljava/net/InetAddress;I)I",
-          "connect(Ljava/net/ProtocolFamily;Ljava/io/FileDescriptor;Ljava/net/InetAddress;I)I",
-          "connect(Ljava/net/ProtocolFamily;Ljava/io/FileDescriptor;Ljava/net/SocketAddress;)I"),
-      "org.assemblyengine.cli.EventSink", List.of("emit(Lorg/assemblyengine/cli/Event;)V"));
+  private static final Map<String, List<String>> TARGETS =
+      Map.of(
+          "sun.nio.fs.UnixNativeDispatcher",
+              List.of(
+                  "open(Lsun/nio/fs/UnixPath;II)I", "openat(I[BII)I",
+                  "rename(Lsun/nio/fs/UnixPath;Lsun/nio/fs/UnixPath;)V", "renameat(I[BI[B)V",
+                  "unlink(Lsun/nio/fs/UnixPath;)V", "unlinkat(I[BI)V",
+                  "mkdir(Lsun/nio/fs/UnixPath;I)V", "rmdir(Lsun/nio/fs/UnixPath;)V",
+                  "link(Lsun/nio/fs/UnixPath;Lsun/nio/fs/UnixPath;)V",
+                      "symlink([BLsun/nio/fs/UnixPath;)V"),
+          "java.io.FileInputStream", List.of("open(Ljava/lang/String;)V"),
+          "java.io.FileOutputStream", List.of("open(Ljava/lang/String;Z)V"),
+          "java.io.RandomAccessFile", List.of("open(Ljava/lang/String;I)V"),
+          "sun.nio.ch.Net",
+              List.of(
+                  "connect(Ljava/io/FileDescriptor;Ljava/net/InetAddress;I)I",
+                  "connect(Ljava/net/ProtocolFamily;Ljava/io/FileDescriptor;Ljava/net/InetAddress;I)I",
+                  "connect(Ljava/net/ProtocolFamily;Ljava/io/FileDescriptor;Ljava/net/SocketAddress;)I"),
+          "org.assemblyengine.cli.EventSink", List.of("emit(Lorg/assemblyengine/cli/Event;)V"));
   private final Path directory;
   private final Path site;
 
@@ -57,9 +61,11 @@ final class SessionEffects {
 
   static void requireRuntime(List<String> command) throws IOException {
     String provider = FileSystems.getDefault().provider().getClass().getName();
-    if (Runtime.version().feature() != 25 || !(provider.equals("sun.nio.fs.MacOSXFileSystemProvider")
-        || provider.equals("sun.nio.fs.LinuxFileSystemProvider"))) {
-      throw new IOException("unsupported effect observation runtime: " + Runtime.version() + " " + provider);
+    if (Runtime.version().feature() != 25
+        || !(provider.equals("sun.nio.fs.MacOSXFileSystemProvider")
+            || provider.equals("sun.nio.fs.LinuxFileSystemProvider"))) {
+      throw new IOException(
+          "unsupported effect observation runtime: " + Runtime.version() + " " + provider);
     }
     Path expected = Path.of(System.getProperty("java.home"), "bin", "java").toRealPath();
     if (command.isEmpty() || !Path.of(command.getFirst()).toRealPath().equals(expected)) {
@@ -71,11 +77,16 @@ final class SessionEffects {
       }
       try {
         var methods = Class.forName(target.getKey()).getDeclaredMethods();
-        var available = java.util.Arrays.stream(methods)
-            .filter(method -> !Modifier.isNative(method.getModifiers()) && !Modifier.isAbstract(method.getModifiers()))
-            .map(method -> method.getName()
-                + MethodType.methodType(method.getReturnType(), method.getParameterTypes()).descriptorString())
-            .toList();
+        var available =
+            java.util.Arrays.stream(methods)
+                .filter(method ->
+                    !Modifier.isNative(method.getModifiers())
+                        && !Modifier.isAbstract(method.getModifiers()))
+                .map(method ->
+                    method.getName()
+                        + MethodType.methodType(method.getReturnType(), method.getParameterTypes())
+                            .descriptorString())
+                .toList();
         requireTargets(target.getKey(), target.getValue(), available);
       } catch (ClassNotFoundException failure) {
         throw new IOException("effect runtime class is unavailable: " + target.getKey(), failure);
@@ -87,7 +98,8 @@ final class SessionEffects {
     return TARGETS.keySet();
   }
 
-  static void requireTargets(String type, List<String> expected, List<String> available) throws IOException {
+  static void requireTargets(String type, List<String> expected, List<String> available)
+      throws IOException {
     for (String signature : expected) {
       if (!available.contains(signature)) {
         throw new IOException("effect target is unavailable: " + type + "#" + signature);
@@ -96,7 +108,8 @@ final class SessionEffects {
     for (String signature : available) {
       int descriptor = signature.indexOf('(');
       String name = signature.substring(0, descriptor + 1);
-      if (expected.stream().anyMatch(target -> target.startsWith(name)) && !expected.contains(signature)) {
+      if (expected.stream().anyMatch(target -> target.startsWith(name))
+          && !expected.contains(signature)) {
         throw new IOException("unsupported effect target: " + type + "#" + signature);
       }
     }
@@ -111,29 +124,39 @@ final class SessionEffects {
         throw new IOException("engine event control timed out");
       }
       List<String> effects = observer.entries();
-      if (effects.stream().noneMatch(effect -> effect.contains("engine event org.assemblyengine.cli.Event$InfoStarted"))) {
+      if (effects.stream()
+          .noneMatch(
+              effect -> effect.contains("engine event org.assemblyengine.cli.Event$InfoStarted"))) {
         throw new IOException("engine event control was not observed: " + effects);
       }
     }
   }
 
-  static void verifyChildEngineEvent(Path engine, Path directory, Duration timeout) throws Exception {
+  static void verifyChildEngineEvent(Path engine, Path directory, Duration timeout)
+      throws Exception {
     Files.createDirectories(directory);
     var child = new ArrayList<>(LspRuntimeConformance.cli(engine));
     child.addAll(List.of("--json", "info", "--servers", "absent.json", "--server", "control"));
-    String classes = Path.of(EventFront.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString();
-    var front = new ArrayList<>(List.of(child.getFirst(), "-cp", classes, EventFront.class.getName()));
+    String classes =
+        Path.of(EventFront.class.getProtectionDomain().getCodeSource().getLocation().toURI())
+            .toString();
+    var front =
+        new ArrayList<>(List.of(child.getFirst(), "-cp", classes, EventFront.class.getName()));
     front.addAll(child);
-    var descendants = new LspOperationObserver.DescendantLaunch(EventFront.class.getName() + "#main",
-        "org.assemblyengine.cli.Main", List.of(child), 4);
+    var descendants =
+        new LspOperationObserver.DescendantLaunch(
+            EventFront.class.getName() + "#main", "org.assemblyengine.cli.Main", List.of(child), 4);
     try (var observer = new LspOperationObserver(front, directory, timeout, descendants, true)) {
       observer.awaitChild().release();
       if (!observer.process().waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
         throw new IOException("child engine event control timed out");
       }
       List<String> effects = observer.entries();
-      if (observer.process().exitValue() != 0 || effects.stream()
-          .noneMatch(effect -> effect.contains("child: engine event org.assemblyengine.cli.Event$InfoStarted"))) {
+      if (observer.process().exitValue() != 0
+          || effects.stream()
+              .noneMatch(effect ->
+                  effect.contains(
+                      "child: engine event org.assemblyengine.cli.Event$InfoStarted"))) {
         throw new IOException("child engine event control was not observed: " + effects);
       }
     }
@@ -142,8 +165,11 @@ final class SessionEffects {
   public static final class EventFront {
     public static void main(String[] args) throws Exception {
       var command = new ArrayList<>(List.of(args));
-      new ProcessBuilder(command).redirectOutput(ProcessBuilder.Redirect.DISCARD)
-          .redirectError(ProcessBuilder.Redirect.DISCARD).start().waitFor();
+      new ProcessBuilder(command)
+          .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+          .redirectError(ProcessBuilder.Redirect.DISCARD)
+          .start()
+          .waitFor();
     }
   }
 
@@ -152,15 +178,23 @@ final class SessionEffects {
     if (names == null) {
       return;
     }
-    var available = type.methods().stream().filter(method -> !method.isNative() && !method.isAbstract())
-        .map(method -> method.name() + method.signature()).toList();
+    var available =
+        type.methods().stream()
+            .filter(method -> !method.isNative() && !method.isAbstract())
+            .map(method -> method.name() + method.signature())
+            .toList();
     requireTargets(type.name(), names, available);
     for (String signature : names) {
       int descriptor = signature.indexOf('(');
-      var methods = type.methodsByName(signature.substring(0, descriptor), signature.substring(descriptor)).stream()
-          .filter(method -> !method.isNative() && !method.isAbstract()).toList();
+      var methods =
+          type
+              .methodsByName(signature.substring(0, descriptor), signature.substring(descriptor))
+              .stream()
+              .filter(method -> !method.isNative() && !method.isAbstract())
+              .toList();
       if (methods.size() != 1) {
-        throw new IOException("effect target is absent or ambiguous: " + type.name() + "#" + signature);
+        throw new IOException(
+            "effect target is absent or ambiguous: " + type.name() + "#" + signature);
       }
       for (var method : methods) {
         var request = vm.eventRequestManager().createBreakpointRequest(method.location());
@@ -188,7 +222,8 @@ final class SessionEffects {
       }
       if (type.equals("java.io.FileOutputStream") || type.equals("java.io.RandomAccessFile")) {
         Path path = stringPath(args.getFirst());
-        boolean write = type.equals("java.io.FileOutputStream") || ((IntegerValue) args.get(1)).value() != 1;
+        boolean write =
+            type.equals("java.io.FileOutputStream") || ((IntegerValue) args.get(1)).value() != 1;
         return effect(path, true, write);
       }
       return nativeEffect(method, args, pid);
@@ -202,12 +237,16 @@ final class SessionEffects {
   private String nativeEffect(String method, List<Value> args, long pid) throws IOException {
     return switch (method) {
       case "open" -> open(path(args.get(0)), ((IntegerValue) args.get(1)).value());
-      case "openat" -> open(relativePath(args.get(0), args.get(1), pid), ((IntegerValue) args.get(2)).value());
+      case "openat" ->
+          open(relativePath(args.get(0), args.get(1), pid), ((IntegerValue) args.get(2)).value());
       case "unlink", "mkdir", "rmdir" -> entryEffect(path(args.getFirst()), method);
       case "unlinkat" -> entryEffect(relativePath(args.get(0), args.get(1), pid), method);
-      case "rename" -> either(entryEffect(path(args.get(0)), method), entryEffect(path(args.get(1)), method));
-      case "renameat" -> either(entryEffect(relativePath(args.get(0), args.get(1), pid), method),
-          entryEffect(relativePath(args.get(2), args.get(3), pid), method));
+      case "rename" ->
+          either(entryEffect(path(args.get(0)), method), entryEffect(path(args.get(1)), method));
+      case "renameat" ->
+          either(
+              entryEffect(relativePath(args.get(0), args.get(1), pid), method),
+              entryEffect(relativePath(args.get(2), args.get(3), pid), method));
       case "link", "symlink" -> entryEffect(path(args.get(1)), method);
       default -> throw new IOException("unexpected effect method: " + method);
     };
@@ -229,7 +268,10 @@ final class SessionEffects {
     Path absolute = path.isAbsolute() ? path : directory.resolve(path);
     Path name = absolute.getFileName();
     Path parent = absolute.getParent();
-    if (name == null || parent == null || name.toString().equals(".") || name.toString().equals("..")) {
+    if (name == null
+        || parent == null
+        || name.toString().equals(".")
+        || name.toString().equals("..")) {
       throw new IOException("cannot classify directory entry: " + path);
     }
     Path entry = resolve(parent).resolve(name);
@@ -248,7 +290,8 @@ final class SessionEffects {
   }
 
   private static Path path(Value value) throws IOException {
-    if (!(value instanceof ObjectReference object) || !object.referenceType().name().equals("sun.nio.fs.UnixPath")) {
+    if (!(value instanceof ObjectReference object)
+        || !object.referenceType().name().equals("sun.nio.fs.UnixPath")) {
       throw new IOException("path is not a UnixPath");
     }
     var field = object.referenceType().fieldByName("path");
@@ -282,8 +325,12 @@ final class SessionEffects {
       result[i] = element.value();
     }
     try {
-      return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-          .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(result)).toString();
+      return StandardCharsets.UTF_8
+          .newDecoder()
+          .onMalformedInput(CodingErrorAction.REPORT)
+          .onUnmappableCharacter(CodingErrorAction.REPORT)
+          .decode(ByteBuffer.wrap(result))
+          .toString();
     } catch (CharacterCodingException failure) {
       throw new IOException("path bytes are not UTF-8", failure);
     }
@@ -335,14 +382,17 @@ final class SessionEffects {
       Path next = current.resolve(component);
       BasicFileAttributes attributes;
       try {
-        attributes = Files.readAttributes(next, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        attributes =
+            Files.readAttributes(next, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
       } catch (NoSuchFileException _) {
         current = next;
         continue;
       }
       if (attributes.isSymbolicLink()) {
         Path destination = Files.readSymbolicLink(next);
-        current = resolveComponents(destination.isAbsolute() ? destination : current.resolve(destination), links + 1);
+        current =
+            resolveComponents(
+                destination.isAbsolute() ? destination : current.resolve(destination), links + 1);
       } else {
         current = next.toRealPath();
       }

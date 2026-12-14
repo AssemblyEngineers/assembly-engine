@@ -15,12 +15,15 @@ class ServeSessionCommentsTest {
   void nestedCommentsStayInSourceOrder() throws IOException {
     Path repository = Path.of(System.getProperty("assembly.engineDir")).getParent();
     var language = LspFixtures.language(repository);
-    String text = "deck crossing {\n  piers = [\n    # first\n    {\n      # second\n      at = 4\n      height = 2\n      style = \"plain\"\n    }\n    # third\n  ]\n}\n";
+    String text =
+        "deck crossing {\n  piers = [\n    # first\n    {\n      # second\n      at = 4\n      height = 2\n      style = \"plain\"\n    }\n    # third\n  ]\n}\n";
     Language.Reading reading = language.read("decks.ae", text.getBytes(StandardCharsets.UTF_8));
 
     assertEquals(List.of(), reading.findings());
     Ebnf.Symbol block = ShapeSyntax.blocks(reading.source().tree().orElseThrow()).getFirst();
     Ebnf.Symbol member = ShapeSyntax.members(block.first("record")).getFirst();
-    assertEquals("# first\n# second\n# third\n", ServeSession.nestedComments(reading.source().text(), ShapeSyntax.value(member)));
+    assertEquals(
+        "# first\n# second\n# third\n",
+        ServeSession.nestedComments(reading.source().text(), ShapeSyntax.value(member)));
   }
 }

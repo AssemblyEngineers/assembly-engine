@@ -1,10 +1,10 @@
 package fixture.rules;
 
+import java.util.List;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.rule.Rule;
 import org.assemblyengine.extension.api.rule.WorldView;
 import org.assemblyengine.extension.api.space.Box;
-import java.util.List;
 
 /// The rules of the component, by mode. Each looks along x from the east end of the element's `at`
 /// box at the height and depth of its lowest corner. A block is held as an `Object` and compared

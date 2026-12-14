@@ -8,6 +8,7 @@ import org.assemblyengine.extension.api.Registry;
 public final class Entry implements Component {
   @Override
   public void register(Registry registry) {
-    registry.elementKind(new ElementKind(new Name(System.getenv("HOME") == null ? "unset" : "set")));
+    registry.elementKind(
+        new ElementKind(new Name(System.getenv("HOME") == null ? "unset" : "set")));
   }
 }

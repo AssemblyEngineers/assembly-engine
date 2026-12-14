@@ -1,11 +1,11 @@
 package fixture.seam_empty;
 
+import java.util.List;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Registry;
 import org.assemblyengine.extension.api.SeamCondition;
-import java.util.List;
 
 public final class Entry implements Component {
   @Override

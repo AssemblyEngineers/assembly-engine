@@ -5,10 +5,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-/// Canonical JSON of plain values, for the scene tiles gate: a map
-/// is an object with its keys in code point order, a list an array, and a number a whole number.
-/// The gate writes what the contract says a request writes, and compares it with the fixture byte
-/// for byte, so nothing here reads a fixture.
+/// Canonical JSON of plain values, for the scene tiles gate: a map is an object with its keys in
+/// code point order, a list an array, and a number a whole number. The gate writes what the
+/// contract says a request writes, and compares it with the fixture byte for byte, so nothing here
+/// reads a fixture.
 final class SceneJson {
   private SceneJson() {}
 

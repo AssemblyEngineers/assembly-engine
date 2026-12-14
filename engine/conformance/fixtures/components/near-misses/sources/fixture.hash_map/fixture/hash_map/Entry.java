@@ -1,10 +1,10 @@
 package fixture.hash_map;
 
+import java.util.HashMap;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Registry;
-import java.util.HashMap;
 
 public final class Entry implements Component {
   @Override

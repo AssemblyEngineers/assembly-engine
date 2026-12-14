@@ -40,18 +40,25 @@ public abstract class SymbolicLinks implements BuildService<SymbolicLinks.Parame
   private List<String> links;
 
   /// Registers the service for a repository and the trees its gates may declare roots in.
-  static Provider<SymbolicLinks> register(Project project, Directory repository, List<String> trees) {
-    return project.getGradle().getSharedServices().registerIfAbsent("symbolicLinks", SymbolicLinks.class, spec -> {
-      spec.getParameters().getRepository().set(repository);
-      spec.getParameters().getTrees().set(trees);
-    });
+  static Provider<SymbolicLinks> register(
+      Project project, Directory repository, List<String> trees) {
+    return project
+        .getGradle()
+        .getSharedServices()
+        .registerIfAbsent(
+            "symbolicLinks",
+            SymbolicLinks.class,
+            spec -> {
+              spec.getParameters().getRepository().set(repository);
+              spec.getParameters().getTrees().set(trees);
+            });
   }
 
   /// Declares the links at or under `roots` (paths relative to the repository root, each inside a
   /// walked tree) as the task input `symbolicLinks`, as paths relative to the repository root.
   ///
-  /// The links are read when Gradle fingerprints the task, so a link created since the last run
-  /// is seen.
+  /// The links are read when Gradle fingerprints the task, so a link created since the last run is
+  /// seen.
   static void declare(Task task, Provider<SymbolicLinks> service, List<String> roots) {
     task.usesService(service);
     task.getInputs().property("symbolicLinks", service.map(links -> links.under(roots)));
@@ -63,15 +70,19 @@ public abstract class SymbolicLinks implements BuildService<SymbolicLinks.Parame
     return select(links(), getParameters().getTrees().get(), roots);
   }
 
-  /// The paths of `links` at or under one of `roots`, each of which lies at or under one of `trees`.
+  /// The paths of `links` at or under one of `roots`, each of which lies at or under one of
+  /// `trees`.
   static List<String> select(List<String> links, List<String> trees, List<String> roots) {
     for (String root : roots) {
       if (trees.stream().noneMatch(tree -> isAtOrUnder(root, tree))) {
-        throw new IllegalArgumentException("the root " + root + " lies in none of the walked trees " + trees);
+        throw new IllegalArgumentException(
+            "the root " + root + " lies in none of the walked trees " + trees);
       }
     }
 
-    return links.stream().filter(link -> roots.stream().anyMatch(root -> isAtOrUnder(link, root))).toList();
+    return links.stream()
+        .filter(link -> roots.stream().anyMatch(root -> isAtOrUnder(link, root)))
+        .toList();
   }
 
   private static boolean isAtOrUnder(String path, String ancestor) {
@@ -80,7 +91,10 @@ public abstract class SymbolicLinks implements BuildService<SymbolicLinks.Parame
 
   private synchronized List<String> links() {
     if (links == null) {
-      links = find(getParameters().getRepository().get().getAsFile().toPath(), getParameters().getTrees().get());
+      links =
+          find(
+              getParameters().getRepository().get().getAsFile().toPath(),
+              getParameters().getTrees().get());
     }
     return links;
   }
@@ -101,7 +115,8 @@ public abstract class SymbolicLinks implements BuildService<SymbolicLinks.Parame
             start,
             new SimpleFileVisitor<>() {
               @Override
-              public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) {
+              public FileVisitResult preVisitDirectory(
+                  Path directory, BasicFileAttributes attributes) {
                 return note(directory, attributes);
               }
 
@@ -110,7 +125,8 @@ public abstract class SymbolicLinks implements BuildService<SymbolicLinks.Parame
                 return note(file, attributes);
               }
 
-              // A tree the walk cannot read is the check's to report, not a reason to fail fingerprinting.
+              // A tree the walk cannot read is the check's to report, not a reason to fail
+              // fingerprinting.
               @Override
               public FileVisitResult visitFileFailed(Path file, IOException failure) {
                 return FileVisitResult.CONTINUE;

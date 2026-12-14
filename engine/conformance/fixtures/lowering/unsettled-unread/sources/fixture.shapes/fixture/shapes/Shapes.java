@@ -32,23 +32,31 @@ public final class Shapes implements Component {
 
   @Override
   public void register(Registry registry) {
-    Role body = registry.role(new RoleDeclaration(new Name("body"), SpatialClass.BODY, Scope.UNSCOPED));
-    Role earth = registry.role(new RoleDeclaration(new Name("earth"), SpatialClass.EARTH, Scope.UNSCOPED));
+    Role body =
+        registry.role(new RoleDeclaration(new Name("body"), SpatialClass.BODY, Scope.UNSCOPED));
+    Role earth =
+        registry.role(new RoleDeclaration(new Name("earth"), SpatialClass.EARTH, Scope.UNSCOPED));
     Member at = new Member(AT, Member.Type.BOX);
-    registry.elementKind(new ElementKind(
-        new Name("piece"),
-        List.of(at, new Member(BLOCK, Member.Type.RESOURCE_ID), new Member(ROLE, Member.Type.INTEGER)),
-        List.of(),
-        List.of(),
-        new Kind(0, body, earth)));
     registry.elementKind(
-        new ElementKind(new Name("tower"), List.of(at), List.of(), List.of(), new Kind(1, body, earth)));
-    registry.elementKind(new ElementKind(
-        new Name("shadow"),
-        List.of(new Member(MODE, Member.Type.INTEGER), new Member(ON, Member.Type.ELEMENT)),
-        List.of(),
-        List.of(new Read.OfFacet(ON, body.name())),
-        new Kind(2, body, earth)));
+        new ElementKind(
+            new Name("piece"),
+            List.of(
+                at,
+                new Member(BLOCK, Member.Type.RESOURCE_ID),
+                new Member(ROLE, Member.Type.INTEGER)),
+            List.of(),
+            List.of(),
+            new Kind(0, body, earth)));
+    registry.elementKind(
+        new ElementKind(
+            new Name("tower"), List.of(at), List.of(), List.of(), new Kind(1, body, earth)));
+    registry.elementKind(
+        new ElementKind(
+            new Name("shadow"),
+            List.of(new Member(MODE, Member.Type.INTEGER), new Member(ON, Member.Type.ELEMENT)),
+            List.of(),
+            List.of(new Read.OfFacet(ON, body.name())),
+            new Kind(2, body, earth)));
   }
 
   private static final class Kind implements Lowerer {
@@ -65,8 +73,12 @@ public final class Shapes implements Component {
     @Override
     public List<Form> lower(Element element) {
       if (kind == 0) {
-        Part part = Part.earth(
-            earth, "piece", new BlockState(element.resourceId(BLOCK), Map.of()), Firmness.YIELDING);
+        Part part =
+            Part.earth(
+                earth,
+                "piece",
+                new BlockState(element.resourceId(BLOCK), Map.of()),
+                Firmness.YIELDING);
         return List.of(new Form.Solid(element.box(AT), part));
       }
       if (kind == 1) {
@@ -83,7 +95,9 @@ public final class Shapes implements Component {
       }
       return List.of(
           new Form.Cells(
-              Map.of(new Position(14, 1, 4), Part.of(body, "shadow", new BlockState("minecraft:stone", Map.of())))));
+              Map.of(
+                  new Position(14, 1, 4),
+                  Part.of(body, "shadow", new BlockState("minecraft:stone", Map.of())))));
     }
   }
 }

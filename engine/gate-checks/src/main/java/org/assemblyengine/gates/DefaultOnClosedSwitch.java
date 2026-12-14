@@ -55,6 +55,7 @@ public final class DefaultOnClosedSwitch extends BugChecker
 
   private static boolean isClosed(Type type) {
     Symbol symbol = type.tsym;
-    return symbol != null && (symbol.getKind().name().equals("ENUM") || (symbol.flags() & Flags.SEALED) != 0);
+    return symbol != null
+        && (symbol.getKind().name().equals("ENUM") || (symbol.flags() & Flags.SEALED) != 0);
   }
 }

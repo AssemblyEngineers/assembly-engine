@@ -24,7 +24,8 @@ import tools.jackson.databind.node.ObjectNode;
 /// Mutates golden transcripts to prove the independent checker rejects incorrect expected behavior.
 class LspFixturesTest {
   private static final ObjectMapper JSON = new ObjectMapper();
-  private static final Path REPOSITORY = Path.of(System.getProperty("assembly.engineDir")).getParent();
+  private static final Path REPOSITORY =
+      Path.of(System.getProperty("assembly.engineDir")).getParent();
   @TempDir Path temp;
 
   @Test
@@ -35,22 +36,35 @@ class LspFixturesTest {
     Path copies = temp.resolve("lifetime");
     Files.createDirectories(copies);
     String repeated = Files.readString(root.resolve("repeated.json"));
-    Files.writeString(copies.resolve("case.json"), repeated.replace("\"load\":\"l2\"", "\"load\":\"l1\""));
-    assertReported(LspLifetimeFixtures.check(copies, ids, new HashSet<>()), "fresh compile and load identities");
+    Files.writeString(
+        copies.resolve("case.json"), repeated.replace("\"load\":\"l2\"", "\"load\":\"l1\""));
+    assertReported(
+        LspLifetimeFixtures.check(copies, ids, new HashSet<>()),
+        "fresh compile and load identities");
 
-    Files.writeString(copies.resolve("case.json"), repeated.replace("\"lowerings\":1", "\"lowerings\":1.5"));
+    Files.writeString(
+        copies.resolve("case.json"), repeated.replace("\"lowerings\":1", "\"lowerings\":1.5"));
     assertReported(LspLifetimeFixtures.check(copies, ids, new HashSet<>()), "fresh static state");
-    Files.writeString(copies.resolve("case.json"), repeated.replace("\"lowerings\":1", "\"lowerings\":4294967297"));
+    Files.writeString(
+        copies.resolve("case.json"),
+        repeated.replace("\"lowerings\":1", "\"lowerings\":4294967297"));
     assertReported(LspLifetimeFixtures.check(copies, ids, new HashSet<>()), "fresh static state");
 
     String retirement = Files.readString(root.resolve("retirement.json"));
-    Files.writeString(copies.resolve("case.json"), retirement.replace("\"required\":[\"g1\",\"g2\"]", "\"required\":[\"g2\"]"));
+    Files.writeString(
+        copies.resolve("case.json"),
+        retirement.replace("\"required\":[\"g1\",\"g2\"]", "\"required\":[\"g2\"]"));
     assertReported(LspLifetimeFixtures.check(copies, ids, new HashSet<>()), "required generations");
 
-    Files.writeString(copies.resolve("case.json"), repeated.replace("\"editorBlock\":\"minecraft:stone\"", "\"editorBlock\":\"minecraft:dirt\""));
+    Files.writeString(
+        copies.resolve("case.json"),
+        repeated.replace(
+            "\"editorBlock\":\"minecraft:stone\"", "\"editorBlock\":\"minecraft:dirt\""));
     assertReported(LspLifetimeFixtures.check(copies, ids, new HashSet<>()), "fresh static state");
     String changes = Files.readString(root.resolve("changes.json"));
-    Files.writeString(copies.resolve("case.json"), changes.replace("AE8006:fingerprint_mismatch", "AE8006:missing"));
+    Files.writeString(
+        copies.resolve("case.json"),
+        changes.replace("AE8006:fingerprint_mismatch", "AE8006:missing"));
     assertReported(LspLifetimeFixtures.check(copies, ids, new HashSet<>()), "capture outcome");
   }
 
@@ -81,15 +95,21 @@ class LspFixturesTest {
 
   @Test
   void completionTracksMembersOnlyInTheCurrentBlock() throws IOException {
-    Files.writeString(temp.resolve("edit.ae"), "cells first { block = \"minecraft:stone\" }\ncells second { bl");
+    Files.writeString(
+        temp.resolve("edit.ae"), "cells first { block = \"minecraft:stone\" }\ncells second { bl");
     var language = LspFixtures.language(REPOSITORY);
-    var editor = new LspEditorFixtures(new LspEditorFixtures.Inputs(REPOSITORY, temp, language, true));
-    JsonNode request = JSON.readTree("""
-        {"method":"textDocument/completion","params":{"position":{"line":1,"character":17},"textDocument":{"uri":"file:///site/edit.ae"}}}
-        """);
-    JsonNode expected = JSON.readTree("""
-        {"isIncomplete":false,"items":[{"label":"block","kind":10,"detail":"RESOURCE_ID"}]}
-        """);
+    var editor =
+        new LspEditorFixtures(new LspEditorFixtures.Inputs(REPOSITORY, temp, language, true));
+    JsonNode request =
+        JSON.readTree(
+            """
+            {"method":"textDocument/completion","params":{"position":{"line":1,"character":17},"textDocument":{"uri":"file:///site/edit.ae"}}}
+            """);
+    JsonNode expected =
+        JSON.readTree(
+            """
+            {"isIncomplete":false,"items":[{"label":"block","kind":10,"detail":"RESOURCE_ID"}]}
+            """);
     assertEquals(expected, editor.answer(request));
   }
 
@@ -97,81 +117,131 @@ class LspFixturesTest {
   void invalidPositionsRequireAnError() throws IOException {
     Path fixture = copy("editor-navigation");
     assertEquals(List.of(), LspFixtures.checkCase(REPOSITORY, fixture, _ -> clean()));
-    mutate(fixture, "11", node -> {
-      ((ObjectNode) node).remove("error");
-      ((ObjectNode) node).putNull("result");
-    });
+    mutate(
+        fixture,
+        "11",
+        node -> {
+          ((ObjectNode) node).remove("error");
+          ((ObjectNode) node).putNull("result");
+        });
     assertReported(LspFixtures.checkCase(REPOSITORY, fixture, _ -> clean()), "request error");
 
     fixture = copy("utf16");
-    LspFixtures.Planner planner = _ -> planned("""
-        [{"code":"AE1001","cause":"unexpected_character","message":"The file cannot be read as the .ae language: unexpected_character.","path":"emoji.ae","line":1,"column":23}]
-        """);
+    LspFixtures.Planner planner =
+        _ ->
+            planned(
+                """
+                [{"code":"AE1001","cause":"unexpected_character","message":"The file cannot be read as the .ae language: unexpected_character.","path":"emoji.ae","line":1,"column":23}]
+                """);
     assertEquals(List.of(), LspFixtures.checkCase(REPOSITORY, fixture, planner));
-    mutate(fixture, "2", node -> {
-      ((ObjectNode) node).remove("error");
-      ((ObjectNode) node).putNull("result");
-    });
+    mutate(
+        fixture,
+        "2",
+        node -> {
+          ((ObjectNode) node).remove("error");
+          ((ObjectNode) node).putNull("result");
+        });
     assertReported(LspFixtures.checkCase(REPOSITORY, fixture, planner), "request error");
   }
 
   @Test
   void realTokenExamplePassesAndChangedCodeMessageOrMemberFails() throws IOException {
     Path fixture = copy("token-range");
-    LspFixtures.Planner planner = _ -> planned("""
-        [{"code":"AE2003","cause":"unknown","message":"The member mystery is unknown.","name":"mystery","path":"floor.ae","line":4,"column":3}]
-        """);
+    LspFixtures.Planner planner =
+        _ ->
+            planned(
+                """
+                [{"code":"AE2003","cause":"unknown","message":"The member mystery is unknown.","name":"mystery","path":"floor.ae","line":4,"column":3}]
+                """);
     assertEquals(List.of(), LspFixtures.checkCase(REPOSITORY, fixture, planner));
 
-    mutate(fixture, "textDocument/publishDiagnostics", node -> ((ObjectNode) node.path("params").path("diagnostics").get(0)).put("code", "wrong"));
+    mutate(
+        fixture,
+        "textDocument/publishDiagnostics",
+        node -> ((ObjectNode) node.path("params").path("diagnostics").get(0)).put("code", "wrong"));
     assertReported(LspFixtures.checkCase(REPOSITORY, fixture, planner), "same-byte ae plan");
     restore(fixture, "token-range");
-    mutate(fixture, "textDocument/publishDiagnostics", node -> ((ObjectNode) node.path("params").path("diagnostics").get(0).path("data")).put("catalogMessage", "wrong"));
+    mutate(
+        fixture,
+        "textDocument/publishDiagnostics",
+        node ->
+            ((ObjectNode) node.path("params").path("diagnostics").get(0).path("data"))
+                .put("catalogMessage", "wrong"));
     assertReported(LspFixtures.checkCase(REPOSITORY, fixture, planner), "same-byte ae plan");
     restore(fixture, "token-range");
-    mutate(fixture, "textDocument/publishDiagnostics", node -> ((ObjectNode) node.path("params").path("diagnostics").get(0)).put("message", "wrong"));
-    assertReported(LspFixtures.checkCase(REPOSITORY, fixture, planner), "does not end with its first step");
+    mutate(
+        fixture,
+        "textDocument/publishDiagnostics",
+        node ->
+            ((ObjectNode) node.path("params").path("diagnostics").get(0)).put("message", "wrong"));
+    assertReported(
+        LspFixtures.checkCase(REPOSITORY, fixture, planner), "does not end with its first step");
     restore(fixture, "token-range");
-    mutate(fixture, "textDocument/publishDiagnostics", node -> ((ObjectNode) node.path("params").path("diagnostics").get(0).path("data")).put("category", "wrong"));
+    mutate(
+        fixture,
+        "textDocument/publishDiagnostics",
+        node ->
+            ((ObjectNode) node.path("params").path("diagnostics").get(0).path("data"))
+                .put("category", "wrong"));
     assertReported(LspFixtures.checkCase(REPOSITORY, fixture, planner), "no valid category");
     restore(fixture, "token-range");
-    mutate(fixture, "textDocument/publishDiagnostics", node -> ((ObjectNode) node.path("params").path("diagnostics").get(0).path("data")).putNull("member"));
+    mutate(
+        fixture,
+        "textDocument/publishDiagnostics",
+        node ->
+            ((ObjectNode) node.path("params").path("diagnostics").get(0).path("data"))
+                .putNull("member"));
     assertReported(LspFixtures.checkCase(REPOSITORY, fixture, planner), "same-byte ae plan");
   }
 
   @Test
   void utf16RangesCountTheSupplementaryCharacterTwice() throws IOException {
     Path fixture = copy("utf16");
-    LspFixtures.Planner planner = _ -> planned("""
-        [{"code":"AE1001","cause":"unexpected_character","message":"The file cannot be read as the .ae language: unexpected_character.","path":"emoji.ae","line":1,"column":23}]
-        """);
+    LspFixtures.Planner planner =
+        _ ->
+            planned(
+                """
+                [{"code":"AE1001","cause":"unexpected_character","message":"The file cannot be read as the .ae language: unexpected_character.","path":"emoji.ae","line":1,"column":23}]
+                """);
     assertEquals(List.of(), LspFixtures.checkCase(REPOSITORY, fixture, planner));
 
-    mutate(fixture, "textDocument/publishDiagnostics", node -> ((ObjectNode) node.path("params").path("diagnostics").get(0).path("range").path("start")).put("character", 22));
+    mutate(
+        fixture,
+        "textDocument/publishDiagnostics",
+        node ->
+            ((ObjectNode)
+                    node.path("params").path("diagnostics").get(0).path("range").path("start"))
+                .put("character", 22));
     assertReported(LspFixtures.checkCase(REPOSITORY, fixture, planner), "same-byte ae plan");
   }
 
   @Test
   void diagnosticOrderIsNotRecoveredFromTheExpectedTranscript() throws IOException {
     Path fixture = copy("unsaved-overlay");
-    LspFixtures.Planner planner = site -> {
-      if (!Files.readString(site.resolve("floor.ae"), StandardCharsets.UTF_8).contains("mystery")) {
-        return clean();
-      }
-      return planned("""
-          [{"code":"AE2003","cause":"missing","message":"The member block is missing.","name":"block","path":"floor.ae","line":1,"column":1},
-           {"code":"AE2003","cause":"missing","message":"The member box is missing.","name":"box","path":"floor.ae","line":1,"column":1},
-           {"code":"AE2003","cause":"unknown","message":"The member mystery is unknown.","name":"mystery","path":"floor.ae","line":1,"column":15}]
-          """);
-    };
+    LspFixtures.Planner planner =
+        site -> {
+          if (!Files.readString(site.resolve("floor.ae"), StandardCharsets.UTF_8)
+              .contains("mystery")) {
+            return clean();
+          }
+          return planned(
+              """
+              [{"code":"AE2003","cause":"missing","message":"The member block is missing.","name":"block","path":"floor.ae","line":1,"column":1},
+               {"code":"AE2003","cause":"missing","message":"The member box is missing.","name":"box","path":"floor.ae","line":1,"column":1},
+               {"code":"AE2003","cause":"unknown","message":"The member mystery is unknown.","name":"mystery","path":"floor.ae","line":1,"column":15}]
+              """);
+        };
     assertEquals(List.of(), LspFixtures.checkCase(REPOSITORY, fixture, planner));
 
-    mutate(fixture, "textDocument/publishDiagnostics", node -> {
-      var ordered = new ArrayList<JsonNode>();
-      node.path("params").path("diagnostics").forEach(ordered::add);
-      Collections.reverse(ordered);
-      ((ObjectNode) node.path("params")).set("diagnostics", JSON.valueToTree(ordered));
-    });
+    mutate(
+        fixture,
+        "textDocument/publishDiagnostics",
+        node -> {
+          var ordered = new ArrayList<JsonNode>();
+          node.path("params").path("diagnostics").forEach(ordered::add);
+          Collections.reverse(ordered);
+          ((ObjectNode) node.path("params")).set("diagnostics", JSON.valueToTree(ordered));
+        });
     assertReported(LspFixtures.checkCase(REPOSITORY, fixture, planner), "same-byte ae plan");
   }
 
@@ -181,113 +251,183 @@ class LspFixturesTest {
     LspFixtures.Planner planner = _ -> isolatedCells();
     assertEquals(List.of(), LspFixtures.checkCase(REPOSITORY, fixture, planner));
 
-    mutate(fixture, "3", node -> ((ObjectNode) node.path("result").path("runs").get(0)).put("length", 0));
+    mutate(
+        fixture,
+        "3",
+        node -> ((ObjectNode) node.path("result").path("runs").get(0)).put("length", 0));
     assertReported(LspFixtures.checkCase(REPOSITORY, fixture, planner), "cells schema");
     restore(fixture, "element-cells");
 
-    mutate(fixture, "3", node -> ((ObjectNode) node.path("result").path("runs").get(0)).put("block", "minecraft:stone"));
+    mutate(
+        fixture,
+        "3",
+        node ->
+            ((ObjectNode) node.path("result").path("runs").get(0)).put("block", "minecraft:stone"));
     assertReported(LspFixtures.checkCase(REPOSITORY, fixture, planner), "roles and blocks differ");
     restore(fixture, "element-cells");
 
-    mutate(fixture, "4", node -> ((ObjectNode) node.path("result").path("runs").get(0)).put("block", "minecraft:air"));
+    mutate(
+        fixture,
+        "4",
+        node ->
+            ((ObjectNode) node.path("result").path("runs").get(0)).put("block", "minecraft:air"));
     assertReported(LspFixtures.checkCase(REPOSITORY, fixture, planner), "cells schema");
     restore(fixture, "element-cells");
 
-    mutate(fixture, "3", node -> ((ObjectNode) node.path("result").path("versions")).put("alpha.ae", 7));
+    mutate(
+        fixture,
+        "3",
+        node -> ((ObjectNode) node.path("result").path("versions")).put("alpha.ae", 7));
     assertReported(LspFixtures.checkCase(REPOSITORY, fixture, planner), "cell versions");
     restore(fixture, "element-cells");
 
-    mutate(fixture, "3", node -> ((ObjectNode) node.path("result").path("runs").get(2)).put("block", "minecraft:grass_block"));
+    mutate(
+        fixture,
+        "3",
+        node ->
+            ((ObjectNode) node.path("result").path("runs").get(2))
+                .put("block", "minecraft:grass_block"));
     assertReported(LspFixtures.checkCase(REPOSITORY, fixture, planner), "not maximal");
   }
 
   @Test
   void excludedKernelRolesEmitNoCellsWhileExtensionClearsRemain() throws IOException {
     Path fixture = copy("owned-kernel-role");
-    JsonNode expected = JSON.readTree("""
-        {"findings":[],"lowered":{"_bound":true,
-          "floor":{"lowered":true,"cells":[]},
-          "remove":{"lowered":true,"cells":[]},
-          "alpha":{"lowered":true,"cells":[{"at":[0,-1,2],"role":"clear","block":"minecraft:air"},{"at":[1,-1,2],"role":"write","block":"minecraft:grass_block"},{"at":[6,-1,2],"role":"clear","block":"minecraft:air"}]}}}
-        """);
+    JsonNode expected =
+        JSON.readTree(
+            """
+            {"findings":[],"lowered":{"_bound":true,
+              "floor":{"lowered":true,"cells":[]},
+              "remove":{"lowered":true,"cells":[]},
+              "alpha":{"lowered":true,"cells":[{"at":[0,-1,2],"role":"clear","block":"minecraft:air"},{"at":[1,-1,2],"role":"write","block":"minecraft:grass_block"},{"at":[6,-1,2],"role":"clear","block":"minecraft:air"}]}}}
+            """);
     assertEquals(List.of(), LspFixtures.checkCase(REPOSITORY, fixture, _ -> expected));
 
-    JsonNode oldUnfilteredOracle = JSON.readTree("""
-        {"findings":[],"lowered":{"_bound":true,
-          "floor":{"lowered":true,"cells":[{"at":[0,-1,2],"role":"write","block":"minecraft:stone"}]},
-          "remove":{"lowered":true,"cells":[{"at":[1,-1,3],"role":"clear","block":"minecraft:air"}]},
-          "alpha":{"lowered":true,"cells":[{"at":[0,-1,2],"role":"clear","block":"minecraft:air"},{"at":[1,-1,2],"role":"write","block":"minecraft:grass_block"},{"at":[6,-1,2],"role":"clear","block":"minecraft:air"}]}}}
-        """);
-    assertReported(LspFixtures.checkCase(REPOSITORY, fixture, _ -> oldUnfilteredOracle), "lowered cells require a box");
+    JsonNode oldUnfilteredOracle =
+        JSON.readTree(
+            """
+            {"findings":[],"lowered":{"_bound":true,
+              "floor":{"lowered":true,"cells":[{"at":[0,-1,2],"role":"write","block":"minecraft:stone"}]},
+              "remove":{"lowered":true,"cells":[{"at":[1,-1,3],"role":"clear","block":"minecraft:air"}]},
+              "alpha":{"lowered":true,"cells":[{"at":[0,-1,2],"role":"clear","block":"minecraft:air"},{"at":[1,-1,2],"role":"write","block":"minecraft:grass_block"},{"at":[6,-1,2],"role":"clear","block":"minecraft:air"}]}}}
+            """);
+    assertReported(
+        LspFixtures.checkCase(REPOSITORY, fixture, _ -> oldUnfilteredOracle),
+        "lowered cells require a box");
 
-    JsonNode airExemption = JSON.readTree("""
-        {"findings":[],"lowered":{"_bound":true,
-          "floor":{"lowered":true,"cells":[]},
-          "remove":{"lowered":true,"cells":[{"at":[1,-1,3],"role":"clear","block":"minecraft:air"}]},
-          "alpha":{"lowered":true,"cells":[{"at":[0,-1,2],"role":"clear","block":"minecraft:air"},{"at":[1,-1,2],"role":"write","block":"minecraft:grass_block"},{"at":[6,-1,2],"role":"clear","block":"minecraft:air"}]}}}
-        """);
-    assertReported(LspFixtures.checkCase(REPOSITORY, fixture, _ -> airExemption), "lowered cells require a box");
+    JsonNode airExemption =
+        JSON.readTree(
+            """
+            {"findings":[],"lowered":{"_bound":true,
+              "floor":{"lowered":true,"cells":[]},
+              "remove":{"lowered":true,"cells":[{"at":[1,-1,3],"role":"clear","block":"minecraft:air"}]},
+              "alpha":{"lowered":true,"cells":[{"at":[0,-1,2],"role":"clear","block":"minecraft:air"},{"at":[1,-1,2],"role":"write","block":"minecraft:grass_block"},{"at":[6,-1,2],"role":"clear","block":"minecraft:air"}]}}}
+            """);
+    assertReported(
+        LspFixtures.checkCase(REPOSITORY, fixture, _ -> airExemption),
+        "lowered cells require a box");
 
-    JsonNode droppedExtensionClear = JSON.readTree("""
-        {"findings":[],"lowered":{"_bound":true,
-          "floor":{"lowered":true,"cells":[]},"remove":{"lowered":true,"cells":[]},
-          "alpha":{"lowered":true,"cells":[{"at":[1,-1,2],"role":"write","block":"minecraft:grass_block"}]}}}
-        """);
-    assertReported(LspFixtures.checkCase(REPOSITORY, fixture, _ -> droppedExtensionClear), "roles and blocks differ");
+    JsonNode droppedExtensionClear =
+        JSON.readTree(
+            """
+            {"findings":[],"lowered":{"_bound":true,
+              "floor":{"lowered":true,"cells":[]},"remove":{"lowered":true,"cells":[]},
+              "alpha":{"lowered":true,"cells":[{"at":[1,-1,2],"role":"write","block":"minecraft:grass_block"}]}}}
+            """);
+    assertReported(
+        LspFixtures.checkCase(REPOSITORY, fixture, _ -> droppedExtensionClear),
+        "roles and blocks differ");
   }
 
   @Test
   void snapshotDigestIsComputedFromBytes() throws IOException {
     Path fixture = copy("element-cells");
-    mutate(fixture, "2", node -> ((ObjectNode) node.path("result")).put("snapshot", "f".repeat(64)));
-    assertReported(LspFixtures.checkCase(REPOSITORY, fixture, _ -> isolatedCells()), "snapshot digest");
+    mutate(
+        fixture, "2", node -> ((ObjectNode) node.path("result")).put("snapshot", "f".repeat(64)));
+    assertReported(
+        LspFixtures.checkCase(REPOSITORY, fixture, _ -> isolatedCells()), "snapshot digest");
   }
 
   @Test
   void elementSetAndComponentsAreDerivedFromSources() throws IOException {
     Path fixture = copy("element-cells");
-    mutate(fixture, "2", node -> ((ObjectNode) node.path("result").path("elements").get(0)).put("component", "wrong"));
-    assertReported(LspFixtures.checkCase(REPOSITORY, fixture, _ -> isolatedCells()), "bound element metadata");
+    mutate(
+        fixture,
+        "2",
+        node ->
+            ((ObjectNode) node.path("result").path("elements").get(0)).put("component", "wrong"));
+    assertReported(
+        LspFixtures.checkCase(REPOSITORY, fixture, _ -> isolatedCells()), "bound element metadata");
     restore(fixture, "element-cells");
-    mutate(fixture, "2", node -> ((tools.jackson.databind.node.ArrayNode) node.path("result").path("elements")).remove(1));
-    assertReported(LspFixtures.checkCase(REPOSITORY, fixture, _ -> isolatedCells()), "bound element metadata");
+    mutate(
+        fixture,
+        "2",
+        node ->
+            ((tools.jackson.databind.node.ArrayNode) node.path("result").path("elements"))
+                .remove(1));
+    assertReported(
+        LspFixtures.checkCase(REPOSITORY, fixture, _ -> isolatedCells()), "bound element metadata");
   }
 
   @Test
   void truncatedBoundsAndCellsAndWrongLoweringStatusFail() throws IOException {
     Path fixture = copy("element-cells");
-    mutate(fixture, "2", node -> ((tools.jackson.databind.node.ArrayNode) node.path("result").path("elements").get(0).path("box").path("max")).set(0, JSON.getNodeFactory().numberNode(5)));
-    mutate(fixture, "3", node -> {
-      var runs = (tools.jackson.databind.node.ArrayNode) node.path("result").path("runs");
-      runs.remove(6);
-      runs.remove(5);
-    });
-    assertReported(LspFixtures.checkCase(REPOSITORY, fixture, _ -> isolatedCells()), "lowered cell maximum");
-    assertReported(LspFixtures.checkCase(REPOSITORY, fixture, _ -> isolatedCells()), "roles and blocks differ");
+    mutate(
+        fixture,
+        "2",
+        node ->
+            ((tools.jackson.databind.node.ArrayNode)
+                    node.path("result").path("elements").get(0).path("box").path("max"))
+                .set(0, JSON.getNodeFactory().numberNode(5)));
+    mutate(
+        fixture,
+        "3",
+        node -> {
+          var runs = (tools.jackson.databind.node.ArrayNode) node.path("result").path("runs");
+          runs.remove(6);
+          runs.remove(5);
+        });
+    assertReported(
+        LspFixtures.checkCase(REPOSITORY, fixture, _ -> isolatedCells()), "lowered cell maximum");
+    assertReported(
+        LspFixtures.checkCase(REPOSITORY, fixture, _ -> isolatedCells()),
+        "roles and blocks differ");
     restore(fixture, "element-cells");
-    mutate(fixture, "2", node -> {
-      ObjectNode element = (ObjectNode) node.path("result").path("elements").get(0);
-      element.put("lowered", false);
-      element.remove("box");
-    });
-    assertReported(LspFixtures.checkCase(REPOSITORY, fixture, _ -> isolatedCells()), "element lowering status");
+    mutate(
+        fixture,
+        "2",
+        node -> {
+          ObjectNode element = (ObjectNode) node.path("result").path("elements").get(0);
+          element.put("lowered", false);
+          element.remove("box");
+        });
+    assertReported(
+        LspFixtures.checkCase(REPOSITORY, fixture, _ -> isolatedCells()),
+        "element lowering status");
   }
 
   @Test
   void unchangedCellsCannotDisappear() throws IOException {
     Path fixture = copy("unchanged-cells");
-    JsonNode oracle = JSON.readTree("""
-        {"findings":[
-          {"cause":"nothing_written","code":"AE5007","column":7,"line":1,"message":"unchanged_stone wrote nothing: nothing_written.","name":"unchanged_stone","path":"noop.ae"},
-          {"cause":"nothing_written","code":"AE5007","column":7,"line":5,"message":"unchanged_clear wrote nothing: nothing_written.","name":"unchanged_clear","path":"noop.ae"}],
-         "lowered":{"_bound":true,
-           "unchanged_stone":{"lowered":true,"cells":[{"at":[0,-1,1],"role":"write","block":"minecraft:stone"}]},
-           "unchanged_clear":{"lowered":true,"cells":[{"at":[1,0,1],"role":"clear","block":"minecraft:air"}]}}}
-        """);
+    JsonNode oracle =
+        JSON.readTree(
+            """
+            {"findings":[
+              {"cause":"nothing_written","code":"AE5007","column":7,"line":1,"message":"unchanged_stone wrote nothing: nothing_written.","name":"unchanged_stone","path":"noop.ae"},
+              {"cause":"nothing_written","code":"AE5007","column":7,"line":5,"message":"unchanged_clear wrote nothing: nothing_written.","name":"unchanged_clear","path":"noop.ae"}],
+             "lowered":{"_bound":true,
+               "unchanged_stone":{"lowered":true,"cells":[{"at":[0,-1,1],"role":"write","block":"minecraft:stone"}]},
+               "unchanged_clear":{"lowered":true,"cells":[{"at":[1,0,1],"role":"clear","block":"minecraft:air"}]}}}
+            """);
     assertEquals(List.of(), LspFixtures.checkCase(REPOSITORY, fixture, _ -> oracle));
     for (String id : List.of("3", "4")) {
-      mutate(fixture, id, node -> ((tools.jackson.databind.node.ArrayNode) node.path("result").path("runs")).remove(0));
-      assertReported(LspFixtures.checkCase(REPOSITORY, fixture, _ -> oracle), "roles and blocks differ");
+      mutate(
+          fixture,
+          id,
+          node ->
+              ((tools.jackson.databind.node.ArrayNode) node.path("result").path("runs")).remove(0));
+      assertReported(
+          LspFixtures.checkCase(REPOSITORY, fixture, _ -> oracle), "roles and blocks differ");
       restore(fixture, "unchanged-cells");
     }
   }
@@ -295,46 +435,69 @@ class LspFixturesTest {
   @Test
   void mixedAdoptionAndOverlappingCellsAreCheckedPerElement() throws IOException {
     Path fixture = copy("mixed-overlap");
-    JsonNode oracle = JSON.readTree("""
-        {"findings":[
-          {"cause":"structure","code":"AE3004","column":7,"line":1,"message":"The element first and another element set one cell, and they conflict: structure.","name":"first","path":"mixed.ae"},
-          {"cause":"structure","code":"AE3004","column":7,"line":2,"message":"The element second and another element set one cell, and they conflict: structure.","name":"second","path":"mixed.ae"}],
-         "lowered":{"_bound":true,
-           "first":{"lowered":true,"cells":[{"at":[0,-1,1],"role":"adopt"},{"at":[0,0,1],"role":"write","block":"minecraft:stone"}]},
-           "second":{"lowered":true,"cells":[{"at":[0,0,1],"role":"write","block":"minecraft:stone"}]}}}
-        """);
+    JsonNode oracle =
+        JSON.readTree(
+            """
+            {"findings":[
+              {"cause":"structure","code":"AE3004","column":7,"line":1,"message":"The element first and another element set one cell, and they conflict: structure.","name":"first","path":"mixed.ae"},
+              {"cause":"structure","code":"AE3004","column":7,"line":2,"message":"The element second and another element set one cell, and they conflict: structure.","name":"second","path":"mixed.ae"}],
+             "lowered":{"_bound":true,
+               "first":{"lowered":true,"cells":[{"at":[0,-1,1],"role":"adopt"},{"at":[0,0,1],"role":"write","block":"minecraft:stone"}]},
+               "second":{"lowered":true,"cells":[{"at":[0,0,1],"role":"write","block":"minecraft:stone"}]}}}
+            """);
     assertEquals(List.of(), LspFixtures.checkCase(REPOSITORY, fixture, _ -> oracle));
-    mutate(fixture, "3", node -> ((ObjectNode) node.path("result").path("runs").get(0)).put("role", "write").put("block", "minecraft:stone"));
-    assertReported(LspFixtures.checkCase(REPOSITORY, fixture, _ -> oracle), "roles and blocks differ");
+    mutate(
+        fixture,
+        "3",
+        node ->
+            ((ObjectNode) node.path("result").path("runs").get(0))
+                .put("role", "write")
+                .put("block", "minecraft:stone"));
+    assertReported(
+        LspFixtures.checkCase(REPOSITORY, fixture, _ -> oracle), "roles and blocks differ");
     restore(fixture, "mixed-overlap");
-    mutate(fixture, "4", node -> ((tools.jackson.databind.node.ArrayNode) node.path("result").path("runs")).remove(0));
-    assertReported(LspFixtures.checkCase(REPOSITORY, fixture, _ -> oracle), "roles and blocks differ");
+    mutate(
+        fixture,
+        "4",
+        node ->
+            ((tools.jackson.databind.node.ArrayNode) node.path("result").path("runs")).remove(0));
+    assertReported(
+        LspFixtures.checkCase(REPOSITORY, fixture, _ -> oracle), "roles and blocks differ");
   }
 
   @Test
   void snapshotDependentColumnsAndRemovalRetainTheirLoweredCells() throws IOException {
     Path fixture = copy("snapshot-lowering");
-    JsonNode oracle = JSON.readTree("""
-        {"findings":[
-          {"cause":"newly_floating","cells":[[2,0,2],[2,1,2],[2,2,2]],"code":"AE4090","column":6,"line":1,"message":"The cells of alpha leave a component of blocks with no support.","name":"alpha","path":"column.ae"}],
-         "lowered":{"_bound":true,
-           "alpha":{"lowered":true,"cells":[
-             {"at":[2,0,2],"role":"write","block":"minecraft:dirt"},
-             {"at":[2,1,2],"role":"write","block":"minecraft:dirt"},
-             {"at":[2,2,2],"role":"write","block":"minecraft:dirt"}]},
-           "beta":{"lowered":true,"cells":[
-             {"at":[2,-2,2],"role":"clear","block":"minecraft:air"},
-             {"at":[3,-2,2],"role":"clear","block":"minecraft:air"},
-             {"at":[2,-1,2],"role":"clear","block":"minecraft:air"},
-             {"at":[3,-1,2],"role":"clear","block":"minecraft:air"}]}}}
-        """);
+    JsonNode oracle =
+        JSON.readTree(
+            """
+            {"findings":[
+              {"cause":"newly_floating","cells":[[2,0,2],[2,1,2],[2,2,2]],"code":"AE4090","column":6,"line":1,"message":"The cells of alpha leave a component of blocks with no support.","name":"alpha","path":"column.ae"}],
+             "lowered":{"_bound":true,
+               "alpha":{"lowered":true,"cells":[
+                 {"at":[2,0,2],"role":"write","block":"minecraft:dirt"},
+                 {"at":[2,1,2],"role":"write","block":"minecraft:dirt"},
+                 {"at":[2,2,2],"role":"write","block":"minecraft:dirt"}]},
+               "beta":{"lowered":true,"cells":[
+                 {"at":[2,-2,2],"role":"clear","block":"minecraft:air"},
+                 {"at":[3,-2,2],"role":"clear","block":"minecraft:air"},
+                 {"at":[2,-1,2],"role":"clear","block":"minecraft:air"},
+                 {"at":[3,-1,2],"role":"clear","block":"minecraft:air"}]}}}
+            """);
     assertEquals(List.of(), LspFixtures.checkCase(REPOSITORY, fixture, _ -> oracle));
 
-    mutate(fixture, "3", node -> ((tools.jackson.databind.node.ArrayNode) node.path("result").path("runs")).remove(0));
-    assertReported(LspFixtures.checkCase(REPOSITORY, fixture, _ -> oracle), "cell roles and blocks differ");
+    mutate(
+        fixture,
+        "3",
+        node ->
+            ((tools.jackson.databind.node.ArrayNode) node.path("result").path("runs")).remove(0));
+    assertReported(
+        LspFixtures.checkCase(REPOSITORY, fixture, _ -> oracle), "cell roles and blocks differ");
     restore(fixture, "snapshot-lowering");
-    mutate(fixture, "4", node -> ((ObjectNode) node.path("result").path("runs").get(0)).put("x", 3));
-    assertReported(LspFixtures.checkCase(REPOSITORY, fixture, _ -> oracle), "cell roles and blocks differ");
+    mutate(
+        fixture, "4", node -> ((ObjectNode) node.path("result").path("runs").get(0)).put("x", 3));
+    assertReported(
+        LspFixtures.checkCase(REPOSITORY, fixture, _ -> oracle), "cell roles and blocks differ");
   }
 
   @Test
@@ -342,7 +505,8 @@ class LspFixturesTest {
     Path fixture = copy("format-canonical");
     assertEquals(List.of(), LspFixtures.checkCase(REPOSITORY, fixture, _ -> clean()));
     mutate(fixture, "2", node -> ((ObjectNode) node.path("result").get(0)).put("newText", ""));
-    assertReported(LspFixtures.checkCase(REPOSITORY, fixture, _ -> clean()), "canonical formatting");
+    assertReported(
+        LspFixtures.checkCase(REPOSITORY, fixture, _ -> clean()), "canonical formatting");
   }
 
   /// Gives the oracle's independent per-cell output for the isolated extension and adopted row.
@@ -351,10 +515,21 @@ class LspFixturesTest {
     var lowered = result.putObject("lowered");
     lowered.put("_bound", true);
     var cells = lowered.putObject("alpha").put("lowered", true).putArray("cells");
-    String[] blocks = {"minecraft:dirt", "minecraft:grass_block", "minecraft:grass_block", "minecraft:bedrock", "minecraft:dirt", "minecraft:dirt", "minecraft:air", "minecraft:air", "minecraft:dirt"};
+    String[] blocks = {
+      "minecraft:dirt",
+      "minecraft:grass_block",
+      "minecraft:grass_block",
+      "minecraft:bedrock",
+      "minecraft:dirt",
+      "minecraft:dirt",
+      "minecraft:air",
+      "minecraft:air",
+      "minecraft:dirt"
+    };
     for (int x = 0; x < blocks.length; x++) {
       boolean clear = x == 6 || x == 7;
-      ObjectNode cell = cells.addObject().put("role", clear ? "clear" : "write").put("block", blocks[x]);
+      ObjectNode cell =
+          cells.addObject().put("role", clear ? "clear" : "write").put("block", blocks[x]);
       cell.putArray("at").add(x).add(-1).add(1);
     }
     cells = lowered.putObject("keep").put("lowered", true).putArray("cells");
@@ -383,24 +558,38 @@ class LspFixturesTest {
   }
 
   private void restore(Path fixture, String name) throws IOException {
-    Files.copy(FixtureRoots.resolve(REPOSITORY, LspFixtures.FIXTURES).resolve(name).resolve("server.jsonl"), fixture.resolve("server.jsonl"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    Files.copy(
+        FixtureRoots.resolve(REPOSITORY, LspFixtures.FIXTURES)
+            .resolve(name)
+            .resolve("server.jsonl"),
+        fixture.resolve("server.jsonl"),
+        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
   }
 
   /// Mutates only the expected server stream so the independent source and oracle stay fixed.
-  private void mutate(Path fixture, String selector, Consumer<JsonNode> mutation) throws IOException {
+  private void mutate(Path fixture, String selector, Consumer<JsonNode> mutation)
+      throws IOException {
     var lines = new ArrayList<String>();
-    for (String line : Files.readAllLines(fixture.resolve("server.jsonl"), StandardCharsets.UTF_8)) {
+    for (String line :
+        Files.readAllLines(fixture.resolve("server.jsonl"), StandardCharsets.UTF_8)) {
       JsonNode message = JSON.readTree(line);
-      if (message.path("method").asString().equals(selector) || message.path("id").asString().equals(selector)) {
+      if (message.path("method").asString().equals(selector)
+          || message.path("id").asString().equals(selector)) {
         mutation.accept(message);
       }
       try {
-        lines.add(new String(org.assemblyengine.build.reference.ReferenceJson.write(org.assemblyengine.build.reference.ReferenceJson.parse(JSON.writeValueAsBytes(message))), StandardCharsets.UTF_8));
+        lines.add(
+            new String(
+                org.assemblyengine.build.reference.ReferenceJson.write(
+                    org.assemblyengine.build.reference.ReferenceJson.parse(
+                        JSON.writeValueAsBytes(message))),
+                StandardCharsets.UTF_8));
       } catch (org.assemblyengine.build.reference.ReferenceJson.Refused refused) {
         throw new IOException("test mutation is not a JSON value", refused);
       }
     }
-    Files.writeString(fixture.resolve("server.jsonl"), String.join("\n", lines) + "\n", StandardCharsets.UTF_8);
+    Files.writeString(
+        fixture.resolve("server.jsonl"), String.join("\n", lines) + "\n", StandardCharsets.UTF_8);
   }
 
   private static void assertReported(List<Finding> findings, String text) {

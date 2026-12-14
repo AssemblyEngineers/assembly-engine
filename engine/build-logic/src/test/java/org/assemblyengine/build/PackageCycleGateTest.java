@@ -25,7 +25,9 @@ class PackageCycleGateTest {
 
     build.writeInEngine(b, "package b; class B {}\n");
     build.succeeds("packageCycleCheck");
-    assertEquals(TaskOutcome.UP_TO_DATE, build.succeeds("packageCycleCheck").task(":packageCycleCheck").getOutcome());
+    assertEquals(
+        TaskOutcome.UP_TO_DATE,
+        build.succeeds("packageCycleCheck").task(":packageCycleCheck").getOutcome());
 
     build.writeInEngine(b, "package b; import static a.A.*; class B {}\n");
     String output = build.fails("packageCycleCheck").getOutput();
@@ -34,7 +36,9 @@ class PackageCycleGateTest {
     assertFalse(Files.exists(temp.resolve("engine/build/gates/packageCycleCheck.passed")));
 
     build.writeInEngine(b, "package b; class B {}\n");
-    assertEquals(TaskOutcome.SUCCESS, build.succeeds("packageCycleCheck").task(":packageCycleCheck").getOutcome());
+    assertEquals(
+        TaskOutcome.SUCCESS,
+        build.succeeds("packageCycleCheck").task(":packageCycleCheck").getOutcome());
   }
 
   @Test
@@ -42,12 +46,17 @@ class PackageCycleGateTest {
     var build = new NestedBuild(temp);
     build.writeInEngine("engine/src/main/java/a/A.java", "package a; import b.*; class A {}\n");
     build.writeInEngine("engine/src/main/java/b/B.java", "package b; class B { c.C value; }\n");
-    build.writeInEngine("engine/src/main/java/c/C.java", "package c; class C { /* a.A */ void f() { var x = factory().call(); } }\n");
-    build.writeInEngine("other/src/main/java/c/Other.java", "package c; import a.A; class Other {}\n");
+    build.writeInEngine(
+        "engine/src/main/java/c/C.java",
+        "package c; class C { /* a.A */ void f() { var x = factory().call(); } }\n");
+    build.writeInEngine(
+        "other/src/main/java/c/Other.java", "package c; import a.A; class Other {}\n");
 
     build.succeeds("packageCycleCheck");
 
-    build.writeInEngine("engine/src/main/java/c/C.java", "package c; import external.Unknown; class C { a.A value; }\n");
+    build.writeInEngine(
+        "engine/src/main/java/c/C.java",
+        "package c; import external.Unknown; class C { a.A value; }\n");
     String output = build.fails("packageCycleCheck").getOutput();
     assertTrue(output.contains("a -> b") && output.contains("b -> c") && output.contains("c -> a"));
     assertTrue(output.contains("b.*") && output.contains("c.C") && output.contains("a.A"));
@@ -56,7 +65,9 @@ class PackageCycleGateTest {
   @Test
   void followsQualifiedTypesInPackageAnnotations() {
     var build = new NestedBuild(temp);
-    build.writeInEngine("engine/src/main/java/a/A.java", "package a; import b.B; public @interface A { B value(); }\n");
+    build.writeInEngine(
+        "engine/src/main/java/a/A.java",
+        "package a; import b.B; public @interface A { B value(); }\n");
     build.writeInEngine("engine/src/main/java/b/B.java", "package b; class B {}\n");
     build.writeInEngine("engine/src/main/java/b/package-info.java", "@a.A package b;\n");
 

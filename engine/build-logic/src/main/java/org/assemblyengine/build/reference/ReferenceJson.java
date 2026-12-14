@@ -25,11 +25,12 @@ import java.util.regex.Pattern;
 /// contract, so a fixture it accepts was not accepted by the code under test.
 public final class ReferenceJson {
   private static final int MAX_DEPTH = 512;
+
   /// The least integer a value may hold, the least signed 64-bit integer.
-  static final BigInteger MIN= BigInteger.valueOf(Long.MIN_VALUE);
+  static final BigInteger MIN = BigInteger.valueOf(Long.MIN_VALUE);
 
   /// The greatest integer a value may hold, the greatest signed 64-bit integer.
-  static final BigInteger MAX= BigInteger.valueOf(Long.MAX_VALUE);
+  static final BigInteger MAX = BigInteger.valueOf(Long.MAX_VALUE);
 
   private static final Pattern INTEGER = Pattern.compile("-?(0|[1-9][0-9]*)");
   private static final Pattern FINGERPRINT = Pattern.compile("sha256:[0-9a-f]{64}");
@@ -135,7 +136,10 @@ public final class ReferenceJson {
   // so no later walk of the tree is deeper than the limit.
   private static Json text(byte[] bytes) throws Refused {
     CharsetDecoder decoder =
-        StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT);
+        StandardCharsets.UTF_8
+            .newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT);
     ByteBuffer in = ByteBuffer.wrap(bytes);
     // UTF-8 never decodes to more UTF-16 units than it has bytes.
     CharBuffer out = CharBuffer.allocate(bytes.length);
@@ -149,7 +153,10 @@ public final class ReferenceJson {
       try {
         result.throwException();
       } catch (CharacterCodingException e) {
-        throw new Refused(Stage.UTF_8, lineAt(bytes, in.position()), "not well-formed UTF-8 (" + e.getMessage() + ")");
+        throw new Refused(
+            Stage.UTF_8,
+            lineAt(bytes, in.position()),
+            "not well-formed UTF-8 (" + e.getMessage() + ")");
       }
     }
 
@@ -205,7 +212,8 @@ public final class ReferenceJson {
 
         var integer = new BigInteger(number.lexeme());
         if (integer.compareTo(MIN) < 0 || integer.compareTo(MAX) > 0) {
-          throw new Refused(Stage.VALUE, number.line(), number.lexeme() + " is outside the signed 64-bit range");
+          throw new Refused(
+              Stage.VALUE, number.line(), number.lexeme() + " is outside the signed 64-bit range");
         }
       }
       case Text text -> requireNoSurrogates(text.chars(), text.line());
@@ -221,7 +229,10 @@ public final class ReferenceJson {
           requireNoSurrogates(member.key(), member.value().line());
           // Without lone surrogates, equal UTF-16 means equal code points.
           if (!keys.add(member.key())) {
-            throw new Refused(Stage.VALUE, member.value().line(), "the key \"" + member.key() + "\" appears twice");
+            throw new Refused(
+                Stage.VALUE,
+                member.value().line(),
+                "the key \"" + member.key() + "\" appears twice");
           }
 
           requireValue(member.value());
@@ -233,10 +244,13 @@ public final class ReferenceJson {
   private static void requireNoSurrogates(String chars, int line) throws Refused {
     for (int i = 0; i < chars.length(); i++) {
       char c = chars.charAt(i);
-      if (Character.isHighSurrogate(c) && i + 1 < chars.length() && Character.isLowSurrogate(chars.charAt(i + 1))) {
+      if (Character.isHighSurrogate(c)
+          && i + 1 < chars.length()
+          && Character.isLowSurrogate(chars.charAt(i + 1))) {
         i++;
       } else if (Character.isSurrogate(c)) {
-        throw new Refused(Stage.VALUE, line, "a string holds the lone surrogate U+" + HEX.toHexDigits(c));
+        throw new Refused(
+            Stage.VALUE, line, "a string holds the lone surrogate U+" + HEX.toHexDigits(c));
       }
     }
   }
@@ -256,7 +270,9 @@ public final class ReferenceJson {
       }
       case JsonObject object -> {
         List<Member> members =
-            object.members().stream().sorted(Comparator.comparing(Member::key, ReferenceJson::compareCodePoints)).toList();
+            object.members().stream()
+                .sorted(Comparator.comparing(Member::key, ReferenceJson::compareCodePoints))
+                .toList();
 
         out.append('{');
         for (int i = 0; i < members.size(); i++) {
@@ -273,24 +289,26 @@ public final class ReferenceJson {
   // The contract's escape table; every other code point is written as itself.
   private static void writeString(String chars, StringBuilder out) {
     out.append('"');
-    chars.codePoints().forEach(c -> {
-      switch (c) {
-        case '"' -> out.append("\\\"");
-        case '\\' -> out.append("\\\\");
-        case '\b' -> out.append("\\b");
-        case '\t' -> out.append("\\t");
-        case '\n' -> out.append("\\n");
-        case '\f' -> out.append("\\f");
-        case '\r' -> out.append("\\r");
-        default -> {
-          if (c < 0x20) {
-            out.append("\\u00").append(HEX.toHexDigits((byte) c));
-          } else {
-            out.appendCodePoint(c);
+    chars
+        .codePoints()
+        .forEach(c -> {
+          switch (c) {
+            case '"' -> out.append("\\\"");
+            case '\\' -> out.append("\\\\");
+            case '\b' -> out.append("\\b");
+            case '\t' -> out.append("\\t");
+            case '\n' -> out.append("\\n");
+            case '\f' -> out.append("\\f");
+            case '\r' -> out.append("\\r");
+            default -> {
+              if (c < 0x20) {
+                out.append("\\u00").append(HEX.toHexDigits((byte) c));
+              } else {
+                out.appendCodePoint(c);
+              }
+            }
           }
-        }
-      }
-    });
+        });
     out.append('"');
   }
 
@@ -303,7 +321,8 @@ public final class ReferenceJson {
     // those that whitespace skips gives the line of every place the parser reaches.
     private int line = 1;
     // The arrays and objects open at the parser's position. A value nested past the limit is
-    // refused where it opens, before the parser recurses into it, so a deep text cannot overflow the
+    // refused where it opens, before the parser recurses into it, so a deep text cannot overflow
+    // the
     // stack.
     private int depth;
 
@@ -390,8 +409,10 @@ public final class ReferenceJson {
       return key;
     }
 
-    // Reads the whole text again, refusing at the `json` stage unless it is a JSON text. It keeps the
-    // open containers in a buffer rather than on the stack, so the nesting it can read is not bounded.
+    // Reads the whole text again, refusing at the `json` stage unless it is a JSON text. It keeps
+    // the
+    // open containers in a buffer rather than on the stack, so the nesting it can read is not
+    // bounded.
     private void requireJsonText() throws Refused {
       at = 0;
       line = 1;
@@ -501,7 +522,10 @@ public final class ReferenceJson {
     }
 
     private char unicodeEscape() throws Refused {
-      if (at + 4 > text.length() || !text.substring(at, at + 4).chars().allMatch(c -> Character.digit(c, 16) >= 0 && c < 0x80)) {
+      if (at + 4 > text.length()
+          || !text.substring(at, at + 4)
+              .chars()
+              .allMatch(c -> Character.digit(c, 16) >= 0 && c < 0x80)) {
         throw refused("\\u needs four hexadecimal digits at offset " + at);
       }
 

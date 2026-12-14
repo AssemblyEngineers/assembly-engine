@@ -13,8 +13,8 @@ import java.util.List;
 import java.util.Optional;
 
 /// What the language contract says about reading a site, as far as a check can compute it from the
-/// grammar alone: which files a site reads, each file's syntax findings, and each file's
-/// canonical form. The fixture check uses it to hold the fixtures to the contract.
+/// grammar alone: which files a site reads, each file's syntax findings, and each file's canonical
+/// form. The fixture check uses it to hold the fixtures to the contract.
 public final class Language {
   static final String SITE_FILE = "site.ae";
 
@@ -64,7 +64,9 @@ public final class Language {
     }
 
     paths.stream()
-        .filter(path -> isDesignFile(path) || libraries.stream().anyMatch(library -> isLibraryFile(library, path)))
+        .filter(path ->
+            isDesignFile(path)
+                || libraries.stream().anyMatch(library -> isLibraryFile(library, path)))
         .sorted(ReferenceJson::compareCodePoints)
         .forEach(files::add);
 
@@ -98,9 +100,11 @@ public final class Language {
   /// Reads one file with its syntax findings: invalid encoding, a file that does not match the
   /// grammar, and an integer outside the signed 64-bit range.
   public Reading read(String path, byte[] bytes) {
-    CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
-        .onMalformedInput(CodingErrorAction.REPORT)
-        .onUnmappableCharacter(CodingErrorAction.REPORT);
+    CharsetDecoder decoder =
+        StandardCharsets.UTF_8
+            .newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT);
 
     String decoded;
     try {
@@ -108,15 +112,23 @@ public final class Language {
     } catch (CharacterCodingException e) {
       int[] prefix = validPrefix(bytes);
       int[] place = place(prefix, prefix.length);
-      return new Reading(new Source(path, prefix, Optional.empty()), List.of(new Syntax(path, place[0], place[1], "invalid_encoding")));
+      return new Reading(
+          new Source(path, prefix, Optional.empty()),
+          List.of(new Syntax(path, place[0], place[1], "invalid_encoding")));
     }
 
     int[] text = decoded.codePoints().toArray();
     Ebnf.Match match = grammar.match("file", text);
     if (match.tree().isEmpty()) {
       int[] place = place(text, match.farthest());
-      return new Reading(new Source(path, text, Optional.empty()),
-          List.of(new Syntax(path, place[0], place[1], match.farthest() == text.length ? "unexpected_end" : "unexpected_character")));
+      return new Reading(
+          new Source(path, text, Optional.empty()),
+          List.of(
+              new Syntax(
+                  path,
+                  place[0],
+                  place[1],
+                  match.farthest() == text.length ? "unexpected_end" : "unexpected_character")));
     }
 
     var findings = new ArrayList<Syntax>();
@@ -153,8 +165,8 @@ public final class Language {
     return out.toString();
   }
 
-  /// The line and column, from 1, of a code point index; the index after the last code point is
-  /// the end of the file.
+  /// The line and column, from 1, of a code point index; the index after the last code point is the
+  /// end of the file.
   public static int[] place(int[] text, int index) {
     int line = 1;
     int lineStart = 0;
@@ -177,11 +189,13 @@ public final class Language {
   private static int[] validPrefix(byte[] bytes) {
     for (int end = bytes.length; end >= 0; end--) {
       try {
-        String prefix = StandardCharsets.UTF_8.newDecoder()
-            .onMalformedInput(CodingErrorAction.REPORT)
-            .onUnmappableCharacter(CodingErrorAction.REPORT)
-            .decode(ByteBuffer.wrap(bytes, 0, end))
-            .toString();
+        String prefix =
+            StandardCharsets.UTF_8
+                .newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes, 0, end))
+                .toString();
         return prefix.codePoints().toArray();
       } catch (CharacterCodingException e) {
         continue;
@@ -193,7 +207,10 @@ public final class Language {
 
   private static void block(int[] text, Ebnf.Symbol block, StringBuilder out) {
     List<Ebnf.Symbol> names = block.all("Name");
-    out.append(spelling(text, names.get(0))).append(' ').append(spelling(text, names.get(1))).append(' ');
+    out.append(spelling(text, names.get(0)))
+        .append(' ')
+        .append(spelling(text, names.get(1)))
+        .append(' ');
     record(text, block.first("record"), 0, out);
   }
 
@@ -231,7 +248,9 @@ public final class Language {
   // of its own after the comma of the item before it, and any other on one line.
   private static void list(int[] text, Ebnf.Symbol list, int depth, StringBuilder out) {
     List<Ebnf.Symbol> layout = listLayout(list);
-    boolean spread = layout.stream().anyMatch(entry -> entry.name().equals("Comment") || entry.name().equals("record"));
+    boolean spread =
+        layout.stream()
+            .anyMatch(entry -> entry.name().equals("Comment") || entry.name().equals("record"));
     if (!spread) {
       List<String> values = layout.stream().map(item -> oneLine(text, item)).toList();
       out.append('[').append(String.join(", ", values)).append("]\n");
@@ -254,7 +273,8 @@ public final class Language {
         continue;
       }
 
-      String written = entry.name().equals("record") ? recordText(text, entry, depth + 1) : oneLine(text, entry);
+      String written =
+          entry.name().equals("record") ? recordText(text, entry, depth + 1) : oneLine(text, entry);
       out.append(written).append(i < last ? "," : "").append('\n');
     }
     indent(depth, out);
@@ -272,7 +292,8 @@ public final class Language {
       return spelling(text, item.first("scalar"));
     }
 
-    List<String> scalars = item.first("scalarList").all("scalar").stream().map(s -> spelling(text, s)).toList();
+    List<String> scalars =
+        item.first("scalarList").all("scalar").stream().map(s -> spelling(text, s)).toList();
     return "[" + String.join(", ", scalars) + "]";
   }
 

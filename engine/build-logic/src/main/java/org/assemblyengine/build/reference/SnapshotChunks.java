@@ -20,10 +20,12 @@ public final class SnapshotChunks {
   /// @param countX the box's count of chunks along x
   /// @param countZ the box's count of chunks along z
   /// @param height the count of y layers of the snapshot's dimension
-  public static List<String> problems(JsonNode chunks, long cx, long cz, long countX, long countZ, BigInteger height) {
+  public static List<String> problems(
+      JsonNode chunks, long cx, long cz, long countX, long countZ, BigInteger height) {
     var problems = new ArrayList<String>();
     if (chunks.size() != countX * countZ) {
-      problems.add("the box has " + countX * countZ + " chunks, not " + chunks.size() + " (`R-SYNC-23`)");
+      problems.add(
+          "the box has " + countX * countZ + " chunks, not " + chunks.size() + " (`R-SYNC-23`)");
       return List.copyOf(problems);
     }
     // No schema bounds a height or a run's count, so cells are counted without a limit: a count
@@ -32,8 +34,16 @@ public final class SnapshotChunks {
     for (int i = 0; i < chunks.size(); i++) {
       JsonNode chunk = chunks.get(i);
       String at = "chunks/" + i;
-      if (chunk.path("chunk").get(0).asLong() != cx + i % countX || chunk.path("chunk").get(1).asLong() != cz + i / countX) {
-        problems.add("/" + at + " is not chunk [" + (cx + i % countX) + "," + (cz + i / countX) + "] (`R-SYNC-23`)");
+      if (chunk.path("chunk").get(0).asLong() != cx + i % countX
+          || chunk.path("chunk").get(1).asLong() != cz + i / countX) {
+        problems.add(
+            "/"
+                + at
+                + " is not chunk ["
+                + (cx + i % countX)
+                + ","
+                + (cz + i / countX)
+                + "] (`R-SYNC-23`)");
       }
       if (chunk.path("status").asString().equals("ok")) {
         runs(chunk, cells, at, problems);
@@ -49,7 +59,8 @@ public final class SnapshotChunks {
     for (int i = 1; i < palette; i++) {
       for (int j = 0; j < i; j++) {
         if (chunk.path("palette").get(i).equals(chunk.path("palette").get(j))) {
-          problems.add("/" + at + "/palette/" + i + " repeats /" + at + "/palette/" + j + " (`R-SYNC-53`)");
+          problems.add(
+              "/" + at + "/palette/" + i + " repeats /" + at + "/palette/" + j + " (`R-SYNC-53`)");
         }
       }
     }
@@ -68,7 +79,8 @@ public final class SnapshotChunks {
       if (index.compareTo(BigInteger.valueOf(palette)) >= 0) {
         problems.add("/" + at + "/runs/" + i + " is not an index of the palette (`R-SYNC-54`)");
       } else if (index.compareTo(BigInteger.valueOf(seen)) > 0) {
-        problems.add("/" + at + "/runs/" + i + " uses a palette entry before an earlier one (`R-SYNC-53`)");
+        problems.add(
+            "/" + at + "/runs/" + i + " uses a palette entry before an earlier one (`R-SYNC-53`)");
       } else if (index.equals(BigInteger.valueOf(seen))) {
         seen++;
       }
@@ -77,14 +89,22 @@ public final class SnapshotChunks {
         problems.add("/" + at + "/runs/" + (i + 1) + " is a count below 1 (`R-SYNC-54`)");
       }
       if (index.equals(previous)) {
-        problems.add("/" + at + "/runs/" + i + " repeats the index of the run before it (`R-SYNC-55`)");
+        problems.add(
+            "/" + at + "/runs/" + i + " repeats the index of the run before it (`R-SYNC-55`)");
       }
       previous = index;
       covered = covered.add(count);
     }
 
     if (!covered.equals(cells)) {
-      problems.add("/" + at + "/runs cover " + covered + " cells, not the chunk's " + cells + " (`R-SYNC-54`)");
+      problems.add(
+          "/"
+              + at
+              + "/runs cover "
+              + covered
+              + " cells, not the chunk's "
+              + cells
+              + " (`R-SYNC-54`)");
     }
     if (seen != palette) {
       problems.add("/" + at + "/palette lists a content no run uses (`R-SYNC-53`)");

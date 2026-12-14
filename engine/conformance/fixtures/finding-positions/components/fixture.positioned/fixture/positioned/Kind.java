@@ -1,5 +1,7 @@
 package fixture.positioned;
 
+import java.util.List;
+import java.util.Map;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Role;
@@ -11,8 +13,6 @@ import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.lowering.Slot;
 import org.assemblyengine.extension.api.space.BlockState;
-import java.util.List;
-import java.util.Map;
 
 /// The lowerer of every element kind of the component, chosen by its mode.
 final class Kind implements Lowerer {
@@ -35,7 +35,8 @@ final class Kind implements Lowerer {
   /// Gives a mark at the mark `end` of the element `lintel`, which that element refused to give.
   static final int RAIL = 4;
 
-  /// A rail of stone from the lowest corner of `start` to that of `end`, with the slot `posts` on it.
+  /// A rail of stone from the lowest corner of `start` to that of `end`, with the slot `posts` on
+  /// it.
   static final int TRACK = 5;
 
   private final Role role;

@@ -30,9 +30,12 @@ final class FixtureJarTestRepository {
     write(RESOURCE, PAYLOAD);
     write("engine/conformance/fixtures/example/site/case.txt", "A source-built archive.\n");
     write("engine/conformance/jars.json", recipe());
-    write("engine/conformance/jar-inputs/inventory.json", """
+    write(
+        "engine/conformance/jar-inputs/inventory.json",
+        """
         {"format":1,"artifacts":[{"path":"engine/conformance/fixtures/%s","classification":"generated","sha256":"%s","reason":"source recipe"}]}
-        """.formatted(jar, digest(expected(PAYLOAD))));
+        """
+            .formatted(jar, digest(expected(PAYLOAD))));
   }
 
   Path repository() {
@@ -68,29 +71,30 @@ final class FixtureJarTestRepository {
   /// Defines one stored entry with every ZIP metadata field fixed explicitly.
   String recipe() {
     return """
-        {
-          "format": 1,
-          "units": {},
-          "archives": {
-            "sample": {
-              "entries": [{
-                "name": "payload.txt",
-                "data": {"file": "engine/conformance/jar-inputs/value.txt"},
-                "metadata": {
-                  "madeBy": 20, "needed": 20, "flags": 2048, "method": 0,
-                  "dosTime": 0, "dosDate": 33,
-                  "localExtra": "", "centralExtra": "", "comment": "",
-                  "internalAttributes": 0, "externalAttributes": 0, "descriptor": "none"
-                },
-                "transformations": []
-              }],
-              "comment": ""
-            }
-          },
-          "outputs": [{"path": "%s", "case": "example/site", "archive": "sample", "sha256": "%s"}],
-          "retained": []
+    {
+      "format": 1,
+      "units": {},
+      "archives": {
+        "sample": {
+          "entries": [{
+            "name": "payload.txt",
+            "data": {"file": "engine/conformance/jar-inputs/value.txt"},
+            "metadata": {
+              "madeBy": 20, "needed": 20, "flags": 2048, "method": 0,
+              "dosTime": 0, "dosDate": 33,
+              "localExtra": "", "centralExtra": "", "comment": "",
+              "internalAttributes": 0, "externalAttributes": 0, "descriptor": "none"
+            },
+            "transformations": []
+          }],
+          "comment": ""
         }
-        """.formatted(jar, digest(expected(PAYLOAD)));
+      },
+      "outputs": [{"path": "%s", "case": "example/site", "archive": "sample", "sha256": "%s"}],
+      "retained": []
+    }
+    """
+        .formatted(jar, digest(expected(PAYLOAD)));
   }
 
   static byte[] expected(String text) {

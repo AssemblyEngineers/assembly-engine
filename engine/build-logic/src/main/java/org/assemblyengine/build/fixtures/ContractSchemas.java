@@ -62,26 +62,40 @@ final class ContractSchemas {
   static ProtocolReading protocol(Path repository) throws IOException {
     Path file = repository.resolve(SyncProtocolFixtures.CONTRACT);
     if (!Files.isRegularFile(file)) {
-      return new ProtocolReading(Optional.empty(), List.of(new Finding(SyncProtocolFixtures.CONTRACT, 0, "the sync protocol contract is missing")));
+      return new ProtocolReading(
+          Optional.empty(),
+          List.of(
+              new Finding(
+                  SyncProtocolFixtures.CONTRACT, 0, "the sync protocol contract is missing")));
     }
 
     try {
-      return new ProtocolReading(Optional.of(YAMLMapper.builder().build().readTree(Files.readString(file, StandardCharsets.UTF_8))), List.of());
+      return new ProtocolReading(
+          Optional.of(
+              YAMLMapper.builder()
+                  .build()
+                  .readTree(Files.readString(file, StandardCharsets.UTF_8))),
+          List.of());
     } catch (JacksonException e) {
-      return new ProtocolReading(Optional.empty(), List.of(new Finding(SyncProtocolFixtures.CONTRACT, 0, "is not YAML: " + e.getOriginalMessage())));
+      return new ProtocolReading(
+          Optional.empty(),
+          List.of(
+              new Finding(
+                  SyncProtocolFixtures.CONTRACT, 0, "is not YAML: " + e.getOriginalMessage())));
     }
   }
 
-  /// Reads a schema of the contracts' `schemas` directory by its file name and reports a finding for
-  /// each way it is not a JSON Schema 2020-12 document: not JSON, another dialect, a reference to
-  /// nothing under `$defs`, a keyword value the dialect does not allow, or a keyword the dialect
-  /// does not know. The loaded value is empty when the validator cannot load it; a schema with an unknown keyword
-  /// loads, so the caller can check it further, but a caller treats it as broken.
+  /// Reads a schema of the contracts' `schemas` directory by its file name and reports a finding
+  /// for each way it is not a JSON Schema 2020-12 document: not JSON, another dialect, a reference
+  /// to nothing under `$defs`, a keyword value the dialect does not allow, or a keyword the dialect
+  /// does not know. The loaded value is empty when the validator cannot load it; a schema with an
+  /// unknown keyword loads, so the caller can check it further, but a caller treats it as broken.
   static SchemaReading load(Path repository, String name) throws IOException {
     String path = path(name);
     Path file = repository.resolve(path);
     if (!Files.isRegularFile(file)) {
-      return new SchemaReading(Optional.empty(), List.of(new Finding(path, 0, "the schema is missing")));
+      return new SchemaReading(
+          Optional.empty(), List.of(new Finding(path, 0, "the schema is missing")));
     }
     return read(path, name, Files.readAllBytes(file));
   }
@@ -96,21 +110,28 @@ final class ContractSchemas {
     try {
       ReferenceJson.parse(bytes);
     } catch (ReferenceJson.Refused refused) {
-      findings.add(new Finding(path, refused.line(), "is not JSON of a value: refused at " + refused.getMessage()));
+      findings.add(
+          new Finding(
+              path, refused.line(), "is not JSON of a value: refused at " + refused.getMessage()));
       return new SchemaReading(Optional.empty(), List.copyOf(findings));
     }
 
     JsonNode document = JSON.readTree(bytes);
     int before = findings.size();
-    if (!document.path("$schema").isString() || !document.path("$schema").stringValue().equals(DIALECT)) {
+    if (!document.path("$schema").isString()
+        || !document.path("$schema").stringValue().equals(DIALECT)) {
       findings.add(new Finding(path, 0, "`$schema` must be " + DIALECT));
     }
     checkReferences(document, "", new ReferenceContext(document, path, findings));
     // A keyword with a value the dialect does not allow is no schema: the validator reads
     // `"required": "key"` as requiring nothing and `"minItems": -1` as no limit.
     var config = SchemaRegistryConfig.builder().locale(Locale.ROOT).build();
-    Schema meta = SchemaRegistry.withDialect(Dialects.getDraft202012(), b -> b.schemaRegistryConfig(config)).getSchema(SchemaLocation.of(DIALECT));
-    meta.validate(document).forEach(e -> findings.add(new Finding(path, 0, "is not a JSON Schema 2020-12 document: " + e)));
+    Schema meta =
+        SchemaRegistry.withDialect(Dialects.getDraft202012(), b -> b.schemaRegistryConfig(config))
+            .getSchema(SchemaLocation.of(DIALECT));
+    meta.validate(document)
+        .forEach(
+            e -> findings.add(new Finding(path, 0, "is not a JSON Schema 2020-12 document: " + e)));
     // The validator cannot load a document of another dialect, with a dangling reference or with
     // a keyword it cannot read.
     if (findings.size() != before) {
@@ -121,18 +142,21 @@ final class ContractSchemas {
     var unknown = new TreeSet<String>();
     Dialect dialect =
         Dialect.builder(Dialects.getDraft202012())
-            .unknownKeywordFactory(
-                (keyword, context) -> {
-                  unknown.add(keyword);
-                  return new NonValidationKeyword(keyword);
-                })
+            .unknownKeywordFactory((keyword, context) -> {
+              unknown.add(keyword);
+              return new NonValidationKeyword(keyword);
+            })
             .build();
     String text = new String(bytes, StandardCharsets.UTF_8);
-    SchemaRegistry registry = SchemaRegistry.withDialect(dialect, b -> b.schemas(Map.of(BASE + name, text)).schemaRegistryConfig(config));
+    SchemaRegistry registry =
+        SchemaRegistry.withDialect(
+            dialect, b -> b.schemas(Map.of(BASE + name, text)).schemaRegistryConfig(config));
     Schema schema = registry.getSchema(SchemaLocation.of(BASE + name));
     schema.initializeValidators();
     for (String keyword : unknown) {
-      findings.add(new Finding(path, 0, "uses `" + keyword + "`, which is not a JSON Schema 2020-12 keyword"));
+      findings.add(
+          new Finding(
+              path, 0, "uses `" + keyword + "`, which is not a JSON Schema 2020-12 keyword"));
     }
     return new SchemaReading(Optional.of(new Loaded(document, schema)), List.copyOf(findings));
   }
@@ -145,12 +169,18 @@ final class ContractSchemas {
         if (member.getKey().equals("$ref") && member.getValue().isString()) {
           String ref = member.getValue().stringValue();
           if (!ref.startsWith(DEFS)
-              || context.document().path("$defs").path(ref.substring(DEFS.length())).isMissingNode()) {
-            context.findings().add(
-                new Finding(
-                    context.path(),
-                    0,
-                    "the reference `" + ref + "` at " + at + " is not a schema under `$defs`"));
+              || context
+                  .document()
+                  .path("$defs")
+                  .path(ref.substring(DEFS.length()))
+                  .isMissingNode()) {
+            context
+                .findings()
+                .add(
+                    new Finding(
+                        context.path(),
+                        0,
+                        "the reference `" + ref + "` at " + at + " is not a schema under `$defs`"));
           }
         } else {
           checkReferences(member.getValue(), at, context);

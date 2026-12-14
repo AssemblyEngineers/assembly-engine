@@ -28,12 +28,33 @@ final class LspPlanning {
     Path output = site.resolve("planner.stdout");
     Path errors = site.resolve("planner.stderr");
     String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-    var command = List.of(java, "-cp", classpath, "org.assemblyengine.cli.Main", "--json", "plan", "--snapshot", snapshot, "--registry", registry);
+    var command =
+        List.of(
+            java,
+            "-cp",
+            classpath,
+            "org.assemblyengine.cli.Main",
+            "--json",
+            "plan",
+            "--snapshot",
+            snapshot,
+            "--registry",
+            registry);
 
-    Process process = new ProcessBuilder(command).directory(site.toFile()).redirectOutput(output.toFile()).redirectError(errors.toFile()).start();
+    Process process =
+        new ProcessBuilder(command)
+            .directory(site.toFile())
+            .redirectOutput(output.toFile())
+            .redirectError(errors.toFile())
+            .start();
     await(process);
     if (process.exitValue() > 1) {
-      throw new IOException("planner exited " + process.exitValue() + ": " + Files.readString(errors, StandardCharsets.UTF_8) + Files.readString(output, StandardCharsets.UTF_8));
+      throw new IOException(
+          "planner exited "
+              + process.exitValue()
+              + ": "
+              + Files.readString(errors, StandardCharsets.UTF_8)
+              + Files.readString(output, StandardCharsets.UTF_8));
     }
 
     JsonNode result = null;
@@ -46,7 +67,8 @@ final class LspPlanning {
       }
     }
     if (result == null) {
-      throw new IOException("planner produced no finding event: " + Files.readString(output, StandardCharsets.UTF_8));
+      throw new IOException(
+          "planner produced no finding event: " + Files.readString(output, StandardCharsets.UTF_8));
     }
     var outputValue = JSON.createObjectNode();
     outputValue.set("findings", result);
@@ -55,7 +77,8 @@ final class LspPlanning {
     if (!plan.isEmpty()) {
       Path downgrades = site.resolve(plan).resolve("downgrades.json");
       if (Files.isRegularFile(downgrades)) {
-        outputValue.set("downgraded", JSON.readTree(Files.readAllBytes(downgrades)).path("entries"));
+        outputValue.set(
+            "downgraded", JSON.readTree(Files.readAllBytes(downgrades)).path("entries"));
       }
     }
     return outputValue;
@@ -66,15 +89,34 @@ final class LspPlanning {
     Path output = site.resolve("lowering.stdout");
     Path errors = site.resolve("lowering.stderr");
     String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-    var command = List.of(java, "-cp", classpath, "org.assemblyengine.engine.plan.LspOracle", site.toString(), snapshot, registry);
-    Process process = new ProcessBuilder(command).directory(site.toFile()).redirectOutput(output.toFile()).redirectError(errors.toFile()).start();
+    var command =
+        List.of(
+            java,
+            "-cp",
+            classpath,
+            "org.assemblyengine.engine.plan.LspOracle",
+            site.toString(),
+            snapshot,
+            registry);
+    Process process =
+        new ProcessBuilder(command)
+            .directory(site.toFile())
+            .redirectOutput(output.toFile())
+            .redirectError(errors.toFile())
+            .start();
     await(process);
     if (process.exitValue() != 0) {
-      throw new IOException("lowering oracle exited " + process.exitValue() + ": " + Files.readString(errors, StandardCharsets.UTF_8));
+      throw new IOException(
+          "lowering oracle exited "
+              + process.exitValue()
+              + ": "
+              + Files.readString(errors, StandardCharsets.UTF_8));
     }
     ObjectNode elements = JSON.createObjectNode();
     List<String> lines = Files.readAllLines(output, StandardCharsets.UTF_8);
-    if (lines.isEmpty() || !List.of("B", "U").contains(lines.getFirst()) || lines.getFirst().equals("U") && lines.size() != 1) {
+    if (lines.isEmpty()
+        || !List.of("B", "U").contains(lines.getFirst())
+        || lines.getFirst().equals("U") && lines.size() != 1) {
       throw new IOException("lowering oracle did not report its binding status");
     }
     elements.put("_bound", lines.getFirst().equals("B"));
@@ -86,7 +128,10 @@ final class LspPlanning {
         element.putArray("cells");
       } else if (fields.length == 7 && fields[0].equals("C") && elements.has(fields[1])) {
         ObjectNode cell = ((ObjectNode) elements.path(fields[1])).withArray("cells").addObject();
-        cell.putArray("at").add(Long.parseLong(fields[2])).add(Long.parseLong(fields[3])).add(Long.parseLong(fields[4]));
+        cell.putArray("at")
+            .add(Long.parseLong(fields[2]))
+            .add(Long.parseLong(fields[3]))
+            .add(Long.parseLong(fields[4]));
         cell.put("role", fields[5]);
         if (!fields[6].isEmpty()) {
           cell.put("block", fields[6]);
@@ -101,7 +146,11 @@ final class LspPlanning {
   /// Requires one stored file so fixture selector resolution has no accidental ambiguity.
   private static String selector(Path directory) throws IOException {
     try (Stream<Path> files = Files.list(directory)) {
-      List<Path> stored = files.filter(p -> p.getFileName().toString().endsWith(".json")).sorted(Comparator.comparing(Path::toString)).toList();
+      List<Path> stored =
+          files
+              .filter(p -> p.getFileName().toString().endsWith(".json"))
+              .sorted(Comparator.comparing(Path::toString))
+              .toList();
       if (stored.size() != 1) {
         throw new IOException("expected one stored selector in " + directory);
       }

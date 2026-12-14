@@ -1,5 +1,6 @@
 package fixture.positioned;
 
+import java.util.List;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Member;
@@ -11,14 +12,13 @@ import org.assemblyengine.extension.api.RoleDeclaration;
 import org.assemblyengine.extension.api.RuleDeclaration;
 import org.assemblyengine.extension.api.Scope;
 import org.assemblyengine.extension.api.SpatialClass;
-import java.util.List;
 
 /// The component of the finding positions fixtures. Its kinds `slab` and `crowd` set their `at` box
 /// to stone and have a `PositionedRule` each, `grounded` and `crowded`, that return the same
 /// problems for every element. Its kinds `lintel`, `post`, `stub` and `rail` set nothing: the first
-/// three refuse with a message, with none and with an empty one, and `rail` names a mark of `lintel`,
-/// so it depends on a refused element. `track` sweeps a rail with the slot `posts`, and the part
-/// kind `peg` refuses with a message.
+/// three refuse with a message, with none and with an empty one, and `rail` names a mark of
+/// `lintel`, so it depends on a refused element. `track` sweeps a rail with the slot `posts`, and
+/// the part kind `peg` refuses with a message.
 public final class Entry implements Component {
   @Override
   public void register(Registry registry) {
@@ -42,8 +42,7 @@ public final class Entry implements Component {
   }
 
   private static void kind(Registry registry, String name, List<Member> members, Kind lowerer) {
-    registry.elementKind(
-        new ElementKind(new Name(name), members, List.of(), List.of(), lowerer));
+    registry.elementKind(new ElementKind(new Name(name), members, List.of(), List.of(), lowerer));
   }
 
   private static void rule(Registry registry, String kind, String name, int mode) {

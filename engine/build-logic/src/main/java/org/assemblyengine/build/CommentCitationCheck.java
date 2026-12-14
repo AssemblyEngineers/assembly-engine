@@ -15,10 +15,12 @@ import org.gradle.api.tasks.TaskAction;
 
 /// Checks Java comments for citations that cannot stand alone with the source.
 public abstract class CommentCitationCheck extends DefaultTask {
-  private static final Pattern CITATION = Pattern.compile(
-      "\\bR-[A-Z]+-[0-9]+\\b|\\bsection\\s+[0-9]+(?:\\.[0-9]+)*\\b|\\b[\\w.-]+/[\\w./-]+\\.md\\b",
-      Pattern.CASE_INSENSITIVE);
-  private static final Pattern READS = Pattern.compile("\\b(?:reads|read by)\\b", Pattern.CASE_INSENSITIVE);
+  private static final Pattern CITATION =
+      Pattern.compile(
+          "\\bR-[A-Z]+-[0-9]+\\b|\\bsection\\s+[0-9]+(?:\\.[0-9]+)*\\b|\\b[\\w.-]+/[\\w./-]+\\.md\\b",
+          Pattern.CASE_INSENSITIVE);
+  private static final Pattern READS =
+      Pattern.compile("\\b(?:reads|read by)\\b", Pattern.CASE_INSENSITIVE);
 
   /// Java source files to inspect.
   @InputFiles
@@ -40,16 +42,25 @@ public abstract class CommentCitationCheck extends DefaultTask {
         var match = CITATION.matcher(text);
 
         while (match.find()) {
-          if (match.group().toLowerCase(java.util.Locale.ROOT).endsWith(".md") && describesRead(text, match.start(), match.end())) {
+          if (match.group().toLowerCase(java.util.Locale.ROOT).endsWith(".md")
+              && describesRead(text, match.start(), match.end())) {
             continue;
           }
 
           if (match.group().toLowerCase(java.util.Locale.ROOT).startsWith("section")
-              && text.substring(Math.max(0, match.start() - 16), match.start()).matches("(?s).*\\bRFC\\s+[0-9]+\\s+$")) {
+              && text.substring(Math.max(0, match.start() - 16), match.start())
+                  .matches("(?s).*\\bRFC\\s+[0-9]+\\s+$")) {
             continue;
           }
 
-          int line = (int) source.substring(0, comment.start() + match.start()).chars().filter(c -> c == '\n').count() + 1;
+          int line =
+              (int)
+                      source
+                          .substring(0, comment.start() + match.start())
+                          .chars()
+                          .filter(c -> c == '\n')
+                          .count()
+                  + 1;
           throw new GradleException(file + ":" + line + ": comment cites " + match.group());
         }
       }
@@ -64,12 +75,16 @@ public abstract class CommentCitationCheck extends DefaultTask {
     }
 
     int before = start;
-    while (before > commentStart && !(comments.charAt(before - 1) == '.' && Character.isWhitespace(comments.charAt(before)))) {
+    while (before > commentStart
+        && !(comments.charAt(before - 1) == '.'
+            && Character.isWhitespace(comments.charAt(before)))) {
       before--;
     }
 
     int after = end;
-    while (after < commentEnd && !(comments.charAt(after) == '.' && (after + 1 == commentEnd || Character.isWhitespace(comments.charAt(after + 1))))) {
+    while (after < commentEnd
+        && !(comments.charAt(after) == '.'
+            && (after + 1 == commentEnd || Character.isWhitespace(comments.charAt(after + 1))))) {
       after++;
     }
 
@@ -92,7 +107,10 @@ public abstract class CommentCitationCheck extends DefaultTask {
           var previous = result.getLast();
           String gap = source.substring(previous.end(), i);
 
-          if (previous.line() && gap.startsWith("\n") && gap.substring(1).isBlank() && !gap.substring(1).contains("\n")) {
+          if (previous.line()
+              && gap.startsWith("\n")
+              && gap.substring(1).isBlank()
+              && !gap.substring(1).contains("\n")) {
             result.set(result.size() - 1, new Comment(previous.start(), end, true));
             i = end;
             continue;

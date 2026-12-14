@@ -21,7 +21,9 @@ class ServeRuntimeConformanceTest {
 
   @Test
   void requiredSessionsRejectMissingOrEmpty() throws Exception {
-    assertEquals(ServeRuntimeConformance.SESSIONS, ServeRuntimeConformance.sessions(FIXTURES.resolve("serve")));
+    assertEquals(
+        ServeRuntimeConformance.SESSIONS,
+        ServeRuntimeConformance.sessions(FIXTURES.resolve("serve")));
     Path serve = Files.createDirectory(temporary.resolve("serve"));
     assertThrows(IOException.class, () -> ServeRuntimeConformance.sessions(serve));
     for (String name : ServeRuntimeConformance.SESSIONS) {
@@ -52,9 +54,11 @@ class ServeRuntimeConformanceTest {
   void parityRejectsDifferentFindings() throws Exception {
     var parity = observedPrint();
     publishFinding(parity);
-    var finding = JSON.readTree("""
-        [{"code":"AE2001","cause":"different","path":"decks.ae","message":"finding"}]
-        """);
+    var finding =
+        JSON.readTree(
+            """
+            [{"code":"AE2001","cause":"different","path":"decks.ae","message":"finding"}]
+            """);
     IOException failure = assertThrows(IOException.class, () -> parity.finish(() -> finding));
     assertTrue(failure.getMessage().contains("plan findings"));
   }
@@ -63,9 +67,11 @@ class ServeRuntimeConformanceTest {
   void parityMatchesGroupedFindings() throws Exception {
     var parity = observedPrint();
     publishFinding(parity);
-    var finding = JSON.readTree("""
-        [{"code":"AE2001","cause":"unknown","path":"decks.ae","message":"finding"}]
-        """);
+    var finding =
+        JSON.readTree(
+            """
+            [{"code":"AE2001","cause":"unknown","path":"decks.ae","message":"finding"}]
+            """);
     parity.finish(() -> finding);
   }
 
@@ -73,25 +79,33 @@ class ServeRuntimeConformanceTest {
   void diagnosedPathsMustBeClearedByTheNextCompile() throws Exception {
     var parity = observedPrint();
     publishFinding(parity);
-    var turn = new LspRuntimeCases.Turn(List.of(), List.of(), JSON.createObjectNode(), true, Optional.empty());
+    var turn =
+        new LspRuntimeCases.Turn(
+            List.of(), List.of(), JSON.createObjectNode(), true, Optional.empty());
     IOException failure = assertThrows(IOException.class, () -> parity.accept(turn, List.of()));
     assertTrue(failure.getMessage().contains("previously diagnosed path"));
     String uri = temporary.resolve("site/decks.ae").toUri().toASCIIString();
-    String clear = """
+    String clear =
+        """
         {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"%s","version":2,"diagnostics":[]}}
-        """.formatted(uri);
+        """
+            .formatted(uri);
     parity.accept(turn, List.of(clear));
     parity.finish(JSON::createArrayNode);
   }
 
   private void publishFinding(ServeRuntimeParity parity) throws Exception {
     String uri = temporary.resolve("site/decks.ae").toUri().toASCIIString();
-    String publication = """
+    String publication =
+        """
         {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"%s","version":2,
         "diagnostics":[{"code":"AE2001","data":{"cause":"unknown","name":null,"line":null,
         "column":null,"catalogMessage":"finding","cells":[],"cellsOmitted":0}}]}}
-        """.formatted(uri);
-    var turn = new LspRuntimeCases.Turn(List.of(), List.of(), JSON.createObjectNode(), true, Optional.empty());
+        """
+            .formatted(uri);
+    var turn =
+        new LspRuntimeCases.Turn(
+            List.of(), List.of(), JSON.createObjectNode(), true, Optional.empty());
     parity.accept(turn, List.of(publication));
   }
 

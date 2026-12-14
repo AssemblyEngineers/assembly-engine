@@ -11,12 +11,11 @@ import org.gradle.api.Task;
 /// What lets a gate that only reads files be up to date.
 ///
 /// A task that declares no output runs on every build, because Gradle has nothing to compare. A
-/// gate declares a stamp that its last action writes, so Gradle compares the task's declared
-/// inputs with those of the last run and skips it only when every one is byte for byte the same.
-/// The stamp is written only after the check returned, so a gate that failed has no stamp for its
-/// inputs and reruns, and a gate whose inputs changed back to a passing state is skipped only
-/// because it passed on exactly those bytes. The stamp's content is fixed, so it adds no
-/// nondeterminism.
+/// gate declares a stamp that its last action writes, so Gradle compares the task's declared inputs
+/// with those of the last run and skips it only when every one is byte for byte the same. The stamp
+/// is written only after the check returned, so a gate that failed has no stamp for its inputs and
+/// reruns, and a gate whose inputs changed back to a passing state is skipped only because it
+/// passed on exactly those bytes. The stamp's content is fixed, so it adds no nondeterminism.
 ///
 /// Gradle keeps the history of the last run that succeeded, so a run that fails leaves the passing
 /// state's inputs on record. The next plain run would equal that state and be skipped, though the
@@ -31,7 +30,13 @@ final class PassStamp {
   /// The actions are classes, not lambdas, because Gradle cannot track a lambda's implementation
   /// and a task with an untracked action is never up to date.
   static void declare(Task task) {
-    File stamp = task.getProject().getLayout().getBuildDirectory().file("gates/" + task.getName() + ".passed").get().getAsFile();
+    File stamp =
+        task.getProject()
+            .getLayout()
+            .getBuildDirectory()
+            .file("gates/" + task.getName() + ".passed")
+            .get()
+            .getAsFile();
     task.getOutputs().file(stamp).withPropertyName("passed");
     task.doFirst("forgetPass", new DeleteStamp(stamp));
     task.doLast("recordPass", new WriteStamp(stamp));

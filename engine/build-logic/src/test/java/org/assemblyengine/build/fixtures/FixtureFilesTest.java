@@ -21,9 +21,12 @@ class FixtureFilesTest {
 
     assertEquals("é two two!", files.read("nested/file"));
 
-    assertThrows(AssertionError.class, () -> files.replaceCreatingParents("nested/file", "missing", "x"));
-    assertThrows(UncheckedIOException.class, () -> files.appendCreatingParents("missing/file", "x"));
-    assertThrows(UncheckedIOException.class, () -> files.writeCreatingParents("nested/file/child", "x"));
+    assertThrows(
+        AssertionError.class, () -> files.replaceCreatingParents("nested/file", "missing", "x"));
+    assertThrows(
+        UncheckedIOException.class, () -> files.appendCreatingParents("missing/file", "x"));
+    assertThrows(
+        UncheckedIOException.class, () -> files.writeCreatingParents("nested/file/child", "x"));
     assertThrows(UncheckedIOException.class, () -> files.write("other/file", "x"));
   }
 }

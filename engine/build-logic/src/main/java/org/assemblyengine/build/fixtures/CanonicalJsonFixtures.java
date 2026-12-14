@@ -31,14 +31,18 @@ public final class CanonicalJsonFixtures {
   private static final String FINGERPRINT = "fingerprint.txt";
   private static final Pattern IDENTIFIER = Pattern.compile("R-[A-Z]+-[1-9]\\d*");
   private static final Pattern HEX = Pattern.compile("[ \\n]*([0-9a-f]{2}[ \\n]*)*");
-  private static final Set<String> TOP_LEVEL = Set.of(INDEX, ".gitattributes", "values", "refuse", "refuse-fingerprint");
+  private static final Set<String> TOP_LEVEL =
+      Set.of(INDEX, ".gitattributes", "values", "refuse", "refuse-fingerprint");
 
   private CanonicalJsonFixtures() {}
 
-  /// A kind of case: its directory, the heading of its table in the index, and the files a case
-  /// may hold.
+  /// A kind of case: its directory, the heading of its table in the index, and the files a case may
+  /// hold.
   private enum Kind {
-    VALUES("values", "Values", Set.of("input.json", "input.hex", "canonical.json", "canonical.hex", FINGERPRINT)),
+    VALUES(
+        "values",
+        "Values",
+        Set.of("input.json", "input.hex", "canonical.json", "canonical.hex", FINGERPRINT)),
     REFUSALS("refuse", "Refusals", Set.of("input.json", "input.hex")),
     FINGERPRINT_REFUSALS("refuse-fingerprint", "Fingerprint refusals", Set.of(FINGERPRINT));
 
@@ -63,7 +67,8 @@ public final class CanonicalJsonFixtures {
   private record RequirementInput(RequirementRow row, String cell, Set<String> defined) {}
 
   /// The files and findings for one fixture case.
-  private record CaseInput(Path directory, String path, List<String> files, List<Finding> findings) {}
+  private record CaseInput(
+      Path directory, String path, List<String> files, List<Finding> findings) {}
 
   /// The kind and case data used to check one fixture case.
   private record CaseCheckInput(Kind kind, CaseInput caseInput, Listed entry) {}
@@ -89,10 +94,14 @@ public final class CanonicalJsonFixtures {
       return List.of(new Finding(CONTRACT, 0, "the contract is missing"));
     }
     if (!Files.isRegularFile(fixtures.resolve(INDEX))) {
-      return List.of(new Finding(FIXTURES, 0, "there are no fixtures: the directory has no " + INDEX));
+      return List.of(
+          new Finding(FIXTURES, 0, "there are no fixtures: the directory has no " + INDEX));
     }
 
-    var index = new Markdown(FIXTURES + "/" + INDEX, Files.readString(fixtures.resolve(INDEX), StandardCharsets.UTF_8));
+    var index =
+        new Markdown(
+            FIXTURES + "/" + INDEX,
+            Files.readString(fixtures.resolve(INDEX), StandardCharsets.UTF_8));
     var findings = new ArrayList<Finding>();
     Set<String> defined = defined(contract, findings);
 
@@ -107,12 +116,15 @@ public final class CanonicalJsonFixtures {
       Path directory = fixtures.resolve(kind.directory);
       List<String> cases = Files.isDirectory(directory) ? list(directory) : List.of();
       if (cases.isEmpty()) {
-        findings.add(new Finding(FIXTURES + "/" + kind.directory, 0, "there are no cases of this kind"));
+        findings.add(
+            new Finding(FIXTURES + "/" + kind.directory, 0, "there are no cases of this kind"));
       }
 
       for (String name : listed.keySet()) {
         if (!cases.contains(name)) {
-          findings.add(index.finding(listed.get(name).row().line(), "`" + name + "` is listed but has no directory"));
+          findings.add(
+              index.finding(
+                  listed.get(name).row().line(), "`" + name + "` is listed but has no directory"));
         }
       }
 
@@ -120,13 +132,15 @@ public final class CanonicalJsonFixtures {
         String path = FIXTURES + "/" + kind.directory + "/" + name;
         Listed entry = listed.get(name);
         if (entry == null) {
-          findings.add(new Finding(path, 0, "has no row under `## " + kind.heading + "` in " + INDEX));
+          findings.add(
+              new Finding(path, 0, "has no row under `## " + kind.heading + "` in " + INDEX));
         }
         if (!Files.isDirectory(directory.resolve(name))) {
           findings.add(new Finding(path, 0, "a case is a directory"));
           continue;
         }
-        var caseInput = new CaseInput(directory.resolve(name), path, list(directory.resolve(name)), findings);
+        var caseInput =
+            new CaseInput(directory.resolve(name), path, list(directory.resolve(name)), findings);
         checkCase(new CaseCheckInput(kind, caseInput, entry));
       }
     }
@@ -146,15 +160,28 @@ public final class CanonicalJsonFixtures {
   }
 
   // The rows of a kind's table, by case name, reporting each malformed row.
-  private static Map<String, Listed> listed(Markdown index, Kind kind, Set<String> defined, List<Finding> findings) {
+  private static Map<String, Listed> listed(
+      Markdown index, Kind kind, Set<String> defined, List<Finding> findings) {
     var listed = new TreeMap<String, Listed>();
     Optional<Markdown.Heading> heading = index.heading(2, kind.heading);
-    List<String> columns = kind == Kind.REFUSALS ? List.of("Case", "Refused at", "Requirements") : List.of("Case", "Requirements");
+    List<String> columns =
+        kind == Kind.REFUSALS
+            ? List.of("Case", "Refused at", "Requirements")
+            : List.of("Case", "Requirements");
     Optional<Markdown.Table> table =
-        heading.flatMap(
-            h -> index.tables(index.section(h)).stream().filter(t -> columns.stream().allMatch(c -> t.column(c).isPresent())).findFirst());
+        heading.flatMap(h ->
+            index.tables(index.section(h)).stream()
+                .filter(t -> columns.stream().allMatch(c -> t.column(c).isPresent()))
+                .findFirst());
     if (table.isEmpty()) {
-      findings.add(index.finding(0, "needs a table with " + String.join(", ", columns) + " columns under `## " + kind.heading + "`"));
+      findings.add(
+          index.finding(
+              0,
+              "needs a table with "
+                  + String.join(", ", columns)
+                  + " columns under `## "
+                  + kind.heading
+                  + "`"));
       return listed;
     }
 
@@ -167,10 +194,13 @@ public final class CanonicalJsonFixtures {
       }
 
       var requirementRow = new RequirementRow(index, row, findings);
-      checkRequirements(new RequirementInput(requirementRow, row.cell(table.get().column("Requirements").orElseThrow()), defined));
+      checkRequirements(
+          new RequirementInput(
+              requirementRow, row.cell(table.get().column("Requirements").orElseThrow()), defined));
       Optional<ReferenceJson.Stage> stage = Optional.empty();
       if (kind == Kind.REFUSALS) {
-        stage = stage(index, row, row.cell(table.get().column("Refused at").orElseThrow()), findings);
+        stage =
+            stage(index, row, row.cell(table.get().column("Refused at").orElseThrow()), findings);
       }
       if (listed.putIfAbsent(name.get(), new Listed(row, stage)) != null) {
         findings.add(index.finding(row.line(), "`" + name.get() + "` is listed twice"));
@@ -182,23 +212,47 @@ public final class CanonicalJsonFixtures {
 
   private static void checkRequirements(RequirementInput input) {
     if (input.cell().isBlank()) {
-      input.row().findings().add(input.row().index().finding(input.row().row().line(), "a case must cite at least one requirement"));
+      input
+          .row()
+          .findings()
+          .add(
+              input
+                  .row()
+                  .index()
+                  .finding(input.row().row().line(), "a case must cite at least one requirement"));
       return;
     }
 
     for (String part : input.cell().split(",")) {
       Optional<String> id = Markdown.codeSpan(part).filter(input.defined()::contains);
       if (id.isEmpty()) {
-        input.row().findings().add(input.row().index().finding(input.row().row().line(), part.strip() + " is not a requirement id that " + CONTRACT + " defines"));
+        input
+            .row()
+            .findings()
+            .add(
+                input
+                    .row()
+                    .index()
+                    .finding(
+                        input.row().row().line(),
+                        part.strip() + " is not a requirement id that " + CONTRACT + " defines"));
       }
     }
   }
 
-  private static Optional<ReferenceJson.Stage> stage(Markdown index, Markdown.Row row, String cell, List<Finding> findings) {
+  private static Optional<ReferenceJson.Stage> stage(
+      Markdown index, Markdown.Row row, String cell, List<Finding> findings) {
     Optional<String> label = Markdown.codeSpan(cell);
-    Optional<ReferenceJson.Stage> stage = label.flatMap(value -> Arrays.stream(ReferenceJson.Stage.values()).filter(s -> s.label().equals(value)).findFirst());
+    Optional<ReferenceJson.Stage> stage =
+        label.flatMap(value ->
+            Arrays.stream(ReferenceJson.Stage.values())
+                .filter(s -> s.label().equals(value))
+                .findFirst());
     if (stage.isEmpty()) {
-      findings.add(index.finding(row.line(), "the stage must be `utf-8`, `json`, `value` or `canonical`, not " + cell));
+      findings.add(
+          index.finding(
+              row.line(),
+              "the stage must be `utf-8`, `json`, `value` or `canonical`, not " + cell));
     }
     return stage;
   }
@@ -209,18 +263,28 @@ public final class CanonicalJsonFixtures {
     List<String> files = caseInput.files();
     for (String file : files) {
       if (!kind.files.contains(file)) {
-        caseInput.findings().add(new Finding(caseInput.path() + "/" + file, 0, "is not a file a " + kind.directory + " case holds"));
+        caseInput
+            .findings()
+            .add(
+                new Finding(
+                    caseInput.path() + "/" + file,
+                    0,
+                    "is not a file a " + kind.directory + " case holds"));
       }
     }
 
     switch (kind) {
-      case VALUES -> checkValue(caseInput.directory(), caseInput.path(), files, caseInput.findings());
+      case VALUES ->
+          checkValue(caseInput.directory(), caseInput.path(), files, caseInput.findings());
       case REFUSALS -> checkRefusal(new RefusalInput(caseInput, input.entry()));
-      case FINGERPRINT_REFUSALS -> checkFingerprintRefusal(caseInput.directory(), caseInput.path(), files, caseInput.findings());
+      case FINGERPRINT_REFUSALS ->
+          checkFingerprintRefusal(
+              caseInput.directory(), caseInput.path(), files, caseInput.findings());
     }
   }
 
-  private static void checkValue(Path directory, String path, List<String> files, List<Finding> findings) throws IOException {
+  private static void checkValue(
+      Path directory, String path, List<String> files, List<Finding> findings) throws IOException {
     var caseInput = new CaseInput(directory, path, files, findings);
     Optional<byte[]> canonical = bytes(new BytesInput(caseInput, "canonical", Presence.REQUIRED));
     if (canonical.isEmpty()) {
@@ -230,7 +294,8 @@ public final class CanonicalJsonFixtures {
     try {
       ReferenceJson.read(canonical.get());
     } catch (ReferenceJson.Refused refused) {
-      findings.add(new Finding(path, 0, "the canonical bytes are refused at " + refused.getMessage()));
+      findings.add(
+          new Finding(path, 0, "the canonical bytes are refused at " + refused.getMessage()));
     }
 
     Optional<byte[]> input = bytes(new BytesInput(caseInput, "input", Presence.OPTIONAL));
@@ -238,7 +303,12 @@ public final class CanonicalJsonFixtures {
       byte[] written = ReferenceJson.write(ReferenceJson.parse(input.orElse(canonical.get())));
       if (!Arrays.equals(written, canonical.get())) {
         findings.add(
-            new Finding(path, 0, "the canonical bytes of the input are " + new String(written, StandardCharsets.UTF_8) + ", not the canonical file"));
+            new Finding(
+                path,
+                0,
+                "the canonical bytes of the input are "
+                    + new String(written, StandardCharsets.UTF_8)
+                    + ", not the canonical file"));
       }
     } catch (ReferenceJson.Refused refused) {
       findings.add(new Finding(path, 0, "the input is refused at " + refused.getMessage()));
@@ -250,8 +320,14 @@ public final class CanonicalJsonFixtures {
     }
 
     String expected = ReferenceJson.fingerprint(canonical.get());
-    if (!Arrays.equals(Files.readAllBytes(directory.resolve(FINGERPRINT)), expected.getBytes(StandardCharsets.US_ASCII))) {
-      findings.add(new Finding(path + "/" + FINGERPRINT, 0, "must be exactly " + expected + " with no final newline"));
+    if (!Arrays.equals(
+        Files.readAllBytes(directory.resolve(FINGERPRINT)),
+        expected.getBytes(StandardCharsets.US_ASCII))) {
+      findings.add(
+          new Finding(
+              path + "/" + FINGERPRINT,
+              0,
+              "must be exactly " + expected + " with no final newline"));
     }
   }
 
@@ -264,27 +340,43 @@ public final class CanonicalJsonFixtures {
 
     try {
       ReferenceJson.read(input.get());
-      caseInput.findings().add(new Finding(caseInput.path(), 0, "the input is canonical JSON, which a reader accepts"));
+      caseInput
+          .findings()
+          .add(
+              new Finding(
+                  caseInput.path(), 0, "the input is canonical JSON, which a reader accepts"));
     } catch (ReferenceJson.Refused refused) {
-      Optional<ReferenceJson.Stage> expected = refusal.entry() == null ? Optional.empty() : refusal.entry().stage();
+      Optional<ReferenceJson.Stage> expected =
+          refusal.entry() == null ? Optional.empty() : refusal.entry().stage();
       if (expected.isPresent() && expected.get() != refused.stage()) {
-        caseInput.findings().add(
-            new Finding(caseInput.path(), 0, "is listed as refused at `" + expected.get().label() + "` but is refused at " + refused.getMessage()));
+        caseInput
+            .findings()
+            .add(
+                new Finding(
+                    caseInput.path(),
+                    0,
+                    "is listed as refused at `"
+                        + expected.get().label()
+                        + "` but is refused at "
+                        + refused.getMessage()));
       }
     }
   }
 
-  private static void checkFingerprintRefusal(Path directory, String path, List<String> files, List<Finding> findings) throws IOException {
+  private static void checkFingerprintRefusal(
+      Path directory, String path, List<String> files, List<Finding> findings) throws IOException {
     if (!files.contains(FINGERPRINT)) {
       findings.add(new Finding(path, 0, "has no " + FINGERPRINT));
       return;
     }
     if (ReferenceJson.isFingerprint(Files.readAllBytes(directory.resolve(FINGERPRINT)))) {
-      findings.add(new Finding(path + "/" + FINGERPRINT, 0, "is a fingerprint, which a reader accepts"));
+      findings.add(
+          new Finding(path + "/" + FINGERPRINT, 0, "is a fingerprint, which a reader accepts"));
     }
   }
 
-  // A case's `<stem>.json` or `<stem>.hex` as bytes, reporting a missing, doubled or malformed file.
+  // A case's `<stem>.json` or `<stem>.hex` as bytes, reporting a missing, doubled or malformed
+  // file.
   private static Optional<byte[]> bytes(BytesInput input) throws IOException {
     CaseInput caseInput = input.caseInput();
     String stem = input.stem();
@@ -292,7 +384,9 @@ public final class CanonicalJsonFixtures {
     boolean json = files.contains(stem + ".json");
     boolean hex = files.contains(stem + ".hex");
     if (json && hex) {
-      caseInput.findings().add(new Finding(caseInput.path(), 0, "has both " + stem + ".json and " + stem + ".hex"));
+      caseInput
+          .findings()
+          .add(new Finding(caseInput.path(), 0, "has both " + stem + ".json and " + stem + ".hex"));
       return Optional.empty();
     }
     if (json) {
@@ -300,15 +394,24 @@ public final class CanonicalJsonFixtures {
     }
     if (!hex) {
       if (input.presence() == Presence.REQUIRED) {
-        caseInput.findings().add(new Finding(caseInput.path(), 0, "has no " + stem + ".json or " + stem + ".hex"));
+        caseInput
+            .findings()
+            .add(new Finding(caseInput.path(), 0, "has no " + stem + ".json or " + stem + ".hex"));
       }
       return Optional.empty();
     }
-    // ISO 8859-1 reads any bytes, so a stray byte is reported by the pattern, not as an I/O failure.
-    String text = Files.readString(caseInput.directory().resolve(stem + ".hex"), StandardCharsets.ISO_8859_1);
+    // ISO 8859-1 reads any bytes, so a stray byte is reported by the pattern, not as an I/O
+    // failure.
+    String text =
+        Files.readString(caseInput.directory().resolve(stem + ".hex"), StandardCharsets.ISO_8859_1);
     if (!HEX.matcher(text).matches()) {
-      caseInput.findings().add(
-          new Finding(caseInput.path() + "/" + stem + ".hex", 0, "must hold pairs of lowercase hexadecimal digits separated by spaces or line feeds"));
+      caseInput
+          .findings()
+          .add(
+              new Finding(
+                  caseInput.path() + "/" + stem + ".hex",
+                  0,
+                  "must hold pairs of lowercase hexadecimal digits separated by spaces or line feeds"));
       return Optional.empty();
     }
     return Optional.of(HexFormat.of().parseHex(text.replace(" ", "").replace("\n", "")));

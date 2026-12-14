@@ -20,13 +20,15 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 
-/// Computes editor examples from grammar trees, fixture registrations and the stored block registry.
+/// Computes editor examples from grammar trees, fixture registrations and the stored block
+/// registry.
 final class LspEditorFixtures {
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final String URI = "file:///site/";
   private static final String LIBRARIES = ".ae/libraries/";
   private static final Comparator<String> ORDER = ReferenceJson::compareCodePoints;
-  private static final Pattern HEADER = Pattern.compile("([a-z][a-z0-9_]*)\\s+([a-z][a-z0-9_]*)\\s*\\{");
+  private static final Pattern HEADER =
+      Pattern.compile("([a-z][a-z0-9_]*)\\s+([a-z][a-z0-9_]*)\\s*\\{");
   private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9_]*");
   private static final Pattern MEMBER_PREFIX = Pattern.compile("[a-z][a-z0-9_]*$");
   private static final String ASSIGNMENT = "([a-z][a-z0-9_]*)\\s*=\\s*";
@@ -47,7 +49,14 @@ final class LspEditorFixtures {
   }
 
   /// A declared element and the grammar nodes that locate its block, name and typed references.
-  private record Block(String path, String text, String kind, String name, Ebnf.Symbol node, Ebnf.Symbol declaration, List<Reference> references) {
+  private record Block(
+      String path,
+      String text,
+      String kind,
+      String name,
+      Ebnf.Symbol node,
+      Ebnf.Symbol declaration,
+      List<Reference> references) {
     Block {
       references = List.copyOf(references);
     }
@@ -72,8 +81,13 @@ final class LspEditorFixtures {
     register("downgrade", "kernel", "codes:RESOURCE_ID");
     register("view", "kernel", "box:BOX");
 
-    String siteText = Files.isRegularFile(site.resolve("site.ae")) ? Files.readString(site.resolve("site.ae"), StandardCharsets.UTF_8) : "";
-    Path declarations = FixtureRoots.resolve(inputs.repository(), "engine/conformance/fixtures/lowering/base/kinds.txt");
+    String siteText =
+        Files.isRegularFile(site.resolve("site.ae"))
+            ? Files.readString(site.resolve("site.ae"), StandardCharsets.UTF_8)
+            : "";
+    Path declarations =
+        FixtureRoots.resolve(
+            inputs.repository(), "engine/conformance/fixtures/lowering/base/kinds.txt");
     if (Files.isRegularFile(declarations)) {
       for (String row : Files.readAllLines(declarations, StandardCharsets.UTF_8)) {
         String[] words = row.split(" ", 3);
@@ -123,7 +137,10 @@ final class LspEditorFixtures {
         String name = Language.spelling(text, Language.all(member, "Name").getFirst());
         List<Ebnf.Symbol> strings = Language.all(member, "String");
         if ("DATA_FILE".equals(kind.members().get(name)) && strings.size() == 1) {
-          String path = dataPath(block.path(), JSON.readTree(Language.spelling(text, strings.getFirst())).asString());
+          String path =
+              dataPath(
+                  block.path(),
+                  JSON.readTree(Language.spelling(text, strings.getFirst())).asString());
           if (!excludedInput(path)) paths.add(path);
         }
       }
@@ -170,14 +187,20 @@ final class LspEditorFixtures {
       if (kind == null) {
         throw new IOException("bound element kind is not registered: " + block.kind());
       }
-      var element = JSON.createObjectNode().put("path", block.path()).put("name", block.name())
-          .put("kind", block.kind()).put("component", kind.component());
+      var element =
+          JSON.createObjectNode()
+              .put("path", block.path())
+              .put("name", block.name())
+              .put("kind", block.kind())
+              .put("component", kind.component());
       element.set("range", location(block, block.node()).path("range"));
       entries.add(element);
     }
-    entries.sort(Comparator.comparing((JsonNode entry) -> entry.path("path").asString(), ORDER)
-        .thenComparingInt(entry -> entry.path("range").path("start").path("line").asInt())
-        .thenComparingInt(entry -> entry.path("range").path("start").path("character").asInt()));
+    entries.sort(
+        Comparator.comparing((JsonNode entry) -> entry.path("path").asString(), ORDER)
+            .thenComparingInt(entry -> entry.path("range").path("start").path("line").asInt())
+            .thenComparingInt(
+                entry -> entry.path("range").path("start").path("character").asInt()));
     return JSON.valueToTree(entries);
   }
 
@@ -277,7 +300,8 @@ final class LspEditorFixtures {
     return new CompletionContext(kind, before.substring(boundary).stripLeading());
   }
 
-  /// Keeps string offsets aligned with the original text so completion can still read value prefixes.
+  /// Keeps string offsets aligned with the original text so completion can still read value
+  /// prefixes.
   private static String maskStringsAndComments(String before) {
     char[] masked = before.toCharArray();
     boolean quoted = false;
@@ -310,7 +334,9 @@ final class LspEditorFixtures {
 
   /// Reads registered block ids from the registry's string values and object keys.
   private static void collectIds(JsonNode node, String prefix, Map<String, JsonNode> values) {
-    if (node.isString() && node.asString().startsWith(prefix) && node.asString().matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) {
+    if (node.isString()
+        && node.asString().startsWith(prefix)
+        && node.asString().matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) {
       values.put(node.asString(), item(node.asString(), 12, "RESOURCE_ID"));
     } else if (node.isObject()) {
       for (var member : node.properties()) {
@@ -465,9 +491,10 @@ final class LspEditorFixtures {
         }
       }
     }
-    locations.sort(Comparator.comparing((JsonNode n) -> n.path("uri").asString(), ORDER)
-        .thenComparingInt(n -> n.path("range").path("start").path("line").asInt())
-        .thenComparingInt(n -> n.path("range").path("start").path("character").asInt()));
+    locations.sort(
+        Comparator.comparing((JsonNode n) -> n.path("uri").asString(), ORDER)
+            .thenComparingInt(n -> n.path("range").path("start").path("line").asInt())
+            .thenComparingInt(n -> n.path("range").path("start").path("character").asInt()));
     locations.forEach(result::add);
     return result;
   }
@@ -477,7 +504,11 @@ final class LspEditorFixtures {
     var blocks = new ArrayList<Block>();
     List<String> paths;
     try (Stream<Path> files = Files.walk(site)) {
-      paths = files.filter(Files::isRegularFile).map(p -> site.relativize(p).toString().replace('\\', '/')).toList();
+      paths =
+          files
+              .filter(Files::isRegularFile)
+              .map(p -> site.relativize(p).toString().replace('\\', '/'))
+              .toList();
     }
     var libraries = new ArrayList<String>();
     Path lock = site.resolve("ae.lock");
@@ -505,20 +536,26 @@ final class LspEditorFixtures {
         Kind kind = kinds.get(kindName);
         if (kind != null) {
           for (Ebnf.Symbol member : Language.all(block, "member")) {
-            String memberName = Language.spelling(parsed.source().text(), Language.all(member, "Name").getFirst());
+            String memberName =
+                Language.spelling(parsed.source().text(), Language.all(member, "Name").getFirst());
             List<Ebnf.Symbol> strings = Language.all(member, "String");
             List<Ebnf.Symbol> words = Language.all(member, "Word");
-            if ("ELEMENT".equals(kind.members().get(memberName)) && strings.size() + words.size() == 1) {
+            if ("ELEMENT".equals(kind.members().get(memberName))
+                && strings.size() + words.size() == 1) {
               if (strings.size() == 1) {
                 String quoted = Language.spelling(parsed.source().text(), strings.getFirst());
                 references.add(new Reference(JSON.readTree(quoted).asString(), strings.getFirst()));
               } else {
-                references.add(new Reference(Language.spelling(parsed.source().text(), words.getFirst()), words.getFirst()));
+                references.add(
+                    new Reference(
+                        Language.spelling(parsed.source().text(), words.getFirst()),
+                        words.getFirst()));
               }
             }
           }
         }
-        blocks.add(new Block(path, text, kindName, name, block, names.get(1), List.copyOf(references)));
+        blocks.add(
+            new Block(path, text, kindName, name, block, names.get(1), List.copyOf(references)));
       }
     }
     return List.copyOf(blocks);
@@ -539,7 +576,12 @@ final class LspEditorFixtures {
   /// Converts a grammar token or block to a document location.
   private JsonNode location(Block block, Ebnf.Symbol node) {
     var location = JSON.createObjectNode().put("uri", URI + block.path());
-    location.set("range", span(block.text(), block.text().offsetByCodePoints(0, node.start()), block.text().offsetByCodePoints(0, node.end())));
+    location.set(
+        "range",
+        span(
+            block.text(),
+            block.text().offsetByCodePoints(0, node.start()),
+            block.text().offsetByCodePoints(0, node.end())));
     return location;
   }
 
@@ -576,7 +618,9 @@ final class LspEditorFixtures {
         start = i + 1;
       }
     }
-    return JSON.createObjectNode().put("line", line).put("character", utf32 ? text.codePointCount(start, offset) : offset - start);
+    return JSON.createObjectNode()
+        .put("line", line)
+        .put("character", utf32 ? text.codePointCount(start, offset) : offset - start);
   }
 
   /// Clamps a character past its line's end as the protocol requires.
@@ -588,6 +632,8 @@ final class LspEditorFixtures {
     int newline = text.indexOf('\n', start);
     int end = newline < 0 ? text.length() : newline;
     int count = position.path("character").asInt();
-    return utf32 ? text.offsetByCodePoints(start, Math.min(count, text.codePointCount(start, end))) : Math.min(end, start + count);
+    return utf32
+        ? text.offsetByCodePoints(start, Math.min(count, text.codePointCount(start, end)))
+        : Math.min(end, start + count);
   }
 }

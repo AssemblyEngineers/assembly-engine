@@ -42,19 +42,40 @@ public final class LspRuntimeProcess implements AutoCloseable {
     this(command, directory, timeout, observation, null);
   }
 
-  LspRuntimeProcess(List<String> command, Path directory, Duration timeout, Observation observation,
-      LspOperationObserver.DescendantLaunch descendants) throws IOException {
+  LspRuntimeProcess(
+      List<String> command,
+      Path directory,
+      Duration timeout,
+      Observation observation,
+      LspOperationObserver.DescendantLaunch descendants)
+      throws IOException {
     this(command, directory, timeout, observation, descendants, false);
   }
 
-  LspRuntimeProcess(List<String> command, Path directory, Duration timeout, Observation observation,
-      LspOperationObserver.DescendantLaunch descendants, boolean holdCompileChild) throws IOException {
+  LspRuntimeProcess(
+      List<String> command,
+      Path directory,
+      Duration timeout,
+      Observation observation,
+      LspOperationObserver.DescendantLaunch descendants,
+      boolean holdCompileChild)
+      throws IOException {
     this.timeout = timeout;
-    observer = observation != Observation.DISABLED
-        ? new LspOperationObserver(command, directory, timeout, descendants,
-            observation == Observation.ISOLATED, observation == Observation.ISOLATED, holdCompileChild) : null;
-    process = observation != Observation.DISABLED
-        ? observer.process() : new ProcessBuilder(command).directory(directory.toFile()).start();
+    observer =
+        observation != Observation.DISABLED
+            ? new LspOperationObserver(
+                command,
+                directory,
+                timeout,
+                descendants,
+                observation == Observation.ISOLATED,
+                observation == Observation.ISOLATED,
+                holdCompileChild)
+            : null;
+    process =
+        observation != Observation.DISABLED
+            ? observer.process()
+            : new ProcessBuilder(command).directory(directory.toFile()).start();
     stderr = readers.submit(() -> drain(process.getErrorStream()));
   }
 
@@ -77,15 +98,17 @@ public final class LspRuntimeProcess implements AutoCloseable {
     var framed = new ByteArrayOutputStream();
     for (String payload : payloads) {
       byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
-      byte[] header = ("Content-Length: " + bytes.length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII);
+      byte[] header =
+          ("Content-Length: " + bytes.length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII);
       framed.write(header);
       framed.write(bytes);
     }
-    await(readers.submit(() -> {
-      process.getOutputStream().write(framed.toByteArray());
-      process.getOutputStream().flush();
-      return Boolean.TRUE;
-    }));
+    await(
+        readers.submit(() -> {
+          process.getOutputStream().write(framed.toByteArray());
+          process.getOutputStream().flush();
+          return Boolean.TRUE;
+        }));
   }
 
   /// Reads one framed body within the configured deadline.
@@ -122,7 +145,8 @@ public final class LspRuntimeProcess implements AutoCloseable {
     String diagnostics = await(stderr);
     int actual = process.exitValue();
     if (actual != expected) {
-      throw new IOException("server exited " + actual + ", expected " + expected + "; stderr: " + diagnostics);
+      throw new IOException(
+          "server exited " + actual + ", expected " + expected + "; stderr: " + diagnostics);
     }
     if (read().isPresent()) {
       throw new IOException("unexpected frame after last expected output; stderr: " + diagnostics);

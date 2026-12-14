@@ -23,7 +23,8 @@ import org.gradle.testkit.runner.TaskOutcome;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/// Exercises real generation task inputs, consumer reruns, missing outputs and failed success stamps.
+/// Exercises real generation task inputs, consumer reruns, missing outputs and failed success
+/// stamps.
 class FixtureJarsInputsTest {
   @TempDir Path temp;
 
@@ -34,19 +35,33 @@ class FixtureJarsInputsTest {
     BuildResult initial = run("resource-control", () -> build.succeeds(":consumer:test"));
     assertEquals(TaskOutcome.SUCCESS, initial.task(":fixtureJars").getOutcome());
     String first = fingerprint(fixture);
-    assertEquals(TaskOutcome.UP_TO_DATE, run("resource-unchanged", () -> build.succeeds(":consumer:test")).task(":fixtureJars").getOutcome());
+    assertEquals(
+        TaskOutcome.UP_TO_DATE,
+        run("resource-unchanged", () -> build.succeeds(":consumer:test"))
+            .task(":fixtureJars")
+            .getOutcome());
 
     fixture.write(FixtureJarTestRepository.RESOURCE, "changed\n");
-    updateDigest(fixture, FixtureJarTestRepository.expected(FixtureJarTestRepository.PAYLOAD), FixtureJarTestRepository.expected("changed\n"));
+    updateDigest(
+        fixture,
+        FixtureJarTestRepository.expected(FixtureJarTestRepository.PAYLOAD),
+        FixtureJarTestRepository.expected("changed\n"));
     BuildResult changed = run("resource-changed", () -> build.succeeds(":consumer:test"));
 
     assertEquals(TaskOutcome.SUCCESS, changed.task(":fixtureJars").getOutcome());
     assertEquals(TaskOutcome.SUCCESS, changed.task(":consumer:test").getOutcome());
     assertNotEquals(first, fingerprint(fixture));
-    assertEquals(TaskOutcome.UP_TO_DATE, run("resource-changed-unchanged", () -> build.succeeds(":consumer:test")).task(":consumer:test").getOutcome());
+    assertEquals(
+        TaskOutcome.UP_TO_DATE,
+        run("resource-changed-unchanged", () -> build.succeeds(":consumer:test"))
+            .task(":consumer:test")
+            .getOutcome());
 
     fixture.write(FixtureJarTestRepository.RESOURCE, FixtureJarTestRepository.PAYLOAD);
-    updateDigest(fixture, FixtureJarTestRepository.expected("changed\n"), FixtureJarTestRepository.expected(FixtureJarTestRepository.PAYLOAD));
+    updateDigest(
+        fixture,
+        FixtureJarTestRepository.expected("changed\n"),
+        FixtureJarTestRepository.expected(FixtureJarTestRepository.PAYLOAD));
     run("resource-restored", () -> build.succeeds(":consumer:test"));
     assertEquals(first, fingerprint(fixture));
   }
@@ -58,20 +73,34 @@ class FixtureJarsInputsTest {
     run("metadata-control", () -> build.succeeds(":consumer:test"));
     String first = fingerprint(fixture);
     String recipe = Files.readString(fixture.manifest(), StandardCharsets.UTF_8);
-    fixture.write("engine/conformance/jars.json", recipe.replace("\"flags\": 2048", "\"flags\": 0"));
+    fixture.write(
+        "engine/conformance/jars.json", recipe.replace("\"flags\": 2048", "\"flags\": 0"));
     int noFlags = 0;
-    byte[] changedArchive = FixtureJarTestRepository.expected(FixtureJarTestRepository.ENTRY,
-        FixtureJarTestRepository.PAYLOAD.getBytes(StandardCharsets.UTF_8), noFlags);
-    updateDigest(fixture, FixtureJarTestRepository.expected(FixtureJarTestRepository.PAYLOAD), changedArchive);
+    byte[] changedArchive =
+        FixtureJarTestRepository.expected(
+            FixtureJarTestRepository.ENTRY,
+            FixtureJarTestRepository.PAYLOAD.getBytes(StandardCharsets.UTF_8),
+            noFlags);
+    updateDigest(
+        fixture,
+        FixtureJarTestRepository.expected(FixtureJarTestRepository.PAYLOAD),
+        changedArchive);
 
     BuildResult changed = run("metadata-changed", () -> build.succeeds(":consumer:test"));
 
     assertEquals(TaskOutcome.SUCCESS, changed.task(":fixtureJars").getOutcome());
     assertEquals(TaskOutcome.SUCCESS, changed.task(":consumer:test").getOutcome());
     assertNotEquals(first, fingerprint(fixture));
-    assertEquals(TaskOutcome.UP_TO_DATE, run("metadata-unchanged", () -> build.succeeds(":consumer:test")).task(":fixtureJars").getOutcome());
+    assertEquals(
+        TaskOutcome.UP_TO_DATE,
+        run("metadata-unchanged", () -> build.succeeds(":consumer:test"))
+            .task(":fixtureJars")
+            .getOutcome());
 
-    updateDigest(fixture, changedArchive, FixtureJarTestRepository.expected(FixtureJarTestRepository.PAYLOAD));
+    updateDigest(
+        fixture,
+        changedArchive,
+        FixtureJarTestRepository.expected(FixtureJarTestRepository.PAYLOAD));
     fixture.write("engine/conformance/jars.json", recipe);
     run("metadata-restored", () -> build.succeeds(":consumer:test"));
     assertEquals(first, fingerprint(fixture));
@@ -80,32 +109,58 @@ class FixtureJarsInputsTest {
   @Test
   void javaChangesRecompileWithoutReusingAnEarlierClassMap() throws IOException {
     var fixture = new FixtureJarTestRepository(temp);
-    String source = "package example; public final class Entry { public int value() { return 1; } }\n";
+    String source =
+        "package example; public final class Entry { public int value() { return 1; } }\n";
     fixture.write("engine/conformance/jar-inputs/java/example/Entry.java", source);
-    String recipe = fixture.recipe().replace("\"units\": {}", """
-        "units": {"entry":{"sources":["engine/conformance/jar-inputs/java"],"classpath":[],"compiler":"release25"}}
-        """.strip()).replace("\"name\": \"payload.txt\"", "\"name\": \"example/Entry.class\"")
-        .replace("{\"file\": \"engine/conformance/jar-inputs/value.txt\"}", "{\"class\":{\"unit\":\"entry\",\"path\":\"example/Entry.class\"}}");
+    String recipe =
+        fixture
+            .recipe()
+            .replace(
+                "\"units\": {}",
+                """
+                "units": {"entry":{"sources":["engine/conformance/jar-inputs/java"],"classpath":[],"compiler":"release25"}}
+                """
+                    .strip())
+            .replace("\"name\": \"payload.txt\"", "\"name\": \"example/Entry.class\"")
+            .replace(
+                "{\"file\": \"engine/conformance/jar-inputs/value.txt\"}",
+                "{\"class\":{\"unit\":\"entry\",\"path\":\"example/Entry.class\"}}");
     fixture.write("engine/conformance/jars.json", recipe);
     int utf8 = 2048;
-    byte[] firstClass = independentClass(fixture.repository().resolve("engine/conformance/jar-inputs/java/example/Entry.java"), temp.resolve("control-first"));
-    byte[] firstArchive = FixtureJarTestRepository.expected("example/Entry.class", firstClass, utf8);
-    updateDigest(fixture, FixtureJarTestRepository.expected(FixtureJarTestRepository.PAYLOAD), firstArchive);
+    byte[] firstClass =
+        independentClass(
+            fixture.repository().resolve("engine/conformance/jar-inputs/java/example/Entry.java"),
+            temp.resolve("control-first"));
+    byte[] firstArchive =
+        FixtureJarTestRepository.expected("example/Entry.class", firstClass, utf8);
+    updateDigest(
+        fixture, FixtureJarTestRepository.expected(FixtureJarTestRepository.PAYLOAD), firstArchive);
     NestedBuild build = consumer(fixture);
     run("java-control", () -> build.succeeds(":consumer:test"));
     String first = fingerprint(fixture);
 
-    fixture.write("engine/conformance/jar-inputs/java/example/Entry.java", source.replace("return 1", "return 2"));
-    byte[] changedClass = independentClass(fixture.repository().resolve("engine/conformance/jar-inputs/java/example/Entry.java"), temp.resolve("control-second"));
-    byte[] changedArchive = FixtureJarTestRepository.expected("example/Entry.class", changedClass, utf8);
+    fixture.write(
+        "engine/conformance/jar-inputs/java/example/Entry.java",
+        source.replace("return 1", "return 2"));
+    byte[] changedClass =
+        independentClass(
+            fixture.repository().resolve("engine/conformance/jar-inputs/java/example/Entry.java"),
+            temp.resolve("control-second"));
+    byte[] changedArchive =
+        FixtureJarTestRepository.expected("example/Entry.class", changedClass, utf8);
     updateDigest(fixture, firstArchive, changedArchive);
     BuildResult changed = run("java-changed", () -> build.succeeds(":consumer:test"));
 
-    assertNotEquals(FixtureJarTestRepository.digest(firstClass), FixtureJarTestRepository.digest(changedClass));
+    assertNotEquals(
+        FixtureJarTestRepository.digest(firstClass), FixtureJarTestRepository.digest(changedClass));
     assertEquals(TaskOutcome.SUCCESS, changed.task(":fixtureJars").getOutcome());
     assertEquals(TaskOutcome.SUCCESS, changed.task(":consumer:test").getOutcome());
     assertNotEquals(first, fingerprint(fixture));
-    assertEquals(TaskOutcome.UP_TO_DATE, run("java-unchanged", () -> build.succeeds(":consumer:test")).task(":fixtureJars").getOutcome());
+    assertEquals(
+        TaskOutcome.UP_TO_DATE,
+        run("java-unchanged", () -> build.succeeds(":consumer:test"))
+            .task(":fixtureJars")
+            .getOutcome());
 
     fixture.write("engine/conformance/jar-inputs/java/example/Entry.java", source);
     updateDigest(fixture, changedArchive, firstArchive);
@@ -120,25 +175,34 @@ class FixtureJarsInputsTest {
     run("missing-control", () -> build.succeeds(":consumer:test"));
     Path stamp = fixture.repository().resolve("engine/build/conformance-fixtures.passed");
     assertTrue(Files.exists(stamp));
-    Path output = fixture.repository().resolve("engine/build/conformance-fixtures").resolve(fixture.jar());
+    Path output =
+        fixture.repository().resolve("engine/build/conformance-fixtures").resolve(fixture.jar());
     Files.delete(output);
     retain("missing-output");
 
     BuildResult restored = run("missing-regenerated", () -> build.succeeds(":consumer:test"));
     assertEquals(TaskOutcome.SUCCESS, restored.task(":fixtureJars").getOutcome());
-    assertArrayEquals(FixtureJarTestRepository.expected(FixtureJarTestRepository.PAYLOAD), Files.readAllBytes(output));
+    assertArrayEquals(
+        FixtureJarTestRepository.expected(FixtureJarTestRepository.PAYLOAD),
+        Files.readAllBytes(output));
     Files.delete(fixture.repository().resolve(FixtureJarTestRepository.RESOURCE));
     BuildResult failure = run("missing-resource-refused", () -> build.fails(":consumer:test"));
 
     assertEquals(TaskOutcome.FAILED, failure.task(":fixtureJars").getOutcome());
     assertFalse(Files.exists(stamp));
     assertFalse(Files.exists(output));
-    assertEquals(TaskOutcome.FAILED, run("missing-resource-refused-again", () -> build.fails(":consumer:test")).task(":fixtureJars").getOutcome());
+    assertEquals(
+        TaskOutcome.FAILED,
+        run("missing-resource-refused-again", () -> build.fails(":consumer:test"))
+            .task(":fixtureJars")
+            .getOutcome());
     assertFalse(Files.exists(stamp));
 
     fixture.write(FixtureJarTestRepository.RESOURCE, FixtureJarTestRepository.PAYLOAD);
     run("missing-resource-restored", () -> build.succeeds(":consumer:test"));
-    assertArrayEquals(FixtureJarTestRepository.expected(FixtureJarTestRepository.PAYLOAD), Files.readAllBytes(output));
+    assertArrayEquals(
+        FixtureJarTestRepository.expected(FixtureJarTestRepository.PAYLOAD),
+        Files.readAllBytes(output));
   }
 
   @Test
@@ -162,7 +226,10 @@ class FixtureJarsInputsTest {
     Files.delete(resource);
     fixture.write(FixtureJarTestRepository.RESOURCE, FixtureJarTestRepository.PAYLOAD);
     run("symlink-restored", () -> build.succeeds(":consumer:test"));
-    assertEquals(FixtureJarTestRepository.digest(FixtureJarTestRepository.expected(FixtureJarTestRepository.PAYLOAD)), fingerprint(fixture));
+    assertEquals(
+        FixtureJarTestRepository.digest(
+            FixtureJarTestRepository.expected(FixtureJarTestRepository.PAYLOAD)),
+        fingerprint(fixture));
   }
 
   @Test
@@ -175,12 +242,21 @@ class FixtureJarsInputsTest {
     BuildResult failure = run("inventory-refused", () -> build.fails(":consumer:test"));
 
     assertEquals(TaskOutcome.FAILED, failure.task(":fixtureJarInventory").getOutcome());
-    assertFalse(Files.exists(fixture.repository().resolve("engine/build/gates/fixtureJarInventory.passed")));
-    assertEquals(TaskOutcome.FAILED, run("inventory-refused-again", () -> build.fails(":consumer:test")).task(":fixtureJarInventory").getOutcome());
+    assertFalse(
+        Files.exists(
+            fixture.repository().resolve("engine/build/gates/fixtureJarInventory.passed")));
+    assertEquals(
+        TaskOutcome.FAILED,
+        run("inventory-refused-again", () -> build.fails(":consumer:test"))
+            .task(":fixtureJarInventory")
+            .getOutcome());
 
     Files.delete(fixture.repository().resolve("engine/conformance/fixtures/new-unclassified.jar"));
     run("inventory-restored", () -> build.succeeds(":consumer:test"));
-    assertEquals(FixtureJarTestRepository.digest(FixtureJarTestRepository.expected(FixtureJarTestRepository.PAYLOAD)), fingerprint(fixture));
+    assertEquals(
+        FixtureJarTestRepository.digest(
+            FixtureJarTestRepository.expected(FixtureJarTestRepository.PAYLOAD)),
+        fingerprint(fixture));
   }
 
   @Test
@@ -188,9 +264,16 @@ class FixtureJarsInputsTest {
     Path checkout = Path.of(System.getProperty("assembly.engineDir")).getParent();
     Path repository = temp.resolve("repository");
     var files = new FixtureFiles(checkout, repository);
-    for (String relative : List.of("engine/conformance", "engine/extension-api/src/main/java",
-        "engine/authoring-api/src/main/java/module-info.java", "engine/engine/src/test/component-sources",
-        "engine/engine/src/test/resources", "engine/packs", "engine/gradle/wrapper", "contracts")) {
+    for (String relative :
+        List.of(
+            "engine/conformance",
+            "engine/extension-api/src/main/java",
+            "engine/authoring-api/src/main/java/module-info.java",
+            "engine/engine/src/test/component-sources",
+            "engine/engine/src/test/resources",
+            "engine/packs",
+            "engine/gradle/wrapper",
+            "contracts")) {
       files.copy(relative, relative);
     }
     var build = new NestedBuild(repository);
@@ -198,7 +281,8 @@ class FixtureJarsInputsTest {
     Path generated = repository.resolve("engine/build/conformance-fixtures");
     String archive = "components/registered/.ae/components";
     assertFalse(Files.exists(generated));
-    try (var source = Files.walk(repository.resolve("engine/conformance/fixtures/components/registered"))) {
+    try (var source =
+        Files.walk(repository.resolve("engine/conformance/fixtures/components/registered"))) {
       assertEquals(0, source.filter(path -> path.toString().endsWith(".jar")).count());
     }
 
@@ -209,22 +293,27 @@ class FixtureJarsInputsTest {
       var jars = archives.filter(path -> path.toString().endsWith(".jar")).toList();
       assertEquals(2, jars.size());
       for (Path jar : jars) {
-        assertEquals(jar.getFileName().toString().replace(".jar", ""), FixtureJarTestRepository.digest(Files.readAllBytes(jar)));
+        assertEquals(
+            jar.getFileName().toString().replace(".jar", ""),
+            FixtureJarTestRepository.digest(Files.readAllBytes(jar)));
       }
     }
     assertEquals(
         TaskOutcome.UP_TO_DATE,
         run("unchanged-fixtures", () -> build.succeeds("fixtureJars"))
-            .task(":fixtureJars").getOutcome());
+            .task(":fixtureJars")
+            .getOutcome());
   }
 
-  /// Retains every actual build state before an assertion or temporary-directory cleanup can lose it.
+  /// Retains every actual build state before an assertion or temporary-directory cleanup can lose
+  /// it.
   private BuildResult run(String step, Supplier<BuildResult> action) throws IOException {
     Path evidence = evidence(step);
     Files.createDirectories(evidence);
     try {
       BuildResult result = action.get();
-      Files.writeString(evidence.resolve("console.txt"), result.getOutput(), StandardCharsets.UTF_8);
+      Files.writeString(
+          evidence.resolve("console.txt"), result.getOutput(), StandardCharsets.UTF_8);
       return result;
     } finally {
       retain(step);
@@ -232,10 +321,14 @@ class FixtureJarsInputsTest {
   }
 
   private Path evidence(String step) {
-    return Path.of("build/reports/fixture-inputs").toAbsolutePath().resolve(temp.getFileName()).resolve(step);
+    return Path.of("build/reports/fixture-inputs")
+        .toAbsolutePath()
+        .resolve(temp.getFileName())
+        .resolve(step);
   }
 
-  /// Keeps source inputs, independent controls, compiler logs, classes, output jars and consumer bytes.
+  /// Keeps source inputs, independent controls, compiler logs, classes, output jars and consumer
+  /// bytes.
   private void retain(String step) throws IOException {
     Path destination = evidence(step);
     Files.createDirectories(destination);
@@ -255,9 +348,13 @@ class FixtureJarsInputsTest {
       try (var paths = Files.walk(tree)) {
         for (Path path : paths.sorted().toList()) {
           if (Files.isSymbolicLink(path)) {
-            hashes.add(destination.getParent().relativize(path) + " link " + Files.readSymbolicLink(path));
+            hashes.add(
+                destination.getParent().relativize(path) + " link " + Files.readSymbolicLink(path));
           } else if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
-            hashes.add(destination.getParent().relativize(path) + " " + FixtureJarTestRepository.digest(Files.readAllBytes(path)));
+            hashes.add(
+                destination.getParent().relativize(path)
+                    + " "
+                    + FixtureJarTestRepository.digest(Files.readAllBytes(path)));
           }
         }
       }
@@ -270,7 +367,8 @@ class FixtureJarsInputsTest {
     try (var paths = Files.walk(source)) {
       for (Path path : paths.toList()) {
         Path relative = source.relativize(path);
-        if (relative.startsWith("repository/engine/.gradle") || relative.startsWith("repository/local-repo")) {
+        if (relative.startsWith("repository/engine/.gradle")
+            || relative.startsWith("repository/local-repo")) {
           continue;
         }
         Path target = destination.resolve(relative.toString());
@@ -288,14 +386,19 @@ class FixtureJarsInputsTest {
   private static NestedBuild consumer(FixtureJarTestRepository fixture) {
     var build = new NestedBuild(fixture.repository());
     build.generateFixtures();
-    Path module = build.module("consumer", """
-        dependencies {
-          testImplementation(platform(libs.junit.bom))
-          testImplementation(libs.junit.jupiter)
-          testRuntimeOnly(libs.junit.launcher)
-        }
-        """);
-    build.write(module.resolve("src/test/java/example/GeneratedInputTest.java"), """
+    Path module =
+        build.module(
+            "consumer",
+            """
+            dependencies {
+              testImplementation(platform(libs.junit.bom))
+              testImplementation(libs.junit.jupiter)
+              testRuntimeOnly(libs.junit.launcher)
+            }
+            """);
+    build.write(
+        module.resolve("src/test/java/example/GeneratedInputTest.java"),
+        """
         package example;
         import static org.junit.jupiter.api.Assertions.assertEquals;
         import java.nio.file.Files;
@@ -321,28 +424,48 @@ class FixtureJarsInputsTest {
   }
 
   private static String fingerprint(FixtureJarTestRepository fixture) throws IOException {
-    return Files.readString(fixture.repository().resolve("engine/consumer/build/consumer-input.sha256"));
+    return Files.readString(
+        fixture.repository().resolve("engine/consumer/build/consumer-input.sha256"));
   }
 
-  /// Updates only the throwaway recipe and independent catalog to the independently calculated bytes.
-  private static void updateDigest(FixtureJarTestRepository fixture, byte[] before, byte[] after) throws IOException {
+  /// Updates only the throwaway recipe and independent catalog to the independently calculated
+  /// bytes.
+  private static void updateDigest(FixtureJarTestRepository fixture, byte[] before, byte[] after)
+      throws IOException {
     String previous = FixtureJarTestRepository.digest(before);
     String changed = FixtureJarTestRepository.digest(after);
-    for (String relative : new String[] {"engine/conformance/jars.json", "engine/conformance/jar-inputs/inventory.json"}) {
+    for (String relative :
+        new String[] {
+          "engine/conformance/jars.json", "engine/conformance/jar-inputs/inventory.json"
+        }) {
       String text = Files.readString(fixture.repository().resolve(relative));
       assertTrue(text.contains(previous), relative);
       fixture.write(relative, text.replace(previous, changed));
     }
   }
 
-  /// Compiles expected class bytes in a separate compiler tree, never reading the materializer's work.
+  /// Compiles expected class bytes in a separate compiler tree, never reading the materializer's
+  /// work.
   private static byte[] independentClass(Path source, Path output) throws IOException {
     Files.createDirectories(output);
-    var arguments = List.of("--release", "25", "-g:none", "-implicit:none", "-proc:none", "-encoding", "UTF-8", "-d", output.toString(), source.toString());
+    var arguments =
+        List.of(
+            "--release",
+            "25",
+            "-g:none",
+            "-implicit:none",
+            "-proc:none",
+            "-encoding",
+            "UTF-8",
+            "-d",
+            output.toString(),
+            source.toString());
     Files.write(output.resolve("compiler-inputs.txt"), arguments, StandardCharsets.UTF_8);
     Files.copy(source, output.resolve("Entry.java"));
     var console = new ByteArrayOutputStream();
-    int status = ToolProvider.getSystemJavaCompiler().run(null, console, console, arguments.toArray(String[]::new));
+    int status =
+        ToolProvider.getSystemJavaCompiler()
+            .run(null, console, console, arguments.toArray(String[]::new));
     Files.write(output.resolve("compiler.log"), console.toByteArray());
     assertEquals(0, status, "independent expected-class compilation failed");
     return Files.readAllBytes(output.resolve("example/Entry.class"));

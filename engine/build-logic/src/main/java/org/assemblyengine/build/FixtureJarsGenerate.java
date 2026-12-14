@@ -2,18 +2,18 @@ package org.assemblyengine.build;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.io.File;
-import java.io.UncheckedIOException;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.util.List;
 import javax.inject.Inject;
 import org.assemblyengine.build.fixtures.FixtureJars;
+import org.gradle.api.DefaultTask;
 import org.gradle.api.Project;
 import org.gradle.api.Task;
-import org.gradle.api.file.Directory;
-import org.gradle.api.DefaultTask;
 import org.gradle.api.file.ConfigurableFileCollection;
+import org.gradle.api.file.Directory;
 import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.file.FileCollection;
 import org.gradle.api.file.RegularFileProperty;
@@ -58,7 +58,12 @@ public abstract class FixtureJarsGenerate extends DefaultTask {
   @PathSensitive(PathSensitivity.RELATIVE)
   public FileCollection getToolchainFiles() {
     var home = getJavaLauncher().get().getMetadata().getInstallationPath();
-    return getProject().files(home.file("release"), home.file("lib/modules"), home.file("bin/java"), home.file("bin/javac"));
+    return getProject()
+        .files(
+            home.file("release"),
+            home.file("lib/modules"),
+            home.file("bin/java"),
+            home.file("bin/javac"));
   }
 
   /// The full generated fixture tree.
@@ -84,17 +89,26 @@ public abstract class FixtureJarsGenerate extends DefaultTask {
   @TaskAction
   public void generate() throws IOException {
     Files.deleteIfExists(getPassed().get().getAsFile().toPath());
-    getExecOperations().javaexec(spec -> {
-      spec.setExecutable(getJavaLauncher().get().getExecutablePath().getAsFile());
-      spec.setClasspath(getGeneratorClasspath());
-      spec.getMainClass().set(FixtureJars.class.getName());
-      spec.args(getRepository().get().getAsFile(), getFixtureRoot().get().getAsFile(), getWork().get().getAsFile());
-    }).assertNormalExitValue();
+    getExecOperations()
+        .javaexec(spec -> {
+          spec.setExecutable(getJavaLauncher().get().getExecutablePath().getAsFile());
+          spec.setClasspath(getGeneratorClasspath());
+          spec.getMainClass().set(FixtureJars.class.getName());
+          spec.args(
+              getRepository().get().getAsFile(),
+              getFixtureRoot().get().getAsFile(),
+              getWork().get().getAsFile());
+        })
+        .assertNormalExitValue();
   }
 
   /// The runtime libraries needed by the materializer when the plugin runs from classes or a jar.
   static List<File> runtimeClasspath() {
-    return List.of(location(FixtureJars.class), location(ObjectMapper.class), location(JsonFactory.class), location(JsonProperty.class));
+    return List.of(
+        location(FixtureJars.class),
+        location(ObjectMapper.class),
+        location(JsonFactory.class),
+        location(JsonProperty.class));
   }
 
   private static File location(Class<?> type) {
@@ -112,7 +126,9 @@ public abstract class FixtureJarsGenerate extends DefaultTask {
     if (supplied.isPresent()) {
       return root.getLayout().dir(supplied.map(root::file));
     }
-    return root.getTasks().named("fixtureJars", FixtureJarsGenerate.class).flatMap(FixtureJarsGenerate::getFixtureRoot);
+    return root.getTasks()
+        .named("fixtureJars", FixtureJarsGenerate.class)
+        .flatMap(FixtureJarsGenerate::getFixtureRoot);
   }
 
   /// Declares link identity as well as followed file bytes for a fixture consumer.
@@ -123,18 +139,22 @@ public abstract class FixtureJarsGenerate extends DefaultTask {
     if (!project.getProviders().gradleProperty("assembly.fixtureRoot").isPresent()) {
       task.dependsOn(project.getTasks().named("fixtureJars", FixtureJarsGenerate.class));
     }
-    task.getInputs().property("fixtureSymbolicLinks", root.map(directory -> symbolicLinks(directory, List.of(""))));
+    task.getInputs()
+        .property(
+            "fixtureSymbolicLinks", root.map(directory -> symbolicLinks(directory, List.of(""))));
   }
 
   /// Captures link targets without following links out of declared source trees.
   static List<String> symbolicLinks(Directory directory, List<String> trees) {
     var base = directory.getAsFile().toPath();
-    return SymbolicLinks.find(base, trees).stream().map(relative -> {
-      try {
-        return relative + "=" + Files.readSymbolicLink(base.resolve(relative));
-      } catch (IOException e) {
-        throw new UncheckedIOException(e);
-      }
-    }).toList();
+    return SymbolicLinks.find(base, trees).stream()
+        .map(relative -> {
+          try {
+            return relative + "=" + Files.readSymbolicLink(base.resolve(relative));
+          } catch (IOException e) {
+            throw new UncheckedIOException(e);
+          }
+        })
+        .toList();
   }
 }

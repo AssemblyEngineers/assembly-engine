@@ -26,8 +26,7 @@ final class ShapeSyntax {
     return (Ebnf.Symbol) member.first("value").children().getFirst();
   }
 
-  /// The items of a list, each a `listItem` or a `record`, with the comments between them left
-  /// out.
+  /// The items of a list, each a `listItem` or a `record`, with the comments between them left out.
   static List<Ebnf.Symbol> items(Ebnf.Symbol list) {
     return layout(list).stream().filter(symbol -> !symbol.name().equals("Comment")).toList();
   }
@@ -52,7 +51,10 @@ final class ShapeSyntax {
       return Language.spelling(text, item.first("scalar"));
     }
 
-    List<String> scalars = item.first("scalarList").all("scalar").stream().map(s -> Language.spelling(text, s)).toList();
+    List<String> scalars =
+        item.first("scalarList").all("scalar").stream()
+            .map(s -> Language.spelling(text, s))
+            .toList();
     return "[" + String.join(", ", scalars) + "]";
   }
 

@@ -9,7 +9,9 @@ class RecordCollectionCopyTest {
   @Test
   void rejectsMissingCopiesAndBorrowedWrappers() {
     CompilationTestHelper.newInstance(RecordCollectionCopy.class, getClass())
-        .addSourceLines("Bad.java", """
+        .addSourceLines(
+            "Bad.java",
+            """
             import java.util.*;
             public class Bad {
               // BUG: Diagnostic contains: Record collection
@@ -35,13 +37,16 @@ class RecordCollectionCopyTest {
                 public Wrapped { values = Collections.unmodifiableList(Objects.requireNonNull(values)); }
               }
             }
-            """).doTest();
+            """)
+        .doTest();
   }
 
   @Test
   void acceptsCanonicalDelegatingAndSortedSequencedCopies() {
     CompilationTestHelper.newInstance(RecordCollectionCopy.class, getClass())
-        .addSourceLines("Good.java", """
+        .addSourceLines(
+            "Good.java",
+            """
             import java.util.*;
             public class Good {
               public record Compact(List<String> values) {
@@ -90,13 +95,16 @@ class RecordCollectionCopyTest {
                 }
               }
             }
-            """).doTest();
+            """)
+        .doTest();
   }
 
   @Test
   void rejectsCopiesThatAreViewsOrNotImmutableOrNotKnownStorage() {
     CompilationTestHelper.newInstance(RecordCollectionCopy.class, getClass())
-        .addSourceLines("Views.java", """
+        .addSourceLines(
+            "Views.java",
+            """
             import java.util.*;
             public class Views {
               static class Leaky<T> extends ArrayList<T> {
@@ -119,13 +127,16 @@ class RecordCollectionCopyTest {
                 public Named { values = Collections.unmodifiableList(new Leaky<>(values)); }
               }
             }
-            """).doTest();
+            """)
+        .doTest();
   }
 
   @Test
   void checksEveryCollectionComponentOfARecord() {
     CompilationTestHelper.newInstance(RecordCollectionCopy.class, getClass())
-        .addSourceLines("Second.java", """
+        .addSourceLines(
+            "Second.java",
+            """
             import java.util.*;
             public class Second {
               public record Compact(List<String> names, Map<String, String> byName) {
@@ -140,13 +151,16 @@ class RecordCollectionCopyTest {
                 }
               }
             }
-            """).doTest();
+            """)
+        .doTest();
   }
 
   @Test
   void rejectsAConstructorThatCanReturnBeforeItsLastAssignment() {
     CompilationTestHelper.newInstance(RecordCollectionCopy.class, getClass())
-        .addSourceLines("Early.java", """
+        .addSourceLines(
+            "Early.java",
+            """
             import java.util.*;
             public class Early {
               public record Kept(List<String> values, boolean keep) {
@@ -161,13 +175,16 @@ class RecordCollectionCopyTest {
                 }
               }
             }
-            """).doTest();
+            """)
+        .doTest();
   }
 
   @Test
   void rejectsCopiesThatAreNotTheLastTopLevelAssignment() {
     CompilationTestHelper.newInstance(RecordCollectionCopy.class, getClass())
-        .addSourceLines("Late.java", """
+        .addSourceLines(
+            "Late.java",
+            """
             import java.util.*;
             public class Late {
               public record Conditional(List<String> values, boolean copy) {
@@ -210,13 +227,16 @@ class RecordCollectionCopyTest {
                 }
               }
             }
-            """).doTest();
+            """)
+        .doTest();
   }
 
   @Test
   void rejectsHelpersAndStorageThatIsNotNew() {
     CompilationTestHelper.newInstance(RecordCollectionCopy.class, getClass())
-        .addSourceLines("Helper.java", """
+        .addSourceLines(
+            "Helper.java",
+            """
             import java.util.*;
             public class Helper {
               public record Proven(List<String> values) {
@@ -245,13 +265,16 @@ class RecordCollectionCopyTest {
                 }
               }
             }
-            """).doTest();
+            """)
+        .doTest();
   }
 
   @Test
   void rejectsAccessorsThatDoNotReturnTheField() {
     CompilationTestHelper.newInstance(RecordCollectionCopy.class, getClass())
-        .addSourceLines("Accessors.java", """
+        .addSourceLines(
+            "Accessors.java",
+            """
             import java.util.*;
             public class Accessors {
               public record Copying(List<String> values) {
@@ -268,13 +291,16 @@ class RecordCollectionCopyTest {
                 }
               }
             }
-            """).doTest();
+            """)
+        .doTest();
   }
 
   @Test
   void skipsRecordsThatNoCodeOutsideTheirPackageCanReach() {
     CompilationTestHelper.newInstance(RecordCollectionCopy.class, getClass())
-        .addSourceLines("Shown.java", """
+        .addSourceLines(
+            "Shown.java",
+            """
             import java.util.*;
             public class Shown {
               record PackagePrivate(List<String> values) {}
@@ -284,24 +310,31 @@ class RecordCollectionCopyTest {
               }
             }
             """)
-        .addSourceLines("Hidden.java", """
+        .addSourceLines(
+            "Hidden.java",
+            """
             import java.util.*;
             class Hidden {
               public record Nested(List<String> values) {}
             }
-            """).doTest();
+            """)
+        .doTest();
   }
 
   @Test
   void checksOnlyPublicRecordsOfExportedPackages() {
     CompilationTestHelper.newInstance(RecordCollectionCopy.class, getClass())
-        .addSourceLines("module-info.java", """
+        .addSourceLines(
+            "module-info.java",
+            """
             module sample {
               exports sample.api;
               exports sample.friend to java.logging;
             }
             """)
-        .addSourceLines("sample/api/Exported.java", """
+        .addSourceLines(
+            "sample/api/Exported.java",
+            """
             package sample.api;
 
             import java.util.*;
@@ -311,7 +344,9 @@ class RecordCollectionCopyTest {
               public record Open(List<String> values) {}
             }
             """)
-        .addSourceLines("sample/api/Wrapped.java", """
+        .addSourceLines(
+            "sample/api/Wrapped.java",
+            """
             package sample.api;
 
             import java.util.*;
@@ -322,7 +357,9 @@ class RecordCollectionCopyTest {
               }
             }
             """)
-        .addSourceLines("sample/friend/Friend.java", """
+        .addSourceLines(
+            "sample/friend/Friend.java",
+            """
             package sample.friend;
 
             import java.util.*;
@@ -331,7 +368,9 @@ class RecordCollectionCopyTest {
               public record Named(List<String> values) {}
             }
             """)
-        .addSourceLines("sample/internal/Internal.java", """
+        .addSourceLines(
+            "sample/internal/Internal.java",
+            """
             package sample.internal;
 
             import java.util.*;
@@ -339,6 +378,7 @@ class RecordCollectionCopyTest {
             public class Internal {
               public record Shared(List<String> values) {}
             }
-            """).doTest();
+            """)
+        .doTest();
   }
 }

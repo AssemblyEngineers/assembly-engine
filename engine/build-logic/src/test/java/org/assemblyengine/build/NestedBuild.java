@@ -36,7 +36,8 @@ public final class NestedBuild {
     return repository;
   }
 
-  /// Builds the fixture view from this repository's recipes instead of using prepared fixture copies.
+  /// Builds the fixture view from this repository's recipes instead of using prepared fixture
+  /// copies.
   public void generateFixtures() {
     generateFixtures = true;
   }
@@ -45,7 +46,8 @@ public final class NestedBuild {
   public Path module(String name, String buildScript) {
     modules.add(name);
     Path directory = engine.resolve(name);
-    write(directory.resolve("build.gradle.kts"), "plugins { id(\"assembly.java\") }\n" + buildScript);
+    write(
+        directory.resolve("build.gradle.kts"), "plugins { id(\"assembly.java\") }\n" + buildScript);
     return directory;
   }
 
@@ -133,14 +135,20 @@ public final class NestedBuild {
             + String.join(
                 " ",
                 List.of("api", "file", "parser", "tree", "util", "code", "comp", "main").stream()
-                    .map(m -> "--add-exports=jdk.compiler/com.sun.tools.javac." + m + "=ALL-UNNAMED")
+                    .map(
+                        m -> "--add-exports=jdk.compiler/com.sun.tools.javac." + m + "=ALL-UNNAMED")
                     .toList())
             + "\n");
   }
 
   /// Publishes an empty library to the fixture's local Maven repository.
   public void publishEmptyLibrary(String group, String artifact) {
-    Path directory = repository.resolve("local-repo").resolve(group.replace('.', '/')).resolve(artifact).resolve("1.0");
+    Path directory =
+        repository
+            .resolve("local-repo")
+            .resolve(group.replace('.', '/'))
+            .resolve(artifact)
+            .resolve("1.0");
     write(
         directory.resolve(artifact + "-1.0.pom"),
         "<project><modelVersion>4.0.0</modelVersion><groupId>%s</groupId><artifactId>%s</artifactId><version>1.0</version></project>"

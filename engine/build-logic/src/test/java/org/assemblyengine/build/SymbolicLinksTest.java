@@ -13,17 +13,31 @@ class SymbolicLinksTest {
 
   @Test
   void aRootSelectsItselfAndWhatLiesUnderIt() {
-    List<String> links = List.of("inputs/records", "inputs/records/list.txt", "inputs/records-old/list.txt", "inputs/checks.txt");
+    List<String> links =
+        List.of(
+            "inputs/records",
+            "inputs/records/list.txt",
+            "inputs/records-old/list.txt",
+            "inputs/checks.txt");
 
-    assertEquals(List.of("inputs/records", "inputs/records/list.txt"), SymbolicLinks.select(links, TREES, List.of("inputs/records")));
-    assertEquals(List.of("inputs/records/list.txt"), SymbolicLinks.select(links, TREES, List.of("inputs/records/list.txt")));
+    assertEquals(
+        List.of("inputs/records", "inputs/records/list.txt"),
+        SymbolicLinks.select(links, TREES, List.of("inputs/records")));
+    assertEquals(
+        List.of("inputs/records/list.txt"),
+        SymbolicLinks.select(links, TREES, List.of("inputs/records/list.txt")));
   }
 
   @Test
   void aRootOutsideEveryWalkedTreeFailsInsteadOfSelectingNothing() {
-    var failure = assertThrows(IllegalArgumentException.class, () -> SymbolicLinks.select(List.of(), TREES, List.of("inputs/records", "engine/src")));
+    var failure =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> SymbolicLinks.select(List.of(), TREES, List.of("inputs/records", "engine/src")));
 
     assertTrue(failure.getMessage().contains("engine/src"), failure.getMessage());
-    assertThrows(IllegalArgumentException.class, () -> SymbolicLinks.select(List.of(), TREES, List.of("inputs-extra")));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> SymbolicLinks.select(List.of(), TREES, List.of("inputs-extra")));
   }
 }

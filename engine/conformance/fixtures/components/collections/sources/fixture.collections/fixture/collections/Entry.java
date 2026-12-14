@@ -1,12 +1,12 @@
 package fixture.collections;
 
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Registry;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 
 public final class Entry implements Component {
   @Override

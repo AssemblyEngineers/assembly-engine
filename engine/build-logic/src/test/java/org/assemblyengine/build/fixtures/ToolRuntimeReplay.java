@@ -13,8 +13,10 @@ import tools.jackson.databind.ObjectMapper;
 public final class ToolRuntimeReplay {
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final String TOOL = "\"component\":\"fixture.earthworks\",\"tool\":\"zeta\",";
-  private static final String BEGIN = "{" + TOOL + "\"target\":{\"path\":\"bank.ae\",\"start\":{\"line\":0,\"character\":0}}}";
-  private static final String SCRATCH = "{" + TOOL + "\"path\":\"bank.ae\",\"kind\":\"bank\",\"name\":\"bank2\"}";
+  private static final String BEGIN =
+      "{" + TOOL + "\"target\":{\"path\":\"bank.ae\",\"start\":{\"line\":0,\"character\":0}}}";
+  private static final String SCRATCH =
+      "{" + TOOL + "\"path\":\"bank.ae\",\"kind\":\"bank\",\"name\":\"bank2\"}";
 
   private ToolRuntimeReplay() {}
 
@@ -46,7 +48,9 @@ public final class ToolRuntimeReplay {
       JsonNode position = answer.path("handles").get(index).path("position");
       require(position.toString().equals("[" + expected + "]"), answer.toString());
       List<String> calls = Files.readAllLines(site.resolve("replay-events"));
-      require(calls.equals(List.of("begin", "state", (move ? "move:" : "insert:") + expected)), calls.toString());
+      require(
+          calls.equals(List.of("begin", "state", (move ? "move:" : "insert:") + expected)),
+          calls.toString());
       session.finish();
     }
   }
@@ -690,11 +694,20 @@ public final class ToolRuntimeReplay {
     }
 
     void send(int id, String method, String params) throws Exception {
-      process.sendAll(List.of("{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"" + method + "\"" + (params == null ? "" : ",\"params\":" + params) + "}"));
+      process.sendAll(
+          List.of(
+              "{\"jsonrpc\":\"2.0\",\"id\":"
+                  + id
+                  + ",\"method\":\""
+                  + method
+                  + "\""
+                  + (params == null ? "" : ",\"params\":" + params)
+                  + "}"));
     }
 
     void notify(String method, String params) throws Exception {
-      process.sendAll(List.of("{\"jsonrpc\":\"2.0\",\"method\":\"" + method + "\",\"params\":" + params + "}"));
+      process.sendAll(
+          List.of("{\"jsonrpc\":\"2.0\",\"method\":\"" + method + "\",\"params\":" + params + "}"));
     }
 
     JsonNode request(String method, String params) throws Exception {
@@ -731,6 +744,9 @@ public final class ToolRuntimeReplay {
       process.requireExit(0);
     }
 
-    @Override public void close() throws IOException { process.close(); }
+    @Override
+    public void close() throws IOException {
+      process.close();
+    }
   }
 }

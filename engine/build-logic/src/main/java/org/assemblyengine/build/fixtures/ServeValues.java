@@ -28,8 +28,10 @@ final class ServeValues {
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9_]*");
   private static final Pattern RESOURCE_ID = Pattern.compile("[a-z0-9_.\\-]+:[a-z0-9_.\\-/]+");
-  private static final Pattern DATA_FILE = Pattern.compile("[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?(/[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?)*");
-  private static final Pattern NUMBER = Pattern.compile("(0|-?[1-9][0-9]*)(\\.[0-9]+|/(0|[1-9][0-9]*))?|-0\\.[0-9]*[1-9][0-9]*");
+  private static final Pattern DATA_FILE =
+      Pattern.compile("[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?(/[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?)*");
+  private static final Pattern NUMBER =
+      Pattern.compile("(0|-?[1-9][0-9]*)(\\.[0-9]+|/(0|[1-9][0-9]*))?|-0\\.[0-9]*[1-9][0-9]*");
   // The tokens a number member can be written as.
   private static final Set<String> NUMBER_TOKENS = Set.of("Integer", "Decimal", "Fraction");
 
@@ -40,25 +42,37 @@ final class ServeValues {
     return read(member.type(), member.words(), member.fields(), value, text);
   }
 
-  private static Optional<JsonNode> read(String type, List<String> words, List<Field> fields, Ebnf.Symbol value, int[] text) {
+  private static Optional<JsonNode> read(
+      String type, List<String> words, List<Field> fields, Ebnf.Symbol value, int[] text) {
     String spelling = Language.spelling(text, value);
     return switch (type) {
-      case "INTEGER" -> value.name().equals("Integer") ? Optional.of(JSON.getNodeFactory().numberNode(Long.parseLong(spelling))) : Optional.empty();
-      case "NUMBER" -> NUMBER_TOKENS.contains(value.name())
-          ? Optional.of(JSON.getNodeFactory().stringNode(NumberSyntax.canonicalNumber(value.name(), spelling)))
-          : Optional.empty();
-      case "RESOURCE_ID", "DATA_FILE" -> value.name().equals("String")
-          ? Optional.of(JSON.getNodeFactory().stringNode(unquoted(spelling)))
-          : Optional.empty();
-      case "ELEMENT", "SLOT", "CHOICE" -> value.name().equals("Word")
-          ? Optional.of(JSON.getNodeFactory().stringNode(spelling))
-          : Optional.empty();
+      case "INTEGER" ->
+          value.name().equals("Integer")
+              ? Optional.of(JSON.getNodeFactory().numberNode(Long.parseLong(spelling)))
+              : Optional.empty();
+      case "NUMBER" ->
+          NUMBER_TOKENS.contains(value.name())
+              ? Optional.of(
+                  JSON.getNodeFactory()
+                      .stringNode(NumberSyntax.canonicalNumber(value.name(), spelling)))
+              : Optional.empty();
+      case "RESOURCE_ID", "DATA_FILE" ->
+          value.name().equals("String")
+              ? Optional.of(JSON.getNodeFactory().stringNode(unquoted(spelling)))
+              : Optional.empty();
+      case "ELEMENT", "SLOT", "CHOICE" ->
+          value.name().equals("Word")
+              ? Optional.of(JSON.getNodeFactory().stringNode(spelling))
+              : Optional.empty();
       case "BOX" -> value.name().equals("record") ? box(value, text) : Optional.empty();
       case "POSITIONS" -> value.name().equals("list") ? positions(value, text) : Optional.empty();
-      case "ELEMENTS" -> value.name().equals("list") ? strings(value, text, "Word") : Optional.empty();
+      case "ELEMENTS" ->
+          value.name().equals("list") ? strings(value, text, "Word") : Optional.empty();
       // A list of strings, such as `uses` and `roles`, which are strings and not names.
-      case "STRINGS" -> value.name().equals("list") ? strings(value, text, "String") : Optional.empty();
-      case "RECORDS" -> value.name().equals("list") ? records(fields, value, text) : Optional.empty();
+      case "STRINGS" ->
+          value.name().equals("list") ? strings(value, text, "String") : Optional.empty();
+      case "RECORDS" ->
+          value.name().equals("list") ? records(fields, value, text) : Optional.empty();
       default -> Optional.empty();
     };
   }
@@ -133,7 +147,9 @@ final class ServeValues {
   private static Optional<JsonNode> strings(Ebnf.Symbol list, int[] text, String token) {
     ArrayNode strings = JSON.createArrayNode();
     for (Ebnf.Symbol item : ShapeSyntax.items(list)) {
-      if (item.name().equals("record") || item.all("scalar").isEmpty() || !scalarKind(item.first("scalar")).equals(token)) {
+      if (item.name().equals("record")
+          || item.all("scalar").isEmpty()
+          || !scalarKind(item.first("scalar")).equals(token)) {
         return Optional.empty();
       }
       String spelling = Language.spelling(text, item.first("scalar"));
@@ -162,14 +178,16 @@ final class ServeValues {
     for (Ebnf.Symbol member : ShapeSyntax.members(record)) {
       String name = Language.spelling(text, member.first("Name"));
       Optional<Field> field = fields.stream().filter(f -> f.name().equals(name)).findFirst();
-      Optional<JsonNode> value = field.flatMap(f -> read(f.type(), f.words(), List.of(), ShapeSyntax.value(member), text));
+      Optional<JsonNode> value =
+          field.flatMap(f -> read(f.type(), f.words(), List.of(), ShapeSyntax.value(member), text));
       if (value.isEmpty() || object.has(name)) {
         return Optional.empty();
       }
       object.set(name, value.get());
     }
     return fields.stream().noneMatch(field -> field.required() && !object.has(field.name()))
-        ? Optional.of(object) : Optional.empty();
+        ? Optional.of(object)
+        : Optional.empty();
   }
 
   private static String scalarKind(Ebnf.Symbol scalar) {
@@ -182,15 +200,28 @@ final class ServeValues {
     return print(member.type(), member.words(), member.fields(), value);
   }
 
-  private static Optional<String> print(String type, List<String> words, List<Field> fields, JsonNode value) {
+  private static Optional<String> print(
+      String type, List<String> words, List<Field> fields, JsonNode value) {
     return switch (type) {
-      case "INTEGER" -> value.isIntegralNumber() && value.canConvertToLong() ? Optional.of(Long.toString(value.asLong())) : Optional.empty();
+      case "INTEGER" ->
+          value.isIntegralNumber() && value.canConvertToLong()
+              ? Optional.of(Long.toString(value.asLong()))
+              : Optional.empty();
       // The canonical form of the block respells the number, as it respells every number in it.
-      case "NUMBER" -> value.isString() && number(value.asString()) ? Optional.of(value.asString()) : Optional.empty();
+      case "NUMBER" ->
+          value.isString() && number(value.asString())
+              ? Optional.of(value.asString())
+              : Optional.empty();
       case "RESOURCE_ID" -> matching(value, RESOURCE_ID);
-      case "ELEMENT", "SLOT" -> value.isString() && NAME.matcher(value.asString()).matches() ? Optional.of(value.asString()) : Optional.empty();
+      case "ELEMENT", "SLOT" ->
+          value.isString() && NAME.matcher(value.asString()).matches()
+              ? Optional.of(value.asString())
+              : Optional.empty();
       case "DATA_FILE" -> matching(value, DATA_FILE);
-      case "CHOICE" -> value.isString() && words.contains(value.asString()) ? Optional.of(value.asString()) : Optional.empty();
+      case "CHOICE" ->
+          value.isString() && words.contains(value.asString())
+              ? Optional.of(value.asString())
+              : Optional.empty();
       case "BOX" -> printBox(value);
       case "POSITIONS" -> printPositions(value);
       case "ELEMENTS" -> printNames(value);
@@ -200,10 +231,13 @@ final class ServeValues {
   }
 
   private static Optional<String> matching(JsonNode value, Pattern pattern) {
-    return value.isString() && pattern.matcher(value.asString()).matches() ? Optional.of(quoted(value.asString())) : Optional.empty();
+    return value.isString() && pattern.matcher(value.asString()).matches()
+        ? Optional.of(quoted(value.asString()))
+        : Optional.empty();
   }
 
-  // A number the syntax stage accepts as a member's value: a token of the grammar, an integer in the
+  // A number the syntax stage accepts as a member's value: a token of the grammar, an integer in
+  // the
   // signed 64-bit range, and a decimal or a fraction with no part past the limit of digits, no zero
   // denominator and a reduced value in the range, which the number checks of the language give.
   private static boolean number(String spelling) {
@@ -212,7 +246,8 @@ final class ServeValues {
     }
     if (spelling.indexOf('/') < 0 && spelling.indexOf('.') < 0) {
       BigInteger integer = new BigInteger(spelling);
-      return integer.compareTo(NumberSyntax.LONG_MIN) >= 0 && integer.compareTo(NumberSyntax.LONG_MAX) <= 0;
+      return integer.compareTo(NumberSyntax.LONG_MIN) >= 0
+          && integer.compareTo(NumberSyntax.LONG_MAX) <= 0;
     }
     return NumberSyntax.value(spelling).filter(NumberSyntax.Value::fits).isPresent();
   }
@@ -301,7 +336,8 @@ final class ServeValues {
         if (!field.required() && !record.has(field.name())) {
           continue;
         }
-        Optional<String> printed = print(field.type(), field.words(), List.of(), record.path(field.name()));
+        Optional<String> printed =
+            print(field.type(), field.words(), List.of(), record.path(field.name()));
         if (printed.isEmpty()) {
           return Optional.empty();
         }
@@ -319,8 +355,10 @@ final class ServeValues {
   /// The canonical form of one block, with no line feed after its closing brace, or empty when the
   /// text does not match the grammar.
   static Optional<String> canonicalBlock(Language language, String block) {
-    Language.Reading reading = language.read("block.ae", (block + "\n").getBytes(StandardCharsets.UTF_8));
-    return canonicalSource(language, reading.source()).map(written -> written.substring(0, written.length() - 1));
+    Language.Reading reading =
+        language.read("block.ae", (block + "\n").getBytes(StandardCharsets.UTF_8));
+    return canonicalSource(language, reading.source())
+        .map(written -> written.substring(0, written.length() - 1));
   }
 
   /// Canonicalizes source with the exact number spellings and list layout of the language.
@@ -334,19 +372,23 @@ final class ServeValues {
     int at = 0;
     for (Ebnf.Symbol number : NumberSyntax.numbers(source.tree().orElseThrow())) {
       respelled.append(new String(text, at, number.start() - at));
-      respelled.append(NumberSyntax.canonicalNumber(number.name(), Language.spelling(text, number)));
+      respelled.append(
+          NumberSyntax.canonicalNumber(number.name(), Language.spelling(text, number)));
       at = number.end();
     }
     respelled.append(new String(text, at, text.length - at));
 
-    Language.Reading canonical = language.read("block.ae", respelled.toString().getBytes(StandardCharsets.UTF_8));
+    Language.Reading canonical =
+        language.read("block.ae", respelled.toString().getBytes(StandardCharsets.UTF_8));
     return Optional.of(WrapSyntax.canonical(canonical.source()).text());
   }
 
   /// The canonical JSON text of a value, as a server line holds it.
   static String canonical(JsonNode node) {
     try {
-      return new String(ReferenceJson.write(ReferenceJson.parse(JSON.writeValueAsBytes(node))), StandardCharsets.UTF_8);
+      return new String(
+          ReferenceJson.write(ReferenceJson.parse(JSON.writeValueAsBytes(node))),
+          StandardCharsets.UTF_8);
     } catch (ReferenceJson.Refused refused) {
       throw new IllegalStateException("the model built a value that is not JSON", refused);
     }

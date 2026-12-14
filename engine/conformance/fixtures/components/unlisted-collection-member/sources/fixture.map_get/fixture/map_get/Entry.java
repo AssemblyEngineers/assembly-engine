@@ -1,10 +1,10 @@
 package fixture.map_get;
 
+import java.util.Map;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Registry;
-import java.util.Map;
 
 public final class Entry implements Component {
   @Override

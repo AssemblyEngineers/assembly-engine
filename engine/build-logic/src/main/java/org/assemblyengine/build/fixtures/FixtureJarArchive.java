@@ -68,7 +68,8 @@ final class FixtureJarArchive {
     u2(out, metadata.method());
     u2(out, metadata.dosTime());
     u2(out, metadata.dosDate());
-    if (metadata.descriptor() == Descriptor.NONE) sizes(out, entry); else {
+    if (metadata.descriptor() == Descriptor.NONE) sizes(out, entry);
+    else {
       u4(out, 0);
       u4(out, 0);
       u4(out, 0);
@@ -84,7 +85,8 @@ final class FixtureJarArchive {
     }
   }
 
-  /// Central headers compute only integrity and placement fields, leaving all recorded metadata exact.
+  /// Central headers compute only integrity and placement fields, leaving all recorded metadata
+  /// exact.
   private static void central(ByteArrayOutputStream out, Encoded entry) {
     Metadata metadata = entry.payload().metadata();
     byte[] extra = HexFormat.of().parseHex(metadata.centralExtra());
@@ -127,11 +129,13 @@ final class FixtureJarArchive {
     }
   }
 
-  /// Distribution mutations preserve deliberately advertised digests instead of repairing identities.
+  /// Distribution mutations preserve deliberately advertised digests instead of repairing
+  /// identities.
   static byte[] transform(byte[] bytes, Transform transform) throws IOException {
     var operands = transform.operands();
     return switch (transform.kind()) {
-      case DUPLICATE_CLASS -> duplicate(bytes, operands.get("entry").nonempty(), operands.get("name").nonempty());
+      case DUPLICATE_CLASS ->
+          duplicate(bytes, operands.get("entry").nonempty(), operands.get("name").nonempty());
       case DUPLICATE_ENTRY -> {
         String name = operands.get("entry").nonempty();
         yield duplicate(bytes, name, name);
@@ -139,7 +143,8 @@ final class FixtureJarArchive {
       case PART_LOCAL_NAME -> {
         Location entry = target(bytes, operands.get("entry").nonempty());
         byte[] name = operands.get("localName").nonempty().getBytes(StandardCharsets.UTF_8);
-        if (name.length != u2(bytes, entry.local() + 26)) throw operands.error("local-name mutation must preserve byte length");
+        if (name.length != u2(bytes, entry.local() + 26))
+          throw operands.error("local-name mutation must preserve byte length");
         byte[] changed = bytes.clone();
         System.arraycopy(name, 0, changed, entry.local() + 30, name.length);
         yield changed;
@@ -182,17 +187,21 @@ final class FixtureJarArchive {
         yield changed;
       }
       case DISTRIBUTION_DAMAGED -> "damaged\n".getBytes(StandardCharsets.UTF_8);
-      case DISTRIBUTION_BROKEN -> "this is not a jar, and it is longer than the shortest zip file\n".getBytes(StandardCharsets.UTF_8);
-      case CLASS_MAJOR, NOT_A_CLASS, CALL_OWNER, JOIN_PARAMETER, JOIN_BOOTSTRAP,
-          RESIZE_PADDING -> throw operands.error("class or padding operation used on complete archive");
+      case DISTRIBUTION_BROKEN ->
+          "this is not a jar, and it is longer than the shortest zip file\n"
+              .getBytes(StandardCharsets.UTF_8);
+      case CLASS_MAJOR, NOT_A_CLASS, CALL_OWNER, JOIN_PARAMETER, JOIN_BOOTSTRAP, RESIZE_PADDING ->
+          throw operands.error("class or padding operation used on complete archive");
     };
   }
 
   /// Appends the same encoded payload under the declared name, preserving all original entry bytes.
-  private static byte[] duplicate(byte[] bytes, String source, String destination) throws IOException {
+  private static byte[] duplicate(byte[] bytes, String source, String destination)
+      throws IOException {
     Location entry = target(bytes, source);
     byte[] name = destination.getBytes(StandardCharsets.UTF_8);
-    if (destination.indexOf('\0') >= 0 || name.length > 65535) throw new IOException("invalid duplicate ZIP entry name");
+    if (destination.indexOf('\0') >= 0 || name.length > 65535)
+      throw new IOException("invalid duplicate ZIP entry name");
     int end = end(bytes);
     int count = u2(bytes, end + 10);
     if (count == 65535) throw new IOException("fixture archive exceeds ZIP32 entry count");
@@ -200,18 +209,25 @@ final class FixtureJarArchive {
     int directory = Math.toIntExact(u4(bytes, end + 16));
     int originalName = u2(bytes, entry.central() + 28);
     int localName = u2(bytes, entry.local() + 26);
-    int localLength = 30 + localName + u2(bytes, entry.local() + 28) + Math.toIntExact(u4(bytes, entry.central() + 20));
+    int localLength =
+        30
+            + localName
+            + u2(bytes, entry.local() + 28)
+            + Math.toIntExact(u4(bytes, entry.central() + 20));
     if ((u2(bytes, entry.central() + 8) & 8) != 0) {
       int descriptor = entry.local() + localLength;
       localLength += u4(bytes, descriptor) == 0x08074b50L ? 16 : 12;
     }
     require(bytes, entry.local(), localLength);
-    int centralLength = 46 + originalName + u2(bytes, entry.central() + 30) + u2(bytes, entry.central() + 32);
+    int centralLength =
+        46 + originalName + u2(bytes, entry.central() + 30) + u2(bytes, entry.central() + 32);
     require(bytes, entry.central(), centralLength);
 
     int addedLocal = localLength - localName + name.length;
     int addedCentral = centralLength - originalName + name.length;
-    var out = new ByteArrayOutputStream(Math.addExact(bytes.length, Math.addExact(addedLocal, addedCentral)));
+    var out =
+        new ByteArrayOutputStream(
+            Math.addExact(bytes.length, Math.addExact(addedLocal, addedCentral)));
     out.write(bytes, 0, directory);
     out.write(bytes, entry.local(), 26);
     u2(out, name.length);
@@ -245,7 +261,8 @@ final class FixtureJarArchive {
     Location found = null;
     for (int index = 0; index < count; index++) {
       require(bytes, at, 46);
-      if (u4(bytes, at) != 0x02014b50L) throw new IOException("missing generated ZIP central header");
+      if (u4(bytes, at) != 0x02014b50L)
+        throw new IOException("missing generated ZIP central header");
       int length = u2(bytes, at + 28);
       require(bytes, at + 46, length);
       String held = new String(bytes, at + 46, length, StandardCharsets.UTF_8);
@@ -253,7 +270,8 @@ final class FixtureJarArchive {
         if (found != null) throw new IOException("ambiguous ZIP mutation entry " + name);
         int local = Math.toIntExact(u4(bytes, at + 42));
         require(bytes, local, 30);
-        if (u4(bytes, local) != 0x04034b50L) throw new IOException("missing generated ZIP local header");
+        if (u4(bytes, local) != 0x04034b50L)
+          throw new IOException("missing generated ZIP local header");
         found = new Location(name, at, local);
       }
       at += 46 + length + u2(bytes, at + 30) + u2(bytes, at + 32);
@@ -296,6 +314,7 @@ final class FixtureJarArchive {
   }
 
   private static void require(byte[] bytes, int at, int length) throws IOException {
-    if (at < 0 || length < 0 || at > bytes.length - length) throw new IOException("ZIP mutation target outside generated archive at " + at);
+    if (at < 0 || length < 0 || at > bytes.length - length)
+      throw new IOException("ZIP mutation target outside generated archive at " + at);
   }
 }

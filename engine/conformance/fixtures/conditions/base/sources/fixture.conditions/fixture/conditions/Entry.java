@@ -1,5 +1,6 @@
 package fixture.conditions;
 
+import java.util.List;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Member;
@@ -13,7 +14,6 @@ import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.SupportCondition;
 import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.space.Side;
-import java.util.List;
 
 /// The component of the extension condition fixtures. A `lane` is a sweep of logs that must end at
 /// a `port`, or at bedrock; a `strip` is the same sweep with no condition; a `port` is a stone; a

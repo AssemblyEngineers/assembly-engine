@@ -29,8 +29,9 @@ public final class OfferSchemas {
   private static Schema result(Path directory, String name) throws IOException {
     String address = "https://assembly.invalid/schemas/" + name;
     var documents = Map.of(address, Files.readString(directory.resolve(name)));
-    var schema = SchemaRegistry.withDialect(Dialects.getDraft202012(), b -> b.schemas(documents))
-        .getSchema(SchemaLocation.of(address + "#/$defs/result"));
+    var schema =
+        SchemaRegistry.withDialect(Dialects.getDraft202012(), b -> b.schemas(documents))
+            .getSchema(SchemaLocation.of(address + "#/$defs/result"));
     schema.initializeValidators();
     return schema;
   }

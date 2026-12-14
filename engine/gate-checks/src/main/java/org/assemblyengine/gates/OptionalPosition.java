@@ -9,8 +9,8 @@ import com.google.errorprone.bugpatterns.BugChecker.MethodTreeMatcher;
 import com.google.errorprone.bugpatterns.BugChecker.VariableTreeMatcher;
 import com.google.errorprone.matchers.Description;
 import com.google.errorprone.util.ASTHelpers;
-import com.sun.source.tree.MethodTree;
 import com.sun.source.tree.LambdaExpressionTree;
+import com.sun.source.tree.MethodTree;
 import com.sun.source.tree.VariableTree;
 import com.sun.tools.javac.code.Flags;
 import com.sun.tools.javac.code.Symbol;
@@ -43,7 +43,9 @@ public final class OptionalPosition extends BugChecker
             && !(parent instanceof MethodTree constructor
                 && RecordConstructors.retained(symbol.owner, constructor, state));
     boolean field = symbol.getKind() == ElementKind.FIELD && (symbol.flags() & Flags.RECORD) == 0;
-    return (parameter || field) && isOptional(symbol.type) ? describeMatch(tree) : Description.NO_MATCH;
+    return (parameter || field) && isOptional(symbol.type)
+        ? describeMatch(tree)
+        : Description.NO_MATCH;
   }
 
   @Override
@@ -68,7 +70,8 @@ public final class OptionalPosition extends BugChecker
 
     Type collection = state.getTypeFromString("java.util.Collection");
     Type map = state.getTypeFromString("java.util.Map");
-    Type collectionType = collection == null ? null : state.getTypes().asSuper(type, collection.tsym);
+    Type collectionType =
+        collection == null ? null : state.getTypes().asSuper(type, collection.tsym);
     Type mapType = map == null ? null : state.getTypes().asSuper(type, map.tsym);
     if (hasOptionalArgument(collectionType) || hasOptionalArgument(mapType)) {
       return true;
@@ -113,7 +116,8 @@ public final class OptionalPosition extends BugChecker
   }
 
   private static boolean isOptional(Type type) {
-    return type != null && type.tsym != null
+    return type != null
+        && type.tsym != null
         && type.tsym.getQualifiedName().contentEquals("java.util.Optional");
   }
 }

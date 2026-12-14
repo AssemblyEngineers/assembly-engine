@@ -13,7 +13,8 @@ public final class Findings {
       return;
     }
 
-    var message = new StringBuilder(check).append(" found ").append(findings.size()).append(" problem(s):");
+    var message =
+        new StringBuilder(check).append(" found ").append(findings.size()).append(" problem(s):");
 
     for (Finding finding : findings) {
       message.append(System.lineSeparator()).append("  ").append(finding);

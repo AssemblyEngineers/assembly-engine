@@ -1,5 +1,7 @@
 package fixture.fresh;
 
+import java.util.List;
+import java.util.Map;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.ElementKind;
@@ -14,14 +16,12 @@ import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
-import java.util.List;
-import java.util.Map;
 
-/// Keeps a count in a static field of two classes, so a load that started from what an earlier
-/// load left would show it. `register` registers the kind named by how many times it has run, the
-/// first of `once`, `twice` and `thrice`, so a second load in the same Java Virtual Machine that
-/// reused this class would register `twice`. The `pile` lowerer gives stone the first time it runs
-/// and dirt every time after, so a second plan that reused the loaded lowerer would differ from the
+/// Keeps a count in a static field of two classes, so a load that started from what an earlier load
+/// left would show it. `register` registers the kind named by how many times it has run, the first
+/// of `once`, `twice` and `thrice`, so a second load in the same Java Virtual Machine that reused
+/// this class would register `twice`. The `pile` lowerer gives stone the first time it runs and
+/// dirt every time after, so a second plan that reused the loaded lowerer would differ from the
 /// first.
 public final class Fresh implements Component {
   private static final String[] REGISTERED = {"once", "twice", "thrice"};

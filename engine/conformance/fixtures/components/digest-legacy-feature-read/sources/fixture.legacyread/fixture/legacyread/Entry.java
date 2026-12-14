@@ -11,8 +11,8 @@ import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.read.Read;
 
-/// A component built against level 0.5.0, which registers a kind that reads a feature of the element
-/// its `on` member names, with the constructors and records that level has.
+/// A component built against level 0.5.0, which registers a kind that reads a feature of the
+/// element its `on` member names, with the constructors and records that level has.
 public final class Entry implements Component {
   private static final Name ON = new Name("on");
   private static final Name LEVEL = new Name("level");

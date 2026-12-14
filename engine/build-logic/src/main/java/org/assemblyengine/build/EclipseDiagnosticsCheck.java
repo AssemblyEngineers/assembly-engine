@@ -27,8 +27,8 @@ public abstract class EclipseDiagnosticsCheck extends DefaultTask {
   @PathSensitive(PathSensitivity.RELATIVE)
   public abstract ConfigurableFileCollection getSources();
 
-  /// What the source set compiles against: libraries and the classes of the source sets and
-  /// modules it depends on.
+  /// What the source set compiles against: libraries and the classes of the source sets and modules
+  /// it depends on.
   @Classpath
   public abstract ConfigurableFileCollection getClasspath();
 

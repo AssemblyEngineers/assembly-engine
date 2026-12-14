@@ -8,7 +8,10 @@ record FixtureChunk(long cx, long cz) {
 
   // Place ranking also reads bodies their schemas reject. Only x and z locate a chunk.
   static boolean hasHorizontalCoordinates(JsonNode at) {
-    return at.isArray() && at.size() == 3 && at.get(0).isIntegralNumber() && at.get(2).isIntegralNumber();
+    return at.isArray()
+        && at.size() == 3
+        && at.get(0).isIntegralNumber()
+        && at.get(2).isIntegralNumber();
   }
 
   static FixtureChunk containing(long x, long z) {

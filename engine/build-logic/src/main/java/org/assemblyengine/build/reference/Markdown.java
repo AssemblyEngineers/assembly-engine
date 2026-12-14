@@ -12,13 +12,15 @@ import java.util.regex.Pattern;
 import org.assemblyengine.build.findings.Finding;
 
 /// A markdown file as the documentation gates read it: headings, tables and fenced blocks, each
-/// with its 1-based line number. A line inside a fenced block is never read as a heading or a table.
+/// with its 1-based line number. A line inside a fenced block is never read as a heading or a
+/// table.
 public final class Markdown {
   private static final Pattern HEADING = Pattern.compile("(#{1,6})\\s+(.*?)\\s*");
   private static final Pattern SEPARATOR_CELL = Pattern.compile(":?-+:?");
   private static final Pattern LONG_SEPARATOR_CELL = Pattern.compile(":?-{3,}:?");
   private static final Pattern CODE_SPAN = Pattern.compile("`([^`]+)`");
-  // A fence is three or more backticks or tildes; the info string of a backtick fence holds no backtick.
+  // A fence is three or more backticks or tildes; the info string of a backtick fence holds no
+  // backtick.
   private static final Pattern FENCE_OPEN = Pattern.compile("\\s*(`{3,}|~{3,})(.*)");
   private static final Pattern LIST_ITEM = Pattern.compile("(?:[-*+]|\\d{1,9}[.)])(?:\\s.*)?");
   private static final int CODE_INDENT = 4;
@@ -153,7 +155,10 @@ public final class Markdown {
   /// The line right after a table when it is text. A table is to be followed by a blank line, a
   /// heading or a fence, or by the end of the file, so none of those is returned.
   public Optional<Line> textAfter(Table table) {
-    int last = table.rows().isEmpty() ? table.line() + 1 : table.rows().get(table.rows().size() - 1).line();
+    int last =
+        table.rows().isEmpty()
+            ? table.line() + 1
+            : table.rows().get(table.rows().size() - 1).line();
     int next = last + 1;
     if (next > lines.size()) {
       return Optional.empty();
@@ -170,11 +175,10 @@ public final class Markdown {
     return Optional.of(new Line(next, text));
   }
 
-  /// The body rows of a table that are the separator row of another table, which the table took
-  /// for rows because the blank line between the two was lost. A row of three or more dashes in
-  /// each cell is one, and so is a row written without spaces, such as `|-|-|`; a row of single
-  /// dashes with spaces is a value. A table of one column has none, since a lone `---` in it is a
-  /// value.
+  /// The body rows of a table that are the separator row of another table, which the table took for
+  /// rows because the blank line between the two was lost. A row of three or more dashes in each
+  /// cell is one, and so is a row written without spaces, such as `|-|-|`; a row of single dashes
+  /// with spaces is a value. A table of one column has none, since a lone `---` in it is a value.
   public List<Row> joinedSeparators(Table table) {
     if (table.header().size() < 2) {
       return List.of();
@@ -183,7 +187,8 @@ public final class Markdown {
   }
 
   private boolean isJoinedSeparator(Row row) {
-    if (row.cells().isEmpty() || !row.cells().stream().allMatch(c -> SEPARATOR_CELL.matcher(c).matches())) {
+    if (row.cells().isEmpty()
+        || !row.cells().stream().allMatch(c -> SEPARATOR_CELL.matcher(c).matches())) {
       return false;
     }
     boolean long3 = row.cells().stream().allMatch(c -> LONG_SEPARATOR_CELL.matcher(c).matches());
@@ -205,7 +210,9 @@ public final class Markdown {
         body.add(text(line));
       }
       String marker = openingMarker(text(open));
-      blocks.add(new Block(open, text(open).strip().substring(marker.length()).strip(), List.copyOf(body)));
+      blocks.add(
+          new Block(
+              open, text(open).strip().substring(marker.length()).strip(), List.copyOf(body)));
     }
     return List.copyOf(blocks);
   }
@@ -219,8 +226,8 @@ public final class Markdown {
     return List.copyOf(all);
   }
 
-  /// Every line outside fenced blocks with its code spans removed, so that text quoted as code
-  /// is never read as a definition.
+  /// Every line outside fenced blocks with its code spans removed, so that text quoted as code is
+  /// never read as a definition.
   public List<Line> prose() {
     var prose = new ArrayList<Line>();
     for (int i = 0; i < lines.size(); i++) {
@@ -242,7 +249,10 @@ public final class Markdown {
   }
 
   private boolean isTableLine(int line) {
-    return line <= lines.size() && !fenced.get(line - 1) && !indentedCode(line) && content(line).strip().startsWith("|");
+    return line <= lines.size()
+        && !fenced.get(line - 1)
+        && !indentedCode(line)
+        && content(line).strip().startsWith("|");
   }
 
   // The line without the block quote markers in front of it.
@@ -306,7 +316,8 @@ public final class Markdown {
   }
 
   private Optional<Table> tableAt(int start, int end) {
-    if (end - start < 2 || !cells(content(start + 1)).stream().allMatch(c -> SEPARATOR_CELL.matcher(c).matches())) {
+    if (end - start < 2
+        || !cells(content(start + 1)).stream().allMatch(c -> SEPARATOR_CELL.matcher(c).matches())) {
       return Optional.empty();
     }
 

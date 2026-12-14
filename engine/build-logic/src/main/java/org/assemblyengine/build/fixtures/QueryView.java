@@ -15,10 +15,11 @@ import java.util.TreeMap;
 import tools.jackson.databind.JsonNode;
 
 /// The cells a stored snapshot or a manifest gives, as the gate's model reads them: the content of
-/// a cell is the content its chunk gives it, and a cell in no chunk, in a chunk that is not `ok`, or
-/// outside the height has none. It shares no code with the tool's `SnapshotView`.
+/// a cell is the content its chunk gives it, and a cell in no chunk, in a chunk that is not `ok`,
+/// or outside the height has none. It shares no code with the tool's `SnapshotView`.
 final class QueryView {
-  /// What a cell holds: a block, its properties in name order, and a block entity's payload or none.
+  /// What a cell holds: a block, its properties in name order, and a block entity's payload or
+  /// none.
   record Content(String block, TreeMap<String, String> properties, String payload) {
     String text() {
       var out = new StringBuilder(block);
@@ -26,7 +27,10 @@ final class QueryView {
         out.append('[');
         boolean first = true;
         for (Map.Entry<String, String> property : properties.entrySet()) {
-          out.append(first ? "" : ",").append(property.getKey()).append('=').append(property.getValue());
+          out.append(first ? "" : ",")
+              .append(property.getKey())
+              .append('=')
+              .append(property.getValue());
           first = false;
         }
         out.append(']');
@@ -66,8 +70,13 @@ final class QueryView {
     this.tick = tick;
     for (JsonNode list : chunkLists) {
       for (JsonNode chunk : list) {
-        String key = chunk.path("chunk").get(0).asLong() + "," + chunk.path("chunk").get(1).asLong();
-        chunks.put(key, chunk.path("status").asString().equals("ok") ? Optional.of(chunk(chunk)) : Optional.empty());
+        String key =
+            chunk.path("chunk").get(0).asLong() + "," + chunk.path("chunk").get(1).asLong();
+        chunks.put(
+            key,
+            chunk.path("status").asString().equals("ok")
+                ? Optional.of(chunk(chunk))
+                : Optional.empty());
       }
     }
   }
@@ -76,8 +85,15 @@ final class QueryView {
     var palette = new ArrayList<Content>();
     for (JsonNode entry : chunk.path("palette")) {
       var properties = new TreeMap<String, String>();
-      entry.path("properties").properties().forEach(member -> properties.put(member.getKey(), member.getValue().asString()));
-      palette.add(new Content(entry.path("block").asString(), properties, entry.has("payload") ? entry.path("payload").asString() : null));
+      entry
+          .path("properties")
+          .properties()
+          .forEach(member -> properties.put(member.getKey(), member.getValue().asString()));
+      palette.add(
+          new Content(
+              entry.path("block").asString(),
+              properties,
+              entry.has("payload") ? entry.path("payload").asString() : null));
     }
 
     JsonNode runs = chunk.path("runs");
@@ -110,7 +126,9 @@ final class QueryView {
     if (y < minY || y > minY + height - 1) {
       return Optional.empty();
     }
-    Optional<Chunk> chunk = chunks.getOrDefault(Math.floorDiv(x, CHUNK) + "," + Math.floorDiv(z, CHUNK), Optional.empty());
+    Optional<Chunk> chunk =
+        chunks.getOrDefault(
+            Math.floorDiv(x, CHUNK) + "," + Math.floorDiv(z, CHUNK), Optional.empty());
     if (chunk.isEmpty()) {
       return Optional.empty();
     }
@@ -135,20 +153,28 @@ final class QueryView {
     if (y > minY + height - 1) {
       return "above";
     }
-    return chunks.containsKey(Math.floorDiv(x, CHUNK) + "," + Math.floorDiv(z, CHUNK)) ? "not-ok" : "no-chunk";
+    return chunks.containsKey(Math.floorDiv(x, CHUNK) + "," + Math.floorDiv(z, CHUNK))
+        ? "not-ok"
+        : "no-chunk";
   }
 
   /// The palette of the chunk that holds the column, or none when the view has no `ok` chunk there.
   List<Content> paletteOf(long x, long z) {
-    return chunks.getOrDefault(Math.floorDiv(x, CHUNK) + "," + Math.floorDiv(z, CHUNK), Optional.empty()).map(Chunk::palette).orElse(List.of());
+    return chunks
+        .getOrDefault(Math.floorDiv(x, CHUNK) + "," + Math.floorDiv(z, CHUNK), Optional.empty())
+        .map(Chunk::palette)
+        .orElse(List.of());
   }
 
-  /// A digest of everything the view gives, whichever tiles and palettes give it: two files have one
-  /// view when their signatures are equal.
+  /// A digest of everything the view gives, whichever tiles and palettes give it: two files have
+  /// one view when their signatures are equal.
   String signature() {
     var text = new StringBuilder(dimension + "|" + minY + "|" + height);
     var keys = new ArrayList<>(chunks.keySet());
-    keys.sort(Comparator.comparingLong((String key) -> Long.parseLong(key.substring(key.indexOf(',') + 1))).thenComparingLong(key -> Long.parseLong(key.substring(0, key.indexOf(',')))));
+    keys.sort(
+        Comparator.comparingLong(
+                (String key) -> Long.parseLong(key.substring(key.indexOf(',') + 1)))
+            .thenComparingLong(key -> Long.parseLong(key.substring(0, key.indexOf(',')))));
     for (String key : keys) {
       text.append('|').append(key).append(':');
       Optional<Chunk> chunk = chunks.get(key);
@@ -159,7 +185,10 @@ final class QueryView {
       String previous = null;
       long count = 0;
       for (int i = 0; i < chunk.get().starts().length; i++) {
-        long end = i + 1 < chunk.get().starts().length ? chunk.get().starts()[i + 1] : (long) CHUNK * CHUNK * height;
+        long end =
+            i + 1 < chunk.get().starts().length
+                ? chunk.get().starts()[i + 1]
+                : (long) CHUNK * CHUNK * height;
         String content = chunk.get().palette().get(chunk.get().indexes()[i]).text();
         if (content.equals(previous)) {
           count += end - chunk.get().starts()[i];
@@ -175,7 +204,10 @@ final class QueryView {
     }
 
     try {
-      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.toString().getBytes(StandardCharsets.UTF_8)));
+      return HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256")
+                  .digest(text.toString().getBytes(StandardCharsets.UTF_8)));
     } catch (NoSuchAlgorithmException e) {
       throw new IllegalStateException(e);
     }

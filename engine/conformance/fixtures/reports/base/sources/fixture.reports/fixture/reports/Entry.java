@@ -1,5 +1,6 @@
 package fixture.reports;
 
+import java.util.List;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Member;
@@ -10,7 +11,6 @@ import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.RoleDeclaration;
 import org.assemblyengine.extension.api.Scope;
 import org.assemblyengine.extension.api.SpatialClass;
-import java.util.List;
 
 /// The component of the report fixtures. Each of its element kinds sets its `at` box to stone.
 /// `shelf` has the contributors `summary` and `outline`, registered out of the order of their
@@ -42,7 +42,6 @@ public final class Entry implements Component {
   }
 
   private static void report(Registry registry, String kind, String name, int mode) {
-    registry.report(
-        new ReportDeclaration(new Name(kind), new Name(name), new Contribution(mode)));
+    registry.report(new ReportDeclaration(new Name(kind), new Name(name), new Contribution(mode)));
   }
 }

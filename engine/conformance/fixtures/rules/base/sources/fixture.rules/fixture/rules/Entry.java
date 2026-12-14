@@ -1,5 +1,6 @@
 package fixture.rules;
 
+import java.util.List;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Member;
@@ -10,7 +11,6 @@ import org.assemblyengine.extension.api.RoleDeclaration;
 import org.assemblyengine.extension.api.RuleDeclaration;
 import org.assemblyengine.extension.api.Scope;
 import org.assemblyengine.extension.api.SpatialClass;
-import java.util.List;
 
 /// The component of the extension rule fixtures. Each of its element kinds sets its `at` box to
 /// stone; `slab` has the rules `east` and `far`, which look for stone beside the box, `crash` has a

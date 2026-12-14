@@ -16,8 +16,8 @@ import com.sun.jdi.ReferenceType;
 import com.sun.jdi.StringReference;
 import com.sun.jdi.ThreadReference;
 import com.sun.jdi.VMDisconnectedException;
-import com.sun.jdi.VirtualMachine;
 import com.sun.jdi.Value;
+import com.sun.jdi.VirtualMachine;
 import com.sun.jdi.connect.Connector;
 import com.sun.jdi.connect.ListeningConnector;
 import com.sun.jdi.event.BreakpointEvent;
@@ -64,8 +64,8 @@ import java.util.function.Consumer;
 
 /// Observes forbidden operation entries and selected effects in a packaged Java process tree.
 ///
-/// Each collector owns its VM's event order. The complete trace groups entries by VM, front
-/// first and then descendants in launch order. Entries are never sorted or deduplicated.
+/// Each collector owns its VM's event order. The complete trace groups entries by VM, front first
+/// and then descendants in launch order. Entries are never sorted or deduplicated.
 final class LspOperationObserver implements AutoCloseable {
   static final Set<String> TARGETS = LspObservedOperation.targetNames();
 
@@ -113,8 +113,13 @@ final class LspOperationObserver implements AutoCloseable {
   private record CancellationInterrupt(ObjectReference thread, ObjectReference task) {}
 
   /// A control and an observation can share a location. Dispatch by the request that fired.
-  private sealed interface ObservationRequest permits Control, OperationEntry, LaunchReturn, ExpectedStop,
-      ChildCompilerEntry, CheckpointEntry {
+  private sealed interface ObservationRequest
+      permits Control,
+          OperationEntry,
+          LaunchReturn,
+          ExpectedStop,
+          ChildCompilerEntry,
+          CheckpointEntry {
     default void mark(EventRequest request) {
       request.putProperty(ObservationRequest.class, this);
     }
@@ -133,9 +138,17 @@ final class LspOperationObserver implements AutoCloseable {
 
   private enum Control implements ObservationRequest {
     SESSION_EFFECT,
-    FRONT_LAUNCH, STOP_INTENT, AUTOMATIC_STOP, CANCELLATION_INTERRUPT,
-    HOLD_COMPILE, COMPILER_EXIT, WORKER_EXIT,
-    CHILD_LAUNCH_GUARD, CHILD_EXIT, CHILD_MAIN, PREPARE_PROBE
+    FRONT_LAUNCH,
+    STOP_INTENT,
+    AUTOMATIC_STOP,
+    CANCELLATION_INTERRUPT,
+    HOLD_COMPILE,
+    COMPILER_EXIT,
+    WORKER_EXIT,
+    CHILD_LAUNCH_GUARD,
+    CHILD_EXIT,
+    CHILD_MAIN,
+    PREPARE_PROBE
   }
 
   private record OperationEntry(LspObservedOperation operation) implements ObservationRequest {
@@ -148,19 +161,26 @@ final class LspOperationObserver implements AutoCloseable {
 
   private record ExpectedStop(Child child) implements ObservationRequest {}
 
-  private record ChildCompilerEntry(CompletableFuture<Void> barrier) implements ObservationRequest {}
+  private record ChildCompilerEntry(CompletableFuture<Void> barrier)
+      implements ObservationRequest {}
 
-  private record CheckpointEntry(CompletableFuture<Child.HeldCheckpoint> barrier) implements ObservationRequest {}
+  private record CheckpointEntry(CompletableFuture<Child.HeldCheckpoint> barrier)
+      implements ObservationRequest {}
 
   /// Coordinates a prepared class or an already delivered effect before child inspection.
   record PrepareProbe(String type, Consumer<VirtualMachine> hook, Runnable effectHook) {}
 
   /// Chooses child observation and the controls that suspend its real debugger events.
-  record ObservationControls(boolean observeEffects, boolean automaticChildren, boolean holdCompileChild,
-      Runnable stopEventHook, PrepareProbe prepareProbe) {}
+  record ObservationControls(
+      boolean observeEffects,
+      boolean automaticChildren,
+      boolean holdCompileChild,
+      Runnable stopEventHook,
+      PrepareProbe prepareProbe) {}
 
   /// Pins the caller and complete permitted commands, including the selected child inputs.
-  record DescendantLaunch(String caller, String main, List<List<String>> commands, int expectedExit) {
+  record DescendantLaunch(
+      String caller, String main, List<List<String>> commands, int expectedExit) {
     DescendantLaunch(String caller, String main, List<List<String>> commands) {
       this(caller, main, commands, 0);
     }
@@ -179,16 +199,21 @@ final class LspOperationObserver implements AutoCloseable {
 
     private static boolean runsMain(List<String> command, String main) {
       return usesClassPath(command, main)
-          || command.size() >= 5 && command.get(1).equals("--module-path")
-              && command.get(3).equals("--module") && command.get(4).endsWith("/" + main);
+          || command.size() >= 5
+              && command.get(1).equals("--module-path")
+              && command.get(3).equals("--module")
+              && command.get(4).endsWith("/" + main);
     }
 
     private static boolean runsWorker(List<String> command, String main) {
-      return command.size() == 9 && command.get(1).equals("--add-modules")
+      return command.size() == 9
+          && command.get(1).equals("--add-modules")
           && command.get(2).equals("ALL-DEFAULT")
           && command.get(3).equals("--enable-native-access=org.assemblyengine.cli")
-          && command.get(4).equals("--module-path") && command.get(6).equals("--module")
-          && command.get(7).endsWith("/" + main) && command.get(8).equals("worker");
+          && command.get(4).equals("--module-path")
+          && command.get(6).equals("--module")
+          && command.get(7).endsWith("/" + main)
+          && command.get(8).equals("worker");
     }
 
     boolean requiresNormalExit() {
@@ -205,37 +230,80 @@ final class LspOperationObserver implements AutoCloseable {
     this(command, directory, timeout, null);
   }
 
-  LspOperationObserver(List<String> command, Path directory, Duration timeout,
-      DescendantLaunch descendants) throws IOException {
+  LspOperationObserver(
+      List<String> command, Path directory, Duration timeout, DescendantLaunch descendants)
+      throws IOException {
     this(command, directory, timeout, descendants, false);
   }
 
-  LspOperationObserver(List<String> command, Path directory, Duration timeout,
-      DescendantLaunch descendants, boolean observeEffects) throws IOException {
+  LspOperationObserver(
+      List<String> command,
+      Path directory,
+      Duration timeout,
+      DescendantLaunch descendants,
+      boolean observeEffects)
+      throws IOException {
     this(command, directory, timeout, descendants, observeEffects, false);
   }
 
-  LspOperationObserver(List<String> command, Path directory, Duration timeout,
-      DescendantLaunch descendants, boolean observeEffects, boolean automaticChildren) throws IOException {
+  LspOperationObserver(
+      List<String> command,
+      Path directory,
+      Duration timeout,
+      DescendantLaunch descendants,
+      boolean observeEffects,
+      boolean automaticChildren)
+      throws IOException {
     this(command, directory, timeout, descendants, observeEffects, automaticChildren, false);
   }
 
-  LspOperationObserver(List<String> command, Path directory, Duration timeout,
-      DescendantLaunch descendants, boolean observeEffects, boolean automaticChildren, boolean holdCompileChild)
+  LspOperationObserver(
+      List<String> command,
+      Path directory,
+      Duration timeout,
+      DescendantLaunch descendants,
+      boolean observeEffects,
+      boolean automaticChildren,
+      boolean holdCompileChild)
       throws IOException {
-    this(command, directory, timeout, descendants, observeEffects, automaticChildren, holdCompileChild, () -> {});
+    this(
+        command,
+        directory,
+        timeout,
+        descendants,
+        observeEffects,
+        automaticChildren,
+        holdCompileChild,
+        () -> {});
   }
 
-  LspOperationObserver(List<String> command, Path directory, Duration timeout,
-      DescendantLaunch descendants, boolean observeEffects, boolean automaticChildren, boolean holdCompileChild,
-      Runnable stopEventHook) throws IOException {
-    this(command, directory, timeout, descendants,
-        new ObservationControls(observeEffects, automaticChildren, holdCompileChild, stopEventHook, null));
+  LspOperationObserver(
+      List<String> command,
+      Path directory,
+      Duration timeout,
+      DescendantLaunch descendants,
+      boolean observeEffects,
+      boolean automaticChildren,
+      boolean holdCompileChild,
+      Runnable stopEventHook)
+      throws IOException {
+    this(
+        command,
+        directory,
+        timeout,
+        descendants,
+        new ObservationControls(
+            observeEffects, automaticChildren, holdCompileChild, stopEventHook, null));
   }
 
   /// Arms the selected event controls before the front or its descendants can execute.
-  LspOperationObserver(List<String> command, Path directory, Duration timeout,
-      DescendantLaunch descendants, ObservationControls controls) throws IOException {
+  LspOperationObserver(
+      List<String> command,
+      Path directory,
+      Duration timeout,
+      DescendantLaunch descendants,
+      ObservationControls controls)
+      throws IOException {
     boolean observeEffects = controls.observeEffects();
     this.timeout = timeout;
     this.descendants = descendants;
@@ -245,9 +313,12 @@ final class LspOperationObserver implements AutoCloseable {
     stopEventHook = controls.stopEventHook();
     prepareProbe = controls.prepareProbe();
 
-    requireEventSink = observeEffects && (usesClassPath(command, CLI_MAIN)
-        || command.size() > 4 && command.get(1).equals("--module-path")
-        && command.get(4).endsWith("/" + CLI_MAIN));
+    requireEventSink =
+        observeEffects
+            && (usesClassPath(command, CLI_MAIN)
+                || command.size() > 4
+                    && command.get(1).equals("--module-path")
+                    && command.get(4).endsWith("/" + CLI_MAIN));
     if (observeEffects) {
       SessionEffects.requireRuntime(command);
     }
@@ -353,9 +424,11 @@ final class LspOperationObserver implements AutoCloseable {
       Thread.sleep(QUIESCE_POLL_MILLIS);
       classes = vm.classesByName(type);
     }
-    var methods = classes.size() == 1 ? classes.getFirst().methodsByName(method) : List.<Method>of();
+    var methods =
+        classes.size() == 1 ? classes.getFirst().methodsByName(method) : List.<Method>of();
     if (methods.size() != 1) {
-      throw new IllegalArgumentException("method is not loaded or is ambiguous: " + type + "#" + method);
+      throw new IllegalArgumentException(
+          "method is not loaded or is ambiguous: " + type + "#" + method);
     }
     holdNextEntryAt(methods.getFirst().location());
   }
@@ -377,7 +450,8 @@ final class LspOperationObserver implements AutoCloseable {
       return;
     }
     var types = vm.classesByName("java.lang.Thread");
-    var methods = types.size() == 1 ? types.getFirst().methodsByName("interrupt", "()V") : List.<Method>of();
+    var methods =
+        types.size() == 1 ? types.getFirst().methodsByName("interrupt", "()V") : List.<Method>of();
     if (methods.size() != 1) {
       throw new IOException("thread interrupt method is missing or ambiguous");
     }
@@ -405,7 +479,8 @@ final class LspOperationObserver implements AutoCloseable {
   }
 
   /// Records the call when the interrupting frame's caller is a task cancellation.
-  private void recordCancellationInterrupt(ThreadReference caller) throws IncompatibleThreadStateException {
+  private void recordCancellationInterrupt(ThreadReference caller)
+      throws IncompatibleThreadStateException {
     if (caller.frameCount() < 2) {
       return;
     }
@@ -414,7 +489,8 @@ final class LspOperationObserver implements AutoCloseable {
     var method = cancel.location().method();
     if (method.declaringType().name().equals("java.util.concurrent.FutureTask")
         && method.name().equals("cancel")) {
-      cancellationInterrupts.add(new CancellationInterrupt(interrupt.thisObject(), cancel.thisObject()));
+      cancellationInterrupts.add(
+          new CancellationInterrupt(interrupt.thisObject(), cancel.thisObject()));
     }
   }
 
@@ -424,8 +500,10 @@ final class LspOperationObserver implements AutoCloseable {
     // engine's component session and snapshot cache, so a cached snapshot load happens inside that
     // compile and the return is still that of a real compile. Constant-pool indexes may vary, but
     // a different instruction shape requires a deliberate update.
-    int[] shape = {0xbb, -1, -1, 0x59, 0x2a, 0xb4, -1, -1, 0xb8, -1, -1,
-        0x2a, 0xb4, -1, -1, 0x2a, 0xb4, -1, -1, 0xb7, -1, -1, 0x2b, 0x2c, 0xb6, -1, -1, 0xb0};
+    int[] shape = {
+      0xbb, -1, -1, 0x59, 0x2a, 0xb4, -1, -1, 0xb8, -1, -1, 0x2a, 0xb4, -1, -1, 0x2a, 0xb4, -1, -1,
+      0xb7, -1, -1, 0x2b, 0x2c, 0xb6, -1, -1, 0xb0
+    };
     if (code.length != shape.length) {
       throw new IOException("unsupported editor compiler bytecode length: " + code.length);
     }
@@ -448,8 +526,8 @@ final class LspOperationObserver implements AutoCloseable {
   ///
   /// The evidence is the cancelling call, recorded before the canceller went on. The worker's own
   /// flag is no evidence: an interrupt that reaches a thread still waiting inside the debugger
-  /// agent's report of its breakpoint is cleared from the flag and held by the agent, which sets
-  /// it again only when the thread resumes.
+  /// agent's report of its breakpoint is cleared from the flag and held by the agent, which sets it
+  /// again only when the thread resumes.
   ///
   /// The check ends the observation of interrupts, since nothing reads a later one. The caller runs
   /// it after the answer that follows the cancellation, so that cancellation is already recorded.
@@ -458,10 +536,13 @@ final class LspOperationObserver implements AutoCloseable {
     endCancellationObservation();
 
     ObjectReference task = runningTask(held);
-    boolean interrupted = cancellationInterrupts.stream()
-        .anyMatch(interrupt -> interrupt.thread().equals(held) && interrupt.task().equals(task));
+    boolean interrupted =
+        cancellationInterrupts.stream()
+            .anyMatch(
+                interrupt -> interrupt.thread().equals(held) && interrupt.task().equals(task));
     if (!interrupted) {
-      throw new IOException("held editor compiler worker was not interrupted\n" + threadDump(held, task));
+      throw new IOException(
+          "held editor compiler worker was not interrupted\n" + threadDump(held, task));
     }
   }
 
@@ -475,7 +556,8 @@ final class LspOperationObserver implements AutoCloseable {
           return frame.thisObject();
         }
       }
-      throw new IOException("held editor compiler worker runs no task\n" + compileDescription(thread));
+      throw new IOException(
+          "held editor compiler worker runs no task\n" + compileDescription(thread));
     } catch (IncompatibleThreadStateException failure) {
       throw new IOException("held editor compiler worker frames are unreadable", failure);
     }
@@ -488,7 +570,9 @@ final class LspOperationObserver implements AutoCloseable {
     dump.append("held thread: ").append(threadLabel(held)).append('\n');
     dump.append("held compile: ").append(compileDescription(held)).append('\n');
     dump.append("held task: ").append(taskDescription(held)).append('\n');
-    dump.append("cancellation interrupts: ").append(cancellationDescription(held, task)).append('\n');
+    dump.append("cancellation interrupts: ")
+        .append(cancellationDescription(held, task))
+        .append('\n');
     dump.append("threads of the observed VM (name, tid, debuggerId, state, interrupted):");
     List<ThreadReference> threads;
     try {
@@ -513,12 +597,17 @@ final class LspOperationObserver implements AutoCloseable {
   /// One thread's sort keys and its printed label.
   private record ThreadLine(String name, long debuggerId, String label) {}
 
-  /// Lists each recorded cancellation interrupt by its target and whether it cancelled the held task.
+  /// Lists each recorded cancellation interrupt by its target and whether it cancelled the held
+  /// task.
   private String cancellationDescription(ThreadReference held, ObjectReference task) {
     var text = new ArrayList<String>();
     for (CancellationInterrupt interrupt : cancellationInterrupts) {
-      String target = interrupt.thread().equals(held) ? "the held worker"
-          : interrupt.thread() instanceof ThreadReference other ? threadName(other) : "an unknown thread";
+      String target =
+          interrupt.thread().equals(held)
+              ? "the held worker"
+              : interrupt.thread() instanceof ThreadReference other
+                  ? threadName(other)
+                  : "an unknown thread";
       String cancelled = interrupt.task().equals(task) ? "the held task" : "another task";
       text.add(target + " by cancelling " + cancelled);
     }
@@ -526,8 +615,15 @@ final class LspOperationObserver implements AutoCloseable {
   }
 
   private static String threadLabel(ThreadReference thread) {
-    return threadName(thread) + ", tid=" + threadId(thread) + ", debuggerId=" + thread.uniqueID()
-        + ", state=" + threadState(thread) + ", interrupted=" + interruptedFlag(thread);
+    return threadName(thread)
+        + ", tid="
+        + threadId(thread)
+        + ", debuggerId="
+        + thread.uniqueID()
+        + ", state="
+        + threadState(thread)
+        + ", interrupted="
+        + interruptedFlag(thread);
   }
 
   /// Reads the thread's own id field, which is the id logs and `jstack` show.
@@ -545,7 +641,8 @@ final class LspOperationObserver implements AutoCloseable {
 
   /// Finds a field declared by the type or any superclass, private ones included.
   private static Field fieldNamed(ReferenceType type, String name) {
-    for (ReferenceType current = type; current != null;
+    for (ReferenceType current = type;
+        current != null;
         current = current instanceof ClassType classType ? classType.superclass() : null) {
       for (Field declared : current.fields()) {
         if (declared.name().equals(name)) {
@@ -567,14 +664,15 @@ final class LspOperationObserver implements AutoCloseable {
   private static String threadState(ThreadReference thread) {
     try {
       return switch (thread.status()) {
-        case ThreadReference.THREAD_STATUS_ZOMBIE -> "ZOMBIE";
-        case ThreadReference.THREAD_STATUS_RUNNING -> "RUNNING";
-        case ThreadReference.THREAD_STATUS_SLEEPING -> "SLEEPING";
-        case ThreadReference.THREAD_STATUS_MONITOR -> "MONITOR";
-        case ThreadReference.THREAD_STATUS_WAIT -> "WAIT";
-        case ThreadReference.THREAD_STATUS_NOT_STARTED -> "NOT_STARTED";
-        default -> "UNKNOWN";
-      } + (thread.isSuspended() ? " (suspended)" : "");
+            case ThreadReference.THREAD_STATUS_ZOMBIE -> "ZOMBIE";
+            case ThreadReference.THREAD_STATUS_RUNNING -> "RUNNING";
+            case ThreadReference.THREAD_STATUS_SLEEPING -> "SLEEPING";
+            case ThreadReference.THREAD_STATUS_MONITOR -> "MONITOR";
+            case ThreadReference.THREAD_STATUS_WAIT -> "WAIT";
+            case ThreadReference.THREAD_STATUS_NOT_STARTED -> "NOT_STARTED";
+            default -> "UNKNOWN";
+          }
+          + (thread.isSuspended() ? " (suspended)" : "");
     } catch (RuntimeException _) {
       return "unreadable";
     }
@@ -600,7 +698,12 @@ final class LspOperationObserver implements AutoCloseable {
       var text = new ArrayList<String>();
       for (var frame : frames) {
         var location = frame.location();
-        text.add(location.declaringType().name() + "#" + location.method().name() + ":" + location.lineNumber());
+        text.add(
+            location.declaringType().name()
+                + "#"
+                + location.method().name()
+                + ":"
+                + location.lineNumber());
       }
       return String.join(" <- ", text);
     } catch (IncompatibleThreadStateException | RuntimeException _) {
@@ -624,8 +727,12 @@ final class LspOperationObserver implements AutoCloseable {
         if (owner != null && task.getValue(owner) instanceof ObjectReference scheduler) {
           current = longField(scheduler, "generation");
         }
-        return "generation=" + generation + ", scheduler generation=" + current
-            + ", state=" + futureTaskState(task);
+        return "generation="
+            + generation
+            + ", scheduler generation="
+            + current
+            + ", state="
+            + futureTaskState(task);
       }
       return "no scheduler task in the frames";
     } catch (IncompatibleThreadStateException | RuntimeException _) {
@@ -722,8 +829,11 @@ final class LspOperationObserver implements AutoCloseable {
       String address = connector.startListening(arguments);
       listening = true;
       var debugCommand = new ArrayList<>(command);
-      debugCommand.add(1, "-agentlib:jdwp=transport=dt_socket,server=n,suspend=y,"
-          + "includevirtualthreads=y,address=" + address);
+      debugCommand.add(
+          1,
+          "-agentlib:jdwp=transport=dt_socket,server=n,suspend=y,"
+              + "includevirtualthreads=y,address="
+              + address);
       child = new ProcessBuilder(debugCommand).directory(directory.toFile()).start();
 
       target = connector.accept(arguments);
@@ -792,13 +902,17 @@ final class LspOperationObserver implements AutoCloseable {
   }
 
   private Child stoppedChild(ObjectReference stopped) throws IOException {
-    var matches = children.stream().filter(child -> stopped.equals(child.returnedProcess.getNow(null))).toList();
+    var matches =
+        children.stream()
+            .filter(child -> stopped.equals(child.returnedProcess.getNow(null)))
+            .toList();
     if (matches.size() != 1) {
       throw new IOException("unexpected descendant termination process");
     }
     Child child = matches.getFirst();
     var field = stopped.referenceType().fieldByName("pid");
-    if (field == null || !(stopped.getValue(field) instanceof IntegerValue pid)
+    if (field == null
+        || !(stopped.getValue(field) instanceof IntegerValue pid)
         || child.pid.getNow(-1L) != pid.value()) {
       throw new IOException("unexpected descendant termination process");
     }
@@ -809,8 +923,10 @@ final class LspOperationObserver implements AutoCloseable {
       throws Exception {
     var frame = entry.thread().frame(1);
     var caller = frame.location().method();
-    if (!stopped.equals(child.returnedProcess.getNow(null)) || stoppedChild(stopped) != child
-        || !child.stopIntent || !Objects.equals(frame.thisObject(), child.stopOwner)
+    if (!stopped.equals(child.returnedProcess.getNow(null))
+        || stoppedChild(stopped) != child
+        || !child.stopIntent
+        || !Objects.equals(frame.thisObject(), child.stopOwner)
         || !caller.declaringType().name().equals(SERVE_CHILD)
         || !caller.name().equals("end")
         || !(caller.signature().equals("()V")
@@ -823,7 +939,10 @@ final class LspOperationObserver implements AutoCloseable {
         await(child.mainEntry, "descendant main entry before front stop");
       }
       ProcessHandle handle = child.processHandle.getNow(null);
-      if (handle == null || !handle.isAlive() || child.stoppedProcessExited() || child.result.isDone()) {
+      if (handle == null
+          || !handle.isAlive()
+          || child.stoppedProcessExited()
+          || child.result.isDone()) {
         throw new IOException("unexpected descendant termination process");
       }
     }
@@ -831,7 +950,11 @@ final class LspOperationObserver implements AutoCloseable {
     child.quiesce();
   }
 
-  private enum ExitBarrier { NONE, COMPILER, WORKER }
+  private enum ExitBarrier {
+    NONE,
+    COMPILER,
+    WORKER
+  }
 
   private final class FrontEvents {
     private final List<String> observed = new ArrayList<>();
@@ -880,7 +1003,9 @@ final class LspOperationObserver implements AutoCloseable {
             workerFinished |= barrier == ExitBarrier.WORKER;
           }
           case VMDeathEvent _ -> died = true;
-          case VMDisconnectEvent _ -> { return false; }
+          case VMDisconnectEvent _ -> {
+            return false;
+          }
           default -> {}
         }
       }
@@ -962,8 +1087,12 @@ final class LspOperationObserver implements AutoCloseable {
     }
     Child child = stoppedChild(stopped);
     ProcessHandle handle = child.processHandle.getNow(null);
-    if ((!automaticChildren && !child.frontStopAllowed.get()) || handle == null || !handle.isAlive()
-        || child.stoppedProcessExited() || child.result.isDone() || child.stopIntent) {
+    if ((!automaticChildren && !child.frontStopAllowed.get())
+        || handle == null
+        || !handle.isAlive()
+        || child.stoppedProcessExited()
+        || child.result.isDone()
+        || child.stopIntent) {
       throw new IOException("unexpected descendant termination intent");
     }
     child.stopOwner = owner;
@@ -974,8 +1103,8 @@ final class LspOperationObserver implements AutoCloseable {
     var returned = (ObjectReference) exit.returnValue();
     var pid = (IntegerValue) returned.getValue(returned.referenceType().fieldByName("pid"));
     if (System.getProperty("os.name").equals("Linux")) {
-      child.linuxProcess = LinuxProcess.read(Path.of("/proc", Integer.toString(pid.value()), "stat"))
-          .orElse(null);
+      child.linuxProcess =
+          LinuxProcess.read(Path.of("/proc", Integer.toString(pid.value()), "stat")).orElse(null);
     }
     ProcessHandle.of(pid.value()).ifPresent(child.processHandle::complete);
     child.pid.complete((long) pid.value());
@@ -1005,13 +1134,16 @@ final class LspOperationObserver implements AutoCloseable {
 
   /// Rewrites the command before the public start delegates to its copying implementation.
   private void interceptLaunch(BreakpointEvent entry) throws Exception {
-    var caller = entry.thread().frame(1).location().declaringType().name() + "#"
-        + entry.thread().frame(1).location().method().name();
+    var caller =
+        entry.thread().frame(1).location().declaringType().name()
+            + "#"
+            + entry.thread().frame(1).location().method().name();
     if (!caller.equals(descendants.caller())) {
       throw new IOException("unexpected process launch caller: " + caller);
     }
     var builder = entry.thread().frame(0).thisObject();
-    var command = (ObjectReference) builder.getValue(builder.referenceType().fieldByName("command"));
+    var command =
+        (ObjectReference) builder.getValue(builder.referenceType().fieldByName("command"));
     if (!command.referenceType().name().equals("java.util.ArrayList")) {
       throw new IOException("unsupported child command storage");
     }
@@ -1027,7 +1159,8 @@ final class LspOperationObserver implements AutoCloseable {
       actual.add(text.value());
     }
     String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-    if (actual.isEmpty() || !actual.getFirst().equals(java)
+    if (actual.isEmpty()
+        || !actual.getFirst().equals(java)
         || !descendants.commands().contains(actual)) {
       throw new IOException("unexpected child command: " + actual);
     }
@@ -1042,8 +1175,12 @@ final class LspOperationObserver implements AutoCloseable {
     }
     try {
       var rewritten = new ArrayList<>(data.getValues(0, size));
-      rewritten.add(1, vm.mirrorOf("-agentlib:jdwp=transport=dt_socket,server=n,suspend=y,"
-          + "includevirtualthreads=y,address=" + child.address));
+      rewritten.add(
+          1,
+          vm.mirrorOf(
+              "-agentlib:jdwp=transport=dt_socket,server=n,suspend=y,"
+                  + "includevirtualthreads=y,address="
+                  + child.address));
       var replacement = ((ArrayType) data.referenceType()).newInstance(rewritten.size());
       replacement.setValues(rewritten);
       command.setValue(dataField, replacement);
@@ -1076,8 +1213,11 @@ final class LspOperationObserver implements AutoCloseable {
     static Optional<LinuxProcess> parse(String stat) {
       int open = stat.indexOf('(');
       int close = stat.lastIndexOf(')');
-      if (open < 2 || close <= open || stat.charAt(open - 1) != ' '
-          || close + 1 >= stat.length() || stat.charAt(close + 1) != ' ') {
+      if (open < 2
+          || close <= open
+          || stat.charAt(open - 1) != ' '
+          || close + 1 >= stat.length()
+          || stat.charAt(close + 1) != ' ') {
         return Optional.empty();
       }
 
@@ -1150,8 +1290,8 @@ final class LspOperationObserver implements AutoCloseable {
       Channels.newReader(channel, StandardCharsets.UTF_8).transferTo(content);
 
       String raw = content.toString();
-      LinuxProcess task = LinuxProcess.parse(raw)
-          .orElseThrow(() -> new IOException("malformed pinned task stat"));
+      LinuxProcess task =
+          LinuxProcess.parse(raw).orElseThrow(() -> new IOException("malformed pinned task stat"));
       Path taskPath = paths.get(index);
       String taskName = taskPath.getFileName().toString();
       if (!Long.toString(task.pid()).equals(taskName)) {
@@ -1191,7 +1331,8 @@ final class LspOperationObserver implements AutoCloseable {
   }
 
   /// Proves a complete exact thread group has irreversibly entered kernel exit cleanup.
-  record LinuxThreadGroup(List<LinuxProcess> before, List<LinuxProcess> after, LinuxProcess leader) {
+  record LinuxThreadGroup(
+      List<LinuxProcess> before, List<LinuxProcess> after, LinuxProcess leader) {
     /// Keeps two task passes pinned to stable complete directory membership.
     static Optional<LinuxThreadGroup> read(Path directory, LinuxProcess original) {
       try {
@@ -1228,8 +1369,10 @@ final class LspOperationObserver implements AutoCloseable {
     /// Every task has stopped userspace permanently, while onExit still waits for kernel cleanup.
     boolean isTerminated(LinuxProcess original) {
       // PF_EXITING is irreversible even while cleanup remains runnable in the kernel.
-      if (!leader.sameIdentity(original) || !leader.isExiting()
-          || before.isEmpty() || before.size() != after.size()
+      if (!leader.sameIdentity(original)
+          || !leader.isExiting()
+          || before.isEmpty()
+          || before.size() != after.size()
           || leader.threads() != before.size()) {
         return false;
       }
@@ -1243,8 +1386,11 @@ final class LspOperationObserver implements AutoCloseable {
       for (int index = 0; index < before.size(); index++) {
         LinuxProcess first = before.get(index);
         LinuxProcess second = after.get(index);
-        if (!first.sameIdentity(second) || !first.isExiting() || !second.isExiting()
-            || first.threads() != before.size() || second.threads() != before.size()) {
+        if (!first.sameIdentity(second)
+            || !first.isExiting()
+            || !second.isExiting()
+            || first.threads() != before.size()
+            || second.threads() != before.size()) {
           return false;
         }
         includesLeader |= first.sameIdentity(leader);
@@ -1254,9 +1400,15 @@ final class LspOperationObserver implements AutoCloseable {
   }
 
   /// Keeps the process identity and both liveness observations with the intervening proc read.
-  record ProcessExitObservation(long pid, boolean aliveBefore, LinuxProcess original,
-      Optional<LinuxProcess> current, Optional<LinuxThreadGroup> group, Optional<LinuxProcess> finalLeader,
-      String detail, boolean aliveAfter) {
+  record ProcessExitObservation(
+      long pid,
+      boolean aliveBefore,
+      LinuxProcess original,
+      Optional<LinuxProcess> current,
+      Optional<LinuxThreadGroup> group,
+      Optional<LinuxProcess> finalLeader,
+      String detail,
+      boolean aliveAfter) {
     static ProcessExitObservation observe(ProcessHandle handle, LinuxProcess original, Path stat) {
       boolean aliveBefore = handle.isAlive();
       Optional<LinuxProcess> current;
@@ -1274,23 +1426,31 @@ final class LspOperationObserver implements AutoCloseable {
       Optional<LinuxThreadGroup> group = Optional.empty();
       Optional<LinuxProcess> finalLeader = current;
       // A runnable exiting leader needs the same complete pinned proof as any other task.
-      if (original != null && original.pid() == handle.pid()
-          && current.filter(value -> value.sameIdentity(original)
-              && (value.isExiting()
-                  || (value.state() == 'Z' || value.state() == 'X') && value.threads() > 1)).isPresent()) {
+      if (original != null
+          && original.pid() == handle.pid()
+          && current
+              .filter(value ->
+                  value.sameIdentity(original)
+                      && (value.isExiting()
+                          || (value.state() == 'Z' || value.state() == 'X') && value.threads() > 1))
+              .isPresent()) {
         group = LinuxThreadGroup.read(stat.resolveSibling("task"), original);
         finalLeader = LinuxProcess.read(stat);
       }
 
       boolean aliveAfter = handle.isAlive();
-      return new ProcessExitObservation(handle.pid(), aliveBefore, original, current, group, finalLeader, detail, aliveAfter);
+      return new ProcessExitObservation(
+          handle.pid(), aliveBefore, original, current, group, finalLeader, detail, aliveAfter);
     }
 
     boolean isTerminated() {
-      return !aliveBefore || !aliveAfter || original != null && original.pid() == pid
-          && (current.filter(value -> value.isTerminated(original)).isPresent()
-              || finalLeader.filter(value -> value.isTerminated(original)).isPresent()
-              || group.filter(value -> value.isTerminated(original)).isPresent());
+      return !aliveBefore
+          || !aliveAfter
+          || original != null
+              && original.pid() == pid
+              && (current.filter(value -> value.isTerminated(original)).isPresent()
+                  || finalLeader.filter(value -> value.isTerminated(original)).isPresent()
+                  || group.filter(value -> value.isTerminated(original)).isPresent());
     }
 
     /// Task reads enrich a rejected observation and cannot change its acceptance decision.
@@ -1318,25 +1478,49 @@ final class LspOperationObserver implements AutoCloseable {
       } catch (IOException | RuntimeException failure) {
         after = "failed: " + failure;
       }
-      return "before=" + before.stream().map(path -> path.getFileName().toString()).toList()
-          + ", stats=" + stats + ", after=" + after;
+      return "before="
+          + before.stream().map(path -> path.getFileName().toString()).toList()
+          + ", stats="
+          + stats
+          + ", after="
+          + after;
     }
   }
 
   /// A disconnect proves completion only with an identified, released entry and a permitted exit.
-  private record DescendantLifecycle(boolean died, boolean expectedStop, boolean entered, boolean identified,
-      boolean released, boolean normalExit) {
+  private record DescendantLifecycle(
+      boolean died,
+      boolean expectedStop,
+      boolean entered,
+      boolean identified,
+      boolean released,
+      boolean normalExit) {
     boolean complete(boolean requiresNormalExit) {
-      return entered && identified && released
+      return entered
+          && identified
+          && released
           && (expectedStop || died && (!requiresNormalExit || normalExit));
     }
 
     String failure(ProcessExitObservation observation, boolean stoppedExited) {
-      return "incomplete descendant lifecycle: died=" + died
-          + ", expectedStop=" + expectedStop + ", stoppedExited=" + stoppedExited
-          + ", mainEntry=" + entered + ", pid=" + identified + ", released=" + released
-          + ", normalExit=" + normalExit + ", process=" + observation
-          + ", subsequentTasks=" + (observation == null ? "no process handle" : observation.subsequentTasks());
+      return "incomplete descendant lifecycle: died="
+          + died
+          + ", expectedStop="
+          + expectedStop
+          + ", stoppedExited="
+          + stoppedExited
+          + ", mainEntry="
+          + entered
+          + ", pid="
+          + identified
+          + ", released="
+          + released
+          + ", normalExit="
+          + normalExit
+          + ", process="
+          + observation
+          + ", subsequentTasks="
+          + (observation == null ? "no process handle" : observation.subsequentTasks());
     }
   }
 
@@ -1368,22 +1552,37 @@ final class LspOperationObserver implements AutoCloseable {
     private ObjectReference originalBound;
     private ObjectReference originalStage;
 
-    private record HeldCheckpoint(EventSet batch, ThreadReference thread, ObjectReference workspace) {}
+    private record HeldCheckpoint(
+        EventSet batch, ThreadReference thread, ObjectReference workspace) {}
 
     private record CheckpointView(
         ObjectReference workspace, Field field, ObjectReference view, ObjectReference stage) {}
 
-    record Checkpoint(boolean virtualThread, int generation, boolean compile, boolean metadata, boolean inputs,
+    record Checkpoint(
+        boolean virtualThread,
+        int generation,
+        boolean compile,
+        boolean metadata,
+        boolean inputs,
         boolean emptyInputs) {}
 
     record Selection(boolean compile, boolean metadata, boolean inputs) {}
 
-    private enum InputValue { ACTUAL, EMPTY }
+    private enum InputValue {
+      ACTUAL,
+      EMPTY
+    }
 
     /// Uses the nine-argument legacy BoundSnapshot constructor for these omission controls.
     private enum CheckpointField {
-      ID("id"), VERSIONS("versions"), SOURCES("sources"), ELEMENTS("elements"),
-      COMPILE("compile"), METADATA("metadata"), SETTINGS("settings"), INPUTS("inputs"),
+      ID("id"),
+      VERSIONS("versions"),
+      SOURCES("sources"),
+      ELEMENTS("elements"),
+      COMPILE("compile"),
+      METADATA("metadata"),
+      SETTINGS("settings"),
+      INPUTS("inputs"),
       AVAILABILITY("availability");
 
       private final String fieldName;
@@ -1447,7 +1646,8 @@ final class LspOperationObserver implements AutoCloseable {
       }
 
       compileEntry = new CompletableFuture<>();
-      var request = target.eventRequestManager().createBreakpointRequest(methods.getFirst().location());
+      var request =
+          target.eventRequestManager().createBreakpointRequest(methods.getFirst().location());
       new ChildCompilerEntry(compileEntry).mark(request);
       request.addCountFilter(1);
       request.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
@@ -1483,13 +1683,17 @@ final class LspOperationObserver implements AutoCloseable {
       if (types.size() != 1) {
         throw new IOException("workspace class is missing or ambiguous");
       }
-      var methods = types.getFirst().methodsByName("currentView", "()Ljava/util/concurrent/CompletableFuture;");
+      var methods =
+          types
+              .getFirst()
+              .methodsByName("currentView", "()Ljava/util/concurrent/CompletableFuture;");
       if (methods.size() != 1) {
         throw new IOException("workspace view method is missing or ambiguous");
       }
 
       checkpoint = new CompletableFuture<>();
-      var request = target.eventRequestManager().createBreakpointRequest(methods.getFirst().location());
+      var request =
+          target.eventRequestManager().createBreakpointRequest(methods.getFirst().location());
       new CheckpointEntry(checkpoint).mark(request);
       request.addCountFilter(1);
       request.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
@@ -1497,8 +1701,7 @@ final class LspOperationObserver implements AutoCloseable {
     }
 
     /// Replaces only the view reference, retaining the original generation for later controls.
-    Checkpoint replaceCheckpoint(Selection selection)
-        throws IOException, InterruptedException {
+    Checkpoint replaceCheckpoint(Selection selection) throws IOException, InterruptedException {
       return replaceCheckpoint(selection, InputValue.ACTUAL);
     }
 
@@ -1525,7 +1728,8 @@ final class LspOperationObserver implements AutoCloseable {
         throw failure;
       }
 
-      Future<Checkpoint> operation = childEvents.submit(() -> replaceHeld(held, selection, inputValue));
+      Future<Checkpoint> operation =
+          childEvents.submit(() -> replaceHeld(held, selection, inputValue));
       try {
         return operation.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
       } catch (TimeoutException failure) {
@@ -1541,7 +1745,8 @@ final class LspOperationObserver implements AutoCloseable {
       }
     }
 
-    private Checkpoint replaceHeld(HeldCheckpoint held, Selection selection, InputValue inputValue) throws Exception {
+    private Checkpoint replaceHeld(HeldCheckpoint held, Selection selection, InputValue inputValue)
+        throws Exception {
       try {
         return replace(held, selection, inputValue);
       } catch (Exception failure) {
@@ -1568,7 +1773,8 @@ final class LspOperationObserver implements AutoCloseable {
       CheckpointView current = readyView(held.workspace());
       retainOriginal(current);
       var values = replacementValues(current.view(), held.thread(), selection, inputValue);
-      ObjectReference replacementBound = construct((ClassType) originalBound.referenceType(), held.thread(), values);
+      ObjectReference replacementBound =
+          construct((ClassType) originalBound.referenceType(), held.thread(), values);
       replacementBound.disableCollection();
       try {
         installReplacement(current, held.thread(), replacementBound, values);
@@ -1614,15 +1820,18 @@ final class LspOperationObserver implements AutoCloseable {
       requireCompleteCheckpoint(originalBound, "original");
     }
 
-    private List<Value> replacementValues(ObjectReference view, ThreadReference thread,
-        Selection selection, InputValue inputValue) throws Exception {
+    private List<Value> replacementValues(
+        ObjectReference view, ThreadReference thread, Selection selection, InputValue inputValue)
+        throws Exception {
       var values = new ArrayList<Value>();
       for (CheckpointField field : CheckpointField.values()) {
-        values.add(field.presentIn(selection) ? value(originalBound, field.fieldName) : emptyOptional());
+        values.add(
+            field.presentIn(selection) ? value(originalBound, field.fieldName) : emptyOptional());
       }
       if (inputValue == InputValue.EMPTY) {
         Value list = emptyInputs(thread);
-        values.set(CheckpointField.INPUTS.ordinal(), construct(optionalType(view), thread, List.of(list)));
+        values.set(
+            CheckpointField.INPUTS.ordinal(), construct(optionalType(view), thread, List.of(list)));
       }
       return values;
     }
@@ -1636,21 +1845,29 @@ final class LspOperationObserver implements AutoCloseable {
       if (methods.size() != 1) {
         throw new IOException("List.of is missing or ambiguous");
       }
-      return type.invokeMethod(thread, methods.getFirst(), List.of(), ObjectReference.INVOKE_SINGLE_THREADED);
+      return type.invokeMethod(
+          thread, methods.getFirst(), List.of(), ObjectReference.INVOKE_SINGLE_THREADED);
     }
 
     private ClassType optionalType(ObjectReference view) throws IOException {
       return (ClassType) object(value(view, "bound")).referenceType();
     }
 
-    private void installReplacement(CheckpointView current, ThreadReference thread,
-        ObjectReference replacementBound, List<Value> values) throws Exception {
+    private void installReplacement(
+        CheckpointView current,
+        ThreadReference thread,
+        ObjectReference replacementBound,
+        List<Value> values)
+        throws Exception {
       ObjectReference replacementOptional =
           construct(optionalType(current.view()), thread, List.of(replacementBound));
       replacementOptional.disableCollection();
       try {
-        ObjectReference replacementView = construct((ClassType) current.view().referenceType(), thread,
-            List.of(replacementOptional, current.stage()));
+        ObjectReference replacementView =
+            construct(
+                (ClassType) current.view().referenceType(),
+                thread,
+                List.of(replacementOptional, current.stage()));
         replacementView.disableCollection();
         try {
           publishReplacement(current, replacementView, replacementBound, values);
@@ -1664,14 +1881,19 @@ final class LspOperationObserver implements AutoCloseable {
 
     /// Construction invokes target Java. Recheck the captured view under a VM-wide suspension
     /// before publishing, so a compile that completed during construction cannot be overwritten.
-    private void publishReplacement(CheckpointView current, ObjectReference replacementView,
-        ObjectReference replacementBound, List<Value> values) throws Exception {
+    private void publishReplacement(
+        CheckpointView current,
+        ObjectReference replacementView,
+        ObjectReference replacementBound,
+        List<Value> values)
+        throws Exception {
       target.suspend();
       try {
         ObjectReference workspace = current.workspace();
         Field viewField = current.field();
         ObjectReference stage = current.stage();
-        if (!current.view().equals(workspace.getValue(viewField)) || !stage.equals(value(current.view(), "stage"))) {
+        if (!current.view().equals(workspace.getValue(viewField))
+            || !stage.equals(value(current.view(), "stage"))) {
           throw new IOException("checkpoint generation changed before replacement");
         }
         workspace.setValue(viewField, replacementView);
@@ -1688,18 +1910,32 @@ final class LspOperationObserver implements AutoCloseable {
       }
     }
 
-    private Checkpoint describeCheckpoint(ThreadReference thread, ObjectReference stage,
-        ObjectReference bound, Selection selection) throws Exception {
-      ObjectReference capturedInputs = optionalValue(object(value(bound, CheckpointField.INPUTS.fieldName)));
-      boolean empty = capturedInputs != null && ((BooleanValue) capturedInputs.invokeMethod(thread,
-          capturedInputs.referenceType().methodsByName("isEmpty", "()Z").getFirst(), List.of(),
-          ObjectReference.INVOKE_SINGLE_THREADED)).value();
+    private Checkpoint describeCheckpoint(
+        ThreadReference thread, ObjectReference stage, ObjectReference bound, Selection selection)
+        throws Exception {
+      ObjectReference capturedInputs =
+          optionalValue(object(value(bound, CheckpointField.INPUTS.fieldName)));
+      boolean empty =
+          capturedInputs != null
+              && ((BooleanValue)
+                      capturedInputs.invokeMethod(
+                          thread,
+                          capturedInputs.referenceType().methodsByName("isEmpty", "()Z").getFirst(),
+                          List.of(),
+                          ObjectReference.INVOKE_SINGLE_THREADED))
+                  .value();
       int generation = ((IntegerValue) value(stage, "compile")).value();
-      return new Checkpoint(thread.isVirtual(), generation, selection.compile(), selection.metadata(),
-          selection.inputs(), empty);
+      return new Checkpoint(
+          thread.isVirtual(),
+          generation,
+          selection.compile(),
+          selection.metadata(),
+          selection.inputs(),
+          empty);
     }
 
-    private void requireCompleteCheckpoint(ObjectReference bound, String capture) throws IOException {
+    private void requireCompleteCheckpoint(ObjectReference bound, String capture)
+        throws IOException {
       for (CheckpointField field : OPTIONAL_CHECKPOINT_FIELDS) {
         if (optionalValue(object(value(bound, field.fieldName))) == null) {
           throw new IOException(capture + " checkpoint lacks " + field.fieldName);
@@ -1721,14 +1957,17 @@ final class LspOperationObserver implements AutoCloseable {
       }
     }
 
-    private ObjectReference construct(ClassType type, ThreadReference thread, List<? extends Value> values)
-        throws Exception {
-      var constructors = type.methodsByName("<init>").stream()
-          .filter(method -> method.argumentTypeNames().size() == values.size()).toList();
+    private ObjectReference construct(
+        ClassType type, ThreadReference thread, List<? extends Value> values) throws Exception {
+      var constructors =
+          type.methodsByName("<init>").stream()
+              .filter(method -> method.argumentTypeNames().size() == values.size())
+              .toList();
       if (constructors.size() != 1) {
         throw new IOException("constructor missing or ambiguous: " + type.name());
       }
-      return type.newInstance(thread, constructors.getFirst(), values, ObjectReference.INVOKE_SINGLE_THREADED);
+      return type.newInstance(
+          thread, constructors.getFirst(), values, ObjectReference.INVOKE_SINGLE_THREADED);
     }
 
     private ObjectReference emptyOptional() throws IOException {
@@ -1865,8 +2104,8 @@ final class LspOperationObserver implements AutoCloseable {
       if (stopped == null) {
         return null;
       }
-      return ProcessExitObservation.observe(stopped, linuxProcess,
-          Path.of("/proc", Long.toString(stopped.pid()), "stat"));
+      return ProcessExitObservation.observe(
+          stopped, linuxProcess, Path.of("/proc", Long.toString(stopped.pid()), "stat"));
     }
 
     /// A process may disappear between the first liveness observation and its proc read.
@@ -1919,10 +2158,15 @@ final class LspOperationObserver implements AutoCloseable {
     private void awaitStoppedProcess(ProcessExitObservation observation) throws Exception {
       ProcessHandle stopped = await(processHandle, "stopped descendant process handle");
       try {
-        stopped.onExit().get(Math.min(timeout.toMillis(), STOP_EXIT_LIMIT_MILLIS), TimeUnit.MILLISECONDS);
+        stopped
+            .onExit()
+            .get(Math.min(timeout.toMillis(), STOP_EXIT_LIMIT_MILLIS), TimeUnit.MILLISECONDS);
       } catch (TimeoutException failure) {
-        throw new IOException("stopped descendant process exit timed out; process=" + observation
-            + ", subsequentTasks=" + (observation == null ? "no process handle" : observation.subsequentTasks()),
+        throw new IOException(
+            "stopped descendant process exit timed out; process="
+                + observation
+                + ", subsequentTasks="
+                + (observation == null ? "no process handle" : observation.subsequentTasks()),
             failure);
       }
     }
@@ -1988,7 +2232,8 @@ final class LspOperationObserver implements AutoCloseable {
         var operations = LspObservedOperation.targetsIn(type.name());
         boolean probeType = prepareProbe != null && type.name().equals(prepareProbe.type());
         for (Method method : type.methods()) {
-          ObservationRequest purpose = childEntryPurpose(type.name(), method, operations, probeType);
+          ObservationRequest purpose =
+              childEntryPurpose(type.name(), method, operations, probeType);
           if (purpose != null) {
             var request = target.eventRequestManager().createBreakpointRequest(method.location());
             purpose.mark(request);
@@ -2007,9 +2252,10 @@ final class LspOperationObserver implements AutoCloseable {
       }
     }
 
-    private ObservationRequest childEntryPurpose(String type, Method method,
-        List<LspObservedOperation> operations, boolean probeType) {
-      if (type.equals(descendants.main()) && method.name().equals("main")
+    private ObservationRequest childEntryPurpose(
+        String type, Method method, List<LspObservedOperation> operations, boolean probeType) {
+      if (type.equals(descendants.main())
+          && method.name().equals("main")
           && method.signature().equals("([Ljava/lang/String;)V")) {
         return Control.CHILD_MAIN;
       }
@@ -2027,13 +2273,15 @@ final class LspOperationObserver implements AutoCloseable {
       }
     }
 
-    private void holdCheckpoint(CheckpointEntry request, EventSet batch, BreakpointEvent entry) throws Exception {
+    private void holdCheckpoint(CheckpointEntry request, EventSet batch, BreakpointEvent entry)
+        throws Exception {
       CompletableFuture<HeldCheckpoint> pending;
       synchronized (this) {
         pending = checkpoint;
       }
       if (pending != request.barrier()
-          || !pending.complete(new HeldCheckpoint(batch, entry.thread(), entry.thread().frame(0).thisObject()))) {
+          || !pending.complete(
+              new HeldCheckpoint(batch, entry.thread(), entry.thread().frame(0).thisObject()))) {
         throw new IOException("unexpected checkpoint entry");
       }
     }
@@ -2082,7 +2330,8 @@ final class LspOperationObserver implements AutoCloseable {
             case ClassPrepareEvent prepare -> prepareChildType(prepare.referenceType());
             case BreakpointEvent entry -> held |= handleEntry(batch, entry);
             case ExceptionEvent failure ->
-                throw new IOException("uncaught descendant exception: " + failure.exception().referenceType().name());
+                throw new IOException(
+                    "uncaught descendant exception: " + failure.exception().referenceType().name());
             case VMDeathEvent _ -> died = true;
             case VMDisconnectEvent _ -> {
               verifyDisconnect();
@@ -2099,7 +2348,8 @@ final class LspOperationObserver implements AutoCloseable {
 
       private boolean handleEntry(EventSet batch, BreakpointEvent entry) throws Exception {
         switch (ObservationRequest.from(entry)) {
-          case Control.CHILD_LAUNCH_GUARD -> throw new IOException("descendant attempted an unobserved process launch");
+          case Control.CHILD_LAUNCH_GUARD ->
+              throw new IOException("descendant attempted an unobserved process launch");
           case Control.CHILD_EXIT -> {
             requireNormalExit(entry);
             normalExit = true;
@@ -2126,7 +2376,8 @@ final class LspOperationObserver implements AutoCloseable {
       }
 
       private void recordEffect(BreakpointEvent entry) throws Exception {
-        if (prepareProbe != null && entry.location().declaringType().name().equals("java.io.FileOutputStream")
+        if (prepareProbe != null
+            && entry.location().declaringType().name().equals("java.io.FileOutputStream")
             && entry.location().method().name().equals("open")) {
           prepareProbe.effectHook().run();
         }
@@ -2143,8 +2394,9 @@ final class LspOperationObserver implements AutoCloseable {
         if (stopAuthorized && !stoppedExited && disconnectProbe != null) {
           disconnectProbe.run();
         }
-        var lifecycle = new DescendantLifecycle(died, stopAuthorized, mainEntry.isDone(), pid.isDone(),
-            released.get(), normalExit);
+        var lifecycle =
+            new DescendantLifecycle(
+                died, stopAuthorized, mainEntry.isDone(), pid.isDone(), released.get(), normalExit);
         if (!lifecycle.complete(effects != null && descendants.requiresNormalExit())) {
           throw new IOException(lifecycle.failure(observation, stoppedExited));
         }
@@ -2200,12 +2452,15 @@ final class LspOperationObserver implements AutoCloseable {
   }
 
   private static String probeEntry(BreakpointEvent entry) {
-    return entry.location().declaringType().name() + "#" + entry.location().method().name()
+    return entry.location().declaringType().name()
+        + "#"
+        + entry.location().method().name()
         + (entry.thread().isVirtual() ? "@virtual" : "");
   }
 
   /// Installs every method-entry breakpoint before any thread can use the prepared class.
-  private static void armChildExitGuard(VirtualMachine target, ReferenceType type) throws IOException {
+  private static void armChildExitGuard(VirtualMachine target, ReferenceType type)
+      throws IOException {
     if (!type.name().equals(RUNTIME)) {
       return;
     }
@@ -2219,7 +2474,8 @@ final class LspOperationObserver implements AutoCloseable {
   }
 
   /// Installs every method-entry breakpoint before any thread can use the prepared class.
-  private static void armChildLaunchGuard(VirtualMachine target, ReferenceType type) throws IOException {
+  private static void armChildLaunchGuard(VirtualMachine target, ReferenceType type)
+      throws IOException {
     if (!type.name().equals(PROCESS_BUILDER)) {
       return;
     }
@@ -2251,14 +2507,19 @@ final class LspOperationObserver implements AutoCloseable {
 
   private void armFrontDescendantControls(ReferenceType type) throws IOException {
     switch (type.name()) {
-      case PROCESS_BUILDER -> armBreakpoint(vm, type.methodsByName("start", PROCESS_START).getFirst(),
-          Control.FRONT_LAUNCH, EventRequest.SUSPEND_EVENT_THREAD);
+      case PROCESS_BUILDER ->
+          armBreakpoint(
+              vm,
+              type.methodsByName("start", PROCESS_START).getFirst(),
+              Control.FRONT_LAUNCH,
+              EventRequest.SUSPEND_EVENT_THREAD);
       case SERVE_CHILD -> {
         var methods = type.methodsByName("end", "()V");
         if (methods.size() != 1 || type.fieldByName("process") == null) {
           throw new IOException("child termination intent is missing or ambiguous");
         }
-        armBreakpoint(vm, methods.getFirst(), Control.STOP_INTENT, EventRequest.SUSPEND_EVENT_THREAD);
+        armBreakpoint(
+            vm, methods.getFirst(), Control.STOP_INTENT, EventRequest.SUSPEND_EVENT_THREAD);
       }
       default -> {}
     }
@@ -2284,8 +2545,8 @@ final class LspOperationObserver implements AutoCloseable {
     }
   }
 
-  private static void armBreakpoint(VirtualMachine target, Method method, ObservationRequest purpose,
-      int suspendPolicy) {
+  private static void armBreakpoint(
+      VirtualMachine target, Method method, ObservationRequest purpose, int suspendPolicy) {
     var request = target.eventRequestManager().createBreakpointRequest(method.location());
     purpose.mark(request);
     request.setSuspendPolicy(suspendPolicy);
@@ -2353,10 +2614,12 @@ final class LspOperationObserver implements AutoCloseable {
     }
 
     /// Once descendant cleanup has reported a failure, a later front collector wait keeps it.
-    private void stopCollector(ExecutorService executor, String description, boolean reportInterruptFirst) {
+    private void stopCollector(
+        ExecutorService executor, String description, boolean reportInterruptFirst) {
       executor.shutdownNow();
       try {
-        if (!executor.awaitTermination(timeout.toMillis(), TimeUnit.MILLISECONDS) && problem == null) {
+        if (!executor.awaitTermination(timeout.toMillis(), TimeUnit.MILLISECONDS)
+            && problem == null) {
           problem = new IOException(description + " could not be stopped");
         }
       } catch (InterruptedException failure) {

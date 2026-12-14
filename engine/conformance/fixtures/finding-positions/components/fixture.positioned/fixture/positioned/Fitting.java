@@ -1,11 +1,11 @@
 package fixture.positioned;
 
+import java.util.Map;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.lowering.PartLowerer;
 import org.assemblyengine.extension.api.space.Position;
-import java.util.Map;
 
 /// The part lowerer of the part kind `peg`, which refuses every part element with a message.
 final class Fitting implements PartLowerer {

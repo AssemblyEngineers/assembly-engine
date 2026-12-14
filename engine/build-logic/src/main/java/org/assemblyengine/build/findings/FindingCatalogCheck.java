@@ -33,10 +33,11 @@ public abstract class FindingCatalogCheck extends DefaultTask {
   @TaskAction
   public void check() throws IOException {
     Path repository = getRepository().get().getAsFile().toPath();
-    List<String> sources = getSources().getFiles().stream()
-        .map(f -> repository.relativize(f.toPath()).toString().replace('\\', '/'))
-        .sorted()
-        .toList();
+    List<String> sources =
+        getSources().getFiles().stream()
+            .map(f -> repository.relativize(f.toPath()).toString().replace('\\', '/'))
+            .sorted()
+            .toList();
     List<String> live = List.of("engine/conformance/fixtures");
 
     Findings.failIfAny("findingCatalogCheck", FindingCatalog.check(repository, sources, live));

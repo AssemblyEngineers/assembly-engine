@@ -18,7 +18,8 @@ import java.util.regex.Pattern;
     summary = "A requirement id does not belong in the text a product module writes",
     severity = ERROR)
 public final class RequirementIdLiteral extends BugChecker implements LiteralTreeMatcher {
-  private static final Pattern ID = Pattern.compile("\\b(R-[A-Z]+-[1-9][0-9]*|Q[GS]-[1-9][0-9]*)\\b");
+  private static final Pattern ID =
+      Pattern.compile("\\b(R-[A-Z]+-[1-9][0-9]*|Q[GS]-[1-9][0-9]*)\\b");
 
   @Override
   public Description matchLiteral(LiteralTree tree, VisitorState state) {

@@ -22,7 +22,8 @@ public abstract class FixtureJarInventoryCheck extends DefaultTask {
   @PathSensitive(PathSensitivity.RELATIVE)
   public abstract ConfigurableFileCollection getInventoryFiles();
 
-  /// Rejects an incomplete partition, changed retained bytes or a restored generated source archive.
+  /// Rejects an incomplete partition, changed retained bytes or a restored generated source
+  /// archive.
   @TaskAction
   public void check() throws IOException {
     FixtureJars.validateInventory(getRepository().get().getAsFile().toPath());

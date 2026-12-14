@@ -10,11 +10,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/// Reads a fixture manifest input. The reference hosts judge solved files independently of the engine.
+/// Reads a fixture manifest input. The reference hosts judge solved files independently of the
+/// engine.
 final class FixtureInputBytes {
   private FixtureInputBytes() {}
 
-  /// Checks each reserved ancestor as well as the leaf, using the site or linked library as its root.
+  /// Checks each reserved ancestor as well as the leaf, using the site or linked library as its
+  /// root.
   static Optional<byte[]> read(Path file, String path) throws IOException {
     return read(file, path, FixtureInputBytes::open);
   }
@@ -25,7 +27,9 @@ final class FixtureInputBytes {
   }
 
   private static byte[] open(Path file, LinkOption... options) throws IOException {
-    try (var input = Files.newInputStream(file, options)) { return input.readAllBytes(); }
+    try (var input = Files.newInputStream(file, options)) {
+      return input.readAllBytes();
+    }
   }
 
   static Optional<byte[]> read(Path file, String path, Read read) throws IOException {
@@ -44,7 +48,8 @@ final class FixtureInputBytes {
       return Optional.empty();
     }
     byte[] bytes = read.bytes(file, LinkOption.NOFOLLOW_LINKS);
-    if (!before.equals(identities(root, file))) throw new IOException("changed solved entry: " + file);
+    if (!before.equals(identities(root, file)))
+      throw new IOException("changed solved entry: " + file);
     return Optional.of(bytes);
   }
 
@@ -54,8 +59,10 @@ final class FixtureInputBytes {
     Path current = root;
     for (Path part : root.relativize(file)) {
       current = current.resolve(part);
-      var attrs = Files.readAttributes(current, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-      if (!(current.equals(file) ? attrs.isRegularFile() : attrs.isDirectory())) throw new IOException("invalid solved entry: " + current);
+      var attrs =
+          Files.readAttributes(current, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+      if (!(current.equals(file) ? attrs.isRegularFile() : attrs.isDirectory()))
+        throw new IOException("invalid solved entry: " + current);
       var key = attrs.fileKey();
       keys.add(key != null ? key : new Stamp(attrs.size(), attrs.lastModifiedTime()));
     }

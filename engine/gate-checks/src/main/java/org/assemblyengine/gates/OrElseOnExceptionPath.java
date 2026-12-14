@@ -17,7 +17,8 @@ import com.sun.source.tree.MethodInvocationTree;
 /// Refuses `Optional.orElse`, `orElseGet` and `Map.getOrDefault` inside a `catch` block, where a
 /// default value would turn a failure into a plausible answer.
 @BugPattern(
-    summary = "A default value on an exception path hides the failure; propagate it or report a finding",
+    summary =
+        "A default value on an exception path hides the failure; propagate it or report a finding",
     severity = ERROR)
 public final class OrElseOnExceptionPath extends BugChecker implements MethodInvocationTreeMatcher {
   private static final Matcher<ExpressionTree> DEFAULTING =

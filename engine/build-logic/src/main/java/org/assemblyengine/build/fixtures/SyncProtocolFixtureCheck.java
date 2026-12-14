@@ -30,6 +30,7 @@ public abstract class SyncProtocolFixtureCheck extends DefaultTask {
   public void check() throws IOException {
     Findings.failIfAny(
         "syncProtocolFixtures",
-        SyncProtocolFixtures.check(getContract().get().getAsFile().toPath(), getFixtures().get().getAsFile().toPath()));
+        SyncProtocolFixtures.check(
+            getContract().get().getAsFile().toPath(), getFixtures().get().getAsFile().toPath()));
   }
 }

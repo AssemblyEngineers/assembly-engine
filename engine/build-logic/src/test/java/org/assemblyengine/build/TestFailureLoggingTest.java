@@ -16,7 +16,9 @@ class TestFailureLoggingTest {
   void reportsPrimaryCauseAndSuppressedFailure() {
     var build = new NestedBuild(temp);
     build.module("example", "");
-    build.writeInEngine("example/src/test/java/example/FailureTest.java", """
+    build.writeInEngine(
+        "example/src/test/java/example/FailureTest.java",
+        """
         package example;
         import org.junit.jupiter.api.Test;
         /// Produces a failure with shutdown diagnostics.

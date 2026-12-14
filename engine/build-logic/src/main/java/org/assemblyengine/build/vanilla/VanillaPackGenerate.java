@@ -17,6 +17,7 @@ public abstract class VanillaPackGenerate extends DefaultTask {
   /// Writes the jar, or fails with the findings the source or the registry dump gives.
   @TaskAction
   public void generate() throws IOException {
-    Findings.failIfAny("vanillaPackGenerate", VanillaPack.generate(getRepository().get().getAsFile().toPath()));
+    Findings.failIfAny(
+        "vanillaPackGenerate", VanillaPack.generate(getRepository().get().getAsFile().toPath()));
   }
 }

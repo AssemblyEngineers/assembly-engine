@@ -26,6 +26,7 @@ public abstract class VanillaPackCheck extends DefaultTask {
   /// Runs the check.
   @TaskAction
   public void check() throws IOException {
-    Findings.failIfAny("vanillaPackCheck", VanillaPack.check(getRepository().get().getAsFile().toPath()));
+    Findings.failIfAny(
+        "vanillaPackCheck", VanillaPack.check(getRepository().get().getAsFile().toPath()));
   }
 }

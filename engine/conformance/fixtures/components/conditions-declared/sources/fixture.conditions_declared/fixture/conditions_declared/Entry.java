@@ -1,5 +1,6 @@
 package fixture.conditions_declared;
 
+import java.util.List;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Name;
@@ -11,7 +12,6 @@ import org.assemblyengine.extension.api.SeamCondition;
 import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.SupportCondition;
 import org.assemblyengine.extension.api.space.Side;
-import java.util.List;
 
 public final class Entry implements Component {
   @Override

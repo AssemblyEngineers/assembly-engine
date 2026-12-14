@@ -37,7 +37,8 @@ final class BiomeGrid {
     for (int i = 1; i < palette.size(); i++) {
       for (int j = 0; j < i; j++) {
         if (palette.get(i).equals(palette.get(j))) {
-          problems.add("/" + at + "/palette/" + i + " repeats /" + at + "/palette/" + j + " (`R-BIOME-2`)");
+          problems.add(
+              "/" + at + "/palette/" + i + " repeats /" + at + "/palette/" + j + " (`R-BIOME-2`)");
         }
       }
     }
@@ -63,7 +64,8 @@ final class BiomeGrid {
         problems.add("/" + at + "/runs/" + (i + 1) + " is a count below 1 (`R-BIOME-3`)");
       }
       if (index.equals(previous)) {
-        problems.add("/" + at + "/runs/" + i + " repeats the index of the run before it (`R-BIOME-4`)");
+        problems.add(
+            "/" + at + "/runs/" + i + " repeats the index of the run before it (`R-BIOME-4`)");
       }
       previous = index;
       covered = covered.add(count);
@@ -71,7 +73,14 @@ final class BiomeGrid {
 
     BigInteger expected = BigInteger.valueOf(ACROSS).multiply(height);
     if (!covered.equals(expected)) {
-      problems.add("/" + at + "/runs cover " + covered + " biome cells, not the chunk's " + expected + " (`R-BIOME-3`)");
+      problems.add(
+          "/"
+              + at
+              + "/runs cover "
+              + covered
+              + " biome cells, not the chunk's "
+              + expected
+              + " (`R-BIOME-3`)");
     }
     if (seen != palette.size()) {
       problems.add("/" + at + "/palette lists a biome no run uses (`R-BIOME-2`)");
@@ -80,8 +89,10 @@ final class BiomeGrid {
   }
 
   /// The palette and runs of a chunk whose biome cells all hold the default biome except the spots.
-  /// A spot out of the chunk, or two at one cell, is reported in `problems`, and the result is empty.
-  static Optional<Encoded> encode(String fallback, List<Spot> spots, int height, List<String> problems) {
+  /// A spot out of the chunk, or two at one cell, is reported in `problems`, and the result is
+  /// empty.
+  static Optional<Encoded> encode(
+      String fallback, List<Spot> spots, int height, List<String> problems) {
     int layers = height / ACROSS;
     var grid = new String[LAYER_CELLS * layers];
     Arrays.fill(grid, fallback);
@@ -89,13 +100,27 @@ final class BiomeGrid {
     int before = problems.size();
     var taken = new LinkedHashMap<Integer, Spot>();
     for (Spot spot : spots) {
-      if (spot.x() < 0 || spot.x() >= ACROSS || spot.z() < 0 || spot.z() >= ACROSS || spot.y() < 0 || spot.y() >= layers) {
-        problems.add("the spot [" + spot.x() + "," + spot.y() + "," + spot.z() + "] is not a biome cell of a chunk of height " + height);
+      if (spot.x() < 0
+          || spot.x() >= ACROSS
+          || spot.z() < 0
+          || spot.z() >= ACROSS
+          || spot.y() < 0
+          || spot.y() >= layers) {
+        problems.add(
+            "the spot ["
+                + spot.x()
+                + ","
+                + spot.y()
+                + ","
+                + spot.z()
+                + "] is not a biome cell of a chunk of height "
+                + height);
         continue;
       }
       int index = (spot.y() * ACROSS + spot.z()) * ACROSS + spot.x();
       if (taken.putIfAbsent(index, spot) != null) {
-        problems.add("two spots are at the biome cell [" + spot.x() + "," + spot.y() + "," + spot.z() + "]");
+        problems.add(
+            "two spots are at the biome cell [" + spot.x() + "," + spot.y() + "," + spot.z() + "]");
         continue;
       }
       grid[index] = spot.biome();
@@ -109,10 +134,13 @@ final class BiomeGrid {
     Map<String, Integer> indices = new LinkedHashMap<>();
     int run = 0;
     for (int i = 0; i < grid.length; i++) {
-      int index = indices.computeIfAbsent(grid[i], biome -> {
-        palette.add(biome);
-        return palette.size() - 1;
-      });
+      int index =
+          indices.computeIfAbsent(
+              grid[i],
+              biome -> {
+                palette.add(biome);
+                return palette.size() - 1;
+              });
       if (i > 0 && index == indices.get(grid[i - 1])) {
         run++;
         runs.set(runs.size() - 1, (long) run);
