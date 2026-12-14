@@ -5,9 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.ByteArrayOutputStream;
-import java.io.PipedInputStream;
-import java.io.PipedOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,8 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
@@ -32,9 +28,6 @@ import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.DigestPrefix;
 import org.assemblyengine.engine.core.EditorInputs;
 import org.assemblyengine.engine.core.EditorResult;
-import org.assemblyengine.serve.ChildChannel;
-import org.assemblyengine.serve.Delivery;
-import org.assemblyengine.serve.JobRecords;
 import org.assemblyengine.serve.ToolBinding;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -46,29 +39,57 @@ class JobsPinnedConformanceTest {
   private static final int HEADER_FIELD_COUNT = 3;
   private static final int SECOND_FIELD_INDEX = 1;
   private static final int THIRD_FIELD_INDEX = 2;
-  private static final int PIPE_BUFFER_CAPACITY = 8192;
-  private static final int POLL_INTERVAL_MILLIS = 10;
-  private static final int INITIAL_GENERATION = 0;
-  private static final int FIRST_SEQUENCE = 1;
-  private static final int FIRST_SERVE_COUNT = 1;
-  private static final int FIRST_JOB_RESPONSE_ID = 2;
-  private static final int REPLAY_JOB_RESPONSE_ID = 5;
-  private static final int WAIT_SECONDS = 30;
+  private static final int START = 1;
+  private static final int RESULT = 2;
+  private static final int DISCARD = 3;
+  private static final int REPLAY_START = 4;
+  private static final int REPLAY_RESULT = 5;
   private static final int VALUE_START = 0;
-  private static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"), "jobs");
+  private static final String REGISTRY =
+      "505d56eea4246a5ab8b6fb623310d59831a0f8549a4e77ba69b3b663aab5e977";
+  private static final String MODE_PROPERTY = "assembly.generationMode";
   @TempDir Path site;
 
   @Test
   void pinnedGenerationSurvivesReplacementAndTransfer() throws Exception {
+    var scenario = readScenario();
+    var transport = TransportJobSite.install(site, WorkerListFixtures.Variant.GENERATION);
+    installRegistry();
+    JsonObject first = capture(scenario.original());
+    JsonObject transferred = TransportJobSite.transfer(first);
+    assertTrue(WorkerSolve.capture(transferred).isPresent());
+
+    String prior = System.setProperty(MODE_PROPERTY, "pinned");
+    try {
+      String jobId = solveAcrossReplacement(transport, transferred, scenario);
+      JsonObject replayed = TransportJobSite.transfer(first);
+      try (var replay = transport.worker(transport.retained(replayed), "inspect", "rail")) {
+        assertEquals(jobId, replay.id(), "the transferred binding preserves the job identity");
+        replay.start(REPLAY_START);
+        replay.awaitIdle();
+        assertEquals(List.of(jobId), replay.registered());
+        checkPinnedResult(replay, REPLAY_RESULT, replayed, scenario.summary());
+      }
+    } finally {
+      if (prior == null) System.clearProperty(MODE_PROPERTY);
+      else System.setProperty(MODE_PROPERTY, prior);
+    }
+  }
+
+  /// Both solves must report the original generation even after the replacement is bound.
+  private record PinnedCase(
+      Map<String, JsonValue> original, Map<String, JsonValue> replacement, String summary) {}
+
+  private PinnedCase readScenario() throws IOException {
     String[] fields =
-        Files.readString(FIXTURES.resolve("pinned-generation/case.txt"))
+        Files.readString(TransportJobSite.FIXTURES.resolve("pinned-generation/case.txt"))
             .trim()
             .split("\\|", PRESERVE_TRAILING_FIELDS);
     assertEquals(
         List.of("generation", "a", "b"),
         List.of(fields).subList(FIRST_FIELD_INDEX, HEADER_FIELD_COUNT));
-    var a = generation(fields[SECOND_FIELD_INDEX]);
-    var b = generation(fields[THIRD_FIELD_INDEX]);
+    var original = generation(fields[SECOND_FIELD_INDEX]);
+    var replacement = generation(fields[THIRD_FIELD_INDEX]);
     assertEquals(
         fields[3],
         List.of(
@@ -81,23 +102,12 @@ class JobsPinnedConformanceTest {
                 "protections",
                 "world")
             .stream()
-            .map(key -> new String(CanonicalJson.write(a.get(key)), StandardCharsets.UTF_8))
+            .map(key -> new String(CanonicalJson.write(original.get(key)), StandardCharsets.UTF_8))
             .collect(Collectors.joining(",")));
-    var mapping =
-        new TreeMap<>(WorkerListFixtures.install(site, WorkerListFixtures.Variant.GENERATION));
-    mapping.remove("fixture.roads");
-    var components = new TreeMap<String, JsonValue>();
-    mapping.forEach((name, digest) -> components.put(name, new JsonString(digest)));
-    Files.write(
-        site.resolve("ae.lock"),
-        CanonicalJson.write(
-            new JsonObject(
-                Map.of(
-                    "components",
-                    new JsonObject(components),
-                    "libraries",
-                    new JsonObject(Map.of())))));
-    String registry = "505d56eea4246a5ab8b6fb623310d59831a0f8549a4e77ba69b3b663aab5e977";
+    return new PinnedCase(original, replacement, expected(original));
+  }
+
+  private void installRegistry() throws IOException {
     Files.copy(
         Path.of(
             System.getProperty("assembly.fixtureRoot"),
@@ -105,154 +115,57 @@ class JobsPinnedConformanceTest {
             "registry-vanilla-physics",
             ".ae",
             "registry",
-            registry + ".json"),
-        Files.createDirectories(site.resolve(".ae/registry")).resolve(registry + ".json"));
-    EditorInputs inputsA = install(a, registry);
-    JsonObject first = WorkerListFixtures.checkpoint(site, inputsA);
-    JsonObject transferred = object(CanonicalJson.write(first));
-    assertTrue(WorkerSolve.capture(transferred).isPresent());
-    String snapshot = ((JsonString) transferred.members().get("id")).value();
-    var current =
-        new Delivery.Current(
-            object(
-                ("{\"rootUri\":\"" + site.toUri() + "\",\"capabilities\":{}}")
-                    .getBytes(StandardCharsets.UTF_8)),
-            List.of());
-    var load =
-        new Delivery.Load(
-            mapping,
-            List.of("fixture.transport"),
-            java.util.List.of(),
-            Optional.of(transferred),
-            INITIAL_GENERATION,
-            current,
-            FIRST_SEQUENCE);
-    var retained = new Delivery.Retained(Optional.of(snapshot), false, Optional.of(load));
-    String job =
-        Fingerprint.of(
-                new JsonObject(
-                    Map.of(
-                        "component",
-                        new JsonString("fixture.transport"),
-                        "solver",
-                        new JsonString("inspect"),
-                        "element",
-                        new JsonString("rail"),
-                        "snapshot",
-                        new JsonString(snapshot),
-                        "serve",
-                        new JsonInteger(FIRST_SERVE_COUNT))))
-            .digits();
-    Path hold = Files.writeString(site.resolve("generation-hold"), "hold");
-    System.setProperty("assembly.generationHold", hold.toString());
-    System.setProperty("assembly.generationMode", "pinned");
-    var input = new PipedInputStream(PIPE_BUFFER_CAPACITY);
-    var front = new PipedOutputStream(input);
-    front.write(JobsCapturedConformanceTest.ack(job));
-    front.flush();
-    var output = new ByteArrayOutputStream();
-    var channel = new ChildChannel(input, output);
-    try (front;
-        var executor = Executors.newSingleThreadExecutor()) {
-      try {
-        var jobs = new WorkerJobs(site, new WorkerTools(site, new WorkerLists(site)), executor);
-        jobs.handle(
-            channel,
-            object(
-                "{\"id\":1,\"method\":\"ae/job/start\",\"params\":{\"component\":\"fixture.transport\",\"solver\":\"inspect\",\"target\":{\"path\":\"track.ae\",\"start\":{\"line\":0,\"character\":0}}}}"
-                    .getBytes(StandardCharsets.UTF_8)),
-            retained);
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
-        while (Files.notExists(site.resolve("generation-waiting")) && System.nanoTime() < deadline)
-          Thread.sleep(POLL_INTERVAL_MILLIS);
-        assertTrue(Files.exists(site.resolve("generation-waiting")));
-        assertEquals(List.of(job), JobRecords.registered(output.toByteArray()));
-        EditorInputs inputsB = install(b, registry);
-        JsonObject second = WorkerListFixtures.checkpoint(site, inputsB);
-        assertTrue(WorkerSolve.capture(second).isPresent());
-        assertFalse(first.members().get("id").equals(second.members().get("id")));
-        assertFalse(Arrays.equals(context(transferred), context(second)));
-        Files.delete(hold);
-        executor.submit(() -> {}).get(WAIT_SECONDS, TimeUnit.SECONDS);
-        jobs.handle(
-            channel,
-            object(
-                ("{\"id\":2,\"method\":\"ae/job/result\",\"params\":{\"job\":\"" + job + "\"}}")
-                    .getBytes(StandardCharsets.UTF_8)),
-            retained);
-        var result = JobRecords.response(output.toByteArray(), FIRST_JOB_RESPONSE_ID);
-        assertEquals(new JsonString("done"), result.members().get("outcome"));
-        assertEquals(
-            new JsonString(expected(a)),
-            ((JsonObject) result.members().get("report")).members().get("summary"));
-        assertArrayEquals(
-            Engine.solvedEnvelope(context(transferred), new byte[] {1, 2, 3}),
-            Files.readAllBytes(site.resolve(".ae/jobs/" + job + "/solution")));
-        jobs.handle(
-            channel,
-            object(
-                ("{\"id\":3,\"method\":\"ae/job/discard\",\"params\":{\"job\":\"" + job + "\"}}")
-                    .getBytes(StandardCharsets.UTF_8)),
-            retained);
-        assertTrue(Files.notExists(site.resolve(".ae/jobs/" + job)));
+            REGISTRY + ".json"),
+        Files.createDirectories(site.resolve(".ae/registry")).resolve(REGISTRY + ".json"));
+  }
 
-        JsonObject replayed = object(CanonicalJson.write(first));
-        var replayLoad =
-            new Delivery.Load(
-                mapping,
-                List.of("fixture.transport"),
-                java.util.List.of(),
-                Optional.of(replayed),
-                INITIAL_GENERATION,
-                current,
-                FIRST_SEQUENCE);
-        var replayRetained =
-            new Delivery.Retained(Optional.of(snapshot), false, Optional.of(replayLoad));
-        var replayInput = new PipedInputStream(PIPE_BUFFER_CAPACITY);
-        try (var replayFront = new PipedOutputStream(replayInput)) {
-          replayFront.write(JobsCapturedConformanceTest.ack(job));
-          replayFront.flush();
-          var replayOutput = new ByteArrayOutputStream();
-          var replayChannel = new ChildChannel(replayInput, replayOutput);
-          var replacement =
-              new WorkerJobs(site, new WorkerTools(site, new WorkerLists(site)), executor);
-          replacement.handle(
-              replayChannel,
-              object(
-                  "{\"id\":4,\"method\":\"ae/job/start\",\"params\":{\"component\":\"fixture.transport\",\"solver\":\"inspect\",\"target\":{\"path\":\"track.ae\",\"start\":{\"line\":0,\"character\":0}}}}"
-                      .getBytes(StandardCharsets.UTF_8)),
-              replayRetained);
-          executor.submit(() -> {}).get(WAIT_SECONDS, TimeUnit.SECONDS);
-          assertEquals(List.of(job), JobRecords.registered(replayOutput.toByteArray()));
-          replacement.handle(
-              replayChannel,
-              object(
-                  ("{\"id\":5,\"method\":\"ae/job/result\",\"params\":{\"job\":\"" + job + "\"}}")
-                      .getBytes(StandardCharsets.UTF_8)),
-              replayRetained);
-          var replayResult =
-              JobRecords.response(replayOutput.toByteArray(), REPLAY_JOB_RESPONSE_ID);
-          assertEquals(new JsonString("done"), replayResult.members().get("outcome"));
-          assertEquals(
-              new JsonString(expected(a)),
-              ((JsonObject) replayResult.members().get("report")).members().get("summary"));
-          assertArrayEquals(
-              Engine.solvedEnvelope(context(replayed), new byte[] {1, 2, 3}),
-              Files.readAllBytes(site.resolve(".ae/jobs/" + job + "/solution")));
-        }
-      } finally {
-        Files.deleteIfExists(hold);
-      }
-    } finally {
-      Files.deleteIfExists(hold);
-      System.clearProperty("assembly.generationHold");
-      System.clearProperty("assembly.generationMode");
+  private String solveAcrossReplacement(
+      TransportJobSite transport, JsonObject transferred, PinnedCase scenario) throws Exception {
+    try (var job = transport.worker(transport.retained(transferred), "inspect", "rail");
+        var hold = new GenerationHold(site)) {
+      job.start(START);
+      hold.awaitCallback();
+      assertEquals(List.of(job.id()), job.registered());
+      JsonObject replacement = capture(scenario.replacement());
+      assertTrue(WorkerSolve.capture(replacement).isPresent());
+      assertFalse(
+          TransportJobSite.snapshot(transferred).equals(TransportJobSite.snapshot(replacement)));
+      assertFalse(Arrays.equals(context(transferred), context(replacement)));
+      hold.release();
+      job.awaitIdle();
+      checkPinnedResult(job, RESULT, transferred, scenario.summary());
+      job.request(DISCARD, "discard");
+      assertTrue(Files.notExists(jobDirectory(job.id())));
+      return job.id();
     }
   }
 
-  private Map<String, JsonValue> generation(String name) throws Exception {
+  private void checkPinnedResult(
+      TransportJobSite.Job job, long request, JsonObject checkpoint, String summary)
+      throws IOException {
+    job.request(request, "result");
+    var result = job.response(request);
+    assertEquals(new JsonString("done"), result.members().get("outcome"));
+    assertEquals(
+        new JsonString(summary),
+        ((JsonObject) result.members().get("report")).members().get("summary"));
+    assertArrayEquals(
+        Engine.solvedEnvelope(context(checkpoint), new byte[] {1, 2, 3}),
+        Files.readAllBytes(jobDirectory(job.id()).resolve("solution")));
+  }
+
+  private Path jobDirectory(String job) {
+    return site.resolve(".ae/jobs").resolve(job);
+  }
+
+  private JsonObject capture(Map<String, JsonValue> generation) throws Exception {
+    return WorkerListFixtures.checkpoint(site, install(generation, REGISTRY));
+  }
+
+  private static Map<String, JsonValue> generation(String name) throws IOException {
     var values = new TreeMap<String, JsonValue>();
-    for (String line : Files.readAllLines(FIXTURES.resolve("base/" + name + ".generation"))) {
+    for (String line :
+        Files.readAllLines(TransportJobSite.FIXTURES.resolve("base/" + name + ".generation"))) {
       int split = line.indexOf('=');
       values.put(
           line.substring(VALUE_START, split),
@@ -420,9 +333,5 @@ class JobsPinnedConformanceTest {
         + ((JsonInteger) array.elements().get(SECOND_FIELD_INDEX)).value()
         + ", "
         + ((JsonInteger) array.elements().get(THIRD_FIELD_INDEX)).value();
-  }
-
-  private static JsonObject object(byte[] bytes) {
-    return (JsonObject) ((ReadResult.Accepted) CanonicalJson.readValue(bytes)).value();
   }
 }

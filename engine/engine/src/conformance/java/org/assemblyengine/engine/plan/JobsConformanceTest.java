@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -106,22 +107,37 @@ class JobsConformanceTest {
             Map.of(component, Map.of("route", Map.of("grade", solved, "mesh", solved, "raw", raw))),
             Map.of(),
             Map.of(library, List.of(component)));
-    byte[] site =
+    String site =
         """
         site hall { language = 1 dimension = "minecraft:overworld" uses = ["fixture.test"]
           bounds = { min = [0, 0, 0] max = [1, 1, 1] } }
-        """
-            .getBytes(StandardCharsets.UTF_8);
+        """;
 
     var actualFindings = new ArrayList<String>();
     for (String line : Files.readAllLines(FIXTURES.resolve("conventional-binding/case.txt"))) {
-      String[] row = line.split("\\|", KEEP_TRAILING_EMPTY_FIELDS);
-      String path = row[0].equals("site") ? "route.ae" : library + "/route.ae";
-      String design = "route " + row[1] + " { " + (row[2].equals("-") ? "" : row[2]) + " }\n";
-      if (row[1].equals("-")) design = "";
-      var files = Map.of("site.ae", site, path, design.getBytes(StandardCharsets.UTF_8));
-      Path root = Files.createDirectory(temporary.resolve(row[1]));
-      for (String entry : row[3].split(",", KEEP_TRAILING_EMPTY_FIELDS)) {
+      String[] fields = line.split("\\|", KEEP_TRAILING_EMPTY_FIELDS);
+      String path = fields[0].equals("site") ? "route.ae" : library + "/route.ae";
+      var row = new ConventionalBindingCase(path, fields[1], fields[2], fields[3], fields[4], line);
+      Path root = Files.createDirectory(temporary.resolve(row.element()));
+      row.installData(root);
+      Files.writeString(root.resolve("site.ae"), site);
+      var binding = new ConventionalBinding(root, library, kinds, site, row);
+      binding.check().ifPresent(actualFindings::add);
+    }
+    assertEquals(
+        Files.readAllLines(FIXTURES.resolve("conventional-binding/findings.txt")), actualFindings);
+  }
+
+  /// A conventional path can bind only when the available file has the named spelling and kind.
+  private record ConventionalBindingCase(
+      String path, String element, String written, String available, String expected, String line) {
+    String design() {
+      if (element.equals("-")) return "";
+      return "route " + element + " { " + (written.equals("-") ? "" : written) + " }\n";
+    }
+
+    void installData(Path root) throws IOException {
+      for (String entry : available.split(",", KEEP_TRAILING_EMPTY_FIELDS)) {
         if (entry.equals("-")) continue;
         boolean link = entry.startsWith("link:");
         Path file = root.resolve(link ? entry.substring("link:".length()) : entry);
@@ -129,18 +145,30 @@ class JobsConformanceTest {
         if (link) Files.createSymbolicLink(file, root.resolve("site.ae"));
         else Files.write(file, new byte[0]);
       }
+    }
+  }
 
-      Files.write(root.resolve("site.ae"), site);
+  /// Shares the design and data lookup across the initial inspection and a spelling repair.
+  private record ConventionalBinding(
+      Path root, String library, Kinds kinds, String site, ConventionalBindingCase row) {
+    private Outcome<Site> inspect() throws IOException {
+      var files =
+          Map.of(
+              "site.ae",
+              site.getBytes(StandardCharsets.UTF_8),
+              row.path(),
+              row.design().getBytes(StandardCharsets.UTF_8));
       var libraries = List.of(library);
-      var result =
-          SiteCheck.inspect(
-                  files,
-                  kinds,
-                  name -> SiteDirectory.isDataFile(root, libraries, name),
-                  SolvedFiles.list(root, libraries))
-              .outcome();
+      return SiteCheck.inspect(
+              files,
+              kinds,
+              name -> SiteDirectory.isDataFile(root, libraries, name),
+              SolvedFiles.list(root, libraries))
+          .outcome();
+    }
 
-      switch (result) {
+    Optional<String> check() throws IOException {
+      return switch (inspect()) {
         case Outcome.Done<Site>(var bound) -> {
           var members = new TreeMap<>(bound.extensions().getFirst().members());
           String actual =
@@ -148,130 +176,131 @@ class JobsConformanceTest {
                   .map(e ->
                       e.getKey() + "=" + ((Site.MemberValue.DataFileValue) e.getValue()).path())
                   .collect(Collectors.joining(","));
-          assertEquals(row[4], actual.isEmpty() ? "-" : actual, line);
+          assertEquals(row.expected(), actual.isEmpty() ? "-" : actual, row.line());
+          yield Optional.empty();
         }
         case Outcome.Refused<Site>(var findings) -> {
-          assertEquals(1, findings.size(), line);
+          assertEquals(1, findings.size(), row.line());
           var finding = (Finding.Named) findings.getFirst();
-          assertEquals("refused", row[4], line);
-          actualFindings.add(
+          assertEquals("refused", row.expected(), row.line());
+          checkFinding(finding);
+          yield Optional.of(
               finding.code().text() + " " + finding.cause().text() + " " + finding.name());
-          if (finding.code().text().equals("AE2342")) {
-            assertEquals(new Place.WholeFile("site.ae"), finding.place(), line);
-            assertEquals(
-                "Orphan solved file "
-                    + finding.name()
-                    + ". Rename the element back or deliberately delete the file.",
-                finding.message(),
-                line);
-            assertEquals(false, finding.code().warning(), line);
-            assertEquals(false, finding.code().downgradable(), line);
-          } else if (finding.code().text().equals("AE2343")) {
-            assertEquals(new Place.WholeFile("site.ae"), finding.place(), line);
-            assertEquals(
-                "Reserved path spelling is invalid: " + finding.name() + ".",
-                finding.message(),
-                line);
-            Path variant = root.resolve(finding.name().split(" must be spelled ", 2)[0]);
-            try (var paths = Files.walk(variant)) {
-              for (Path entry : paths.sorted(java.util.Comparator.reverseOrder()).toList())
-                Files.delete(entry);
-            }
-            var next =
-                SiteCheck.inspect(
-                        files,
-                        kinds,
-                        name -> SiteDirectory.isDataFile(root, libraries, name),
-                        SolvedFiles.list(root, libraries))
-                    .outcome();
-            assertTrue(next instanceof Outcome.Done<Site>, line);
-          } else {
-            assertEquals(
-                new Place.Position(path, 1, design.indexOf(row[2]) + 1), finding.place(), line);
-          }
         }
+      };
+    }
+
+    private void checkFinding(Finding.Named finding) throws IOException {
+      switch (finding.code().text()) {
+        case "AE2342" -> {
+          assertEquals(new Place.WholeFile("site.ae"), finding.place(), row.line());
+          assertEquals(
+              "Orphan solved file "
+                  + finding.name()
+                  + ". Rename the element back or deliberately delete the file.",
+              finding.message(),
+              row.line());
+          assertEquals(false, finding.code().warning(), row.line());
+          assertEquals(false, finding.code().downgradable(), row.line());
+        }
+        case "AE2343" -> {
+          assertEquals(new Place.WholeFile("site.ae"), finding.place(), row.line());
+          assertEquals(
+              "Reserved path spelling is invalid: " + finding.name() + ".",
+              finding.message(),
+              row.line());
+          Path variant = root.resolve(finding.name().split(" must be spelled ", 2)[0]);
+          try (var paths = Files.walk(variant)) {
+            for (Path entry : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(entry);
+          }
+          assertTrue(inspect() instanceof Outcome.Done<Site>, row.line());
+        }
+        default ->
+            assertEquals(
+                new Place.Position(row.path(), 1, row.design().indexOf(row.written()) + 1),
+                finding.place(),
+                row.line());
       }
     }
-    assertEquals(
-        Files.readAllLines(FIXTURES.resolve("conventional-binding/findings.txt")), actualFindings);
   }
+
+  private static final Set<String> ENGINE_CASES =
+      Set.of(
+          "framing",
+          "conventional-binding",
+          "equal-context",
+          "changed-setting",
+          "member-mismatch",
+          "member-order",
+          "legacy-raw",
+          "ordinary-raw",
+          "payload-bytes",
+          "raw-magic-bytes",
+          "unsupported-version",
+          "truncated-frame",
+          "canonical-context",
+          "group-selection",
+          "typed-context",
+          "file-before-invalid",
+          "invalid-unknown-read",
+          "stale-cycle",
+          "invalid-dependency",
+          "changed-bounds",
+          "changed-protections",
+          "oversize-header",
+          "wrong-shape",
+          "noncanonical",
+          "short-context",
+          "solved-declaration",
+          "solved-required",
+          "solved-feature",
+          "solved-field",
+          "solved-setting",
+          "optional-absent",
+          "empty-payload");
+  private static final Set<String> CLI_CASES =
+      Set.of(
+          "missing-capture",
+          "blocked-before-missing",
+          "params-before-missing",
+          "readiness-before-missing",
+          "missing-before-unknown",
+          "missing-before-session",
+          "snapshot-unknown",
+          "snapshot-air",
+          "no-selection",
+          "pinned-generation",
+          "tool-captured",
+          "tool-failed-compile",
+          "tool-legacy",
+          "tool-params-first",
+          "tool-blocked-first",
+          "tool-readiness-first",
+          "tool-missing-first",
+          "scratch-no-element",
+          "recovery-complete",
+          "recovery-mismatch",
+          "recovery-legacy",
+          "recovery-malformed",
+          "accepted-restart",
+          "named-absent",
+          "named-cells",
+          "named-unrelated",
+          "named-extension",
+          "solution-raw",
+          "solution-solved",
+          "accept-order",
+          "accept-collision");
+  private static final Set<String> SERVE_CASES = Set.of("tool-running-first", "solved-editor");
 
   @Test
   void inventory() throws IOException {
-    Set<String> engine =
-        Set.of(
-            "framing",
-            "conventional-binding",
-            "equal-context",
-            "changed-setting",
-            "member-mismatch",
-            "member-order",
-            "legacy-raw",
-            "ordinary-raw",
-            "payload-bytes",
-            "raw-magic-bytes",
-            "unsupported-version",
-            "truncated-frame",
-            "canonical-context",
-            "group-selection",
-            "typed-context",
-            "file-before-invalid",
-            "invalid-unknown-read",
-            "stale-cycle",
-            "invalid-dependency",
-            "changed-bounds",
-            "changed-protections",
-            "oversize-header",
-            "wrong-shape",
-            "noncanonical",
-            "short-context",
-            "solved-declaration",
-            "solved-required",
-            "solved-feature",
-            "solved-field",
-            "solved-setting",
-            "optional-absent",
-            "empty-payload");
-    Set<String> cli =
-        Set.of(
-            "missing-capture",
-            "blocked-before-missing",
-            "params-before-missing",
-            "readiness-before-missing",
-            "missing-before-unknown",
-            "missing-before-session",
-            "snapshot-unknown",
-            "snapshot-air",
-            "no-selection",
-            "pinned-generation",
-            "tool-captured",
-            "tool-failed-compile",
-            "tool-legacy",
-            "tool-params-first",
-            "tool-blocked-first",
-            "tool-readiness-first",
-            "tool-missing-first",
-            "scratch-no-element",
-            "recovery-complete",
-            "recovery-mismatch",
-            "recovery-legacy",
-            "recovery-malformed",
-            "accepted-restart",
-            "named-absent",
-            "named-cells",
-            "named-unrelated",
-            "named-extension",
-            "solution-raw",
-            "solution-solved",
-            "accept-order",
-            "accept-collision");
-    Set<String> serve = Set.of("tool-running-first", "solved-editor");
-    var covered = new LinkedHashSet<>(engine);
-    covered.addAll(cli);
-    covered.addAll(serve);
-    assertEquals(ENGINE_FIXTURE_COUNT, engine.size());
-    assertEquals(CLI_FIXTURE_COUNT, cli.size());
-    assertEquals(SERVE_FIXTURE_COUNT, serve.size());
+    var covered = new LinkedHashSet<>(ENGINE_CASES);
+    covered.addAll(CLI_CASES);
+    covered.addAll(SERVE_CASES);
+    assertEquals(ENGINE_FIXTURE_COUNT, ENGINE_CASES.size());
+    assertEquals(CLI_FIXTURE_COUNT, CLI_CASES.size());
+    assertEquals(SERVE_FIXTURE_COUNT, SERVE_CASES.size());
     assertEquals(TOTAL_FIXTURE_COUNT, covered.size());
     try (var paths = Files.list(FIXTURES)) {
       Set<String> actual =
@@ -656,53 +685,100 @@ class JobsConformanceTest {
 
   /// Constructs the captured declarations and settings from a context source.
   private static byte[] context(Map<String, JsonValue> source) {
+    var groups = contextGroups(array(source.get("groups")));
+    String own = source.containsKey("own") ? string(source.get("own")) : groups.uses().getFirst();
+    var target = contextTarget(own, source.get("named"));
+    var protections = new LinkedHashMap<String, EditorResult.Box>();
+    for (JsonValue item : array(source.get("protections"))) {
+      List<JsonValue> protection = array(item);
+      protections.put(string(protection.get(COMPONENT_INDEX)), box(protection.get(NAME_INDEX)));
+    }
+    var metadata =
+        new EditorResult.Metadata(
+            List.of(target.kind()), Map.of(), List.of(), groups.declarations());
+    return SolvedContext.of(
+        new EditorResult.SolvedBinding(
+            metadata,
+            groups.uses(),
+            new EditorResult.SiteConstraints(box(source.get("bounds")), protections),
+            target.elements(),
+            groups.settings()),
+        "target",
+        string(source.get("member")));
+  }
+
+  /// Retains all declarations and the source precedence of used settings.
+  private record ContextGroups(
+      List<EditorResult.Group> declarations,
+      List<String> uses,
+      List<EditorResult.Setting> settings) {}
+
+  private static ContextGroups contextGroups(List<JsonValue> fixtures) {
     var groups = new ArrayList<EditorResult.Group>();
     var uses = new ArrayList<String>();
     var settings = new LinkedHashMap<String, EditorResult.Setting>();
-    for (JsonValue item : array(source.get("groups"))) {
+    for (JsonValue item : fixtures) {
       List<JsonValue> group = array(item);
       String component = string(group.get(COMPONENT_INDEX));
       String name = string(group.get(NAME_INDEX));
       boolean used = group.get(USED_INDEX) == JsonBoolean.TRUE;
       if (used) uses.add(component);
-      var types = new LinkedHashMap<String, String>();
-      var optional = new LinkedHashSet<String>();
-      var choices = new LinkedHashMap<String, List<String>>();
-      var fields = new LinkedHashMap<String, List<EditorResult.Field>>();
-      var values = new LinkedHashMap<String, EditorResult.Value>();
-      for (JsonValue entry : array(group.get(DECLARATIONS_INDEX))) {
-        List<JsonValue> declaration = array(entry);
-        String member = string(declaration.get(COMPONENT_INDEX));
-        String type = string(declaration.get(NAME_INDEX));
-        List<String> words =
-            array(declaration.get(DECLARATIONS_INDEX)).stream()
-                .map(JobsConformanceTest::string)
-                .toList();
-        List<EditorResult.Field> recordFields =
-            array(declaration.get(RECORD_FIELDS_INDEX)).stream()
-                .map(JobsConformanceTest::field)
-                .toList();
-        types.put(member, type);
-        if (string(declaration.get(USED_INDEX)).equals("OPTIONAL")) optional.add(member);
-        if (!words.isEmpty()) choices.put(member, words);
-        if (!recordFields.isEmpty()) fields.put(member, recordFields);
-        List<JsonValue> value = array(declaration.get(VALUES_INDEX));
-        if (string(value.getFirst()).equals("present")) {
-          values.put(
-              member,
-              new EditorResult.Value(
-                  inputValue(type, words, recordFields, value.get(VALUE_PAYLOAD_INDEX)), AT, AT));
-        }
-      }
-      groups.add(new EditorResult.Group(component, name, types, optional, choices, fields));
-      if (used && !values.isEmpty())
-        settings.putIfAbsent(name, new EditorResult.Setting(name, component, AT, AT, values));
+      var captured = contextGroup(component, name, array(group.get(DECLARATIONS_INDEX)));
+      groups.add(captured.declaration());
+      if (used && !captured.values().isEmpty())
+        settings.putIfAbsent(
+            name, new EditorResult.Setting(name, component, AT, AT, captured.values()));
     }
-    String own = source.containsKey("own") ? string(source.get("own")) : uses.getFirst();
+    return new ContextGroups(groups, uses, List.copyOf(settings.values()));
+  }
+
+  /// A declaration can exist even when the fixture supplies no value for it.
+  private record ContextGroup(
+      EditorResult.Group declaration, Map<String, EditorResult.Value> values) {}
+
+  private static ContextGroup contextGroup(
+      String component, String name, List<JsonValue> fixtures) {
+    var types = new LinkedHashMap<String, String>();
+    var optional = new LinkedHashSet<String>();
+    var choices = new LinkedHashMap<String, List<String>>();
+    var fields = new LinkedHashMap<String, List<EditorResult.Field>>();
+    var values = new LinkedHashMap<String, EditorResult.Value>();
+    for (JsonValue entry : fixtures) {
+      List<JsonValue> declaration = array(entry);
+      String member = string(declaration.get(COMPONENT_INDEX));
+      String type = string(declaration.get(NAME_INDEX));
+      List<String> words =
+          array(declaration.get(DECLARATIONS_INDEX)).stream()
+              .map(JobsConformanceTest::string)
+              .toList();
+      List<EditorResult.Field> recordFields =
+          array(declaration.get(RECORD_FIELDS_INDEX)).stream()
+              .map(JobsConformanceTest::field)
+              .toList();
+      types.put(member, type);
+      if (string(declaration.get(USED_INDEX)).equals("OPTIONAL")) optional.add(member);
+      if (!words.isEmpty()) choices.put(member, words);
+      if (!recordFields.isEmpty()) fields.put(member, recordFields);
+      List<JsonValue> value = array(declaration.get(VALUES_INDEX));
+      if (string(value.getFirst()).equals("present")) {
+        values.put(
+            member,
+            new EditorResult.Value(
+                inputValue(type, words, recordFields, value.get(VALUE_PAYLOAD_INDEX)), AT, AT));
+      }
+    }
+    return new ContextGroup(
+        new EditorResult.Group(component, name, types, optional, choices, fields), values);
+  }
+
+  /// Keeps the target and the elements available to resolve its direct names.
+  private record ContextTarget(EditorResult.Kind kind, List<EditorResult.Element> elements) {}
+
+  private static ContextTarget contextTarget(String own, JsonValue references) {
     var named = new ArrayList<EditorResult.Element>();
     var names = new ArrayList<JsonValue>();
-    if (source.containsKey("named")) {
-      for (JsonValue entry : array(source.get("named"))) {
+    if (references != null) {
+      for (JsonValue entry : array(references)) {
         List<JsonValue> pair = array(entry);
         names.add(pair.get(COMPONENT_INDEX));
         if (pair.get(NAME_INDEX) instanceof JsonString component) {
@@ -740,21 +816,7 @@ class JobsConformanceTest {
         new EditorResult.Element(
             "target", "route", own, AT, AT, AT, AT, Optional.empty(), Optional.empty(), values);
     named.add(target);
-    var protections = new LinkedHashMap<String, EditorResult.Box>();
-    for (JsonValue item : array(source.get("protections"))) {
-      List<JsonValue> protection = array(item);
-      protections.put(string(protection.get(COMPONENT_INDEX)), box(protection.get(NAME_INDEX)));
-    }
-    var metadata = new EditorResult.Metadata(List.of(kind), Map.of(), List.of(), groups);
-    return SolvedContext.of(
-        new EditorResult.SolvedBinding(
-            metadata,
-            uses,
-            new EditorResult.SiteConstraints(box(source.get("bounds")), protections),
-            named,
-            List.copyOf(settings.values())),
-        "target",
-        string(source.get("member")));
+    return new ContextTarget(kind, named);
   }
 
   private static EditorResult.Field field(JsonValue value) {

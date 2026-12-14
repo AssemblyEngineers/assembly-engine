@@ -7,12 +7,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
@@ -26,20 +24,19 @@ import org.assemblyengine.serve.JobRecords;
 /// Exercises the real serve worker's job frames with the front's ledger owning the job directory.
 final class PrivateStoreWorker implements AutoCloseable {
   private static final int PIPE_CAPACITY = 8192;
-  private static final int TIMEOUT_SECONDS = 30;
   static final long START = 1;
   static final long PENDING = 2;
   static final long RESULT = 3;
   static final long CANCEL = 4;
   static final long DISCARD = 5;
   private final PipedOutputStream front;
-  private final ExecutorService executor;
+  private final JobTestExecutor executor;
   private final ChildChannel channel;
   private final WorkerJobs jobs;
   private final Delivery.Retained retained;
   private final ByteArrayOutputStream output;
   private final String job;
-  private final java.nio.file.Path root;
+  private final Path root;
 
   /// Prepares the retained generation and provides the acknowledgement required before job I/O.
   PrivateStoreWorker(PrivateStoreSite site, JobLedger ledger) throws Exception {
@@ -54,7 +51,7 @@ final class PrivateStoreWorker implements AutoCloseable {
 
     output = new ByteArrayOutputStream();
     channel = new ChildChannel(input, output);
-    executor = Executors.newSingleThreadExecutor();
+    executor = new JobTestExecutor();
     jobs =
         new WorkerJobs(
             site.root(), new WorkerTools(site.root(), new WorkerLists(site.root())), executor);
@@ -137,7 +134,11 @@ final class PrivateStoreWorker implements AutoCloseable {
   }
 
   void awaitIdle() throws Exception {
-    executor.submit(() -> {}).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+    executor.awaitIdle();
+  }
+
+  boolean isIdle() {
+    return executor.isIdle();
   }
 
   String job() {
@@ -167,7 +168,6 @@ final class PrivateStoreWorker implements AutoCloseable {
   public void close() throws IOException {
     try (front;
         executor) {
-      executor.shutdownNow();
       channel.close();
     }
   }

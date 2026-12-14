@@ -22,6 +22,7 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryIteratorException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -39,6 +40,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
@@ -69,8 +71,6 @@ import org.junit.jupiter.api.io.TempDir;
 class SolverStoreConformanceTest {
   private static final int SUCCESS = 0;
   private static final int REFUSED = 1;
-  private static final int WAIT_ATTEMPTS = 3000;
-  private static final int POLL_MILLIS = 10;
   private static final int TIMEOUT_SECONDS = 30;
   private static final int MAX_FILES = 1024;
   private static final int MAX_FILE_BYTES = 67_108_864;
@@ -356,14 +356,11 @@ class SolverStoreConformanceTest {
   private static void awaitCallback(PrivateStoreSite site, FutureTask<CaseFiles.Run> standalone)
       throws Exception {
     Path entered = site.controls().resolve("entered");
-    for (int attempt = 0; attempt < WAIT_ATTEMPTS && Files.notExists(entered); attempt++) {
-      if (standalone.isDone()) break;
-      Thread.sleep(POLL_MILLIS);
-    }
-    if (Files.notExists(entered) && standalone.isDone()) {
+    boolean ready = CallbackMarker.await(entered, standalone::isDone);
+    if (!ready && standalone.isDone()) {
       throw new AssertionError("solver did not run: " + standalone.get().printed());
     }
-    assertTrue(Files.exists(entered), "solver did not enter its callback");
+    assertTrue(ready, "solver did not enter its callback");
   }
 
   /// Compares event and saved result and proves that standalone never writes the proposal
@@ -1274,85 +1271,9 @@ class SolverStoreConformanceTest {
         worker -> {
           var actual = finishOffer(site, worker);
           Path solution = workerSolution(site, worker);
-          var changes = new ArrayList<>(documentChanges(actual));
-          var solved = (JsonObject) changes.getFirst();
-          var store = (JsonObject) changes.getLast();
-          var input = row.members();
-          JsonValue version = JsonNull.NULL;
-          String buffer = "";
-          if (input.get("openBuffer") instanceof JsonObject open) {
-            version = open.members().get("version");
-            buffer =
-                text(open, "text").equals("old design")
-                    ? PrivateStoreSite.DESIGN
-                    : text(open, "text");
-            solved = withMember(solved, "version", open.members().get("offeredVersion"));
-          }
-          if (input.containsKey("designUri"))
-            solved =
-                withMember(
-                    solved,
-                    "designUri",
-                    new JsonString(
-                        text(row, "designUri")
-                            .replace("/site/", site.root().toUri().getRawPath())));
-          if (input.containsKey("storeDesign"))
-            store =
-                withMember(
-                    store,
-                    "designFingerprint",
-                    new JsonString(
-                        Fingerprint.of(text(row, "storeDesign").getBytes(StandardCharsets.UTF_8))
-                            .text()));
-          if (input.containsKey("storeSolution"))
-            store =
-                withMember(
-                    store,
-                    "solutionFingerprint",
-                    new JsonString(
-                        Fingerprint.of(text(row, "storeSolution").getBytes(StandardCharsets.UTF_8))
-                            .text()));
-          if (input.get("unsupported") == JsonBoolean.TRUE)
-            solved = withMember(solved, "kind", new JsonString("other"));
-          changes.set(0, solved);
-          changes.set(1, store);
-          var offer =
-              withMember(
-                  actual,
-                  "edit",
-                  new JsonObject(Map.of("documentChanges", new JsonArray(changes))));
-
-          for (String step : strings(row, "steps")) {
-            switch (step) {
-              case "modify-design" ->
-                  Files.writeString(site.root().resolve("track.ae"), "external");
-              case "modify-data" -> {
-                Path data = solvedDestination(site);
-                Files.createDirectories(data.getParent());
-                Files.writeString(data, "external");
-              }
-              case "modify-store" ->
-                  Files.writeString(site.store().resolve(text(row, "modifiedPath")), "external");
-              case "accept" -> {}
-              default -> throw new AssertionError(step);
-            }
-          }
-          if (input.get("solution") == JsonNull.NULL) Files.delete(solution);
-          for (var value : PrivateStoreScenario.values(row, "companions")) {
-            var move = (JsonObject) value;
-            if (move.members().get("staged") == JsonNull.NULL)
-              Files.delete(solution.getParent().resolve("store").resolve(text(move, "path")));
-          }
-          var retired =
-              input.get("retired") == JsonBoolean.TRUE
-                      && input.get("unsupported") != JsonBoolean.TRUE
-                  ? Set.of(OfferDecoder.decode(site.root(), offer).identity())
-                  : Set.<CanonicalOffer.Identity>of();
-          Recovery recovery =
-              new JsonString("failed").equals(input.get("recovery"))
-                  ? Recovery.FAILED
-                  : Recovery.COMPLETE;
-          var view = new DesignView(buffer, version, retired, recovery);
+          var offer = guardRowOffer(site, actual, row);
+          applyGuardRowDiskChanges(site, solution, row);
+          var view = guardRowDesignView(site, offer, row);
           var refusal =
               assertThrows(
                   IOException.class,
@@ -1363,6 +1284,83 @@ class SolverStoreConformanceTest {
               PrivateStoreScenario.values(row, "expected").getFirst(),
               new JsonString(refusal.getMessage()));
         });
+  }
+
+  private static JsonObject guardRowOffer(
+      PrivateStoreSite site, JsonObject actual, JsonObject row) {
+    var changes = new ArrayList<>(documentChanges(actual));
+    var solved = (JsonObject) changes.getFirst();
+    var store = (JsonObject) changes.getLast();
+    var input = row.members();
+    if (input.get("openBuffer") instanceof JsonObject open)
+      solved = withMember(solved, "version", open.members().get("offeredVersion"));
+    if (input.containsKey("designUri"))
+      solved =
+          withMember(
+              solved,
+              "designUri",
+              new JsonString(
+                  text(row, "designUri").replace("/site/", site.root().toUri().getRawPath())));
+    if (input.get("unsupported") == JsonBoolean.TRUE)
+      solved = withMember(solved, "kind", new JsonString("other"));
+    store = overrideGuardFingerprint(store, row, "storeDesign", "designFingerprint");
+    store = overrideGuardFingerprint(store, row, "storeSolution", "solutionFingerprint");
+    changes.set(0, solved);
+    changes.set(1, store);
+    return withMember(
+        actual, "edit", new JsonObject(Map.of("documentChanges", new JsonArray(changes))));
+  }
+
+  private static JsonObject overrideGuardFingerprint(
+      JsonObject store, JsonObject row, String fixtureField, String offerField) {
+    if (!row.members().containsKey(fixtureField)) return store;
+    var fingerprint = Fingerprint.of(text(row, fixtureField).getBytes(StandardCharsets.UTF_8));
+    return withMember(store, offerField, new JsonString(fingerprint.text()));
+  }
+
+  private static void applyGuardRowDiskChanges(PrivateStoreSite site, Path solution, JsonObject row)
+      throws IOException {
+    for (String step : strings(row, "steps")) {
+      switch (step) {
+        case "modify-design" -> Files.writeString(site.root().resolve("track.ae"), "external");
+        case "modify-data" -> {
+          Path data = solvedDestination(site);
+          Files.createDirectories(data.getParent());
+          Files.writeString(data, "external");
+        }
+        case "modify-store" ->
+            Files.writeString(site.store().resolve(text(row, "modifiedPath")), "external");
+        case "accept" -> {}
+        default -> throw new AssertionError(step);
+      }
+    }
+    if (row.members().get("solution") == JsonNull.NULL) Files.delete(solution);
+    for (var value : PrivateStoreScenario.values(row, "companions")) {
+      var move = (JsonObject) value;
+      if (move.members().get("staged") == JsonNull.NULL)
+        Files.delete(solution.getParent().resolve("store").resolve(text(move, "path")));
+    }
+  }
+
+  private static DesignView guardRowDesignView(
+      PrivateStoreSite site, JsonObject offer, JsonObject row) throws IOException {
+    var input = row.members();
+    JsonValue version = JsonNull.NULL;
+    String buffer = "";
+    if (input.get("openBuffer") instanceof JsonObject open) {
+      version = open.members().get("version");
+      String text = text(open, "text");
+      buffer = text.equals("old design") ? PrivateStoreSite.DESIGN : text;
+    }
+    var retired =
+        input.get("retired") == JsonBoolean.TRUE && input.get("unsupported") != JsonBoolean.TRUE
+            ? Set.of(OfferDecoder.decode(site.root(), offer).identity())
+            : Set.<CanonicalOffer.Identity>of();
+    Recovery recovery =
+        new JsonString("failed").equals(input.get("recovery"))
+            ? Recovery.FAILED
+            : Recovery.COMPLETE;
+    return new DesignView(buffer, version, retired, recovery);
   }
 
   @Test
@@ -1573,9 +1571,15 @@ class SolverStoreConformanceTest {
         site,
         worker -> {
           Path solution = workerSolution(site, worker);
-          Files.createSymbolicLink(solution.getParent().resolve("store"), outside);
+          Path stagedStore = solution.getParent().resolve("store");
+          Files.createSymbolicLink(stagedStore, outside);
           Files.createFile(site.controls().resolve("release"));
-          worker.awaitIdle();
+          var failure = assertThrows(ExecutionException.class, worker::awaitIdle);
+          var io = assertInstanceOf(UncheckedIOException.class, failure.getCause());
+          var collision = assertInstanceOf(FileAlreadyExistsException.class, io.getCause());
+          assertEquals("store", collision.getFile());
+          assertEquals(List.of(), List.of(io.getSuppressed()));
+          assertEquals(List.of(), List.of(collision.getSuppressed()));
 
           assertTrue(Files.exists(site.controls().resolve("verified")));
           var ended = worker.completedJobs().members().get(worker.job());
@@ -1682,10 +1686,9 @@ class SolverStoreConformanceTest {
         var worker = new PrivateStoreWorker(site, ledger)) {
       worker.start();
       Path entered = site.controls().resolve("entered");
-      for (int attempt = 0; attempt < WAIT_ATTEMPTS && Files.notExists(entered); attempt++) {
-        Thread.sleep(POLL_MILLIS);
-      }
-      assertTrue(Files.exists(entered), "serve did not start the solver");
+      boolean ready = CallbackMarker.await(entered, worker::isIdle);
+      if (!ready && worker.isIdle()) worker.awaitIdle();
+      assertTrue(ready, "serve did not start the solver");
       run.exercise(worker);
     } finally {
       if (prior == null) System.clearProperty(property);

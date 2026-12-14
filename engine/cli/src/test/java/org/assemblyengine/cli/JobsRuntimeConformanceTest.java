@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -29,6 +28,7 @@ import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.DigestPrefix;
 import org.assemblyengine.engine.core.EditorInputs;
@@ -63,6 +63,12 @@ class JobsRuntimeConformanceTest {
   private static final int KNOWN_BLOCK_Y = 64;
   private static final int KNOWN_BLOCK_Z = -3;
   private static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"), "jobs");
+  private static final String SNAPSHOT =
+      "4c3c582c31ddd8eeb58d32e26e09d9151478c98a83e5f7f1b69e8be1dac251ae";
+  private static final String REGISTRY =
+      "505d56eea4246a5ab8b6fb623310d59831a0f8549a4e77ba69b3b663aab5e977";
+  private static final Delivery.Retained MISSING_CAPTURE =
+      new Delivery.Retained(Optional.of("snapshot"), false, Optional.empty());
   private static final List<String> START_CASES =
       List.of(
           "missing-capture",
@@ -115,11 +121,7 @@ class JobsRuntimeConformanceTest {
             Optional.of("snapshot"), fields[1].equals("blocked"), Optional.empty());
     var output = new ByteArrayOutputStream();
     var channel = new ChildChannel(new ByteArrayInputStream(new byte[0]), output);
-    try (var executor = Executors.newSingleThreadExecutor()) {
-      var jobs = new WorkerJobs(site, new WorkerTools(site, new WorkerLists(site)), executor);
-      jobs.handle(channel, request, retained);
-      executor.submit(() -> {}).get(WORKER_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-    }
+    runJobStart(site, new WorkerTools(site, new WorkerLists(site)), channel, request, retained);
     assertRefusal(output, fields[3]);
     assertTrue(Files.notExists(site.resolve(".ae/jobs")));
     assertTrue(JobRecords.registered(output.toByteArray()).isEmpty());
@@ -208,6 +210,32 @@ class JobsRuntimeConformanceTest {
   }
 
   private void strandedStart(String name) throws Exception {
+    var expected = strandedCase(name);
+    Path root = Files.createDirectory(site.resolve(name));
+    var retained = strandedCapture(root, expected.missingPack());
+    var output = new ByteArrayOutputStream();
+    var channel = new ChildChannel(new ByteArrayInputStream(new byte[0]), output);
+    runJobStart(
+        root,
+        new WorkerTools(root, new WorkerLists(root)),
+        channel,
+        json(
+            "{\"id\":1,\"method\":\"ae/job/start\",\"params\":{\"component\":\"fixture.transport\",\"solver\":\"route\",\"target\":{\"path\":\"track.ae\",\"start\":{\"line\":0,\"character\":0}}}}"),
+        retained);
+    var error =
+        (JsonObject)
+            JobRecords.message(output.toByteArray(), JOB_MESSAGE_ID).members().get("error");
+    assertEquals(new JsonInteger(expected.code()), error.members().get("code"), name);
+    assertEquals(new JsonString(expected.message()), error.members().get("message"), name);
+    assertTrue(Files.notExists(root.resolve(".ae/jobs")));
+    assertTrue(Files.notExists(root.resolve("solve-waiting")));
+    assertTrue(JobRecords.registered(output.toByteArray()).isEmpty());
+  }
+
+  /// Chooses which input is missing and records the refusal before a job may be allocated.
+  private record StrandedCase(boolean missingPack, int code, String message) {}
+
+  private static StrandedCase strandedCase(String name) throws IOException {
     Path fixture =
         Path.of(System.getProperty("assembly.fixtureRoot"), "stranded", name, "case.txt");
     List<String> lines =
@@ -217,40 +245,53 @@ class JobsRuntimeConformanceTest {
     assertTrue(missingPack || lines.getFirst().equals("missing-registry"));
     String[] expected = lines.getLast().split(" ", MAXIMUM_STATUS_FIELDS);
     assertEquals("start-error", expected[0]);
-    Path startSite = Files.createDirectory(site.resolve(name));
-    var mapping =
-        new TreeMap<>(WorkerListFixtures.install(startSite, WorkerListFixtures.Variant.SOLVE));
+    return new StrandedCase(missingPack, Integer.parseInt(expected[1]), expected[2]);
+  }
+
+  private static Delivery.Retained strandedCapture(Path root, boolean missingPack)
+      throws Exception {
+    var mapping = new TreeMap<>(WorkerListFixtures.install(root, WorkerListFixtures.Variant.SOLVE));
     mapping.remove("fixture.roads");
-    String packPath = "";
+    Optional<String> packPath = Optional.empty();
     if (missingPack) {
-      String pack = WorkerListFixtures.installPhysics(startSite);
+      String pack = WorkerListFixtures.installPhysics(root);
       mapping.put("fixture.physics", pack);
-      packPath = ".ae/components/" + pack.substring(COMPONENT_DIGEST_PREFIX_LENGTH) + ".jar";
+      packPath =
+          Optional.of(".ae/components/" + pack.substring(COMPONENT_DIGEST_PREFIX_LENGTH) + ".jar");
     }
-    String components =
-        mapping.entrySet().stream()
-            .map(entry -> "\"" + entry.getKey() + "\":\"" + entry.getValue() + "\"")
-            .collect(Collectors.joining(","));
-    Files.writeString(
-        startSite.resolve("ae.lock"), "{\"components\":{" + components + "},\"libraries\":{}}");
+    TransportJobSite.writeLock(root, mapping);
     String uses =
         missingPack ? "\"fixture.transport\",\"fixture.physics\"" : "\"fixture.transport\"";
     Files.writeString(
-        startSite.resolve("site.ae"),
+        root.resolve("site.ae"),
         "site town { language = 1 dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = [9, 9, 9] } uses = ["
             + uses
             + "] }");
-    Files.writeString(startSite.resolve("track.ae"), "transport track {}\n");
-    String snapshot = "4c3c582c31ddd8eeb58d32e26e09d9151478c98a83e5f7f1b69e8be1dac251ae";
+    Files.writeString(root.resolve("track.ae"), "transport track {}\n");
+    var inputs = installStrandedInputs(root, missingPack);
+    var checkpoint = WorkerListFixtures.checkpoint(root, inputs);
+    if (packPath.isPresent()) checkpoint = withoutPack(checkpoint, packPath.orElseThrow());
+    var load =
+        new Delivery.Load(
+            mapping,
+            List.of("fixture.transport"),
+            List.of(),
+            Optional.of(checkpoint),
+            INITIAL_LOAD_ID,
+            TransportJobSite.current(root));
+    return new Delivery.Retained(Optional.of("snapshot"), false, Optional.of(load));
+  }
+
+  private static EditorInputs installStrandedInputs(Path root, boolean missingPack)
+      throws IOException {
     Files.copy(
         Path.of(
             System.getProperty("assembly.fixtureRoot"),
             "tiled-snapshots",
             "pool",
             "snapshots",
-            snapshot + ".json"),
-        Files.createDirectories(startSite.resolve(".ae/snapshots")).resolve(snapshot + ".json"));
-    String registry = "505d56eea4246a5ab8b6fb623310d59831a0f8549a4e77ba69b3b663aab5e977";
+            SNAPSHOT + ".json"),
+        Files.createDirectories(root.resolve(".ae/snapshots")).resolve(SNAPSHOT + ".json"));
     if (missingPack)
       Files.copy(
           Path.of(
@@ -259,58 +300,36 @@ class JobsRuntimeConformanceTest {
               "registry-vanilla-physics",
               ".ae",
               "registry",
-              registry + ".json"),
-          Files.createDirectories(startSite.resolve(".ae/registry")).resolve(registry + ".json"));
-    var inputs =
-        new EditorInputs(
-            Optional.of(new DigestPrefix(snapshot)),
-            missingPack ? Optional.of(new DigestPrefix(registry)) : Optional.empty());
-    var checkpoint = WorkerListFixtures.checkpoint(startSite, inputs);
-    if (missingPack) {
-      assertTrue(WorkerSolve.capture(checkpoint).isPresent());
-      var outer = new LinkedHashMap<>(checkpoint.members());
-      var registered = new LinkedHashMap<>(((JsonObject) outer.get("registeredLoad")).members());
-      var jars = new LinkedHashMap<>(((JsonObject) registered.get("jars")).members());
-      assertTrue(jars.remove(packPath) != null);
-      registered.put("jars", new JsonObject(jars));
-      outer.put("registeredLoad", new JsonObject(registered));
-      checkpoint = new JsonObject(outer);
+              REGISTRY + ".json"),
+          Files.createDirectories(root.resolve(".ae/registry")).resolve(REGISTRY + ".json"));
+    return new EditorInputs(
+        Optional.of(new DigestPrefix(SNAPSHOT)),
+        missingPack ? Optional.of(new DigestPrefix(REGISTRY)) : Optional.empty());
+  }
+
+  private static JsonObject withoutPack(JsonObject checkpoint, String packPath) throws IOException {
+    assertTrue(WorkerSolve.capture(checkpoint).isPresent());
+    var outer = new LinkedHashMap<>(checkpoint.members());
+    var registered = new LinkedHashMap<>(((JsonObject) outer.get("registeredLoad")).members());
+    var jars = new LinkedHashMap<>(((JsonObject) registered.get("jars")).members());
+    assertTrue(jars.remove(packPath) != null, packPath);
+    registered.put("jars", new JsonObject(jars));
+    outer.put("registeredLoad", new JsonObject(registered));
+    return new JsonObject(outer);
+  }
+
+  private static void runJobStart(
+      Path root,
+      WorkerTools tools,
+      ChildChannel channel,
+      JsonObject request,
+      Delivery.Retained retained)
+      throws Exception {
+    try (var executor = new JobTestExecutor()) {
+      var jobs = new WorkerJobs(root, tools, executor);
+      jobs.handle(channel, request, retained);
+      executor.awaitIdle();
     }
-    var current =
-        new Delivery.Current(
-            json("{\"rootUri\":\"" + startSite.toUri() + "\",\"capabilities\":{}}"), List.of());
-    var load =
-        new Delivery.Load(
-            mapping,
-            List.of("fixture.transport"),
-            java.util.List.of(),
-            Optional.of(checkpoint),
-            INITIAL_LOAD_ID,
-            current);
-    var retained = new Delivery.Retained(Optional.of("snapshot"), false, Optional.of(load));
-    var output = new ByteArrayOutputStream();
-    var channel = new ChildChannel(new ByteArrayInputStream(new byte[0]), output);
-    try (var executor = Executors.newSingleThreadExecutor()) {
-      var jobs =
-          new WorkerJobs(
-              startSite, new WorkerTools(startSite, new WorkerLists(startSite)), executor);
-      jobs.handle(
-          channel,
-          json(
-              "{\"id\":1,\"method\":\"ae/job/start\",\"params\":{\"component\":\"fixture.transport\",\"solver\":\"route\",\"target\":{\"path\":\"track.ae\",\"start\":{\"line\":0,\"character\":0}}}}"),
-          retained);
-      executor.submit(() -> {}).get(WORKER_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-    }
-    var error =
-        (JsonObject)
-            JobRecords.message(output.toByteArray(), JOB_MESSAGE_ID).members().get("error");
-    assertEquals(new JsonInteger(Integer.parseInt(expected[1])), error.members().get("code"));
-    assertEquals(
-        json("{\"message\":\"" + expected[2] + "\"}").members().get("message"),
-        error.members().get("message"));
-    assertTrue(Files.notExists(startSite.resolve(".ae/jobs")));
-    assertTrue(Files.notExists(startSite.resolve("solve-waiting")));
-    assertTrue(JobRecords.registered(output.toByteArray()).isEmpty());
   }
 
   private void world(String name) throws Exception {
@@ -390,10 +409,7 @@ class JobsRuntimeConformanceTest {
 
   @Test
   void missingCapturePrecedesOpenSession() throws Exception {
-    String[] fields =
-        Files.readString(FIXTURES.resolve("missing-before-session/case.txt"))
-            .trim()
-            .split("\\|", KEEP_TRAILING_EMPTY_FIELDS);
+    String[] fields = fixtureFields("missing-before-session");
     assertEquals(List.of("start", "session", "missing", "content_modified"), List.of(fields));
     Path marker = site.resolve("tool-called");
     System.setProperty("assembly.observedToolMarker", marker.toString());
@@ -403,26 +419,51 @@ class JobsRuntimeConformanceTest {
         "site hall { language = 1 uses = [\"fixture.earthworks\"] dimension = \"minecraft:overworld\" bounds = { min = [0, 0, 0] max = [15, 15, 15] } }");
     Files.writeString(site.resolve("bank.ae"), "bank bank1 { width = 41 }\n");
     var checkpoint = WorkerListFixtures.checkpoint(site);
-    var current =
-        new Delivery.Current(
-            json("{\"rootUri\":\"" + site.toUri() + "\",\"capabilities\":{}}"), List.of());
     var load =
         new Delivery.Load(
             mapping,
             List.of("fixture.earthworks"),
-            java.util.List.of(),
+            List.of(),
             Optional.of(checkpoint),
             INITIAL_LOAD_ID,
-            current);
+            TransportJobSite.current(site));
     var retained = new Delivery.Retained(Optional.of("snapshot"), false, Optional.of(load));
     var output = new ByteArrayOutputStream();
     var channel = new ChildChannel(new ByteArrayInputStream(new byte[0]), output);
     var tools = new WorkerTools(site, new WorkerLists(site));
-    String[] scratchCase =
-        Files.readString(FIXTURES.resolve("scratch-no-element/case.txt"))
-            .trim()
-            .split("\\|", KEEP_TRAILING_EMPTY_FIELDS);
-    assertEquals(List.of("tool", "scratch", "none", "missing", "callback"), List.of(scratchCase));
+    checkScratchSession(tools, channel, retained);
+    output.reset();
+    tools.handle(channel, beginBankTool(2), retained);
+    assertTrue(tools.openSession().isPresent());
+    assertTrue(Files.exists(marker));
+    Files.delete(marker);
+    output.reset();
+    runJobStart(
+        site,
+        tools,
+        channel,
+        json(
+            "{\"id\":1,\"method\":\"ae/job/start\",\"params\":{\"component\":\"fixture.earthworks\",\"solver\":\"route\",\"target\":{\"path\":\"bank.ae\",\"start\":{\"line\":0,\"character\":0}}}}"),
+        MISSING_CAPTURE);
+    assertRefusal(output, fields[3]);
+    assertTrue(Files.notExists(site.resolve(".ae/jobs")));
+
+    String missingToolRefusal = toolCaptureRefusal("tool-missing-first", "session");
+    var session = tools.openSession();
+    output.reset();
+    tools.handle(channel, beginBankTool(JOB_MESSAGE_ID), MISSING_CAPTURE);
+    assertRefusal(output, missingToolRefusal);
+    assertEquals(session, tools.openSession());
+    assertTrue(Files.notExists(marker));
+
+    checkLegacyToolRefusal(retained, channel, output, marker);
+  }
+
+  private static void checkScratchSession(
+      WorkerTools tools, ChildChannel channel, Delivery.Retained retained) throws IOException {
+    assertEquals(
+        List.of("tool", "scratch", "none", "missing", "callback"),
+        List.of(fixtureFields("scratch-no-element")));
     tools.handle(
         channel,
         json(
@@ -437,73 +478,59 @@ class JobsRuntimeConformanceTest {
                 + "\"}}"),
         retained);
     assertTrue(tools.openSession().isEmpty());
-    output.reset();
-    tools.handle(
-        channel,
-        json(
-            "{\"id\":2,\"method\":\"ae/tool/begin\",\"params\":{\"component\":\"fixture.earthworks\",\"tool\":\"zeta\",\"target\":{\"path\":\"bank.ae\",\"start\":{\"line\":0,\"character\":0}}}}"),
-        retained);
-    assertTrue(tools.openSession().isPresent());
-    assertTrue(Files.exists(marker));
-    Files.delete(marker);
-    output.reset();
-    try (var executor = Executors.newSingleThreadExecutor()) {
-      var jobs = new WorkerJobs(site, tools, executor);
-      jobs.handle(
-          channel,
-          json(
-              "{\"id\":1,\"method\":\"ae/job/start\",\"params\":{\"component\":\"fixture.earthworks\",\"solver\":\"route\",\"target\":{\"path\":\"bank.ae\",\"start\":{\"line\":0,\"character\":0}}}}"),
-          new Delivery.Retained(Optional.of("snapshot"), false, Optional.empty()));
-      executor.submit(() -> {}).get(WORKER_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-    }
-    assertRefusal(output, fields[3]);
-    assertTrue(Files.notExists(site.resolve(".ae/jobs")));
+  }
 
-    String[] toolCase =
-        Files.readString(FIXTURES.resolve("tool-missing-first/case.txt"))
-            .trim()
-            .split("\\|", KEEP_TRAILING_EMPTY_FIELDS);
-    assertEquals(
-        List.of("tool", "begin", "session", "missing"),
-        List.of(toolCase).subList(FIRST_FIXTURE_FIELD_INDEX, FIRST_TOOL_FIXTURE_FIELD_COUNT));
-    var session = tools.openSession();
-    output.reset();
-    tools.handle(
-        channel,
-        json(
-            "{\"id\":1,\"method\":\"ae/tool/begin\",\"params\":{\"component\":\"fixture.earthworks\",\"tool\":\"zeta\",\"target\":{\"path\":\"bank.ae\",\"start\":{\"line\":0,\"character\":0}}}}"),
-        new Delivery.Retained(Optional.of("snapshot"), false, Optional.empty()));
-    assertRefusal(output, toolCase[4].split(",", KEEP_TRAILING_EMPTY_FIELDS)[0]);
-    assertEquals(session, tools.openSession());
-    assertTrue(Files.notExists(marker));
-
-    String[] legacyCase =
-        Files.readString(FIXTURES.resolve("tool-legacy/case.txt"))
-            .trim()
-            .split("\\|", KEEP_TRAILING_EMPTY_FIELDS);
-    assertEquals(
-        List.of("tool", "begin", "none", "missing"),
-        List.of(legacyCase).subList(FIRST_FIXTURE_FIELD_INDEX, FIRST_TOOL_FIXTURE_FIELD_COUNT));
+  private void checkLegacyToolRefusal(
+      Delivery.Retained retained, ChildChannel channel, ByteArrayOutputStream output, Path marker)
+      throws Exception {
+    String expected = toolCaptureRefusal("tool-legacy", "none");
+    var load = retained.load().orElseThrow();
+    var checkpoint = load.checkpoint().orElseThrow();
     var legacy = new LinkedHashMap<>(checkpoint.members());
     legacy.remove("authoring");
     var legacyLoad =
         new Delivery.Load(
-            mapping,
-            List.of("fixture.earthworks"),
-            java.util.List.of(),
+            load.fingerprints(),
+            load.uses(),
+            load.kinds(),
             Optional.of(new JsonObject(legacy)),
-            0,
-            current);
+            load.sessions(),
+            load.current());
     var freshTools = new WorkerTools(site, new WorkerLists(site));
     output.reset();
     freshTools.handle(
         channel,
-        json(
-            "{\"id\":1,\"method\":\"ae/tool/begin\",\"params\":{\"component\":\"fixture.earthworks\",\"tool\":\"zeta\",\"target\":{\"path\":\"bank.ae\",\"start\":{\"line\":0,\"character\":0}}}}"),
-        new Delivery.Retained(Optional.of("snapshot"), false, Optional.of(legacyLoad)));
-    assertRefusal(output, legacyCase[4].split(",", KEEP_TRAILING_EMPTY_FIELDS)[0]);
+        beginBankTool(JOB_MESSAGE_ID),
+        new Delivery.Retained(retained.snapshot(), false, Optional.of(legacyLoad)));
+    assertRefusal(output, expected);
     assertTrue(freshTools.openSession().isEmpty());
     assertTrue(Files.notExists(marker));
+  }
+
+  private static String[] fixtureFields(String name) throws IOException {
+    return Files.readString(FIXTURES.resolve(name).resolve("case.txt"))
+        .trim()
+        .split("\\|", KEEP_TRAILING_EMPTY_FIELDS);
+  }
+
+  private static String toolCaptureRefusal(String fixture, String condition) throws IOException {
+    String[] fields = fixtureFields(fixture);
+    assertEquals(
+        List.of("tool", "begin", condition, "missing"),
+        List.of(fields).subList(FIRST_FIXTURE_FIELD_INDEX, FIRST_TOOL_FIXTURE_FIELD_COUNT),
+        fixture);
+    return fields[4].split(",", KEEP_TRAILING_EMPTY_FIELDS)[0];
+  }
+
+  private static JsonObject beginBankTool(int id) {
+    return json(
+        """
+        {"id":%d,"method":"ae/tool/begin","params":{
+          "component":"fixture.earthworks","tool":"zeta",
+          "target":{"path":"bank.ae","start":{"line":0,"character":0}}
+        }}
+        """
+            .formatted(id));
   }
 
   private void toolRefusal(String name) throws Exception {
