@@ -24,6 +24,7 @@ import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.engine.store.ForcedFileSystem;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Position;
@@ -45,6 +46,10 @@ class IndexFilesTest {
 
   // A done apply receipt of two cells, and the plan that owns them.
   private void doneApply() throws IOException {
+    doneApply("minecraft:overworld");
+  }
+
+  private void doneApply(String dimension) throws IOException {
     var air = new Content.Plain("minecraft:air", Map.of());
     var stone = new Content.Plain("minecraft:stone", Map.of());
     var unit =
@@ -53,9 +58,7 @@ class IndexFilesTest {
             new Cell(new Position(1, 0, 0), air, stone));
 
     ReceiptStore.RequestBuilder request =
-        id ->
-            new TransactionRequest(
-                PLAN + ":" + id, "minecraft:overworld", 1728600, Map.of(), List.of(unit));
+        id -> new TransactionRequest(PLAN + ":" + id, dimension, 1728600, Map.of(), List.of(unit));
 
     applied = IndexSites.done(site, PLAN, request);
     plan = IndexSites.plan(PLAN, new ReceiptStore(site).request(applied), "floor");
@@ -128,6 +131,88 @@ class IndexFilesTest {
       assertEquals(0, staged.count());
     }
     assertTrue(Files.exists(site.resolve(".ae/index/lock")));
+  }
+
+  @Test
+  void theFirstChunkOfANestedDimensionSurvivesPowerLoss() throws IOException {
+    doneApply("wilds:deep/forests/lower");
+    // Start with a durable index root so the failure isolates the chunk's new ancestors.
+    Files.createDirectory(site.resolve(IndexReader.INDEX));
+    var disk = new ForcedFileSystem(site);
+
+    try (IndexFiles.Lock lock = IndexFiles.lock(site, disk)) {
+      IndexFiles.commit(lock, site, new ReceiptStore(site), receipts(), merge());
+    }
+
+    assertDurableIndex(disk);
+  }
+
+  @Test
+  void replayMakesAlreadyPresentChunkDirectoriesDurable() throws IOException {
+    doneApply("wilds:deep/forests/lower");
+    IndexSites.leavePendingMerge(site, applied, plan);
+    var disk = new ForcedFileSystem(site);
+    Files.createDirectories(site.resolve("index/wilds/deep/forests/lower/r.0.0"));
+
+    try (IndexFiles.Lock lock = IndexFiles.lock(site, disk)) {
+      IndexFiles.completePending(lock, site, new ReceiptStore(site), receipts());
+    }
+
+    assertDurableIndex(disk);
+  }
+
+  @Test
+  void aCutBeforeForcingAChunkAncestorLeavesAReplayableJournalAndUnindexedReceipt()
+      throws IOException {
+    doneApply("wilds:deep/forests/lower");
+    var disk = new ForcedFileSystem(site);
+    disk.cutBefore(site.resolve("index/wilds/deep/forests")::equals);
+
+    try (IndexFiles.Lock lock = IndexFiles.lock(site, disk)) {
+      assertThrows(
+          ForcedFileSystem.PowerCut.class,
+          () -> IndexFiles.commit(lock, site, new ReceiptStore(site), receipts(), merge()));
+    }
+    assertEquals(Optional.empty(), receipts().getFirst().indexAfter());
+
+    Path recovered = disk.recoverInto(site.resolve("recovered"));
+    assertTrue(Files.exists(recovered.resolve(IndexReader.PENDING)));
+    try (IndexFiles.Lock lock = IndexFiles.lock(recovered)) {
+      IndexFiles.settled(lock, recovered, new ReceiptStore(recovered));
+    }
+    assertFalse(Files.exists(recovered.resolve(IndexReader.PENDING)));
+    assertEquals(2, IndexSites.view(recovered).recordCount());
+  }
+
+  @Test
+  void replayMakesAnAlreadyRenamedReceiptDurableBeforeClearingTheJournal() throws IOException {
+    doneApply();
+    IndexSites.leavePendingMerge(site, applied, plan);
+    var disk = new ForcedFileSystem(site);
+    var store = new ReceiptStore(site);
+    store.markIndexed(applied, Fingerprint.of(merge().manifest().bytes()).text());
+    // Model a stop after the receipt rename, with its bytes forced but its new entry volatile.
+    disk.force(site.resolve("receipts/" + applied.id() + "/receipt.json"));
+
+    try (IndexFiles.Lock lock = IndexFiles.lock(site, disk)) {
+      IndexFiles.completePending(lock, site, store, receipts());
+    }
+
+    Path recovered = disk.recoverInto(site.resolve("recovered"));
+    assertFalse(Files.exists(recovered.resolve(IndexReader.PENDING)));
+    assertEquals(2, IndexSites.view(recovered).recordCount());
+  }
+
+  private void assertDurableIndex(ForcedFileSystem disk) throws IOException {
+    Path recovered = disk.recoverInto(site.resolve("recovered"));
+    // ReceiptStore forces its own replacement, outside the modeled index writer.
+    List<StoredReceipt> committed = receipts();
+    assertTrue(committed.getFirst().indexAfter().isPresent());
+    assertFalse(Files.exists(recovered.resolve(IndexReader.PENDING)));
+    switch (IndexReader.whole(recovered, committed)) {
+      case Reading.Accepted<IndexView> accepted -> assertEquals(2, accepted.value().recordCount());
+      case Reading.Refused<IndexView> refused -> throw new AssertionError(refused.refusal());
+    }
   }
 
   @Test

@@ -3,6 +3,7 @@ package org.assemblyengine.cli;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
@@ -10,6 +11,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -88,13 +90,28 @@ class PlanDirectoryConformanceTest {
       Map<String, byte[]> first = CaseFiles.read(work);
       assertSamePlan(planFiles(files), planFiles(first));
 
+      republish(work, arguments, run, first);
+    } finally {
+      CaseFiles.delete(work);
+    }
+  }
+
+  /// Exercises rename over a live protections file on the same filesystem as the site's plans. A
+  /// first reader holds the old inode while a later open must see a different inode at the name.
+  private void republish(
+      Path work, List<String> arguments, CaseFiles.Run run, Map<String, byte[]> first)
+      throws IOException {
+    Path protections = work.resolve(PROTECTIONS);
+    var previous = Files.readAttributes(protections, BasicFileAttributes.class).fileKey();
+    try (var openBeforeRename = Files.newInputStream(protections)) {
       CaseFiles.Run repeated = CaseFiles.run(arguments, work);
       assertEquals("", repeated.err(), "repeated stderr");
       assertEquals(0, repeated.status(), repeated.out());
       assertEquals(run.out(), repeated.out(), "repeated stdout");
+      assertNotEquals(
+          previous, Files.readAttributes(protections, BasicFileAttributes.class).fileKey());
+      assertArrayEquals(first.get(PROTECTIONS), openBeforeRename.readAllBytes());
       CaseFiles.assertSameFiles(first, CaseFiles.read(work));
-    } finally {
-      CaseFiles.delete(work);
     }
   }
 

@@ -15,6 +15,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.plan.directory.DirectoryTree;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
+import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.store.StoreLocks;
 
 /// Publishes a site's protections and immutable plan under the same lock. The protections reach
@@ -26,23 +27,28 @@ final class PlanPublisher {
   private static final List<String> OUTSIDE_THE_PLAN = List.of("renders/", "ir/");
 
   private final Path site;
+  private final FileDurability durability;
 
   PlanPublisher(Path site) {
+    this(site, FileDurability.SYSTEM);
+  }
+
+  PlanPublisher(Path site, FileDurability durability) {
     this.site = site;
+    this.durability = durability;
   }
 
   /// Installs the protections with the plan and gives the plan's path relative to the site.
   String publish(PlanFiles.Built plan, byte[] protections) throws EngineIoException {
     String path = PlanPaths.directory(plan.planId());
     Path plans = site.resolve(PlanPaths.PLANS);
-    Path target = plans.resolve(plan.planId());
 
     try (StoreLocks.Publication lock = StoreLocks.publish(site)) {
       Files.createDirectories(plans);
-      var publication = new PlanPublication(site);
+      var publication = new PlanPublication(site, durability);
       publication.recover();
 
-      install(publication, plan, protections, target);
+      install(publication, plan, protections, plans);
       try {
         publication.clear();
       } catch (IOException _) {
@@ -58,17 +64,17 @@ final class PlanPublisher {
   }
 
   /// Stages both artifacts before changing the protections a reader can see.
-  private static void install(
-      PlanPublication publication, PlanFiles.Built plan, byte[] protections, Path target)
+  private void install(
+      PlanPublication publication, PlanFiles.Built plan, byte[] protections, Path plans)
       throws IOException {
+    Path target = plans.resolve(plan.planId());
     boolean installing = !Files.exists(target);
     if (!installing) {
       verify(target, plan);
     }
     try {
       if (installing) {
-        Files.createDirectory(publication.stagedPlan());
-        write(publication.stagedPlan(), plan);
+        publication.stagePlan(plan);
       }
       publication.stageProtections(protections);
       if (installing) {
@@ -86,14 +92,9 @@ final class PlanPublisher {
       }
       throw e;
     }
-  }
-
-  /// Writes every file of the plan under the directory, making the directories it needs.
-  private static void write(Path directory, PlanFiles.Built plan) throws IOException {
-    for (Map.Entry<String, byte[]> file : plan.files().entrySet()) {
-      Path target = directory.resolve(file.getKey());
-      Files.createDirectories(target.getParent());
-      Files.write(target, file.getValue());
+    if (installing) {
+      // The rename may already have persisted. If forcing fails, leave the marker for recovery.
+      durability.force(plans);
     }
   }
 

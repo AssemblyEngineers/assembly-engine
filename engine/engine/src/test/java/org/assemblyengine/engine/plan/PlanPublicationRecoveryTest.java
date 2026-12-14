@@ -22,6 +22,7 @@ import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.store.ForcedFileSystem;
 import org.assemblyengine.engine.store.StoreLocks;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -36,6 +37,152 @@ class PlanPublicationRecoveryTest {
   private static final String EMPTY = "{\"protections\":[],\"site\":\"hall\"}";
 
   @TempDir Path site;
+
+  @Test
+  void aSuccessfulFirstPublicationSurvivesPowerLoss() throws IOException {
+    var disk = new ForcedFileSystem(site);
+    var publisher = new PlanPublisher(site, disk);
+    publisher.publish(plan(NEW), bytes(PROTECTED));
+
+    Path recovered = disk.recoverInto(site.resolve("recovered"));
+    assertPlan(recovered, NEW);
+    assertVisibleBoxes(recovered, 1);
+    assertFalse(Files.exists(recovered.resolve(PlanPublication.PENDING)));
+  }
+
+  @Test
+  void aSuccessfulRepublishMakesItsSiteWideProtectionsDurable() throws IOException {
+    publish(OLD, PROTECTED);
+    var disk = new ForcedFileSystem(site);
+    new PlanPublisher(site, disk).publish(plan(OLD), bytes(EMPTY));
+
+    Path recovered = disk.recoverInto(site.resolve("recovered"));
+    assertPlan(recovered, OLD);
+    assertVisibleBoxes(recovered, 0);
+  }
+
+  @Test
+  void aCutBeforeForcingTheProtectionsRenameKeepsTheOldPair() throws IOException {
+    publish(OLD, PROTECTED);
+    var disk = new ForcedFileSystem(site);
+    Path next = site.resolve(PlanPublication.NEXT);
+    Path pending = site.resolve(PlanPublication.PENDING);
+    disk.cutBefore(
+        path -> path.equals(next.getParent()) && Files.exists(pending) && Files.notExists(next));
+
+    assertThrows(ForcedFileSystem.PowerCut.class, () -> publishNew(disk));
+
+    Path recovered = disk.recoverInto(site.resolve("recovered"));
+    assertTrue(Files.exists(recovered.resolve(PlanPublication.NEXT)));
+    assertTrue(Files.exists(recovered.resolve(PlanPublication.PENDING)));
+    assertVisibleBoxes(recovered, 1);
+    refuseAnotherPublication(new PlanPublisher(recovered), recovered);
+    assertPlan(recovered, OLD);
+    assertFalse(Files.exists(recovered.resolve(PlanPaths.directory(NEW))));
+    assertClean(recovered);
+  }
+
+  @Test
+  void aCutBeforeForcingThePlanRenameRollsBackDurableProtections() throws IOException {
+    publish(OLD, PROTECTED);
+    var disk = new ForcedFileSystem(site);
+    cutBeforePlanForce(disk);
+    assertThrows(ForcedFileSystem.PowerCut.class, () -> publishNew(disk));
+
+    Path recovered = disk.recoverInto(site.resolve("recovered"));
+    assertFalse(Files.exists(recovered.resolve(PlanPaths.directory(NEW))));
+    assertArrayEquals(bytes(EMPTY), Files.readAllBytes(recovered.resolve(ProtectionsFile.PATH)));
+    assertVisibleBoxes(recovered, 1);
+
+    var restartedDisk = new ForcedFileSystem(recovered);
+    refuseAnotherPublication(new PlanPublisher(recovered, restartedDisk), recovered);
+    Path restarted = restartedDisk.recoverInto(site.resolve("restarted"));
+    assertArrayEquals(
+        bytes(PROTECTED), Files.readAllBytes(restarted.resolve(ProtectionsFile.PATH)));
+    assertFalse(Files.exists(restarted.resolve(PlanPublication.PENDING)));
+    assertPlan(restarted, OLD);
+  }
+
+  @Test
+  void recoveryRetriesAFailedForceOfTheInstalledPlanBeforeRetiringTheMarker() throws IOException {
+    publish(OLD, PROTECTED);
+    var disk = new ForcedFileSystem(site);
+    Path target = planPath(NEW);
+    var publisher =
+        new PlanPublisher(
+            site,
+            (path, channel) -> {
+              if (path.equals(target.getParent()) && Files.exists(target)) {
+                throw new IOException("cannot force the installed plan");
+              }
+              disk.force(path, channel);
+            });
+    var failure =
+        assertThrows(EngineIoException.class, () -> publisher.publish(plan(NEW), bytes(EMPTY)));
+    assertEquals(PlanPaths.directory(NEW), failure.path());
+    assertTrue(Files.exists(site.resolve(PlanPublication.PENDING)));
+    assertPlan(site, NEW);
+    assertVisibleBoxes(0);
+
+    refuseAnotherPublication(new PlanPublisher(site, disk), site);
+
+    Path recovered = disk.recoverInto(site.resolve("recovered"));
+    assertPlan(recovered, NEW);
+    assertVisibleBoxes(recovered, 0);
+    assertFalse(Files.exists(recovered.resolve(PlanPublication.PENDING)));
+  }
+
+  @Test
+  void aCutDuringFirstPublicationCanRestoreTheAbsenceOfProtections() throws IOException {
+    var disk = new ForcedFileSystem(site);
+    cutBeforePlanForce(disk);
+    assertThrows(ForcedFileSystem.PowerCut.class, () -> publishNew(disk));
+
+    Path recovered = disk.recoverInto(site.resolve("recovered"));
+    assertArrayEquals(bytes(EMPTY), Files.readAllBytes(recovered.resolve(ProtectionsFile.PATH)));
+    var refused = assertInstanceOf(Reading.Refused.class, ProtectionsFile.read(recovered));
+    assertEquals(Cause.MISSING, refused.refusal().cause());
+
+    var restartedDisk = new ForcedFileSystem(recovered);
+    refuseAnotherPublication(new PlanPublisher(recovered, restartedDisk), recovered);
+    Path restarted = restartedDisk.recoverInto(site.resolve("restarted"));
+    assertFalse(Files.exists(restarted.resolve(ProtectionsFile.PATH)));
+    assertFalse(Files.exists(restarted.resolve(PlanPublication.PENDING)));
+  }
+
+  @Test
+  void aCutWhileRetiringTheMarkerKeepsTheCommittedPair() throws IOException {
+    publish(OLD, PROTECTED);
+    var disk = new ForcedFileSystem(site);
+    Path pending = site.resolve(PlanPublication.PENDING);
+    disk.cutBefore(path ->
+        path.equals(pending.getParent())
+            && Files.exists(planPath(NEW))
+            && Files.notExists(pending));
+    assertThrows(ForcedFileSystem.PowerCut.class, () -> publishNew(disk));
+
+    Path recovered = disk.recoverInto(site.resolve("recovered"));
+    assertTrue(Files.exists(recovered.resolve(PlanPublication.PENDING)));
+    assertPlan(recovered, NEW);
+    assertVisibleBoxes(recovered, 0);
+    refuseAnotherPublication(new PlanPublisher(recovered), recovered);
+    assertClean(recovered);
+  }
+
+  private void cutBeforePlanForce(ForcedFileSystem disk) {
+    Path target = planPath(NEW);
+    disk.cutBefore(path -> path.equals(target.getParent()) && Files.exists(target));
+  }
+
+  private void publishNew(ForcedFileSystem disk) throws EngineIoException {
+    new PlanPublisher(site, disk).publish(plan(NEW), bytes(EMPTY));
+  }
+
+  private static void assertPlan(Path directory, String id) throws IOException {
+    Path plan = directory.resolve(PlanPaths.directory(id));
+    assertEquals(manifest(id), Files.readString(plan.resolve(PlanFiles.MANIFEST)));
+    assertEquals("[]", Files.readString(plan.resolve("cells/nested/data.json")));
+  }
 
   @Test
   void failedProtectionsReplacementLeavesThePlanUnpublished() throws IOException {
@@ -154,8 +301,8 @@ class PlanPublicationRecoveryTest {
   // Stopping after a real transaction operation leaves the same paths as a process exiting there.
   private PlanPublication stagedReplacement() throws IOException {
     var publication = new PlanPublication(site);
-    Files.createDirectories(publication.stagedPlan());
-    Files.writeString(publication.stagedPlan().resolve(PlanFiles.MANIFEST), manifest(NEW));
+    Files.createDirectories(planPath(NEW).getParent());
+    publication.stagePlan(plan(NEW));
     publication.stageProtections(bytes(EMPTY));
     publication.markPending();
     return publication;
@@ -163,18 +310,31 @@ class PlanPublicationRecoveryTest {
 
   // A failure after recovery lets the test see its effect without a new successful commit.
   private void refuseAnotherPublication() throws IOException {
+    refuseAnotherPublication(new PlanPublisher(site), site);
+  }
+
+  private static void refuseAnotherPublication(PlanPublisher publisher, Path directory)
+      throws IOException {
     String obstructed = "p-0000000000000000";
-    Files.writeString(planPath(obstructed), "occupied");
-    assertThrows(EngineFault.class, () -> publish(obstructed, EMPTY));
+    Files.writeString(directory.resolve(PlanPaths.directory(obstructed)), "occupied");
+    assertThrows(EngineFault.class, () -> publisher.publish(plan(obstructed), bytes(EMPTY)));
   }
 
   private void assertVisibleBoxes(int count) throws EngineIoException {
-    var visible = assertInstanceOf(Reading.Accepted.class, ProtectionsFile.read(site));
+    assertVisibleBoxes(site, count);
+  }
+
+  private static void assertVisibleBoxes(Path directory, int count) throws EngineIoException {
+    var visible = assertInstanceOf(Reading.Accepted.class, ProtectionsFile.read(directory));
     var protections = assertInstanceOf(ProtectionsFile.Content.class, visible.value());
     assertEquals(count, protections.boxes().size());
   }
 
   private void assertClean() {
+    assertClean(site);
+  }
+
+  private static void assertClean(Path directory) {
     for (String scratch :
         List.of(
             PlanPublication.PENDING,
@@ -182,15 +342,19 @@ class PlanPublicationRecoveryTest {
             PlanPublication.PREVIOUS,
             PlanPublication.PREVIOUS_ABSENT,
             PlanPublication.STAGED_PLAN)) {
-      assertFalse(Files.exists(site.resolve(scratch)), scratch);
+      assertFalse(Files.exists(directory.resolve(scratch)), scratch);
     }
   }
 
   private void publish(String id, String protections) throws EngineIoException {
+    new PlanPublisher(site).publish(plan(id), bytes(protections));
+  }
+
+  private static PlanFiles.Built plan(String id) {
     var files = new LinkedHashMap<String, byte[]>();
     files.put(PlanFiles.MANIFEST, bytes(manifest(id)));
-    var plan = new PlanFiles.Built(id, files, List.of(), Set.of());
-    new PlanPublisher(site).publish(plan, bytes(protections));
+    files.put("cells/nested/data.json", bytes("[]"));
+    return new PlanFiles.Built(id, files, List.of(), Set.of());
   }
 
   private Path planPath(String id) {
