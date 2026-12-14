@@ -6,12 +6,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.core.EditorQuery.Declaration;
 import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.RetainedCompile;
 import org.assemblyengine.engine.core.SceneReply;
@@ -42,8 +43,8 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
   /// No workspace has been selected.
   private record Uninitialized() implements State {}
 
-  /// The selected workspace and the client's preferences.
-  private record Active(EditorWorkspace workspace, Initialize.Client client) implements State {}
+  /// The selected workspace and the client's hover markup for its replies.
+  private record Active(EditorWorkspace workspace, Initialize.Markup hover) implements State {}
 
   /// The two full-text synchronization actions.
   private enum TextAction {
@@ -89,7 +90,7 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
     var config =
         new EditorWorkspace.Config(
             selection.site(), context, selection.encoding(), output, threads, client.status());
-    state = new Active(new EditorWorkspace(config, reports), client);
+    state = new Active(new EditorWorkspace(config, reports), client.hover());
   }
 
   @Override
@@ -134,13 +135,14 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
       return;
     }
     SyncParameters.Text value = text.orElseThrow();
-    Optional<String> path = path(value.uri());
+    EditorWorkspace workspace = workspace();
+    Optional<String> path = documentPath(workspace, value.uri());
     if (path.isPresent()) {
       var buffer = new OpenBuffers.Buffer(value.version(), value.text());
       if (action == TextAction.OPEN) {
-        workspace().open(path.orElseThrow(), buffer);
+        workspace.open(path.orElseThrow(), buffer);
       } else {
-        workspace().change(path.orElseThrow(), buffer);
+        workspace.change(path.orElseThrow(), buffer);
       }
     }
   }
@@ -152,131 +154,153 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
     if (uri.isEmpty()) {
       return;
     }
-    Optional<String> path = path(uri.orElseThrow());
+    EditorWorkspace workspace = workspace();
+    Optional<String> path = documentPath(workspace, uri.orElseThrow());
     if (path.isPresent()) {
       if (action == DocumentAction.SAVE) {
-        workspace().save(path.orElseThrow());
+        workspace.save(path.orElseThrow());
       } else {
-        workspace().close(path.orElseThrow());
+        workspace.close(path.orElseThrow());
       }
     }
   }
 
   @Override
   public Optional<CompletableFuture<Reply>> request(Call call) throws IOException {
-    if (mode == Mode.SERVE
+    Active active = (Active) state;
+    EditorWorkspace workspace = active.workspace();
+    if (acceptsSceneRequests()
         && (call.method().equals("ae/scene/designCells")
             || call.method().equals("ae/scene/tiles"))) {
-      return Optional.of(scene(call));
+      return Optional.of(scene(call, workspace));
     }
-    Optional<Reply> context = ContextRequests.answer(call, workspace());
+    Optional<Reply> context = ContextRequests.answer(call, workspace);
     if (context.isPresent()) {
-      return Optional.of(CompletableFuture.completedFuture(context.orElseThrow()));
+      return context.map(CompletableFuture::completedFuture);
     }
-    if (call.method().equals("ae/status")) {
-      if (call.params().isPresent()) {
-        return Optional.of(CompletableFuture.completedFuture(EditorRequests.invalid()));
-      }
-      return Optional.of(compiled(ContextRequests::status));
+    return workspaceRequest(call, active);
+  }
+
+  /// Routes requests after any preceding context change has been accepted on the session reader.
+  private static Optional<CompletableFuture<Reply>> workspaceRequest(Call call, Active active)
+      throws IOException {
+    EditorWorkspace workspace = active.workspace();
+    var encoding = workspace.encoding();
+    return switch (call.method()) {
+      case "ae/status" -> Optional.of(parameterless(workspace, call, ContextRequests::status));
+      case "ae/elements" ->
+          Optional.of(
+              parameterless(workspace, call, view -> SnapshotRequests.elements(view, encoding)));
+      case "ae/elementCells" ->
+          Optional.of(
+              compiledQuery(
+                  workspace,
+                  call,
+                  QueryParameters::elementCells,
+                  (view, query) -> SnapshotRequests.cells(view, encoding, query)));
+      case "ae/workspace/members" ->
+          Optional.of(
+              compiledQuery(
+                  workspace,
+                  call,
+                  QueryParameters::members,
+                  (view, query) -> SnapshotRequests.members(view, encoding, query)));
+      case "ae/workspace/settings" -> Optional.of(settings(workspace, call));
+      case "ae/workspace/print" ->
+          Optional.of(
+              compiledQuery(
+                  workspace,
+                  call,
+                  QueryParameters::print,
+                  (view, query) -> SnapshotRequests.print(workspace, view, query)));
+      case "textDocument/codeAction" -> Optional.of(codeAction(workspace, call));
+      default -> documentRequest(call, active);
+    };
+  }
+
+  /// Only omitted settings parameters select the default without parsing a JSON object.
+  private static CompletableFuture<Reply> settings(EditorWorkspace workspace, Call call) {
+    var query =
+        call.params().isEmpty()
+            ? Optional.of(new QueryParameters.Settings(Optional.empty(), false))
+            : call.params().flatMap(QueryParameters::settings);
+    return query
+        .map(accepted ->
+            compiled(
+                workspace, view -> SnapshotRequests.settings(view, workspace.encoding(), accepted)))
+        .orElseGet(EditorOperations::invalid);
+  }
+
+  /// Resolves the document before waiting for its compiled findings.
+  private static CompletableFuture<Reply> codeAction(EditorWorkspace workspace, Call call)
+      throws IOException {
+    var range = call.params().flatMap(QueryParameters::codeAction);
+    if (range.isEmpty()) {
+      return invalid();
     }
-    if (call.method().equals("textDocument/codeAction")) {
-      Optional<QueryParameters.Ranged> ranged = call.params().flatMap(QueryParameters::codeAction);
-      Optional<String> path =
-          ranged.isEmpty() ? Optional.empty() : path(ranged.orElseThrow().uri());
-      if (path.isEmpty()) {
-        return Optional.of(CompletableFuture.completedFuture(EditorRequests.invalid()));
-      }
-      return Optional.of(
-          compiled(view ->
-              CodeActions.answer(workspace(), view, path.orElseThrow(), ranged.orElseThrow())));
+    QueryParameters.Ranged target = range.orElseThrow();
+    var path = documentPath(workspace, target.uri());
+    if (path.isEmpty()) {
+      return invalid();
     }
-    if (call.method().equals("ae/elements")) {
-      if (call.params().isPresent()) {
-        return Optional.of(CompletableFuture.completedFuture(EditorRequests.invalid()));
-      }
-      return Optional.of(compiled(view -> SnapshotRequests.elements(view, workspace().encoding())));
-    }
-    if (call.method().equals("ae/elementCells")) {
-      Optional<QueryParameters.ElementCells> query =
-          call.params().flatMap(QueryParameters::elementCells);
-      if (query.isEmpty()) {
-        return Optional.of(CompletableFuture.completedFuture(EditorRequests.invalid()));
-      }
-      return Optional.of(
-          compiled(
-              view -> SnapshotRequests.cells(view, workspace().encoding(), query.orElseThrow())));
-    }
-    if (call.method().equals("ae/workspace/members")) {
-      var query = call.params().flatMap(QueryParameters::members);
-      if (query.isEmpty()) {
-        return Optional.of(CompletableFuture.completedFuture(EditorRequests.invalid()));
-      }
-      return Optional.of(
-          compiled(
-              view -> SnapshotRequests.members(view, workspace().encoding(), query.orElseThrow())));
-    }
-    if (call.method().equals("ae/workspace/settings")) {
-      var query =
-          call.params().isEmpty()
-              ? Optional.of(new QueryParameters.Settings(Optional.empty(), false))
-              : call.params().flatMap(QueryParameters::settings);
-      if (query.isEmpty()) {
-        return Optional.of(CompletableFuture.completedFuture(EditorRequests.invalid()));
-      }
-      return Optional.of(
-          compiled(view ->
-              SnapshotRequests.settings(view, workspace().encoding(), query.orElseThrow())));
-    }
-    if (call.method().equals("ae/workspace/print")) {
-      var query = call.params().flatMap(QueryParameters::print);
-      if (query.isEmpty()) {
-        return Optional.of(CompletableFuture.completedFuture(EditorRequests.invalid()));
-      }
-      return Optional.of(
-          compiled(view -> SnapshotRequests.print(workspace(), view, query.orElseThrow())));
-    }
-    if (!standard(call.method())) {
+    String document = path.orElseThrow();
+    return compiled(workspace, view -> CodeActions.answer(workspace, view, document, target));
+  }
+
+  /// Distinguishes unknown methods from invalid targets before capturing a workspace view.
+  private static Optional<CompletableFuture<Reply>> documentRequest(Call call, Active active)
+      throws IOException {
+    var recognized = DocumentQueryMethod.named(call.method());
+    if (recognized.isEmpty()) {
       return Optional.empty();
     }
-    Optional<EditorRequests.Query> query = query(call);
-    if (query.isEmpty()) {
-      return Optional.of(CompletableFuture.completedFuture(EditorRequests.invalid()));
+    DocumentQueryMethod method = recognized.orElseThrow();
+    var target = call.params().flatMap(method::read);
+    if (target.isEmpty()) {
+      return Optional.of(invalid());
     }
-    Function<EditorResult, Reply> answer =
-        result ->
-            EditorRequests.answer(
-                call.method(),
-                query.orElseThrow(),
-                workspace(),
-                result,
-                ((Active) state).client().hover());
-    if (!tolerant(call.method())) {
-      return Optional.of(
-          compiled(view -> answer.apply(((Workspace.Ready) view.stage()).result().result())));
+    var document = target.orElseThrow();
+    var path = documentPath(active.workspace(), document.uri());
+    if (path.isEmpty()) {
+      return Optional.of(invalid());
     }
+    EditorRequests.Query query = document.atPath(path.orElseThrow());
     return Optional.of(
-        workspace()
+        active
+            .workspace()
             .currentView()
-            .thenApply(view ->
-                answer.apply(
-                    view.stage() instanceof Workspace.Blocked blocked
-                        ? blocked.parsed()
-                        : ((Workspace.Ready) view.stage()).result().result())));
+            .thenApply(view -> answerDocument(active, method, query, view)));
+  }
+
+  /// A stopped compile can only supply the tolerant parse of the same inputs.
+  private static Reply answerDocument(
+      Active active, DocumentQueryMethod method, EditorRequests.Query query, Workspace.View view) {
+    EditorResult result;
+    if (view.stage() instanceof Workspace.Blocked blocked) {
+      if (!method.toleratesBlockedCompile()) {
+        return stopped();
+      }
+      result = blocked.parsed();
+    } else {
+      result = ((Workspace.Ready) view.stage()).result().result();
+    }
+    return EditorRequests.answer(
+        method.wireName(), query, active.workspace(), result, active.hover());
   }
 
   /// Captures the ordered view before a scene request leaves the session reader.
-  private CompletableFuture<Reply> scene(Call call) {
-    var captured = workspace().currentView();
+  private CompletableFuture<Reply> scene(Call call, EditorWorkspace workspace) {
+    var captured = workspace.currentView();
     var params = call.params().orElse(JsonNull.NULL);
+    // The Engine may refuse the request before it needs the retained compile.
+    Supplier<RetainedCompile> retained = () -> retained(captured.join());
     return CompletableFuture.supplyAsync(
         () -> {
           try {
-            var retained =
-                (java.util.function.Supplier<RetainedCompile>) () -> retained(captured.join());
             SceneReply reply =
                 call.method().equals("ae/scene/tiles")
-                    ? workspace().engine().sceneTiles(params, retained)
-                    : workspace().engine().designCells(params, retained);
+                    ? workspace.engine().sceneTiles(params, retained)
+                    : workspace.engine().designCells(params, retained);
             return sceneReply(reply);
           } catch (IOException failure) {
             throw new CompletionException(failure);
@@ -321,14 +345,35 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
     };
   }
 
-  /// Answers a request from a compile of the current inputs, or refuses it with `Compile stopped`
-  /// and the reason `time_limit` while the inputs are of the identity whose compile ran past its
-  /// limit, so no compile of them may run.
-  private CompletableFuture<Reply> compiled(Function<Workspace.View, Reply> answer) {
-    return workspace()
+  /// A supplied parameter value, including JSON null, is an error for a parameterless request.
+  private static CompletableFuture<Reply> parameterless(
+      EditorWorkspace workspace, Call call, Function<Workspace.View, Reply> answer) {
+    return call.params().isEmpty() ? compiled(workspace, answer) : invalid();
+  }
+
+  /// Parameter refusals are independent of whether the current compile can finish.
+  private static <Q> CompletableFuture<Reply> compiledQuery(
+      EditorWorkspace workspace,
+      Call call,
+      Function<JsonValue, Optional<Q>> read,
+      BiFunction<Workspace.View, Q, Reply> answer) {
+    return call.params()
+        .flatMap(read)
+        .map(query -> compiled(workspace, view -> answer.apply(view, query)))
+        .orElseGet(EditorOperations::invalid);
+  }
+
+  /// Captures one view on the reader so the response uses the same compile and retained binding.
+  private static CompletableFuture<Reply> compiled(
+      EditorWorkspace workspace, Function<Workspace.View, Reply> answer) {
+    return workspace
         .currentView()
         .thenApply(
             view -> view.stage() instanceof Workspace.Blocked ? stopped() : answer.apply(view));
+  }
+
+  private static CompletableFuture<Reply> invalid() {
+    return CompletableFuture.completedFuture(EditorRequests.invalid());
   }
 
   /// The refusal of a request that needs a compile while no compile of the inputs may run.
@@ -337,69 +382,13 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
     return new LspSession.Failure(-32803, "Compile stopped", Optional.of(data));
   }
 
-  /// Whether a standard method is answered from a tolerant parse, which needs no compile: the
-  /// others answer from what a compile found.
-  private static boolean tolerant(String method) {
-    return switch (method) {
-      case "textDocument/completion", "textDocument/hover", "textDocument/formatting" -> true;
-      default -> false;
-    };
-  }
-
-  /// Parses a standard method's required parameters and resolves its document identity.
-  private Optional<EditorRequests.Query> query(Call call) throws IOException {
-    if (call.params().isEmpty()) {
-      return Optional.empty();
-    }
-    JsonValue params = call.params().orElseThrow();
-    if (call.method().equals("textDocument/references")) {
-      Optional<QueryParameters.References> refs = QueryParameters.references(params);
-      if (refs.isEmpty()) return Optional.empty();
-      var value = refs.orElseThrow();
-      return located(value.located(), value.declaration());
-    }
-    if (call.method().equals("textDocument/documentSymbol")
-        || call.method().equals("textDocument/formatting")) {
-      Optional<String> uri =
-          call.method().equals("textDocument/formatting")
-              ? QueryParameters.formatting(params)
-              : SyncParameters.uri(params);
-      if (uri.isEmpty()) return Optional.empty();
-      return path(uri.orElseThrow())
-          .map(value -> new EditorRequests.Query(value, Optional.empty(), Declaration.OMIT));
-    }
-    Optional<QueryParameters.Located> located = QueryParameters.located(params);
-    return located.isEmpty() ? Optional.empty() : located(located.orElseThrow(), Declaration.OMIT);
-  }
-
-  /// Resolves the path in a position-bearing request.
-  private Optional<EditorRequests.Query> located(
-      QueryParameters.Located located, Declaration declaration) throws IOException {
-    return path(located.uri())
-        .map(
-            value -> new EditorRequests.Query(value, Optional.of(located.position()), declaration));
-  }
-
   /// Uses the Engine's discovery rules without normalizing filesystem traversal.
-  private Optional<String> path(String uri) throws IOException {
+  private static Optional<String> documentPath(EditorWorkspace workspace, String uri)
+      throws IOException {
     Optional<Path> path = Initialize.filePath(uri);
     return path.isEmpty()
         ? Optional.empty()
-        : workspace().engine().editorDocumentPath(path.orElseThrow());
-  }
-
-  /// Recognizes exactly the six advertised standard methods.
-  private static boolean standard(String method) {
-    return switch (method) {
-      case "textDocument/completion",
-          "textDocument/hover",
-          "textDocument/definition",
-          "textDocument/references",
-          "textDocument/documentSymbol",
-          "textDocument/formatting" ->
-          true;
-      default -> false;
-    };
+        : workspace.engine().editorDocumentPath(path.orElseThrow());
   }
 
   @Override
