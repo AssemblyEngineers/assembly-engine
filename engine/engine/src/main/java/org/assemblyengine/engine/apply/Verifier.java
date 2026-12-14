@@ -167,21 +167,19 @@ public final class Verifier {
   }
 
   /// Reads the applied plan, whose cells are what the check compares; a plan directory that is not
-  /// there or that the reader refuses cannot be checked. A stage receipt is judged by the cells of
-  /// its stage alone, and a plan that has no such stage, or has stages for a receipt that names
-  /// none, is not the plan the receipt applied.
+  /// there or that the reader refuses cannot be checked. The receipt has to match the plan view
+  /// before the check can use its cells.
   private Verification plan(Usable applied, SnapshotTiles snapshot) throws EngineIoException {
     return switch (PlanReader.read(site, applied.planId())) {
       case Reading.Refused(var refused) ->
           new Verification.NotChecked(
               List.of(PlanReader.unreadable(applied.planId(), refused.cause())));
       case Reading.Accepted(var whole) -> {
-        var stage = ((StoredReceipt.Kind.Apply) applied.receipt().kind()).stage();
-        Optional<PlanReading.Accepted> own =
-            stage.isPresent() ? whole.forReceipt(stage.getAsInt()) : whole.forReceipt();
-        yield own.isEmpty()
-            ? notChecked(applied.receiptId(), List.of(Cause.WRONG_PLAN))
-            : judge(applied, own.get(), snapshot);
+        var own = ReceiptPlan.match(new ReceiptStore(site), applied.receipt(), whole);
+        if (own.isEmpty()) {
+          yield notChecked(applied.receiptId(), List.of(Cause.WRONG_PLAN));
+        }
+        yield judge(applied, own.get(), snapshot);
       }
     };
   }
@@ -198,10 +196,11 @@ public final class Verifier {
   /// changed or anything the snapshot left unknown means the world was not checked, and only a plan
   /// whose cells all hold what it writes, from the same designs and a snapshot read after the apply
   /// in its dimension, is a build that landed.
-  private Verification judge(Usable applied, PlanReading.Accepted plan, SnapshotTiles snapshot)
+  private Verification judge(Usable applied, ReceiptPlan matched, SnapshotTiles snapshot)
       throws EngineIoException {
+    PlanReading.Accepted plan = matched.plan();
     Comparison comparison =
-        compare(plan, snapshot, masks(applied.receipt()), claimed(applied, plan.dimension()));
+        compare(plan, snapshot, matched.equality(), claimed(applied, plan.dimension()));
     if (comparison.differing() > 0) {
       return new Verification.Differs(applied.planId(), comparison.differing());
     }
@@ -299,13 +298,6 @@ public final class Verifier {
             view.floorY(),
             expected.keySet())
         .size();
-  }
-
-  /// The masks the receipt's transaction was sent with, which the cells are compared under. They
-  /// come from the receipt's `request.json`, not from the site's block pack data, so no component
-  /// is read or loaded.
-  private Equality masks(StoredReceipt receipt) throws EngineIoException {
-    return new Equality(new ReceiptStore(site).walk(receipt, _ -> {}).masks());
   }
 
   /// Compares each cell the plan writes with the snapshot, except the claimed ones, which are

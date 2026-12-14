@@ -292,7 +292,7 @@ public final class Applier {
 
   /// Steps 3 to 5 once, for the whole plan, then steps 6 to 10 for each stage of the plan.
   private ApplyOutcome stages(Run run, Info info, Held held) throws EngineIoException {
-    Outcome<Preflight> checked = preflight(run, held.receipts());
+    Outcome<Preflight> checked = preflight(run, held);
     if (!(checked instanceof Outcome.Done<Preflight>(var preflight))) {
       return refused(checked);
     }
@@ -303,14 +303,13 @@ public final class Applier {
   /// Steps 3 to 5 for the whole plan, before the first request that changes the server: where its
   /// stages stand, what the ownership index and the protections file refuse, and what the server's
   /// registry refuses. A refusal sends nothing, so it leaves the server and the store as they were.
-  private Outcome<Preflight> preflight(Run run, List<StoredReceipt> receipts)
-      throws EngineIoException {
-    Outcome<OptionalInt> start = firstStage(run, receipts);
+  private Outcome<Preflight> preflight(Run run, Held held) throws EngineIoException {
+    Outcome<OptionalInt> start = firstStage(run, held);
     if (!(start instanceof Outcome.Done<OptionalInt>(var stage))) {
       return new Outcome.Refused<>(Refusals.findings(start));
     }
 
-    Outcome<List<StoredReceipt.ConfirmChunk>> owned = owned(run.plan(), receipts);
+    Outcome<List<StoredReceipt.ConfirmChunk>> owned = owned(run.plan(), held.receipts());
     if (!(owned instanceof Outcome.Done<List<StoredReceipt.ConfirmChunk>>(var releaseChunks))) {
       return new Outcome.Refused<>(Refusals.findings(owned));
     }
@@ -332,7 +331,7 @@ public final class Applier {
   /// left them, refuses a plan in which a stage after the first one that is not applied is applied
   /// and one in which every stage is applied, and gives the first stage that is not applied. A plan
   /// made without `--stage` has no stage.
-  private static Outcome<OptionalInt> firstStage(Run run, List<StoredReceipt> receipts) {
+  private static Outcome<OptionalInt> firstStage(Run run, Held held) throws EngineIoException {
     PlanReading.Accepted plan = run.plan();
     // A plan with no unit has no stage to send, staged or not: it is applied as an index-only
     // receipt, not refused as having every stage applied.
@@ -340,9 +339,15 @@ public final class Applier {
       return new Outcome.Done<>(OptionalInt.empty());
     }
 
+    var mismatch =
+        StageProgress.firstRequestMismatch(held.store(), plan, run.targetName(), held.receipts());
+    if (mismatch.isPresent()) {
+      return refusal(Reconciler.reconcileFinding(mismatch.get(), Cause.WRONG_PLAN));
+    }
+
     StageProgress progress =
         StageProgress.of(
-            plan.planId(), run.targetName(), plan.staging().get().stages().size(), receipts);
+            plan.planId(), run.targetName(), plan.staging().get().stages().size(), held.receipts());
     if (progress.firstUnapplied() == progress.applied().size()) {
       return refusal(planFinding(plan.planId(), Cause.APPLIED));
     }

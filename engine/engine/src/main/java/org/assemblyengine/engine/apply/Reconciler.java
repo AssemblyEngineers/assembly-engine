@@ -151,25 +151,27 @@ final class Reconciler {
   /// `state` says or refuses while it is on its way, another request's state fails it with no
   /// result, and any other body is refused.
   private static Outcome<Ended> state(StoredReceipt receipt, byte[] body, Info info, Place place) {
-    if (TransactionState.read(body) instanceof Parsed.Accepted<TransactionState> accepted
-        && accepted.value().key().equals(receipt.sentRequest().key())
-        && accepted.value().cells() == receipt.sentRequest().cellCount()
-        && accepted.value().request() instanceof TransactionState.Request.Recorded recorded) {
-      TransactionState state = accepted.value();
-      if (!recorded.records(receipt.requestFingerprint())) {
-        return new Outcome.Done<>(new Ended(new StoredReceipt.Status.FailedUnanswered(), info));
-      }
-
-      return switch (state.progress()) {
-        case Progress.Done _ ->
-            new Outcome.Done<>(new Ended(new StoredReceipt.Status.Done(state), info));
-        case Progress.Failed _ ->
-            new Outcome.Done<>(new Ended(new StoredReceipt.Status.Failed(state), info));
-        case Progress.Queued _, Progress.Running _, Progress.Restoring _ ->
-            refused(reconcileFinding(receipt, Cause.NOT_ENDED));
-      };
+    if (!(TransactionState.read(body) instanceof Parsed.Accepted<TransactionState>(var state))
+        || !state.key().equals(receipt.sentRequest().key())
+        || !(state.request() instanceof TransactionState.Request.Recorded recorded)) {
+      return refused(new Finding.Plain(Code.APPLY_ANSWER, Cause.INVALID_MEMBERS, place));
     }
-    return refused(new Finding.Plain(Code.APPLY_ANSWER, Cause.INVALID_MEMBERS, place));
+    // A same-key lookup may describe a different request, whose cell count is independent.
+    if (!recorded.records(receipt.requestFingerprint())) {
+      return new Outcome.Done<>(new Ended(new StoredReceipt.Status.FailedUnanswered(), info));
+    }
+    if (state.cells() != receipt.sentRequest().cellCount()) {
+      return refused(new Finding.Plain(Code.APPLY_ANSWER, Cause.INVALID_MEMBERS, place));
+    }
+
+    return switch (state.progress()) {
+      case Progress.Done _ ->
+          new Outcome.Done<>(new Ended(new StoredReceipt.Status.Done(state), info));
+      case Progress.Failed _ ->
+          new Outcome.Done<>(new Ended(new StoredReceipt.Status.Failed(state), info));
+      case Progress.Queued _, Progress.Running _, Progress.Restoring _ ->
+          refused(reconcileFinding(receipt, Cause.NOT_ENDED));
+    };
   }
 
   /// Whether the answer is the 404 refusal `transaction_unknown` of the lookup.
@@ -195,16 +197,12 @@ final class Reconciler {
   private Optional<Finding> mergeWith(
       List<StoredReceipt> current, StoredReceipt applied, PlanReading.Accepted whole)
       throws EngineIoException {
-    // A stage receipt merges the cells of its stage alone, and a plan that has no such stage is not
-    // the plan the receipt applied.
-    var stage = ((StoredReceipt.Kind.Apply) applied.kind()).stage();
-    Optional<PlanReading.Accepted> own =
-        stage.isPresent() ? whole.forReceipt(stage.getAsInt()) : whole.forReceipt();
+    Optional<ReceiptPlan> own = ReceiptPlan.match(store, applied, whole);
     if (own.isEmpty()) {
       return Optional.of(reconcileFinding(applied, Cause.WRONG_PLAN));
     }
 
-    PlanReading.Accepted plan = own.get();
+    PlanReading.Accepted plan = own.get().plan();
     return switch (IndexReader.part(site, current, IndexChange.chunks(plan, applied))) {
       case Reading.Refused<IndexView> refused -> Optional.of(refused.refusal().finding(Code.INDEX));
       case Reading.Accepted<IndexView> index -> {
@@ -269,7 +267,7 @@ final class Reconciler {
   }
 
   /// An `AE6014` finding, named by the receipt's id and placed at its directory.
-  private static Finding reconcileFinding(StoredReceipt receipt, Cause cause) {
+  static Finding reconcileFinding(StoredReceipt receipt, Cause cause) {
     var place = new Place.WholeFile(ReceiptStore.RECEIPTS + "/" + receipt.id());
     return new Finding.Named(Code.APPLY_RECONCILE, cause, place, receipt.id());
   }

@@ -1,0 +1,1 @@
+The second receipt of `staged-units-of-another-stage` has no index entry yet. It sent the floor's unit but names the door stage, which is already indexed for the first receipt. Reconciliation refuses before changing ownership or sending another request.

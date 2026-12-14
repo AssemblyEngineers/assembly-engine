@@ -521,10 +521,14 @@ class ApplyReconciliationTest {
   // stage given or of none.
   private void doneReceiptWithoutIndex(OptionalInt stage, List<List<Cell>> units)
       throws IOException {
-    var plan = files.readPlan(planId);
+    doneReceiptWithoutIndex(stage, units, files.readPlan(planId).dimension());
+  }
+
+  private void doneReceiptWithoutIndex(OptionalInt stage, List<List<Cell>> units, String dimension)
+      throws IOException {
     var store = new ReceiptStore(site);
     ReceiptStore.RequestBuilder builder =
-        id -> new TransactionRequest(planId + ":" + id, plan.dimension(), 1000, Map.of(), units);
+        id -> new TransactionRequest(planId + ":" + id, dimension, 1000, Map.of(), units);
     StoredReceipt prepared =
         stage.isPresent()
             ? store.prepareStage(
@@ -543,9 +547,12 @@ class ApplyReconciliationTest {
     store.complete(prepared, new StoredReceipt.Status.Done(state));
   }
 
-  // Applies, with the first receipt of the store done and without index, and checks that
-  // reconciliation refuses it as `wrong_plan` and leaves it as it was.
   private void assertWrongPlan() throws IOException {
+    assertWrongPlan(ApplyMode.APPLY);
+  }
+
+  // A plan mismatch must stop both reconciliation and a dry run before they proceed with apply.
+  private void assertWrongPlan(ApplyMode mode) throws IOException {
     try (var sandbox = new ScriptedMod();
         var live = new ScriptedMod()) {
       servers.agreeing(
@@ -554,14 +561,15 @@ class ApplyReconciliationTest {
           live,
           ApplyReplies.state(planId + ":" + id(2), 1, 202, 1, new Progress.Done(3)));
 
-      ApplyOutcome outcome = ApplyRequests.apply(site, planId, "sandbox", ApplyMode.APPLY);
+      ApplyOutcome outcome = ApplyRequests.apply(site, planId, "sandbox", mode);
 
       assertEquals(List.of("AE6014 wrong_plan"), refusal(outcome));
       assertEquals(List.of("receipts/" + id(1)), placed(outcome));
-      assertEquals(List.of(), sandbox.posted());
+      assertEquals(List.of("GET /v1/info Bearer sandbox-key"), sandbox.requests());
     }
     assertFalse(files.receipt(id(1)).contains("\"index\""));
     assertFalse(Files.exists(site.resolve("receipts/" + id(2))));
+    assertFalse(Files.exists(site.resolve("index/manifest.json")));
   }
 
   @Test
@@ -633,6 +641,52 @@ class ApplyReconciliationTest {
     doneReceiptWithoutIndex(OptionalInt.empty(), plan.cells().units());
 
     assertWrongPlan();
+  }
+
+  @Test
+  void refusesARequestInAnotherDimension() throws IOException {
+    var units = files.readPlan(planId).cells().units();
+    doneReceiptWithoutIndex(OptionalInt.empty(), units, "minecraft:the_nether");
+
+    assertWrongPlan();
+  }
+
+  @Test
+  void refusesARequestWithTheSameCellsInDifferentUnits() throws IOException {
+    var units = files.readPlan(planId).cells().units();
+    var cells = units.stream().flatMap(List::stream).toList();
+    assertEquals(2, units.size());
+    doneReceiptWithoutIndex(OptionalInt.empty(), List.of(cells));
+
+    assertWrongPlan();
+  }
+
+  @Test
+  void refusesARequestWithTheSameUnitsInDifferentOrder() throws IOException {
+    var units = files.readPlan(planId).cells().units();
+    assertEquals(2, units.size());
+    doneReceiptWithoutIndex(OptionalInt.empty(), units.reversed());
+
+    assertWrongPlan();
+  }
+
+  @Test
+  void refusesARequestThatExpectsDifferentContentAtTheSameCell() throws IOException {
+    planId = plans.planInTwoStages();
+    Cell cell = files.readPlan(planId).stage(0).cells().units().getFirst().getFirst();
+    doneReceiptWithoutIndex(
+        OptionalInt.of(0), List.of(List.of(new Cell(cell.at(), cell.write(), cell.write()))));
+
+    assertWrongPlan();
+  }
+
+  @Test
+  void aDryRunDoesNotCountTheUnitsOfAnotherStageAsApplied() throws IOException {
+    planId = plans.planInTwoStages();
+    var second = files.readPlan(planId).stage(1);
+    doneReceiptWithoutIndex(OptionalInt.of(0), second.cells().units());
+
+    assertWrongPlan(ApplyMode.DRY_RUN);
   }
 
   @Test
