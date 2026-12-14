@@ -15,6 +15,12 @@ dependencies {
     add("conformanceImplementation", testFixtures(project(":serve")))
 }
 
+// The distribution grants native access to org.assemblyengine.cli. Tests exercise the same
+// descriptor-relative store operations from the classpath, where the module has no name.
+tasks.withType<Test>().configureEach {
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+}
+
 tasks.test {
     inputs.file(rootProject.file("../bin/ae-java"))
     dependsOn(tasks.jar, tasks.named("libraryJars"))

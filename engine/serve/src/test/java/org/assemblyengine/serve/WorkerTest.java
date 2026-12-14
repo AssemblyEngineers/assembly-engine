@@ -3,6 +3,7 @@ package org.assemblyengine.serve;
 import static org.assemblyengine.serve.Front.move;
 import static org.assemblyengine.serve.Front.request;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
@@ -84,7 +85,10 @@ class WorkerTest {
   void asynchronousListFailureEndsTheWorker() throws Exception {
     var requests = new TestPipe();
     var responses = new TestPipe();
-    try (var executor = Executors.newSingleThreadExecutor()) {
+    var uncaught = new CompletableFuture<Throwable>();
+    var authoring =
+        Thread.ofPlatform().uncaughtExceptionHandler((_, error) -> uncaught.complete(error));
+    try (var executor = Executors.newSingleThreadExecutor(authoring.factory())) {
       var ended =
           CompletableFuture.supplyAsync(
               () -> {
@@ -111,8 +115,14 @@ class WorkerTest {
                   Optional.of(new Delivery.Load(Map.of(), List.of(), java.util.List.of())))));
       Frames.writeMessage(
           requests.output(), request("41", "ae/job/list", "").getBytes(StandardCharsets.UTF_8));
-      assertThrows(
-          ExecutionException.class, () -> ended.get(WORKER_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+      var stopped =
+          assertThrows(
+              ExecutionException.class, () -> ended.get(WORKER_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+      assertInstanceOf(UncheckedIOException.class, stopped.getCause());
+      var failure =
+          assertInstanceOf(
+              UncheckedIOException.class, uncaught.get(WORKER_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+      assertEquals("list failed", failure.getCause().getMessage());
     } finally {
       requests.close();
       responses.close();
