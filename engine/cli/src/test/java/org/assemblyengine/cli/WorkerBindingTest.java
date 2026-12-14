@@ -192,6 +192,52 @@ class WorkerBindingTest {
   @Test
   void adaptsTheRetainedValuesAndDeclaredDigestOrder() {
     var at = new Place.Position("road.ae", 1, 1);
+    var element =
+        new EditorResult.Element(
+            "r",
+            "road",
+            "fixture.road",
+            at,
+            at,
+            at,
+            at,
+            Optional.empty(),
+            Optional.empty(),
+            Map.of(
+                "width", new EditorResult.Value(new JsonInteger(7), at, at),
+                "solved", new EditorResult.Value(new JsonString("r.bin"), at, at),
+                "refs",
+                    new EditorResult.Value(
+                        new JsonArray(List.of(new JsonString("b"), new JsonString("a"))), at, at)));
+    var setting =
+        new EditorResult.Setting(
+            "road_settings",
+            "fixture.road",
+            at,
+            at,
+            Map.of("limit", new EditorResult.Value(new JsonInteger(11), at, at)));
+    var facts =
+        new ToolBinding.Facts(
+            List.of(element),
+            List.of(setting),
+            Optional.of(List.of()),
+            Optional.of(registeredRoad()),
+            Optional.of(retainedRoadValues()));
+    var binding =
+        new ToolBinding(
+            "snapshot", Optional.of(1), Map.of(), Map.of(), Optional.of(roadMetadata()), facts);
+
+    var value = WorkerBinding.element(binding, element).orElseThrow();
+    assertEquals(7, value.integer(new Name("width")));
+    assertEquals(ByteBuffer.wrap(new byte[] {8, 9}), value.dataFile(new Name("solved")));
+    assertEquals(2, value.digest().get());
+    assertEquals(3, value.digestOf(new Name("refs"), 0).get());
+    assertEquals(4, value.digestOf(new Name("refs"), 1).get());
+    assertEquals(11, value.setting(new Name("limit")).integer());
+    assertTrue(value.digest().isReadOnly());
+  }
+
+  private static EditorResult.Metadata roadMetadata() {
     var kind =
         new EditorResult.Kind(
             "fixture.road",
@@ -211,78 +257,30 @@ class WorkerBindingTest {
             Set.of(),
             Map.of(),
             Map.of());
-    var metadata = new EditorResult.Metadata(List.of(kind), Map.of(), List.of(), List.of(group));
-    var element =
-        new EditorResult.Element(
-            "r",
-            "road",
-            "fixture.road",
-            at,
-            at,
-            at,
-            at,
-            Optional.empty(),
-            Optional.empty(),
-            Map.of(
-                "width", new EditorResult.Value(new JsonInteger(7), at, at),
-                "solved", new EditorResult.Value(new JsonString("r.bin"), at, at),
-                "refs",
-                    new EditorResult.Value(
-                        new JsonArray(List.of(new JsonString("a"), new JsonString("b"))), at, at)));
-    var setting =
-        new EditorResult.Setting(
-            "road_settings",
-            "fixture.road",
-            at,
-            at,
-            Map.of("limit", new EditorResult.Value(new JsonInteger(11), at, at)));
-    byte[] own = new byte[32];
-    own[0] = 2;
-    byte[] first = new byte[32];
-    first[0] = 3;
-    byte[] second = new byte[32];
-    second[0] = 4;
-    var capture =
-        new EditorResult.AuthoringCapture(
-            Map.of("data/r.bin", new EditorResult.Source(new byte[] {8, 9})),
-            Map.of("r", Map.of("solved", "data/r.bin"), "a", Map.of(), "b", Map.of()),
-            Map.of(
-                "r",
-                new EditorResult.Source(own),
-                "a",
-                new EditorResult.Source(first),
-                "b",
-                new EditorResult.Source(second)),
-            Map.of(
-                "r",
-                new EditorResult.Source(own),
-                "a",
-                new EditorResult.Source(first),
-                "b",
-                new EditorResult.Source(second)));
-    var load =
-        new EditorResult.RegisteredLoad(
-            Map.of("fixture.road", "sha256:" + "a".repeat(64)),
-            List.of("fixture.road"),
-            Optional.empty());
-    var facts =
-        new ToolBinding.Facts(
-            List.of(element),
-            List.of(setting),
-            Optional.of(List.of()),
-            Optional.of(load),
-            Optional.of(capture));
-    var binding =
-        new ToolBinding(
-            "snapshot", Optional.of(1), Map.of(), Map.of(), Optional.of(metadata), facts);
-    var value = WorkerBinding.element(binding, element).orElseThrow();
-    assertEquals(7, value.integer(new Name("width")));
-    assertEquals(ByteBuffer.wrap(new byte[] {8, 9}), value.dataFile(new Name("solved")));
-    assertEquals(2, value.digest().get());
-    assertEquals(3, value.digestOf(new Name("refs"), 0).get());
-    assertEquals(4, value.digestOf(new Name("refs"), 1).get());
-    assertEquals(11, value.setting(new Name("limit")).integer());
-    assertTrue(value.digest().isReadOnly());
+    return new EditorResult.Metadata(List.of(kind), Map.of(), List.of(), List.of(group));
+  }
+
+  private static EditorResult.AuthoringCapture retainedRoadValues() {
+    // The references are declared as b, a so lookup by sorted name would reverse these digests.
+    var digests = Map.of("r", digest((byte) 2), "a", digest((byte) 4), "b", digest((byte) 3));
+    return new EditorResult.AuthoringCapture(
+        Map.of("data/r.bin", new EditorResult.Source(new byte[] {8, 9})),
+        Map.of("r", Map.of("solved", "data/r.bin"), "a", Map.of(), "b", Map.of()),
+        digests,
+        digests);
+  }
+
+  private static EditorResult.Source digest(byte firstByte) {
+    byte[] bytes = new byte[32];
+    bytes[0] = firstByte;
+    return new EditorResult.Source(bytes);
+  }
+
+  private static EditorResult.RegisteredLoad registeredRoad() {
+    return new EditorResult.RegisteredLoad(
+        Map.of("fixture.road", "sha256:" + "a".repeat(64)),
+        List.of("fixture.road"),
+        Optional.empty());
   }
 
   @Test
@@ -303,9 +301,7 @@ class WorkerBindingTest {
             Map.of(),
             presentation);
     var metadata = new EditorResult.Metadata(List.of(), Map.of(), List.of(), List.of(group));
-    var load =
-        new EditorResult.RegisteredLoad(
-            Map.of(component, "sha256:" + "a".repeat(64)), List.of(component), Optional.empty());
+    var load = registeredRoad();
 
     var unset = WorkerBinding.settings(metadata, load, List.of()).own(component, limit);
     assertFalse(unset.has());

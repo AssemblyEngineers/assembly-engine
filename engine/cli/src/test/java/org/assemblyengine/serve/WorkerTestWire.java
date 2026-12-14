@@ -1,0 +1,63 @@
+package org.assemblyengine.serve;
+
+import java.io.EOFException;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import org.assemblyengine.canonical.json.JsonValue;
+
+/// Gives CLI worker tests the front's framing and control codec.
+public final class WorkerTestWire {
+  private WorkerTestWire() {}
+
+  /// In-memory endpoints without the writer-thread lifetime restriction of a JDK pipe.
+  public record Pipe(InputStream input, OutputStream output) {}
+
+  /// Opens a pipe whose writer may be called by either the worker reader or authoring thread.
+  public static Pipe pipe() {
+    var pipe = new TestPipe();
+    return new Pipe(pipe.input(), pipe.output());
+  }
+
+  /// The client request and job identity the worker sent to the front.
+  public record Registration(JsonValue request, String job) {}
+
+  /// Observes the worker asking for input before a test lets an authoring failure occur.
+  public static void readTake(InputStream input) throws IOException {
+    var frame = Frames.read(input, Long.MAX_VALUE);
+    if (frame.isEmpty()
+        || !(frame.orElseThrow() instanceof Frames.Control control)
+        || !(Controls.report(control.value()) instanceof Controls.Take)) {
+      throw new IOException("expected a take from the worker, received " + frame);
+    }
+  }
+
+  /// Waits for a complete registration transfer, skipping other reports and client messages.
+  public static Registration readRegistration(InputStream input) throws IOException {
+    while (true) {
+      var frame =
+          Frames.read(input, Long.MAX_VALUE)
+              .orElseThrow(() -> new EOFException("worker output ended before job registration"));
+      if (frame instanceof Frames.Control control
+          && Controls.report(control.value()) instanceof Controls.JobRegister registered) {
+        return new Registration(registered.request(), registered.job());
+      }
+    }
+  }
+
+  /// Acknowledges the registration before the worker can allocate the job's directory.
+  public static void acknowledge(OutputStream output, String job) throws IOException {
+    Frames.writeControl(output, Controls.jobAck(job));
+  }
+
+  /// Transfers the front's checkpoint and session state to a worker process.
+  public static void retained(OutputStream output, Delivery.Retained retained) throws IOException {
+    Frames.writeControl(output, Controls.retained(retained));
+  }
+
+  /// Forwards a client request or notification byte for byte.
+  public static void message(OutputStream output, String json) throws IOException {
+    Frames.writeMessage(output, json.getBytes(StandardCharsets.UTF_8));
+  }
+}

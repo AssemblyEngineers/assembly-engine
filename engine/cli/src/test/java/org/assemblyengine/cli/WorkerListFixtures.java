@@ -3,6 +3,7 @@ package org.assemblyengine.cli;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,6 +15,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -67,15 +69,22 @@ public final class WorkerListFixtures {
                 true,
                 JsonNull.NULL)));
     var runner =
-        CompletableFuture.runAsync(() -> {
-          try {
-            LspServer.compile(channel, editorInputs);
-          } catch (IOException failure) {
-            channel.retained.completeExceptionally(failure);
-          }
-        });
+        CompletableFuture.runAsync(
+                () -> {
+                  try {
+                    LspServer.compile(channel, editorInputs);
+                  } catch (IOException failure) {
+                    throw new UncheckedIOException(failure);
+                  }
+                })
+            .whenComplete((_, failure) -> {
+              if (failure != null) channel.retained.completeExceptionally(failure);
+            });
     try {
       return channel.retained.get(CHECKPOINT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+    } catch (TimeoutException failure) {
+      throw new IllegalStateException(
+          "compile did not produce a checkpoint: " + channel.messages, failure);
     } finally {
       channel.inputs.add(List.of());
       runner.get(CHECKPOINT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
@@ -86,7 +95,7 @@ public final class WorkerListFixtures {
   private static final class CaptureChannel implements CompileChannel {
     private final LinkedBlockingQueue<List<Input>> inputs = new LinkedBlockingQueue<>();
     private final CompletableFuture<JsonObject> retained = new CompletableFuture<>();
-    private final List<JsonObject> messages = new CopyOnWriteArrayList<>();
+    private final List<String> messages = new CopyOnWriteArrayList<>();
 
     @Override
     public Optional<Input> take() throws IOException {
@@ -106,7 +115,7 @@ public final class WorkerListFixtures {
     @Override
     public void send(JsonObject message) {
       if (new JsonString("textDocument/publishDiagnostics").equals(message.members().get("method")))
-        messages.add(message);
+        messages.add(message.toString());
     }
 
     @Override
@@ -122,7 +131,9 @@ public final class WorkerListFixtures {
     }
 
     @Override
-    public void published(String path, Diagnostics diagnostics) {}
+    public void published(String path, Diagnostics diagnostics) {
+      messages.add(path + ": " + diagnostics);
+    }
 
     @Override
     public void bound(int compile, String snapshot, JsonObject value) {}
@@ -230,139 +241,118 @@ public final class WorkerListFixtures {
   /// Replaces an authoring part while keeping the original engine classes.
   private static byte[] withPart(byte[] outer, String component, Variant variant)
       throws IOException {
-    boolean changed = component.equals("fixture.transport") && variant == Variant.CHANGED;
-    boolean replay = component.equals("fixture.earthworks") && variant == Variant.REPLAY;
-    boolean observed = component.equals("fixture.earthworks") && variant == Variant.OBSERVED;
-    boolean acceptance = component.equals("fixture.transport") && variant == Variant.ACCEPTANCE;
-    boolean solve =
-        component.equals("fixture.transport") && (variant == Variant.SOLVE || acceptance);
-    boolean generation = component.equals("fixture.transport") && variant == Variant.GENERATION;
-    String packagePath =
-        component.replace('.', '/')
-            + "/authoring/"
-            + (replay
-                ? "ReplayTools"
-                : observed
-                    ? "ObservedTools"
-                    : changed
-                        ? "ToolsNext"
-                        : solve ? "SolveTools" : generation ? "GenerationTools" : "Tools");
+    Part replacement = part(component, variant);
+    String packagePath = component.replace('.', '/') + "/";
     var part = new ByteArrayOutputStream();
     try (var zip = new ZipOutputStream(part)) {
-      var suffixes =
-          generation
-              ? new String[] {".class", "$Inspect.class"}
-              : solve
-                  ? new String[] {".class"}
-                  : observed
-                      ? new String[] {".class", "$Observed.class"}
-                      : replay
-                          ? new String[] {".class", "$Drag.class"}
-                          : component.equals("fixture.earthworks")
-                              ? new String[] {".class", "$Drag.class", "$Lazy.class"}
-                              : new String[] {".class", "$Drag.class"};
-      for (String suffix : suffixes) {
-        String name = packagePath + suffix;
-        try (var input = WorkerListFixtures.class.getClassLoader().getResourceAsStream(name)) {
-          if (input == null) throw new IOException("missing fixture class " + name);
-          write(zip, name, input.readAllBytes());
-        }
-      }
-      if (observed) {
-        for (String suffix : new String[] {".class", "$Drag.class", "$Lazy.class"}) {
-          String name = "fixture/earthworks/authoring/Tools" + suffix;
-          try (var input = WorkerListFixtures.class.getClassLoader().getResourceAsStream(name)) {
-            if (input == null) throw new IOException("missing fixture class " + name);
-            write(zip, name, input.readAllBytes());
-          }
-        }
-      }
+      writeClasses(zip, packagePath + "authoring/", replacement.authoringClasses());
     }
     var rebuilt = new ByteArrayOutputStream();
     try (var input = new ZipInputStream(new ByteArrayInputStream(outer));
         var output = new ZipOutputStream(rebuilt)) {
       for (ZipEntry entry = input.getNextEntry(); entry != null; entry = input.getNextEntry()) {
         if (entry.isDirectory()) continue;
-        byte[] bytes = input.readAllBytes();
-        if (entry.getName().equals("META-INF/assembly/authoring.jar")) bytes = part.toByteArray();
-        if ((component.equals("fixture.infrastructure")
-                || component.equals("fixture.earthworks")
-                || solve)
-            && entry.getName().equals(component.replace('.', '/') + "/Entry.class")) {
-          try (var replacement =
-              WorkerListFixtures.class.getClassLoader().getResourceAsStream(entry.getName())) {
-            if (replacement == null) throw new IOException("missing fixture engine entry");
-            bytes = replacement.readAllBytes();
-          }
-        }
-        if (entry.getName().equals("component.json")) {
-          String descriptor = new String(bytes, StandardCharsets.UTF_8);
-          descriptor =
-              descriptor.replace(
-                  "\"exports\": [\"fixture.earthworks.authoring.profile\"]", "\"exports\": []");
-          descriptor =
-              descriptor.replace(
-                  "\"exports\": [\"fixture.infrastructure.authoring.network\"]", "\"exports\": []");
-          if (changed)
-            descriptor =
-                descriptor.replace(
-                    "fixture.transport.authoring.Tools", "fixture.transport.authoring.ToolsNext");
-          if (solve)
-            descriptor =
-                descriptor.replace(
-                    "fixture.transport.authoring.Tools", "fixture.transport.authoring.SolveTools");
-          if (generation) {
-            descriptor =
-                descriptor.replace("fixture.transport.Entry", "fixture.transport.GenerationEntry");
-            descriptor =
-                descriptor.replace(
-                    "fixture.transport.authoring.Tools",
-                    "fixture.transport.authoring.GenerationTools");
-          }
-          if (acceptance)
-            descriptor =
-                descriptor.replace("fixture.transport.Entry", "fixture.transport.AcceptanceEntry");
-          if (replay)
-            descriptor =
-                descriptor.replace(
-                    "fixture.earthworks.authoring.Tools",
-                    "fixture.earthworks.authoring.ReplayTools");
-          if (observed)
-            descriptor =
-                descriptor.replace(
-                    "fixture.earthworks.authoring.Tools",
-                    "fixture.earthworks.authoring.ObservedTools");
-          bytes = descriptor.getBytes(StandardCharsets.UTF_8);
-        }
-        write(output, entry.getName(), bytes);
+        String name = entry.getName();
+        byte[] bytes =
+            switch (name) {
+              case "META-INF/assembly/authoring.jar" -> part.toByteArray();
+              case "component.json" -> descriptor(input.readAllBytes(), component, replacement);
+              default ->
+                  replacement.engine().replaceEntry() && name.equals(packagePath + "Entry.class")
+                      ? fixtureClass(name)
+                      : input.readAllBytes();
+            };
+        write(output, name, bytes);
       }
-      if (component.equals("fixture.earthworks") || solve) {
-        String name = component.replace('.', '/') + "/Entry$Empty.class";
-        try (var lowerer = WorkerListFixtures.class.getClassLoader().getResourceAsStream(name)) {
-          if (lowerer == null) throw new IOException("missing fixture lowerer " + name);
-          write(output, name, lowerer.readAllBytes());
-        }
-      }
-      if (generation) {
-        for (String suffix : new String[] {".class", "$Empty.class"}) {
-          String name = "fixture/transport/GenerationEntry" + suffix;
-          try (var entry = WorkerListFixtures.class.getClassLoader().getResourceAsStream(name)) {
-            if (entry == null) throw new IOException("missing generation fixture engine entry");
-            write(output, name, entry.readAllBytes());
-          }
-        }
-      }
-      if (acceptance) {
-        for (String suffix : new String[] {".class", "$CheckPayload.class"}) {
-          String name = "fixture/transport/AcceptanceEntry" + suffix;
-          try (var entry = WorkerListFixtures.class.getClassLoader().getResourceAsStream(name)) {
-            if (entry == null) throw new IOException("missing acceptance fixture engine entry");
-            write(output, name, entry.readAllBytes());
-          }
-        }
-      }
+      writeClasses(output, packagePath, replacement.engine().addedClasses());
     }
     return rebuilt.toByteArray();
+  }
+
+  /// The descriptor's entry points and the classes that must be present on each side of the jar.
+  private record Part(String authoringEntry, List<String> authoringClasses, EnginePart engine) {}
+
+  /// Some variants keep the original entry in the jar even when the descriptor names another.
+  private record EnginePart(String entry, boolean replaceEntry, List<String> addedClasses) {}
+
+  private static final EnginePart ORIGINAL_ENGINE = new EnginePart("Entry", false, List.of());
+  private static final EnginePart EMPTY_LOWERER_ENGINE =
+      new EnginePart("Entry", true, List.of("Entry$Empty"));
+
+  private static Part part(String component, Variant variant) {
+    return switch (component) {
+      case "fixture.earthworks" -> earthworksPart(variant);
+      case "fixture.transport" -> transportPart(variant);
+      case "fixture.infrastructure" ->
+          new Part(
+              "Tools", List.of("Tools", "Tools$Drag"), new EnginePart("Entry", true, List.of()));
+      case "fixture.roads" -> new Part("Tools", List.of("Tools", "Tools$Drag"), ORIGINAL_ENGINE);
+      default -> throw new IllegalArgumentException("unknown fixture component " + component);
+    };
+  }
+
+  private static Part earthworksPart(Variant variant) {
+    return switch (variant) {
+      case REPLAY ->
+          new Part("ReplayTools", List.of("ReplayTools", "ReplayTools$Drag"), EMPTY_LOWERER_ENGINE);
+      // The observed tools delegate to the original tools, including the lazily loaded class.
+      case OBSERVED ->
+          new Part(
+              "ObservedTools",
+              List.of(
+                  "ObservedTools", "ObservedTools$Observed", "Tools", "Tools$Drag", "Tools$Lazy"),
+              EMPTY_LOWERER_ENGINE);
+      case ORIGINAL, CHANGED, SOLVE, GENERATION, ACCEPTANCE ->
+          new Part("Tools", List.of("Tools", "Tools$Drag", "Tools$Lazy"), EMPTY_LOWERER_ENGINE);
+    };
+  }
+
+  private static Part transportPart(Variant variant) {
+    return switch (variant) {
+      case CHANGED ->
+          new Part("ToolsNext", List.of("ToolsNext", "ToolsNext$Drag"), ORIGINAL_ENGINE);
+      case SOLVE -> new Part("SolveTools", List.of("SolveTools"), EMPTY_LOWERER_ENGINE);
+      case GENERATION ->
+          new Part(
+              "GenerationTools",
+              List.of("GenerationTools", "GenerationTools$Inspect"),
+              new EnginePart(
+                  "GenerationEntry", false, List.of("GenerationEntry", "GenerationEntry$Empty")));
+      case ACCEPTANCE ->
+          new Part(
+              "SolveTools",
+              List.of("SolveTools"),
+              new EnginePart(
+                  "AcceptanceEntry",
+                  true,
+                  List.of("Entry$Empty", "AcceptanceEntry", "AcceptanceEntry$CheckPayload")));
+      case ORIGINAL, REPLAY, OBSERVED ->
+          new Part("Tools", List.of("Tools", "Tools$Drag"), ORIGINAL_ENGINE);
+    };
+  }
+
+  private static byte[] descriptor(byte[] original, String component, Part part) {
+    return new String(original, StandardCharsets.UTF_8)
+        .replace("\"exports\": [\"fixture.earthworks.authoring.profile\"]", "\"exports\": []")
+        .replace("\"exports\": [\"fixture.infrastructure.authoring.network\"]", "\"exports\": []")
+        .replace(component + ".authoring.Tools", component + ".authoring." + part.authoringEntry())
+        .replace(component + ".Entry", component + "." + part.engine().entry())
+        .getBytes(StandardCharsets.UTF_8);
+  }
+
+  private static void writeClasses(ZipOutputStream zip, String prefix, List<String> classes)
+      throws IOException {
+    for (String type : classes) {
+      String name = prefix + type + ".class";
+      write(zip, name, fixtureClass(name));
+    }
+  }
+
+  private static byte[] fixtureClass(String name) throws IOException {
+    try (var input = WorkerListFixtures.class.getClassLoader().getResourceAsStream(name)) {
+      if (input == null) throw new IOException("missing fixture class " + name);
+      return input.readAllBytes();
+    }
   }
 
   /// Adds one entry to a jar.

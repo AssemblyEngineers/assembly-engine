@@ -32,10 +32,10 @@ class WorkerProblemTest {
   private static final int BINDING_VERSION = 1;
   private static final int WORLD_MIN = 0;
   private static final int WORLD_MAX = 9;
-  private static final int ALPHA_MIN = 1;
-  private static final int ALPHA_MAX = 2;
-  private static final int BETA_MIN = 3;
-  private static final int BETA_MAX = 4;
+  private static final int ALPHA_MIN = 3;
+  private static final int ALPHA_MAX = 4;
+  private static final int BETA_MIN = 1;
+  private static final int BETA_MAX = 2;
   private static final int DIGEST_LENGTH = 64;
 
   @Test
@@ -52,10 +52,31 @@ class WorkerProblemTest {
                     value(
                         new JsonArray(List.of(new JsonString("missing"), new JsonString("cells"))),
                         at)));
-    var named =
-        element("named", "fixture.road", at, Map.of("width", value(new JsonInteger(WIDTH), at)));
-    var unrelated = element("unrelated", "fixture.road", at, Map.of());
-    var cells = element("cells", "kernel", at, Map.of());
+    var facts = capturedFacts(target, at);
+    var metadata = roadMetadata();
+    var world = Engine.capturedWorld(new EditorResult.WorldSelection.Absent()).orElseThrow();
+    var problem =
+        WorkerProblem.create(binding(metadata, facts, true), target, world, List::copyOf)
+            .orElseThrow();
+
+    assertEquals(WIDTH, problem.named(new Name("named")).integer(new Name("width")));
+    assertEquals(LIMIT, problem.setting(new Name("settings"), new Name("limit")).integer());
+    assertEquals(box(WORLD_MIN, WORLD_MAX), problem.bounds());
+    // Protection names determine the order even when their boxes run in the opposite order.
+    assertEquals(
+        List.of(box(ALPHA_MIN, ALPHA_MAX), box(BETA_MIN, BETA_MAX)), problem.protections());
+    for (String name : List.of("missing", "cells", "unrelated")) {
+      assertEquals(
+          "Unknown element: " + name,
+          assertThrows(IllegalArgumentException.class, () -> problem.named(new Name(name)))
+              .getMessage());
+    }
+    assertTrue(
+        WorkerProblem.create(binding(metadata, facts, false), target, world, List::copyOf)
+            .isEmpty());
+  }
+
+  private static EditorResult.Metadata roadMetadata() {
     var kind =
         new EditorResult.Kind(
             "fixture.road",
@@ -70,21 +91,30 @@ class WorkerProblemTest {
     var group =
         new EditorResult.Group(
             "fixture.road", "settings", Map.of("limit", "INTEGER"), Set.of(), Map.of(), Map.of());
-    var metadata = new EditorResult.Metadata(List.of(kind), Map.of(), List.of(), List.of(group));
-    byte[] digest = new byte[32];
-    var source = new EditorResult.Source(digest);
-    var box =
-        new EditorResult.Box(WORLD_MIN, WORLD_MIN, WORLD_MIN, WORLD_MAX, WORLD_MAX, WORLD_MAX);
-    var alpha =
-        new EditorResult.Box(ALPHA_MIN, ALPHA_MIN, ALPHA_MIN, ALPHA_MAX, ALPHA_MAX, ALPHA_MAX);
-    var beta = new EditorResult.Box(BETA_MIN, BETA_MIN, BETA_MIN, BETA_MAX, BETA_MAX, BETA_MAX);
-    var constraints = new EditorResult.SiteConstraints(box, Map.of("beta", beta, "alpha", alpha));
+    return new EditorResult.Metadata(List.of(kind), Map.of(), List.of(), List.of(group));
+  }
+
+  private static ToolBinding.Facts capturedFacts(EditorResult.Element target, Place.Position at) {
+    var named =
+        element("named", "fixture.road", at, Map.of("width", value(new JsonInteger(WIDTH), at)));
+    var unrelated = element("unrelated", "fixture.road", at, Map.of());
+    var cells = element("cells", "kernel", at, Map.of());
+    var source = new EditorResult.Source(new byte[32]);
+    var digests = Map.of("target", source, "named", source, "unrelated", source);
+    var constraints =
+        new EditorResult.SiteConstraints(
+            capturedBox(WORLD_MIN, WORLD_MAX),
+            Map.of(
+                "beta",
+                capturedBox(BETA_MIN, BETA_MAX),
+                "alpha",
+                capturedBox(ALPHA_MIN, ALPHA_MAX)));
     var capture =
         new EditorResult.AuthoringCapture(
             Map.of(),
             Map.of("target", Map.of(), "named", Map.of(), "unrelated", Map.of()),
-            Map.of("target", source, "named", source, "unrelated", source),
-            Map.of("target", source, "named", source, "unrelated", source),
+            digests,
+            digests,
             Optional.of(constraints));
     var load =
         new EditorResult.RegisteredLoad(
@@ -94,57 +124,32 @@ class WorkerProblemTest {
     var setting =
         new EditorResult.Setting(
             "settings", "fixture.road", at, at, Map.of("limit", value(new JsonInteger(LIMIT), at)));
-    var facts =
-        new ToolBinding.Facts(
-            List.of(target, named, unrelated, cells),
-            List.of(setting),
-            Optional.of(List.of()),
-            Optional.of(load),
-            Optional.of(capture));
-    var binding =
-        new ToolBinding(
-            "id",
-            Optional.of(BINDING_VERSION),
-            Map.of(),
-            Map.of(),
-            Optional.of(metadata),
-            facts,
-            true);
+    return new ToolBinding.Facts(
+        List.of(target, named, unrelated, cells),
+        List.of(setting),
+        Optional.of(List.of()),
+        Optional.of(load),
+        Optional.of(capture));
+  }
 
-    var world = Engine.capturedWorld(new EditorResult.WorldSelection.Absent()).orElseThrow();
-    var problem = WorkerProblem.create(binding, target, world, List::copyOf).orElseThrow();
-    assertEquals(WIDTH, problem.named(new Name("named")).integer(new Name("width")));
-    assertEquals(LIMIT, problem.setting(new Name("settings"), new Name("limit")).integer());
-    assertEquals(
-        new Box(
-            new Position(WORLD_MIN, WORLD_MIN, WORLD_MIN),
-            new Position(WORLD_MAX, WORLD_MAX, WORLD_MAX)),
-        problem.bounds());
-    assertEquals(
-        List.of(
-            new Box(
-                new Position(ALPHA_MIN, ALPHA_MIN, ALPHA_MIN),
-                new Position(ALPHA_MAX, ALPHA_MAX, ALPHA_MAX)),
-            new Box(
-                new Position(BETA_MIN, BETA_MIN, BETA_MIN),
-                new Position(BETA_MAX, BETA_MAX, BETA_MAX))),
-        problem.protections());
-    for (String name : List.of("missing", "cells", "unrelated")) {
-      assertEquals(
-          "Unknown element: " + name,
-          assertThrows(IllegalArgumentException.class, () -> problem.named(new Name(name)))
-              .getMessage());
-    }
-    var invalid =
-        new ToolBinding(
-            "id",
-            Optional.of(BINDING_VERSION),
-            Map.of(),
-            Map.of(),
-            Optional.of(metadata),
-            facts,
-            false);
-    assertTrue(WorkerProblem.create(invalid, target, world, List::copyOf).isEmpty());
+  private static ToolBinding binding(
+      EditorResult.Metadata metadata, ToolBinding.Facts facts, boolean eligible) {
+    return new ToolBinding(
+        "id",
+        Optional.of(BINDING_VERSION),
+        Map.of(),
+        Map.of(),
+        Optional.of(metadata),
+        facts,
+        eligible);
+  }
+
+  private static EditorResult.Box capturedBox(int min, int max) {
+    return new EditorResult.Box(min, min, min, max, max, max);
+  }
+
+  private static Box box(int min, int max) {
+    return new Box(new Position(min, min, min), new Position(max, max, max));
   }
 
   @Test
