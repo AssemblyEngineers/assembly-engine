@@ -24,7 +24,6 @@ import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
-import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.LockedComponent;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
@@ -32,9 +31,8 @@ import org.assemblyengine.engine.plan.core.Conditions;
 import org.assemblyengine.engine.plan.core.Reports;
 import org.assemblyengine.engine.plan.core.Rules;
 import org.assemblyengine.engine.reader.Reading;
-import org.assemblyengine.engine.registry.isolation.Api;
+import org.assemblyengine.engine.registry.ComponentArchives.CaptureMode;
 import org.assemblyengine.engine.registry.isolation.ComponentClassLoader;
-import org.assemblyengine.engine.registry.isolation.Reach;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.SettingsDeclaration;
@@ -62,8 +60,6 @@ public final class ComponentRegistry {
   private static final Comparator<Registration> REGISTRATION_ORDER =
       Comparator.comparing(Registration::name, CodePointOrder.INSTANCE)
           .thenComparing(Registration::component, CodePointOrder.INSTANCE);
-  // The owner of a kernel finding and the segment of the kernel's role `core:base`.
-  private static final Set<String> RESERVED = Set.of("kernel", "core");
 
   /// What a test installs to hold a load on its own thread. Nothing in production sets it, so both
   /// points do nothing.
@@ -108,45 +104,13 @@ public final class ComponentRegistry {
   public static Optional<CapturedGeneration> capturedGeneration(
       EditorResult.RegisteredLoad capture, Map<String, List<String>> libraries)
       throws EngineIoException {
-    if (capture.jars().isEmpty() || capture.libraries().isEmpty()) return Optional.empty();
-    Lock lock;
-    if (capture.lockBytes().isEmpty()) {
-      lock =
-          new Lock(new TreeMap<>(CodePointOrder.INSTANCE), new TreeMap<>(CodePointOrder.INSTANCE));
-    } else if (Lock.inspect(capture.lockBytes().orElseThrow()).result()
-        instanceof Reading.Accepted<Lock> accepted) {
-      lock = accepted.value();
-    } else {
-      return Optional.empty();
-    }
-    var libraryCaptures = capture.libraries().orElseThrow();
-    var verifiedLibraries = new TreeMap<String, List<String>>(CodePointOrder.INSTANCE);
-    for (Fingerprint fingerprint : lock.libraries().values()) {
-      String path = LockedLibraries.path(fingerprint);
-      EditorResult.LibraryCapture library = libraryCaptures.get(path);
-      if (library == null) return Optional.empty();
-      var uses = Library.restore(fingerprint, library, lock.components().keySet());
-      if (uses.isEmpty()) return Optional.empty();
-      verifiedLibraries.put(path, uses.orElseThrow());
-    }
-    if (!verifiedLibraries.equals(libraries)
-        || !libraryCaptures.keySet().equals(verifiedLibraries.keySet())) return Optional.empty();
-    var names = new TreeMap<String, String>(CodePointOrder.INSTANCE);
-    lock.components().forEach((name, fingerprint) -> names.put(name, fingerprint.text()));
-    if (!names.equals(capture.fingerprints())) return Optional.empty();
-
-    var jars = new LinkedHashMap<Fingerprint, byte[]>();
-    capture
-        .jars()
-        .orElseThrow()
-        .values()
-        .forEach(source -> {
-          byte[] bytes = source.bytes();
-          jars.put(Fingerprint.of(bytes), bytes);
-        });
-    if (!jars.keySet().equals(Set.copyOf(lock.components().values()))) return Optional.empty();
+    Optional<RetainedInputs> verified = RetainedInputs.verify(capture, libraries);
+    if (verified.isEmpty()) return Optional.empty();
+    RetainedInputs inputs = verified.orElseThrow();
+    Lock lock = inputs.lock();
     var findings = new ArrayList<Finding>();
-    Components components = components(Path.of("."), lock, jars, findings, CaptureMode.EDITOR);
+    ComponentArchives.Checked components =
+        ComponentArchives.check(Path.of("."), lock, inputs.jars(), findings, CaptureMode.EDITOR);
     if (!findings.isEmpty()) return Optional.empty();
     if (!(BlockPacks.check(components.held()) instanceof Outcome.Done<List<Family>> packs))
       return Optional.empty();
@@ -159,11 +123,65 @@ public final class ComponentRegistry {
             components.absent(),
             lock.components());
     var loaders = classLoaders(components.held());
-    if (!(run(checked, packs.value(), libraries, libraryCaptures, loaders)
+    if (!(run(checked, packs.value(), libraries, capture.libraries().orElseThrow(), loaders)
         instanceof Outcome.Done<Loaded> loaded)) return Optional.empty();
-    if (!(LockedParts.read(lock.components(), jars, loaders)
+    if (!(LockedParts.read(lock.components(), inputs.jars(), loaders)
         instanceof Outcome.Done<List<LockedComponent>> parts)) return Optional.empty();
     return Optional.of(new CapturedGeneration(loaded.value(), parts.value()));
+  }
+
+  /// The retained archive bytes are used only when the lock and capture describe the same inputs.
+  private record RetainedInputs(Lock lock, Map<Fingerprint, byte[]> jars) {
+    /// The exact captured archive set must agree with the lock before registration can run.
+    private static Optional<RetainedInputs> verify(
+        EditorResult.RegisteredLoad capture, Map<String, List<String>> libraries) {
+      if (capture.jars().isEmpty() || capture.libraries().isEmpty()) return Optional.empty();
+      Optional<Lock> parsed = retainedLock(capture);
+      if (parsed.isEmpty()) return Optional.empty();
+      Lock lock = parsed.orElseThrow();
+      if (!sameLibraries(lock, capture.libraries().orElseThrow(), libraries)
+          || !fingerprintTexts(lock).equals(capture.fingerprints())) return Optional.empty();
+
+      // Capture paths may name external links. Lock identity comes from the archive bytes.
+      var jars = new LinkedHashMap<Fingerprint, byte[]>();
+      for (EditorResult.Source source : capture.jars().orElseThrow().values()) {
+        byte[] bytes = source.bytes();
+        jars.put(Fingerprint.of(bytes), bytes);
+      }
+      if (!jars.keySet().equals(Set.copyOf(lock.components().values()))) return Optional.empty();
+      return Optional.of(new RetainedInputs(lock, jars));
+    }
+
+    /// An absent lock describes an empty site, as it would in an ordinary load.
+    private static Optional<Lock> retainedLock(EditorResult.RegisteredLoad capture) {
+      Optional<byte[]> bytes = capture.lockBytes();
+      if (bytes.isEmpty()) {
+        return Optional.of(
+            new Lock(
+                new TreeMap<>(CodePointOrder.INSTANCE), new TreeMap<>(CodePointOrder.INSTANCE)));
+      }
+      return switch (Lock.inspect(bytes.orElseThrow()).result()) {
+        case Reading.Accepted<Lock> accepted -> Optional.of(accepted.value());
+        case Reading.Refused<Lock> _ -> Optional.empty();
+      };
+    }
+
+    /// Verify the descriptors and uses against the lock, including the absence of surplus paths.
+    private static boolean sameLibraries(
+        Lock lock,
+        Map<String, EditorResult.LibraryCapture> captured,
+        Map<String, List<String>> libraries) {
+      var verified = new TreeMap<String, List<String>>(CodePointOrder.INSTANCE);
+      for (Fingerprint fingerprint : lock.libraries().values()) {
+        String path = LockedLibraries.path(fingerprint);
+        EditorResult.LibraryCapture library = captured.get(path);
+        if (library == null) return false;
+        var uses = Library.restore(fingerprint, library, lock.components().keySet());
+        if (uses.isEmpty()) return false;
+        verified.put(path, uses.orElseThrow());
+      }
+      return verified.equals(libraries) && captured.keySet().equals(verified.keySet());
+    }
   }
 
   /// Loads against one capture. Editor capture also records jars skipped by an earlier rule.
@@ -274,12 +292,6 @@ public final class ComponentRegistry {
     private Generation(Checked checked) {
       this.checked = checked;
     }
-  }
-
-  /// Whether to capture jars even when a preceding component rule refused them.
-  private enum CaptureMode {
-    PLAN,
-    EDITOR
   }
 
   /// A load's outcome and its exact lock and jar inputs.
@@ -447,16 +459,15 @@ public final class ComponentRegistry {
   /// Parses captured lock bytes without reading the site or loading a component.
   public static Map<String, String> capturedComponents(byte[] bytes) {
     return switch (Lock.inspect(bytes).result()) {
-      case Reading.Accepted<Lock> accepted -> {
-        var result = new TreeMap<String, String>(CodePointOrder.INSTANCE);
-        accepted
-            .value()
-            .components()
-            .forEach((id, fingerprint) -> result.put(id, fingerprint.text()));
-        yield Map.copyOf(result);
-      }
+      case Reading.Accepted<Lock> accepted -> Map.copyOf(fingerprintTexts(accepted.value()));
       case Reading.Refused<Lock> _ -> throw new IllegalArgumentException("invalid captured lock");
     };
+  }
+
+  private static Map<String, String> fingerprintTexts(Lock lock) {
+    var texts = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+    lock.components().forEach((id, fingerprint) -> texts.put(id, fingerprint.text()));
+    return texts;
   }
 
   /// Checks the lock, each component and each library, adding findings for those that break their
@@ -494,7 +505,8 @@ public final class ComponentRegistry {
       case Reading.Accepted<Lock> read -> lock = read.value();
     }
 
-    Components components = components(site, lock, staged, findings, mode);
+    ComponentArchives.Checked components =
+        ComponentArchives.check(site, lock, staged, findings, mode);
     for (Map.Entry<String, Fingerprint> library : lock.libraries().entrySet()) {
       String path = LockedLibraries.path(library.getValue());
       switch (Library.check(site, library.getValue(), lock.components().keySet())) {
@@ -521,105 +533,6 @@ public final class ComponentRegistry {
         components.bytes(),
         components.absent(),
         lock.components());
-  }
-
-  /// The jars that kept the checks and the bytes those checks read.
-  private record Components(
-      SortedMap<String, Jar.Held> held, Map<String, byte[]> bytes, Set<String> absent) {}
-
-  /// Checks each component against the rules of a component and gives those that keep them. A
-  /// component gets the finding of the first rule it breaks, in the order the rules are checked:
-  /// the reserved and shared last segment of its id, its jar, the API packages it must not hold,
-  /// then the packages another component holds, the classes it reaches and last its parts.
-  private static Components components(
-      Path site,
-      Lock lock,
-      Map<Fingerprint, byte[]> staged,
-      List<Finding> findings,
-      CaptureMode mode)
-      throws EngineIoException {
-    var segments = new TreeMap<String, Integer>(CodePointOrder.INSTANCE);
-    for (String id : lock.components().keySet()) {
-      segments.merge(segment(id), 1, Integer::sum);
-    }
-
-    var held = new TreeMap<String, Jar.Held>(CodePointOrder.INSTANCE);
-    var bytes = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
-    var absent = new TreeSet<String>(CodePointOrder.INSTANCE);
-    var captured = new java.util.LinkedHashMap<Fingerprint, Jar.Inspection>();
-    for (Map.Entry<String, Fingerprint> component : lock.components().entrySet()) {
-      String id = component.getKey();
-      String path = Jar.path(component.getValue());
-
-      boolean reserved = RESERVED.contains(segment(id));
-      boolean shared = known(segments, segment(id)) > 1;
-      if (reserved) {
-        findings.add(refusal(Cause.RESERVED_SEGMENT, path, id));
-      } else if (shared) {
-        findings.add(refusal(Cause.SHARED_SEGMENT, path, id));
-      }
-      if ((reserved || shared) && mode == CaptureMode.PLAN) {
-        continue;
-      }
-
-      Fingerprint fingerprint = component.getValue();
-      Jar.Inspection previous = captured.get(fingerprint);
-      Jar.Inspection jarInput =
-          previous == null || mode == CaptureMode.PLAN
-              ? inspected(site, id, fingerprint, lock.components().keySet(), staged)
-              : Jar.recheck(previous, id, fingerprint, lock.components().keySet());
-      if (mode == CaptureMode.EDITOR && previous == null) {
-        captured.put(fingerprint, jarInput);
-      }
-      if (mode == CaptureMode.EDITOR) {
-        jarInput
-            .bytes()
-            .ifPresentOrElse(
-                value -> bytes.put(jarInput.inputPath(), value),
-                () -> absent.add(jarInput.inputPath()));
-      }
-      if (reserved || shared) {
-        continue;
-      }
-      switch (jarInput.result()) {
-        case Reading.Refused<Jar.Captured> broken ->
-            findings.add(refusal(broken.refusal().cause(), path, id));
-        case Reading.Accepted<Jar.Captured> accepted -> {
-          Jar.Held jar = accepted.value().held();
-          bytes.put(accepted.value().inputPath(), accepted.value().bytes());
-          if (jar.packages().stream().anyMatch(Api.PACKAGES::contains)) {
-            findings.add(refusal(Cause.SHADOWS_API, path, id));
-          } else {
-            held.put(id, jar);
-          }
-        }
-      }
-    }
-
-    // A package is compared only among the components no other rule refuses, and a class is read
-    // only from a jar that keeps every other rule. The parts come last, so a component that breaks
-    // a rule of its classes shows that finding and a part rule never hides one. A component whose
-    // parts are wrong still counts for the package it shares, since it kept every rule before them.
-    var kept = new TreeMap<String, Jar.Held>(CodePointOrder.INSTANCE);
-    held.forEach((id, jar) -> {
-      boolean shared =
-          held.entrySet().stream()
-              .anyMatch(other ->
-                  !other.getKey().equals(id)
-                      && !Collections.disjoint(other.getValue().packages(), jar.packages()));
-      if (shared) {
-        findings.add(refusal(Cause.SHADOWS_COMPONENT, jar.path(), id));
-        return;
-      }
-
-      Optional<Finding> finding =
-          Reach.check(jar.classes())
-              .map(scan -> classRefusal(scan, jar.path(), id))
-              .or(() -> Jar.partRefusal(jar).map(cause -> partRefusal(cause, jar.path(), id)));
-      finding.ifPresentOrElse(findings::add, () -> kept.put(id, jar));
-    });
-
-    return new Components(kept, bytes, absent);
   }
 
   /// Gives each component its class loader, checks each entry class, and constructs and registers
@@ -675,21 +588,6 @@ public final class ComponentRegistry {
             libraryCaptures));
   }
 
-  /// Checks the jar of a locked component from the bytes staged for its fingerprint when there are
-  /// any, and from its place in the site otherwise.
-  private static Jar.Inspection inspected(
-      Path site,
-      String id,
-      Fingerprint fingerprint,
-      Set<String> locked,
-      Map<Fingerprint, byte[]> staged)
-      throws EngineIoException {
-    byte[] bytes = staged.get(fingerprint);
-    return bytes == null
-        ? Jar.inspect(site, id, fingerprint, locked)
-        : Jar.inspect(bytes, id, fingerprint, locked);
-  }
-
   /// Gives each component a class loader over its jar, and lets it see the packages that the
   /// components in its closure export. Each component has one loader, so a component that two
   /// chains lead to is reached through the same loader by both.
@@ -734,7 +632,7 @@ public final class ComponentRegistry {
   /// Constructs one component's entry, calls its `register`, and adds what it registered to
   /// `gathered`, or its refusals to `findings`.
   private static void gather(Gathering input, Gathered gathered, List<Finding> findings) {
-    var recorder = new Recorder(segment(input.id()));
+    var recorder = new Recorder(ComponentArchives.segment(input.id()));
     register(construct(input.constructor()), recorder);
     recorder.close();
 
@@ -823,12 +721,6 @@ public final class ComponentRegistry {
     return new Finding.Named(Code.LOCK_COMPONENT, cause, new Place.WholeFile(path), id);
   }
 
-  private static Finding classRefusal(Reach.Refusal scan, String path, String id) {
-    var place = new Place.WholeFile(path);
-    return new Finding.Named(
-        Code.LOCK_COMPONENT, scan.cause(), place, id, FindingCells.NONE, scan.examples());
-  }
-
   /// The finding of a component whose parts are not as its `component.json` declares them, placed
   /// at its jar and naming its id.
   static Finding partRefusal(Cause cause, String path, String id) {
@@ -858,11 +750,6 @@ public final class ComponentRegistry {
     var sorted = new ArrayList<>(findings);
     sorted.sort(ORDER);
     return new Outcome.Refused<>(sorted);
-  }
-
-  /// The last segment of a component id: the `Name` after its last `.`.
-  private static String segment(String id) {
-    return id.substring(id.lastIndexOf('.') + 1);
   }
 
   /// The path a finding is placed at; every finding of a load is placed at a whole file.

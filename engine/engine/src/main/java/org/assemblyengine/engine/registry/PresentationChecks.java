@@ -98,39 +98,64 @@ final class PresentationChecks {
       Set<Name> groups,
       Scope scope,
       List<Member> settings) {
-    if (facts.defaultValue().isPresent()
-        && !validDefault(member, facts.defaultValue().orElseThrow())) {
+    // Default shape has its own cause. The other facts share a cause on this declaration.
+    if (facts.defaultValue().filter(value -> !validDefault(member, value)).isPresent()) {
       return Optional.of(Cause.INVALID_MEMBER_DEFAULT);
     }
-    boolean numeric = member.type() == Member.Type.INTEGER || member.type() == Member.Type.NUMBER;
-    // A list of integers takes a unit and bounds for each entry, and nothing else a number takes.
-    boolean measured = numeric || member.type() == Member.Type.INTEGERS;
     if (invalidText(facts)
-        || (facts.unit().isPresent() && !measured)
-        || (facts.coordinate().isPresent() && (!numeric || scope == Scope.SETTINGS))
-        || (facts.singular().isPresent() && (!list(member.type()) || scope == Scope.SETTINGS))
-        || (facts.inherits().isPresent()
-            && (scope == Scope.SETTINGS
-                || facts.defaultValue().isPresent()
-                || member.presence() != Member.Presence.OPTIONAL
-                || !(numeric || member.type() == Member.Type.CHOICE)
-                || !validInheritance(member, facts.inherits().orElseThrow(), settings)))
+        || invalidDisplayShape(member.type(), facts, scope)
+        || invalidInheritance(member, facts, scope, settings)
         || facts.group().filter(id -> !groups.contains(id)).isPresent()
-        || facts.minimum().filter(value -> !matchesNumber(member.type(), value)).isPresent()
-        || facts.maximum().filter(value -> !matchesNumber(member.type(), value)).isPresent()
-        || inverted(facts)
+        || invalidBounds(member.type(), facts)
         || !validChoices(member, facts.choices())
-        || (facts.footprint() && (scope == Scope.SETTINGS || member.type() != Member.Type.BOX))
+        || invalidKindControls(member, facts, siblings, scope)) {
+      return Optional.of(Cause.INVALID_MEMBER_PRESENTATION);
+    }
+    return Optional.empty();
+  }
+
+  /// Integers in a list take units and bounds per entry, but cannot be coordinate axes.
+  private static boolean invalidDisplayShape(
+      Member.Type type, MemberPresentation facts, Scope scope) {
+    boolean measured = numeric(type) || type == Member.Type.INTEGERS;
+    return (facts.unit().isPresent() && !measured)
+        || (facts.coordinate().isPresent() && (!numeric(type) || scope == Scope.SETTINGS))
+        || (facts.singular().isPresent() && (!list(type) || scope == Scope.SETTINGS));
+  }
+
+  /// A setting can supply a fallback only where the member could otherwise have a default.
+  private static boolean invalidInheritance(
+      Member member, MemberPresentation facts, Scope scope, List<Member> settings) {
+    return facts.inherits().isPresent()
+        && (scope == Scope.SETTINGS
+            || facts.defaultValue().isPresent()
+            || member.presence() != Member.Presence.OPTIONAL
+            || !(numeric(member.type()) || member.type() == Member.Type.CHOICE)
+            || !validInheritance(member, facts.inherits().orElseThrow(), settings));
+  }
+
+  /// Only compare endpoints after both have been checked against the same member type.
+  private static boolean invalidBounds(Member.Type type, MemberPresentation facts) {
+    return facts.minimum().filter(value -> !matchesNumber(type, value)).isPresent()
+        || facts.maximum().filter(value -> !matchesNumber(type, value)).isPresent()
+        || inverted(facts);
+  }
+
+  /// Footprints and conditions describe editing a kind, where condition targets share a scope.
+  private static boolean invalidKindControls(
+      Member member, MemberPresentation facts, List<Member> siblings, Scope scope) {
+    return (facts.footprint() && (scope == Scope.SETTINGS || member.type() != Member.Type.BOX))
         || (facts.appliesWhen().isPresent()
             && (scope == Scope.SETTINGS
                 || !validCondition(member, facts.appliesWhen().orElseThrow(), siblings)))
         || (facts.closedWhen().isPresent()
             && (scope == Scope.SETTINGS
                 || member.type() != Member.Type.POSITIONS
-                || !validCondition(member, facts.closedWhen().orElseThrow(), siblings)))) {
-      return Optional.of(Cause.INVALID_MEMBER_PRESENTATION);
-    }
-    return Optional.empty();
+                || !validCondition(member, facts.closedWhen().orElseThrow(), siblings)));
+  }
+
+  private static boolean numeric(Member.Type type) {
+    return type == Member.Type.INTEGER || type == Member.Type.NUMBER;
   }
 
   /// Resolves a condition in the target's declaration scope and checks its words.

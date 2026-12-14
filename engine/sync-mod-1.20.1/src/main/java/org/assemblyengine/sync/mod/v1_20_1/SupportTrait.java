@@ -60,6 +60,7 @@ import net.minecraft.world.level.block.WeepingVinesBlock;
 import net.minecraft.world.level.block.WeepingVinesPlantBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import org.assemblyengine.sync.protocol.Registry;
 
@@ -75,7 +76,60 @@ final class SupportTrait {
   // PitcherCropBlock. Below it, the lower half is the whole plant.
   private static final int PITCHER_TWO_CELLS_AGE = 3;
 
+  // These blocks face away from their support. Some share a superclass with blocks that stand.
+  private static final List<OppositeFacing> OPPOSITE_FACING =
+      List.of(
+          new OppositeFacing(WallTorchBlock.class, WallTorchBlock.FACING),
+          new OppositeFacing(RedstoneWallTorchBlock.class, RedstoneWallTorchBlock.FACING),
+          new OppositeFacing(LadderBlock.class, LadderBlock.FACING),
+          new OppositeFacing(WallSignBlock.class, WallSignBlock.FACING),
+          new OppositeFacing(WallBannerBlock.class, WallBannerBlock.FACING),
+          new OppositeFacing(TripWireHookBlock.class, TripWireHookBlock.FACING),
+          new OppositeFacing(BaseCoralWallFanBlock.class, BaseCoralWallFanBlock.FACING),
+          new OppositeFacing(AmethystClusterBlock.class, AmethystClusterBlock.FACING));
+  private static final List<Class<? extends Block>> HANGING =
+      List.of(
+          CeilingHangingSignBlock.class,
+          SporeBlossomBlock.class,
+          HangingRootsBlock.class,
+          WeepingVinesBlock.class,
+          WeepingVinesPlantBlock.class,
+          CaveVinesBlock.class,
+          CaveVinesPlantBlock.class);
+  private static final List<Class<? extends Block>> STANDING =
+      List.of(
+          TwistingVinesBlock.class,
+          TwistingVinesPlantBlock.class,
+          KelpBlock.class,
+          KelpPlantBlock.class,
+          TorchBlock.class,
+          StandingSignBlock.class,
+          BannerBlock.class,
+          BushBlock.class,
+          BasePressurePlateBlock.class,
+          BaseRailBlock.class,
+          CarpetBlock.class,
+          RedStoneWireBlock.class,
+          DiodeBlock.class,
+          DoorBlock.class,
+          CandleBlock.class,
+          CandleCakeBlock.class,
+          CakeBlock.class,
+          SnowLayerBlock.class,
+          CactusBlock.class,
+          SugarCaneBlock.class,
+          BambooStalkBlock.class,
+          BambooSaplingBlock.class,
+          BaseCoralPlantTypeBlock.class,
+          BigDripleafBlock.class,
+          FrogspawnBlock.class,
+          BubbleColumnBlock.class,
+          SoulFireBlock.class);
+
   private SupportTrait() {}
+
+  /// Pairs a block family with the property that faces away from its support.
+  private record OppositeFacing(Class<? extends Block> blockType, DirectionProperty facing) {}
 
   /// The rules of a block's support trait, empty when no state of it has support.
   static List<Registry.Rule> support(Block block) {
@@ -124,9 +178,8 @@ final class SupportTrait {
     return Optional.of(Direction.UP);
   }
 
-  /// The game's direction to the one neighbor its `canSurvive` keeps a state in place by, which may
-  /// be its partner. A subclass is tested before the class it extends, because it keeps its states
-  /// in place differently.
+  /// State-dependent rules precede the fixed vertical rules. A state with no qualifying face still
+  /// belongs to its face-based rule, so it never falls through to a superclass rule.
   private static Optional<Direction> towardSupport(BlockState state) {
     Block block = state.getBlock();
     // A grindstone has a face, but its canSurvive is always true.
@@ -134,46 +187,15 @@ final class SupportTrait {
       return Optional.empty();
     }
     if (block instanceof FaceAttachedHorizontalDirectionalBlock) {
-      Direction facing = state.getValue(FaceAttachedHorizontalDirectionalBlock.FACING);
-      return Optional.of(
-          switch (state.getValue(FaceAttachedHorizontalDirectionalBlock.FACE)) {
-            case FLOOR -> Direction.DOWN;
-            case CEILING -> Direction.UP;
-            case WALL -> facing.getOpposite();
-          });
+      return Optional.of(mountedFace(state));
     }
     if (block instanceof BellBlock) {
-      // A bell on two walls checks only the wall its facing points at.
-      return Optional.of(
-          switch (state.getValue(BellBlock.ATTACHMENT)) {
-            case FLOOR -> Direction.DOWN;
-            case CEILING -> Direction.UP;
-            case SINGLE_WALL, DOUBLE_WALL -> state.getValue(BellBlock.FACING);
-          });
+      return Optional.of(bellMount(state));
     }
-    if (block instanceof WallTorchBlock) {
-      return Optional.of(state.getValue(WallTorchBlock.FACING).getOpposite());
-    }
-    if (block instanceof RedstoneWallTorchBlock) {
-      return Optional.of(state.getValue(RedstoneWallTorchBlock.FACING).getOpposite());
-    }
-    if (block instanceof LadderBlock) {
-      return Optional.of(state.getValue(LadderBlock.FACING).getOpposite());
-    }
-    if (block instanceof WallSignBlock) {
-      return Optional.of(state.getValue(WallSignBlock.FACING).getOpposite());
-    }
-    if (block instanceof WallBannerBlock) {
-      return Optional.of(state.getValue(WallBannerBlock.FACING).getOpposite());
-    }
-    if (block instanceof TripWireHookBlock) {
-      return Optional.of(state.getValue(TripWireHookBlock.FACING).getOpposite());
-    }
-    if (block instanceof BaseCoralWallFanBlock) {
-      return Optional.of(state.getValue(BaseCoralWallFanBlock.FACING).getOpposite());
-    }
-    if (block instanceof AmethystClusterBlock) {
-      return Optional.of(state.getValue(AmethystClusterBlock.FACING).getOpposite());
+    for (OppositeFacing rule : OPPOSITE_FACING) {
+      if (rule.blockType().isInstance(block)) {
+        return Optional.of(state.getValue(rule.facing()).getOpposite());
+      }
     }
     if (block instanceof CocoaBlock) {
       // A cocoa pod faces the log it grows on.
@@ -200,10 +222,34 @@ final class SupportTrait {
       return onlyFace(state, VINE_FACES, VineBlock::getPropertyForFace)
           .filter(face -> face == Direction.UP);
     }
-    if (hangs(block)) {
+    return fixedSupport(block);
+  }
+
+  /// The facing matters only for wall mounts, where it points away from the supporting wall.
+  private static Direction mountedFace(BlockState state) {
+    Direction facing = state.getValue(FaceAttachedHorizontalDirectionalBlock.FACING);
+    return switch (state.getValue(FaceAttachedHorizontalDirectionalBlock.FACE)) {
+      case FLOOR -> Direction.DOWN;
+      case CEILING -> Direction.UP;
+      case WALL -> facing.getOpposite();
+    };
+  }
+
+  /// A bell on two walls checks only the wall its facing points at.
+  private static Direction bellMount(BlockState state) {
+    return switch (state.getValue(BellBlock.ATTACHMENT)) {
+      case FLOOR -> Direction.DOWN;
+      case CEILING -> Direction.UP;
+      case SINGLE_WALL, DOUBLE_WALL -> state.getValue(BellBlock.FACING);
+    };
+  }
+
+  /// The fixed families share a vertical direction across all of their states.
+  private static Optional<Direction> fixedSupport(Block block) {
+    if (HANGING.stream().anyMatch(type -> type.isInstance(block))) {
       return Optional.of(Direction.UP);
     }
-    if (stands(block)) {
+    if (STANDING.stream().anyMatch(type -> type.isInstance(block))) {
       return Optional.of(Direction.DOWN);
     }
     return Optional.empty();
@@ -215,48 +261,5 @@ final class SupportTrait {
     List<Direction> had =
         faces.stream().filter(face -> state.getValue(property.apply(face))).toList();
     return had.size() == 1 ? Optional.of(had.get(0)) : Optional.empty();
-  }
-
-  /// Whether every state of a block hangs from the cell above it.
-  private static boolean hangs(Block block) {
-    return block instanceof CeilingHangingSignBlock
-        || block instanceof SporeBlossomBlock
-        || block instanceof HangingRootsBlock
-        || block instanceof WeepingVinesBlock
-        || block instanceof WeepingVinesPlantBlock
-        || block instanceof CaveVinesBlock
-        || block instanceof CaveVinesPlantBlock;
-  }
-
-  /// Whether every state of a block stands on the cell below it. The upper half of a door or a tall
-  /// plant stands on its lower half.
-  private static boolean stands(Block block) {
-    return block instanceof TwistingVinesBlock
-        || block instanceof TwistingVinesPlantBlock
-        || block instanceof KelpBlock
-        || block instanceof KelpPlantBlock
-        || block instanceof TorchBlock
-        || block instanceof StandingSignBlock
-        || block instanceof BannerBlock
-        || block instanceof BushBlock
-        || block instanceof BasePressurePlateBlock
-        || block instanceof BaseRailBlock
-        || block instanceof CarpetBlock
-        || block instanceof RedStoneWireBlock
-        || block instanceof DiodeBlock
-        || block instanceof DoorBlock
-        || block instanceof CandleBlock
-        || block instanceof CandleCakeBlock
-        || block instanceof CakeBlock
-        || block instanceof SnowLayerBlock
-        || block instanceof CactusBlock
-        || block instanceof SugarCaneBlock
-        || block instanceof BambooStalkBlock
-        || block instanceof BambooSaplingBlock
-        || block instanceof BaseCoralPlantTypeBlock
-        || block instanceof BigDripleafBlock
-        || block instanceof FrogspawnBlock
-        || block instanceof BubbleColumnBlock
-        || block instanceof SoulFireBlock;
   }
 }

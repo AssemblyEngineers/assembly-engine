@@ -198,43 +198,37 @@ final class ArgumentOrder {
 
   /// Finds the first malformed token before checking missing required arguments.
   private static Optional<UsageCause> afterSolve(List<String> arguments, CommandSpec command) {
-    var options = taken(command);
-    var given = new LinkedHashSet<String>();
-    boolean element = false;
-    boolean sawOption = false;
-    boolean missingValue = false;
-    int next = 0;
-    while (next < arguments.size()) {
-      String word = arguments.get(next);
-      if (!word.startsWith("-")) {
-        if (element || sawOption) return Optional.of(UsageCause.UNEXPECTED_ARGUMENT);
-        if (new Form.Name().read(word).isEmpty()) return Optional.of(UsageCause.INVALID_VALUE);
-        element = true;
-        next++;
-        continue;
-      }
-      sawOption = true;
-      OptionSpec option = options.get(word);
-      if (option == null) return Optional.of(UsageCause.UNKNOWN_OPTION);
-      if (!given.add(word)) return Optional.of(UsageCause.UNEXPECTED_ARGUMENT);
-      // A line that solves every pending element names none of the three that pick one solve.
-      boolean picksOne = element || given.contains(COMPONENT) || given.contains(SOLVER);
-      if (given.contains(STALE) && picksOne) return Optional.of(UsageCause.UNEXPECTED_ARGUMENT);
-      if (option.arity().max() == 0) {
-        next++;
-        continue;
-      }
-      if (next + 1 == arguments.size() || arguments.get(next + 1).startsWith("-")) {
-        missingValue = true;
-        next++;
-        continue;
-      }
-      if (!inForm(option, arguments.get(next + 1))) return Optional.of(UsageCause.INVALID_VALUE);
-      next += 2;
+    boolean element = !arguments.isEmpty() && !arguments.getFirst().startsWith("-");
+    if (element && new Form.Name().read(arguments.getFirst()).isEmpty()) {
+      return Optional.of(UsageCause.INVALID_VALUE);
     }
-    boolean stale = given.contains(STALE);
-    boolean picksOne = element && given.contains(COMPONENT) && given.contains(SOLVER);
-    return missingValue || (!stale && !picksOne)
+    SolveSubject subject = element ? SolveSubject.ELEMENT : SolveSubject.UNSPECIFIED;
+    var options = new OptionSequence(arguments, taken(command), element ? 1 : 0);
+    boolean missingValue = false;
+    while (options.hasNext()) {
+      Optional<UsageCause> refusal = options.readSolveOption(subject);
+      // A missing value leaves the following option available to report a more immediate refusal.
+      if (refusal.isPresent()) {
+        if (refusal.orElseThrow() != UsageCause.MISSING_OPTION) return refusal;
+        missingValue = true;
+      }
+    }
+    return missingValue
+        ? Optional.of(UsageCause.MISSING_OPTION)
+        : solveTogether(options.given, subject);
+  }
+
+  /// Whether the line opened by naming one element, which rules out a stale solve.
+  private enum SolveSubject {
+    ELEMENT,
+    UNSPECIFIED
+  }
+
+  /// A complete solve selects either all pending elements or one element and its solver.
+  private static Optional<UsageCause> solveTogether(Set<String> given, SolveSubject subject) {
+    boolean picksOne =
+        subject == SolveSubject.ELEMENT && given.contains(COMPONENT) && given.contains(SOLVER);
+    return !given.contains(STALE) && !picksOne
         ? Optional.of(UsageCause.MISSING_OPTION)
         : Optional.empty();
   }
@@ -371,49 +365,95 @@ final class ArgumentOrder {
     Map<String, OptionSpec> options = taken(command);
     List<PositionalParamSpec> ids = command.positionalParameters();
     if (ids.isEmpty() && options.isEmpty()) {
-      if (arguments.isEmpty()) {
-        return Optional.empty();
-      }
-      return Optional.of(
-          command.userObject() instanceof DashWordIsAnOption && arguments.getFirst().startsWith("-")
-              ? UsageCause.UNKNOWN_OPTION
-              : UsageCause.UNEXPECTED_ARGUMENT);
+      return withoutArguments(arguments, command);
     }
 
-    int next = 0;
     if (!ids.isEmpty()) {
       Optional<UsageCause> id = id(arguments, command, ids.getFirst());
       if (id.isPresent()) {
         return id;
       }
-      next = 1;
     }
 
-    var given = new LinkedHashSet<String>();
-    while (next < arguments.size()) {
-      String name = arguments.get(next);
-      if (!name.startsWith("-")) {
-        return Optional.of(UsageCause.UNEXPECTED_ARGUMENT);
-      }
+    var remaining = new OptionSequence(arguments, options, ids.isEmpty() ? 0 : 1);
+    while (remaining.hasNext()) {
+      Optional<UsageCause> refusal = remaining.readOption(values);
+      if (refusal.isPresent()) return refusal;
+    }
+    return together.cause(options, remaining.given);
+  }
+
+  /// Commands without operands differ only in how they classify an unexpected dash word.
+  private static Optional<UsageCause> withoutArguments(
+      List<String> arguments, CommandSpec command) {
+    if (arguments.isEmpty()) return Optional.empty();
+    return Optional.of(
+        command.userObject() instanceof DashWordIsAnOption && arguments.getFirst().startsWith("-")
+            ? UsageCause.UNKNOWN_OPTION
+            : UsageCause.UNEXPECTED_ARGUMENT);
+  }
+
+  /// Tracks consumed words and options in line order. Each grammar decides whether the word after
+  /// an option belongs to it, and when to check its form.
+  private static final class OptionSequence {
+    private final List<String> arguments;
+    private final Map<String, OptionSpec> options;
+    private final Set<String> given = new LinkedHashSet<>();
+    private int next;
+
+    /// Starts after the positional operand when the command's grammar has already checked it.
+    private OptionSequence(List<String> arguments, Map<String, OptionSpec> options, int next) {
+      this.arguments = arguments;
+      this.options = options;
+      this.next = next;
+    }
+
+    private boolean hasNext() {
+      return next < arguments.size();
+    }
+
+    /// A value belongs to its option regardless of whether it starts with a dash.
+    private Optional<UsageCause> readOption(Values values) {
+      String name = arguments.get(next++);
+      if (!name.startsWith("-")) return Optional.of(UsageCause.UNEXPECTED_ARGUMENT);
       OptionSpec option = options.get(name);
-      if (option == null) {
-        return Optional.of(UsageCause.UNKNOWN_OPTION);
-      }
+      if (option == null) return Optional.of(UsageCause.UNKNOWN_OPTION);
       if (!given.add(name) && !option.isMultiValue()) {
         return Optional.of(UsageCause.UNEXPECTED_ARGUMENT);
       }
-      if (option.arity().max() == 0) {
-        next += 1;
-      } else if (next + 1 == arguments.size()) {
-        return Optional.of(UsageCause.MISSING_OPTION);
-      } else if (values == Values.AS_READ && !inForm(option, arguments.get(next + 1))) {
-        return Optional.of(UsageCause.INVALID_VALUE);
-      } else {
-        next += 2;
-      }
+      if (option.arity().max() == 0) return Optional.empty();
+      if (!hasNext()) return Optional.of(UsageCause.MISSING_OPTION);
+      String value = arguments.get(next++);
+      return values == Values.AS_READ && !inForm(option, value)
+          ? Optional.of(UsageCause.INVALID_VALUE)
+          : Optional.empty();
     }
 
-    return together.cause(options, given);
+    /// Mode conflicts and repeats take precedence over the value, even when it is missing.
+    private Optional<UsageCause> readSolveOption(SolveSubject subject) {
+      String name = arguments.get(next++);
+      if (!name.startsWith("-")) return Optional.of(UsageCause.UNEXPECTED_ARGUMENT);
+      OptionSpec option = options.get(name);
+      if (option == null) return Optional.of(UsageCause.UNKNOWN_OPTION);
+      if (!given.add(name) || mixesSolveModes(subject)) {
+        return Optional.of(UsageCause.UNEXPECTED_ARGUMENT);
+      }
+      if (option.arity().max() == 0) return Optional.empty();
+      if (!hasNext() || arguments.get(next).startsWith("-")) {
+        return Optional.of(UsageCause.MISSING_OPTION);
+      }
+      return inForm(option, arguments.get(next++))
+          ? Optional.empty()
+          : Optional.of(UsageCause.INVALID_VALUE);
+    }
+
+    /// A line that solves all pending elements names none of the three that pick one solve.
+    private boolean mixesSolveModes(SolveSubject subject) {
+      return given.contains(STALE)
+          && (subject == SolveSubject.ELEMENT
+              || given.contains(COMPONENT)
+              || given.contains(SOLVER));
+    }
   }
 
   /// The cause for the arguments of `ae component add`. The id is any word that does not start with
