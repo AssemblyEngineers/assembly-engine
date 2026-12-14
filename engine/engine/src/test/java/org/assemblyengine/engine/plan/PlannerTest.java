@@ -80,7 +80,7 @@ class PlannerTest {
   private static final String BUILD = Fingerprint.of(new byte[0]).text();
   private static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"));
   private static final String SHAPES_JAR =
-      "1b9c553d1bcfdda0547a9b1ef538352d366a01101904f32f6a146433b426b67a.jar";
+      "762b97669624aa73da5323ff7c489f6a9824c19ab6e5c53b8fa0f00891ad3bef.jar";
   private static final String SITE =
       """
       site hall {
@@ -242,200 +242,204 @@ class PlannerTest {
 
   @Test
   void solvedDataPreflightSkipsTheRealPlannerLowererAndReportsItsCause() throws Exception {
-    copyFixture("lowering/base");
-    write("site.ae", SITE.replace("bounds = {", "uses = [\"fixture.test\"]\n  bounds = {"));
-    String solvedPath = "data/solved/route.solved";
-    write("route.ae", "route route {}\n");
-    write(solvedPath, new byte[] {1});
-    DigestPrefix snapshot = storedPrefix(".ae/snapshots");
-    DigestPrefix registry = storedPrefix(".ae/registry");
-    var stored =
-        ((Outcome.Done<StoredInputs.Loaded>)
-                StoredInputs.load(new SnapshotStore(site), snapshot, registry))
-            .value();
-    var called = new ArrayList<String>();
-    var payloads = new ArrayList<ByteBuffer>();
-    var registration =
-        new Registration(
-            "route",
-            "fixture.test",
-            List.of(
-                Member.solvedDataFile(new Name("solved")), Member.solvedDataFile(new Name("tail"))),
-            List.of(),
-            List.of(),
-            new Lowers.Forms(element -> {
-              called.add(element.name().text());
-              payloads.add(element.dataFile(new Name("solved")));
-              return List.of();
-            }),
-            new TreeMap<>());
-    var components =
-        new Loaded(
-            List.of(registration),
-            List.of("fixture.test"),
-            List.of(),
-            Conditions.NONE,
-            List.of(),
-            List.of(),
-            Map.of(),
-            Map.of(),
-            Map.of(),
-            Optional.empty(),
-            Map.of());
-    var compiling =
-        new Planner.Compiling(
-            snapshot,
-            stored,
-            components,
-            OptionalInt.empty(),
-            Map.of(),
-            Planner.CompileMode.EDITOR,
-            List.of());
-    var designs = SiteDirectory.captureWithDisk(site, List.of(), Map.of());
-    var result =
-        new Planner(site, BUILD)
-            .compile(compiling, designs, SiteDirectory.captureData(site, List.of()));
-    var built = ((Outcome.Done<Planner.Built>) result.outcome()).value();
-    assertEquals(List.of("AE3005 invalid route route.ae:1:7"), described(built.plan().findings()));
-    assertEquals(List.of(), called);
-    assertInstanceOf(Lowered.Unresolved.class, result.lowered().orElseThrow().getFirst());
-    assertEquals(
-        Map.of("solved", EditorResult.SolveState.INVALID, "tail", EditorResult.SolveState.ABSENT),
-        result.solved().get("route"));
+    var route = new SolvedRoute();
+    route.assertInvalidData();
+    route.assertInvalidDataWithWrongDimension();
+    route.assertCapturedDataSurvivesDeletion();
+    route.assertInvalidDirectoryEntries();
+  }
 
-    write(
-        "site.ae",
-        SITE.replace("minecraft:overworld", "minecraft:the_end")
-            .replace("bounds = {", "uses = [\"fixture.test\"]\n  bounds = {"));
-    designs = SiteDirectory.captureWithDisk(site, List.of(), Map.of());
-    var otherDimension =
-        new Planner(site, BUILD)
-            .compile(compiling, designs, SiteDirectory.captureData(site, List.of()));
-    var blocked = ((Outcome.Done<Planner.Built>) otherDimension.outcome()).value();
-    assertTrue(
-        blocked.plan().findings().stream()
-            .anyMatch(f -> f.code() == Code.SOLVED_DATA && f.cause() == Cause.INVALID));
-    assertTrue(blocked.plan().findings().size() > 1);
-    assertEquals(List.of(), called);
-    assertTrue(otherDimension.lowered().isEmpty());
+  /// A real component registration records every call. A refusal must leave this history untouched,
+  /// and both successful compiles must use the payload captured before deletion.
+  private final class SolvedRoute {
+    private static final String SOLVED = "data/solved/route.solved";
+    private static final String SOURCE =
+        SITE.replace("bounds = {", "uses = [\"fixture.test\"]\n  bounds = {");
 
-    write("site.ae", SITE.replace("bounds = {", "uses = [\"fixture.test\"]\n  bounds = {"));
-    designs = SiteDirectory.captureWithDisk(site, List.of(), Map.of());
-    var at = new Place.Position("route.ae", ROUTE_LINE, ROUTE_COLUMN);
-    var target =
-        new EditorResult.Element(
-            "route", "route", "fixture.test", at, at, at, at, Optional.empty(), Optional.empty());
-    var metadata = EditorProjection.metadata(components, List.of());
-    var current =
-        new EditorResult.SiteConstraints(
-            new EditorResult.Box(
-                FIRST_BLOCK,
-                FIRST_BLOCK,
-                FIRST_BLOCK,
-                LAST_BLOCK_IN_CHUNK,
-                LAST_BLOCK_IN_CHUNK,
-                LAST_BLOCK_IN_CHUNK),
-            Map.of());
-    var changed =
-        new EditorResult.SiteConstraints(
-            new EditorResult.Box(
-                FIRST_BLOCK,
-                FIRST_BLOCK,
-                FIRST_BLOCK,
-                PREVIOUS_CHUNK_EDGE,
-                LAST_BLOCK_IN_CHUNK,
-                LAST_BLOCK_IN_CHUNK),
-            Map.of());
-    byte[] stale =
-        SolvedData.write(
-            SolvedContext.of(
-                new EditorResult.SolvedBinding(
-                    metadata, List.of("fixture.test"), changed, List.of(target), List.of()),
-                "route",
-                "solved"),
-            new byte[] {7});
-    write(solvedPath, stale);
-    var staleResult =
-        new Planner(site, BUILD)
-            .compile(compiling, designs, SiteDirectory.captureData(site, List.of()));
-    var staleBuilt = ((Outcome.Done<Planner.Built>) staleResult.outcome()).value();
-    assertEquals(
-        List.of("AE3005 stale route route.ae:1:7"), described(staleBuilt.plan().findings()));
-    assertEquals(
-        Map.of("solved", EditorResult.SolveState.STALE, "tail", EditorResult.SolveState.ABSENT),
-        staleResult.solved().get("route"));
-    assertEquals(List.of(), called);
-    byte[] valid =
-        SolvedData.write(
-            SolvedContext.of(
-                new EditorResult.SolvedBinding(
-                    metadata, List.of("fixture.test"), current, List.of(target), List.of()),
-                "route",
-                "solved"),
-            new byte[] {7});
-    write(solvedPath, valid);
-    var captured = SiteDirectory.captureData(site, List.of());
-    Files.delete(site.resolve(solvedPath));
-    write("data/solved/route.tail", new byte[] {1});
-    var validResult = new Planner(site, BUILD).compile(compiling, designs, captured);
-    assertEquals(List.of("route"), called);
-    assertEquals(List.of(ByteBuffer.wrap(new byte[] {7})), payloads);
-    assertEquals(
-        Map.of("solved", EditorResult.SolveState.CURRENT, "tail", EditorResult.SolveState.ABSENT),
-        validResult.solved().get("route"));
-    assertTrue(
-        validResult.inputs().orElseThrow().stream()
-            .noneMatch(input -> input.path().equals("data/solved/route.tail")));
-    Files.delete(site.resolve("data/solved/route.tail"));
+    private final List<String> called = new ArrayList<>();
+    private final List<ByteBuffer> payloads = new ArrayList<>();
+    private final Loaded components = routeComponent();
+    private final DigestPrefix snapshot;
+    private final StoredInputs.Loaded stored;
 
-    var accepted = ((Outcome.Done<Planner.Built>) validResult.outcome()).value();
-    var manifest =
-        (JsonObject)
-            PlanFiles.withoutInfo(accepted.plan().files().get(PlanFiles.MANIFEST)).orElseThrow();
-    assertEquals(
-        new JsonArray(List.of(new JsonString(solvedPath))), manifest.members().get("data_files"));
-    var envelope = new Site.ModelFile(solvedPath, Fingerprint.of(valid).text());
-    assertEquals(
-        new JsonString(ModelHash.of(accepted.site().files(), List.of(envelope))),
-        manifest.members().get("model"));
+    SolvedRoute() throws Exception {
+      copyFixture("lowering/base");
+      write("site.ae", SOURCE);
+      write("route.ae", "route route {}\n");
+      snapshot = storedPrefix(".ae/snapshots");
+      DigestPrefix registry = storedPrefix(".ae/registry");
+      stored =
+          ((Outcome.Done<StoredInputs.Loaded>)
+                  StoredInputs.load(new SnapshotStore(site), snapshot, registry))
+              .value();
+    }
 
-    assertSolvedDigests(validResult, valid);
-    assertSolvedDigests(staleResult, stale);
+    private Loaded routeComponent() {
+      var registration =
+          new Registration(
+              "route",
+              "fixture.test",
+              List.of(
+                  Member.solvedDataFile(new Name("solved")),
+                  Member.solvedDataFile(new Name("tail"))),
+              List.of(),
+              List.of(),
+              new Lowers.Forms(element -> {
+                called.add(element.name().text());
+                payloads.add(element.dataFile(new Name("solved")));
+                return List.of();
+              }),
+              new TreeMap<>());
+      return new Loaded(
+          List.of(registration),
+          List.of("fixture.test"),
+          List.of(),
+          Conditions.NONE,
+          List.of(),
+          List.of(),
+          Map.of(),
+          Map.of(),
+          Map.of(),
+          Optional.empty(),
+          Map.of());
+    }
 
-    // Neither compile may reopen the convention-bound file for lowering or the manifest.
-    var planning =
-        new Planner.Compiling(
-            snapshot,
-            stored,
-            components,
-            OptionalInt.empty(),
-            Map.of(),
-            Planner.CompileMode.PLAN,
-            List.of());
-    var planned = new Planner(site, BUILD).compile(planning, designs, captured);
-    var plan = ((Outcome.Done<Planner.Built>) planned.outcome()).value().plan();
-    assertEquals(List.of("route", "route"), called);
-    assertEquals(
-        List.of(ByteBuffer.wrap(new byte[] {7}), ByteBuffer.wrap(new byte[] {7})), payloads);
-    assertEquals(
-        PlanFiles.withoutInfo(accepted.plan().files().get(PlanFiles.MANIFEST)),
-        PlanFiles.withoutInfo(plan.files().get(PlanFiles.MANIFEST)));
+    private Planner.Compiling inputs(Planner.CompileMode mode) {
+      return new Planner.Compiling(
+          snapshot, stored, components, OptionalInt.empty(), Map.of(), mode, List.of());
+    }
 
-    Files.createDirectory(site.resolve("data/solved/old"));
-    Files.createSymbolicLink(site.resolve("data/solved/route.tail"), site.resolve("missing"));
-    var invalidDirectory =
-        new Planner(site, BUILD)
-            .compile(compiling, designs, SiteDirectory.captureData(site, List.of()));
-    var refused = (Outcome.Refused<Planner.Built>) invalidDirectory.outcome();
-    assertEquals(
-        List.of("data/solved/old", "data/solved/route.tail"),
-        refused.findings().stream()
-            .map(finding -> ((Finding.Named) finding).name())
-            .sorted()
-            .toList());
-    assertTrue(
-        invalidDirectory.inputs().orElseThrow().stream()
-            .noneMatch(input -> input.path().equals("data/solved/route.tail")));
+    private Planner.Compilation compileFromDisk() throws Exception {
+      return new Planner(site, BUILD)
+          .compile(
+              inputs(Planner.CompileMode.EDITOR),
+              SiteDirectory.captureWithDisk(site, List.of(), Map.of()),
+              SiteDirectory.captureData(site, List.of()));
+    }
+
+    void assertInvalidData() throws Exception {
+      write(SOLVED, new byte[] {1});
+      var result = compileFromDisk();
+      var built = ((Outcome.Done<Planner.Built>) result.outcome()).value();
+      assertEquals(
+          List.of("AE3005 invalid route route.ae:1:7"), described(built.plan().findings()));
+      assertEquals(List.of(), called);
+      assertInstanceOf(Lowered.Unresolved.class, result.lowered().orElseThrow().getFirst());
+      assertEquals(
+          Map.of("solved", EditorResult.SolveState.INVALID, "tail", EditorResult.SolveState.ABSENT),
+          result.solved().get("route"));
+    }
+
+    void assertInvalidDataWithWrongDimension() throws Exception {
+      write("site.ae", SOURCE.replace("minecraft:overworld", "minecraft:the_end"));
+      var otherDimension = compileFromDisk();
+      var blocked = ((Outcome.Done<Planner.Built>) otherDimension.outcome()).value();
+      assertTrue(
+          blocked.plan().findings().stream()
+              .anyMatch(f -> f.code() == Code.SOLVED_DATA && f.cause() == Cause.INVALID));
+      assertTrue(blocked.plan().findings().size() > 1);
+      assertEquals(List.of(), called);
+      assertTrue(otherDimension.lowered().isEmpty());
+    }
+
+    private byte[] envelope(int eastEdge) {
+      var at = new Place.Position("route.ae", ROUTE_LINE, ROUTE_COLUMN);
+      var target =
+          new EditorResult.Element(
+              "route", "route", "fixture.test", at, at, at, at, Optional.empty(), Optional.empty());
+      var metadata = EditorProjection.metadata(components, List.of());
+      var constraints =
+          new EditorResult.SiteConstraints(
+              new EditorResult.Box(
+                  FIRST_BLOCK,
+                  FIRST_BLOCK,
+                  FIRST_BLOCK,
+                  eastEdge,
+                  LAST_BLOCK_IN_CHUNK,
+                  LAST_BLOCK_IN_CHUNK),
+              Map.of());
+      return SolvedData.write(
+          SolvedContext.of(
+              new EditorResult.SolvedBinding(
+                  metadata, List.of("fixture.test"), constraints, List.of(target), List.of()),
+              "route",
+              "solved"),
+          new byte[] {7});
+    }
+
+    void assertCapturedDataSurvivesDeletion() throws Exception {
+      write("site.ae", SOURCE);
+      var designs = SiteDirectory.captureWithDisk(site, List.of(), Map.of());
+      var compiling = inputs(Planner.CompileMode.EDITOR);
+      byte[] stale = envelope(PREVIOUS_CHUNK_EDGE);
+      write(SOLVED, stale);
+      var staleResult =
+          new Planner(site, BUILD)
+              .compile(compiling, designs, SiteDirectory.captureData(site, List.of()));
+      var staleBuilt = ((Outcome.Done<Planner.Built>) staleResult.outcome()).value();
+      assertEquals(
+          List.of("AE3005 stale route route.ae:1:7"), described(staleBuilt.plan().findings()));
+      assertEquals(
+          Map.of("solved", EditorResult.SolveState.STALE, "tail", EditorResult.SolveState.ABSENT),
+          staleResult.solved().get("route"));
+      assertEquals(List.of(), called);
+      byte[] valid = envelope(LAST_BLOCK_IN_CHUNK);
+      write(SOLVED, valid);
+      var captured = SiteDirectory.captureData(site, List.of());
+      Files.delete(site.resolve(SOLVED));
+      write("data/solved/route.tail", new byte[] {1});
+      var validResult = new Planner(site, BUILD).compile(compiling, designs, captured);
+      assertEquals(List.of("route"), called);
+      assertEquals(List.of(ByteBuffer.wrap(new byte[] {7})), payloads);
+      assertEquals(
+          Map.of("solved", EditorResult.SolveState.CURRENT, "tail", EditorResult.SolveState.ABSENT),
+          validResult.solved().get("route"));
+      assertTrue(
+          validResult.inputs().orElseThrow().stream()
+              .noneMatch(input -> input.path().equals("data/solved/route.tail")));
+      Files.delete(site.resolve("data/solved/route.tail"));
+
+      var accepted = ((Outcome.Done<Planner.Built>) validResult.outcome()).value();
+      var manifest =
+          (JsonObject)
+              PlanFiles.withoutInfo(accepted.plan().files().get(PlanFiles.MANIFEST)).orElseThrow();
+      assertEquals(
+          new JsonArray(List.of(new JsonString(SOLVED))), manifest.members().get("data_files"));
+      var envelope = new Site.ModelFile(SOLVED, Fingerprint.of(valid).text());
+      assertEquals(
+          new JsonString(ModelHash.of(accepted.site().files(), List.of(envelope))),
+          manifest.members().get("model"));
+
+      assertSolvedDigests(validResult, valid);
+      assertSolvedDigests(staleResult, stale);
+
+      // Neither compile may reopen the convention-bound file for lowering or the manifest.
+      var planning = inputs(Planner.CompileMode.PLAN);
+      var planned = new Planner(site, BUILD).compile(planning, designs, captured);
+      var plan = ((Outcome.Done<Planner.Built>) planned.outcome()).value().plan();
+      assertEquals(List.of("route", "route"), called);
+      assertEquals(
+          List.of(ByteBuffer.wrap(new byte[] {7}), ByteBuffer.wrap(new byte[] {7})), payloads);
+      assertEquals(
+          PlanFiles.withoutInfo(accepted.plan().files().get(PlanFiles.MANIFEST)),
+          PlanFiles.withoutInfo(plan.files().get(PlanFiles.MANIFEST)));
+    }
+
+    void assertInvalidDirectoryEntries() throws Exception {
+      Files.createDirectory(site.resolve("data/solved/old"));
+      Files.createSymbolicLink(site.resolve("data/solved/route.tail"), site.resolve("missing"));
+      var invalidDirectory = compileFromDisk();
+      var refused = (Outcome.Refused<Planner.Built>) invalidDirectory.outcome();
+      assertEquals(
+          List.of("data/solved/old", "data/solved/route.tail"),
+          refused.findings().stream()
+              .map(finding -> ((Finding.Named) finding).name())
+              .sorted()
+              .toList());
+      assertTrue(
+          invalidDirectory.inputs().orElseThrow().stream()
+              .noneMatch(input -> input.path().equals("data/solved/route.tail")));
+    }
   }
 
   /// Checks the complete envelope against the captured named digest, not its payload or its path.
@@ -822,7 +826,7 @@ class PlannerTest {
     assertEquals(expected, bound.inputs());
     String identity = "{\"inputs\":[" + String.join(",", records) + "],\"versions\":{}}";
     assertEquals(
-        "197edb5f39e10b5a6e43eee27f582831f789056563e6c97ff6e39a17f124270b",
+        "9e546c74b062081c8d7b8799ba930d39ee67dd2a4aeb57ff04ace0df228d7293",
         fingerprint(identity).substring(7));
     assertNoPlan();
   }

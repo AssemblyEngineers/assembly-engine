@@ -1,7 +1,7 @@
 {
   "components": {
     "fixture.merges": "sha256:fe9c7920a0a297965928049b60e024b44b777def4922e4c58e9c0fdb87eca6d4",
-    "fixture.shapes": "sha256:1b9c553d1bcfdda0547a9b1ef538352d366a01101904f32f6a146433b426b67a"
+    "fixture.shapes": "sha256:762b97669624aa73da5323ff7c489f6a9824c19ab6e5c53b8fa0f00891ad3bef"
   },
   "libraries": {}
 }

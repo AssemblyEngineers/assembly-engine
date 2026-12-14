@@ -1,5 +1,8 @@
 package fixture.shapes;
 
+import java.nio.ByteBuffer;
+import java.util.List;
+import java.util.Map;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.ElementKind;
@@ -27,9 +30,6 @@ import org.assemblyengine.extension.api.read.Value;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
-import java.nio.ByteBuffer;
-import java.util.List;
-import java.util.Map;
 
 /// The component of the lowering fixtures. Its kinds and roles are those of `kinds.txt` and
 /// `roles.txt`, and what each lowerer gives is what the cases' `lowered.txt` lists. Every rule this
@@ -76,17 +76,105 @@ public final class Shapes implements Component {
   // code point order of the names, with a reader after the elements it reads. So each element is
   // lowered at most once and in that order, and one the engine must not lower is not here.
   private static final String[] ORDER = {
-    "alpha", "arrow", "bank", "beam", "bed", "beta", "bog", "bomb", "clean", "crate", "cut",
-    "delta", "dot", "duct", "dune", "entity", "everything", "gamma", "gap", "glow", "heap", "hill",
-    "kerb", "knoll", "lane", "ledge", "left", "loose", "many", "mark", "moss", "mound",
-    "odd_property", "odd_value", "outside", "overlap", "path", "pipe", "pit", "post", "right",
-    "rim", "road", "shielded", "shine", "soil", "spot", "stub", "tube", "tunnel", "unknown",
-    "unlisted", "walk", "zebra", "zeta",
-    "cairn", "podium", "bust", "lantern", "obelisk", "cinder", "pyre", "mist", "scout", "rook",
-    "slab", "smoke", "torch", "veil", "wisp", "crier", "scree", "spire", "watch", "brink",
-    "causeway", "cleat", "fender", "ghost", "hollow", "hull", "husk", "knob", "loop", "nail",
-    "pair", "peg", "quay", "rivet", "scrap", "spine", "stake", "tack", "twins", "verge", "wreck",
-    "slate", "tablet", "tile"
+    "alpha",
+    "arrow",
+    "bank",
+    "beam",
+    "bed",
+    "beta",
+    "bog",
+    "bomb",
+    "clean",
+    "crate",
+    "cut",
+    "delta",
+    "dot",
+    "duct",
+    "dune",
+    "entity",
+    "everything",
+    "gamma",
+    "gap",
+    "glow",
+    "heap",
+    "hill",
+    "kerb",
+    "knoll",
+    "lane",
+    "ledge",
+    "left",
+    "loose",
+    "many",
+    "mark",
+    "moss",
+    "mound",
+    "odd_property",
+    "odd_value",
+    "outside",
+    "overlap",
+    "path",
+    "pipe",
+    "pit",
+    "post",
+    "right",
+    "rim",
+    "road",
+    "shielded",
+    "shine",
+    "soil",
+    "spot",
+    "stub",
+    "tube",
+    "tunnel",
+    "unknown",
+    "unlisted",
+    "walk",
+    "zebra",
+    "zeta",
+    "cairn",
+    "podium",
+    "bust",
+    "lantern",
+    "obelisk",
+    "cinder",
+    "pyre",
+    "mist",
+    "scout",
+    "rook",
+    "slab",
+    "smoke",
+    "torch",
+    "veil",
+    "wisp",
+    "crier",
+    "scree",
+    "spire",
+    "watch",
+    "brink",
+    "causeway",
+    "cleat",
+    "fender",
+    "ghost",
+    "hollow",
+    "hull",
+    "husk",
+    "knob",
+    "loop",
+    "nail",
+    "pair",
+    "peg",
+    "quay",
+    "rivet",
+    "scrap",
+    "spine",
+    "stake",
+    "tack",
+    "twins",
+    "verge",
+    "wreck",
+    "slate",
+    "tablet",
+    "tile"
   };
 
   // The elements a named anchor may name, by the integer member that chooses one, since a member
@@ -150,7 +238,9 @@ public final class Shapes implements Component {
     kind(
         "swept",
         List.of(
-            member(START, Member.Type.BOX), member(BEND, Member.Type.BOX), member(END, Member.Type.BOX)),
+            member(START, Member.Type.BOX),
+            member(BEND, Member.Type.BOX),
+            member(END, Member.Type.BOX)),
         Kind.SWEPT);
     kind("fill", List.of(at, block, pass), Kind.FILL);
     kind("strip", List.of(at, block), Kind.STRIP);
@@ -188,8 +278,10 @@ public final class Shapes implements Component {
     kind(name, members, List.of(), List.of(), kind);
   }
 
-  private void kind(String name, List<Member> members, List<Member> features, List<Read> reads, int kind) {
-    registry.elementKind(new ElementKind(new Name(name), members, features, reads, new Kind(kind, this)));
+  private void kind(
+      String name, List<Member> members, List<Member> features, List<Read> reads, int kind) {
+    registry.elementKind(
+        new ElementKind(new Name(name), members, features, reads, new Kind(kind, this)));
   }
 
   // Registers the kinds whose sweeps have slots and the one part kind.
@@ -297,24 +389,11 @@ public final class Shapes implements Component {
         case NOTHING:
           return null;
         case STRANGER:
-          // The role of `body` but scoped, which the component never registered.
-          return List.of(
-              new Form.Solid(
-                  element.box(AT),
-                  Part.of(
-                      new Role(BODY_ROLE, SpatialClass.BODY, Scope.SCOPED),
-                      "stranger",
-                      state("minecraft:dirt"))));
+          return List.of(stranger(element));
         case STAMP:
           return shapes.stamp(element);
         case SINGLE:
-          return List.of(
-              new Form.Stamp(
-                  new Anchor.At(element.box(AT).min()),
-                  (int) element.integer(TURNS),
-                  Map.of(
-                      new Position(0, 0, 0),
-                      Part.of(shapes.solid, "single", state(element.resourceId(BLOCK))))));
+          return List.of(shapes.singleStamp(element));
         case SWEPT:
           return shapes.swept(element);
         case FILL:
@@ -332,15 +411,7 @@ public final class Shapes implements Component {
         case BRIDGE:
           return shapes.bridge(element);
         case PIT:
-          // The cell below the mark `top` of the element `on` names, set to air under an `EARTH`
-          // role, which composes to air and leaves the cell with no owner.
-          return List.of(
-              new Form.Stamp(
-                  new Anchor.Named(new Name(NAMES[(int) element.integer(ON)]), TOP),
-                  0,
-                  Map.of(
-                      new Position(0, -1, 0),
-                      Part.earth(shapes.earth, "pit", state("minecraft:air"), Firmness.FIRM))));
+          return List.of(shapes.pitStamp(element));
         case TWICE:
           // Two marks of one name, which give the element `duplicate_mark`.
           return List.of(
@@ -390,10 +461,8 @@ public final class Shapes implements Component {
     }
   }
 
-  // A pillar of `base` filling `body` moved up by `lift`, after probing the registry, which takes
-  // no registration once `register` has returned, and the element, which gives only the members
-  // its kind declares with their types and refuses a null name.
-  private List<Form> pillar(Element element) {
+  // Lowering runs after the registry has reported the result of registration.
+  private void checkRegistryClosed() {
     Lowerer none = new Kind(Kind.NONE, this);
     Throwable thrown = null;
     try {
@@ -416,7 +485,14 @@ public final class Shapes implements Component {
       thrown = t;
     }
     expect(thrown, ISE, "R-LOWER-19: a role");
-    thrown = null;
+  }
+
+  // A pillar of `base` filling `body` moved up by `lift`, after probing the registry and the
+  // element, which gives only the members its kind declares with their types and refuses a null
+  // name.
+  private List<Form> pillar(Element element) {
+    checkRegistryClosed();
+    Throwable thrown = null;
     try {
       element.box(ABSENT);
     } catch (Exception t) {
@@ -521,7 +597,8 @@ public final class Shapes implements Component {
     check(second.remaining() == size, "R-LOWER-291: a read moved another buffer");
     check(second.get(0) == head, "R-LOWER-290: the buffers hold other bytes");
     check(element.dataFile(DATA).remaining() == size, "R-LOWER-291: a new buffer is shorter");
-    String block = head == 'a' ? "minecraft:stone" : head == 'b' ? "minecraft:dirt" : "minecraft:bedrock";
+    String block =
+        head == 'a' ? "minecraft:stone" : head == 'b' ? "minecraft:dirt" : "minecraft:bedrock";
     return List.of(new Form.Solid(element.box(AT), Part.of(solid, "reader", state(block))));
   }
 
@@ -533,6 +610,16 @@ public final class Shapes implements Component {
             ? state("minecraft:grass_block", "snowy", "maybe")
             : state("minecraft:grass_block", "colour", "red");
     return List.of(new Form.Solid(element.box(AT), Part.of(solid, "stated", content)));
+  }
+
+  // The role of `body` but scoped, which the component never registered.
+  private static Form.Solid stranger(Element element) {
+    return new Form.Solid(
+        element.box(AT),
+        Part.of(
+            new Role(BODY_ROLE, SpatialClass.BODY, Scope.SCOPED),
+            "stranger",
+            state("minecraft:dirt")));
   }
 
   // The part of `block` under the role that `role` picks, for composition across elements: 0 body,
@@ -588,7 +675,8 @@ public final class Shapes implements Component {
                 Part.of(
                     solid,
                     "s",
-                    new BlockState("minecraft:oak_stairs", Map.of("facing", "north", "half", "top"))),
+                    new BlockState(
+                        "minecraft:oak_stairs", Map.of("facing", "north", "half", "top"))),
                 new Position(1, 0, 0),
                 Part.of(solid, "l", state("minecraft:oak_log", "axis", "x")),
                 new Position(2, 0, 0),
@@ -597,6 +685,13 @@ public final class Shapes implements Component {
                 Part.of(solid, "f", state("minecraft:oak_fence", "east", "true")),
                 new Position(0, 1, 0),
                 Part.of(solid, "t", state("minecraft:oak_stairs")))));
+  }
+
+  private Form.Stamp singleStamp(Element element) {
+    return new Form.Stamp(
+        new Anchor.At(element.box(AT).min()),
+        (int) element.integer(TURNS),
+        Map.of(new Position(0, 0, 0), Part.of(solid, "single", state(element.resourceId(BLOCK)))));
   }
 
   // A profile of six sections laid along the corners `start.min`, `bend.min` and `end.min`: two
@@ -651,6 +746,17 @@ public final class Shapes implements Component {
         new Form.Mark(TOP, from));
   }
 
+  // The cell below the mark `top` of the element `on` names, set to air under an `EARTH`
+  // role, which composes to air and leaves the cell with no owner.
+  private Form.Stamp pitStamp(Element element) {
+    return new Form.Stamp(
+        new Anchor.Named(new Name(NAMES[(int) element.integer(ON)]), TOP),
+        0,
+        Map.of(
+            new Position(0, -1, 0),
+            Part.earth(earth, "pit", state("minecraft:air"), Firmness.FIRM)));
+  }
+
   // Stone, the part tagged `a`, filling `at`, and grass, the part tagged `b`, one cell above the
   // ground a read finds below the cell over `at.max`. When that ground is the cell below the
   // box's top or the one below its bottom, the grass is a cell of the stone's, and the tag `b`
@@ -679,10 +785,7 @@ public final class Shapes implements Component {
             List.of(new Section(0, 0, Part.of(solid, "rail", state("minecraft:dirt")))),
             List.of(
                 new Slot(
-                    POSTS,
-                    element.integer(ACROSS),
-                    element.integer(UP),
-                    element.integer(EVERY)))));
+                    POSTS, element.integer(ACROSS), element.integer(UP), element.integer(EVERY)))));
   }
 
   // Two slots named `posts` with no sections, in one sweep for `mode` 0 and in two for any other,
@@ -752,12 +855,7 @@ public final class Shapes implements Component {
     return Map.of();
   }
 
-  // The top corner cell of the `shapes:body` facet of the element `on` names, copied with its
-  // composed content as many cells above it as that element's feature `level` gives, after
-  // probing the reads. The one statue a case lowers is `bust`, on `podium`.
-  private List<Form> statue(Element element) {
-    String on = element.element(ON).text();
-    check(((Object) on).equals("podium"), "R-READ-7: " + on);
+  private static void checkStatueReadArguments(Element element) {
     Throwable thrown = null;
     try {
       element.element(ABSENT);
@@ -814,6 +912,15 @@ public final class Shapes implements Component {
       thrown = t;
     }
     expect(thrown, IAE, "R-READ-20: a role the kind does not read");
+  }
+
+  // The top corner cell of the `shapes:body` facet of the element `on` names, copied with its
+  // composed content as many cells above it as that element's feature `level` gives, after
+  // probing the reads. The one statue a case lowers is `bust`, on `podium`.
+  private List<Form> statue(Element element) {
+    String on = element.element(ON).text();
+    check(((Object) on).equals("podium"), "R-READ-7: " + on);
+    checkStatueReadArguments(element);
     Value level = element.feature(ON, LEVEL);
     check(level instanceof Value.OfInteger, "R-READ-17: a feature of another type");
     long up = ((Value.OfInteger) level).integer();
@@ -826,7 +933,7 @@ public final class Shapes implements Component {
     Position above = new Position(top.x(), top.y() + 1, top.z());
     check(body.sets(min) && body.sets(top), "R-READ-21: a corner of the bounds is not set");
     check(!body.sets(above), "R-READ-21: a cell above the bounds is set");
-    thrown = null;
+    Throwable thrown = null;
     try {
       body.content(above);
     } catch (Exception t) {
@@ -912,7 +1019,9 @@ public final class Shapes implements Component {
     if (mode == 5) {
       Part foreign =
           Part.of(
-              new Role(BODY_ROLE, SpatialClass.BODY, Scope.SCOPED), "herald", state("minecraft:dirt"));
+              new Role(BODY_ROLE, SpatialClass.BODY, Scope.SCOPED),
+              "herald",
+              state("minecraft:dirt"));
       return List.of(new Form.Solid(new Box(origin, origin), foreign), first, second);
     }
     return List.of(level, new Form.Feature(new Name("height"), new Value.OfInteger(0)));

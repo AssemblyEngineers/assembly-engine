@@ -2486,9 +2486,9 @@
       "reason": "Shared positioned component source and exact descriptor"
     },
     {
-      "path": "engine/conformance/fixtures/lowering/base/site/.ae/components/1b9c553d1bcfdda0547a9b1ef538352d366a01101904f32f6a146433b426b67a.jar",
+      "path": "engine/conformance/fixtures/lowering/base/site/.ae/components/762b97669624aa73da5323ff7c489f6a9824c19ab6e5c53b8fa0f00891ad3bef.jar",
       "classification": "generated",
-      "sha256": "1b9c553d1bcfdda0547a9b1ef538352d366a01101904f32f6a146433b426b67a",
+      "sha256": "762b97669624aa73da5323ff7c489f6a9824c19ab6e5c53b8fa0f00891ad3bef",
       "reason": "Explicit lowering source or reified data-only pack source and exact resources"
     },
     {
@@ -2642,9 +2642,9 @@
       "reason": "Explicit gate component sources or historical vanilla entry generator and exact resources"
     },
     {
-      "path": "engine/conformance/fixtures/plan-directory/co-owner-only-release/.ae/components/1b9c553d1bcfdda0547a9b1ef538352d366a01101904f32f6a146433b426b67a.jar",
+      "path": "engine/conformance/fixtures/plan-directory/co-owner-only-release/.ae/components/762b97669624aa73da5323ff7c489f6a9824c19ab6e5c53b8fa0f00891ad3bef.jar",
       "classification": "generated",
-      "sha256": "1b9c553d1bcfdda0547a9b1ef538352d366a01101904f32f6a146433b426b67a",
+      "sha256": "762b97669624aa73da5323ff7c489f6a9824c19ab6e5c53b8fa0f00891ad3bef",
       "reason": "Copy of the lowering base fixture.shapes source archive for the co-owner-only release case"
     },
     {

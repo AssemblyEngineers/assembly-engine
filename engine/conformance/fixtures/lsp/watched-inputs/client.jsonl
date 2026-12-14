@@ -6,5 +6,5 @@
 {"id":3,"jsonrpc":"2.0","method":"ae/elements"}
 {"jsonrpc":"2.0","method":"workspace/didChangeWatchedFiles","params":{"changes":[{"type":2,"uri":"file:///site/ae.lock"}]}}
 {"id":4,"jsonrpc":"2.0","method":"ae/elements"}
-{"jsonrpc":"2.0","method":"workspace/didChangeWatchedFiles","params":{"changes":[{"type":3,"uri":"file:///site/.ae/components/1b9c553d1bcfdda0547a9b1ef538352d366a01101904f32f6a146433b426b67a.jar"}]}}
+{"jsonrpc":"2.0","method":"workspace/didChangeWatchedFiles","params":{"changes":[{"type":3,"uri":"file:///site/.ae/components/762b97669624aa73da5323ff7c489f6a9824c19ab6e5c53b8fa0f00891ad3bef.jar"}]}}
 {"id":5,"jsonrpc":"2.0","method":"ae/elements"}

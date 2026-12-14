@@ -1,5 +1,5 @@
 {"id":1,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-32"]}},"rootUri":"file:///site"}}
 {"jsonrpc":"2.0","method":"initialized","params":{}}
 {"id":2,"jsonrpc":"2.0","method":"ae/elements"}
-{"id":3,"jsonrpc":"2.0","method":"ae/elementCells","params":{"path":"alpha.ae","snapshot":"4b120bfc71008f9bc7077f39871d37b666bb332f82f8abbae766a1e9ddb2e5ca","start":{"character":0,"line":0}}}
-{"id":4,"jsonrpc":"2.0","method":"ae/elementCells","params":{"path":"keep.ae","snapshot":"4b120bfc71008f9bc7077f39871d37b666bb332f82f8abbae766a1e9ddb2e5ca","start":{"character":0,"line":0}}}
+{"id":3,"jsonrpc":"2.0","method":"ae/elementCells","params":{"path":"alpha.ae","snapshot":"3d0ecb5c55533df3ef6db50c5ce7e0f95f3d414ca5208596b371cbbb4a99c915","start":{"character":0,"line":0}}}
+{"id":4,"jsonrpc":"2.0","method":"ae/elementCells","params":{"path":"keep.ae","snapshot":"3d0ecb5c55533df3ef6db50c5ce7e0f95f3d414ca5208596b371cbbb4a99c915","start":{"character":0,"line":0}}}

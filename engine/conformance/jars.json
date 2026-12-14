@@ -23591,7 +23591,7 @@
       ],
       "comment": ""
     },
-    "lowering/base/fixture.shapes/1b9c553d1bcf": {
+    "lowering/base/fixture.shapes/762b97669624": {
       "entries": [
         {
           "name": "component.json",
@@ -30095,10 +30095,10 @@
       "sha256": "4d6468c56924ee4041abcf427046484e360fa41c72b3614593702e27772393e1"
     },
     {
-      "path": "lowering/base/site/.ae/components/1b9c553d1bcfdda0547a9b1ef538352d366a01101904f32f6a146433b426b67a.jar",
+      "path": "lowering/base/site/.ae/components/762b97669624aa73da5323ff7c489f6a9824c19ab6e5c53b8fa0f00891ad3bef.jar",
       "case": "lowering/base",
-      "archive": "lowering/base/fixture.shapes/1b9c553d1bcf",
-      "sha256": "1b9c553d1bcfdda0547a9b1ef538352d366a01101904f32f6a146433b426b67a"
+      "archive": "lowering/base/fixture.shapes/762b97669624",
+      "sha256": "762b97669624aa73da5323ff7c489f6a9824c19ab6e5c53b8fa0f00891ad3bef"
     },
     {
       "path": "lowering/composed-chain/site/.ae/components/bc1e9f1bc0258c4a8d00f3563f5c0b61fab94fe73592da95d22a8e1a8e13a526.jar",
@@ -30251,10 +30251,10 @@
       "sha256": "ea357044c869ac7b48cd940eb4bb7b5b5cabfa436c98f666328441c12c76e2db"
     },
     {
-      "path": "plan-directory/co-owner-only-release/.ae/components/1b9c553d1bcfdda0547a9b1ef538352d366a01101904f32f6a146433b426b67a.jar",
+      "path": "plan-directory/co-owner-only-release/.ae/components/762b97669624aa73da5323ff7c489f6a9824c19ab6e5c53b8fa0f00891ad3bef.jar",
       "case": "plan-directory/co-owner-only-release",
-      "archive": "lowering/base/fixture.shapes/1b9c553d1bcf",
-      "sha256": "1b9c553d1bcfdda0547a9b1ef538352d366a01101904f32f6a146433b426b67a"
+      "archive": "lowering/base/fixture.shapes/762b97669624",
+      "sha256": "762b97669624aa73da5323ff7c489f6a9824c19ab6e5c53b8fa0f00891ad3bef"
     },
     {
       "path": "plan-directory/chest-payload/.ae/components/044cb64e3ef1878015fa89fa7e42ad426824b96c87a1ae76c87f40e00ede34f4.jar",
