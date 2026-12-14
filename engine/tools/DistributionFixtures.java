@@ -271,7 +271,8 @@ public final class DistributionFixtures {
   public static void main(String[] args) throws Exception {
     boolean check = args.length == 2 && args[1].equals("--check");
     if (!(args.length == 1 || check)) {
-      System.err.println("usage: java tools/DistributionFixtures.java <materialized-fixture-root> [--check]");
+      System.err.println(
+          "usage: java tools/DistributionFixtures.java <materialized-fixture-root> [--check]");
       System.exit(2);
     }
     Path fixtures = Path.of(args[0]);
@@ -283,8 +284,9 @@ public final class DistributionFixtures {
     second = pair(SECOND_PHRASE);
     stranger = pair(STRANGER_PHRASE);
     loadJars(fixtures);
-    baseFiles();
-    cases();
+    byte[] baseIndex = bytes(indexText(String.valueOf(JARS.get("bedrock").length), "1"));
+    baseFiles(baseIndex);
+    cases(baseIndex);
     for (Case c : CASES) {
       caseFiles(c);
     }
@@ -534,16 +536,22 @@ public final class DistributionFixtures {
     return "added: " + id + " " + fp(jar) + "\n";
   }
 
-  private static void baseFiles() throws Exception {
+  private static void baseFiles(byte[] index) throws Exception {
     for (var jar : JARS.entrySet()) {
       FILES.put("base/served/" + servedPath(jar.getKey()), jar.getValue());
     }
-    byte[] index = indexText(String.valueOf(JARS.get("bedrock").length), "1").getBytes(StandardCharsets.UTF_8);
     FILES.put("base/served/index.json", index);
-    FILES.put("base/served/index.json.sig", (sign(primary, index) + "\n").getBytes(StandardCharsets.UTF_8));
+    FILES.put(
+        "base/served/index.json.sig",
+        (sign(primary, index) + "\n").getBytes(StandardCharsets.UTF_8));
     FILES.put("base/site/ae.lock", lockText(Map.of(), Map.of()).getBytes(StandardCharsets.UTF_8));
-    FILES.put("base/config/distribution.json", distribution(HOST, publicKey(primary)).getBytes(StandardCharsets.UTF_8));
-    FILES.put(".gitattributes", "# Fixture files are exact bytes: a checkout never converts their line endings.\n* -text\n".getBytes(StandardCharsets.UTF_8));
+    FILES.put(
+        "base/config/distribution.json",
+        distribution(HOST, publicKey(primary)).getBytes(StandardCharsets.UTF_8));
+    FILES.put(
+        ".gitattributes",
+        "# Fixture files are exact bytes: a checkout never converts their line endings.\n* -text\n"
+            .getBytes(StandardCharsets.UTF_8));
   }
 
   // A signed index served in place of the base one.
@@ -557,155 +565,363 @@ public final class DistributionFixtures {
     return text.getBytes(StandardCharsets.UTF_8);
   }
 
-  private static void cases() throws Exception {
+  private static void cases(byte[] baseIndex) throws Exception {
     String bedrock = "fixture.bedrock";
     String dist = "{config}/distribution.json";
-    byte[] baseIndex = indexText(String.valueOf(JARS.get("bedrock").length), "1").getBytes(StandardCharsets.UTF_8);
     String bedrockOnly = lockOf(bedrock, fp("bedrock"));
 
+    // The generated README lists cases in registration order.
     usageCases(bedrock, dist);
     helpCases();
     configCases(bedrock);
+    componentSelectionCases(bedrock, dist, bedrockOnly);
+    dependencyTraversalCases(dist);
+    lockWritingCases(bedrock, dist, bedrockOnly);
+    acceptedDistributionCases(bedrock, dist, baseIndex, bedrockOnly);
+    reuseLockedComponentCases(bedrock, dist, bedrockOnly);
+    lockedJarCases(bedrock, dist, bedrockOnly);
+    missingIndexEntryCases(bedrock, dist);
+    httpStatusCases(bedrock, dist);
+    connectionRefusedCases(bedrock, dist);
+    indexReadAndSignatureCases(bedrock, dist, baseIndex);
+    indexValidationCases(bedrock, dist);
+    downloadedJarCases(bedrock, dist);
+    walkCases(bedrock, dist);
+    localFileRefusalCases();
+    localFileLockCases(bedrock);
+    indexEncodingCases(bedrock, dist, baseIndex);
+    unfinishedResponseCases(bedrock, dist);
+    connectionRetryCases(bedrock, dist);
+    lockCases(bedrock, dist);
+    fileCases(bedrock);
+    jsonCases(bedrock, dist);
+  }
 
-    new Case("add-one", "A component with no requirement is requested, checked and stored by its digest, and ae.lock names it. The requests are the index, its signature and the jar, in that order.", "R-DIST-15", "R-DIST-31", "R-DIST-32", "R-DIST-37", "R-DIST-38")
+  private static void componentSelectionCases(String bedrock, String dist, String bedrockOnly) {
+    new Case(
+            "add-one",
+            "A component with no requirement is requested, checked and stored by its digest, and"
+                + " ae.lock names it. The requests are the index, its signature and the jar, in"
+                + " that order.",
+            "R-DIST-15",
+            "R-DIST-31",
+            "R-DIST-32",
+            "R-DIST-37",
+            "R-DIST-38")
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE, request("bedrock"))
         .prints(addedLine(bedrock, "bedrock"))
         .wrote(bedrockOnly, jarPath("bedrock"), "ae.lock");
-    new Case("add-json", "The same run as a JSON event stream: started with the id, then finished with the component added and nothing unchanged.", "R-DIST-36")
+    new Case(
+            "add-json",
+            "The same run as a JSON event stream: started with the id, then finished with the"
+                + " component added and nothing unchanged.",
+            "R-DIST-36")
         .run("--json", "component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE, request("bedrock"))
         .prints(started(bedrock) + finished(addedJson(bedrock, "bedrock"), ""))
         .wrote(bedrockOnly, jarPath("bedrock"), "ae.lock");
-    new Case("add-highest-version", "Without --version the highest version is added, compared as numbers. fixture.earthworks lists 1.9.0, then 1.10.0, then 1.2.0, so the highest is neither the first nor the last listed and not the highest as text.", "R-DIST-20")
+
+    new Case(
+            "add-highest-version",
+            "Without --version the highest version is added, compared as numbers."
+                + " fixture.earthworks lists 1.9.0, then 1.10.0, then 1.2.0, so the highest is"
+                + " neither the first nor the last listed and not the highest as text.",
+            "R-DIST-20")
         .run("component", "add", "fixture.earthworks", "--distribution", dist)
         .requests(INDEX, SIGNATURE, request("earthworks110"))
         .prints(addedLine("fixture.earthworks", "earthworks110"))
-        .wrote(lockOf("fixture.earthworks", fp("earthworks110")), jarPath("earthworks110"), "ae.lock");
-    new Case("add-version", "--version names a lower version than the highest. Its jar requires fixture.bedrock, which is added after it at its only version.", "R-DIST-20", "R-DIST-22")
+        .wrote(
+            lockOf("fixture.earthworks", fp("earthworks110")), jarPath("earthworks110"), "ae.lock");
+    new Case(
+            "add-version",
+            "--version names a lower version than the highest. Its jar requires fixture.bedrock,"
+                + " which is added after it at its only version.",
+            "R-DIST-20",
+            "R-DIST-22")
         .run("component", "add", "fixture.earthworks", "--version", "1.2.0", "--distribution", dist)
         .requests(INDEX, SIGNATURE, request("earthworks12"), request("bedrock"))
         .prints(addedLine("fixture.earthworks", "earthworks12") + addedLine(bedrock, "bedrock"))
-        .wrote(lockOf("fixture.earthworks", fp("earthworks12"), bedrock, fp("bedrock")), jarPath("earthworks12"), jarPath("bedrock"), "ae.lock");
-    new Case("add-chain", "A component that requires one that requires another adds all three, each jar fetched after the one that names it, and each required component at its highest version.", "R-DIST-22", "R-DIST-31")
+        .wrote(
+            lockOf("fixture.earthworks", fp("earthworks12"), bedrock, fp("bedrock")),
+            jarPath("earthworks12"),
+            jarPath("bedrock"),
+            "ae.lock");
+  }
+
+  private static void dependencyTraversalCases(String dist) {
+    new Case(
+            "add-chain",
+            "A component that requires one that requires another adds all three, each jar fetched"
+                + " after the one that names it, and each required component at its highest"
+                + " version.",
+            "R-DIST-22",
+            "R-DIST-31")
         .run("component", "add", "fixture.transport", "--distribution", dist)
-        .requests(INDEX, SIGNATURE, request("transport"), request("infrastructure"), request("earthworks110"))
-        .prints(addedLine("fixture.transport", "transport") + addedLine("fixture.infrastructure", "infrastructure") + addedLine("fixture.earthworks", "earthworks110"))
-        .wrote(lockOf("fixture.transport", fp("transport"), "fixture.infrastructure", fp("infrastructure"), "fixture.earthworks", fp("earthworks110")), jarPath("transport"), jarPath("infrastructure"), jarPath("earthworks110"), "ae.lock");
-    new Case("add-diamond", "fixture.apex requires fixture.left and fixture.right, which both require fixture.base. The walk is breadth first, so fixture.base comes after both, and it is fetched once.", "R-DIST-22")
+        .requests(
+            INDEX,
+            SIGNATURE,
+            request("transport"),
+            request("infrastructure"),
+            request("earthworks110"))
+        .prints(
+            addedLine("fixture.transport", "transport")
+                + addedLine("fixture.infrastructure", "infrastructure")
+                + addedLine("fixture.earthworks", "earthworks110"))
+        .wrote(
+            lockOf(
+                "fixture.transport",
+                fp("transport"),
+                "fixture.infrastructure",
+                fp("infrastructure"),
+                "fixture.earthworks",
+                fp("earthworks110")),
+            jarPath("transport"),
+            jarPath("infrastructure"),
+            jarPath("earthworks110"),
+            "ae.lock");
+    new Case(
+            "add-diamond",
+            "fixture.apex requires fixture.left and fixture.right, which both require fixture.base."
+                + " The walk is breadth first, so fixture.base comes after both, and it is fetched"
+                + " once.",
+            "R-DIST-22")
         .run("component", "add", "fixture.apex", "--distribution", dist)
-        .requests(INDEX, SIGNATURE, request("apex"), request("left"), request("right"), request("base"))
-        .prints(addedLine("fixture.apex", "apex") + addedLine("fixture.left", "left") + addedLine("fixture.right", "right") + addedLine("fixture.base", "base"))
-        .wrote(lockOf("fixture.apex", fp("apex"), "fixture.left", fp("left"), "fixture.right", fp("right"), "fixture.base", fp("base")), jarPath("apex"), jarPath("left"), jarPath("right"), jarPath("base"), "ae.lock");
-    new Case("add-cycle", "fixture.north and fixture.south require each other. Each is added once, and the walk ends when it meets a component it has.", "R-DIST-22")
+        .requests(
+            INDEX, SIGNATURE, request("apex"), request("left"), request("right"), request("base"))
+        .prints(
+            addedLine("fixture.apex", "apex")
+                + addedLine("fixture.left", "left")
+                + addedLine("fixture.right", "right")
+                + addedLine("fixture.base", "base"))
+        .wrote(
+            lockOf(
+                "fixture.apex",
+                fp("apex"),
+                "fixture.left",
+                fp("left"),
+                "fixture.right",
+                fp("right"),
+                "fixture.base",
+                fp("base")),
+            jarPath("apex"),
+            jarPath("left"),
+            jarPath("right"),
+            jarPath("base"),
+            "ae.lock");
+    new Case(
+            "add-cycle",
+            "fixture.north and fixture.south require each other. Each is added once, and the walk"
+                + " ends when it meets a component it has.",
+            "R-DIST-22")
         .run("component", "add", "fixture.north", "--distribution", dist)
         .requests(INDEX, SIGNATURE, request("north"), request("south"))
         .prints(addedLine("fixture.north", "north") + addedLine("fixture.south", "south"))
-        .wrote(lockOf("fixture.north", fp("north"), "fixture.south", fp("south")), jarPath("north"), jarPath("south"), "ae.lock");
-    new Case("add-keeps-lock", "The lock the run reads is kept: every component and library it names stays, a component sorting before the new one and one sorting after it, and the file is written in canonical layout whatever layout it had.", "R-DIST-32")
-        .site("ae.lock", "{\"libraries\": {\"example.library\": \"sha256:" + "5".repeat(64) + "\"},\n \"components\": {\"zeta.last\": \"sha256:" + "6".repeat(64) + "\", \"acme.first\": \"sha256:" + "7".repeat(64) + "\"}}\n")
+        .wrote(
+            lockOf("fixture.north", fp("north"), "fixture.south", fp("south")),
+            jarPath("north"),
+            jarPath("south"),
+            "ae.lock");
+  }
+
+  private static void lockWritingCases(String bedrock, String dist, String bedrockOnly) {
+    new Case(
+            "add-keeps-lock",
+            "The lock the run reads is kept: every component and library it names stays, a"
+                + " component sorting before the new one and one sorting after it, and the file is"
+                + " written in canonical layout whatever layout it had.",
+            "R-DIST-32")
+        .site(
+            "ae.lock",
+            "{\"libraries\": {\"example.library\": \"sha256:"
+                + "5".repeat(64)
+                + "\"},\n \"components\": {\"zeta.last\": \"sha256:"
+                + "6".repeat(64)
+                + "\", \"acme.first\": \"sha256:"
+                + "7".repeat(64)
+                + "\"}}\n")
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE, request("bedrock"))
         .prints(addedLine(bedrock, "bedrock"))
         .wrote(
-            "{\n  \"components\": {\n    \"acme.first\": \"sha256:" + "7".repeat(64) + "\",\n    \"fixture.bedrock\": \"" + fp("bedrock") + "\",\n    \"zeta.last\": \"sha256:" + "6".repeat(64) + "\"\n  },\n  \"libraries\": {\n    \"example.library\": \"sha256:" + "5".repeat(64) + "\"\n  }\n}\n",
+            "{\n  \"components\": {\n    \"acme.first\": \"sha256:"
+                + "7".repeat(64)
+                + "\",\n    \"fixture.bedrock\": \""
+                + fp("bedrock")
+                + "\",\n    \"zeta.last\": \"sha256:"
+                + "6".repeat(64)
+                + "\"\n  },\n  \"libraries\": {\n    \"example.library\": \"sha256:"
+                + "5".repeat(64)
+                + "\"\n  }\n}\n",
             jarPath("bedrock"),
             "ae.lock");
-    new Case("add-no-lock", "A site with no ae.lock gets one that names the added component alone, with no library.", "R-DIST-32")
+    new Case(
+            "add-no-lock",
+            "A site with no ae.lock gets one that names the added component alone, with no"
+                + " library.",
+            "R-DIST-32")
         .withoutSiteFile("ae.lock")
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE, request("bedrock"))
         .prints(addedLine(bedrock, "bedrock"))
         .wrote(bedrockOnly, jarPath("bedrock"), "ae.lock");
-    new Case("add-prefix", "The address of the distribution file has a path, and every request is that path followed by the name.", "R-DIST-15")
-        .config("distribution.json", distribution("http://127.0.0.1:{port}/central/v1/", publicKey(primary)))
+  }
+
+  private static void acceptedDistributionCases(
+      String bedrock, String dist, byte[] baseIndex, String bedrockOnly) throws Exception {
+    new Case(
+            "add-prefix",
+            "The address of the distribution file has a path, and every request is that path"
+                + " followed by the name.",
+            "R-DIST-15")
+        .config(
+            "distribution.json",
+            distribution("http://127.0.0.1:{port}/central/v1/", publicKey(primary)))
         .served("central/v1/index.json", baseIndex)
         .served("central/v1/index.json.sig", sign(primary, baseIndex) + "\n")
         .served("central/v1/" + servedPath("bedrock"), JARS.get("bedrock"))
         .run("component", "add", bedrock, "--distribution", dist)
-        .requests("GET /central/v1/index.json", "GET /central/v1/index.json.sig", "GET /central/v1/" + servedPath("bedrock"))
+        .requests(
+            "GET /central/v1/index.json",
+            "GET /central/v1/index.json.sig",
+            "GET /central/v1/" + servedPath("bedrock"))
         .prints(addedLine(bedrock, "bedrock"))
         .wrote(bedrockOnly, jarPath("bedrock"), "ae.lock");
-    new Case("add-second-key", "The distribution file lists two keys and the second one signed the index.", "R-DIST-6")
+    new Case(
+            "add-second-key",
+            "The distribution file lists two keys and the second one signed the index.",
+            "R-DIST-6")
         .config("distribution.json", distribution(HOST, publicKey(stranger), publicKey(primary)))
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE, request("bedrock"))
         .prints(addedLine(bedrock, "bedrock"))
         .wrote(bedrockOnly, jarPath("bedrock"), "ae.lock");
-    new Case("add-index-at-limit", "An index of exactly 1,048,576 bytes is read.", "R-DIST-18")
-        .run("component", "add", bedrock, "--distribution", dist)
-        .requests(INDEX, SIGNATURE, request("bedrock"))
-        .prints(addedLine(bedrock, "bedrock"))
-        .wrote(bedrockOnly, jarPath("bedrock"), "ae.lock");
-    indexed(find("add-index-at-limit"), padded(baseIndex, 1_048_576));
+    indexed(
+        new Case("add-index-at-limit", "An index of exactly 1,048,576 bytes is read.", "R-DIST-18")
+            .run("component", "add", bedrock, "--distribution", dist)
+            .requests(INDEX, SIGNATURE, request("bedrock"))
+            .prints(addedLine(bedrock, "bedrock"))
+            .wrote(bedrockOnly, jarPath("bedrock"), "ae.lock"),
+        padded(baseIndex, 1_048_576));
+  }
 
-    String other = "sha256:" + "4".repeat(64);
-    new Case("dependency-locked", "fixture.transport requires fixture.infrastructure, which the lock names already, at a fingerprint the index does not list. It is not fetched, replaced or refused, and its own requirement, fixture.earthworks, is not walked into.", "R-DIST-23")
-        .site("ae.lock", "{\n  \"components\": {\n    \"fixture.infrastructure\": \"" + other + "\"\n  },\n  \"libraries\": {}\n}\n")
+  private static void reuseLockedComponentCases(String bedrock, String dist, String bedrockOnly) {
+    String lockedFingerprint = "sha256:" + "4".repeat(64);
+    new Case(
+            "dependency-locked",
+            "fixture.transport requires fixture.infrastructure, which the lock names already, at a"
+                + " fingerprint the index does not list. It is not fetched, replaced or refused,"
+                + " and its own requirement, fixture.earthworks, is not walked into.",
+            "R-DIST-23")
+        .site(
+            "ae.lock",
+            "{\n  \"components\": {\n    \"fixture.infrastructure\": \""
+                + lockedFingerprint
+                + "\"\n  },\n  \"libraries\": {}\n}\n")
         .run("component", "add", "fixture.transport", "--distribution", dist)
         .requests(INDEX, SIGNATURE, request("transport"))
         .prints(addedLine("fixture.transport", "transport"))
-        .wrote(lockOf("fixture.transport", fp("transport"), "fixture.infrastructure", other), jarPath("transport"), "ae.lock");
-    new Case("unchanged", "The lock names the component with the fingerprint of the chosen version and the site holds the jar. No jar is fetched, nothing is written, and the run finishes with the id unchanged.", "R-DIST-24", "R-DIST-38")
+        .wrote(
+            lockOf(
+                "fixture.transport", fp("transport"), "fixture.infrastructure", lockedFingerprint),
+            jarPath("transport"),
+            "ae.lock");
+    new Case(
+            "unchanged",
+            "The lock names the component with the fingerprint of the chosen version and the site"
+                + " holds the jar. No jar is fetched, nothing is written, and the run finishes with"
+                + " the id unchanged.",
+            "R-DIST-24",
+            "R-DIST-38")
         .site("ae.lock", bedrockOnly)
         .storedJar("bedrock")
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE)
         .prints("unchanged: " + bedrock + "\n");
-    new Case("unchanged-json", "The same run as a JSON stream: nothing added and the id unchanged.", "R-DIST-36", "R-DIST-24")
+    new Case(
+            "unchanged-json",
+            "The same run as a JSON stream: nothing added and the id unchanged.",
+            "R-DIST-36",
+            "R-DIST-24")
         .site("ae.lock", bedrockOnly)
         .storedJar("bedrock")
         .run("--json", "component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE)
         .prints(started(bedrock) + finished("", "\"" + bedrock + "\""));
-    new Case("unchanged-version", "--version names a lower version than the highest and the lock names that version, with its jar in the site: unchanged, where the highest version would be a different fingerprint.", "R-DIST-24", "R-DIST-20")
+    new Case(
+            "unchanged-version",
+            "--version names a lower version than the highest and the lock names that version, with"
+                + " its jar in the site: unchanged, where the highest version would be a different"
+                + " fingerprint.",
+            "R-DIST-24",
+            "R-DIST-20")
         .site("ae.lock", lockOf("fixture.earthworks", fp("earthworks12")))
         .storedJar("earthworks12")
         .run("component", "add", "fixture.earthworks", "--version", "1.2.0", "--distribution", dist)
         .requests(INDEX, SIGNATURE)
         .prints("unchanged: fixture.earthworks\n");
-    new Case("restore-missing-jar", "The lock names the component as chosen, but the site lost its jar: the jar is fetched, checked and stored again, and the component is met as added.", "R-DIST-24", "R-DIST-31")
+  }
+
+  private static void lockedJarCases(String bedrock, String dist, String bedrockOnly) {
+    new Case(
+            "restore-missing-jar",
+            "The lock names the component as chosen, but the site lost its jar: the jar is fetched,"
+                + " checked and stored again, and the component is met as added.",
+            "R-DIST-24",
+            "R-DIST-31")
         .site("ae.lock", bedrockOnly)
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE, request("bedrock"))
         .prints(addedLine(bedrock, "bedrock"))
         .wrote(bedrockOnly, jarPath("bedrock"), "ae.lock");
-    new Case("restore-mismatched-jar", "The file at the jar's path has other bytes than the lock's fingerprint: the jar is fetched and replaces it.", "R-DIST-24", "R-DIST-31")
+    new Case(
+            "restore-mismatched-jar",
+            "The file at the jar's path has other bytes than the lock's fingerprint: the jar is"
+                + " fetched and replaces it.",
+            "R-DIST-24",
+            "R-DIST-31")
         .site("ae.lock", bedrockOnly)
         .site(jarPath("bedrock"), "damaged\n")
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE, request("bedrock"))
         .prints(addedLine(bedrock, "bedrock"))
         .wrote(bedrockOnly, jarPath("bedrock"), "ae.lock");
-    new Case("locked-other", "The lock names the component with another fingerprint. The run is refused and the lock is never changed for a component it names.", "R-DIST-25", "R-DIST-30")
+    new Case(
+            "locked-other",
+            "The lock names the component with another fingerprint. The run is refused and the lock"
+                + " is never changed for a component it names.",
+            "R-DIST-25",
+            "R-DIST-30")
         .site("ae.lock", lockOf(bedrock, fp("earthworks19")))
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE)
         .refused(component("locked", bedrock));
+  }
 
+  private static void missingIndexEntryCases(String bedrock, String dist) throws Exception {
     new Case("unknown-component", "An id the index does not list.", "R-DIST-21", "R-DIST-30")
         .run("component", "add", "fixture.nothing", "--distribution", dist)
         .requests(INDEX, SIGNATURE)
         .refused(component("unknown_component", "fixture.nothing"));
-    new Case("unknown-version", "A version the index does not list for an id it lists.", "R-DIST-21")
+    new Case(
+            "unknown-version", "A version the index does not list for an id it lists.", "R-DIST-21")
         .run("component", "add", bedrock, "--version", "9.9.9", "--distribution", dist)
         .requests(INDEX, SIGNATURE)
         .refused(component("unknown_version", bedrock));
     var dangling = new LinkedHashMap<String, List<String[]>>();
     dangling.put("fixture.earthworks", versions("1.0.0", "ghost"));
     indexed(
-        new Case("unknown-dependency", "The jar requires fixture.ghost, which the index does not list. The first jar was fetched, nothing is stored, and the finding names the required id.", "R-DIST-22", "R-DIST-30", "R-DIST-39")
+        new Case(
+                "unknown-dependency",
+                "The jar requires fixture.ghost, which the index does not list. The first jar was"
+                    + " fetched, nothing is stored, and the finding names the required id.",
+                "R-DIST-22",
+                "R-DIST-30",
+                "R-DIST-39")
             .run("component", "add", "fixture.earthworks", "--distribution", dist)
             .requests(INDEX, SIGNATURE, request("ghost"))
             .refused(component("unknown_component", "fixture.ghost")),
         bytes(indexOf(dangling, "0", "1")));
-
-    transportCases(bedrock, dist, baseIndex);
-    walkCases(bedrock, dist);
-    guardCases(bedrock, dist, baseIndex);
-    lockCases(bedrock, dist);
-    fileCases(bedrock);
-    jsonCases(bedrock, dist);
   }
 
   // The findings in the order of the registry's: code, cause, place, then named part.
@@ -775,101 +991,188 @@ public final class DistributionFixtures {
         bytes(indexOf(twice, "0", "1")));
   }
 
-  // Cases about what a run does to a lock that is there already, and about the host and the files.
-  private static void guardCases(String bedrock, String dist, byte[] baseIndex) throws Exception {
-    new Case("file-locked-other", "A jar given with --file whose id the lock names with another fingerprint is refused as locked: the lock is never changed for a component it names.", "R-DIST-25", "R-DIST-34")
+  private static void localFileRefusalCases() {
+    new Case(
+            "file-locked-other",
+            "A jar given with --file whose id the lock names with another fingerprint is refused as"
+                + " locked: the lock is never changed for a component it names.",
+            "R-DIST-25",
+            "R-DIST-34")
         .site("ae.lock", lockOf("fixture.earthworks", fp("earthworks19")))
         .storedJar("earthworks19")
         .site("new.jar", JARS.get("earthworks110"))
         .run("component", "add", "--file", "new.jar")
         .refused(component("locked", "fixture.earthworks"));
-    new Case("file-two-refused", "Two jars that each require a component the lock lacks: both findings are given, in the order of the registry, placed at their jars.", "R-DIST-29")
+    new Case(
+            "file-two-refused",
+            "Two jars that each require a component the lock lacks: both findings are given, in the"
+                + " order of the registry, placed at their jars.",
+            "R-DIST-29")
         .site("transport.jar", JARS.get("transport"))
         .site("left.jar", JARS.get("left"))
         .run("component", "add", "--file", "transport.jar", "--file", "left.jar")
-        .refused(ordered(loaded("unknown_requirement", "fixture.transport", "transport"), loaded("unknown_requirement", "fixture.left", "left")));
-    String around = lockOf(bedrock, fp("bedrock"), "fixture.base", fp("base"));
-    String aroundResult = lockOf(bedrock, fp("bedrock"), "fixture.base", fp("base"), "fixture.left", fp("left"));
-    new Case("file-mixed", "Three jars from disk: the first and the last are in the lock already and met as unchanged, the one between them is added. The lines come in the order of the command line.", "R-DIST-34", "R-DIST-37")
-        .site("ae.lock", around)
+        .refused(
+            ordered(
+                loaded("unknown_requirement", "fixture.transport", "transport"),
+                loaded("unknown_requirement", "fixture.left", "left")));
+  }
+
+  private static void localFileLockCases(String bedrock) {
+    String existingLock = lockOf(bedrock, fp("bedrock"), "fixture.base", fp("base"));
+    String lockWithLeft =
+        lockOf(bedrock, fp("bedrock"), "fixture.base", fp("base"), "fixture.left", fp("left"));
+    new Case(
+            "file-mixed",
+            "Three jars from disk: the first and the last are in the lock already and met as"
+                + " unchanged, the one between them is added. The lines come in the order of the"
+                + " command line.",
+            "R-DIST-34",
+            "R-DIST-37")
+        .site("ae.lock", existingLock)
         .storedJar("bedrock")
         .storedJar("base")
         .site("bedrock.jar", JARS.get("bedrock"))
         .site("left.jar", JARS.get("left"))
         .site("base.jar", JARS.get("base"))
-        .run("component", "add", "--file", "bedrock.jar", "--file", "left.jar", "--file", "base.jar")
-        .prints("unchanged: " + bedrock + "\n" + addedLine("fixture.left", "left") + "unchanged: fixture.base\n")
-        .wrote(aroundResult, jarPath("left"), "ae.lock");
-    new Case("file-mixed-json", "The same run as a JSON stream: started lists the files in the order given, finished lists the unchanged ids in the order met.", "R-DIST-34", "R-DIST-36")
-        .site("ae.lock", around)
+        .run(
+            "component", "add", "--file", "bedrock.jar", "--file", "left.jar", "--file", "base.jar")
+        .prints(
+            "unchanged: "
+                + bedrock
+                + "\n"
+                + addedLine("fixture.left", "left")
+                + "unchanged: fixture.base\n")
+        .wrote(lockWithLeft, jarPath("left"), "ae.lock");
+    new Case(
+            "file-mixed-json",
+            "The same run as a JSON stream: started lists the files in the order given, finished"
+                + " lists the unchanged ids in the order met.",
+            "R-DIST-34",
+            "R-DIST-36")
+        .site("ae.lock", existingLock)
         .storedJar("bedrock")
         .storedJar("base")
         .site("bedrock.jar", JARS.get("bedrock"))
         .site("left.jar", JARS.get("left"))
         .site("base.jar", JARS.get("base"))
-        .run("--json", "component", "add", "--file", "bedrock.jar", "--file", "left.jar", "--file", "base.jar")
-        .prints(startedFiles("bedrock.jar", "left.jar", "base.jar") + finished(addedJson("fixture.left", "left"), "\"" + bedrock + "\",\"fixture.base\""))
-        .wrote(aroundResult, jarPath("left"), "ae.lock");
-    new Case("file-restored", "A jar given with --file that the lock names, but whose file the site lost: it is stored again and met as added.", "R-DIST-34", "R-DIST-31")
+        .run(
+            "--json",
+            "component",
+            "add",
+            "--file",
+            "bedrock.jar",
+            "--file",
+            "left.jar",
+            "--file",
+            "base.jar")
+        .prints(
+            startedFiles("bedrock.jar", "left.jar", "base.jar")
+                + finished(
+                    addedJson("fixture.left", "left"), "\"" + bedrock + "\",\"fixture.base\""))
+        .wrote(lockWithLeft, jarPath("left"), "ae.lock");
+    new Case(
+            "file-restored",
+            "A jar given with --file that the lock names, but whose file the site lost: it is"
+                + " stored again and met as added.",
+            "R-DIST-34",
+            "R-DIST-31")
         .site("ae.lock", lockOf(bedrock, fp("bedrock")))
         .site("bedrock.jar", JARS.get("bedrock"))
         .run("component", "add", "--file", "bedrock.jar")
         .prints(addedLine(bedrock, "bedrock"))
         .wrote(lockOf(bedrock, fp("bedrock")), jarPath("bedrock"), "ae.lock");
+  }
 
-    byte[] crlf = baseIndex;
-    new Case("signature-crlf", "The signature followed by a carriage return and a line feed.", "R-DIST-5")
-        .served("index.json.sig", sign(primary, crlf) + "\r\n")
+  private static void indexEncodingCases(String bedrock, String dist, byte[] baseIndex)
+      throws Exception {
+    new Case(
+            "signature-crlf",
+            "The signature followed by a carriage return and a line feed.",
+            "R-DIST-5")
+        .served("index.json.sig", sign(primary, baseIndex) + "\r\n")
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE)
         .refused(index("bad_signature", HOST));
     byte[] notUtf8 = new byte[] {'{', '}', '\n', (byte) 0xff};
     indexed(
-        new Case("index-not-utf8", "A signed index with a byte that is not UTF-8 is not a value. The signature is checked over the bytes served, not over text decoded from them.", "R-DIST-3")
+        new Case(
+                "index-not-utf8",
+                "A signed index with a byte that is not UTF-8 is not a value. The signature is"
+                    + " checked over the bytes served, not over text decoded from them.",
+                "R-DIST-3")
             .run("component", "add", bedrock, "--distribution", dist)
             .requests(INDEX, SIGNATURE)
             .refused(index("not_a_value", HOST)),
         notUtf8);
-    new Case("signature-endless", "The host answers index.json.sig with its bytes and then goes on without end: the run reads 130 bytes at most and refuses the signature.", "R-DIST-5")
+  }
+
+  private static void unfinishedResponseCases(String bedrock, String dist) {
+    new Case(
+            "signature-endless",
+            "The host answers index.json.sig with its bytes and then goes on without end: the run"
+                + " reads 130 bytes at most and refuses the signature.",
+            "R-DIST-5")
         .endless("index.json.sig")
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE)
         .refused(index("bad_signature", HOST));
-    new Case("index-endless", "The host answers index.json without end: the run stops at 1,048,577 bytes and refuses it as too large.", "R-DIST-18")
+    new Case(
+            "index-endless",
+            "The host answers index.json without end: the run stops at 1,048,577 bytes and refuses"
+                + " it as too large.",
+            "R-DIST-18")
         .endless("index.json")
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX)
         .refused(index("too_large", HOST));
-    new Case("index-hangs", "The host accepts the request for index.json and never answers: the run ends as an I/O failure with a time-out.", "R-DIST-40")
+    new Case(
+            "index-hangs",
+            "The host accepts the request for index.json and never answers: the run ends as an I/O"
+                + " failure with a time-out.",
+            "R-DIST-40")
         .hangs("index.json")
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX)
-        .ioFailure("http://127.0.0.1:{port}/index.json", "requesting the server failed: TimeoutException");
-    new Case("jar-hangs", "The host never answers the request for a jar: the same time-out, with nothing written.", "R-DIST-40")
+        .ioFailure(
+            "http://127.0.0.1:{port}/index.json", "requesting the server failed: TimeoutException");
+    new Case(
+            "jar-hangs",
+            "The host never answers the request for a jar: the same time-out, with nothing"
+                + " written.",
+            "R-DIST-40")
         .hangs(servedPath("bedrock"))
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE, request("bedrock"))
-        .ioFailure("http://127.0.0.1:{port}/" + servedPath("bedrock"), "requesting the server failed: TimeoutException");
-    new Case("connection-closed-twice", "The host reads the request for index.json and closes the connection with no status line, both times: the same GET is sent once more and not a third time, and the run ends as an I/O failure.", "R-DIST-15", "R-DIST-17")
+        .ioFailure(
+            "http://127.0.0.1:{port}/" + servedPath("bedrock"),
+            "requesting the server failed: TimeoutException");
+  }
+
+  private static void connectionRetryCases(String bedrock, String dist) {
+    new Case(
+            "connection-closed-twice",
+            "The host reads the request for index.json and closes the connection with no status"
+                + " line, both times: the same GET is sent once more and not a third time, and the"
+                + " run ends as an I/O failure.",
+            "R-DIST-15",
+            "R-DIST-17")
         .closes("index.json", 2)
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, INDEX)
-        .ioFailure("http://127.0.0.1:{port}/index.json", "requesting the server failed: SocketException");
-    new Case("connection-closed-once", "The host closes the connection of the first request for index.json with no status line and answers the second: the run goes on, with the requests of a run that was never interrupted after the repeated one.", "R-DIST-15", "R-DIST-17")
+        .ioFailure(
+            "http://127.0.0.1:{port}/index.json", "requesting the server failed: SocketException");
+    new Case(
+            "connection-closed-once",
+            "The host closes the connection of the first request for index.json with no status line"
+                + " and answers the second: the run goes on, with the requests of a run that was"
+                + " never interrupted after the repeated one.",
+            "R-DIST-15",
+            "R-DIST-17")
         .closes("index.json", 1)
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, INDEX, SIGNATURE, request("bedrock"))
         .prints(addedLine(bedrock, "bedrock"))
         .wrote(lockOf(bedrock, fp("bedrock")), jarPath("bedrock"), "ae.lock");
-    new Case("lock-changed-during", "A person edits ae.lock while the second of two jars is downloading. Just before the lock is moved into place its bytes differ from those read at the start, so the run writes no ae.lock and is refused, named by the first component it met.", "R-DIST-41")
-        .during(servedPath("bedrock"), "ae.lock", lockOf("acme.first", "sha256:" + "7".repeat(64)))
-        .run("component", "add", "fixture.earthworks", "--version", "1.2.0", "--distribution", dist)
-        .requests(INDEX, SIGNATURE, request("earthworks12"), request("bedrock"))
-        .refused(component("lock_changed", "fixture.earthworks"));
-  }
-
-  private static Case find(String name) {
-    return CASES.stream().filter(c -> c.name.equals(name)).findFirst().orElseThrow();
   }
 
   // The index with spaces after the line feed that ends it, up to a length.
@@ -958,67 +1261,129 @@ public final class DistributionFixtures {
         .refusedJson(started(bedrock), config("config_not_a_value", "{config}/bad.json"));
   }
 
-  private static void transportCases(String bedrock, String dist, byte[] baseIndex) throws Exception {
-    new Case("index-unavailable", "The host answers index.json with 404. The finding is named by the address, and no other request is sent.", "R-DIST-16", "R-DIST-39")
+  private static void httpStatusCases(String bedrock, String dist) {
+    new Case(
+            "index-unavailable",
+            "The host answers index.json with 404. The finding is named by the address, and no"
+                + " other request is sent.",
+            "R-DIST-16",
+            "R-DIST-39")
         .removed("index.json")
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX)
         .refused(index("unavailable", HOST));
-    new Case("index-status", "The host answers index.json with 500: any status but 200 is unavailable.", "R-DIST-16")
+    new Case(
+            "index-status",
+            "The host answers index.json with 500: any status but 200 is unavailable.",
+            "R-DIST-16")
         .status("index.json", 500)
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX)
         .refused(index("unavailable", HOST));
-    new Case("index-redirect", "A redirect to a path the host serves is not followed: the host receives one request.", "R-DIST-16")
+    new Case(
+            "index-redirect",
+            "A redirect to a path the host serves is not followed: the host receives one request.",
+            "R-DIST-16")
         .redirect("index.json", 302, "/index.json.sig")
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX)
         .refused(index("unavailable", HOST));
-    new Case("signature-status", "The host answers index.json.sig with 500: the index is unsigned, whatever the status.", "R-DIST-16")
+    new Case(
+            "signature-status",
+            "The host answers index.json.sig with 500: the index is unsigned, whatever the status.",
+            "R-DIST-16")
         .status("index.json.sig", 500)
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE)
         .refused(index("unsigned", HOST));
-    new Case("jar-status", "The host answers a jar with 503: unavailable, whatever the status.", "R-DIST-16")
+    new Case(
+            "jar-status",
+            "The host answers a jar with 503: unavailable, whatever the status.",
+            "R-DIST-16")
         .status(servedPath("bedrock"), 503)
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE, request("bedrock"))
         .refused(component("unavailable", bedrock));
-    new Case("signature-unavailable", "The host answers index.json.sig with 404: the index is unsigned.", "R-DIST-16")
+    new Case(
+            "signature-unavailable",
+            "The host answers index.json.sig with 404: the index is unsigned.",
+            "R-DIST-16")
         .removed("index.json.sig")
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE)
         .refused(index("unsigned", HOST));
-    new Case("jar-unavailable", "The host does not serve a jar the index lists, with an AE8020 finding named by the component.", "R-DIST-16", "R-DIST-30")
+    new Case(
+            "jar-unavailable",
+            "The host does not serve a jar the index lists, with an AE8020 finding named by the"
+                + " component.",
+            "R-DIST-16",
+            "R-DIST-30")
         .removed(servedPath("bedrock"))
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE, request("bedrock"))
         .refused(component("unavailable", bedrock));
-    new Case("connection-refused", "Nothing listens at the address: an I/O failure at the address requested, with exit status 4.", "R-DIST-17", "R-DIST-38")
+  }
+
+  private static void connectionRefusedCases(String bedrock, String dist) {
+    new Case(
+            "connection-refused",
+            "Nothing listens at the address: an I/O failure at the address requested, with exit"
+                + " status 4.",
+            "R-DIST-17",
+            "R-DIST-38")
         .config("distribution.json", distribution("http://127.0.0.1:{closed}/", "a".repeat(64)))
         .run("component", "add", bedrock, "--distribution", dist)
-        .ioFailure("http://127.0.0.1:{closed}/index.json", "requesting the server failed: ConnectException");
-    new Case("connection-refused-json", "The same I/O failure as a JSON stream.", "R-DIST-36", "R-DIST-17")
-        .config("distribution.json", distribution("http://127.0.0.1:{closed}/", "a".repeat(64)))
-        .run("--json", "component", "add", bedrock, "--distribution", dist)
-        .prints(started(bedrock) + "{\"event\":\"failed\",\"fault\":{\"kind\":\"io\",\"message\":\"requesting the server failed: ConnectException\",\"path\":\"http://127.0.0.1:{closed}/index.json\"}}\n");
-    find("connection-refused-json").exit = 4;
+        .ioFailure(
+            "http://127.0.0.1:{closed}/index.json",
+            "requesting the server failed: ConnectException");
+    Case json =
+        new Case(
+                "connection-refused-json",
+                "The same I/O failure as a JSON stream.",
+                "R-DIST-36",
+                "R-DIST-17")
+            .config("distribution.json", distribution("http://127.0.0.1:{closed}/", "a".repeat(64)))
+            .run("--json", "component", "add", bedrock, "--distribution", dist)
+            .prints(
+                started(bedrock)
+                    + "{\"event\":\"failed\",\"fault\":{\"kind\":\"io\",\"message\":\"requesting"
+                    + " the server failed:"
+                    + " ConnectException\",\"path\":\"http://127.0.0.1:{closed}/index.json\"}}\n");
+    json.exit = 4;
+  }
 
+  private static void indexReadAndSignatureCases(String bedrock, String dist, byte[] baseIndex)
+      throws Exception {
     byte[] over = padded(baseIndex, 1_048_577);
     indexed(
-        new Case("index-over-limit", "An index of 1,048,577 bytes is refused as too large before it is verified or read, and the signature is not requested.", "R-DIST-18")
+        new Case(
+                "index-over-limit",
+                "An index of 1,048,577 bytes is refused as too large before it is verified or read,"
+                    + " and the signature is not requested.",
+                "R-DIST-18")
             .run("component", "add", bedrock, "--distribution", dist)
             .requests(INDEX)
             .refused(index("too_large", HOST)),
         over);
 
-    new Case("signature-wrong-key", "The index is signed, but by a key the distribution file does not list.", "R-DIST-6", "R-DIST-39")
+    new Case(
+            "signature-wrong-key",
+            "The index is signed, but by a key the distribution file does not list.",
+            "R-DIST-6",
+            "R-DIST-39")
         .config("distribution.json", distribution(HOST, publicKey(stranger)))
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE)
         .refused(index("bad_signature", HOST));
-    byte[] tampered = new String(baseIndex, StandardCharsets.UTF_8).replace("\"1.2.0\"", "\"1.2.1\"").getBytes(StandardCharsets.UTF_8);
-    new Case("signature-tampered", "The host serves an index that differs from the one the signature covers by one character.", "R-DIST-6")
+    byte[] tampered =
+        new String(baseIndex, StandardCharsets.UTF_8)
+            .replace("\"1.2.0\"", "\"1.2.1\"")
+            .getBytes(StandardCharsets.UTF_8);
+    new Case(
+            "signature-tampered",
+            "The host serves an index that differs from the one the signature covers by one"
+                + " character.",
+            "R-DIST-6")
         .served("index.json", tampered)
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE)
@@ -1034,69 +1399,121 @@ public final class DistributionFixtures {
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE)
         .refused(index("bad_signature", HOST));
-    new Case("signature-extra-bytes", "The signature followed by a second line feed, however well it would verify.", "R-DIST-5")
+    new Case(
+            "signature-extra-bytes",
+            "The signature followed by a second line feed, however well it would verify.",
+            "R-DIST-5")
         .served("index.json.sig", good + "\n\n")
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE)
         .refused(index("bad_signature", HOST));
+  }
 
+  private static void indexValidationCases(String bedrock, String dist) throws Exception {
     byte[] notJson = bytes("this is not json\n");
-    new Case("signature-before-parse", "An index that is not JSON and that no listed key signed: the signature is refused first.", "R-DIST-19", "R-DIST-13")
+    new Case(
+            "signature-before-parse",
+            "An index that is not JSON and that no listed key signed: the signature is refused"
+                + " first.",
+            "R-DIST-19",
+            "R-DIST-13")
         .served("index.json", notJson)
         .served("index.json.sig", sign(stranger, notJson) + "\n")
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE)
         .refused(index("bad_signature", HOST));
     indexed(
-        new Case("index-not-json", "An index that is not JSON, signed by a listed key.", "R-DIST-3", "R-DIST-19")
+        new Case(
+                "index-not-json",
+                "An index that is not JSON, signed by a listed key.",
+                "R-DIST-3",
+                "R-DIST-19")
             .run("component", "add", bedrock, "--distribution", dist)
             .requests(INDEX, SIGNATURE)
             .refused(index("not_a_value", HOST)),
         notJson);
     indexed(
-        new Case("index-duplicate-key", "A signed index that is a JSON text but not a value, because it repeats a key.", "R-DIST-3")
+        new Case(
+                "index-duplicate-key",
+                "A signed index that is a JSON text but not a value, because it repeats a key.",
+                "R-DIST-3")
             .run("component", "add", bedrock, "--distribution", dist)
             .requests(INDEX, SIGNATURE)
             .refused(index("not_a_value", HOST)),
         bytes("{\"format\": 1, \"components\": {}, \"components\": {}}\n"));
     indexed(
-        new Case("index-other-format", "A signed index of another format number does not match the schema.", "R-DIST-4")
+        new Case(
+                "index-other-format",
+                "A signed index of another format number does not match the schema.",
+                "R-DIST-4")
             .run("component", "add", bedrock, "--distribution", dist)
             .requests(INDEX, SIGNATURE)
             .refused(index("invalid_members", HOST)),
         bytes(indexText(String.valueOf(JARS.get("bedrock").length), "2")));
     indexed(
-        new Case("index-size-out-of-range", "A signed index that gives a jar a length above 134,217,728.", "R-DIST-4")
+        new Case(
+                "index-size-out-of-range",
+                "A signed index that gives a jar a length above 134,217,728.",
+                "R-DIST-4")
             .run("component", "add", bedrock, "--distribution", dist)
             .requests(INDEX, SIGNATURE)
             .refused(index("invalid_members", HOST)),
         bytes(indexText("134217729", "1")));
+  }
 
+  private static void downloadedJarCases(String bedrock, String dist) {
     byte[] truncated = Arrays.copyOf(JARS.get("bedrock"), 100);
-    new Case("jar-wrong-size", "A jar shorter than the index says. Its fingerprint is wrong too, but the length is checked first.", "R-DIST-26", "R-DIST-30")
+    new Case(
+            "jar-wrong-size",
+            "A jar shorter than the index says. Its fingerprint is wrong too, but the length is"
+                + " checked first.",
+            "R-DIST-26",
+            "R-DIST-30")
         .served(servedPath("bedrock"), truncated)
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE, request("bedrock"))
         .refused(component("wrong_size", bedrock));
-    new Case("jar-longer-than-listed", "A jar one byte longer than the index says is refused on its length too.", "R-DIST-26")
-        .served(servedPath("bedrock"), Arrays.copyOf(JARS.get("bedrock"), JARS.get("bedrock").length + 1))
+    new Case(
+            "jar-longer-than-listed",
+            "A jar one byte longer than the index says is refused on its length too.",
+            "R-DIST-26")
+        .served(
+            servedPath("bedrock"),
+            Arrays.copyOf(JARS.get("bedrock"), JARS.get("bedrock").length + 1))
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE, request("bedrock"))
         .refused(component("wrong_size", bedrock));
-    new Case("jar-fingerprint-mismatch", "A jar of the right length with one byte changed.", "R-DIST-27")
+    new Case(
+            "jar-fingerprint-mismatch",
+            "A jar of the right length with one byte changed.",
+            "R-DIST-27")
         .served(servedPath("bedrock"), flipped(JARS.get("bedrock")))
         .run("component", "add", bedrock, "--distribution", dist)
         .requests(INDEX, SIGNATURE, request("bedrock"))
         .refused(component("fingerprint_mismatch", bedrock));
-    new Case("jar-not-a-zip", "The index lists bytes that are not a zip file, with the right length and fingerprint.", "R-DIST-28")
+    new Case(
+            "jar-not-a-zip",
+            "The index lists bytes that are not a zip file, with the right length and fingerprint.",
+            "R-DIST-28")
         .run("component", "add", "fixture.broken", "--distribution", dist)
         .requests(INDEX, SIGNATURE, request("broken"))
         .refused(component("not_a_component", "fixture.broken"));
-    new Case("jar-id-differs", "The index lists the jar of fixture.bedrock as fixture.mislabeled. The registry's check of the new lock refuses it as wrong_id, placed at the jar, and nothing is written.", "R-DIST-29", "R-DIST-30")
+    new Case(
+            "jar-id-differs",
+            "The index lists the jar of fixture.bedrock as fixture.mislabeled. The registry's check"
+                + " of the new lock refuses it as wrong_id, placed at the jar, and nothing is"
+                + " written.",
+            "R-DIST-29",
+            "R-DIST-30")
         .run("component", "add", "fixture.mislabeled", "--distribution", dist)
         .requests(INDEX, SIGNATURE, request("bedrock"))
         .refused(loaded("wrong_id", "fixture.mislabeled", "bedrock"));
-    new Case("later-jar-fails", "The second jar of a walk does not match its fingerprint. The first was fetched, and nothing is stored and no lock is written.", "R-DIST-27", "R-DIST-30")
+    new Case(
+            "later-jar-fails",
+            "The second jar of a walk does not match its fingerprint. The first was fetched, and"
+                + " nothing is stored and no lock is written.",
+            "R-DIST-27",
+            "R-DIST-30")
         .served(servedPath("infrastructure"), flipped(JARS.get("infrastructure")))
         .run("component", "add", "fixture.transport", "--distribution", dist)
         .requests(INDEX, SIGNATURE, request("transport"), request("infrastructure"))
@@ -1110,15 +1527,37 @@ public final class DistributionFixtures {
   }
 
   private static void lockCases(String bedrock, String dist) {
-    new Case("lock-not-a-value", "A lock that is not a JSON text is refused with the registry's finding before the distribution file is read.", "R-DIST-14")
+    new Case(
+            "lock-changed-during",
+            "A person edits ae.lock while the second of two jars is downloading. Just before the"
+                + " lock is moved into place its bytes differ from those read at the start, so the"
+                + " run writes no ae.lock and is refused, named by the first component it met.",
+            "R-DIST-41")
+        .during(servedPath("bedrock"), "ae.lock", lockOf("acme.first", "sha256:" + "7".repeat(64)))
+        .run("component", "add", "fixture.earthworks", "--version", "1.2.0", "--distribution", dist)
+        .requests(INDEX, SIGNATURE, request("earthworks12"), request("bedrock"))
+        .refused(component("lock_changed", "fixture.earthworks"));
+    new Case(
+            "lock-not-a-value",
+            "A lock that is not a JSON text is refused with the registry's finding before the"
+                + " distribution file is read.",
+            "R-DIST-14")
         .site("ae.lock", "[\n")
         .run("component", "add", bedrock, "--distribution", dist)
         .refused(lockFile("not_a_value"));
-    new Case("lock-invalid-members", "A lock with no libraries member does not match its schema.", "R-DIST-14")
+    new Case(
+            "lock-invalid-members",
+            "A lock with no libraries member does not match its schema.",
+            "R-DIST-14")
         .site("ae.lock", "{\"components\": {}}\n")
         .run("component", "add", bedrock, "--distribution", dist)
         .refused(lockFile("invalid_members"));
-    new Case("lock-before-config", "A refused lock and a distribution file that cannot be read: the lock is refused first.", "R-DIST-13", "R-DIST-14")
+    new Case(
+            "lock-before-config",
+            "A refused lock and a distribution file that cannot be read: the lock is refused"
+                + " first.",
+            "R-DIST-13",
+            "R-DIST-14")
         .site("ae.lock", "[\n")
         .run("component", "add", bedrock, "--distribution", "{config}/missing.json")
         .refused(lockFile("not_a_value"));

@@ -229,7 +229,6 @@ public final class TimeLoops {
     throw new IllegalStateException("no array member " + name);
   }
 
-
   /// One stage: how long its `ae` process took and what it wrote to standard output.
   private record Stage(String name, long nanos, String output) {
     long millis() {
@@ -249,6 +248,13 @@ public final class TimeLoops {
     }
   }
 
+  private record PlanInputs(String registryDigest, String snapshotDigest) {}
+
+  private record AppliedLoop(
+      PlanInputs inputs, Stage registry, Stage snapshot, Stage plan, ApplyRun apply, long nanos) {}
+
+  private record RenderedLoop(Stage plan, Stage render, long nanos, long pngBytes) {}
+
   private String run() throws Exception {
     prepareSite(SIDE_CHUNKS);
     int cx = Integer.parseInt(options.get("cx"));
@@ -260,78 +266,62 @@ public final class TimeLoops {
     String firstBlock = edits.get(0);
     String secondBlock = edits.get(1);
 
-    // First loop: save the edit, fetch, plan, apply.
+    // Saving the design is outside the measured interval of each loop.
     save(firstBlock);
+    AppliedLoop first = measureApplyLoop(cx, cz);
+
+    // Both edits differ from the pre-apply snapshot in every cell, so the render loop can reuse it.
+    save(secondBlock);
+    RenderedLoop second = measureRenderLoop(first.inputs());
+    return loopReport(firstBlock, secondBlock, first, second);
+  }
+
+  private AppliedLoop measureApplyLoop(int cx, int cz) throws Exception {
     long begun = System.nanoTime();
-    Stage registry =
-        ae(
-            "fetch registry",
-            "fetch",
-            "registry",
-            "--servers",
-            servers.toString(),
-            "--server",
-            options.get("sandbox"));
-    Stage snapshot =
-        ae(
-            "fetch snapshot",
-            "fetch",
-            "snapshot",
-            "--servers",
-            servers.toString(),
-            "--server",
-            options.get("sandbox"),
-            "--dimension",
-            "minecraft:overworld",
-            "--cx",
-            Integer.toString(cx),
-            "--cz",
-            Integer.toString(cz),
-            "--count-x",
-            Integer.toString(SIDE_CHUNKS),
-            "--count-z",
-            Integer.toString(SIDE_CHUNKS));
-    String registryDigest = digest(registry);
-    String snapshotDigest = digest(snapshot);
-    Stage plan =
-        ae(
-            "plan",
-            "plan",
-            "--snapshot",
-            snapshotDigest.substring(0, 16),
-            "--registry",
-            registryDigest.substring(0, 16));
+    Stage registry = fetchRegistry();
+    Stage snapshot = fetchSnapshot("fetch snapshot", cx, cz);
+    var inputs = new PlanInputs(digest(registry), digest(snapshot));
+    Stage plan = plan(inputs);
     String planId = string(plan.finished(), "plan_id");
     ApplyRun apply = apply(planId);
-    long firstNanos = System.nanoTime() - begun;
+    long nanos = System.nanoTime() - begun;
+    return new AppliedLoop(inputs, registry, snapshot, plan, apply, nanos);
+  }
 
-    // Second loop: save the other edit, plan against the snapshot the first loop stored, which is
-    // from before its apply, so the block differs from what that snapshot holds in every cell.
-    save(secondBlock);
-    begun = System.nanoTime();
-    Stage planAgain =
-        ae(
-            "plan",
-            "plan",
-            "--snapshot",
-            snapshotDigest.substring(0, 16),
-            "--registry",
-            registryDigest.substring(0, 16));
-    String planIdAgain = string(planAgain.finished(), "plan_id");
+  private RenderedLoop measureRenderLoop(PlanInputs inputs)
+      throws IOException, InterruptedException {
+    long begun = System.nanoTime();
+    Stage plan = plan(inputs);
+    String planId = string(plan.finished(), "plan_id");
     Stage render =
         ae(
             "render",
             "render",
-            planIdAgain,
+            planId,
             "--assets",
             options.get("assets"),
             "--view",
             "iso",
             "--image",
             "change");
-    long secondNanos = System.nanoTime() - begun;
+    long nanos = System.nanoTime() - begun;
     long png = Files.size(site.resolve(string(render.finished(), "path")));
+    return new RenderedLoop(plan, render, nanos, png);
+  }
 
+  private Stage plan(PlanInputs inputs) throws IOException, InterruptedException {
+    return ae(
+        "plan",
+        "plan",
+        "--snapshot",
+        inputs.snapshotDigest().substring(0, 16),
+        "--registry",
+        inputs.registryDigest().substring(0, 16));
+  }
+
+  private String loopReport(
+      String firstBlock, String secondBlock, AppliedLoop first, RenderedLoop second) {
+    ApplyRun apply = first.apply();
     var json = new StringBuilder("{\n");
     json.append("  \"machine\": ").append(quote(options.get("machine"))).append(",\n");
     json.append("  \"java\": ").append(quote(System.getProperty("java.version"))).append(",\n");
@@ -340,23 +330,23 @@ public final class TimeLoops {
     json.append("  \"edit_qs7\": ").append(quote(firstBlock)).append(",\n");
     json.append("  \"edit_qs8\": ").append(quote(secondBlock)).append(",\n");
     json.append("  \"qs7\": {\n");
-    json.append("    \"cells\": ").append(apply.cells).append(",\n");
-    json.append("    \"cells_within_limit\": ").append(apply.cells <= MAX_CELLS).append(",\n");
+    json.append("    \"cells\": ").append(apply.cells()).append(",\n");
+    json.append("    \"cells_within_limit\": ").append(apply.cells() <= MAX_CELLS).append(",\n");
     json.append("    \"limit_ms\": 30000,\n");
-    json.append("    \"total_ms\": ").append(firstNanos / 1_000_000).append(",\n");
+    json.append("    \"total_ms\": ").append(first.nanos() / 1_000_000).append(",\n");
     json.append("    \"stages_ms\": {");
-    json.append("\"fetch_registry\": ").append(registry.millis());
-    json.append(", \"fetch_snapshot\": ").append(snapshot.millis());
-    json.append(", \"plan\": ").append(plan.millis());
-    json.append(", \"apply\": ").append(apply.stage.millis()).append("},\n");
+    json.append("\"fetch_registry\": ").append(first.registry().millis());
+    json.append(", \"fetch_snapshot\": ").append(first.snapshot().millis());
+    json.append(", \"plan\": ").append(first.plan().millis());
+    json.append(", \"apply\": ").append(apply.stage().millis()).append("},\n");
     json.append("    \"apply_detail\": ").append(apply.detail()).append("\n  },\n");
     json.append("  \"qs8\": {\n");
     json.append("    \"limit_ms\": 20000,\n");
-    json.append("    \"total_ms\": ").append(secondNanos / 1_000_000).append(",\n");
+    json.append("    \"total_ms\": ").append(second.nanos() / 1_000_000).append(",\n");
     json.append("    \"stages_ms\": {");
-    json.append("\"plan\": ").append(planAgain.millis());
-    json.append(", \"render\": ").append(render.millis()).append("},\n");
-    json.append("    \"png_bytes\": ").append(png).append("\n  }\n}");
+    json.append("\"plan\": ").append(second.plan().millis());
+    json.append(", \"render\": ").append(second.render().millis()).append("},\n");
+    json.append("    \"png_bytes\": ").append(second.pngBytes()).append("\n  }\n}");
     return json.toString();
   }
 
@@ -370,15 +360,7 @@ public final class TimeLoops {
     int cz = Integer.parseInt(options.get("cz"));
     write("design.ae", qs6Design(cx, cz));
 
-    Stage registry =
-        ae(
-            "fetch registry",
-            "fetch",
-            "registry",
-            "--servers",
-            servers.toString(),
-            "--server",
-            options.get("sandbox"));
+    Stage registry = fetchRegistry();
     Stage snapshot =
         ae(
             "fetch snapshot",
@@ -662,30 +644,45 @@ public final class TimeLoops {
             .formatted(minX, minZ, minX + side - 1, minZ + side - 1));
   }
 
+  private Stage fetchRegistry() throws IOException, InterruptedException {
+    return ae(
+        "fetch registry",
+        "fetch",
+        "registry",
+        "--servers",
+        servers.toString(),
+        "--server",
+        options.get("sandbox"));
+  }
+
+  private Stage fetchSnapshot(String stage, int cx, int cz)
+      throws IOException, InterruptedException {
+    return ae(
+        stage,
+        "fetch",
+        "snapshot",
+        "--servers",
+        servers.toString(),
+        "--server",
+        options.get("sandbox"),
+        "--dimension",
+        "minecraft:overworld",
+        "--cx",
+        Integer.toString(cx),
+        "--cz",
+        Integer.toString(cz),
+        "--count-x",
+        Integer.toString(SIDE_CHUNKS),
+        "--count-z",
+        Integer.toString(SIDE_CHUNKS));
+  }
+
   /// The two edits of a run: the first two of `EDITS` that the layer holds in no cell, read from a
   /// snapshot of the box fetched before the clock starts. A block the layer does not hold differs
   /// in every cell, so the plan has cells to write whatever the world holds and whatever an earlier
   /// run did, an interrupted one included.
   private List<String> chooseEdits(int cx, int cz) throws IOException, InterruptedException {
-    Stage read =
-        ae(
-            "read the layer",
-            "fetch",
-            "snapshot",
-            "--servers",
-            servers.toString(),
-            "--server",
-            options.get("sandbox"),
-            "--dimension",
-            "minecraft:overworld",
-            "--cx",
-            Integer.toString(cx),
-            "--cz",
-            Integer.toString(cz),
-            "--count-x",
-            Integer.toString(SIDE_CHUNKS),
-            "--count-z",
-            Integer.toString(SIDE_CHUNKS));
+    Stage read = fetchSnapshot("read the layer", cx, cz);
     Path stored = site.resolve(string(read.finished(), "path"));
     JsonObject snapshot = object(Files.readString(stored, StandardCharsets.UTF_8));
     long first = (Long.parseLong(options.get("y")) - integer(snapshot, "min_y")) * 256;
