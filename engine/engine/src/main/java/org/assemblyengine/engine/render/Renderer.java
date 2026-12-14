@@ -43,6 +43,8 @@ import org.assemblyengine.engine.render.raster.Scene;
 import org.assemblyengine.engine.render.raster.View;
 import org.assemblyengine.engine.store.SnapshotLoad;
 import org.assemblyengine.engine.store.SnapshotStore;
+import org.assemblyengine.engine.store.StoredFindings;
+import org.assemblyengine.world.snapshot.SnapshotTiles;
 
 /// Renders one image of a plan and adds or replaces its entry and image file in the plan's
 /// `renders/`.
@@ -51,7 +53,7 @@ import org.assemblyengine.engine.store.SnapshotStore;
 /// follow the same order:
 ///
 /// 1. Read the plan and check that it has the view (`render`).
-/// 2. Read the stored snapshot the plan was compiled against (`snapshot`).
+/// 2. Read the stored snapshot the plan was compiled against and check its dimension (`snapshot`).
 /// 3. Open the asset archive (`assets`).
 /// 4. Check `renders/` against the rules files at rest allow (`directory`). One that breaks a rule
 ///    is replaced by this run's entry and image alone, and the files it held when the run listed it
@@ -103,20 +105,23 @@ public final class Renderer {
     };
   }
 
-  /// Reads the stored snapshot, which is the file named by the digest of the manifest's
-  /// `info.snapshot`.
+  /// Binds the stored snapshot named by the plan's `info.snapshot`. A plan blocked by a dimension
+  /// mismatch can still declare a view with a frame, so check the dimension before opening assets.
   private RenderOutcome snapshot(PlanReading.Accepted plan, RenderRequest request)
       throws EngineIoException {
     String digest = new Fingerprint(plan.origin().snapshot()).digits();
     return switch (new SnapshotStore(site).loadSnapshot(new DigestPrefix(digest))) {
-      case Outcome.Done<SnapshotLoad> loaded -> assets(plan, loaded.value(), request);
+      case Outcome.Done<SnapshotLoad>(var loaded)
+          when !plan.dimension().equals(loaded.snapshot().dimension()) ->
+          refuse(StoredFindings.otherDimension(loaded, digest));
+      case Outcome.Done<SnapshotLoad>(var loaded) -> assets(plan, loaded.snapshot(), request);
       case Outcome.Refused<SnapshotLoad> unusable -> new RenderOutcome.Refused(unusable.findings());
     };
   }
 
   /// Opens the asset archive, which must be a zip file whose entries have distinct names.
   private RenderOutcome assets(
-      PlanReading.Accepted plan, SnapshotLoad snapshot, RenderRequest request)
+      PlanReading.Accepted plan, SnapshotTiles snapshot, RenderRequest request)
       throws EngineIoException {
     return switch (AssetArchive.open(request.assets(), site.resolve(request.assets()))) {
       case Outcome.Refused<AssetArchive> refused -> new RenderOutcome.Refused(refused.findings());
@@ -124,7 +129,7 @@ public final class Renderer {
           directory(
               new RenderInputs(
                   plan,
-                  snapshot.snapshot(),
+                  snapshot,
                   opened.value().fingerprint(),
                   new CellDrawings(
                       opened.value().entries(), biomes(request.planId(), opened.value()))),

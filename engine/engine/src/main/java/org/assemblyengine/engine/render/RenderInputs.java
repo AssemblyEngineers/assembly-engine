@@ -25,7 +25,7 @@ import org.assemblyengine.world.snapshot.SnapshotTiles;
 ///
 /// @param plan the plan the run renders
 /// @param snapshot the stored snapshot, or the manifest with its tiles, whose content hash is the
-///   plan's `info.snapshot`
+///   plan's `info.snapshot` and whose dimension matches the plan
 /// @param assets the fingerprint of the asset archive
 /// @param drawings how the archive draws a cell with content
 record RenderInputs(

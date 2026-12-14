@@ -31,9 +31,12 @@ import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.ImageKind;
+import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.core.Planned;
 import org.assemblyengine.engine.core.RenderOutcome;
 import org.assemblyengine.engine.core.RenderRequest;
+import org.assemblyengine.engine.plan.Planner;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.render.raster.Frame;
 import org.assemblyengine.engine.render.raster.Scene;
@@ -44,6 +47,8 @@ import org.assemblyengine.engine.store.StoredNames;
 import org.assemblyengine.sync.protocol.Position;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /// Pins `ae render` as a run of the engine: the six images of the one-box plan, what `renders/`
 /// holds after one run and after several, that a run is deterministic, that a failed view is
@@ -331,6 +336,19 @@ class RendererTest {
             + "\"image\":\"change\",\"view\":\"top\"}],\"plan_id\":\"p-134c9191082767f0\"}",
         Files.readString(site.resolve(renders).resolve("renders.json"), StandardCharsets.UTF_8));
     assertEquals(List.of("renders.json"), names(site.resolve(renders)));
+  }
+
+  @Test
+  void rendersADeclaredViewWithoutCellsWhenTheSnapshotIsOfThePlansDimension() throws IOException {
+    RenderFixtures.lay(RenderFixtures.RENDERS.resolve("inputs/unchanged-view"), site);
+    String plan = names(site.resolve(".ae/plans")).getFirst();
+    assertTrue(Files.notExists(site.resolve(".ae/plans/" + plan + "/cells")));
+
+    var rendered =
+        assertInstanceOf(RenderOutcome.Rendered.class, render(plan, "ground", ImageKind.AFTER));
+
+    assertEquals(".ae/plans/" + plan + "/renders/ground.after.png", rendered.path());
+    assertTrue(Files.isRegularFile(site.resolve(rendered.path())));
   }
 
   @Test
@@ -667,6 +685,38 @@ class RendererTest {
         missing.findings());
 
     Files.write(snapshot, bytes);
+    assertEquals(before, files());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"assets.zip", "missing.zip"})
+  void refusesADeclaredViewOfAnotherDimensionBeforeOpeningAssets(String assets) throws IOException {
+    Path fixtures = Path.of(System.getProperty("assembly.fixtureRoot"));
+    RenderFixtures.lay(RenderFixtures.ONE_BOX, site);
+    RenderFixtures.copyTree(fixtures.resolve("plan/blocking-other-dimension/site"), site);
+    Files.copy(fixtures.resolve("plan-directory/views/views.ae"), site.resolve("views.ae"));
+    var snapshot = StoredNames.selector(site.resolve(StoredKind.SNAPSHOT.directory()));
+    var registry = StoredNames.selector(site.resolve(StoredKind.REGISTRY.directory()));
+    var planned = new Planner(site, Fingerprint.of(new byte[0]).text()).plan(snapshot, registry);
+    var published =
+        assertInstanceOf(Planned.class, assertInstanceOf(Outcome.Done.class, planned).value());
+    var finding =
+        new Finding.Named(
+            Code.STORED_FILE,
+            Cause.OTHER_DIMENSION,
+            new Place.WholeFile(StoredKind.SNAPSHOT.path(snapshot.digits())),
+            snapshot.digits());
+    assertEquals(List.of(finding), published.findings());
+    assertTrue(Files.notExists(site.resolve(published.path()).resolve("cells")));
+    Map<String, String> before = files();
+
+    var refused =
+        assertInstanceOf(
+            RenderOutcome.Refused.class,
+            new Renderer(site)
+                .render(new RenderRequest(published.planId(), assets, "hall", ImageKind.AFTER)));
+
+    assertEquals(List.of(finding), refused.findings());
     assertEquals(before, files());
   }
 
