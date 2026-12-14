@@ -183,19 +183,16 @@ public final class CellPlanner {
   /// @param registry the registry dump
   public record Stored(SnapshotTiles snapshot, Registry registry) {}
 
+  private final SiteInput input;
+  private final Stored stored;
+  private final FamilyDeclarations families;
+  private final Conditions conditions;
   private final Registry registry;
   private final Map<String, String> payloads;
   private final PartPayloads partPayloads;
   private final Equality equality;
   private final SnapshotView view;
   private final List<Box> protections;
-  private final Set<Position> claimed;
-  private final Reports reports;
-  private final Digests reportDigests;
-
-  /// The elements whose rules and report contributors read a required setting the site wrote no
-  /// block for.
-  private final SettingRefusals refusals = new SettingRefusals();
 
   /// The `cells` elements of the site that take part: those that own `core:base`. A `cells` element
   /// that does not sets no cell.
@@ -212,17 +209,17 @@ public final class CellPlanner {
 
   /// A planner of one site's elements against what the snapshot and the registry dump give.
   private CellPlanner(
-      SiteInput input, Stored stored, FamilyDeclarations families, Declared declared) {
+      SiteInput input, Stored stored, FamilyDeclarations families, Conditions conditions) {
+    this.input = input;
+    this.stored = stored;
+    this.families = families;
+    this.conditions = conditions;
     Site site = input.site();
     this.registry = stored.registry();
     this.payloads = families.payloads();
     this.equality = new Equality(families.masks());
     this.view = WorldFaults.view(stored.snapshot());
     this.protections = site.protections();
-    this.claimed = input.claimed();
-
-    this.reports = declared.reports();
-    this.reportDigests = new Digests(site.extensions(), reports.data().files());
     this.elements = site.setting();
     this.partPayloads = new PartPayloads(registry, families.payloads(), families.designSets());
     this.composition =
@@ -239,10 +236,10 @@ public final class CellPlanner {
         new CellFindings(
             prediction,
             setting,
-            declared.conditions(),
-            declared.rules(),
-            new Digests(site.extensions(), declared.rules().data().files()),
-            refusals);
+            conditions,
+            Rules.NONE,
+            new Digests(List.of(), Map.of()),
+            new SettingRefusals());
   }
 
   /// Plans the cells of a site against the stored world, with the families' declarations and what
@@ -255,7 +252,8 @@ public final class CellPlanner {
   ///   composed
   public static Planned plan(
       SiteInput input, Stored stored, FamilyDeclarations families, Declared declared) {
-    return new CellPlanner(input, stored, families, declared).plan(input.lowered()).planned();
+    return place(input, stored, families, declared.conditions())
+        .evaluatePlan(declared.rules(), declared.reports());
   }
 
   /// What a plan and its design cells are. The design cells are worked out when asked for, from
@@ -275,29 +273,105 @@ public final class CellPlanner {
   /// design cells beside the plan.
   public static Designed planWithDesign(
       SiteInput input, Stored stored, FamilyDeclarations families, Declared declared) {
-    var planner = new CellPlanner(input, stored, families, declared);
-    Result result = planner.plan(input.lowered());
-
-    DesignRecipe recipe =
-        RecipeCapture.of(
-            planner.elements,
-            Lowered.composed(input.lowered()),
-            planner.composition,
-            planner.setting.boxNames(),
-            planner.setting.extensionNames(),
-            result.held(),
-            stored,
-            families);
-    return new Designed(result.planned(), recipe, planner.view, result.writerOf());
+    return place(input, stored, families, declared.conditions())
+        .evaluate(declared.rules(), declared.reports());
   }
 
-  /// The plan and the elements held out of it.
-  ///
-  /// @param held the names of the elements with a finding of `AE3004` or `AE5001`
-  private record Result(Planned planned, Set<String> held, Function<WriteCell, Writer> writerOf) {}
+  /// Places the cells and checks physical constraints and declared conditions before running any
+  /// rule or report contributor. The resulting writes and confirms locate the index records to
+  /// read, and the findings and design remain available if that read refuses.
+  public static Placement place(
+      SiteInput input, Stored stored, FamilyDeclarations families, Conditions conditions) {
+    return new CellPlanner(input, stored, families, conditions).place();
+  }
+
+  /// The composed cells and held elements of one placement. Rules and report contributors see this
+  /// placement's cells without changing them or which elements are held.
+  public final class Placement {
+    private final Round round;
+    private final Set<String> held;
+    private final Map<String, Place.Position> places;
+    private final Planned preliminary;
+
+    /// Takes ownership of the completed round and its attribution for read-only evaluation.
+    private Placement(
+        Round round, Set<String> held, Map<String, Place.Position> places, Planned preliminary) {
+      this.round = round;
+      this.held = held;
+      this.places = places;
+      this.preliminary = preliminary;
+    }
+
+    /// The ordered cells and findings available before evaluating rules and reports.
+    public Planned preliminary() {
+      return preliminary;
+    }
+
+    /// Places the cells again only if the index changes the claims this placement used.
+    public Placement withClaims(Set<Position> claimed) {
+      return input.claimed().equals(claimed)
+          ? this
+          : place(
+              new SiteInput(input.site(), input.lowered(), claimed), stored, families, conditions);
+    }
+
+    /// Captures the design without expanding its cells, including which elements are held.
+    public DesignRecipe design() {
+      return RecipeCapture.of(
+          elements,
+          Lowered.composed(input.lowered()),
+          composition,
+          setting.boxNames(),
+          setting.extensionNames(),
+          held,
+          stored,
+          families);
+    }
+
+    /// Evaluates rules and report contributors against this placement after ownership is known.
+    public Designed evaluate(Rules rules, Reports reports) {
+      Planned planned = evaluatePlan(rules, reports);
+      // The writers are parallel to the writes in element order, before the bottom-up sort.
+      List<WriteCell> writes = round.cells();
+      List<Writer> writers = round.writers();
+      return new Designed(planned, design(), view, write -> writerOf(writes, writers, write));
+    }
+
+    /// Shares setting refusals across rules and reports within one evaluation.
+    private Planned evaluatePlan(Rules rules, Reports reports) {
+      if (rules.registered().isEmpty() && reports.registered().isEmpty()) {
+        return preliminary;
+      }
+
+      var refusals = new SettingRefusals();
+      var findings = new ArrayList<>(preliminary.findings());
+      if (!rules.registered().isEmpty()) {
+        var ruleFindings =
+            new CellFindings(
+                prediction,
+                setting,
+                Conditions.NONE,
+                rules,
+                new Digests(input.site().extensions(), rules.data().files()),
+                refusals);
+        findings.addAll(ruleFindings.rules(input.lowered(), round, held, places));
+      }
+
+      // Both rules and contributors can refuse a required setting read. The first refusal wins.
+      SortedMap<String, byte[]> files = reports(this, reports, refusals);
+      refuseSettingElements(findings, places, refusals);
+      return new Planned(
+          preliminary.cells(),
+          preliminary.confirms(),
+          preliminary.conflicts(),
+          SiteCheck.orderedByMessage(findings),
+          files);
+    }
+  }
 
   /// Plans each element, and gives the findings of the ones that have any.
-  private Result plan(List<Lowered> lowered) {
+  private Placement place() {
+    List<Lowered> lowered = input.lowered();
     var causes = new TreeMap<String, List<Cause>>(CodePointOrder.INSTANCE);
     var places = new TreeMap<String, Place.Position>(CodePointOrder.INSTANCE);
     findSettingElements(elements, Lowered.composed(lowered), causes, places);
@@ -323,34 +397,18 @@ public final class CellPlanner {
     var findings = new ArrayList<>(round.findings());
     findings.addAll(cellFindings.physical(round, places));
     findings.addAll(cellFindings.conditions(elements, lowered, round, held, places));
-    findings.addAll(cellFindings.rules(lowered, round, held, places));
     findings.addAll(conflictFindings(places));
 
-    List<WriteCell> writes = round.cells();
-    List<Writer> writers = round.writers();
-
-    // Elements are planned one after another, so the cells of two are not yet in one order.
-    round =
-        new Round(
-            round.cells().stream().sorted(PlanCell.BOTTOM_UP).toList(),
-            round.confirms().stream().sorted(PlanCell.BOTTOM_UP).toList(),
-            round.findings(),
-            round.claiming(),
-            round.writers());
-
-    // The contributors are called last, so the refusals the rules and they recorded are known now.
-    SortedMap<String, byte[]> files = reports(lowered, round, held);
-    refuseSettingElements(findings, places);
-
+    // The round keeps writes and writers in element order for attribution.
     var planned =
         new Planned(
-            round.cells(),
-            round.confirms(),
+            round.cells().stream().sorted(PlanCell.BOTTOM_UP).toList(),
+            round.confirms().stream().sorted(PlanCell.BOTTOM_UP).toList(),
             conflictCells(),
             SiteCheck.orderedByMessage(findings),
-            files);
+            Collections.emptySortedMap());
 
-    return new Result(planned, held, write -> writerOf(writes, writers, write));
+    return new Placement(round, held, places, planned);
   }
 
   /// Locates a refused write without indexing all writes on the successful planning path.
@@ -387,7 +445,8 @@ public final class CellPlanner {
   /// Gives a finding of `AE3510` to each element a rule or a report contributor refused by a read
   /// of a required setting, placed at the element, and removes its unchanged and skipped-fill
   /// warnings. Neither warning describes the outcome of a refused element.
-  private void refuseSettingElements(List<Finding> findings, Map<String, Place.Position> places) {
+  private static void refuseSettingElements(
+      List<Finding> findings, Map<String, Place.Position> places, SettingRefusals refusals) {
     findings.removeIf(finding ->
         (finding.code() == Code.PLAN_UNCHANGED || finding.code() == Code.PLAN_FILL_SKIPPED)
             && finding instanceof Finding.Named named
@@ -546,7 +605,7 @@ public final class CellPlanner {
 
             if (!held.contains(extension.name())
                 && cells.subList(written, cells.size()).stream()
-                    .anyMatch(cell -> claimed.contains(cell.at()))) {
+                    .anyMatch(cell -> input.claimed().contains(cell.at()))) {
               claiming.add(extension.name());
             }
 
@@ -839,19 +898,21 @@ public final class CellPlanner {
   /// @throws NullPointerException when a contributor returns null
   /// @throws IllegalArgumentException when a report holds a value canonical JSON forbids or nests
   ///   too deep, or a file is too large
-  private SortedMap<String, byte[]> reports(List<Lowered> lowered, Round round, Set<String> held) {
+  private SortedMap<String, byte[]> reports(
+      Placement placement, Reports reports, SettingRefusals refusals) {
     var files = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
     if (reports.registered().isEmpty()) {
       return files;
     }
 
     var elements = new TreeMap<String, Lowered.Composed>(CodePointOrder.INSTANCE);
-    for (Lowered.Composed element : Lowered.composed(lowered)) {
-      if (!held.contains(element.element().name())) {
+    for (Lowered.Composed element : Lowered.composed(input.lowered())) {
+      if (!placement.held.contains(element.element().name())) {
         elements.put(element.element().name(), element);
       }
     }
 
+    var digests = new Digests(input.site().extensions(), reports.data().files());
     var written = new TreeMap<String, SortedMap<String, JsonValue>>(CodePointOrder.INSTANCE);
     for (Lowered.Composed element : elements.values()) {
       String name = element.element().name();
@@ -867,7 +928,7 @@ public final class CellPlanner {
       }
 
       var planned = new TreeMap<Position, BlockState>(BOTTOM_UP);
-      for (WriteCell cell : round.cells()) {
+      for (WriteCell cell : placement.preliminary.cells()) {
         boolean owns = cell.owner().filter(owner -> owner.element().equals(name)).isPresent();
         if (owns || cell.coOwners().contains(name)) {
           planned.put(cell.at(), new BlockState(cell.to().block(), cell.to().properties()));
@@ -885,7 +946,7 @@ public final class CellPlanner {
                 element.element(),
                 contributor.members(),
                 contributor.reads(),
-                reportDigests,
+                digests,
                 reports.data(),
                 reports.settings().reads(element.element(), refusals),
                 contributor.presentation());
@@ -894,7 +955,7 @@ public final class CellPlanner {
         SortedMap<String, JsonValue> members =
             written.computeIfAbsent(
                 contributor.path(), _ -> new TreeMap<>(CodePointOrder.INSTANCE));
-        contribution(contributor, given, planned, name)
+        contribution(contributor, given, planned, name, refusals)
             .ifPresent(report -> members.put(name, Reports.json(report)));
       }
     }
@@ -908,11 +969,12 @@ public final class CellPlanner {
   /// wrote no block for and let the exception of that read leave it. The read refused the element
   /// in `refusals`, so the call ends, the element has no report from it and the compile goes on.
   /// Any other exception ends the plan.
-  private Optional<Report> contribution(
+  private static Optional<Report> contribution(
       Reports.Registered contributor,
       ElementBlock given,
       SortedMap<Position, BlockState> planned,
-      String name) {
+      String name,
+      SettingRefusals refusals) {
     refusals.begin();
     try {
       return Optional.of(

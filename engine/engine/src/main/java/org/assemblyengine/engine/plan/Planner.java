@@ -89,8 +89,8 @@ import org.jspecify.annotations.Nullable;
 ///
 /// A compile runs these steps in order: load the components and block packs, compile the site
 /// against their element kinds, lower the extension elements, plan the cells, read the ownership
-/// index for the elements to release and the claims that would clash (planning again when a claim
-/// or a rule needs a second pass), order and stage the write cells, and build the plan files.
+/// index for releases and conflicting claims, plan the cells again if claims must be held, evaluate
+/// rules and reports, order and stage the write cells, and build the plan files.
 public final class Planner {
   /// The mask of a block that names nothing the game owns.
   private static final Mask NO_MASK = new Mask(List.of(), List.of(), List.of());
@@ -997,10 +997,9 @@ public final class Planner {
       Supplier<DesignCells> design) {}
 
   /// Plans the cells of the compiled site, lowering its extension elements first and reading the
-  /// ownership index for the releases once the cells are known. The conditions run on both passes
-  /// over the elements, the rules and the report contributors on the final one alone. A snapshot of
-  /// another dimension than the site's gives no content for its cells, so the plan has none and
-  /// blocks, and no lowerer runs.
+  /// ownership index once the cells are known. Rules and report contributors see the placement
+  /// after the index's claims are held. A snapshot of another dimension than the site's gives no
+  /// content for its cells, so the plan has none and blocks, and no lowerer runs.
   private Placement place(
       Compiling compiling, Site compiled, CellPlanner.Declared declared, Preflight checked)
       throws EngineIoException {
@@ -1048,37 +1047,21 @@ public final class Planner {
     checked.recordStaleRefusals(lowered);
 
     var world = new CellPlanner.Stored(stored.snapshot(), stored.registry());
-    var firstPass = new CellPlanner.Declared(declared.conditions(), Rules.NONE, Reports.NONE);
-    CellPlanner.Designed first =
-        CellPlanner.planWithDesign(
-            new CellPlanner.SiteInput(compiled, lowered), world, families, firstPass);
+    CellPlanner.Placement first =
+        CellPlanner.place(
+            new CellPlanner.SiteInput(compiled, lowered), world, families, declared.conditions());
 
-    return switch (owned(compiled, first.planned())) {
+    return switch (owned(compiled, first.preliminary())) {
       case Outcome.Refused<Cells> refused ->
           new Placement(
               refused.refusedAs(),
-              first.planned().findings(),
+              first.preliminary().findings(),
               Optional.of(lowered),
               first.design());
       case Outcome.Done<Cells> done -> {
         Cells ownership = done.value();
-        // The rules and the report contributors run on the final pass alone, once the elements
-        // the
-        // index claims are held. They change no cell, so the first pass is the final one only
-        // when
-        // the components registered no rule and no contributor and the index claims nothing.
-        boolean firstPassIsFinal =
-            ownership.claimed().isEmpty()
-                && components.rules().isEmpty()
-                && components.reports().isEmpty();
         CellPlanner.Designed finalPass =
-            firstPassIsFinal
-                ? first
-                : CellPlanner.planWithDesign(
-                    new CellPlanner.SiteInput(compiled, lowered, ownership.claimed()),
-                    world,
-                    families,
-                    declared);
+            first.withClaims(ownership.claimed()).evaluate(declared.rules(), declared.reports());
 
         Outcome<Placed> ordered = ordered(stored, families, finalPass, ownership, ruleMargin);
         yield new Placement(

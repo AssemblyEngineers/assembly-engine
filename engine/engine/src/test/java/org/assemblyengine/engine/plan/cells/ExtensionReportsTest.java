@@ -2,6 +2,7 @@ package org.assemblyengine.engine.plan.cells;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -14,6 +15,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.plan.PlanData;
@@ -69,20 +72,24 @@ class ExtensionReportsTest {
       Registry registry,
       Map<String, List<String>> merges,
       Lowered... lowered) {
+    return CellPlanner.plan(
+        siteInput(List.of(lowered)),
+        new CellPlanner.Stored(FLOOR, registry),
+        new FamilyDeclarations(Map.of(), Map.of(), Map.of(), Map.of(), Set.of(), merges, Map.of()),
+        new CellPlanner.Declared(Conditions.NONE, rules, reports));
+  }
+
+  /// The site has only the extension elements supplied by each test, with no claims held yet.
+  private static CellPlanner.SiteInput siteInput(List<Lowered> lowered) {
     var site =
         new Site(
             "minecraft:overworld",
             PlanData.BOUNDS,
             List.of(),
-            java.util.Arrays.stream(lowered).map(Lowered::element).toList(),
+            lowered.stream().map(Lowered::element).toList(),
             List.of(),
             List.of());
-
-    return CellPlanner.plan(
-        new CellPlanner.SiteInput(site, List.of(lowered)),
-        new CellPlanner.Stored(FLOOR, registry),
-        new FamilyDeclarations(Map.of(), Map.of(), Map.of(), Map.of(), Set.of(), merges, Map.of()),
-        new CellPlanner.Declared(Conditions.NONE, rules, reports));
+    return new CellPlanner.SiteInput(site, lowered);
   }
 
   // The registry of `PlanData.supported()` with a block of two boolean properties a family may
@@ -135,8 +142,12 @@ class ExtensionReportsTest {
 
   private static Lowered.Composed element(
       Site.Extension extension, String block, Position... cells) {
-    var owner =
-        new PlanCell.Owner(extension.name(), new PlanCell.Role("reports:body", "body", false));
+    return element(extension, block, new PlanCell.Role("reports:body", "body", false), cells);
+  }
+
+  private static Lowered.Composed element(
+      Site.Extension extension, String block, PlanCell.Role role, Position... cells) {
+    var owner = new PlanCell.Owner(extension.name(), role);
     var set = new TreeMap<Position, Lowered.SetCell>(Coordinates.BOTTOM_UP);
 
     for (Position cell : cells) {
@@ -184,6 +195,66 @@ class ExtensionReportsTest {
     }
 
     return report;
+  }
+
+  @Test
+  void reportEvaluationReusesPlacedWritesWhenOwnershipHasNoClaims() {
+    // Element order differs from bottom-up order, so attribution must still locate the writer.
+    var first =
+        place(
+            element("alpha", "shelf", new Position(2, 1, 5)),
+            element("beta", "shelf", new Position(1, 1, 5)));
+    var calls = new ArrayList<String>();
+    var reports =
+        new Reports(List.of(registered("shelf", "summary", recording(calls, "summary"))), Map.of());
+
+    var unclaimed = first.withClaims(Set.of());
+    var evaluated = unclaimed.evaluate(Rules.NONE, reports);
+
+    assertSame(first, unclaimed);
+    var write = evaluated.planned().cells().getFirst();
+    assertSame(first.preliminary().cells().getFirst(), write);
+    assertEquals("beta", evaluated.writerOf().apply(write).name());
+    assertEquals(List.of("alpha/summary", "beta/summary"), calls);
+    assertEquals(
+        "{\"alpha\":true,\"beta\":true}",
+        text(evaluated.planned(), "reports/reports.summary.json"));
+  }
+
+  @Test
+  void reportEvaluationUsesThePlacementWithClaimedElementsHeld() {
+    var claimed = new Position(1, 1, 5);
+    var latch =
+        element(
+            extension("latch", COMPONENT, "shelf"),
+            DIRT,
+            new PlanCell.Role("reports:latch", "body", true),
+            claimed);
+    var free = new Position(2, 1, 5);
+    var first = place(latch, element("free", "shelf", free));
+    var calls = new ArrayList<String>();
+    var reports =
+        new Reports(List.of(registered("shelf", "summary", recording(calls, "summary"))), Map.of());
+
+    var evaluated = first.withClaims(Set.of(claimed)).evaluate(Rules.NONE, reports).planned();
+
+    assertEquals(
+        List.of(claimed, free),
+        first.preliminary().cells().stream().map(cell -> cell.at()).toList());
+    assertEquals(free, evaluated.cells().getFirst().at());
+    assertEquals(1, evaluated.cells().size());
+    assertEquals(
+        List.of(Cause.CLAIMED), evaluated.findings().stream().map(Finding::cause).toList());
+    assertEquals(List.of("free/summary"), calls);
+    assertEquals("{\"free\":true}", text(evaluated, "reports/reports.summary.json"));
+  }
+
+  private static CellPlanner.Placement place(Lowered... lowered) {
+    return CellPlanner.place(
+        siteInput(List.of(lowered)),
+        new CellPlanner.Stored(FLOOR, PlanData.registry()),
+        FamilyDeclarations.NONE,
+        Conditions.NONE);
   }
 
   @Test

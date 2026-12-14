@@ -1819,6 +1819,47 @@ class PlannerTest {
   }
 
   @Test
+  void indexRefusalKeepsTheEditorsPlacementEvidenceWithoutCallingReports() throws IOException {
+    copyFixture("reports/base");
+    copyFixture("plan/report-throws");
+    write(".ae/index/pending.json", "{}");
+    var snapshot = storedPrefix(".ae/snapshots");
+    var registry = storedPrefix(".ae/registry");
+    var planner = new Planner(site, BUILD);
+    var expected =
+        List.of("AE5003 pending a change to the index is pending .ae/index/pending.json");
+
+    // The report contributor throws if called. The index refusal must take precedence.
+    assertEquals(expected, refusal(planner.plan(snapshot, registry)));
+    var editor = planner.editor(snapshot, registry, Map.of());
+
+    assertEquals(
+        expected,
+        described(editor.findings().stream().map(EditorResult.Diagnostic::finding).toList()));
+    var bound = editor.bound().orElseThrow();
+    var boom = bound.elements().getFirst();
+    assertEquals("boom", boom.name());
+    assertEquals(1, boom.cells().orElseThrow().size());
+    var design = bound.design().orElseThrow();
+    assertFalse(design.isWorkedOut());
+    assertEquals(
+        List.of(
+            new DesignCells.Owned(
+                2,
+                0,
+                2,
+                1,
+                DesignCells.Role.WRITE,
+                "minecraft:stone",
+                Map.of(),
+                "boom",
+                false,
+                false)),
+        design.get().runs());
+    assertNoPlan();
+  }
+
+  @Test
   void aNewerSnapshotOfTheSameWorldRepublishesThePlanAndKeepsTheInfoOfTheFirstRun()
       throws IOException {
     write("site.ae", SITE);
@@ -2223,7 +2264,7 @@ class PlannerTest {
   void aSolveAnElementWaitsForRefusesThePlanBeforeTheIndexReaderCould() throws Exception {
     write("site.ae", SITE.replace("bounds = {", "uses = [\"fixture.test\"]\n  bounds = {"));
     write("route.ae", "route route {}\n");
-    write("floor.ae", FLOOR);
+    write("floor.ae", FLOOR.replace(", 0, 0]", ", 1, 0]"));
     // A change half made, which alone refuses the plan with `AE5003 pending`.
     write(".ae/index/pending.json", "{}");
     String snapshot = storeSnapshot("minecraft:overworld");
@@ -2233,7 +2274,9 @@ class PlannerTest {
         waitingForSolve(
             planCompile(snapshot, registry, withUnsolvedRoute(NO_COMPONENTS), OptionalInt.empty()));
 
-    assertEquals(List.of("AE3005 absent route route.ae:1:7"), described(findings));
+    assertEquals(
+        List.of("AE4090 newly_floating floor floor.ae:1:7", "AE3005 absent route route.ae:1:7"),
+        described(findings));
     assertNoPlan();
   }
 
