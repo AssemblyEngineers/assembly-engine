@@ -1,7 +1,9 @@
 package org.assemblyengine.build.fixtures;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -18,8 +20,7 @@ final class AssetsBuildLine {
   static final String PACK = "--pack";
 
   private static final Set<String> OPTIONS = Set.of(GAME, CLIENT, OUT, MODS, PACK);
-  private static final Set<String> ONCE = Set.of(GAME, CLIENT, OUT, MODS);
-  private static final Set<String> REQUIRED = Set.of(GAME, CLIENT, OUT);
+  private static final List<String> REQUIRED = List.of(GAME, CLIENT, OUT);
   private static final Pattern GAME_VALUE = Pattern.compile("[0-9A-Za-z][0-9A-Za-z._-]{0,63}");
 
   private AssetsBuildLine() {}
@@ -27,7 +28,13 @@ final class AssetsBuildLine {
   /// The arguments of an accepted line.
   ///
   /// @param packBeforeMods whether the first `--pack` stands before `--mods` on the line
-  record Build(String game, String client, String out, Optional<String> mods, List<String> packs, boolean packBeforeMods) {}
+  record Build(
+      String game,
+      String client,
+      String out,
+      Optional<String> mods,
+      List<String> packs,
+      boolean packBeforeMods) {}
 
   /// How a line reads.
   sealed interface Reading permits RootHelp, GroupHelp, BuildHelp, Usage, Accepted {}
@@ -64,7 +71,10 @@ final class AssetsBuildLine {
     if (!json && !rest.isEmpty() && rest.getFirst().equals("--help")) {
       return Optional.of(new GroupHelp());
     }
-    if (!json && !rest.isEmpty() && rest.getFirst().equals("build") && asksForHelp(rest.subList(1, rest.size()))) {
+    if (!json
+        && !rest.isEmpty()
+        && rest.getFirst().equals("build")
+        && asksForHelp(rest.subList(1, rest.size()))) {
       return Optional.of(new BuildHelp());
     }
     return Optional.of(usageOrAccepted(rest, json));
@@ -84,9 +94,7 @@ final class AssetsBuildLine {
     return false;
   }
 
-  // Reads the arguments from the left and stops at the first place where a row of the table holds.
   private static Reading usageOrAccepted(List<String> rest, boolean json) {
-    var facts = new TreeSet<String>();
     if (rest.isEmpty()) {
       return new Usage("missing_command", Set.of("usage-missing-command"));
     }
@@ -94,118 +102,121 @@ final class AssetsBuildLine {
       return new Usage("unknown_option", Set.of("usage-unknown-option-after-assets"));
     }
     if (!rest.getFirst().equals("build")) {
-      return new Usage("unknown_command", Set.of(rest.contains("--help") ? "usage-unknown-command-with-help" : "usage-unknown-command"));
+      return new Usage(
+          "unknown_command",
+          Set.of(
+              rest.contains("--help")
+                  ? "usage-unknown-command-with-help"
+                  : "usage-unknown-command"));
     }
+    return readBuildOptions(rest.subList(1, rest.size()), json);
+  }
 
-    String game = null;
-    String client = null;
-    String out = null;
-    String mods = null;
+  // Read option/value pairs from the left so a later fault cannot replace the first one.
+  private static Reading readBuildOptions(List<String> words, boolean json) {
+    var values = new LinkedHashMap<String, String>();
     var packs = new ArrayList<String>();
-    int packAt = -1;
-    int modsAt = -1;
-    var seen = new TreeSet<String>();
-    int i = 1;
-    while (i < rest.size()) {
-      String option = rest.get(i);
-      if (!option.startsWith("-")) {
-        return new Usage("unexpected_argument", Set.of("usage-unexpected-argument"));
+    var facts = new TreeSet<String>();
+    for (int i = 0; i < words.size(); i += 2) {
+      String option = words.get(i);
+      Usage fault = optionFault(words, i, values.keySet());
+      if (fault != null) {
+        return fault;
       }
-      if (!OPTIONS.contains(option)) {
-        var found = new TreeSet<String>();
-        found.add(unknownFact(option));
-        if (rest.subList(i + 1, rest.size()).contains(GAME)) {
-          found.add("usage-unknown-before-invalid");
-        }
-        return new Usage("unknown_option", found);
-      }
-      if (ONCE.contains(option) && seen.contains(option)) {
-        return new Usage("unexpected_argument", Set.of(rest.size() == i + 1 ? "usage-second-without-value" : "usage-second-" + option.substring(2)));
-      }
-      if (i + 1 >= rest.size()) {
-        return new Usage("missing_option", Set.of("usage-option-without-value"));
-      }
-
-      String value = rest.get(i + 1);
-      if (value.isEmpty()) {
-        return new Usage("invalid_value", Set.of("usage-empty-" + option.substring(2)));
-      }
-      if (option.equals(GAME) && !GAME_VALUE.matcher(value).matches()) {
-        var found = new TreeSet<String>();
-        found.add("usage-game-" + gameFault(value));
-        if (value.equals("--help")) {
-          found.add("usage-help-as-value");
-        }
-        if (rest.subList(i + 2, rest.size()).stream().anyMatch(a -> a.startsWith("-") && !OPTIONS.contains(a))) {
-          found.add("usage-invalid-before-unknown");
-        }
-        return new Usage("invalid_value", found);
-      }
-
-      seen.add(option);
-      switch (option) {
-        case GAME -> game = value;
-        case CLIENT -> client = value;
-        case OUT -> out = value;
-        case MODS -> {
-          mods = value;
-          modsAt = i;
-        }
-        default -> {
-          packs.add(value);
-          packAt = packAt < 0 ? i : packAt;
-        }
+      String value = words.get(i + 1);
+      values.putIfAbsent(option, value);
+      if (option.equals(PACK)) {
+        packs.add(value);
       }
       if (value.startsWith("-")) {
         facts.add("value-starts-with-dash");
       }
-      i += 2;
     }
-
-    if (!seen.containsAll(REQUIRED) || game == null || client == null || out == null) {
-      return new Usage("missing_option", Set.of("usage-missing-" + firstMissing(seen)));
+    for (String option : REQUIRED) {
+      if (!values.containsKey(option)) {
+        return new Usage("missing_option", Set.of("usage-missing-" + option.substring(2)));
+      }
     }
+    return accepted(values, packs, json, facts);
+  }
 
+  // Repeated singleton options are diagnosed before their value is read.
+  private static Usage optionFault(List<String> words, int index, Set<String> seen) {
+    String option = words.get(index);
+    if (!option.startsWith("-")) {
+      return new Usage("unexpected_argument", Set.of("usage-unexpected-argument"));
+    }
+    if (!OPTIONS.contains(option)) {
+      var found = new TreeSet<String>();
+      found.add(unknownFact(option));
+      if (words.subList(index + 1, words.size()).contains(GAME)) {
+        found.add("usage-unknown-before-invalid");
+      }
+      return new Usage("unknown_option", found);
+    }
+    boolean missingValue = index + 1 == words.size();
+    if (!option.equals(PACK) && seen.contains(option)) {
+      return new Usage(
+          "unexpected_argument",
+          Set.of(
+              missingValue ? "usage-second-without-value" : "usage-second-" + option.substring(2)));
+    }
+    if (missingValue) {
+      return new Usage("missing_option", Set.of("usage-option-without-value"));
+    }
+    String value = words.get(index + 1);
+    if (value.isEmpty()) {
+      return new Usage("invalid_value", Set.of("usage-empty-" + option.substring(2)));
+    }
+    if (option.equals(GAME) && !GAME_VALUE.matcher(value).matches()) {
+      return invalidGame(value, words.subList(index + 2, words.size()));
+    }
+    return null;
+  }
+
+  private static Usage invalidGame(String value, List<String> suffix) {
+    var found = new TreeSet<String>();
+    found.add("usage-game-" + gameFault(value));
+    if (value.equals("--help")) {
+      found.add("usage-help-as-value");
+    }
+    if (suffix.stream().anyMatch(word -> word.startsWith("-") && !OPTIONS.contains(word))) {
+      found.add("usage-invalid-before-unknown");
+    }
+    return new Usage("invalid_value", found);
+  }
+
+  private static Accepted accepted(
+      Map<String, String> values, List<String> packs, boolean json, Set<String> facts) {
+    String game = values.get(GAME);
+    Optional<String> mods = Optional.ofNullable(values.get(MODS));
     if (game.length() == 64) {
       facts.add("game-at-the-longest");
     }
     if (packs.size() > 1) {
       facts.add("pack-repeated");
     }
-    if (mods == null) {
+    if (mods.isEmpty()) {
       facts.add("mods-omitted");
     }
     if (packs.isEmpty()) {
       facts.add("packs-omitted");
     }
-    boolean packBeforeMods = packAt >= 0 && modsAt >= 0 && packAt < modsAt;
+    // The first pack is what matters even when later packs follow the mods option.
+    var order = List.copyOf(values.keySet());
+    boolean packBeforeMods =
+        !packs.isEmpty() && mods.isPresent() && order.indexOf(PACK) < order.indexOf(MODS);
     if (packBeforeMods) {
       facts.add("pack-option-before-mods-option");
     }
-    if (!List.of(GAME, CLIENT, OUT).equals(requiredOrder(rest))) {
+    if (!REQUIRED.equals(order.stream().filter(REQUIRED::contains).toList())) {
       facts.add("options-in-another-order");
     }
-    return new Accepted(new Build(game, client, out, Optional.ofNullable(mods), List.copyOf(packs), packBeforeMods), json, facts);
-  }
-
-  // The order in which the three required options stand on a line, to tell a line in any order.
-  private static List<String> requiredOrder(List<String> rest) {
-    var order = new ArrayList<String>();
-    for (int i = 1; i < rest.size(); i += 2) {
-      if (REQUIRED.contains(rest.get(i))) {
-        order.add(rest.get(i));
-      }
-    }
-    return order;
-  }
-
-  private static String firstMissing(Set<String> seen) {
-    for (String option : List.of(GAME, CLIENT, OUT)) {
-      if (!seen.contains(option)) {
-        return option.substring(2);
-      }
-    }
-    return "none";
+    return new Accepted(
+        new Build(
+            game, values.get(CLIENT), values.get(OUT), mods, List.copyOf(packs), packBeforeMods),
+        json,
+        facts);
   }
 
   // The situation an unknown option is: `--json` written after the command, `--help` where no line
