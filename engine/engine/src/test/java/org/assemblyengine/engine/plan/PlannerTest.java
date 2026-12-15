@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -31,6 +32,7 @@ import org.assemblyengine.engine.core.DigestPrefix;
 import org.assemblyengine.engine.core.EditorInputs;
 import org.assemblyengine.engine.core.EditorQuery;
 import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
@@ -42,6 +44,9 @@ import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.plan.core.Conditions;
 import org.assemblyengine.engine.plan.core.Lowered;
 import org.assemblyengine.engine.plan.core.SolvedData;
+import org.assemblyengine.engine.plan.directory.PlanReader;
+import org.assemblyengine.engine.reader.Abort;
+import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.registry.ComponentRegistry;
@@ -401,8 +406,7 @@ class PlannerTest {
 
       var accepted = ((Outcome.Done<Planner.Built>) validResult.outcome()).value();
       var manifest =
-          (JsonObject)
-              PlanFiles.withoutInfo(accepted.plan().files().get(PlanFiles.MANIFEST)).orElseThrow();
+          PlanFiles.withoutInfo(accepted.plan().files().get(PlanFiles.MANIFEST)).orElseThrow();
       assertEquals(
           new JsonArray(List.of(new JsonString(SOLVED))), manifest.members().get("data_files"));
       var envelope = new Site.ModelFile(SOLVED, Fingerprint.of(valid).text());
@@ -1872,14 +1876,56 @@ class PlannerTest {
     byte[] stored = Files.readAllBytes(manifest);
 
     String newer = storeSnapshot("minecraft:overworld", 1728020);
-    Outcome<Planned> after = plan(newer, registry);
+    var after = planned(plan(newer.substring(0, 8), registry));
 
     // The plan id leaves out `info`, so two snapshots of an unchanged world give one
     // plan, and the directory is immutable, so it still says which snapshot it came from.
-    assertEquals(before, planned(after));
+    assertEquals(before.planId(), after.planId());
+    assertEquals(before.path(), after.path());
+    assertEquals(before.findings(), after.findings());
+    var firstDigest = new Fingerprint("sha256:" + first);
+    var newerDigest = new Fingerprint("sha256:" + newer);
+    assertEquals(
+        Optional.of(new Planned.Publication(firstDigest, firstDigest)), before.publication());
+    assertEquals(
+        Optional.of(new Planned.Publication(newerDigest, firstDigest)), after.publication());
     assertArrayEquals(stored, Files.readAllBytes(manifest));
     assertTrue(
         new String(stored, StandardCharsets.UTF_8).contains("\"snapshot\":\"sha256:" + first));
+  }
+
+  @Test
+  void aPlanResultConstructedWithoutSnapshotEvidenceHasNoPublicationDetails() {
+    String id = "p-0123456789abcdef";
+    String path = ".ae/plans/" + id;
+
+    var result = new Planned(id, path, List.of());
+
+    assertEquals(id, result.planId());
+    assertEquals(path, result.path());
+    assertTrue(result.findings().isEmpty());
+    assertTrue(result.publication().isEmpty());
+  }
+
+  @Test
+  void readingAndReusingAPlanReportTheSameFirstInvalidInfoMember() throws IOException {
+    write("site.ae", SITE);
+    write("floor.ae", FLOOR);
+    String registry = storeRegistry();
+    String snapshot = storeSnapshot("minecraft:overworld");
+    Planned first = planned(plan(snapshot, registry));
+    Path manifest = site.resolve(first.path()).resolve(PlanFiles.MANIFEST);
+    Files.writeString(
+        manifest,
+        Files.readString(manifest)
+            .replace(BUILD, "invalid build")
+            .replace("sha256:" + snapshot, "invalid snapshot"));
+
+    var refused = assertInstanceOf(Reading.Refused.class, PlanReader.read(site, first.planId()));
+    assertEquals(Cause.INVALID_MEMBERS, refused.refusal().cause());
+    assertEquals("manifest.json /info/snapshot must be a fingerprint", refused.refusal().reason());
+    var fault = assertThrows(EngineFault.class, () -> plan(snapshot, registry));
+    assertEquals(refused.refusal(), assertInstanceOf(Abort.class, fault.getCause()).refusal());
   }
 
   @Test

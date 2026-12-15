@@ -3,6 +3,7 @@ package org.assemblyengine.cli;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.engine.core.BoxQuery;
 import org.assemblyengine.engine.core.ComponentsAdded;
@@ -90,8 +91,11 @@ sealed interface Event {
 
   /// `ae plan` succeeded: the plan is in the site at a path relative to it, whether the run wrote
   /// it or found it already there. The findings are the plan's, downgraded ones and warnings
-  /// included, and are empty when it has none.
-  record Planned(String planId, String path, List<Finding> findings) implements Event {
+  /// included, and are empty when it has none. The text renderer reports the retained snapshot when
+  /// it differs from the request. JSON clients read it from the manifest at the given path.
+  record Planned(
+      String planId, String path, List<Finding> findings, Optional<Fingerprint> retainedSnapshot)
+      implements Event {
     /// Copies the findings.
     public Planned {
       findings = List.copyOf(findings);

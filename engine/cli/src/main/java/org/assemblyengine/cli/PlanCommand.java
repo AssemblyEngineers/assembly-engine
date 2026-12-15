@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.function.Function;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.DigestPrefix;
 import org.assemblyengine.engine.core.EngineIoException;
@@ -128,10 +129,17 @@ final class PlanCommand implements SiteCommand {
       return ExitCode.REFUSED;
     }
 
-    return SiteCommand.finish(
-        events,
-        outcome,
-        planned -> new Event.Planned(planned.planId(), planned.path(), planned.findings()));
+    return SiteCommand.finish(events, outcome, PlanCommand::finished);
+  }
+
+  /// A matching digest needs no text note, even when publication kept an existing plan.
+  private static Event.Planned finished(Planned plan) {
+    Optional<Fingerprint> retained =
+        plan.publication()
+            .filter(
+                published -> !published.requestedSnapshot().equals(published.effectiveSnapshot()))
+            .map(Planned.Publication::effectiveSnapshot);
+    return new Event.Planned(plan.planId(), plan.path(), plan.findings(), retained);
   }
 
   /// The started event, which a run under a limit holds back. It goes out at the first call of

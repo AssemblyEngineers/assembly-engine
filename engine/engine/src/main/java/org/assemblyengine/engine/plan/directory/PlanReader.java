@@ -370,10 +370,7 @@ public final class PlanReader {
     String dimension = root.member("dimension").resourceId();
     String model = root.member("model").string(FINGERPRINT, "must be a fingerprint");
 
-    Tree info = root.member("info").object(List.of("engine", "snapshot"), List.of());
-    String snapshot = info.member("snapshot").string(FINGERPRINT, "must be a fingerprint");
-    Tree engine = info.member("engine").object(List.of("build"), List.of());
-    engine.member("build").string(FINGERPRINT, "must be a fingerprint");
+    String snapshot = snapshotOf(root);
 
     Map<String, String> prints = listedFiles(root.member("files"));
     Set<String> elements = elements(root.member("elements"));
@@ -390,6 +387,16 @@ public final class PlanReader {
         new PlanReading.Declared(new TreeSet<>(elements), new TreeMap<>(roles)),
         releases,
         dataFiles);
+  }
+
+  /// Reads the snapshot and checks the complete `info` object. Publication can apply these same
+  /// schema rules after comparing the rest of the manifest with the plan it just built.
+  public static String snapshotOf(Tree manifest) {
+    Tree info = manifest.member("info").object(List.of("engine", "snapshot"), List.of());
+    String snapshot = info.member("snapshot").string(FINGERPRINT, "must be a fingerprint");
+    Tree engine = info.member("engine").object(List.of("build"), List.of());
+    engine.member("build").string(FINGERPRINT, "must be a fingerprint");
+    return snapshot;
   }
 
   /// The fingerprint of each file the manifest lists, by path. It lists at least the order and the

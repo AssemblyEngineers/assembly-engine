@@ -18,13 +18,16 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.Planned;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -33,29 +36,36 @@ import org.junit.jupiter.api.io.TempDir;
 /// all, and verified instead of rewritten when it is already there. The files and directories it
 /// writes get the permissions the umask gives a file or directory made plainly.
 class PlanPublisherTest {
+  private static final Fingerprint FIRST = Fingerprint.of(bytes("first snapshot"));
+  private static final Fingerprint LATER = Fingerprint.of(bytes("later snapshot"));
+  private static final Fingerprint BUILD = Fingerprint.of(bytes("first build"));
   private static final String MANIFEST =
-      "{\"blocking\":false,\"info\":{\"snapshot\":\"first\"},\"plan_id\":\"p-0123456789abcdef\"}";
+      """
+      {"blocking":false,"info":{"engine":{"build":"%s"},"snapshot":"%s"},"plan_id":"p-0123456789abcdef"}
+      """
+          .strip()
+          .formatted(BUILD, FIRST);
   private static final byte[] PROTECTIONS = bytes("{\"protections\":[],\"site\":\"hall\"}");
 
   @TempDir Path site;
 
   private static PlanFiles.Built plan() {
-    return plan(MANIFEST);
+    return plan(MANIFEST, FIRST);
   }
 
-  private static PlanFiles.Built plan(String manifest) {
+  private static PlanFiles.Built plan(String manifest, Fingerprint snapshot) {
     var files = new LinkedHashMap<String, byte[]>();
     files.put("manifest.json", bytes(manifest));
     files.put("registry.json", bytes("{\"registry\":1}"));
     files.put("cells/c.0.0.json", bytes("cells"));
-    return new PlanFiles.Built("p-0123456789abcdef", files, List.of(), java.util.Set.of());
+    return new PlanFiles.Built("p-0123456789abcdef", files, List.of(), Set.of(), snapshot);
   }
 
   private static byte[] bytes(String text) {
     return text.getBytes(StandardCharsets.UTF_8);
   }
 
-  private String publish(PlanFiles.Built plan) throws EngineIoException {
+  private Planned publish(PlanFiles.Built plan) throws EngineIoException {
     return new PlanPublisher(site).publish(plan, PROTECTIONS);
   }
 
@@ -73,9 +83,11 @@ class PlanPublisherTest {
 
   @Test
   void writesTheFilesOfThePlanUnderItsIdAndNothingElse() throws IOException {
-    String path = publish(plan());
+    Planned published = publish(plan());
+    String path = published.path();
 
     assertEquals(".ae/plans/p-0123456789abcdef", path);
+    assertEquals(Optional.of(new Planned.Publication(FIRST, FIRST)), published.publication());
 
     Path directory = site.resolve(path);
 
@@ -96,7 +108,7 @@ class PlanPublisherTest {
     assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
 
     Path plans = site.resolve(".ae/plans");
-    String path = publish(plan());
+    String path = publish(plan()).path();
 
     Path directory = site.resolve(path);
     Path plainFile = Files.createFile(plans.resolve("plain-file"));
@@ -126,7 +138,7 @@ class PlanPublisherTest {
     Files.writeString(directory.resolve("ir/stage.txt"), "dump", StandardCharsets.UTF_8);
     Files.writeString(directory.resolve("renders/top.png"), "png", StandardCharsets.UTF_8);
 
-    String path = publish(plan());
+    String path = publish(plan()).path();
 
     assertEquals(".ae/plans/p-0123456789abcdef", path);
 
@@ -154,24 +166,28 @@ class PlanPublisherTest {
     publish(plan());
     Path manifest = site.resolve(".ae/plans/p-0123456789abcdef/manifest.json");
     String again =
-        "{\"blocking\":false,\"info\":{\"engine\":{\"build\":\"next\"},\"snapshot\":\"newer\"},"
-            + "\"plan_id\":\"p-0123456789abcdef\"}";
-
-    String path = publish(plan(again));
+        MANIFEST
+            .replace(FIRST.text(), LATER.text())
+            .replace(BUILD.text(), Fingerprint.of(bytes("next build")).text());
+    Planned published = publish(plan(again, LATER));
 
     // `info` is outside the plan id, and a published plan is immutable.
-    assertEquals(".ae/plans/p-0123456789abcdef", path);
-
+    assertEquals(".ae/plans/p-0123456789abcdef", published.path());
+    assertEquals(Optional.of(new Planned.Publication(LATER, FIRST)), published.publication());
     assertArrayEquals(bytes(MANIFEST), Files.readAllBytes(manifest));
   }
 
   @Test
   @Timeout(15)
   void simultaneousPublishersOfTheSameIdBothAcceptTheVerifiedWinner() throws Exception {
-    PlanFiles.Built later = plan(MANIFEST.replace("first", "later"));
+    PlanFiles.Built later = plan(MANIFEST.replace(FIRST.text(), LATER.text()), LATER);
     String path = ".ae/plans/p-0123456789abcdef";
 
-    assertEquals(List.of(path, path), overlappingPublications(later, PROTECTIONS));
+    List<Planned> published = overlappingPublications(later, PROTECTIONS);
+    assertEquals(List.of(path, path), published.stream().map(Planned::path).toList());
+    assertEquals(
+        List.of(new Planned.Publication(FIRST, FIRST), new Planned.Publication(LATER, FIRST)),
+        published.stream().map(result -> result.publication().orElseThrow()).toList());
     assertArrayEquals(bytes(MANIFEST), Files.readAllBytes(site.resolve(path + "/manifest.json")));
   }
 
@@ -179,18 +195,18 @@ class PlanPublisherTest {
   @Timeout(15)
   void simultaneousPublishersOfDifferentIdsKeepBothPlansAndTheLastProtections() throws Exception {
     String id = "p-fedcba9876543210";
-    PlanFiles.Built otherFiles = plan(MANIFEST.replace(plan().planId(), id));
-    var other = new PlanFiles.Built(id, otherFiles.files(), List.of(), Set.of());
+    PlanFiles.Built otherFiles = plan(MANIFEST.replace(plan().planId(), id), FIRST);
+    var other = new PlanFiles.Built(id, otherFiles.files(), List.of(), Set.of(), FIRST);
     byte[] laterProtections = bytes("{\"protections\":[],\"site\":\"other\"}");
 
     assertEquals(
         List.of(".ae/plans/p-0123456789abcdef", ".ae/plans/" + id),
-        overlappingPublications(other, laterProtections));
+        overlappingPublications(other, laterProtections).stream().map(Planned::path).toList());
     assertArrayEquals(laterProtections, Files.readAllBytes(site.resolve(ProtectionsFile.PATH)));
     assertEquals(List.of("p-0123456789abcdef", id), names(site.resolve(".ae/plans")));
   }
 
-  private List<String> overlappingPublications(PlanFiles.Built later, byte[] protections)
+  private List<Planned> overlappingPublications(PlanFiles.Built later, byte[] protections)
       throws Exception {
     var writing = new CountDownLatch(1);
     var release = new CountDownLatch(1);
@@ -234,7 +250,7 @@ class PlanPublisherTest {
             return super.entrySet();
           }
         };
-    return new PlanFiles.Built(plan().planId(), files, List.of(), Set.of());
+    return new PlanFiles.Built(plan().planId(), files, List.of(), Set.of(), FIRST);
   }
 
   @Test
@@ -242,7 +258,7 @@ class PlanPublisherTest {
     publish(plan());
     String blocking = MANIFEST.replace("\"blocking\":false", "\"blocking\":true");
 
-    var fault = assertThrows(EngineFault.class, () -> publish(plan(blocking)));
+    var fault = assertThrows(EngineFault.class, () -> publish(plan(blocking, FIRST)));
 
     assertEquals("published-plan-is-its-id", fault.invariant());
     assertTrue(fault.getMessage().contains("manifest.json"));
@@ -259,6 +275,32 @@ class PlanPublisherTest {
       var fault = assertThrows(EngineFault.class, () -> publish(plan()));
 
       assertTrue(fault.getMessage().contains("manifest.json"), stored);
+    }
+  }
+
+  @Test
+  void aManifestWithInvalidInfoCannotBeReusedOrReplaceProtections() throws IOException {
+    Path directory = site.resolve(publish(plan()).path());
+    Path manifest = directory.resolve("manifest.json");
+    Path protections = site.resolve(ProtectionsFile.PATH);
+    byte[] proposed = bytes("{\"protections\":[],\"site\":\"other\"}");
+
+    for (String damaged :
+        List.of(
+            MANIFEST.replace(",\"snapshot\":\"" + FIRST + "\"", ""),
+            MANIFEST.replace("\"" + FIRST + "\"", "null"),
+            MANIFEST.replace(FIRST.text(), FIRST.text().substring(0, 10)),
+            MANIFEST.replace(BUILD.text(), "invalid"),
+            MANIFEST.replace("\"snapshot\":", "\"extra\":true,\"snapshot\":"))) {
+      Files.writeString(manifest, damaged);
+
+      var fault =
+          assertThrows(EngineFault.class, () -> new PlanPublisher(site).publish(plan(), proposed));
+
+      assertEquals("published-plan-is-its-id", fault.invariant());
+      assertTrue(fault.getMessage().contains("manifest.json"), damaged);
+      assertArrayEquals(PROTECTIONS, Files.readAllBytes(protections));
+      assertEquals(damaged, Files.readString(manifest));
     }
   }
 
@@ -304,7 +346,7 @@ class PlanPublisherTest {
     var files = new LinkedHashMap<String, byte[]>();
     files.put("cells", bytes("a file"));
     files.put("cells/c.0.0.json", bytes("cells"));
-    var broken = new PlanFiles.Built("p-0123456789abcdef", files, List.of(), Set.of());
+    var broken = new PlanFiles.Built("p-0123456789abcdef", files, List.of(), Set.of(), FIRST);
 
     var failure = assertThrows(EngineIoException.class, () -> publish(broken));
 

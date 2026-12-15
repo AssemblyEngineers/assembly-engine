@@ -17,6 +17,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.EngineIoException;
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.io.TempDir;
 class PlanPublicationRecoveryTest {
   private static final String OLD = "p-0123456789abcdef";
   private static final String NEW = "p-fedcba9876543210";
+  private static final Fingerprint SNAPSHOT = Fingerprint.of(bytes("snapshot"));
   private static final String PROTECTED =
       "{\"protections\":[{\"dimension\":\"minecraft:overworld\",\"max\":[1,1,1],\"min\":[0,0,0]}],\"site\":\"hall\"}";
   private static final String EMPTY = "{\"protections\":[],\"site\":\"hall\"}";
@@ -354,7 +356,7 @@ class PlanPublicationRecoveryTest {
     var files = new LinkedHashMap<String, byte[]>();
     files.put(PlanFiles.MANIFEST, bytes(manifest(id)));
     files.put("cells/nested/data.json", bytes("[]"));
-    return new PlanFiles.Built(id, files, List.of(), Set.of());
+    return new PlanFiles.Built(id, files, List.of(), Set.of(), SNAPSHOT);
   }
 
   private Path planPath(String id) {
@@ -362,7 +364,11 @@ class PlanPublicationRecoveryTest {
   }
 
   private static String manifest(String id) {
-    return "{\"blocking\":false,\"info\":{},\"plan_id\":\"" + id + "\"}";
+    return """
+    {"blocking":false,"info":{"engine":{"build":"%s"},"snapshot":"%s"},"plan_id":"%s"}
+    """
+        .strip()
+        .formatted(Fingerprint.of(bytes("build")), SNAPSHOT, id);
   }
 
   private static byte[] bytes(String text) {

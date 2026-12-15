@@ -183,8 +183,7 @@ public final class Planner {
         Built built = done.value();
         byte[] protections = ProtectionsFile.of(built.site());
         beforeWrite.run();
-        String path = new PlanPublisher(site).publish(built.plan(), protections);
-        yield new Outcome.Done<>(new Planned(built.plan().planId(), path, built.plan().findings()));
+        yield new Outcome.Done<>(new PlanPublisher(site).publish(built.plan(), protections));
       }
     };
   }

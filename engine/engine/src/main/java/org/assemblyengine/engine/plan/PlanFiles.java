@@ -54,25 +54,31 @@ final class PlanFiles {
   /// @param findings the findings published with the plan, the downgraded ones and `AE5470`
   ///   included, by path, line, column, code, cause and member name, and then by message
   /// @param downgraded the findings whose severity the site's downgrade blocks changed
+  /// @param snapshot the digest written to these manifest bytes, before publication can reuse an
+  ///   existing manifest
   record Built(
       String planId,
       SequencedMap<String, byte[]> files,
       List<Finding> findings,
-      Set<Finding> downgraded) {}
+      Set<Finding> downgraded,
+      Fingerprint snapshot) {}
 
   private PlanFiles() {}
 
   /// The manifest without its `info`, which is the part of it that the plan id and the files vouch
   /// for, or nothing when the bytes are not the canonical JSON of an object.
-  static Optional<JsonValue> withoutInfo(byte[] manifest) {
+  static Optional<JsonObject> withoutInfo(byte[] manifest) {
     if (CanonicalJson.read(manifest) instanceof ReadResult.Accepted(JsonObject object)) {
-      var members = new LinkedHashMap<>(object.members());
-      members.remove(INFO);
-
-      return Optional.of(new JsonObject(members));
+      return Optional.of(withoutInfo(object));
     }
 
     return Optional.empty();
+  }
+
+  static JsonObject withoutInfo(JsonObject manifest) {
+    var members = new LinkedHashMap<>(manifest.members());
+    members.remove(INFO);
+    return new JsonObject(members);
   }
 
   /// What a plan is compiled from: the compiled site, the data files its members name, and the
@@ -209,14 +215,15 @@ final class PlanFiles {
     String planId = PlanReader.idOf(identity);
 
     var manifest = new LinkedHashMap<>(identity);
+    var snapshot = new Fingerprint(source.snapshot());
     manifest.put("plan_id", new JsonString(planId));
-    manifest.put(INFO, info(source.snapshot(), engineBuild));
+    manifest.put(INFO, info(snapshot.text(), engineBuild));
 
     var files = new LinkedHashMap<String, byte[]>();
     files.put(MANIFEST, CanonicalJson.write(new JsonObject(manifest)));
     files.putAll(contents);
 
-    return new Built(planId, files, downgrades.findings(), downgrades.downgraded());
+    return new Built(planId, files, downgrades.findings(), downgrades.downgraded(), snapshot);
   }
 
   /// The name of each element of the site, `cells` and extension elements alike, in code point

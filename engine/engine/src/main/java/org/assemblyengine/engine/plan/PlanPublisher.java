@@ -7,14 +7,23 @@ import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CodePointOrder;
-import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.Planned;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.plan.directory.DirectoryTree;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
+import org.assemblyengine.engine.plan.directory.PlanReader;
+import org.assemblyengine.engine.plan.directory.PlanReading;
+import org.assemblyengine.engine.reader.Abort;
+import org.assemblyengine.engine.schema.Tree;
 import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.store.StoreLocks;
 
@@ -38,8 +47,9 @@ final class PlanPublisher {
     this.durability = durability;
   }
 
-  /// Installs the protections with the plan and gives the plan's path relative to the site.
-  String publish(PlanFiles.Built plan, byte[] protections) throws EngineIoException {
+  /// Installs the protections with the plan and returns the snapshot of the manifest that won
+  /// publication, as observed under the publication lock.
+  Planned publish(PlanFiles.Built plan, byte[] protections) throws EngineIoException {
     String path = PlanPaths.directory(plan.planId());
     Path plans = site.resolve(PlanPaths.PLANS);
 
@@ -48,14 +58,20 @@ final class PlanPublisher {
       var publication = new PlanPublication(site, durability);
       publication.recover();
 
-      install(publication, plan, protections, plans);
+      Fingerprint effectiveSnapshot = install(publication, plan, protections, plans);
+      var published =
+          new Planned(
+              plan.planId(),
+              path,
+              plan.findings(),
+              Optional.of(new Planned.Publication(plan.snapshot(), effectiveSnapshot)));
       try {
         publication.clear();
       } catch (IOException _) {
         // The commit stands. The next publisher can clear the remaining staging paths.
-        return lock.keeping(path);
+        return lock.keeping(published);
       }
-      return lock.keeping(path);
+      return lock.keeping(published);
     } catch (EngineIoException e) {
       throw e;
     } catch (IOException e) {
@@ -64,14 +80,12 @@ final class PlanPublisher {
   }
 
   /// Stages both artifacts before changing the protections a reader can see.
-  private void install(
+  private Fingerprint install(
       PlanPublication publication, PlanFiles.Built plan, byte[] protections, Path plans)
       throws IOException {
     Path target = plans.resolve(plan.planId());
     boolean installing = !Files.exists(target);
-    if (!installing) {
-      verify(target, plan);
-    }
+    Fingerprint effectiveSnapshot = installing ? plan.snapshot() : verify(target, plan);
     try {
       if (installing) {
         publication.stagePlan(plan);
@@ -96,12 +110,13 @@ final class PlanPublisher {
       // The rename may already have persisted. If forcing fails, leave the marker for recovery.
       durability.force(plans);
     }
+    return effectiveSnapshot;
   }
 
   /// Checks that the existing directory holds exactly the plan's files, and that each has the bytes
   /// the id vouches for. A directory named by a plan id that holds other bytes breaks the rule that
   /// the id names the content.
-  private static void verify(Path directory, PlanFiles.Built plan) throws IOException {
+  private static Fingerprint verify(Path directory, PlanFiles.Built plan) throws IOException {
     List<String> existing = filesOf(directory);
     List<String> expected = plan.files().keySet().stream().sorted(CodePointOrder.INSTANCE).toList();
 
@@ -110,25 +125,47 @@ final class PlanPublisher {
           "published-plan-is-its-id", plan.planId() + " holds the files " + existing);
     }
 
+    Fingerprint snapshot = verifyManifest(directory, plan);
     for (Map.Entry<String, byte[]> file : plan.files().entrySet()) {
-      byte[] stored = Files.readAllBytes(directory.resolve(file.getKey()));
-      if (!holds(file.getKey(), stored, file.getValue())) {
-        throw new EngineFault(
-            "published-plan-is-its-id", plan.planId() + " holds other bytes in " + file.getKey());
+      if (file.getKey().equals(PlanFiles.MANIFEST)) {
+        continue;
       }
+      byte[] stored = Files.readAllBytes(directory.resolve(file.getKey()));
+      if (!Arrays.equals(stored, file.getValue())) {
+        throw differentBytes(plan, file.getKey());
+      }
+    }
+    return snapshot;
+  }
+
+  /// The plan id leaves out the publishing run's snapshot digest and engine build. The stored
+  /// values may differ, but the metadata must still have the shape required by plan readers.
+  private static Fingerprint verifyManifest(Path directory, PlanFiles.Built plan)
+      throws IOException {
+    byte[] stored = Files.readAllBytes(directory.resolve(PlanFiles.MANIFEST));
+    byte[] built =
+        Objects.requireNonNull(plan.files().get(PlanFiles.MANIFEST), "a built plan has a manifest");
+    JsonObject expected =
+        PlanFiles.withoutInfo(built).orElseThrow(() -> differentBytes(plan, PlanFiles.MANIFEST));
+    if (!(CanonicalJson.read(stored) instanceof ReadResult.Accepted(JsonObject manifest))
+        || !expected.equals(PlanFiles.withoutInfo(manifest))) {
+      throw differentBytes(plan, PlanFiles.MANIFEST);
+    }
+
+    var root = Tree.of(manifest, PlanReading.Stage.SCHEMA.cause(), PlanFiles.MANIFEST);
+    try {
+      return new Fingerprint(PlanReader.snapshotOf(root));
+    } catch (Abort invalid) {
+      throw new EngineFault(
+          "published-plan-is-its-id",
+          plan.planId() + " has invalid manifest metadata. " + invalid.refusal().reason(),
+          invalid);
     }
   }
 
-  /// Whether a stored file has the bytes the plan would write. The manifest's `info` records the
-  /// snapshot's tick and the engine build of the run that wrote it, which the plan id leaves out,
-  /// so the stored `info` stays and only the rest of the manifest has to match.
-  private static boolean holds(String name, byte[] stored, byte[] expected) {
-    if (!name.equals(PlanFiles.MANIFEST)) {
-      return Arrays.equals(stored, expected);
-    }
-
-    Optional<JsonValue> wanted = PlanFiles.withoutInfo(expected);
-    return wanted.isPresent() && wanted.equals(PlanFiles.withoutInfo(stored));
+  private static EngineFault differentBytes(PlanFiles.Built plan, String path) {
+    return new EngineFault(
+        "published-plan-is-its-id", plan.planId() + " holds other bytes in " + path);
   }
 
   /// The paths of the plan's files, in code point order and with `/` between names.

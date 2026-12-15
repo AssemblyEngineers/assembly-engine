@@ -96,7 +96,11 @@ exactly one of `finished`, `refused` or `failed`: a plan is one compile, so it h
 
 Without `--json`, a plan that is written, or found already there with the bytes it would have (its
 `info` aside, which a published plan keeps), prints one finding line for each finding and then
-`planned: <path>`. A refusal prints one finding line for each finding.
+`planned: <path>`. If the existing plan retains a different snapshot, a line before the path
+gives the digest used for rendering and review. JSON clients read the full effective digest from
+`info.snapshot` in `<path>/manifest.json`, using the site-relative `path` of the `finished` event.
+The `started` event's `snapshot` gives the requested prefix. A refusal prints one finding line for
+each finding.
 
 Cases with blocking findings include:
 

@@ -181,6 +181,13 @@ final class EventSink {
   /// The plan's findings precede the path that announces the completed plan.
   private void planned(Event.Planned planned) {
     findings(planned.findings());
+    planned
+        .retainedSnapshot()
+        .ifPresent(snapshot ->
+            out.print(
+                "Reused an existing plan. Rendering and review still use its original snapshot "
+                    + snapshot
+                    + ".\n"));
     out.print("planned: " + planned.path() + "\n");
   }
 

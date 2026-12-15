@@ -1,5 +1,6 @@
 package org.assemblyengine.cli;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -12,16 +13,23 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Stream;
+import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.reader.Reading;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.io.TempDir;
 
 /// Runs every case of `engine/conformance/fixtures/plan` through the `ae` command: standard output,
 /// standard error, the exit status, the files left on disk, and the findings a text run prints. A
@@ -38,6 +46,118 @@ class PlanConformanceTest {
   private static final Path CASES = FIXTURES.resolve("plan");
   private static final String PLANS = ".ae/plans/";
   private static final String PROTECTIONS = ".ae/protections.json";
+
+  @Test
+  void aReplanReportsTheSnapshotItsRenderAndReviewUse(@TempDir Path site, @TempDir Path fresh)
+      throws IOException {
+    String planId = "p-baf49be0fd0ef10f";
+    String path = PLANS + planId;
+    prepareViewSite(site);
+    prepareViewSite(fresh);
+    var first = Fingerprint.of(Files.readAllBytes(viewSnapshot(site)));
+    var newer = storeChangedBackground(site);
+    storeChangedBackground(fresh);
+    String newerPrefix = newer.digits().substring(0, 8);
+
+    assertEquals(new CaseFiles.Run(0, "planned: " + path + "\n", ""), plan(site, "bda5"));
+    byte[] manifest = Files.readAllBytes(site.resolve(path).resolve("manifest.json"));
+    byte[] before = Files.readAllBytes(site.resolve(renderBefore(site, planId, "aerial")));
+
+    assertEquals(
+        new CaseFiles.Run(
+            0,
+            """
+            Reused an existing plan. Rendering and review still use its original snapshot %s.
+            planned: %s
+            """
+                .formatted(first, path),
+            ""),
+        plan(site, newerPrefix));
+    var json =
+        CaseFiles.run(
+            List.of("--json", "plan", "--snapshot", newerPrefix, "--registry", "0fd2"), site);
+    assertEquals(
+        new CaseFiles.Run(
+            0,
+            """
+            {"command":"plan","event":"started","registry":"0fd2","snapshot":"%s"}
+            {"event":"finished","findings":[],"path":"%s","plan_id":"%s"}
+            """
+                .formatted(newerPrefix, path, planId),
+            ""),
+        json);
+    JsonObject finished =
+        object(json.out().lines().toList().getLast().getBytes(StandardCharsets.UTF_8));
+    String publishedPath =
+        assertInstanceOf(JsonString.class, finished.members().get("path")).value();
+    byte[] retained = Files.readAllBytes(site.resolve(publishedPath).resolve("manifest.json"));
+    assertArrayEquals(manifest, retained);
+    JsonObject info = assertInstanceOf(JsonObject.class, object(retained).members().get("info"));
+    assertEquals(new JsonString(first.text()), info.members().get("snapshot"));
+    assertArrayEquals(
+        before, Files.readAllBytes(site.resolve(renderBefore(site, planId, "aerial"))));
+
+    String render = renderBefore(site, planId, "top");
+    var review =
+        CaseFiles.run(
+            List.of("receipt", "note", planId, "--by", "reviewer", "--render", render), site);
+    assertEquals(0, review.status(), review.printed());
+    var record = object(Files.readAllBytes(site.resolve(".ae/reviews/" + planId + ".json")));
+    assertEquals(new JsonString(first.text()), record.members().get("snapshot"));
+
+    // A fresh publication has the same id and renders the changed background from the new snapshot.
+    assertEquals(new CaseFiles.Run(0, "planned: " + path + "\n", ""), plan(fresh, newerPrefix));
+    assertFalse(
+        Arrays.equals(
+            before, Files.readAllBytes(fresh.resolve(renderBefore(fresh, planId, "aerial")))));
+  }
+
+  private static void prepareViewSite(Path site) throws IOException {
+    CaseFiles.copy(FIXTURES.resolve("plan-directory/views"), site);
+    CaseFiles.delete(site.resolve(".ae/plans"));
+    Files.copy(FIXTURES.resolve("renders/inputs/assets.zip"), site.resolve("assets.zip"));
+  }
+
+  private static Path viewSnapshot(Path site) throws IOException {
+    try (var files = Files.list(site.resolve(".ae/snapshots"))) {
+      return files
+          .filter(path -> path.getFileName().toString().startsWith("bda5"))
+          .findFirst()
+          .orElseThrow();
+    }
+  }
+
+  private static Fingerprint storeChangedBackground(Path site) throws IOException {
+    Path prior = viewSnapshot(site);
+    // The first 255 air cells finish the floor level. The next cell, [0,1,0], is
+    // inside the aerial view and outside the floor's planned cells.
+    byte[] bytes =
+        Files.readString(prior)
+            .replace("3,81919]", "3,255,1,1,3,81663]")
+            .replace("\"tick\":1728000", "\"tick\":1728020")
+            .getBytes(StandardCharsets.UTF_8);
+    var digest = Fingerprint.of(bytes);
+    Files.write(prior.resolveSibling(digest.digits() + ".json"), bytes);
+    return digest;
+  }
+
+  private static CaseFiles.Run plan(Path site, String snapshot) {
+    return CaseFiles.run(List.of("plan", "--snapshot", snapshot, "--registry", "0fd2"), site);
+  }
+
+  private static String renderBefore(Path site, String id, String view) {
+    var render =
+        CaseFiles.run(
+            List.of("render", id, "--assets", "assets.zip", "--view", view, "--image", "before"),
+            site);
+    assertEquals(0, render.status(), render.printed());
+    return PLANS + id + "/renders/" + view + ".before.png";
+  }
+
+  private static JsonObject object(byte[] bytes) {
+    var accepted = assertInstanceOf(ReadResult.Accepted.class, CanonicalJson.read(bytes));
+    return assertInstanceOf(JsonObject.class, accepted.value());
+  }
 
   @TestFactory
   Stream<DynamicTest> everyCase() throws IOException {
