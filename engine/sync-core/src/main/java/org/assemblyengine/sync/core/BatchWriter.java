@@ -15,15 +15,14 @@ import org.assemblyengine.sync.protocol.Equality;
 import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.TransactionRequest;
 
-/// Writes the cells of a transaction's units into the batch in flight, and keeps what a failed
-/// batch needs to be put back.
+/// Writes transaction units and keeps the before and after contents needed to restore the current
+/// batch.
 ///
-/// A batch is the cells written since the last confirmed flush. A cell joins the batch with what it
-/// held before the game changes it, and its chunk is fenced from saves first, so a write that fails
-/// halfway is restored with the rest and no chunk reaches disk holding a write nobody confirmed.
-/// The game can also change cells the batch never wrote, such as a neighbor a shape update removes.
-/// The ones that end up holding something other than before are the batch's collateral cells, found
-/// once, when the batch stops being written.
+/// Record the original contents and fence each affected chunk before the game changes it. This lets
+/// the caller restore a partial write in memory and keeps the chunk off disk until the batch's
+/// journal flush is confirmed or the batch is restored. The batch also records cells within reach
+/// that the game changes during a write, such as a neighbor removed by a shape update. A collateral
+/// entry is needed only if the cell still differs at the end of the write task.
 ///
 /// Every method runs on the game's server thread.
 final class BatchWriter {
@@ -37,15 +36,12 @@ final class BatchWriter {
   private static final class Batch {
     final List<CellChange> changes = new ArrayList<>();
     final Set<Position> changed = new LinkedHashSet<>();
-    // The cells the game changed in the reach of the unit being written, in the order it first
-    // changed them, each with what it held before the batch. The ones that hold that again once
-    // the batch stops being written are not collateral cells.
+    // Original contents of possible collateral cells, in first-change order. Restoration uses
+    // that order to put a dependent block back after its support.
     final Map<Position, Content> reacted = new LinkedHashMap<>();
-    // The collateral cells, found once when the batch stops being written ([#stopWriting]).
+    // Collateral changes captured at the end of the write task.
     final List<CellChange> collateral = new ArrayList<>();
-    // The cells of `changes` the game set again in their own write or changed while the mod wrote
-    // a later cell of the batch, and the one the game was writing when it threw, whose `after` is
-    // settled when the batch stops being written.
+    // Direct writes whose final contents must be read back for restoration.
     final Set<Position> unsettled = new LinkedHashSet<>();
     final Set<ChunkPos> fenced = new LinkedHashSet<>();
     long cells;
@@ -70,9 +66,8 @@ final class BatchWriter {
     return pending.cells;
   }
 
-  /// How many cells the batch changed, which is what counts as written once its flush is confirmed.
-  /// A cell that already held its `write` is not changed and has no journal line. A collateral cell
-  /// is not one of the request's cells, so it does not count either.
+  /// Counts the direct changes in the batch. Cells that already matched their `write` and
+  /// collateral changes are excluded. This count contributes to `written` after confirmation.
   int changeCount() {
     return pending.changes.size();
   }
@@ -86,10 +81,8 @@ final class BatchWriter {
   /// Writes the cells of one unit whole, given what they hold now, and moves the entities out of
   /// the cells that became solid.
   ///
-  /// @param reach the chunks the unit's cells can affect, whose cells that the game changes join
-  ///   the batch
-  /// @return the first cell with an entity that has no safe position to move to, or empty when the
-  ///   unit is written
+  /// @param reach the chunks in which a reaction to this unit's writes can count as collateral
+  /// @return the first cell with an entity that could not be moved to safety, or empty if none
   Optional<Position> writeUnit(List<Cell> unit, List<Content> current, Set<ChunkPos> reach) {
     List<CellChange> changes = changesOf(unit, current);
     Set<Position> cleared = unit.size() > 1 ? clearThroughAir(changes, reach) : Set.of();
@@ -109,8 +102,8 @@ final class BatchWriter {
     return relocate(changes);
   }
 
-  /// The cells of a unit that are to change, which are not the ones that already hold their
-  /// `write`, each with what the cell keeps of itself.
+  /// Records changes only where the masked comparison differs. When the block stays the same, carry
+  /// forward existing masked properties and, when both payloads exist, masked fields.
   private List<CellChange> changesOf(List<Cell> unit, List<Content> current) {
     var changes = new ArrayList<CellChange>();
     for (int i = 0; i < unit.size(); i++) {
@@ -123,17 +116,13 @@ final class BatchWriter {
     return changes;
   }
 
-  /// Writes air to each cell of a unit that holds a block other than air and goes to a different
-  /// block or to air, lowest cell first, before any cell is written its `write`. That way the
-  /// halves of a two-cell block are all gone before the halves of another are placed: the game
-  /// turns a half to air when the cell next to it holds a half of another block, whichever goes
-  /// first. The order is the cells' own, not the order the unit lists them in: clearing the upper
-  /// half of a door first makes the game pop the lower half as an item, and a rollback lists a
-  /// unit's cells in reverse. A cell whose `write` is air gets it here, and is not written again. A
-  /// cell that holds air by its turn, because the game cleared it with the cell before, is left as
-  /// it is. The cells join the batch here with their change from what they held to their `write`,
-  /// and are settled when the batch stops being written, since a failure between the air and the
-  /// `write` leaves them holding neither.
+  /// Clears blocks that the unit replaces or removes before placing any new blocks. For example,
+  /// the game would remove a new door half placed next to an old half of another block. Clear from
+  /// the bottom up, even when rollback lists the upper half first, because clearing it first can
+  /// make the lower half drop as an item.
+  ///
+  /// A shape update may already have cleared a cell by its turn. Record it either way, since a
+  /// failure during this pass can leave air where the unit meant to place a block.
   ///
   /// @return the cells that joined the batch
   private Set<Position> clearThroughAir(List<CellChange> changes, Set<ChunkPos> reach) {
@@ -157,9 +146,8 @@ final class BatchWriter {
     return cleared;
   }
 
-  /// Puts a cell's change in the batch in flight, so that a write that fails halfway is restored
-  /// with the rest, and fences its chunk before it changes. A cell the game changed earlier in the
-  /// batch becomes one the batch changed, with what it held before the batch.
+  /// Records a direct change before writing it. If the game already changed the cell in this batch,
+  /// use its contents before that first change for restoration.
   private void join(CellChange change) {
     Content reacted = pending.reacted.remove(change.at());
     pending.changes.add(
@@ -180,12 +168,9 @@ final class BatchWriter {
     pending.writing = null;
   }
 
-  /// The game is about to change another cell while it writes one. A cell in the reach of the unit
-  /// (`reach`) joins the batch with what it holds before its first change in the batch, and its
-  /// chunk is fenced before it changes. So when the game throws from inside the write later in the
-  /// same call, the cells it changed before are fenced and restored with the rest of the batch. A
-  /// cell the batch already wrote, the one being written among them, is fenced already, and what it
-  /// holds is settled when the batch stops being written, whatever unit's reach it lies in.
+  /// Records a reaction before it happens, so a later exception in the same write leaves enough
+  /// information to restore the cell. Reach limits new collateral candidates. A reaction to any
+  /// direct write in the batch calls for a readback, even outside the current unit's reach.
   private void reacting(Position other, Content held, Set<ChunkPos> reach) {
     if (pending.changed.contains(other)) {
       pending.unsettled.add(other);
@@ -224,27 +209,16 @@ final class BatchWriter {
     return new JournalLines.BatchLine(pending.changes, pending.collateral);
   }
 
-  /// Finds the collateral cells of the batch in flight, once, when it stops being written: in the
-  /// task that wrote it, after its last cell or after a write that failed, the game having thrown
-  /// from inside it among them. So what a cell the game changed holds then is what it holds once
-  /// the batch's last cell is written, or once the game has thrown. A restoration in a later task,
-  /// after its flush failed, takes them as they were found then, and never what someone else
-  /// changed since. Each lies in the reach of a unit the batch wrote, which stays retained until
-  /// the batch is confirmed or restored. A read that throws finds none, so the restoration that
-  /// follows in the same task reads them all again.
+  /// Captures final contents in the write task, after the last write or an exception. The affected
+  /// chunks are still retained. A later restoration after a failed flush reuses this snapshot so
+  /// that intervening edits can be recognized and skipped.
   ///
-  /// A cell the batch wrote that the game set again in its own write or changed in a later write of
-  /// the batch is found the same way, and so is the cell the game was writing when it threw, which
-  /// can hold the block of its `write` without the payload. Each can hold neither its `write` nor
-  /// what it held before, so the restoration would take it for a cell someone else changed and
-  /// leave it. What it holds now stands for what the batch wrote, as it does for a collateral cell,
-  /// and nothing else ran in the task to change it.
+  /// Read back direct writes affected by reactions, partial writes or payload loading. A write can
+  /// fail after setting the block but before loading its payload. The game can also silently
+  /// discard payload data, such as a stack of an unknown item.
   ///
-  /// So is a cell the batch wrote with a payload, whether or not the game said it changed it. The
-  /// game loads a payload through its own code, which drops what it cannot read, such as a stack of
-  /// an item that does not exist, and says nothing of it. The cell then holds neither its `write`
-  /// nor what it held before, though the batch wrote it and no one else touched it, so restoring
-  /// must put it back and not skip it.
+  /// Record the collateral list only after every read succeeds. If sealing the batch fails while
+  /// reading it, restoration can retry those reads in the same task.
   private void stopWriting() {
     if (pending.stopped) {
       return;
@@ -275,10 +249,9 @@ final class BatchWriter {
     pending.stopped = true;
   }
 
-  /// Makes the change of each unsettled cell say what the cell holds: when it holds neither its
-  /// `write` nor what it held before, the restoration puts it back instead of skipping it. A cell
-  /// that holds what it held before is left as the batch's change says, so the restoration leaves
-  /// it alone. Settling a cell twice changes nothing, so a read that throws can be tried again.
+  /// Record an observed result that matches neither `before` nor `after` under the request's masks
+  /// so restoration recognizes it as this batch's write. Keep the recorded change when the cell
+  /// already matches `before`. Readback can be retried in the same task if a read throws.
   private void settleUnitCells() {
     for (int i = 0; i < pending.changes.size(); i++) {
       CellChange change = pending.changes.get(i);

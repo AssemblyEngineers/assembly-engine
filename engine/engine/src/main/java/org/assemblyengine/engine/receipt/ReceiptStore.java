@@ -36,20 +36,17 @@ import org.assemblyengine.sync.protocol.Purpose;
 import org.assemblyengine.sync.protocol.TransactionRequest;
 import org.jspecify.annotations.Nullable;
 
-/// The site's receipt store, the directory `receipts/`: it reads the store, allocates the id of the
-/// next receipt, writes a receipt before its request is sent, and moves it to the state the mod's
-/// answer gives. A rollback receipt is written from the apply receipt it undoes, and that receipt
-/// moves to `rolled_back` once the rollback is done. The file mechanics are in [ReceiptDirectory].
+/// Persists transaction requests and outcomes in the site's `receipts/` directory. A prepared
+/// receipt provides the key and exact request bytes for submission and later reconciliation.
+/// Recording an outcome and recording the ownership index change are separate durable steps.
 ///
-/// Apply and rollback allocate an id while they hold the index lock. The move of the receipt's
-/// directory into the store is a second guard: it checks that the directory is absent and then
-/// renames, so it fails on a receipt that holds files but replaces an empty directory created
-/// between the two.
+/// Apply and rollback hold the index lock while allocating receipt ids. The directory move also
+/// checks that the destination is absent. If an empty directory appears between that check and the
+/// rename, the rename can replace it.
 ///
-/// Every write keeps the same order: the receipt's files are written and forced to disk before the
-/// receipt becomes visible in the store, and the request is sent only after that. A stop leaves the
-/// store either without the receipt or with all its files, and never with a directory that the
-/// reader refuses.
+/// [ReceiptDirectory] forces the files in a staging directory before moving the directory into the
+/// store. The move makes the complete receipt visible. Preparation returns only after forcing the
+/// store directory and, for a new store, its entry in the site directory.
 public final class ReceiptStore {
   /// The store's directory in the site.
   public static final String RECEIPTS = "receipts";
@@ -72,7 +69,7 @@ public final class ReceiptStore {
     TransactionRequest build(String receiptId);
   }
 
-  /// What a walk of a receipt's cells found beside the cells.
+  /// Request metadata returned after walking the cells of a receipt.
   ///
   /// @param dimension the dimension of the cells, and of the chunks of an index-only receipt
   /// @param masks the masks of the receipt's request, and none for an index-only receipt
@@ -126,8 +123,8 @@ public final class ReceiptStore {
     }
   }
 
-  /// Reads the store and refuses it exactly when it breaks one of the rules of the receipt reader,
-  /// which the refusal names. It needs no plan.
+  /// Reads the store without opening any plan. Validation failures become refusals. I/O failures
+  /// propagate as [EngineIoException].
   public Reading<List<StoredReceipt>> read() throws EngineIoException {
     try {
       return new Reading.Accepted<>(readStore());
@@ -288,12 +285,11 @@ public final class ReceiptStore {
     return readOne(directory, name, present, receipt);
   }
 
-  /// The request's presence must agree with the receipt. Review bytes are outside this read.
+  /// Checks the allowed file names. Validation of the request's presence needs the declaration in
+  /// `receipt.json`.
   private static Set<String> receiptEntries(Path directory, String name) throws EngineIoException {
     String shown = RECEIPTS + "/" + name;
     Set<String> present = Set.copyOf(entries(directory));
-    // A receipt that sends no transaction has no `request.json`; whether it should have one is
-    // decided by `receipt.json`, which names a request or does not.
     boolean expected =
         present.contains(ReceiptFiles.RECEIPT)
             && present.stream()
@@ -328,23 +324,15 @@ public final class ReceiptStore {
         new ReceiptReading.Context(shown + ": "));
   }
 
-  /// Whether the receipt's directory holds `review.json`, which only a live apply writes there. The
-  /// entry is found by its name, as the reader finds it, and is not read.
+  /// Checks for `review.json` by name. A live apply keeps its inspection record here so rollback
+  /// can detect it without reading the review.
   public boolean holdsReview(StoredReceipt receipt) throws EngineIoException {
     return entries(site.resolve(RECEIPTS).resolve(receipt.id())).contains(REVIEW);
   }
 
-  /// Writes the next receipt of the store, an apply receipt in the state `prepared`, and makes both
-  /// its files durable before it returns, so that the request is sent only after that. The id is
-  /// the number after the store's count of receipts. Both files are written in a directory under
-  /// `.ae` that is then moved into the store by a move that fails when the receipt's directory
-  /// exists, after which nothing more is written. So a stop leaves the store either without the
-  /// receipt or with both its files, and never with a directory that the reader refuses. The
-  /// receipt records `server`, the name in `servers.json` of the server its request is sent to. The
-  /// caller has read the store and found it accepted. `confirmChunks` are the chunks of the plan's
-  /// `confirm` cells, once each and in ascending order of `cx` and then `cz`, which the receipt
-  /// keeps as `confirm_chunks`. The receipt has no `supports`, and its `rollback_order` is plain
-  /// reverse order, which is right only for a request that holds no liquid.
+  /// Durably prepares an apply receipt before submission. The caller must have read a valid store.
+  /// Supply the plan's confirm chunks once each in `cx`, then `cz` order. This overload records
+  /// plain reverse rollback order, which is suitable for requests without liquids.
   public StoredReceipt prepare(
       String planId,
       String server,
@@ -358,9 +346,8 @@ public final class ReceiptStore {
 
   /// The plan and its receipt's server, chunks, supports and the order a rollback sends the units.
   ///
-  /// @param rollbackOrder the positions of the request's units, counted from 0, in the order a
-  ///   rollback sends their undos, which the receipt keeps as `rollback_order`; empty for plain
-  ///   reverse order, which is right only for a request that holds no liquid
+  /// @param rollbackOrder the zero-based request unit indices in undo order. An empty value selects
+  ///   plain reverse order, suitable for requests without liquids.
   public record ApplyInputs(
       String planId,
       String server,
@@ -390,11 +377,9 @@ public final class ReceiptStore {
     }
   }
 
-  /// Writes the next receipt of the store as the overload without `supports` does, for a plan whose
-  /// blocks stand on `supports`: the cells outside the request that they stand on, hang from or are
-  /// attached to, once each and in ascending order of y, then z, then x, which the receipt keeps as
-  /// `supports`, and whose releases retire records in `releaseChunks`, which the receipt keeps as
-  /// `release_chunks`.
+  /// Prepares an apply receipt with its support positions and release chunks. The caller lists each
+  /// support outside the request once, in y, z, then x order, and supplies the chunks that held the
+  /// ownership records retired by releases.
   public StoredReceipt prepare(ApplyInputs inputs, RequestBuilder builder)
       throws EngineIoException {
     return prepareSent(
@@ -466,12 +451,9 @@ public final class ReceiptStore {
         review);
   }
 
-  /// Writes the next receipt of the store as the rollback of `applied`, sent to `server`, in the
-  /// state `prepared`, the same way `prepare` does. Its request is built from the store and `posts`
-  /// alone: the reverse of `applied`'s request, expiring after `notAfterTick`, with the post
-  /// property of each block in `posts` added to that block's mask. `applied` must be a done apply
-  /// receipt; whether another rollback of it is live is for the caller to have checked in the store
-  /// it read.
+  /// Durably prepares the inverse of a done apply receipt. It uses the recorded undo order or plain
+  /// reverse order for an older receipt, with `posts` added to the request masks. The request
+  /// expires after `notAfterTick`. The caller must check for competing rollbacks.
   public StoredReceipt prepareRollback(
       StoredReceipt applied, String server, long notAfterTick, Map<String, String> posts)
       throws EngineIoException {
@@ -509,10 +491,9 @@ public final class ReceiptStore {
                         applied, appliedRequest, id, notAfterTick, posts, left, order))));
   }
 
-  /// Writes a rollback of `applied` that sends no transaction, in the state `prepared`, recorded as
-  /// sent to `server` and naming the dimension of the cells `applied` wrote, or of its chunks when
-  /// it wrote none. Either `applied` sent none either, or `extras` leaves every cell of its
-  /// request. `applied` must be a done apply receipt.
+  /// Prepares a rollback with no transaction. It records the selected server and the original
+  /// apply's dimension. The original must be a done apply, and the caller must account for every
+  /// cell in its request through `extras` if it sent one.
   public StoredReceipt prepareUnsentRollback(
       StoredReceipt applied, String server, RollbackExtras extras) throws EngineIoException {
     requireDoneApply(applied);
@@ -609,7 +590,8 @@ public final class ReceiptStore {
     return idOf(Files.exists(receipts) ? entries(receipts).size() + 1 : 1);
   }
 
-  /// Writes the receipt's files in a directory under `.ae` and moves it into the store, durably.
+  /// Publishes a complete receipt directory, then forces the directory entries. A sync failure
+  /// after the move can leave a visible receipt even though preparation throws.
   private StoredReceipt store(
       StoredReceipt receipt,
       ReceiptFiles.RequestBytes requestBytes,
@@ -666,10 +648,8 @@ public final class ReceiptStore {
         site.resolve(RECEIPTS).resolve(receipt.id()).resolve(ReceiptFiles.REQUEST), shown);
   }
 
-  /// The request of the receipt, parsed from its `request.json`, with all its cells. A receipt
-  /// keeps only the key and the count of cells of its request, so a use that needs the cells loads
-  /// them here and lets go of them when it is done. A use that needs them only one at a time takes
-  /// them from [#cells] instead, which holds none.
+  /// Loads the full request after checking its fingerprint. Use [#cells] to visit cells one at a
+  /// time when the full request model is unnecessary.
   public TransactionRequest request(StoredReceipt receipt) throws EngineIoException {
     byte[] bytes = unchangedBytes(receipt);
 
@@ -679,9 +659,8 @@ public final class ReceiptStore {
     };
   }
 
-  /// The cells of the receipt's request, read from its `request.json` as they are given to the
-  /// consumer of [CellSource#walk] and held by no one: the memory is that of the file's bytes,
-  /// whatever the count of cells.
+  /// Captures fingerprint-checked request bytes. Each walk parses them cell by cell and returns the
+  /// outline after validation. The source retains the bytes for subsequent walks.
   public CellSource cells(StoredReceipt receipt) throws EngineIoException {
     byte[] bytes = unchangedBytes(receipt);
 
@@ -723,9 +702,8 @@ public final class ReceiptStore {
     };
   }
 
-  /// The bytes of the receipt's `request.json`, read again and fingerprinted against the receipt's
-  /// `request` member: a file that changed since the reader accepted it is a fault, not a request
-  /// to act on.
+  /// Checks that the request still matches the accepted receipt before using its contents. A
+  /// fingerprint mismatch is an [EngineFault].
   private byte[] unchangedBytes(StoredReceipt receipt) throws EngineIoException {
     byte[] bytes = requestBytes(receipt);
 
@@ -765,9 +743,8 @@ public final class ReceiptStore {
     return found.get();
   }
 
-  /// Moves a prepared receipt to the state the mod's answer gives and rewrites `receipt.json`
-  /// durably. The state moves only from `prepared` to `done` or to `failed` here, and nothing but
-  /// the state and the result changes.
+  /// Durably records a prepared receipt as `done` or `failed`. Local completion and unanswered
+  /// failures may have no server result. Index completion is recorded separately.
   public StoredReceipt complete(StoredReceipt prepared, StoredReceipt.Status ended)
       throws EngineIoException {
     boolean allowed =
@@ -787,9 +764,9 @@ public final class ReceiptStore {
     return rewrite(prepared.withStatus(ended), prepared);
   }
 
-  /// Moves a done apply receipt to `rolled_back` once the rollback that names it is done, keeping
-  /// its result, and rewrites `receipt.json` durably. The state moves only from `done` to
-  /// `rolled_back` here, only for a rollback that is done, and nothing else changes.
+  /// Durably marks an apply receipt `rolled_back` while preserving its original result. Both
+  /// receipts must be `done`, and the rollback must name this apply. The ownership change is
+  /// recorded separately.
   public StoredReceipt markRolledBack(StoredReceipt applied, StoredReceipt rollback)
       throws EngineIoException {
     boolean allowed =
@@ -808,10 +785,9 @@ public final class ReceiptStore {
     return rewrite(applied.withStatus(new StoredReceipt.Status.RolledBack(done.result())), applied);
   }
 
-  /// Gives a `done` or `rolled_back` receipt the `index` whose `after` is the fingerprint given,
-  /// once its change to the ownership index is in place, and rewrites `receipt.json` durably. A
-  /// receipt that already has that `index` is left as it is, so completing a change twice adds it
-  /// once; one with another `index` is a fault, since a member once present never changes.
+  /// Records the manifest fingerprint once the caller has made the ownership change durable. A
+  /// matching fingerprint makes replay a no-op. An existing different fingerprint is an
+  /// [EngineFault]. A new fingerprint can be added only to a `done` or `rolled_back` receipt.
   public StoredReceipt markIndexed(StoredReceipt receipt, String after) throws EngineIoException {
     if (receipt.indexAfter().equals(Optional.of(after))) {
       return receipt;
@@ -830,9 +806,8 @@ public final class ReceiptStore {
     return rewrite(receipt.withIndexAfter(after), receipt);
   }
 
-  /// Rewrites the `receipt.json` of a receipt that changed state or gained its `index`, durably,
-  /// keeping the `supports` and the `rollback_order` that the file of the receipt it replaces
-  /// holds.
+  /// Reloads supports and rollback order from disk so the atomic metadata replacement preserves
+  /// fields the in-memory receipt omits.
   private StoredReceipt rewrite(StoredReceipt changed, StoredReceipt replaced)
       throws EngineIoException {
     String shown = RECEIPTS + "/" + changed.id();

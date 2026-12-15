@@ -32,15 +32,12 @@ import org.assemblyengine.sync.protocol.TransactionRequest;
 import org.assemblyengine.sync.protocol.TransactionState;
 import org.jspecify.annotations.Nullable;
 
-/// Writes `receipt.json` and reads the two files of a receipt, with the checks that need nothing
-/// but the receipt's own files. A receipt that breaks a rule aborts the read from deep inside it
-/// with an [Abort], which [ReceiptStore#read] catches once and turns into a refusal.
+/// Encodes `receipt.json` and validates the metadata and optional request for one receipt.
+/// [ReceiptStore#read] turns an [Abort] into a refusal and checks relationships across receipts.
 ///
-/// The reading runs in stages, each on the files of the stage before: `receipt.json` as canonical
-/// JSON, `request.json` as canonical JSON and a transaction request, `receipt.json` against its
-/// schema, and then what the two files and the directory's name say together. The first rule broken
-/// ends the read, so the order of the checks inside a stage decides which refusal a file with more
-/// than one fault gets.
+/// Report the first failure in validation order. Scan `receipt.json` for canonical JSON, then scan
+/// and validate `request.json` if present. Check the receipt's schema before comparing its id to
+/// the directory name and its metadata to the request and result.
 final class ReceiptFiles {
   static final String RECEIPT = "receipt.json";
   static final String REQUEST = "request.json";
@@ -126,13 +123,12 @@ final class ReceiptFiles {
     }
   }
 
-  /// What a receipt keeps in its `receipt.json` and out of memory, because each is as long as its
-  /// request has cells or units: the `supports` of an apply receipt, in the order the file holds
-  /// them, and its `rollback_order`. A rollback receipt has neither, and an apply receipt written
-  /// before the order was recorded has no order.
+  /// Apply metadata loaded on demand so the in-memory receipt list need not retain positions for
+  /// every support and unit. Older apply receipts may omit the rollback order. Rollback receipts
+  /// omit both fields.
   ///
   /// @param supports the positions of the `supports` member, empty when it has none
-  /// @param rollbackOrder the positions of the `rollback_order` member, empty when it has none
+  /// @param rollbackOrder the zero-based request unit indices in undo order, if recorded
   record Unkept(List<Position> supports, Optional<List<Integer>> rollbackOrder) {
     /// Nothing kept out of memory.
     static final Unkept NONE = new Unkept(List.of(), Optional.empty());
@@ -266,16 +262,9 @@ final class ReceiptFiles {
   /// The request file's bytes, absent when the receipt sends no transaction.
   record RequestBytes(Optional<byte[]> bytes) {}
 
-  /// Reads the files of the receipt in the directory named `directory`, `request.json` only when
-  /// the directory holds one, and checks what the files alone decide: canonical form, schema, the
-  /// receipt's id against its directory, the request's fingerprint and key, and the result against
-  /// the request. The sequence of the store and the receipts that name each other are the store's
-  /// to check.
-  ///
-  /// The request is checked as its bytes are read, one cell at a time, and only its key and count
-  /// of cells are kept. So the peak follows the bytes of the largest request file, about 176 bytes
-  /// a cell (256 bytes of heap a cell, measured with the serial collector), and not the cells as a
-  /// model, which take about 2.9 KB each, nor the count of receipts.
+  /// Validates one receipt from its supplied file bytes. Scan the request cell by cell and keep a
+  /// temporary outline for checks such as the rollback order. The stored receipt retains the key,
+  /// cell count, expiry and fingerprint without retaining the cells.
   static StoredReceipt read(
       String directory,
       byte[] receiptBytes,
@@ -330,9 +319,8 @@ final class ReceiptFiles {
     return new RequestFile(outline(bytes, context), fingerprint(bytes));
   }
 
-  /// The request `request.json` holds, without its cells: the bytes must be canonical JSON and a
-  /// transaction request. The first is decided before the second, as the scan reports bytes that
-  /// are not canonical wherever they are.
+  /// Reads the request outline. Noncanonical JSON takes precedence over a request schema failure
+  /// even when the noncanonical bytes occur later in the file.
   private static TransactionRequest.Outline outline(byte[] bytes, ReceiptReading.Context context) {
     return switch (TransactionRequest.scan(bytes, _ -> {})) {
       case Parsed.Accepted<TransactionRequest.Outline> accepted -> accepted.value();
@@ -343,10 +331,9 @@ final class ReceiptFiles {
     };
   }
 
-  /// The receipt against the receipt schema, with its status and kind. A receipt has a `request`
-  /// exactly when its directory holds a `request.json`, and one that has none is an index-only
-  /// receipt, which names its `dimension` and holds no `result`, `stage` or `supports`. The members
-  /// are read in a fixed order, which decides the refusal of a receipt with more than one fault.
+  /// Checks required and unknown members, ids, the request declaration, server, kind and rollback
+  /// order, then state, result and index. Keep this order to preserve which refusal wins when
+  /// several members are invalid.
   private static StoredReceipt schema(
       ReceiptScan.Scanned scanned,
       byte[] receiptBytes,
@@ -369,9 +356,8 @@ final class ReceiptFiles {
     return new StoredReceipt(id, kind, planId, server, request, status, indexAfter);
   }
 
-  /// What the receipt keeps of its request: the one the receipt names when the directory holds a
-  /// `request.json`, and otherwise the dimension of an index-only receipt. The receipt names a
-  /// request exactly when the directory holds one.
+  /// Requires the request declaration and `request.json` to agree on presence. A mismatch is a file
+  /// layout refusal. An index-only receipt supplies its dimension directly.
   private static StoredReceipt.Request request(
       Tree root, @Nullable RequestFile requestFile, ReceiptReading.Context context) {
     Optional<Tree> named = root.optional("request");
@@ -421,10 +407,7 @@ final class ReceiptFiles {
     return new StoredReceipt.Request.Unsent(root.member(DIMENSION).resourceId());
   }
 
-  /// The kind, and the receipt it rolls back if it is a rollback, or the chunks of its plan's
-  /// `confirm` cells if it applies one. The supports of an apply receipt are checked here and not
-  /// kept, so the memory of the reader follows no count of supports; [#supports(byte[], Consumer)]
-  /// reads them again for the one use that needs them.
+  /// Requires `rolls_back` exactly for rollback receipts, then validates the fields for the kind.
   private static StoredReceipt.Kind kind(
       Tree root, ReceiptScan.Scanned scanned, byte[] receiptBytes, ReceiptReading.Context context) {
     Kind kind = Kind.of(root.member("kind"));
@@ -456,9 +439,8 @@ final class ReceiptFiles {
     return new StoredReceipt.Kind.Apply(confirmChunks, stage, releaseChunks);
   }
 
-  /// The `rollback_order` of an apply receipt that has one: it must be a permutation of the
-  /// positions of the units of the receipt's request, counted from 0. The member is no more than
-  /// the shape the schema gives until it is held to the request's units.
+  /// After validating the order's shape, require one entry for every request unit with all indices
+  /// in range. A mismatch with the request is an inconsistency between files.
   private static void checkRollbackOrder(
       Tree root, TransactionRequest.Outline request, ReceiptReading.Context context) {
     Optional<Tree> member = root.optional(ROLLBACK_ORDER);
@@ -505,9 +487,8 @@ final class ReceiptFiles {
     return new StoredReceipt.Kind.Rollback(rollsBack, left);
   }
 
-  /// The cells `left` holds: at least one, each with its position and a cause, and no member twice,
-  /// which is the shape the schema gives. That they are cells of the named request, in ascending
-  /// order, is for the rules across receipts to check.
+  /// Rejects malformed entries and repeated position and cause pairs. The cross-receipt check
+  /// requires strict position order and whole units of the original request.
   private static List<RollbackOutcome.LeftCell> leftOf(Tree node) {
     var cells = new LinkedHashSet<RollbackOutcome.LeftCell>();
     for (Tree element : node.array(1)) {
@@ -537,10 +518,8 @@ final class ReceiptFiles {
     return OptionalInt.of((int) member.integerBetween(0, Integer.MAX_VALUE));
   }
 
-  /// The chunks `confirm_chunks` or `release_chunks` holds: at least one, each `[cx, cz]` with both
-  /// in the range of a chunk of the world, and no chunk twice, which is the shape the schema gives.
-  /// That they are the chunks of the plan's confirm cells, or of the records its releases retire,
-  /// in ascending order is apply's to keep, since a reader reads no plan.
+  /// Validates a nonempty list of distinct, in-range chunk coordinates. Apply supplies the correct
+  /// chunks in sorted order. This reader preserves file order and does not open the plan.
   private static List<StoredReceipt.ConfirmChunk> chunksOf(Tree node) {
     var chunks = new LinkedHashSet<StoredReceipt.ConfirmChunk>();
     for (Tree element : node.array(1)) {
@@ -561,9 +540,8 @@ final class ReceiptFiles {
     return List.copyOf(chunks);
   }
 
-  /// The positions `supports` holds: at least one, each `[x, y, z]`, and no position twice, which
-  /// is the shape the schema gives. That they are the supports outside the request in ascending
-  /// order is apply's to keep, since a reader reads no plan.
+  /// Validates a nonempty list of distinct support positions. Apply supplies their order and
+  /// ensures they lie outside the request.
   private static List<Position> supports(Tree node) {
     var positions = new LinkedHashSet<Position>();
     for (Tree element : node.array(1)) {
@@ -575,10 +553,8 @@ final class ReceiptFiles {
     return List.copyOf(positions);
   }
 
-  /// Gives each position of the `supports` of the bytes of a `receipt.json` the reader accepted to
-  /// the consumer, in the order the file holds them, and keeps none of them. The file is read again
-  /// here, one receipt at a time, so that no receipt keeps its supports; a file that is no longer
-  /// one the reader accepted is a fault.
+  /// Streams support positions in file order for a receipt already validated by the store.
+  /// Noncanonical JSON on this reread is an [EngineFault].
   static void supports(byte[] receiptBytes, Consumer<Position> positions) {
     try {
       ReceiptScan.scan(receiptBytes, positions, new ReceiptReading.Context(""));
@@ -588,10 +564,7 @@ final class ReceiptFiles {
     }
   }
 
-  /// Gives what the bytes of a `receipt.json` the reader accepted keep out of memory: the
-  /// `supports` and the `rollback_order`. The file is read again here for the one use that needs
-  /// them, as [#supports(byte[], Consumer)] reads the supports alone; a file that is no longer one
-  /// the reader accepted is a fault.
+  /// Loads supports and rollback order together so a metadata rewrite can preserve them.
   static Unkept unkept(byte[] receiptBytes) {
     var supports = new ArrayList<Position>();
     Optional<List<Integer>> order = rollbackOrder(receiptBytes, supports::add);
@@ -599,8 +572,8 @@ final class ReceiptFiles {
     return new Unkept(supports, order);
   }
 
-  /// The `rollback_order` of the bytes of a `receipt.json` the reader accepted, and none when the
-  /// receipt has none. A fault when the file is no longer one the reader accepted.
+  /// Reads the recorded rollback order, if present. Noncanonical JSON or an invalid order shape on
+  /// this reread is an [EngineFault].
   static Optional<List<Integer>> rollbackOrder(byte[] receiptBytes) {
     return rollbackOrder(receiptBytes, _ -> {});
   }
@@ -620,10 +593,8 @@ final class ReceiptFiles {
     }
   }
 
-  /// Checks the `supports` of the receipt against the schema as the scan found them. A scan that
-  /// streamed them has the rule they break, and the one rule it could not decide, that none is held
-  /// twice, which a run of positions in ascending order shows and any other order needs the
-  /// positions as a value to check.
+  /// Strictly ascending positions prove uniqueness during the scan. For unordered input, reparse
+  /// the array to check for duplicates after reporting any shape failure.
   private static void checkSupports(
       Tree node, ReceiptScan.Scanned scanned, byte[] receiptBytes, ReceiptReading.Context context) {
     switch (scanned.supports()) {
@@ -734,9 +705,7 @@ final class ReceiptFiles {
     };
   }
 
-  /// What the receipt, the directory's name and `request.json` say together: the receipt's id is
-  /// the directory's name, and a receipt that sends a transaction names its request by the
-  /// fingerprint of the file, which holds the key of the receipt and is the one its result answers.
+  /// Checks the directory name before any disagreement between the otherwise valid files.
   private static void agree(
       String directory,
       StoredReceipt receipt,
@@ -751,8 +720,8 @@ final class ReceiptFiles {
     }
   }
 
-  /// The receipt names the fingerprint of the file it was read with, the file's key is the plan id,
-  /// a colon and the receipt id, and the result answers the request.
+  /// Compares the request fingerprint before the derived key, then verifies any stored result
+  /// against that request.
   private static void agreeWithRequest(
       StoredReceipt receipt, RequestFile request, ReceiptReading.Context context) {
     if (!receipt.requestFingerprint().equals(request.fingerprint())) {

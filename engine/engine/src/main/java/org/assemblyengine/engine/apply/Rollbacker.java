@@ -44,41 +44,24 @@ import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.TransactionRequest;
 
-/// Rolls back a done apply receipt on a server: the rollback pipeline. The transaction is built
-/// from the receipt store and one read of the site's block pack data, which names the post property
-/// of each block that has one in the masks. It works after the mod has dropped its journal and
-/// after the plan has been removed: no plan file is read and no extension is loaded. It is sent
-/// through the same submission as an apply, and it writes a new receipt. Once that receipt is done,
-/// the apply receipt is unmerged from the ownership index.
+/// Rolls back a done apply receipt. The stored request supplies the inverse changes, and the site's
+/// block packs supply post properties for the rollback masks. Once reconciliation is complete, the
+/// original plan and server journal can both be gone.
 ///
-/// The steps run in this order, and the first refusal ends the run:
+/// Hold the index lock through reconciliation, eligibility checks, submission and unmerge.
+/// Reconciliation can contact a server or reopen a plan for an unfinished apply before the
+/// requested rollback is considered. Check eligibility against the settled receipts and index
+/// before selecting the rollback server, applying its gate and reading block packs for a rollback
+/// that sends a request. Each of these checks can stop the run before submission.
 ///
-/// 1. `start` takes the index lock before it reads the receipt store and holds it until the
-///    rollback ends.
-/// 2. `start` then settles every receipt the store holds without `index`, as an apply does at its
-///    third step, so a receipt that is `prepared` or has no `index` is never what the rollback
-///    refuses.
-/// 3. `decide` and `check` decide from the settled receipts and the index alone whether the receipt
-///    can be rolled back, before `servers.json` is read and before any request.
-///    [RollbackDependents] answers the questions about later applies.
-/// 4. `execute` makes the decisions that depend on the server, with `onServer` and `gate`. On a
-///    sandbox it refuses a live apply's receipt, which the rollback would mark rolled back while
-///    the live world keeps the build, a receipt with accepted drift, and a sandbox that shares the
-///    port of a server that is not one. On a live server it refuses a receipt sent to another
-///    server, and runs the live gate.
-/// 5. `execute` then reads the site's block pack data once.
-/// 6. `send` prepares the rollback receipt, sends its transaction and completes the receipt, and
-///    `finish` moves the apply receipt to `rolled_back` and unmerges it from the index.
+/// A sent sandbox rollback uses the full inverse request and relies on the server's expectation
+/// checks. [LiveRollback] reads the cells first and omits whole units with observed changes. Server
+/// checks still apply to the submitted units. A support failure can lead to a new attempt that
+/// leaves more units in place.
 ///
-/// On a sandbox a cell that changed since the apply fails the transaction. On a live server,
-/// [LiveRollback] reads the cells first and the rollback leaves those that changed as they are, so
-/// that what players built never stops a rollback and is never overwritten. When the mod says a
-/// block no cell names would lose its support, the rollback writes a new receipt that also leaves
-/// the cells holding it up.
-///
-/// A stage receipt is refused while a later stage of its plan is `done`. A rollback with `--stage`
-/// rolls back every `done` stage of the receipt's plan, last first, each as a rollback of that
-/// receipt alone, and stops at the first that does not end `done`.
+/// A later `done` stage of the same plan on the same server blocks an earlier stage. With
+/// `--stage`, roll back the original server's `done` stages from last to first, stopping at the
+/// first unsuccessful rollback.
 public final class Rollbacker {
   // The posts of the target of an index-only receipt, which sends no request and so reads no block
   // pack data.
@@ -134,8 +117,8 @@ public final class Rollbacker {
     /// What the rollback comes to if it ends with this step.
     RollbackOutcome outcome();
 
-    /// The rollback transaction ended `done` and the receipt is unmerged from the index; `receipts`
-    /// are the receipts of the store as that left them.
+    /// The rollback completed and its ownership change is recorded. The updated receipts are used
+    /// to check eligibility for the next stage.
     record Done(RollbackOutcome.RolledBack outcome, List<StoredReceipt> receipts) implements Step {}
 
     /// The rollback did not go on, for the reason the outcome gives.
@@ -172,9 +155,8 @@ public final class Rollbacker {
     return start(new Run(receiptId, serversFile, serverName, true, finished));
   }
 
-  /// Step 1: takes the index lock, reads the receipt store, and settles each receipt the store
-  /// holds without `index` before any decision of the rollback, by the same code as apply's third
-  /// step.
+  /// Under the index lock, finish any pending index change and reconcile outstanding receipts
+  /// before evaluating the requested rollback.
   private RollbackOutcome start(Run run) throws EngineIoException {
     try (IndexFiles.Lock lock = IndexFiles.lock(site)) {
       var store = new ReceiptStore(site);
@@ -193,9 +175,8 @@ public final class Rollbacker {
     }
   }
 
-  /// Step 3: decides from the settled receipts and the index alone whether the receipt can be
-  /// rolled back, before `servers.json` is read for the sandbox and before any request of the
-  /// rollback's own.
+  /// Selects the receipt or latest done stage, then checks local eligibility before looking up the
+  /// requested server.
   private RollbackOutcome decide(Run run, Held held) throws EngineIoException {
     Optional<StoredReceipt> named =
         held.receipts().stream()
@@ -281,18 +262,11 @@ public final class Rollbacker {
     record Clear(Cells cells, boolean accepted) implements Check {}
   }
 
-  /// The decisions about the receipt from the receipts as they stand and the index, in this order:
-  ///
-  /// 1. the reasons the receipts alone give;
-  /// 2. a later scoped claim the index holds on a cell of the request;
-  /// 3. a later apply in the store that wrote a cell of the request;
-  /// 4. a later apply in the store whose supports stand on a cell of the request;
-  /// 5. a refusal of the index read;
-  /// 6. later changes to ownership the receipt merged, or a later apply that wrote a cell where
-  ///    this receipt's release retired ownership.
-  ///
-  /// The reason `claimed` reads the index, so it is decided before the reasons the store decides; a
-  /// read that refuses leaves it unheld, and the refusal comes after them.
+  /// Checks receipt kind, status and stage first. A successful index read can establish `claimed`
+  /// before the store is checked for later writes (`touched`) or supports (`dependent`). Either of
+  /// those store findings takes precedence over an index refusal. Finally, a valid index can
+  /// establish `touched` through later ownership changes or later writes where this receipt
+  /// released ownership.
   private Check check(Held held, StoredReceipt applied) throws EngineIoException {
     String id = applied.id();
     Optional<RollbackOutcome.Reason> declined = declined(held, applied);
@@ -329,12 +303,9 @@ public final class Rollbacker {
     };
   }
 
-  /// Why the receipt cannot be rolled back, given the receipts as reconciliation left them.
-  /// Reconciliation leaves every apply receipt `done` and merged, `failed` or `rolled_back`, and no
-  /// rollback receipt `prepared`. It leaves a done rollback receipt that has `index` and names a
-  /// receipt still `done`: the reader accepts that store and the engine never writes it, so a
-  /// second rollback is declined as `rolled_back` rather than undoing the cells twice. A rollback
-  /// that failed does not count: it is what a retry follows.
+  /// A done rollback blocks a second undo even if the original still says `done`. The reader
+  /// accepts that combination and reconciliation skips a rollback that already has `index`. Failed
+  /// rollback receipts permit another attempt.
   private static Optional<RollbackOutcome.Reason> declined(Held held, StoredReceipt named) {
     if (!(named.kind() instanceof StoredReceipt.Kind.Apply)) {
       return Optional.of(RollbackOutcome.Reason.NOT_AN_APPLY);
@@ -401,16 +372,9 @@ public final class Rollbacker {
     return new Cells(outline.dimension(), positions, List.copyOf(chunks.values()), released);
   }
 
-  /// Steps 4 to 6 for the receipt decided on, and for the stages after it when `rest` has any. The
-  /// first refusal ends the run.
-  ///
-  /// Step 4 reads the server from `servers.json`, makes the decisions that depend on it, on a
-  /// sandbox whether it is another server under another name, and runs the live gate on a server
-  /// not marked as a sandbox. An index-only receipt sends nothing, so the block pack data that
-  /// masks a request is not read for it. Step 5 is one read of the site's block pack data once the
-  /// server is chosen and before any request to it, whose findings refuse the rollback and whose
-  /// families give the post property of each block that has one; a run with `--stage` makes the
-  /// read once, for every stage it rolls back.
+  /// Checks the selected server and its gate before preparing a receipt. Index-only rollback
+  /// completes locally after the gate. A sent rollback reads the block packs once and reuses their
+  /// post properties across stages.
   private RollbackOutcome execute(Run run, Held held, Undo undo, List<StoredReceipt> rest)
       throws EngineIoException {
     Outcome<ServersFile.Selected> found =
@@ -475,9 +439,9 @@ public final class Rollbacker {
     return posts;
   }
 
-  /// The decisions about one receipt that depend on the server: on a sandbox, a live apply's
-  /// receipt and a receipt with accepted drift, and on a live server, a receipt sent to another
-  /// server.
+  /// On a live target, require the original server name. On a sandbox, check for a live review
+  /// before checking accepted drift. Undoing a live apply in a sandbox could mark its receipt
+  /// rolled back while the live build remains.
   private Optional<RollbackOutcome.Stopped> onServer(
       Held held, Undo undo, String name, Servers.Server server) throws EngineIoException {
     StoredReceipt applied = undo.applied();
@@ -505,11 +469,9 @@ public final class Rollbacker {
         : sendSandbox(held, undo, target);
   }
 
-  /// Prepares the rollback receipt, sends its transaction, waits for it to end and completes the
-  /// receipt, then moves the apply receipt when the rollback is done and unmerges it from the
-  /// index. The request expires 600 ticks after the server's info answer, and the receipt records
-  /// the server's name. A failure to reach the server after the receipt is prepared leaves it
-  /// `prepared`, since the key's fate is then unknown, for the next apply or rollback to reconcile.
+  /// Uses the server's info tick to set the request's 600-tick expiry. Once the receipt is
+  /// prepared, an unknown outcome leaves it `prepared` for reconciliation by key. Only a known
+  /// `done` result allows the original apply to be marked rolled back and unmerged.
   private Step sendSandbox(Held held, Undo undo, Target target) throws EngineIoException {
     ReceiptStore store = held.store();
     return switch (Answers.info(target.server())) {
@@ -581,13 +543,10 @@ public final class Rollbacker {
     return ((Attempt.Ended) attempt).step();
   }
 
-  /// One attempt: the reads that decide which cells to leave, which end the attempt with a receipt
-  /// that sends nothing when every cell stays, and otherwise the submission of the rest. An attempt
-  /// after a failure that leaves no more cells than the failed attempt before it ends the run with
-  /// that failure. In a world that did not change between the two reads that cannot happen, since
-  /// the next attempt leaves the unit of a cell beside the place the failure named; it happens when
-  /// cells changed between the reads, and the stop bounds the attempts while they keep changing.
-  /// The next rollback command reads afresh and can go on.
+  /// Reads the live cells afresh and accounts for support places from earlier failures. A retry
+  /// must omit more cells than the failed attempt, even if other cells now match and could be
+  /// included again. Without progress, return the previous failure. If every cell stays, complete
+  /// an unsent receipt.
   private Attempt attempt(Attempt.Again from, LiveRun run) throws EngineIoException {
     Target target = run.target();
     return switch (LiveRollback.left(
@@ -631,8 +590,8 @@ public final class Rollbacker {
     };
   }
 
-  /// What the end of an attempt's transaction comes to: the unmerge when it is done, another
-  /// attempt when the mod names a block beside a cell the request sent, and otherwise the findings.
+  /// Retries a support failure only if a reported position borders a cell sent in this attempt.
+  /// Retain the failed receipt and accumulate the reported positions for the next read.
   private Attempt ended(
       Attempt.Again from,
       LiveRun run,
@@ -682,10 +641,8 @@ public final class Rollbacker {
     return new Attempt.Ended(new Step.Stopped(new RollbackOutcome.Refused(findings)));
   }
 
-  /// A rollback with no cell to write back, which so sends no transaction: that of an index-only
-  /// receipt, which also sends no request at all, not even the info a transaction's expiry is taken
-  /// from, and that of a receipt whose every cell stays. The rollback receipt is prepared and then
-  /// done at once, and the apply receipt is unmerged as for any rollback.
+  /// Completes a rollback locally when there are no cells to restore or live reads leave them all
+  /// in place. The receipt still records the change before the ownership unmerge.
   private Step unsent(Held held, Undo undo, Target target, List<RollbackOutcome.LeftCell> left)
       throws EngineIoException {
     ReceiptStore store = held.store();
@@ -697,8 +654,9 @@ public final class Rollbacker {
     return finish(held, undo, completed);
   }
 
-  /// Moves the apply receipt to `rolled_back` once the rollback receipt is done and unmerges it
-  /// from the index.
+  /// Marks the apply receipt `rolled_back` after the rollback receipt is durably `done`. The
+  /// ownership change follows. If it stops short, reconciliation can finish the unmerge without
+  /// submitting the transaction again.
   private Step finish(Held held, Undo undo, StoredReceipt completed) throws EngineIoException {
     StoredReceipt applied = undo.applied();
     StoredReceipt rolledBack = held.store().markRolledBack(applied, completed);

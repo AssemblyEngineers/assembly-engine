@@ -28,26 +28,21 @@ import org.assemblyengine.sync.protocol.TransactionState;
 
 /// Runs one accepted transaction, a tick at a time, on the server thread.
 ///
-/// The run first checks every cell against its `expect`, and every block beside, above or below a
-/// changed cell that the request does not name against the cell's new content ([SupportCheck]).
-/// Then it writes the units in the order the request lists them ([BatchWriter]), in batches of at
-/// most 4,096 cells and whole units that end once 20 ms of a tick are spent. Each batch is checked
-/// again in the tick it is written, fenced from chunk saves, and appended to the journal. In this
-/// run a batch counts as written only when its flush is confirmed, and the next batch waits for
-/// that. A failure of any kind restores what was written, newest batch first, and ends in `failed`.
-/// When the setting `transaction_item_drops` is on, the items the writes make the game drop are
-/// held until the `done` line is durable and are never added by a transaction that fails.
+/// Before writing, check every expectation and look for unsupported neighbors of changed cells
+/// ([SupportCheck]). Recheck each unit's expectations in the tick that writes it. Batches keep
+/// whole units in request order. The cell limit, chunk limit and 20 ms tick budget are checked
+/// between units.
 ///
-/// Every method runs on the game's server thread, in a task given to [GameAccess#afterTick]. Of
-/// each batch only one is in flight. While it writes, the chunks a transaction retains are the
-/// reaches of the units the next batch can write, at most 1,024: the cells' chunks and the neighbor
-/// chunks an entity could reach a written cell from, so that every such entity is loaded when its
-/// cell becomes solid. The game loads a chunk's entities over the ticks after it is retained and
-/// drops them when it is released, so retaining a batch's chunks together, and keeping the ones the
-/// batch after it reaches, spares each batch a wait for them. The check and the restoration move no
-/// entity, so they retain only the chunks of the cells they check, read or put back: for the check,
-/// the chunks of the blocks beside a changed cell too, and for the restoration, those of a batch's
-/// collateral cells.
+/// Only one batch can await confirmation. Its changed chunks remain fenced from saves until its
+/// journal flush is confirmed or it is restored. Confirmation advances `written` and lets the next
+/// batch start. Failure handling restores the batch in memory first, then reads the confirmed
+/// batches from the journal and restores them newest first. With `transaction_item_drops` enabled,
+/// the journal's durable `done` record precedes release of held item drops.
+///
+/// Writing retains the unit's reach so entities in neighboring chunks are loaded before they might
+/// need to move. Retaining ahead and keeping chunks shared with the next batch gives their entities
+/// time to load. Checking and restoration retain only the chunks they access, including support
+/// neighbors during checking and collateral cells during restoration.
 final class Execution {
   private static final System.Logger LOG = System.getLogger("assembly-sync");
   private static final long TICK_BUDGET_NANOS = 20_000_000L;
@@ -92,6 +87,7 @@ final class Execution {
   private final Restorer restorer;
   private final SupportCheck supports;
   private final BatchWriter batch;
+  // Confirmed batch spans in write order. The writer keeps the unconfirmed batch in memory.
   private final List<Journal.Span> journaled = new ArrayList<>();
   private final Set<ChunkPos> verified = new LinkedHashSet<>();
   // The first cells the check found not to hold their `expect`, and how many it found in all.
@@ -108,7 +104,7 @@ final class Execution {
 
   /// Prepares the run of an accepted request, which has not started.
   ///
-  /// @param requested the cells the request names, [#cellsOf] it
+  /// @param requested the request's cell positions, collected by [#cellsOf]
   Execution(
       Transactions owner,
       TransactionRequest request,
@@ -126,9 +122,8 @@ final class Execution {
     this.state = queued;
   }
 
-  /// The cells a request names, which the check of the supports reads no neighbor of. Building it
-  /// takes time in proportion to the cells, so it is built before the request reaches the server
-  /// thread.
+  /// Collects the request's cell positions so the support check can exclude neighbors covered by
+  /// the request. The caller does this work before entering the server thread.
   static Set<Position> cellsOf(TransactionRequest request) {
     var cells = new LinkedHashSet<Position>();
     for (List<Cell> unit : request.units()) {
@@ -151,15 +146,12 @@ final class Execution {
     guarded(this::advance);
   }
 
-  /// Runs the work of a tick. A broken invariant fails the transaction with `fault` and restores
-  /// it, so it never leaves cells written and the server unable to take another transaction. One
-  /// that breaks while the transaction is being restored or closed cannot fail it again, so the
-  /// server shuts down and the next start restores it from the journal.
+  /// Converts illegal state, illegal argument and unchecked I/O exceptions into `fault` and starts
+  /// restoration while the transaction can still fail. During restoration, closing or release of
+  /// item drops, those exceptions stop the server instead.
   ///
-  /// Whatever else leaves the work, such as an exception the game or another mod throws, or one
-  /// thrown by the failing itself, leaves the transaction unfinished and the server unable to take
-  /// another, so the server shuts down the same way. That exception goes on to the game, which logs
-  /// a task that throws, because main source may not catch a broad type.
+  /// Exceptions that escape the handler propagate to the game after requesting shutdown. The
+  /// transaction slot stays occupied until shutdown.
   private void guarded(Runnable work) {
     boolean settled = false;
     try {
@@ -201,8 +193,7 @@ final class Execution {
     owner.publish(state);
   }
 
-  /// Moves the in-memory state on without telling the readers yet. A fidelity run that reaches
-  /// `done` awaits its cleanup.
+  /// Updates the in-memory state independently of publication and journal confirmation.
   private void stage(Progress progress) {
     state = state.advanced(written, progress);
   }
@@ -213,11 +204,9 @@ final class Execution {
 
   // Checking: every cell against its expectation, before the first write.
 
-  /// Checks units until 20 ms of the tick are spent, then goes on in the next tick. A unit with a
-  /// cell that does not hold its `expect`, or with a neighbor its changed cell would not keep, does
-  /// not stop the check: the failure lists the places of every unit, as a refusal lists its places,
-  /// and a cell that does not hold its `expect` comes first. When every unit holds, the writing
-  /// begins from the first.
+  /// Checks units across ticks before any write. Unavailable chunks fail the run at the first
+  /// affected unit, with its own chunks checked before its support neighbors. Otherwise gather
+  /// failures across all units. Report support loss only if every expectation matched.
   private void check() {
     long begun = game.monotonicNanos();
     var records = new LinkedHashMap<ChunkPos, ChunkRecord>();
@@ -378,13 +367,9 @@ final class Execution {
     return chunks;
   }
 
-  /// Retains the chunks the batch can reach, so that their entities load while the earlier units
-  /// are written and the batch does not stop at each change of chunk. The reach of the first unit
-  /// is left to [#writeUnit], which checks its chunks before it retains them and fails the
-  /// transaction when one is not safe. The others are retained only while less than 20 ms of the
-  /// tick are spent, because a retain loads the chunk, and only when the chunk is still safe to
-  /// write, so that a chunk that is not, an `ungenerated` one among them, is never loaded here and
-  /// is left for the unit that reaches it to fail the transaction in its turn.
+  /// Starts loading entities for later units while the tick budget permits. Leave the first unit's
+  /// reach to [#writeUnit] and skip unsafe chunks here so each unit reports its own failures in
+  /// request order.
   private void retainAhead(long begun, Map<ChunkPos, ChunkRecord> records) {
     if (cursor == request.units().size()) {
       return;
@@ -413,11 +398,9 @@ final class Execution {
     WAITING
   }
 
-  /// Writes one unit whole, in the tick it is called in. The entities of its reach must be loaded
-  /// first, because an entity that overlaps a cell that becomes solid is moved, its position may
-  /// lie in a neighbor chunk, and the game loads a chunk's entities over the ticks after it is
-  /// retained. The failures come in this order: the cells' chunks, then the neighbor chunks, then
-  /// the cells, then the entities.
+  /// Checks the unit's chunks before its neighbors and waits for their entities to load before
+  /// rechecking expectations. A mismatch prevents the write. A relocation failure comes after
+  /// writing the whole unit, so restoration must include it.
   private Outcome writeUnit(
       List<Cell> unit, Set<ChunkPos> reach, Map<ChunkPos, ChunkRecord> records) {
     Set<ChunkPos> chunks = Chunks.ofUnit(unit);
@@ -492,14 +475,9 @@ final class Execution {
     }
   }
 
-  /// The flush of the batch is confirmed: its changed cells count as written, its chunks may be
-  /// saved, and the next batch can start. A cell that already held its `write` was not changed and
-  /// has no journal line, so it never counts, here or in the count a restart rebuilds from the
-  /// batch lines. A collateral cell is not one of the request's cells, so it does not count either.
-  ///
-  /// The batch leaves the writer before anything is released. A release that throws then fails the
-  /// transaction with nothing in flight, and the restoration puts the batch back from the journal,
-  /// where it is already, instead of releasing its fence a second time.
+  /// Counts the batch's direct changes once its flush is confirmed. Move the batch from the writer
+  /// to the list of journal spans before releasing any fences or chunks. If release fails the
+  /// transaction, restoration reads the batch from the journal and avoids a second fence release.
   private void batchConfirmed(long offset) {
     journaled.add(new Journal.Span(offset, pendingLineLength));
     written += batch.changeCount();
@@ -519,9 +497,9 @@ final class Execution {
     release(behind);
   }
 
-  /// Every batch is confirmed: the transaction is done once the line that says so is durable, so a
-  /// client never sees `done` for a transaction a crash would restore. The line is retractable: one
-  /// given up on as stalled is cut off again, so a restart never reads it.
+  /// Stages `done` after all batches are confirmed. Flush confirmation allows held drops to be
+  /// released on the success path before publication. Use a retractable append so a timed-out
+  /// `done` record can be removed before recovery.
   private void finish() {
     phase = Phase.FINISHING;
     stage(new Progress.Done(game.gameTime()));
@@ -562,19 +540,14 @@ final class Execution {
     }
   }
 
-  /// A flush the run waited for failed, or stalled for 30 seconds. The failure of a line that ends
-  /// the transaction cannot be handled by failing it again: the registry still says `queued` while
-  /// the world is restored, so the server must not take new work until a restart restores it from
-  /// the journal.
+  /// A batch or `done` flush error starts restoration with `fault`. A timeout uses
+  /// `durability_stalled` and also requests truncation if the `done` flush is in progress. The
+  /// writer handles retraction if the timeout arrives before the flush or the flush returns late.
+  /// Restoration and shutdown proceed without waiting for the truncation.
   ///
-  /// A stalled done line is also cut off the registry, because the failed line that follows waits
-  /// behind its flush, and a stop before the disk answers would otherwise leave `done` as the last
-  /// line of a transaction that failed. With the line gone a restart finds the transaction `queued`
-  /// and restores it. The cut takes only a line whose flush is under way; the done line is
-  /// retractable, so the writer thread cuts it when the stall came before its flush began or before
-  /// its flush answered. This thread starts the cut and goes on: the cut waits for the disk on a
-  /// thread of its own, so the failure, the restoration and the shutdown never do. A cut that fails
-  /// is only logged, because the transaction must still be restored and the server shut down.
+  /// The terminal `failed` record waits behind earlier appends. If that record cannot be confirmed,
+  /// stop serving. If a `done` record survives a timeout or a failed truncation with no later
+  /// `failed` record, startup can read `done` even though this run restored the transaction.
   private void flushFailed(CompletableFuture<Long> flush, Throwable error) {
     boolean stalled =
         error instanceof TimeoutException || error.getCause() instanceof TimeoutException;
@@ -655,12 +628,10 @@ final class Execution {
     owner.ended();
   }
 
-  /// The transaction is over but its end is not durable: readers see its last state, and the server
-  /// shuts down without ever being free for another transaction. A restart reads `queued` from the
-  /// registry and restores from the journal. That finishes a restoration left under way in
-  /// `RESTORING`, and finds one done in `CLOSING`. From `CHECKING`, `WRITING`, `CONFIRMING` and
-  /// `FINISHING` nothing was restored yet, so the restart restores every journaled batch. The batch
-  /// in flight is not on disk, because the fence kept its chunks unsaved.
+  /// Publishes the current state and requests shutdown without freeing the transaction slot. If the
+  /// registry still says `queued` at startup, recovery restores complete journal batches and
+  /// rebuilds `written` from them, including batches whose flush was never confirmed here. The
+  /// fence keeps the unconfirmed batch's chunk changes off disk until restoration or confirmation.
   private void stopServing() {
     owner.publish(state);
     game.shutDown();
@@ -691,8 +662,8 @@ final class Execution {
     return new Failure(code, message, listed, places.size() - listed.size());
   }
 
-  /// Restores the batch in flight, which is in memory and may not be in the journal, and lets its
-  /// chunks be saved: they hold what they held before.
+  /// Restores from memory before releasing the save fences. The journal may lack a complete line
+  /// for this batch, and restoration must preserve any intervening changes it detects.
   private void restorePending() {
     if (batch.changeCount() > 0) {
       restorer.restore(batch.line());
@@ -723,8 +694,8 @@ final class Execution {
     }
   }
 
-  /// Everything is restored: the transaction ends `failed` once that is durable. A stalled journal
-  /// is not waited for, because it would not answer; the server shuts down instead.
+  /// Appends `failed` after restoration. Confirmation releases the transaction slot. After a
+  /// durability stall, publish `failed` and shut down without waiting for the queued append.
   private void close() {
     phase = Phase.CLOSING;
     Failure failure = ((Progress.Restoring) state.progress()).failure();
@@ -782,11 +753,9 @@ final class Execution {
     return true;
   }
 
-  /// The neighbor chunks of a unit to retain: the chunks of its reach that hold none of its cells,
-  /// ascending by cz and then by cx. Empty when one is not safe to load, and the transaction failed
-  /// with each such chunk as a place instead. Each chunk of the reach is one of the eight around a
-  /// chunk of the unit's cells, which [#admit] found full in the same `records`, so none is
-  /// `ungenerated` and every one is retained.
+  /// Checks the chunks in reach outside the unit's own chunks, in cz then cx order. A full record
+  /// for the unit's own chunks does not establish that every neighbor is safe to load. Report
+  /// unsafe neighbors before retaining the unit's reach.
   private Optional<Set<ChunkPos>> neighbors(
       Set<ChunkPos> chunks, Set<ChunkPos> reach, Map<ChunkPos, ChunkRecord> records) {
     var ordered = new ArrayList<ChunkPos>();
