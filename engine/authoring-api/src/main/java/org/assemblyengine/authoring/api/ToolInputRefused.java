@@ -1,10 +1,11 @@
 package org.assemblyengine.authoring.api;
 
-/// Refuses a pick, numeric range or geometric gesture without changing or ending the session.
+/// Signals an ordinary refusal from a pick, numeric range or gesture callback. Throw this before
+/// mutating the session. The engine retains its previous state and accepts later input.
 public final class ToolInputRefused extends RuntimeException {
   private static final long serialVersionUID = 1L;
 
-  /// Signals an ordinary input refusal without a tool failure.
+  /// Creates a refusal with the standard input message.
   public ToolInputRefused() {
     super("Input refused");
   }

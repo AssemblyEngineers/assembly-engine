@@ -4,13 +4,14 @@ import java.util.List;
 import java.util.Objects;
 import org.assemblyengine.extension.api.Name;
 
-/// A solver as a part declares it.
+/// A named solver and the element kinds it accepts.
 ///
 /// @param name the solver's name, unique among the solvers of its component
-/// @param kinds the element kinds it solves, each once
-/// @param solver what runs a solve
+/// @param kinds the accepted element kinds, at least one and each listed once. The engine also uses
+///   these kinds to scope [Problem#otherAreaPaths()].
+/// @param solver the callback that computes solved data for those kinds
 public record SolverDeclaration(Name name, List<Name> kinds, Solver solver) {
-  /// Copies the kinds and checks the parts.
+  /// Copies the kinds in declaration order.
   ///
   /// @throws NullPointerException when a part is null or the list holds null
   /// @throws IllegalArgumentException when there is no kind or one twice

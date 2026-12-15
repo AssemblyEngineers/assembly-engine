@@ -6,13 +6,17 @@ import java.util.Optional;
 import org.assemblyengine.authoring.kernel.KernelTool;
 import org.assemblyengine.extension.api.Name;
 
-/// A tool as a part declares it.
+/// A tool's capabilities and session factory. The engine uses the declaration to present controls
+/// and validate inputs before calling the session. Implement the corresponding [Session] methods to
+/// accept picks, ranges or a completed gesture.
 ///
-/// @param name the tool's name, unique among the tools of its component
-/// @param kinds the element kinds it works on, each once
-/// @param handles what a user drags, each of another name
-/// @param tool what opens its sessions
-/// @param gesture the complete geometric input to collect, when the tool declares one
+/// @param name the tool's name, unique among its component's tools
+/// @param kinds the accepted element kinds, at least one and each listed once
+/// @param handles the drag controls in the order reported to the client, with unique names
+/// @param tool the factory for a new session on an existing or new element
+/// @param picks the selection controls in the order reported to the client, with unique names
+/// @param ranges the exact numeric inputs in the order reported to the client, with unique names
+/// @param gesture the geometric input to collect as a whole, or empty to offer no gesture
 public record ToolDeclaration(
     Name name,
     List<Name> kinds,
@@ -21,12 +25,30 @@ public record ToolDeclaration(
     List<Pick> picks,
     List<ToolRange> ranges,
     Optional<ToolGesture> gesture) {
-  /// Declares a coded tool without selection or numeric inputs.
+  /// Declares a tool with handle controls only.
+  ///
+  /// @param name the public name within the component
+  /// @param kinds the element kinds that can use the tool
+  /// @param handles the drag controls, in client order
+  /// @param tool the factory that opens sessions
+  /// @throws NullPointerException when an argument or list entry is null
+  /// @throws IllegalArgumentException when no kind is listed, a kind repeats or a handle name
+  ///   repeats
   public ToolDeclaration(Name name, List<Name> kinds, List<Handle> handles, Tool tool) {
     this(name, kinds, handles, tool, List.of(), List.of());
   }
 
-  /// Declares a coded tool without a geometric gesture.
+  /// Declares a tool with handle, selection and numeric controls and no geometric gesture.
+  ///
+  /// @param name the public name within the component
+  /// @param kinds the element kinds that can use the tool
+  /// @param handles the drag controls, in client order
+  /// @param tool the factory that opens sessions
+  /// @param picks the ordered element selection controls, in client order
+  /// @param ranges the exact numeric controls, in client order
+  /// @throws NullPointerException when an argument or list entry is null
+  /// @throws IllegalArgumentException when no kind is listed, a kind repeats or a name repeats
+  ///   within one control list
   public ToolDeclaration(
       Name name,
       List<Name> kinds,
@@ -37,16 +59,32 @@ public record ToolDeclaration(
     this(name, kinds, handles, tool, picks, ranges, Optional.empty());
   }
 
-  /// Declares a kernel tool backed only by the named BOX or POSITIONS members.
+  /// Declares an engine-supplied tool for editing spatial members of existing elements.
+  /// Registration requires every listed kind to declare each handle name as a box or positions
+  /// member.
+  ///
+  /// A box supplies two ordered corners that can move but cannot be inserted or removed. An absent
+  /// box prevents opening the session. An absent positions member starts with no points and stays
+  /// absent if the final list is empty. The engine accepts only whole-cell positions for these
+  /// members and refuses to open if the coordinates cannot be represented in thousandths of a
+  /// block.
+  ///
+  /// @param name the public name within the component
+  /// @param kinds the element kinds whose spatial members the tool edits
+  /// @param handles the controls, named for the members they edit, in client order
+  /// @return a declaration for existing-element editing with no pick, range or gesture inputs
+  /// @throws NullPointerException when an argument or list entry is null
+  /// @throws IllegalArgumentException when no kind is listed, a kind repeats or a handle name
+  ///   repeats
   public static ToolDeclaration handles(Name name, List<Name> kinds, List<Handle> handles) {
     return new ToolDeclaration(name, kinds, handles, new KernelTool(handles));
   }
 
-  /// Copies the lists and checks the parts.
+  /// Copies the capability lists in declaration order.
   ///
   /// @throws NullPointerException when a part is null or a list holds null
-  /// @throws IllegalArgumentException when there is no kind or one twice, or two handles of one
-  ///   name
+  /// @throws IllegalArgumentException when no kind is listed, a kind repeats, a name repeats within
+  ///   one control list or an engine-supplied handle tool declares a gesture
   public ToolDeclaration {
     Objects.requireNonNull(name, "a tool needs a name");
     kinds = List.copyOf(Objects.requireNonNull(kinds, "a tool needs its kinds"));

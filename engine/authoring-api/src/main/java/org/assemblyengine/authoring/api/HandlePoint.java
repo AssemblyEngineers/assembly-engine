@@ -8,8 +8,9 @@ import org.assemblyengine.extension.api.Name;
 ///
 /// @param handle the name of the handle the point belongs to
 /// @param index the point's index within its handle, from 0
-/// @param position where the point is
-/// @param range the least and greatest position the point may take, or empty for no bound
+/// @param position the absolute position in thousandths of a block
+/// @param range the inclusive bounds used to clamp movable axes, or empty for no point-specific
+///   bounds
 public record HandlePoint(Name handle, int index, Point position, Optional<Range> range) {
   /// Checks the parts.
   ///

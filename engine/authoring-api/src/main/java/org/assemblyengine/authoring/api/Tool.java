@@ -3,12 +3,22 @@ package org.assemblyengine.authoring.api;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 
-/// An interactive editing control for the elements of the kinds its declaration lists. It stays
-/// loaded from one session to the next.
+/// Opens interactive edits for the kinds listed in a [ToolDeclaration]. The engine can reuse the
+/// tool across sessions. Keep each edit's pending state in its [Session].
 public interface Tool {
-  /// Opens a session on an element a design file holds.
+  /// Opens an edit of an existing element. The engine has already checked the kind against the
+  /// declaration. The captured element supports member and data file reads. Reads of features and
+  /// facets require a plan and throw [IllegalStateException] in the tool.
+  ///
+  /// @param element the captured target with its current member values
+  /// @return a non-null session initialized from the target
   Session begin(Element element);
 
-  /// Opens a session on a new element of a kind and a name that no file holds.
+  /// Opens an edit for a new element. The engine calls this with an accepted kind and a name unused
+  /// in the captured site.
+  ///
+  /// @param kind the declared kind to create
+  /// @param element the unused name to give the new element
+  /// @return a non-null session initialized to propose the new element
   Session scratch(Name kind, Name element);
 }

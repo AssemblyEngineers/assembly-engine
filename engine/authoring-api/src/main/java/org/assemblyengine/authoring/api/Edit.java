@@ -5,18 +5,17 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 import org.assemblyengine.extension.api.Name;
 
-/// The text of one member of the edited element, as a design file would write it. It names no
-/// element, so an edit only ever changes the element of its tool session.
+/// One member assignment for the element of a tool session. Supply the value as it appears in a
+/// design file.
 ///
-/// The factories write the spelling a design file takes for a kind of value, so a tool never quotes
-/// a word or a string by hand: [#word] and [#words] for a member that takes a choice or an element
-/// name, and [#string] for one that takes text. The constructor stays for a number, a box or a list
-/// of records.
+/// Use [#word(Name, Name)] for a choice or element name, [#words(Name, List)] for a list of names
+/// and [#string(Name, String)] for text. The constructor takes the value's written form for other
+/// types such as a number, box or list of records.
 ///
 /// @param member the member to set
-/// @param text the member's value as text
+/// @param text the value in design file syntax, without the member name or equals sign
 public record Edit(Name member, String text) {
-  /// Checks the parts.
+  /// Holds a value for the engine to parse and check against the member declaration.
   ///
   /// @throws NullPointerException when a part is null
   public Edit {
@@ -24,21 +23,23 @@ public record Edit(Name member, String text) {
     Objects.requireNonNull(text, "an edit needs its text");
   }
 
-  /// An edit that sets a member to a word, which a design file writes without quotes.
+  /// Sets a member to one word.
   ///
   /// @param member the member to set
   /// @param word the word, such as a choice or the name of an element
+  /// @return an assignment with an unquoted value
   /// @throws NullPointerException when an argument is null
   public static Edit word(Name member, Name word) {
     Objects.requireNonNull(word, "an edit needs its word");
     return new Edit(member, word.text());
   }
 
-  /// An edit that sets a member to a list of words, such as `[west_abut, east_abut]`, or `[]` for
-  /// none.
+  /// Sets a member to a list of words in the given order.
   ///
   /// @param member the member to set
   /// @param words the words, in order
+  /// @return an assignment with a bracketed list of unquoted values, including `[]` for an empty
+  ///   list
   /// @throws NullPointerException when an argument is null or the list holds null
   public static Edit words(Name member, List<Name> words) {
     Objects.requireNonNull(words, "an edit needs its words");
@@ -49,14 +50,14 @@ public record Edit(Name member, String text) {
     return new Edit(member, "[" + items + "]");
   }
 
-  /// An edit that sets a member to a string, which a design file writes in quotes, with each
-  /// backslash and each quote of the text written as an escape.
+  /// Sets a member to a quoted string, escaping any backslashes and quotes in its contents.
   ///
   /// @param member the member to set
-  /// @param text the characters the string holds
+  /// @param text the original characters before escaping
+  /// @return an assignment with a valid design file string literal
   /// @throws NullPointerException when an argument is null
-  /// @throws IllegalArgumentException when the text holds a character a string cannot hold: a
-  ///   control character, a character outside the Unicode scalar values, or U+FFFE or U+FFFF
+  /// @throws IllegalArgumentException when the text contains control characters, unpaired
+  ///   surrogates, U+FFFE or U+FFFF
   public static Edit string(Name member, String text) {
     Objects.requireNonNull(text, "an edit needs its text");
     var spelling = new StringBuilder("\"");

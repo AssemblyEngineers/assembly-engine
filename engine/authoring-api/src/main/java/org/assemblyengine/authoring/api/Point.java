@@ -1,9 +1,9 @@
 package org.assemblyengine.authoring.api;
 
-/// A position of the site in thousandths of a block, so the corner of cell `[x, y, z]` with the
-/// least coordinates is `[1000x, 1000y, 1000z]`. It is absolute, in the site's coordinates.
+/// An absolute handle position in thousandths of a block. The least corner of cell `[2, 3, 4]` is
+/// at `[2000, 3000, 4000]` in these units.
 ///
-/// @param x the x in thousandths of a block
-/// @param y the y in thousandths of a block
-/// @param z the z in thousandths of a block
+/// @param x the east-west coordinate, increasing east
+/// @param y the height coordinate, increasing up
+/// @param z the north-south coordinate, increasing south
 public record Point(long x, long y, long z) {}

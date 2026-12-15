@@ -12,6 +12,9 @@ public final class KernelTool implements Tool {
   private final List<Handle> handles;
 
   /// Captures the handles in declaration order.
+  ///
+  /// @param handles the controls named for the captured element's spatial members
+  /// @throws NullPointerException when the handle list or an entry is null
   public KernelTool(List<Handle> handles) {
     this.handles = List.copyOf(handles);
   }

@@ -1,4 +1,5 @@
 package org.assemblyengine.authoring.api;
 
-/// A gesture that supplies the two corners of a box in collection order.
+/// A gesture that collects two whole-cell corners and delivers them as a [BoxInput] when both have
+/// been supplied.
 public record BoxGesture() implements ToolGesture {}

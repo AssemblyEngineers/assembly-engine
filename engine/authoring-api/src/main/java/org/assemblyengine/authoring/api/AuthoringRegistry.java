@@ -1,17 +1,23 @@
 package org.assemblyengine.authoring.api;
 
-/// What an authoring part declares its tools and solvers to while it registers. A tool is known by
-/// its component's id and its name, and so is a solver.
+/// Registers a component's tools and solvers within [Authoring#register(AuthoringRegistry)]. Both
+/// are identified by component ID and declaration name, with separate name spaces for tools and
+/// solvers.
 public interface AuthoringRegistry {
-  /// Declares a tool.
+  /// Makes a tool available for its declared kinds.
   ///
-  /// @throws IllegalArgumentException when an earlier tool of the same part has the tool's name
-  /// @throws IllegalStateException when the part's `register` has returned
+  /// @param tool the capabilities and session factory to register
+  /// @throws NullPointerException when the declaration is null
+  /// @throws IllegalArgumentException when the name is already registered or an engine-supplied
+  ///   handle tool names an unknown kind or a member other than a box or positions member
+  /// @throws IllegalStateException when registration has closed
   void tool(ToolDeclaration tool);
 
-  /// Declares a solver.
+  /// Makes a solver available for its declared kinds.
   ///
-  /// @throws IllegalArgumentException when an earlier solver of the same part has the solver's name
-  /// @throws IllegalStateException when the part's `register` has returned
+  /// @param solver the supported kinds and callback to register
+  /// @throws NullPointerException when the declaration is null
+  /// @throws IllegalArgumentException when the solver name is already registered
+  /// @throws IllegalStateException when registration has closed
   void solver(SolverDeclaration solver);
 }

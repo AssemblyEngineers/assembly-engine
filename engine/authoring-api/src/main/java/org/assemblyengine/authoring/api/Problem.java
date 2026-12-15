@@ -12,33 +12,61 @@ import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 
-/// What a solve reads: the element, the elements it names, the site's settings, the world of the
-/// site's stored snapshot, the site's bounds and protections, and the physical check.
+/// Read-only inputs for one [Solver#solve(Problem, Job)] call.
+///
+/// The engine captures inputs before calling the solver. To check whether a saved solution is
+/// current, it compares settings and site constraints and replays recorded queries. See
+/// [SnapshotWorld] for cell reads and the methods below for peer areas and physical checks.
 public interface Problem extends ProblemWorld {
-  /// The element being solved, of one of the solver's kinds.
+  /// Gives the target of this solve. As with [#named(Name)], the engine provides captured element
+  /// values and data files. Reads of features and facets require a plan and throw
+  /// [IllegalStateException] in the solver.
+  ///
+  /// @return the captured element, of a kind listed in the solver's declaration
   Element element();
 
-  /// An element that a member of the solved element names, with its members and data files.
+  /// Looks up a direct reference from the target. A reference from a named element does not extend
+  /// the scope of this lookup.
   ///
-  /// @throws IllegalArgumentException when no member of the solved element names it
+  /// @param element a name in a present top-level element or element-list member of the target
+  /// @return the captured extension element, with its member values and data files
+  /// @throws NullPointerException when the name is null
+  /// @throws IllegalArgumentException when the target does not directly name an available extension
+  ///   element with that name
   Element named(Name element);
 
-  /// A setting of any group, which a component the site uses registered.
+  /// Looks up a setting across component groups. The engine uses the registration from the
+  /// component the site uses. If none of the registering components is used, the engine takes the
+  /// first by component ID in code point order and treats its settings as absent. The scalar
+  /// `OrDefault` methods can still read registered defaults. The engine tracks fallback lookups for
+  /// optional settings, including an absent default.
   ///
-  /// @throws IllegalArgumentException when no locked component registers the group, two used
-  ///   components register it, or the group declares no such setting
+  /// @param group the registered group name
+  /// @param setting the member name within the selected registration
+  /// @return the setting view, which can represent an unwritten value
+  /// @throws NullPointerException when either name is null
+  /// @throws IllegalArgumentException when no locked component registers the group, more than one
+  ///   used component registers it, or the selected group declares no such setting
   Setting setting(Name group, Name setting);
 
-  /// The world of the site's stored snapshot, read only.
+  /// Gives access to the stored snapshot selected for this solve.
+  ///
+  /// @return the read-only view, whose queries report unknown data if no snapshot was selected
   @Override
   SnapshotWorld world();
 
-  /// Present marked peer boxes, ordered by element then full member path.
+  /// Lists present boxes marked as peer areas on other elements of the solver's declared kinds. The
+  /// engine tracks the full projection, including an empty result. Use
+  /// [#intersectingAreaPaths(List)] to track only matching peer boxes.
+  ///
+  /// @return an unmodifiable list in code point order by element name, then full member path
   List<ElementArea> otherAreas();
 
-  /// The same peer boxes with their paths, including the record index and field for nested boxes.
+  /// Lists the same projection as [#otherAreas()], with the full path of each marked box. The
+  /// default uses each area's top-level member name as its path. Implementations with marked record
+  /// fields supply their indexed paths by overriding this method.
   ///
-  /// Implementations with only top-level areas can use the default.
+  /// @return the unmodifiable peer projection in the same order as [#otherAreas()]
   default List<ElementAreaPath> otherAreaPaths() {
     return otherAreas().stream()
         .map(area -> new ElementAreaPath(area, area.member().text()))
@@ -52,9 +80,9 @@ public interface Problem extends ProblemWorld {
   /// element and member path order as [#otherAreaPaths()]. An empty subject list gives an empty
   /// result.
   ///
-  /// The Engine records the query and its result, even when there were no matches. A saved solve
-  /// becomes stale if replay gives a different result. Other implementations can use the default,
-  /// which filters their [#otherAreaPaths()] view.
+  /// The engine records the query and matching areas, even when there are no matches. A saved
+  /// solution becomes stale if replay changes the result. The default filters the implementation's
+  /// [#otherAreaPaths()] view, with whatever read tracking that view provides.
   ///
   /// @param subjectAreas the boxes to test, in any order and with duplicates allowed
   /// @return an unmodifiable list of the matching peer areas and their paths
@@ -80,34 +108,47 @@ public interface Problem extends ProblemWorld {
         && second.min().z() <= first.max().z();
   }
 
-  /// The site's bounds.
+  /// Gives the site limits captured for this solve.
+  ///
+  /// @return the inclusive site box
   Box bounds();
 
-  /// The boxes of the site's protections, in the order of their names.
+  /// Lists the site's declared protections.
+  ///
+  /// @return an unmodifiable list of protection boxes in code point order of protection name
   List<Box> protections();
 
-  /// The cells that would be left unsupported if the given cells were cleared, by the kernel's
-  /// physical rules over [#world()], in the order of [Position].
+  /// Tests one simultaneous removal using the stored snapshot. The engine treats this as
+  /// [#stranded(List, Map)] with no replacements and tracks the outcome, including an empty result
+  /// or a refusal the solver catches.
   ///
-  /// The Engine records this check as an edit with no replacements, as in [#stranded(List, Map)].
+  /// @param removed the positions to clear, in any order and with duplicates allowed
+  /// @return the distinct unsupported cells, ordered by y, then z, then x, in an unmodifiable list
+  /// @throws NullPointerException when the list or a position is null
+  /// @throws IllegalStateException when there is no stored snapshot or a cleared position is
+  ///   unknown
   List<Position> stranded(List<Position> removed);
 
   /// The cells left unsupported by one simultaneous edit of [#world()], using the same floating,
   /// falling and decay rules as [#stranded(List)]. Every removed or replaced position belongs to
   /// the edit, even if the final state equals the captured state. A replacement at a removed
   /// position takes precedence over clearing it. A replaced cell can itself be reported if its
-  /// final state is unsupported.
+  /// final state is unsupported. A cell that is only cleared is omitted from the result.
   ///
-  /// The Engine evaluates the edit against the immutable stored snapshot and records the outcome,
-  /// including an empty result or a refusal. A saved solve becomes stale if replay changes the
-  /// outcome or the check cannot be replayed. The check does not authorize an edit or validate a
-  /// plan. With no replacements this is the removal-only check.
+  /// The engine checks that all edited cells are known and each replacement is an exact registered
+  /// state. It records the result, including an empty list or a caught physical refusal. A saved
+  /// solution becomes stale if replay changes the result, changes the type or message of a refusal,
+  /// or cannot run the check.
+  ///
+  /// This query only predicts physical effects. Site constraints and permission to apply a plan are
+  /// checked separately. The default delegates an empty replacement map to [#stranded(List)] and
+  /// refuses a nonempty map.
   ///
   /// @param removed the positions to clear, in any order and with duplicates allowed
   /// @param replacements the final state at each replacement position, in any order. Each block
   ///   must be registered in the capture, with every property supplied at a legal value. The check
   ///   never fills in default properties.
-  /// @return the distinct unsupported cells in [Position] order, in an unmodifiable list
+  /// @return the distinct unsupported cells, ordered by y, then z, then x, in an unmodifiable list
   /// @throws NullPointerException if either input or any position or state is null
   /// @throws IllegalArgumentException if a replacement is not an exact state in the captured
   ///   registry
@@ -123,18 +164,25 @@ public interface Problem extends ProblemWorld {
     return List.copyOf(stranded(clears));
   }
 
-  /// Captured component-wide and element-owned files, in code point order of their relative paths.
+  /// Lists the files captured from the selected solver's component store. In the engine, listing
+  /// the files or looking one up makes the proposal depend on the captured store as a whole.
+  ///
+  /// @return an unmodifiable list of component-wide and element-owned file names, in code point
+  ///   order of their component-relative paths
   List<StoreName> storeNames();
 
-  /// The captured file, or empty if it was absent, as an independent read-only view at position
-  /// zero.
+  /// Looks up one file in the same capture as [#storeNames()]. An absent file still counts as a
+  /// store read.
   ///
+  /// @param name the component-relative file identity, including its owner if it has one
+  /// @return an independent read-only buffer at position zero, or an empty optional if the file was
+  ///   absent. A present zero-byte file gives a present empty buffer.
   /// @throws NullPointerException when the name is null
   Optional<ByteBuffer> storeFile(StoreName name);
 }
 
 /// Keeps the rule-world descriptor available to authoring parts compiled against it.
 interface ProblemWorld {
-  /// The world of the site's stored snapshot, read only.
+  /// {@return the read-only snapshot through the original rule-world interface}
   WorldView world();
 }

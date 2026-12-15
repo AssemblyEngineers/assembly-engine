@@ -3,10 +3,11 @@ package org.assemblyengine.authoring.api;
 import java.util.List;
 import java.util.Objects;
 
-/// The edits a session would commit, at most one of each member, so no edit depends on the order of
-/// the list.
+/// The member values a session proposes for its element. For an existing element, omitted members
+/// keep their current values. The engine checks each proposed value against the kind's declaration
+/// before returning a document edit to the client.
 ///
-/// @param edits the edits, each of another member
+/// @param edits the proposed values, at most one per member
 public record Proposal(List<Edit> edits) {
   /// Copies the edits.
   ///

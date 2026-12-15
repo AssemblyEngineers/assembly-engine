@@ -6,21 +6,27 @@ import java.util.List;
 import java.util.Objects;
 import org.assemblyengine.extension.api.Name;
 
-/// A solve that proposes a payload for one solved member and optional private store replacements.
+/// A solve that proposes data for one solved member and optional component store replacements.
 ///
-/// @param member the solved member that owns the payload
-/// @param data the payload bytes
-/// @param summary what the solve says of itself
-/// @param stops the places it stopped on, in the order `ae serve` reports them
-/// @param storeFiles the files to create or replace in the selected solver's component store
+/// The engine checks the member and any stop subjects against the captured site. It also checks
+/// store ownership, file and directory name collisions, and limits on the whole store after
+/// replacing any previous file of the same name. Returning this result proposes the changes for
+/// acceptance.
+///
+/// @param member the target's solved data file member
+/// @param data the raw payload bytes from the buffer's position to its limit
+/// @param summary a user-facing description of the result
+/// @param stops the individual stops in report order, or an empty list if none apply
+/// @param storeFiles the files to create or replace in the solver's component store. An owned file
+///   must belong to the target element.
 public record Solution(
     Name member, ByteBuffer data, String summary, List<Stop> stops, List<StoreFile> storeFiles)
     implements Outcome {
-  /// Copies the bytes and the lists and checks the parts. The bytes copied are those of the
-  /// buffer's remaining, and the buffer given is left as it was.
+  /// Copies the buffer's remaining bytes without advancing it and copies both lists.
   ///
   /// @throws NullPointerException when a part is null or a list holds null
-  /// @throws IllegalArgumentException when private store files repeat a name or exceed a limit
+  /// @throws IllegalArgumentException when store file names repeat, more than 1,024 files are
+  ///   proposed or their combined size exceeds 256 MiB
   public Solution {
     Objects.requireNonNull(member, "a solution needs its data file member");
     Objects.requireNonNull(data, "a solution needs its data");
@@ -40,6 +46,12 @@ public record Solution(
   }
 
   /// Proposes solved data without replacing any private store files.
+  ///
+  /// @param member the target's solved data file member
+  /// @param data the raw payload bytes from the buffer's position to its limit
+  /// @param summary a user-facing description of the result
+  /// @param stops the individual stops in report order, or an empty list if none apply
+  /// @throws NullPointerException when an argument or a stop is null
   public Solution(Name member, ByteBuffer data, String summary, List<Stop> stops) {
     this(member, data, summary, stops, List.of());
   }
@@ -58,8 +70,7 @@ public record Solution(
     }
   }
 
-  /// A read-only view of the data file's bytes, from the first, of its own position, so reading it
-  /// changes nothing another reader sees.
+  /// {@return an independent read-only view of the copied payload at position zero}
   @Override
   public ByteBuffer data() {
     return data.duplicate();

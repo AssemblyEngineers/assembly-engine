@@ -1,6 +1,7 @@
-/// The API an authoring part is written against: the tools a user drags and the solvers that work
-/// out geometry, which the worker loads and calls. It gives a part the extension API's types too,
-/// so a part reads an element as a lowerer does.
+/// The API for extension tools that edit elements and solvers that compute solved data.
+///
+/// Tools and solvers use extension API types to read captured element values and data files.
+/// Feature and facet reads require a plan and throw [IllegalStateException] in authoring callbacks.
 module org.assemblyengine.authoring.api {
   requires transitive org.assemblyengine.extension.api;
 

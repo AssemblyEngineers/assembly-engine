@@ -1,11 +1,10 @@
 package org.assemblyengine.authoring.api;
 
-/// The entry of an authoring part. The worker constructs the part's entry class once, with its
-/// public constructor that takes no argument, and calls [#register] once.
+/// Entry point for a component's authoring part. When loading the part, the engine invokes its
+/// public no-argument constructor and calls [#register(AuthoringRegistry)] once on the instance.
 public interface Authoring {
-  /// Declares the part's tools and solvers. The registry refuses every declaration once this
-  /// returns.
+  /// Registers the component's tools and solvers during this call.
   ///
-  /// @param registry what the part declares its tools and solvers to
+  /// @param registry the component's registry, which closes when this call ends
   void register(AuthoringRegistry registry);
 }

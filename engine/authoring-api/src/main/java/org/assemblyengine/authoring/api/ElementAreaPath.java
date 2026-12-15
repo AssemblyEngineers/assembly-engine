@@ -6,11 +6,17 @@ import java.util.regex.Pattern;
 /// A peer area with its full location within the declaring element.
 ///
 /// @param area the area, whose member name is always the top-level name
-/// @param memberPath a top-level name or an indexed path such as `areas[0].box`
+/// @param memberPath the top-level member name or an indexed path such as `areas[0].box`, using the
+///   original zero-based record index
 public record ElementAreaPath(ElementArea area, String memberPath) {
   private static final Pattern FIELD = Pattern.compile("\\[(0|[1-9][0-9]*)\\]\\.[a-z][a-z0-9_]*");
 
-  /// Refuses absent values and paths that cannot belong to the area's top-level member.
+  /// Checks that the path starts with the area's top-level member and is either that name alone or
+  /// names a field in an indexed record.
+  ///
+  /// @throws NullPointerException when the area or path is null
+  /// @throws IllegalArgumentException when the path is invalid, including an index with a leading
+  ///   zero or one outside the nonnegative `int` range
   public ElementAreaPath {
     Objects.requireNonNull(area, "area");
     Objects.requireNonNull(memberPath, "memberPath");

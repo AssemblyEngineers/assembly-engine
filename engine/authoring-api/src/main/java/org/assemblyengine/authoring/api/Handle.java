@@ -4,12 +4,13 @@ import java.util.List;
 import java.util.Objects;
 import org.assemblyengine.extension.api.Name;
 
-/// Something a user drags: one point, or several known by their index from 0, such as the waypoints
-/// of a path. A handle declares no range; a session gives each point's range with its state.
+/// A drag control whose points are identified by zero-based indexes, such as waypoints on a path.
+/// The session supplies its current points and their optional bounds in each [State].
 ///
 /// @param name the handle's name, unique within its tool
 /// @param axes the axes the handle moves along, held in the order `X`, `Y`, `Z`
-/// @param snap the step it moves by, in thousandths of a block, at least 1
+/// @param snap the snap increment in thousandths of a block, at least 1. The engine rounds movable
+///   coordinates to the nearest multiple, with ties toward positive infinity.
 public record Handle(Name name, List<Axis> axes, long snap) {
   /// Checks the parts and holds the axes in their order.
   ///

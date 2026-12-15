@@ -3,10 +3,10 @@ package org.assemblyengine.authoring.api;
 import java.nio.ByteBuffer;
 import java.util.Objects;
 
-/// A file to create or replace in the selected solver's component store.
+/// Exact bytes to create or replace a file in the selected solver's component store.
 ///
 /// @param name the store identity, including the owning element when present
-/// @param data the file's exact bytes
+/// @param data the file contents from the buffer's position to its limit, up to 64 MiB
 public record StoreFile(StoreName name, ByteBuffer data) {
   static final int MAX_FILES = 1_024;
   static final long MAX_TOTAL_BYTES = 268_435_456;
@@ -29,7 +29,7 @@ public record StoreFile(StoreName name, ByteBuffer data) {
     data = copy.flip().asReadOnlyBuffer();
   }
 
-  /// An independent read-only view of the file's bytes, from the first byte.
+  /// {@return an independent read-only view of the copied contents at position zero}
   @Override
   public ByteBuffer data() {
     return data.duplicate();

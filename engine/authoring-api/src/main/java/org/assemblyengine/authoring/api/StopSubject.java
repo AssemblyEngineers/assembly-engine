@@ -5,12 +5,16 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import org.assemblyengine.extension.api.Name;
 
-/// The setting associated with a stop in the solve's captured design.
+/// Associates a [Stop] with a member of an element in the captured site.
 ///
-/// @param element the name of the bound element
-/// @param member the name of its declared member
-/// @param row the zero-based list index, when the stop concerns one item
-/// @param field the declared record field, when the stop concerns one field in the row
+/// The engine verifies the subject when the solve returns. A declared member or field can be named
+/// even if its optional value is absent. A row must exist in the captured list, and a field must be
+/// declared for that record list. An invalid subject fails the job.
+///
+/// @param element the name of the element that declares the member through its kind
+/// @param member the declared member to associate with the stop
+/// @param row the zero-based list index, or empty for a member-level stop
+/// @param field the declared record field, or empty for a stop at the member or row
 public record StopSubject(Name element, Name member, OptionalInt row, Optional<Name> field) {
   /// Requires a nonnegative row for a field.
   ///
@@ -30,17 +34,34 @@ public record StopSubject(Name element, Name member, OptionalInt row, Optional<N
     }
   }
 
-  /// Names a member without choosing a row or field.
+  /// Associates the stop with the whole member.
+  ///
+  /// @param element the captured element to locate
+  /// @param member the member declared by that element's kind
+  /// @throws NullPointerException when an argument is null
   public StopSubject(Name element, Name member) {
     this(element, member, OptionalInt.empty(), Optional.empty());
   }
 
-  /// Names a row without choosing a field.
+  /// Associates the stop with one item of a list member.
+  ///
+  /// @param element the captured element that holds the list
+  /// @param member the declared list member
+  /// @param row the zero-based index of the affected item
+  /// @throws NullPointerException when a name is null
+  /// @throws IllegalArgumentException when the index is negative
   public StopSubject(Name element, Name member, int row) {
     this(element, member, OptionalInt.of(row), Optional.empty());
   }
 
-  /// Names a field in a row.
+  /// Associates the stop with one declared field of a record.
+  ///
+  /// @param element the captured element that holds the records
+  /// @param member the declared records member
+  /// @param row the zero-based index of the affected record
+  /// @param field the declared field within that record
+  /// @throws NullPointerException when a name is null
+  /// @throws IllegalArgumentException when the index is negative
   public StopSubject(Name element, Name member, int row, Name field) {
     this(element, member, OptionalInt.of(row), Optional.of(field));
   }

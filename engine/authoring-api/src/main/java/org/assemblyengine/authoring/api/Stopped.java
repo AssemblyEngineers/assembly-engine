@@ -3,12 +3,12 @@ package org.assemblyengine.authoring.api;
 import java.util.List;
 import java.util.Objects;
 
-/// A solve that found no answer it could give, with its report and no data file.
+/// A completed solve that reports why it could not propose data.
 ///
-/// @param summary what the solve says of itself
-/// @param stops the places it stopped on, in the order `ae serve` reports them
+/// @param summary a user-facing explanation of why the solve stopped
+/// @param stops the individual stops in report order, or an empty list if none apply
 public record Stopped(String summary, List<Stop> stops) implements Outcome {
-  /// Copies the stops and checks the summary.
+  /// Copies the stops in report order.
   ///
   /// @throws NullPointerException when a part is null or the list holds null
   public Stopped {

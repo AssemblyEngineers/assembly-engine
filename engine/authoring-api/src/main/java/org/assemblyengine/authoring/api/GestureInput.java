@@ -1,4 +1,5 @@
 package org.assemblyengine.authoring.api;
 
-/// A completed gesture in absolute whole cells, ready for a tool session.
+/// The coordinates submitted together to [Session#gesture(GestureInput)], in absolute whole cells
+/// and collection order.
 public sealed interface GestureInput permits BoxInput, SequenceInput {}
