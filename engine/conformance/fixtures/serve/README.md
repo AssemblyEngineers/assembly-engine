@@ -1,9 +1,9 @@
 # `ae serve` fixtures
 
-These conformance fixtures cover `ae serve`. A case is a session of `ae serve` in the
-transcript format of the language server's fixtures, a trace of messages through the queues and
-processes of `ae serve`, a list of handle constraints, or a help text. Every file here is exact
-bytes, so `.gitattributes` turns off line-ending conversion for the directory.
+These conformance fixtures cover `ae serve`. Cases include session transcripts, traces through
+the queues and processes, transfer and scene request rows, handle constraints, and help text.
+Every file here is exact bytes, so `.gitattributes` turns off line-ending conversion for the
+directory.
 
 ## Run the checks
 
@@ -16,8 +16,16 @@ Run the packaged command replay and the independent model tests from `engine/`.
 
 The packaged replay runs the supported sessions and the help cases, with additional tests
 for restart, shutdown, checkpoints and worker behavior. The reference tests check selected
-refusal and edit transcripts and selected queue, compile and restart traces. The following
-tests exercise transfer framing, routing and scene requests.
+refusal and edit transcripts and selected queue, compile and restart traces.
+
+Run the row replays from the same directory.
+
+```sh
+./gradlew :cli:conformance --tests '*SceneTilesConformanceTest.retainedSceneAvailability'
+./gradlew :build-logic:test --tests '*ServeTransferReferenceTest'
+```
+
+The following tests independently exercise production transfer framing, routing and scene requests.
 
 ```sh
 ./gradlew :serve:test --tests '*ControlTransferTest' --tests '*Router*Test'
@@ -196,12 +204,29 @@ than the versions captured in `candidate`. A later request captures a new seed f
 then-current retained state. The scenarios include exact-boundary success, incomplete
 publication, malformed content, both resource-failure directions and seed ordering.
 
+`ServeTransferReferenceTest` derives the complete observation for each scenario without starting
+a child or allocating the stated byte lengths. The rows specify the transfer policy at the level
+of ordered pieces, a sealed candidate, and atomic publication. For example, the model rejects a
+duplicate marker before `publish`. `ControlTransfer` returns a reconstructed value at its first
+valid marker and detects a trailing duplicate on the next read. Its envelopes carry numbered
+JSON tree events, and its marker has fixed fields. The fixture's exact-boundary marker states the
+encoded-size rule. The fixture's versioned state and cell tuples describe validation before
+publication. `CheckpointCodec` and the restart seed decoder have their own shapes.
+
+The resource rows check reply order, captured versions, the configured limit, and idle routing
+until new demand. Their event objects show the response payloads with fixture URI keys. The
+front adds JSON-RPC envelopes and uses site-relative paths as version keys. The seed-order row
+checks the model's restore, carry, resynchronize and readiness barriers before later input. In
+production a pending resynchronization is a control, and a seed's `awaiting` paths are a sorted
+set. The row's per-URI pending and fresh events illustrate queue order in the reference model.
+
 In a scene availability case, each JSON line gives `availability`, `request` and `response`.
 The retained identity is `0123456789abcdef` repeated four times. `LEGACY` omits availability,
 `NO_LOWERING` records that lowering did not occur, and `PRESENT` holds an empty lowered design.
 The request uses the scene fixtures' shared inputs; the response holds `error` or `result`.
-Compare both methods' responses for identity, shape, region, snapshot and assets precedence.
-A world-only request can succeed without a lowered design.
+The replay supplies the corresponding `RetainedCompile` to the engine on a fresh temporary site
+with the shared scene assets and snapshots. It compares the entire response for both methods,
+including identity, shape, region, snapshot and asset precedence, and the world-only result.
 
 When reviewing the transcripts and traces, look for these distinctions: a document's
 diagnostics published and then cleared; each encoding, the

@@ -19,14 +19,19 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.core.DesignCells;
+import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.LazyDesign;
 import org.assemblyengine.engine.core.RetainedCompile;
 import org.assemblyengine.engine.core.SceneReply;
 import org.assemblyengine.engine.render.scene.DesignFacts;
@@ -50,6 +55,7 @@ class SceneTilesConformanceTest {
           .toAbsolutePath()
           .normalize();
   private static final Path INPUTS = FIXTURES.resolve("inputs");
+  private static final String RETAINED_ID = "0123456789abcdef".repeat(4);
   private static final Set<String> CASE_FILES =
       Set.of("case.txt", "request.json", "design.txt", "findings.txt", "command.txt", "expected");
   private static final String TILES_METHOD = "ae/scene/tiles";
@@ -67,6 +73,48 @@ class SceneTilesConformanceTest {
   }
 
   @TestFactory
+  Stream<DynamicTest> retainedSceneAvailability() throws IOException {
+    Path rows = FIXTURES.resolveSibling("serve").resolve("scene-availability/scene.jsonl");
+    List<String> lines = Files.readAllLines(rows);
+    assertTrue(!lines.isEmpty(), rows::toString);
+    return IntStream.range(0, lines.size())
+        .mapToObj(index -> {
+          int line = index + 1;
+          return dynamicTest(
+              "scene-availability/scene.jsonl:" + line,
+              () -> availability(line, json(lines.get(index))));
+        });
+  }
+
+  private void availability(int line, JsonObject row) throws IOException, InterruptedException {
+    // A previous row's tile would turn a fresh build into a cache hit.
+    Path site = Files.createDirectory(work.resolve("scene-availability-" + line));
+    copyInputs(site);
+    String availability = ((JsonString) row.members().get("availability")).value();
+    RetainedCompile retained =
+        switch (availability) {
+          case "LEGACY" -> new RetainedCompile.Unknown(RETAINED_ID, false, Map.of());
+          case "NO_LOWERING" ->
+              new RetainedCompile.Bound(RETAINED_ID, false, Map.of(), Optional.empty());
+          case "PRESENT" ->
+              new RetainedCompile.Bound(
+                  RETAINED_ID,
+                  false,
+                  Map.of(),
+                  Optional.of(LazyDesign.of(new DesignCells(List.of()))));
+          default -> throw new AssertionError("unknown scene availability: " + availability);
+        };
+    var request = (JsonObject) row.members().get("request");
+    SceneReply reply = answer(new Engine(site), request, retained);
+    JsonObject response =
+        switch (reply) {
+          case SceneReply.Result result -> new JsonObject(Map.of("result", result.value()));
+          case SceneReply.Refused refused -> new JsonObject(Map.of("error", refused.error()));
+        };
+    assertEquals(row.members().get("response"), response, request::toString);
+  }
+
+  @TestFactory
   Stream<DynamicTest> everyPruneCaseEndsAsItsFixtureSays() throws IOException {
     List<Path> cases = cases(FIXTURES, "command.txt");
     assertTrue(cases.size() >= 16, "the prune cases found: " + cases.size());
@@ -75,34 +123,17 @@ class SceneTilesConformanceTest {
   }
 
   /// Answers one request case and holds the answer and the site's files to the case.
-  private void request(Path directory) throws Exception {
+  private void request(Path directory) throws IOException, InterruptedException {
     Path site = Files.createDirectories(work.resolve(name(directory)));
     lay(directory, site, CASE_FILES);
-    try (Stream<Path> inputs = Files.list(INPUTS)) {
-      for (Path archive : inputs.filter(file -> file.toString().endsWith(".zip")).toList()) {
-        Files.copy(archive, site.resolve(archive.getFileName().toString()));
-      }
-    }
-    Path store = Files.createDirectories(site.resolve(".ae/snapshots"));
-    try (Stream<Path> snapshots = Files.list(INPUTS.resolve("snapshots"))) {
-      for (Path snapshot : snapshots.toList()) {
-        Files.copy(snapshot, store.resolve(snapshot.getFileName().toString()));
-      }
-    }
+    copyInputs(site);
     Map<String, String> before = files(site);
 
     JsonObject request = json(directory.resolve("request.json"));
-    JsonValue params = request.members().get("params");
     Path facts = directory.resolve("design.txt");
     RetainedCompile retained =
         DesignFacts.read(Files.exists(facts) ? Files.readAllLines(facts) : List.of());
-    var engine = new Engine(site);
-    SceneReply reply =
-        switch (((JsonString) request.members().get("method")).value()) {
-          case TILES_METHOD -> engine.sceneTiles(params, retained);
-          case CELLS_METHOD -> engine.designCells(params, retained);
-          default -> throw new AssertionError("no scene request: " + request);
-        };
+    SceneReply reply = answer(new Engine(site), request, retained);
 
     Path expected = directory.resolve("expected");
     switch (reply) {
@@ -115,6 +146,30 @@ class SceneTilesConformanceTest {
     Map<String, String> wanted = new TreeMap<>(before);
     wanted.putAll(written(expected));
     assertEquals(wanted, files(site), "the files of the site after the request");
+  }
+
+  private static void copyInputs(Path site) throws IOException {
+    try (Stream<Path> inputs = Files.list(INPUTS)) {
+      for (Path archive : inputs.filter(file -> file.toString().endsWith(".zip")).toList()) {
+        Files.copy(archive, site.resolve(archive.getFileName().toString()));
+      }
+    }
+    Path store = Files.createDirectories(site.resolve(".ae/snapshots"));
+    try (Stream<Path> snapshots = Files.list(INPUTS.resolve("snapshots"))) {
+      for (Path snapshot : snapshots.toList()) {
+        Files.copy(snapshot, store.resolve(snapshot.getFileName().toString()));
+      }
+    }
+  }
+
+  private static SceneReply answer(Engine engine, JsonObject request, RetainedCompile retained)
+      throws EngineIoException, InterruptedException {
+    JsonValue params = request.members().get("params");
+    return switch (((JsonString) request.members().get("method")).value()) {
+      case TILES_METHOD -> engine.sceneTiles(params, retained);
+      case CELLS_METHOD -> engine.designCells(params, retained);
+      default -> throw new AssertionError("no scene request: " + request);
+    };
   }
 
   /// Runs one prune case and holds what it printed, how it ended and the site's files to the case.
