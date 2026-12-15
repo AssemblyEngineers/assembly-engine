@@ -159,14 +159,14 @@ final class Recorder implements Registry {
     this.segment = segment;
   }
 
-  /// Registers an element kind, or refuses it for the first rule it breaks: a kernel name, a name
-  /// registered before, two members, two features or two reads alike, a feature of type `ELEMENT`,
-  /// `POSITIONS`, `CHOICE`, `RECORDS`, `ELEMENTS` or `INTEGERS`, a read through a member that is no
-  /// element member of the kind, a feature that is optional, a choice whose values are none,
-  /// repeated or no name, a records member with no field, a disallowed field type or two fields
-  /// alike, or, last, a feature of type `NUMBER`. A data-only kind has no lowerer to publish a
-  /// feature or make a read, so it is checked and kept as a kind of its members alone, whatever
-  /// features and reads it holds.
+  /// Registers an element kind, or refuses it for the first rule it breaks. After the name,
+  /// duplicate member and duplicate feature checks, it refuses `ELEMENT` and `POSITIONS` features,
+  /// invalid and repeated reads, member and feature shape violations, and finally `NUMBER` and
+  /// `DATA_FILE` features, in that order. The data file check follows feature presence so an
+  /// optional solved feature still gives `optional_feature`.
+  ///
+  /// A data-only kind has no lowerer to publish a feature or make a read, so it is checked and kept
+  /// as a kind of its members alone.
   @Override
   public void elementKind(ElementKind kind) {
     open();
@@ -183,7 +183,8 @@ final class Recorder implements Registry {
             .or(() -> strayRead(kind.members(), reads))
             .or(() -> repeatedRead(reads))
             .or(() -> memberShape(kind.members(), features, KIND_FIELDS))
-            .or(() -> numberFeature(features));
+            .or(() -> numberFeature(features))
+            .or(() -> dataFileFeature(features));
     registered.putIfAbsent(name, true);
     if (cause.isPresent()) {
       refused.add(new Refusal(cause.orElseThrow(), name));
@@ -362,6 +363,13 @@ final class Recorder implements Registry {
   private static Optional<Cause> numberFeature(List<Member> features) {
     return features.stream().anyMatch(feature -> feature.type() == Member.Type.NUMBER)
         ? Optional.of(Cause.NUMBER_FEATURE)
+        : Optional.empty();
+  }
+
+  /// A data file supplies captured bytes to its own lowerer. No feature value can carry them.
+  private static Optional<Cause> dataFileFeature(List<Member> features) {
+    return features.stream().anyMatch(feature -> feature.type() == Member.Type.DATA_FILE)
+        ? Optional.of(Cause.DATA_FILE_FEATURE)
         : Optional.empty();
   }
 

@@ -596,7 +596,8 @@ final class CodeCauses {
         Cause.OPTIONAL_FIELD,
         Cause.DUPLICATE_FIELD,
         Cause.INVALID_MEMBER_DEFAULT,
-        Cause.INVALID_MEMBER_PRESENTATION);
+        Cause.INVALID_MEMBER_PRESENTATION,
+        Cause.DATA_FILE_FEATURE);
     define(definitions, Code.NUMBER_REGISTRATION, Cause.NUMBER_FEATURE);
     define(
         definitions,

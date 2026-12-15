@@ -93,6 +93,13 @@ class DataOnlyRegistrationTest {
   }
 
   @Test
+  void aDataOnlyKindKeepsItsDataFileMemberAndIgnoresItsDataFileFeature() {
+    var file = new Member(new Name("profile"), Member.Type.DATA_FILE);
+
+    assertKeptAsMembersAlone(List.of(file), List.of(file), List.of());
+  }
+
+  @Test
   void readsAreNotKeptByADataOnlyKindWhetherOrNotTheyAreValid() {
     assertKeptAsMembersAlone(List.of(PEER), List.of(), List.of(PEER_LEVEL));
     assertKeptAsMembersAlone(List.of(AT), List.of(), List.of(PEER_LEVEL));

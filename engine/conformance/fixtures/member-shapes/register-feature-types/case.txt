@@ -1,1 +1,1 @@
-A feature of type CHOICE, RECORDS or ELEMENTS and a feature that is optional are each refused with a cause of their own, while a required feature of a type a lowerer can give is accepted. Verifies R-SHAPE-32.
+A required feature of type CHOICE, RECORDS, ELEMENTS or DATA_FILE and a feature that is optional are each refused with a cause of their own. A data file feature is checked after feature presence and the rule for NUMBER. A kind with a required data file member and required INTEGER, BOX and RESOURCE_ID features registers. Verifies R-SHAPE-32.

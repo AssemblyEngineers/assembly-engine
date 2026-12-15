@@ -7,4 +7,14 @@ feature arms ELEMENTS required
 kind d
 feature size INTEGER optional
 kind e
+member profile DATA_FILE required
 feature size INTEGER required
+feature bounds BOX required
+feature material RESOURCE_ID required
+kind f
+feature profile DATA_FILE required
+kind g
+feature profile DATA_FILE optional
+kind h
+feature profile DATA_FILE required
+feature grade NUMBER required

@@ -308,6 +308,27 @@ class ComponentRegistryTest {
   }
 
   @Test
+  void aRequiredDataFileFeatureRefusesTheComponentAtItsJar() throws IOException {
+    Fingerprint fingerprint =
+        install(
+            "example.data_file_feature",
+            org.assemblyengine.engine.registry.datafilefeature.Entry.class);
+    lock(
+        "{\"components\": {\"example.data_file_feature\": \""
+            + fingerprint
+            + "\"}, \"libraries\": {}}");
+
+    Outcome.Refused<?> refused =
+        assertInstanceOf(Outcome.Refused.class, ComponentRegistry.load(site));
+
+    assertEquals(
+        List.of("AE8014 data_file_feature .ae/components/" + fingerprint.digits() + ".jar"),
+        refused.findings().stream().map(ComponentRegistryTest::line).toList());
+    assertEquals(
+        "route", assertInstanceOf(Finding.Named.class, refused.findings().getFirst()).name());
+  }
+
+  @Test
   void malformedPresentationProducesNamedFindingsInAllCompiles() throws Exception {
     Fingerprint fingerprint =
         install(
