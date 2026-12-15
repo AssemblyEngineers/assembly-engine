@@ -25,6 +25,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.CapturedWorld;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.EditorResult.SolveState;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.plan.core.SolvedData;
@@ -34,7 +35,7 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 
-/// Checks whether the planner will still accept a solved file as the recorded inputs change.
+/// Checks solved files against changes to captured inputs in each consumer.
 class SolverInputsConformanceTest {
   private static final Path CASES =
       Path.of(System.getProperty("assembly.fixtureRoot"), "solver-inputs", "cases.jsonl");
@@ -111,18 +112,20 @@ class SolverInputsConformanceTest {
             constraints);
     var beforeWorld = world(row.get("cells"));
     var afterWorld = world(row.getOrDefault("afterCells", row.get("cells")));
-    Map<String, Cause> invalid = Map.of(target, Cause.INVALID);
-    assertEquals(
-        status.equals("invalid") ? invalid : Map.of(),
-        Planner.solvedData(site, file, before, beforeWorld).failures());
-    Map<String, Cause> expected =
+    assertPreflight(
+        site,
+        file,
+        before,
+        beforeWorld,
+        status.equals("invalid") ? SolveState.INVALID : SolveState.CURRENT);
+    SolveState expected =
         switch (status) {
-          case "fresh" -> Map.of();
-          case "stale" -> Map.of(target, Cause.STALE);
-          case "invalid" -> invalid;
+          case "fresh" -> SolveState.CURRENT;
+          case "stale" -> SolveState.STALE;
+          case "invalid" -> SolveState.INVALID;
           default -> throw new IllegalArgumentException("unexpected outcome: " + status);
         };
-    assertEquals(expected, Planner.solvedData(site, file, after, afterWorld).failures());
+    assertPreflight(site, file, after, afterWorld, expected);
   }
 
   /// Replays the saved biome context through planning, using actual snapshot tiles.
@@ -139,17 +142,43 @@ class SolverInputsConformanceTest {
     String status = text(row.get("status"));
     if (status.equals("invalid")) {
       var after = row.getOrDefault("after", JsonNull.NULL);
-      assertEquals(
-          Map.of(target, Cause.INVALID),
-          Planner.solvedData(site, file, binding, biomeWorld(after)).failures());
+      assertPreflight(site, file, binding, biomeWorld(after), SolveState.INVALID);
       return;
     }
     var before = row.get("before");
     var after = row.getOrDefault("after", before);
-    assertEquals(Map.of(), Planner.solvedData(site, file, binding, biomeWorld(before)).failures());
-    assertEquals(
-        status.equals("stale") ? Map.of(target, Cause.STALE) : Map.of(),
-        Planner.solvedData(site, file, binding, biomeWorld(after)).failures());
+    assertPreflight(site, file, binding, biomeWorld(before), SolveState.CURRENT);
+    assertPreflight(
+        site,
+        file,
+        binding,
+        biomeWorld(after),
+        status.equals("stale") ? SolveState.STALE : SolveState.CURRENT);
+  }
+
+  /// Each consumer must give the same classification to the fixture's single present member.
+  private static void assertPreflight(
+      Site site,
+      Map<String, byte[]> files,
+      EditorResult.SolvedBinding binding,
+      CapturedWorld world,
+      SolveState expected) {
+    var element = site.extensions().getFirst();
+    String name = element.name();
+    String member = element.members().keySet().iterator().next();
+    Map<String, Cause> failures =
+        switch (expected) {
+          case INVALID -> Map.of(name, Cause.INVALID);
+          case STALE -> Map.of(name, Cause.STALE);
+          case CURRENT -> Map.of();
+          case ABSENT -> throw new AssertionError("the fixture always names a solved file");
+        };
+    var planned = SolvedPreflight.forPlan(site, files, binding, world);
+    var edited = SolvedPreflight.forEditor(site, files, binding, world);
+    assertEquals(failures, planned.failures());
+    assertEquals(failures, edited.failures());
+    assertEquals(Map.of(name, Map.of(member, expected)), edited.facts());
+    assertEquals(edited.facts(), SolvedPreflight.editorFacts(site, files, binding, world));
   }
 
   /// Builds the snapshot selected by a biome case, preserving any gaps between tiles.

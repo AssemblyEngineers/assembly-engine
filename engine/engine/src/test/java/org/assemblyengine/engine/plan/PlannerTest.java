@@ -263,6 +263,7 @@ class PlannerTest {
 
     private final List<String> called = new ArrayList<>();
     private final List<ByteBuffer> payloads = new ArrayList<>();
+    private final List<ByteBuffer> rawFiles = new ArrayList<>();
     private final Loaded components = routeComponent();
     private final DigestPrefix snapshot;
     private final StoredInputs.Loaded stored;
@@ -286,12 +287,15 @@ class PlannerTest {
               "fixture.test",
               List.of(
                   Member.solvedDataFile(new Name("solved")),
-                  Member.solvedDataFile(new Name("tail"))),
+                  Member.solvedDataFile(new Name("tail")),
+                  Member.optional(new Name("raw"), Member.Type.DATA_FILE)),
               List.of(),
               List.of(),
               new Lowers.Forms(element -> {
                 called.add(element.name().text());
                 payloads.add(element.dataFile(new Name("solved")));
+                var raw = new Name("raw");
+                if (element.has(raw)) rawFiles.add(element.dataFile(raw));
                 return List.of();
               }),
               new TreeMap<>());
@@ -374,6 +378,7 @@ class PlannerTest {
 
     void assertCapturedDataSurvivesDeletion() throws Exception {
       write("site.ae", SOURCE);
+      write("route.ae", "route route { raw = \"solved/route.solved\" }\n");
       var designs = SiteDirectory.captureWithDisk(site, List.of(), Map.of());
       var compiling = inputs(Planner.CompileMode.EDITOR);
       byte[] stale = envelope(PREVIOUS_CHUNK_EDGE);
@@ -396,6 +401,7 @@ class PlannerTest {
       var validResult = new Planner(site, BUILD).compile(compiling, designs, captured);
       assertEquals(List.of("route"), called);
       assertEquals(List.of(ByteBuffer.wrap(new byte[] {7})), payloads);
+      assertEquals(List.of(ByteBuffer.wrap(valid)), rawFiles);
       assertEquals(
           Map.of("solved", EditorResult.SolveState.CURRENT, "tail", EditorResult.SolveState.ABSENT),
           validResult.solved().get("route"));
@@ -424,9 +430,11 @@ class PlannerTest {
       assertEquals(List.of("route", "route"), called);
       assertEquals(
           List.of(ByteBuffer.wrap(new byte[] {7}), ByteBuffer.wrap(new byte[] {7})), payloads);
+      assertEquals(List.of(ByteBuffer.wrap(valid), ByteBuffer.wrap(valid)), rawFiles);
       assertEquals(
           PlanFiles.withoutInfo(accepted.plan().files().get(PlanFiles.MANIFEST)),
           PlanFiles.withoutInfo(plan.files().get(PlanFiles.MANIFEST)));
+      write("route.ae", "route route {}\n");
     }
 
     void assertInvalidDirectoryEntries() throws Exception {
@@ -450,7 +458,8 @@ class PlannerTest {
   private static void assertSolvedDigests(Planner.Compilation compilation, byte[] envelope) {
     var capture = EditorProjection.of(compilation).bound().orElseThrow().authoring().orElseThrow();
     var members = new JsonObject(Map.of());
-    var files = new JsonObject(Map.of("solved", new JsonString(Fingerprint.of(envelope).text())));
+    var file = new JsonString(Fingerprint.of(envelope).text());
+    var files = new JsonObject(Map.of("solved", file, "raw", file));
     var expectedOwn = Fingerprint.of(new JsonObject(Map.of("members", members)));
     var expectedNamed =
         Fingerprint.of(new JsonObject(Map.of("members", members, "data_files", files)));

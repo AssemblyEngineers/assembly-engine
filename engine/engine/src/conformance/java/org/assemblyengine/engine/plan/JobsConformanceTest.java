@@ -3,6 +3,7 @@ package org.assemblyengine.engine.plan;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -35,6 +36,7 @@ import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.DigestPrefix;
 import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.EditorResult.SolveState;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
@@ -352,7 +354,7 @@ class JobsConformanceTest {
       Binding binding = binding(parts[3], mode, presence);
 
       Map<String, Cause> failures =
-          Planner.solvedData(
+          SolvedPreflight.forPlan(
                   binding.site(),
                   Map.of("data/route", data),
                   binding.binding(),
@@ -422,12 +424,14 @@ class JobsConformanceTest {
     var values = new LinkedHashMap<String, Site.MemberValue>();
     var types = new LinkedHashMap<String, String>();
     var files = new LinkedHashMap<String, byte[]>();
+    var facts = new LinkedHashMap<String, SolveState>();
     for (String item : Pattern.compile(",").split(parts[1], KEEP_TRAILING_EMPTY_FIELDS)) {
       String[] pair = Pattern.compile(":").split(item, KEEP_TRAILING_EMPTY_FIELDS);
       values.put(pair[0], new Site.MemberValue.DataFileValue("data/" + pair[0]));
       types.put(pair[0], "DATA_FILE");
-      files.put(
-          "data/" + pair[0], hex("base/" + (pair[1].equals("stale") ? "valid" : "raw") + ".hex"));
+      boolean stale = pair[1].equals("stale");
+      files.put("data/" + pair[0], hex("base/" + (stale ? "valid" : "raw") + ".hex"));
+      facts.put(pair[0], stale ? SolveState.STALE : SolveState.INVALID);
     }
     Binding base = binding("a", DataMode.SOLVED, Presence.PRESENT);
     var oldKind = base.binding().metadata().kinds().getFirst();
@@ -465,12 +469,12 @@ class JobsConformanceTest {
             base.binding().constraints(),
             base.binding().elements(),
             base.binding().settings());
-    assertEquals(
-        parts[2],
-        Planner.solvedData(site, files, bound, CapturedPhysics.absentWorld())
-            .failures()
-            .get("target")
-            .text());
+    var world = CapturedPhysics.absentWorld();
+    var plan = SolvedPreflight.forPlan(site, files, bound, world);
+    var editor = SolvedPreflight.forEditor(site, files, bound, world);
+    assertEquals(parts[2], plan.failures().get("target").text());
+    assertEquals(plan.failures(), editor.failures());
+    assertEquals(Map.of("target", facts), editor.facts());
   }
 
   @Test
@@ -569,7 +573,7 @@ class JobsConformanceTest {
               List.of(member),
               List.of(),
               List.of(),
-              new Lowers.Forms(_ -> List.of()),
+              new Lowers.Forms(_ -> fail("invalid or stale solved data must block the lowerer")),
               new TreeMap<>());
       var settings =
           new SettingsDeclaration(
@@ -993,7 +997,8 @@ class JobsConformanceTest {
             : Member.optional(new Name(member), Member.Type.DATA_FILE);
     var files = Map.of("data/route", data);
     var checked =
-        Planner.solvedData(binding.site(), files, binding.binding(), CapturedPhysics.absentWorld());
+        SolvedPreflight.forPlan(
+            binding.site(), files, binding.binding(), CapturedPhysics.absentWorld());
     var block =
         ElementBlock.ofRule(
             extension,

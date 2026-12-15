@@ -7,7 +7,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
@@ -51,8 +50,6 @@ import org.assemblyengine.engine.plan.core.Lowered;
 import org.assemblyengine.engine.plan.core.Post;
 import org.assemblyengine.engine.plan.core.Reports;
 import org.assemblyengine.engine.plan.core.Rules;
-import org.assemblyengine.engine.plan.core.SolvedData;
-import org.assemblyengine.engine.plan.core.SolvedData.Envelope;
 import org.assemblyengine.engine.plan.core.WriteCell;
 import org.assemblyengine.engine.plan.directory.Staging;
 import org.assemblyengine.engine.plan.lower.Lowering;
@@ -76,7 +73,6 @@ import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.world.Coordinates;
 import org.assemblyengine.world.physics.Physics;
 import org.assemblyengine.world.snapshot.SnapshotTiles;
-import org.jspecify.annotations.Nullable;
 
 /// Compiles a site against a stored snapshot, or a manifest and its tiles, and a stored registry
 /// dump, and publishes the plan in the site's `.ae/plans/`. It reads the site, the stored files,
@@ -781,7 +777,7 @@ public final class Planner {
       return Map.of();
     var site = inspection.boundSite().orElseThrow();
     var binding = solvedBinding(inspection, metadata, site);
-    return solvedData(site, data, binding, world, SolveUse.FACTS).solved();
+    return SolvedPreflight.editorFacts(site, data, binding, world);
   }
 
   /// The same bound declarations and constraints govern lowering and editor facts.
@@ -795,124 +791,6 @@ public final class Planner {
             .map(element -> EditorProjection.element(element, Map.of(), Map.of()))
             .toList(),
         inspection.settings());
-  }
-
-  /// A plan consumes payloads, a source-only inspection consumes facts, and a full editor compile
-  /// needs both.
-  private enum SolveUse {
-    LOWER,
-    FACTS,
-    BOTH
-  }
-
-  /// The first refusal for each blocked element and the file views for the rest.
-  record Preflight(
-      Map<String, Cause> failures, ElementData data, Map<String, Map<String, SolveState>> solved) {
-    /// Captures the same element-wide refusal that the cell planner projects as a solved finding.
-    private void recordStaleRefusals(List<Lowered> lowered) {
-      if (solved.isEmpty()) return;
-      for (Lowered result : lowered) {
-        if (result instanceof Lowered.Unresolved refused
-            && refused.causes().contains(Cause.STALE)) {
-          String name = refused.element().name();
-          // A preflight failure skipped the lowerer. Its verdict belongs only to its own member.
-          if (failures.containsKey(name)) continue;
-          var members = Objects.requireNonNull(solved.get(name));
-          members.replaceAll((_, state) -> state == SolveState.CURRENT ? SolveState.STALE : state);
-        }
-      }
-    }
-  }
-
-  /// Validates each present solved file in member order before any lowerer runs.
-  static Preflight solvedData(
-      Site site, Map<String, byte[]> data, SolvedBinding binding, CapturedWorld world) {
-    return solvedData(site, data, binding, world, SolveUse.LOWER);
-  }
-
-  /// Only the first failing member blocks lowering, but the editor needs a fact for every
-  /// declaration.
-  private static Preflight solvedData(
-      Site site,
-      Map<String, byte[]> data,
-      SolvedBinding binding,
-      CapturedWorld world,
-      SolveUse use) {
-    return new SolvedPreflight(data, binding, world, use).check(site);
-  }
-
-  /// A single preflight reads captured bytes and retains verdicts for one binding and snapshot.
-  private static final class SolvedPreflight {
-    private final Map<String, byte[]> files;
-    private final SolvedBinding binding;
-    private final CapturedWorld world;
-    private final SolveUse use;
-    // A cached null means the file's envelope was invalid.
-    private final Map<String, @Nullable Envelope> envelopes =
-        new TreeMap<>(CodePointOrder.INSTANCE);
-    private final Map<String, byte[]> payloads = new TreeMap<>(CodePointOrder.INSTANCE);
-    private final Map<String, Cause> failures = new TreeMap<>(CodePointOrder.INSTANCE);
-    private final Map<String, Map<String, SolveState>> solved = new LinkedHashMap<>();
-
-    /// All envelope checks in this pass use the same captured world.
-    private SolvedPreflight(
-        Map<String, byte[]> files, SolvedBinding binding, CapturedWorld world, SolveUse use) {
-      this.files = files;
-      this.binding = binding;
-      this.world = world;
-      this.use = use;
-    }
-
-    /// Checks before lowering can invoke any component code.
-    private Preflight check(Site site) {
-      for (Site.Extension element : site.extensions()) {
-        var kind = SolvedContext.kindOf(binding, element.component(), element.kind());
-        Set<String> declared = kind.solved().orElseThrow();
-        if (!declared.isEmpty()) checkElement(element, declared);
-      }
-      return new Preflight(
-          failures, new ElementData(use == SolveUse.FACTS ? Map.of() : files, payloads), solved);
-    }
-
-    /// The first failure in member name order is the element's lowering refusal.
-    private void checkElement(Site.Extension element, Set<String> declared) {
-      Map<String, SolveState> facts = use == SolveUse.LOWER ? Map.of() : new LinkedHashMap<>();
-      if (use != SolveUse.LOWER) solved.put(element.name(), facts);
-      var members = new TreeSet<String>(CodePointOrder.INSTANCE);
-      members.addAll(declared);
-      for (String member : members) {
-        SolveState state = checkMember(element, member);
-        if (use != SolveUse.LOWER) facts.put(member, state);
-        if (state == SolveState.INVALID || state == SolveState.STALE) {
-          failures.putIfAbsent(
-              element.name(), state == SolveState.INVALID ? Cause.INVALID : Cause.STALE);
-          if (use == SolveUse.LOWER) break;
-        }
-      }
-    }
-
-    /// A shared file still needs its constraints compared against each member that names it.
-    private SolveState checkMember(Site.Extension element, String member) {
-      var value = element.members().get(member);
-      if (value == null) return SolveState.ABSENT;
-
-      String path = ((Site.MemberValue.DataFileValue) value).path();
-      var checked = envelope(path);
-      if (checked == null) return SolveState.INVALID;
-      if (!SolvedContext.matches(binding, element.name(), member, checked)) return SolveState.STALE;
-
-      if (use != SolveUse.FACTS) payloads.computeIfAbsent(path, _ -> checked.payload());
-      return SolveState.CURRENT;
-    }
-
-    /// Replays captured world observations once per path, even when the file is invalid.
-    private @Nullable Envelope envelope(String path) {
-      if (!envelopes.containsKey(path)) {
-        envelopes.put(
-            path, SolvedData.read(Objects.requireNonNull(files.get(path)), world).orElse(null));
-      }
-      return envelopes.get(path);
-    }
   }
 
   /// Works out the cells of a compiled site and the plan they make.
@@ -935,13 +813,10 @@ public final class Planner {
     // An element reads the group of its own component, and the site's block for it.
     var settings = new GroupSettings(components.settings(), compiled.settings());
     var solveWorld = CapturedPhysics.planningWorld(stored, components);
-    Preflight checked =
-        solvedData(
-            compiled,
-            data,
-            binding,
-            solveWorld,
-            compiling.mode() == CompileMode.EDITOR ? SolveUse.BOTH : SolveUse.LOWER);
+    var checked =
+        compiling.mode() == CompileMode.EDITOR
+            ? SolvedPreflight.forEditor(compiled, data, binding, solveWorld)
+            : SolvedPreflight.forPlan(compiled, data, binding, solveWorld);
     var declared =
         new CellPlanner.Declared(
             components.conditions(),
@@ -955,8 +830,9 @@ public final class Planner {
             stored.registryFile().bytes());
 
     Placement placement = place(compiling, compiled, declared, checked);
+    var solved = checked.factsAfterLowering(placement.lowered().orElseGet(List::of));
     Outcome<Built> outcome = planOutcome(compiling, source, placement);
-    return new CellsBuilt(outcome, placement.lowered(), placement.design(), checked.solved());
+    return new CellsBuilt(outcome, placement.lowered(), placement.design(), solved);
   }
 
   /// A pending solve takes precedence over placement or staging refusals for publication.
@@ -996,7 +872,10 @@ public final class Planner {
   /// after the index's claims are held. A snapshot of another dimension than the site's gives no
   /// content for its cells, so the plan has none and blocks, and no lowerer runs.
   private Placement place(
-      Compiling compiling, Site compiled, CellPlanner.Declared declared, Preflight checked)
+      Compiling compiling,
+      Site compiled,
+      CellPlanner.Declared declared,
+      SolvedPreflight.Prepared checked)
       throws EngineIoException {
     StoredInputs.Loaded stored = compiling.stored();
     Loaded components = compiling.components();
@@ -1039,8 +918,6 @@ public final class Planner {
                 families,
                 declared.rules().settings()),
             checked.failures());
-    checked.recordStaleRefusals(lowered);
-
     var world = new CellPlanner.Stored(stored.snapshot(), stored.registry());
     CellPlanner.Placement first =
         CellPlanner.place(
