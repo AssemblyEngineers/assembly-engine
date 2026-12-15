@@ -319,6 +319,17 @@ public record Registry(
       }
     }
 
+    /// Tests whether a state names exactly the declared properties, each with a listed value. A
+    /// complete state includes the properties that trait rules leave unspecified.
+    public boolean contains(Map<String, String> state) {
+      if (!properties.keySet().equals(state.keySet())) return false;
+      for (Map.Entry<String, List<String>> property : properties.entrySet()) {
+        String value = state.get(property.getKey());
+        if (value == null || !property.getValue().contains(value)) return false;
+      }
+      return true;
+    }
+
     /// The states as the object the wire holds.
     JsonValue toJson() {
       return Out.members()

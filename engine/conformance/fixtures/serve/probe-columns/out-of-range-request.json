@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":"out-of-range","method":"ae/scene/probeColumns","params":{"blockIds":[],"columns":[{"maxY":15,"minY":0,"x":9223372036854775808,"z":13}],"registry":"sha256:59af5a56a97b03605c57066674029785c5697c64a344929004337b9b3ea30900","snapshot":"sha256:be2aa29fe5637d9a5576fc8cc07b3ce957f9460bfe4908e9d1f3b0ef302bc10e"}}

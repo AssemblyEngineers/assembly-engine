@@ -1,5 +1,5 @@
-The column probe runs through a framed serve session before initialized, with an unset
-context and no configured server. The query pool supplies the manifest, two tiles,
+The saved column examples run through a framed serve session before initialized, with
+an unset context and no configured server. The query pool supplies the manifest, two tiles,
 partial snapshot and misnamed snapshot. The snapshot store cases supply the double
 slab, the sturdy registry and the registry with invalid members.
 
@@ -14,6 +14,15 @@ Each line of snapshots.jsonl is one stored snapshot's exact bytes without the li
 feed. The first holds air from the least signed 64-bit y. The second starts one cell
 below the greatest signed 64-bit y and holds stone at that greatest y. The probe
 can read both endpoints and reports unknown outside the captured cells.
+
+The third snapshot places three oak slabs above stone. All three match a rule for a
+sturdy top face, but their property maps omit a property, give an unlisted value, or
+substitute an unlisted property. Each stops the scan with unknown.
+
+The out-of-range request is sent as a literal frame with an open buffer. Its x
+coordinate exceeds the signed 64-bit range, so decoding gives a parse error with a
+null id, followed by ae/resync. A valid saved probe still succeeds while the buffer
+waits for fresh text.
 
 Block id results follow request order, including repeats and an unlisted id. Missing
 snapshot and registry digests, a misnamed snapshot, and an invalid registry each

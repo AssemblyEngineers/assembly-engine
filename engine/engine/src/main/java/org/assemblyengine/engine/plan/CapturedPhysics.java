@@ -310,10 +310,7 @@ public final class CapturedPhysics {
       throw new IllegalArgumentException(
           "Unregistered replacement block at " + coordinates(position) + ": " + state.block());
     }
-    var properties = family.states().properties();
-    if (!properties.keySet().equals(state.properties().keySet())
-        || !properties.entrySet().stream()
-            .allMatch(entry -> entry.getValue().contains(state.properties().get(entry.getKey())))) {
+    if (!family.states().contains(state.properties())) {
       throw new IllegalArgumentException(
           "Invalid exact replacement state at " + coordinates(position) + ": " + state.block());
     }

@@ -16,10 +16,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-/// Exercises the saved inputs through the packaged server before a compile can run.
+/// Exercises saved inputs through the packaged server without relying on a compile.
 class ColumnProbeConformanceTest {
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"));
+  private static final Path PROBE_CASE = FIXTURES.resolve("serve/probe-columns");
   private static final String METHOD = "ae/scene/probeColumns";
 
   @TempDir Path site;
@@ -28,14 +29,12 @@ class ColumnProbeConformanceTest {
   void answersSavedColumnProbesBeforeCompilation() throws Exception {
     installEvidence();
     var before = CaseFiles.read(site);
-    var examples = CaseFiles.lines(FIXTURES.resolve("serve/probe-columns/cases.jsonl"));
+    var examples = CaseFiles.lines(PROBE_CASE.resolve("cases.jsonl"));
     assertTrue(!examples.isEmpty());
 
     try (var server =
         LspRuntimeProcess.serve(Path.of(System.getProperty("assembly.engineDir")), site)) {
-      var initialize = JSON.createObjectNode().put("method", "initialize");
-      initialize.putObject("params").put("rootUri", site.toUri().toASCIIString());
-      assertTrue(exchange(server, initialize, 0).has("result"));
+      initialize(server);
 
       int id = 1;
       for (String line : examples) {
@@ -47,15 +46,78 @@ class ColumnProbeConformanceTest {
 
       var params = (ObjectNode) JSON.readTree(examples.getFirst()).path("request").path("params");
       verifyInclusiveLimits(server, params, id++);
-      id = verifyInvalidParams(server, params, id);
-      assertEquals(
-          envelope(JSON.createObjectNode().putNull("result"), id),
-          exchange(server, JSON.createObjectNode().put("method", "shutdown"), id));
-      server.sendAll(List.of("{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}"));
-      server.requireExit(0);
+      shutdown(server, verifyInvalidParams(server, params, id));
     }
 
     CaseFiles.assertSameFiles(before, CaseFiles.read(site));
+  }
+
+  @Test
+  void anOutOfRangeFrameResynchronizesBuffersWithoutBlockingSavedProbes() throws Exception {
+    installEvidence();
+    var before = CaseFiles.read(site);
+    var example = JSON.readTree(CaseFiles.lines(PROBE_CASE.resolve("cases.jsonl")).getFirst());
+
+    try (var server =
+        LspRuntimeProcess.serve(Path.of(System.getProperty("assembly.engineDir")), site)) {
+      initialize(server);
+      openUnsavedBuffer(server);
+      server.sendAll(List.of(CaseFiles.text(PROBE_CASE.resolve("out-of-range-request.json"))));
+      assertEquals(
+          JSON.readTree(
+              "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}"),
+          read(server));
+      assertEquals(JSON.readTree("{\"jsonrpc\":\"2.0\",\"method\":\"ae/resync\"}"), read(server));
+
+      // Confirm the open buffer still needs fresh text when the saved-input probe runs.
+      var status = exchange(server, JSON.createObjectNode().put("method", "ae/status"), 1);
+      assertEquals(-32801, status.path("error").path("code").asInt());
+      assertEquals(
+          envelope((ObjectNode) example.get("response"), 2),
+          exchange(server, (ObjectNode) example.get("request"), 2));
+      shutdown(server, 3);
+    }
+
+    CaseFiles.assertSameFiles(before, CaseFiles.read(site));
+  }
+
+  private void initialize(LspRuntimeProcess server) throws IOException, InterruptedException {
+    var request = JSON.createObjectNode().put("method", "initialize");
+    request.putObject("params").put("rootUri", site.toUri().toASCIIString());
+    assertTrue(exchange(server, request, 0).has("result"));
+  }
+
+  private void openUnsavedBuffer(LspRuntimeProcess server)
+      throws IOException, InterruptedException {
+    var uri = site.resolve("site.ae").toUri().toString();
+    var open = JSON.createObjectNode().put("jsonrpc", "2.0").put("method", "textDocument/didOpen");
+    open.putObject("params")
+        .putObject("textDocument")
+        .put("uri", uri)
+        .put("languageId", "ae")
+        .put("version", 1)
+        .put("text", "site hall {");
+    server.sendAll(
+        List.of("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\"}", JSON.writeValueAsString(open)));
+
+    // The syntax finding confirms the overlay was accepted before we send the unreadable frame.
+    JsonNode params;
+    do {
+      var notification = read(server);
+      assertEquals("textDocument/publishDiagnostics", notification.path("method").asString());
+      params = notification.path("params");
+    } while (!params.has("version"));
+    assertEquals(uri, params.path("uri").asString());
+    assertEquals(1, params.path("version").asInt());
+  }
+
+  private static void shutdown(LspRuntimeProcess server, int id)
+      throws IOException, InterruptedException {
+    assertEquals(
+        envelope(JSON.createObjectNode().putNull("result"), id),
+        exchange(server, JSON.createObjectNode().put("method", "shutdown"), id));
+    server.sendAll(List.of("{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}"));
+    server.requireExit(0);
   }
 
   private static void verifyInclusiveLimits(LspRuntimeProcess server, ObjectNode params, int id)
@@ -127,6 +189,10 @@ class ColumnProbeConformanceTest {
   private static JsonNode exchange(LspRuntimeProcess server, ObjectNode request, int id)
       throws IOException, InterruptedException {
     server.sendAll(List.of(JSON.writeValueAsString(envelope(request, id))));
+    return read(server);
+  }
+
+  private static JsonNode read(LspRuntimeProcess server) throws IOException, InterruptedException {
     return JSON.readTree(server.read().orElseThrow());
   }
 
@@ -142,7 +208,7 @@ class ColumnProbeConformanceTest {
     copyStoredCase("snapshot-double-slab", "snapshots");
     copyStoredCase("registry-sturdy", "registry");
     copyStoredCase("registry-no-traits", "registry");
-    for (String line : CaseFiles.lines(FIXTURES.resolve("serve/probe-columns/snapshots.jsonl"))) {
+    for (String line : CaseFiles.lines(PROBE_CASE.resolve("snapshots.jsonl"))) {
       byte[] bytes = line.getBytes(StandardCharsets.UTF_8);
       String name = Fingerprint.of(bytes).digits() + ".json";
       Files.write(site.resolve(".ae/snapshots").resolve(name), bytes);

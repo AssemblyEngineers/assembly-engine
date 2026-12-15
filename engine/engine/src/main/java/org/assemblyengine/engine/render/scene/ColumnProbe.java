@@ -137,7 +137,7 @@ public final class ColumnProbe {
   /// An unclassified state is evidence of neither a sturdy nor a nonsturdy top face.
   private static JsonValue obstruction(Column column, long y, Content content, Registry registry) {
     var family = registry.blocks().get(content.block());
-    if (family == null || !listedState(content.properties(), family.states().properties())) {
+    if (family == null || !family.states().contains(content.properties())) {
       return new JsonObject(column.observation("unknown"));
     }
     boolean sturdy =
@@ -146,15 +146,6 @@ public final class ColumnProbe {
     observed.put("y", new JsonInteger(y));
     observed.put("block", new JsonString(content.block()));
     return new JsonObject(observed);
-  }
-
-  /// A partial state can match a sturdy rule with fewer conditions than the registry's state has
-  /// properties. Check the whole captured state before using that rule.
-  private static boolean listedState(Map<String, String> state, Map<String, List<String>> listed) {
-    return state.size() == listed.size()
-        && state.entrySet().stream()
-            .allMatch(property ->
-                listed.getOrDefault(property.getKey(), List.of()).contains(property.getValue()));
   }
 
   private static void checkInterrupted() throws InterruptedException {
