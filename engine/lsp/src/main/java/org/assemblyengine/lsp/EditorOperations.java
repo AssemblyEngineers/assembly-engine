@@ -169,6 +169,13 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
   public Optional<CompletableFuture<Reply>> request(Call call) throws IOException {
     Active active = (Active) state;
     EditorWorkspace workspace = active.workspace();
+    if (mode == Mode.SERVE && call.method().equals(RollbackComparisonRequests.METHOD)) {
+      return Optional.of(
+          RollbackComparisonRequests.start(
+              call.params().orElse(JsonNull.NULL),
+              threads.workers(),
+              workspace.engine()::compareRollback));
+    }
     if (acceptsSceneRequests()
         && (call.method().equals("ae/scene/designCells")
             || call.method().equals("ae/scene/tiles"))) {

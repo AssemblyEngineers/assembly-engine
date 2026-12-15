@@ -482,6 +482,70 @@ class ServeCommandTest {
   }
 
   @Test
+  void packagedServeComparesSavedEvidenceBeforeCompilation() throws Exception {
+    copySite();
+    Path fixtures = FIXTURE.getParent().getParent();
+    String snapshot = "4dcfc7f221a6a211d44f38f3754c7da0b689da23c63d9f44f2a391ffe39cf3c0";
+    Path snapshots = Files.createDirectories(site.resolve(".ae/snapshots"));
+    Files.copy(
+        fixtures.resolve("index/snapshots").resolve(snapshot + ".json"),
+        snapshots.resolve(snapshot + ".json"));
+    copy(fixtures.resolve("receipt/live-rolled-back-left/receipts"), site.resolve("receipts"));
+    String reversal =
+        "{\"receipt_id\":\"r-000000000002\",\"request\":\"sha256:b7d1fbc66dcc0fc9dd00b4800ed4a961e8704f233abc5341dad73f0d44f4ef1c\",\"rolls_back\":\"r-000000000001\"}";
+    String request =
+        """
+        {"jsonrpc":"2.0","id":%d,"method":"ae/receipts/compareRollback","params":{"plan_id":"p-0d8de32b011a9134","server":"live","snapshot":"%s","receipts":[%s]}}
+        """;
+    var before = siteContents();
+    Process front = startServeProcess(ProcessBuilder.Redirect.INHERIT);
+    try (var session = new Session(front)) {
+      session.send(initialize());
+      session.until("\"id\":1,");
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/receipts/compareRollback\"}");
+      assertEquals(
+          "{\"error\":{\"code\":-32602,\"message\":\"Invalid params\"},\"id\":2,\"jsonrpc\":\"2.0\"}",
+          session.until("\"id\":2,").getLast());
+      session.send(request.formatted(3, snapshot, reversal));
+      assertEquals(
+          """
+          {"id":3,"jsonrpc":"2.0","result":{"compared":2,"different":1,"dimension":"minecraft:overworld","examples":[[0,0,0]],"left":1,"outcome":"compared","plan_id":"p-0d8de32b011a9134","receipts":[%s],"server":"live","snapshot":"%s","tick":1728103}}
+          """
+              .formatted(reversal, snapshot)
+              .strip(),
+          session.until("\"id\":3,").getLast());
+      String missing = "0".repeat(64);
+      session.send(request.formatted(4, missing, reversal));
+      assertEquals(
+          """
+          {"id":4,"jsonrpc":"2.0","result":{"outcome":"unavailable","plan_id":"p-0d8de32b011a9134","reason":"snapshot","receipts":[%s],"server":"live","snapshot":"%s"}}
+          """
+              .formatted(reversal, missing)
+              .strip(),
+          session.until("\"id\":4,").getLast());
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"shutdown\"}");
+      session.until("\"id\":5,");
+    }
+    assertEquals(before, siteContents());
+  }
+
+  @Test
+  void plainLspDoesNotDispatchRollbackComparison() throws Exception {
+    copySite();
+    try (var session = new Session(site, List.of("lsp"))) {
+      session.send(initialize());
+      session.until("\"id\":1,");
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/receipts/compareRollback\",\"params\":{}}");
+      assertEquals(
+          "{\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":2,\"jsonrpc\":\"2.0\"}",
+          session.until("\"id\":2,").getLast());
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"shutdown\"}");
+      session.until("\"id\":3,");
+    }
+  }
+
+  @Test
   void replacementRestoresTheComposedConflictAfterSourcesChange() throws Exception {
     copySite();
     copy(FIXTURE.resolve(".ae"), site.resolve(".ae"));
