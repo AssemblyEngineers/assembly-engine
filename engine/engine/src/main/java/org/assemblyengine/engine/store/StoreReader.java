@@ -74,12 +74,23 @@ public final class StoreReader {
 
   /// Reads a stored snapshot, given the name it has in its directory, and returns what it holds.
   public static Reading<SnapshotLoad> readSnapshot(String fileName, byte[] bytes) {
-    return decode(fileName, bytes)
-        .map(decoded -> {
-          String path = StoredKind.SNAPSHOT.path(decoded.digest());
-          return new SnapshotLoad(
-              path, decoded.digest(), decoded.snapshot(), bytes, Map.of(path, bytes));
-        });
+    return readSnapshot(fileName, bytes, LoadCheckpoint.NONE);
+  }
+
+  /// Retains the checked bytes only if the load is still active after decoding.
+  static <E extends Exception> Reading<SnapshotLoad> readSnapshot(
+      String fileName, byte[] bytes, LoadCheckpoint<E> checkpoint) throws E {
+    Reading<Decoded> reading = decode(fileName, bytes);
+    checkpoint.check();
+    return switch (reading) {
+      case Reading.Refused<Decoded>(var refusal) -> new Reading.Refused<>(refusal);
+      case Reading.Accepted<Decoded>(var decoded) -> {
+        String path = StoredKind.SNAPSHOT.path(decoded.digest());
+        yield new Reading.Accepted<>(
+            SnapshotLoad.capture(
+                path, decoded.digest(), decoded.snapshot(), Map.of(path, bytes), checkpoint));
+      }
+    };
   }
 
   /// Reads a stored snapshot as a tile of a manifest, by the same rules as [#readSnapshot].

@@ -1,13 +1,11 @@
 package org.assemblyengine.engine.store;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonValue;
@@ -53,28 +51,24 @@ final class ManifestFile {
   private record Manifest(
       String dimension, long tick, long minY, long height, List<Listed> tiles) {}
 
-  /// Reads the manifest with the name it has in `.ae/manifests/` and the bytes it holds, and the
-  /// tiles it lists from the site's `.ae/snapshots/`. A finding names the manifest by `name`, the
-  /// selector as the command line gave it.
-  static Outcome<SnapshotLoad> load(Path site, String fileName, byte[] bytes, String name)
-      throws EngineIoException {
+  /// Validates the manifest before asking the reader for its tiles. Findings name the manifest
+  /// using the original selector.
+  static <E extends Exception> Outcome<SnapshotLoad> load(
+      String fileName, byte[] bytes, String name, TileReader reader, LoadCheckpoint<E> checkpoint)
+      throws EngineIoException, E {
     String path = DIRECTORY + "/" + fileName;
-    return switch (head(fileName, bytes, name)) {
+    Outcome<Manifest> header = head(fileName, bytes, name);
+    checkpoint.check();
+    return switch (header) {
       case Outcome.Refused<Manifest> refused -> refused.refusedAs();
       case Outcome.Done<Manifest>(var manifest) -> {
-        Optional<Cause> listing = listing(manifest.tiles());
+        Optional<Cause> listing = listing(manifest.tiles(), checkpoint);
         if (listing.isPresent()) {
           yield refused(listing.orElseThrow(), path, name);
         }
 
         yield tiles(
-            manifest,
-            new Named(path, StoreReader.digest(bytes), name),
-            bytes,
-            tile -> {
-              Path file = site.resolve(tile);
-              return Files.exists(file) ? Optional.of(readAll(file, tile)) : Optional.empty();
-            });
+            manifest, new Named(path, StoreReader.digest(bytes), name), bytes, reader, checkpoint);
       }
     };
   }
@@ -85,24 +79,19 @@ final class ManifestFile {
     String path = DIRECTORY + "/" + fileName;
     byte[] bytes = captured.get(path);
     if (bytes == null) return refused(Cause.MISSING_TILE, path, fileName);
-    return switch (head(fileName, bytes, fileName)) {
-      case Outcome.Refused<Manifest> refused -> refused.refusedAs();
-      case Outcome.Done<Manifest>(var manifest) -> {
-        Optional<Cause> invalid = listing(manifest.tiles());
-        if (invalid.isPresent()) yield refused(invalid.orElseThrow(), path, fileName);
-        Outcome<SnapshotLoad> loaded =
-            tiles(
-                manifest,
-                new Named(path, StoreReader.digest(bytes), fileName),
-                bytes,
-                tile -> Optional.ofNullable(captured.get(tile)));
-        if (loaded instanceof Outcome.Done<SnapshotLoad>(var result)
-            && !result.capturedFiles().keySet().equals(captured.keySet())) {
-          yield refused(Cause.TILE_REFUSED, path, fileName);
-        }
-        yield loaded;
-      }
-    };
+    Outcome<SnapshotLoad> loaded =
+        load(
+            fileName,
+            bytes,
+            fileName,
+            tile -> Optional.ofNullable(captured.get(tile)),
+            LoadCheckpoint.NONE);
+    // The reader already validated the bytes, so only the set of paths needs comparing.
+    if (loaded instanceof Outcome.Done<SnapshotLoad>(var result)
+        && !Set.copyOf(result.files()).equals(captured.keySet())) {
+      return refused(Cause.TILE_REFUSED, path, fileName);
+    }
+    return loaded;
   }
 
   /// Reads the manifest as far as its members and gives the digests of the tiles it lists, in the
@@ -176,8 +165,10 @@ final class ManifestFile {
   /// the same box, and then two tiles that share a chunk. Every pair is compared, the earlier tile
   /// first, so an overlap is found whichever tiles stand between the two, and two different boxes
   /// with one key are an overlap and not out of order.
-  private static Optional<Cause> listing(List<Listed> tiles) {
+  private static <E extends Exception> Optional<Cause> listing(
+      List<Listed> tiles, LoadCheckpoint<E> checkpoint) throws E {
     for (int i = 1; i < tiles.size(); i++) {
+      checkpoint.check();
       Snapshot.Area before = tiles.get(i - 1).box();
       Snapshot.Area box = tiles.get(i).box();
       if (keyOrder(box, before) < 0 || box.equals(before)) {
@@ -186,6 +177,7 @@ final class ManifestFile {
     }
 
     for (int i = 0; i < tiles.size(); i++) {
+      checkpoint.check();
       for (int j = i + 1; j < tiles.size(); j++) {
         if (shareAChunk(tiles.get(i).box(), tiles.get(j).box())) {
           return Optional.of(Cause.OVERLAP);
@@ -212,14 +204,17 @@ final class ManifestFile {
 
   /// Reads each tile in the manifest's order, all three of its checks before the next tile, and
   /// then the manifest's tick against the least of theirs.
-  private static Outcome<SnapshotLoad> tiles(
-      Manifest manifest, Named named, byte[] bytes, TileReader reader) throws EngineIoException {
+  private static <E extends Exception> Outcome<SnapshotLoad> tiles(
+      Manifest manifest, Named named, byte[] bytes, TileReader reader, LoadCheckpoint<E> checkpoint)
+      throws EngineIoException, E {
     var read = new ArrayList<StoredSnapshot>();
     var files = new LinkedHashMap<String, byte[]>();
     files.put(named.path(), bytes);
     for (Listed tile : manifest.tiles()) {
+      checkpoint.check();
       String path = StoredKind.SNAPSHOT.path(tile.digest());
       Optional<byte[]> retained = reader.read(path);
+      checkpoint.check();
       if (retained.isEmpty()) {
         return refused(Cause.MISSING_TILE, path, named.name());
       }
@@ -227,6 +222,7 @@ final class ManifestFile {
       byte[] tileBytes = retained.orElseThrow();
       Reading<StoredSnapshot> reading =
           StoreReader.readTile(StoredKind.SNAPSHOT.fileName(tile.digest()), tileBytes);
+      checkpoint.check();
       if (!(reading instanceof Reading.Accepted<StoredSnapshot>(var snapshot))) {
         return refused(Cause.TILE_REFUSED, path, named.name());
       }
@@ -245,12 +241,13 @@ final class ManifestFile {
     var tiled =
         new TiledSnapshot(
             manifest.dimension(), manifest.tick(), manifest.minY(), manifest.height(), read);
-    return new Outcome.Done<>(new SnapshotLoad(named.path(), named.digest(), tiled, bytes, files));
+    return new Outcome.Done<>(
+        SnapshotLoad.capture(named.path(), named.digest(), tiled, files, checkpoint));
   }
 
   /// Reads one named tile, or reports that it is absent.
   @FunctionalInterface
-  private interface TileReader {
+  interface TileReader {
     /// Reads the named tile when it is present.
     Optional<byte[]> read(String path) throws EngineIoException;
   }
@@ -261,15 +258,6 @@ final class ManifestFile {
         && snapshot.minY() == manifest.minY()
         && snapshot.height() == manifest.height()
         && snapshot.box().equals(tile.box());
-  }
-
-  /// Reads a tile's file, which is there, and names it by its path when the read fails.
-  private static byte[] readAll(Path file, String path) throws EngineIoException {
-    try {
-      return Files.readAllBytes(file);
-    } catch (IOException e) {
-      throw new EngineIoException(path, "reading the file", e);
-    }
   }
 
   private static <T> Outcome<T> refused(Cause cause, String path, String name) {

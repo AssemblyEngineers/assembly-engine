@@ -14,14 +14,11 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.StoredResolution;
-import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.store.SnapshotLoad;
 import org.assemblyengine.engine.store.SnapshotStore;
 import org.assemblyengine.engine.store.StoreReader;
 import org.assemblyengine.engine.store.StoredFile;
-import org.assemblyengine.engine.store.StoredFindings;
 import org.assemblyengine.engine.store.StoredKind;
-import org.assemblyengine.sync.protocol.Parsed;
 import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.world.snapshot.SnapshotTiles;
 
@@ -212,30 +209,9 @@ final class StoredInputs {
   private Outcome<RegistryInput> registry(DigestPrefix name) throws EngineIoException {
     return switch (store.open(StoredKind.REGISTRY, name)) {
       case Outcome.Refused<StoredFile> refused -> refused.refusedAs();
-      case Outcome.Done<StoredFile> found -> readRegistry(name, found.value());
-    };
-  }
-
-  /// The registry dump a found file holds, if the reader accepts it. The reader checks the schema,
-  /// and the protocol's model the rules a schema cannot state, so a refusal by either is a file
-  /// that does not match its members.
-  private Outcome<RegistryInput> readRegistry(DigestPrefix name, StoredFile found) {
-    Reading<String> reading =
-        StoreReader.read(StoredKind.REGISTRY, found.fileName(), found.bytes());
-
-    if (reading instanceof Reading.Refused<String> refused) {
-      return new Outcome.Refused<>(
-          List.of(
-              StoredFindings.refused(
-                  StoredKind.REGISTRY, found, name.digits(), refused.refusal())));
-    }
-
-    return switch (Registry.read(found.bytes())) {
-      case Parsed.Accepted<Registry> accepted ->
-          new Outcome.Done<>(new RegistryInput(found, accepted.value()));
-      case Parsed.Invalid<Registry> _ ->
-          new Outcome.Refused<>(
-              List.of(StoredFindings.invalidMembers(StoredKind.REGISTRY, found, name.digits())));
+      case Outcome.Done<StoredFile>(var found) ->
+          StoreReader.readRegistry(found, name.digits())
+              .map(registry -> new RegistryInput(found, registry));
     };
   }
 }

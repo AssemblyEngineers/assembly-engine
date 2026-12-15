@@ -23,7 +23,6 @@ import org.assemblyengine.engine.store.SnapshotLoad;
 import org.assemblyengine.engine.store.SnapshotStore;
 import org.assemblyengine.engine.store.StoreReader;
 import org.assemblyengine.engine.store.StoredFile;
-import org.assemblyengine.engine.store.StoredKind;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Registry;
@@ -65,8 +64,7 @@ public final class ColumnProbe {
     Optional<Request> parsed = read(params);
     if (parsed.isEmpty()) return SceneReply.invalid();
     Request request = parsed.orElseThrow();
-    checkInterrupted();
-    return switch (store.loadSnapshot(new DigestPrefix(request.snapshot().digits()))) {
+    return switch (store.loadSnapshotInterruptibly(new DigestPrefix(request.snapshot().digits()))) {
       case Outcome.Done<SnapshotLoad> snapshot -> answer(store, request, snapshot.value());
       case Outcome.Refused<SnapshotLoad> refused -> refusal(refused.findings().getFirst());
     };
@@ -76,10 +74,12 @@ public final class ColumnProbe {
   private static SceneReply answer(SnapshotStore store, Request request, SnapshotLoad snapshot)
       throws EngineIoException, InterruptedException {
     checkInterrupted();
-    String digest = request.registry().digits();
+    Outcome<StoredFile> opened = store.openRegistry(request.registry());
+    checkInterrupted();
     Outcome<Registry> registry =
-        switch (store.open(StoredKind.REGISTRY, new DigestPrefix(digest))) {
-          case Outcome.Done<StoredFile> file -> StoreReader.readRegistry(file.value(), digest);
+        switch (opened) {
+          case Outcome.Done<StoredFile>(var file) ->
+              StoreReader.readRegistry(file, request.registry().digits());
           case Outcome.Refused<StoredFile> refused -> refused.refusedAs();
         };
     return switch (registry) {
@@ -96,8 +96,7 @@ public final class ColumnProbe {
   /// All columns share one snapshot view. The reply preserves list order, including repeats.
   private static SceneReply probe(Request request, SnapshotLoad snapshot, Registry registry)
       throws InterruptedException {
-    checkInterrupted();
-    var view = new SnapshotView(snapshot.snapshot());
+    var view = SnapshotView.interruptibly(snapshot.snapshot());
     var columns = new ArrayList<JsonValue>(request.columns().size());
     for (Column column : request.columns()) {
       checkInterrupted();

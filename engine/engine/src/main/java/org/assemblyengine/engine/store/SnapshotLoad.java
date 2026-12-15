@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
@@ -16,24 +17,29 @@ public final class SnapshotLoad {
   private final String path;
   private final String digest;
   private final SnapshotTiles snapshot;
-  private final byte[] bytes;
   private final List<String> files;
   private final Map<String, byte[]> captured;
 
-  /// Retains the selected file's path and digest, what it holds, its exact checked bytes and the
-  /// paths of every file the load read.
-  SnapshotLoad(
-      String path,
-      String digest,
-      SnapshotTiles snapshot,
-      byte[] bytes,
-      Map<String, byte[]> captured) {
+  /// Takes ownership of the captured files in read order for cache validation.
+  private SnapshotLoad(
+      String path, String digest, SnapshotTiles snapshot, Map<String, byte[]> captured) {
     this.path = path;
     this.digest = digest;
     this.snapshot = snapshot;
-    this.bytes = bytes.clone();
     this.files = List.copyOf(captured.keySet());
-    this.captured = copy(captured);
+    this.captured = captured;
+  }
+
+  /// Retains a private copy of each checked file. The selected path is the first entry, so the
+  /// selected bytes are already included.
+  static <E extends Exception> SnapshotLoad capture(
+      String path,
+      String digest,
+      SnapshotTiles snapshot,
+      Map<String, byte[]> captured,
+      LoadCheckpoint<E> checkpoint)
+      throws E {
+    return new SnapshotLoad(path, digest, snapshot, copy(captured, checkpoint));
   }
 
   /// The selected file's path relative to the site, in `.ae/snapshots/` or `.ae/manifests/`, where
@@ -55,7 +61,7 @@ public final class SnapshotLoad {
 
   /// The exact checked bytes of the selected file: of a manifest, its own and not its tiles'.
   public byte[] bytes() {
-    return bytes.clone();
+    return Objects.requireNonNull(captured.get(path)).clone();
   }
 
   /// The path of every file the load read, relative to the site: the selected file, then for a
@@ -66,7 +72,7 @@ public final class SnapshotLoad {
 
   /// The checked selected file and tile bytes, by path, in the order they were read.
   public Map<String, byte[]> capturedFiles() {
-    return copy(captured);
+    return copy(captured, LoadCheckpoint.NONE);
   }
 
   /// Revalidates a selected snapshot and all its retained tiles without reading the site.
@@ -88,9 +94,15 @@ public final class SnapshotLoad {
         : Optional.empty();
   }
 
-  private static Map<String, byte[]> copy(Map<String, byte[]> source) {
+  /// Copies one file at a time so cancellation can stop before duplicating the remaining bytes.
+  private static <E extends Exception> Map<String, byte[]> copy(
+      Map<String, byte[]> source, LoadCheckpoint<E> checkpoint) throws E {
     var result = new LinkedHashMap<String, byte[]>();
-    source.forEach((path, bytes) -> result.put(path, bytes.clone()));
+    for (var file : source.entrySet()) {
+      checkpoint.check();
+      result.put(file.getKey(), file.getValue().clone());
+    }
+    checkpoint.check();
     return Collections.unmodifiableMap(result);
   }
 }

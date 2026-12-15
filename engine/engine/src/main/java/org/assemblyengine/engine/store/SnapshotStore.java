@@ -1,19 +1,23 @@
 package org.assemblyengine.engine.store;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.HttpURLConnection;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.DigestPrefix;
@@ -44,17 +48,29 @@ public final class SnapshotStore {
 
   private final Path site;
   private final @Nullable SnapshotCache cache;
+  private final FileBytes fileBytes;
 
   /// A store for the site directory.
   public SnapshotStore(Path site) {
-    this.site = site;
-    this.cache = null;
+    this(site, null, Files::readAllBytes);
   }
 
   /// A store for the site directory whose snapshot loads go through the cache of an editor session.
   public SnapshotStore(Path site, SnapshotCache cache) {
+    this(site, cache, Files::readAllBytes);
+  }
+
+  SnapshotStore(Path site, @Nullable SnapshotCache cache, FileBytes fileBytes) {
     this.site = site;
     this.cache = cache;
+    this.fileBytes = fileBytes;
+  }
+
+  /// The file open used after selection, where a concurrent prune can first become visible.
+  @FunctionalInterface
+  interface FileBytes {
+    /// Reads the bytes of the selected path.
+    byte[] read(Path path) throws IOException;
   }
 
   /// What runs just before a fetch writes the file it stores.
@@ -147,8 +163,20 @@ public final class SnapshotStore {
     return switch (match) {
       case NameMatch.None _ -> absent(prefix, Cause.UNKNOWN);
       case NameMatch.Several _ -> absent(prefix, Cause.AMBIGUOUS);
-      case NameMatch.One one -> new Outcome.Done<>(read(kind, directory, one.name()));
+      case NameMatch.One(var name) ->
+          new Outcome.Done<>(new StoredFile(name, readBytes(kind.directory() + "/" + name)));
     };
+  }
+
+  /// Opens the registry at its exact content-addressed name. The bytes still need [StoreReader]'s
+  /// validation, since a file at that name may hold different content. A file absent at open gives
+  /// the same finding as a selector that names none.
+  public Outcome<StoredFile> openRegistry(Fingerprint fingerprint) throws EngineIoException {
+    String digest = fingerprint.digits();
+    Optional<byte[]> bytes = readIfPresent(StoredKind.REGISTRY.path(digest));
+    if (bytes.isEmpty()) return refusal(StoredFindings.absent(digest, Cause.UNKNOWN));
+    return new Outcome.Done<>(
+        new StoredFile(StoredKind.REGISTRY.fileName(digest), bytes.orElseThrow()));
   }
 
   /// Finds the one stored snapshot or manifest whose digest starts with the prefix and reads it, a
@@ -162,7 +190,24 @@ public final class SnapshotStore {
   /// the file the prefix named and none of the files it read has changed. Only a load the reader
   /// accepts is kept, so a refusal leaves the cache as it was.
   public Outcome<SnapshotLoad> loadSnapshot(DigestPrefix prefix) throws EngineIoException {
+    return loadSnapshot(prefix, LoadCheckpoint.NONE);
+  }
+
+  /// Loads a stored snapshot by the same rules as [#loadSnapshot].
+  ///
+  /// @throws InterruptedException when cancellation is observed while loading the selected file or
+  ///   its tiles
+  public Outcome<SnapshotLoad> loadSnapshotInterruptibly(DigestPrefix prefix)
+      throws EngineIoException, InterruptedException {
+    return loadSnapshot(prefix, LoadCheckpoint.INTERRUPTIBLE);
+  }
+
+  /// A cached load is only relevant once the selector names a unique file in the store.
+  private <E extends Exception> Outcome<SnapshotLoad> loadSnapshot(
+      DigestPrefix prefix, LoadCheckpoint<E> checkpoint) throws EngineIoException, E {
+    checkpoint.check();
     List<Selectable> named = selectable(prefix);
+    checkpoint.check();
     if (named.isEmpty()) {
       return absent(prefix, Cause.UNKNOWN);
     }
@@ -173,15 +218,17 @@ public final class SnapshotStore {
     Selectable one = named.getFirst();
     SnapshotCache kept = cache;
     if (kept == null) {
-      return load(one, prefix);
+      return load(one, prefix, checkpoint);
     }
 
-    Optional<SnapshotLoad> reused = kept.reuse(site, one.directory() + "/" + one.fileName());
+    Optional<SnapshotLoad> reused = kept.reuse(site, one.path());
+    checkpoint.check();
     if (reused.isPresent()) {
       return new Outcome.Done<>(reused.orElseThrow());
     }
 
-    Outcome<SnapshotLoad> loaded = load(one, prefix);
+    Outcome<SnapshotLoad> loaded = load(one, prefix, checkpoint);
+    checkpoint.check();
     if (loaded instanceof Outcome.Done<SnapshotLoad> done) {
       kept.keep(site, done.value());
     }
@@ -190,18 +237,27 @@ public final class SnapshotStore {
 
   /// Reads the one file a snapshot selector named, a manifest with every tile it lists, and gives
   /// the finding for a file the reader refuses.
-  private Outcome<SnapshotLoad> load(Selectable one, DigestPrefix prefix) throws EngineIoException {
-    StoredFile found = read(one.directory(), one.fileName());
+  private <E extends Exception> Outcome<SnapshotLoad> load(
+      Selectable one, DigestPrefix prefix, LoadCheckpoint<E> checkpoint)
+      throws EngineIoException, E {
+    Optional<byte[]> present = readIfPresent(one.path());
+    checkpoint.check();
+    if (present.isEmpty()) return absent(prefix, Cause.UNKNOWN);
+    byte[] bytes = present.orElseThrow();
     if (one.directory().equals(ManifestFile.DIRECTORY)) {
-      return ManifestFile.load(site, found.fileName(), found.bytes(), prefix.digits());
+      return ManifestFile.load(
+          one.fileName(), bytes, prefix.digits(), this::readIfPresent, checkpoint);
     }
 
-    return switch (StoreReader.readSnapshot(found.fileName(), found.bytes())) {
+    return switch (StoreReader.readSnapshot(one.fileName(), bytes, checkpoint)) {
       case Reading.Accepted<SnapshotLoad> accepted -> new Outcome.Done<>(accepted.value());
       case Reading.Refused<SnapshotLoad> refused ->
           refusal(
               StoredFindings.refused(
-                  StoredKind.SNAPSHOT, found, prefix.digits(), refused.refusal()));
+                  StoredKind.SNAPSHOT,
+                  new StoredFile(one.fileName(), bytes),
+                  prefix.digits(),
+                  refused.refusal()));
     };
   }
 
@@ -218,7 +274,11 @@ public final class SnapshotStore {
   ///
   /// @param directory the file's directory, relative to the site
   /// @param fileName its name, a digest and `.json`
-  record Selectable(String directory, String fileName) {}
+  record Selectable(String directory, String fileName) {
+    String path() {
+      return directory + "/" + fileName;
+    }
+  }
 
   /// The files of both directories named by a digest and `.json` whose digest starts with the
   /// prefix. Any other entry, such as a lock file of the store, is no file a selector names.
@@ -237,6 +297,9 @@ public final class SnapshotStore {
             .filter(name -> name.startsWith(prefix.digits()))
             .sorted(CodePointOrder.INSTANCE)
             .forEach(name -> named.add(new Selectable(directory, name)));
+      } catch (UncheckedIOException e) {
+        throw new EngineIoException(
+            directory, "listing the directory", Objects.requireNonNull(e.getCause()));
       } catch (IOException e) {
         throw new EngineIoException(directory, "listing the directory", e);
       }
@@ -248,24 +311,22 @@ public final class SnapshotStore {
     return refusal(StoredFindings.absent(prefix.digits(), cause));
   }
 
-  /// Reads the bytes of the one stored file the prefix named.
-  private static StoredFile read(StoredKind kind, Path directory, String name)
-      throws EngineIoException {
-    return readFile(kind.directory(), directory.resolve(name), name);
-  }
-
-  /// Reads the bytes of a file of a directory of the site, given relative to it.
-  private StoredFile read(String directory, String name) throws EngineIoException {
-    return readFile(directory, site.resolve(directory).resolve(name), name);
+  /// Treats a file that disappears before it can be opened like one that was absent all along.
+  private Optional<byte[]> readIfPresent(String path) throws EngineIoException {
+    try {
+      return Optional.of(readBytes(path));
+    } catch (EngineIoException failure) {
+      if (failure.getCause() instanceof NoSuchFileException) return Optional.empty();
+      throw failure;
+    }
   }
 
   /// Reads a file, and names it by its directory and name when the read fails.
-  private static StoredFile readFile(String directory, Path file, String name)
-      throws EngineIoException {
+  private byte[] readBytes(String path) throws EngineIoException {
     try {
-      return new StoredFile(name, Files.readAllBytes(file));
+      return fileBytes.read(site.resolve(path));
     } catch (IOException e) {
-      throw new EngineIoException(directory + "/" + name, "reading the file", e);
+      throw new EngineIoException(path, "reading the file", e);
     }
   }
 
