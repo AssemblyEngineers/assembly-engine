@@ -5,17 +5,27 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.EditorInputs;
 import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.EditorResult.AuthoringCapture;
+import org.assemblyengine.engine.core.EditorResult.Box;
 import org.assemblyengine.engine.core.EditorResult.Element;
+import org.assemblyengine.engine.core.EditorResult.SiteConstraints;
 import org.assemblyengine.engine.core.EditorResult.Source;
+import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.lsp.LspSession.Failure;
 import org.assemblyengine.lsp.LspSession.Success;
@@ -23,8 +33,10 @@ import org.assemblyengine.lsp.SourcePositions.Encoding;
 import org.assemblyengine.lsp.SourcePositions.Position;
 import org.assemblyengine.workspace.BoundSnapshot;
 import org.assemblyengine.workspace.CompileScheduler.CompileResult;
+import org.assemblyengine.workspace.EditorContext;
 import org.assemblyengine.workspace.Workspace;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /// Tests snapshot selection and element identity in custom requests.
 class SnapshotRequestsTest {
@@ -114,11 +126,8 @@ class SnapshotRequestsTest {
   void settingsRetainTheBindingNumberAfterALaterFailedCompile() {
     var finding =
         new EditorResult.Diagnostic(
-            new org.assemblyengine.engine.core.Finding.Plain(
-                org.assemblyengine.engine.core.Code.SYNTAX,
-                org.assemblyengine.engine.core.Cause.INVALID_ENCODING,
-                Place.NONE),
-            org.assemblyengine.engine.core.Finding.Standing.ERROR);
+            new Finding.Plain(Code.SYNTAX, Cause.INVALID_ENCODING, Place.NONE),
+            Finding.Standing.ERROR);
     var result =
         new EditorResult(
             List.of(finding),
@@ -132,27 +141,14 @@ class SnapshotRequestsTest {
                 new EditorResult.Stored.Unselected(),
                 List.of()));
     var ready = new Workspace.Ready(new CompileResult(result, Map.of(), 0), 9, List.of());
-    var metadata = new EditorResult.Metadata(List.of(), Map.of(), List.of());
-    var snapshot =
-        new BoundSnapshot(
-            "retained",
-            Map.of(),
-            Map.of(),
-            List.of(),
-            Optional.of(4),
-            Optional.of(metadata),
-            List.of(),
-            Optional.empty());
+    var snapshot = protectedSnapshot();
     var view = new Workspace.View(Optional.of(snapshot), ready);
 
-    var reply =
-        assertInstanceOf(
-            Success.class,
-            SnapshotRequests.settings(
-                view, Encoding.UTF32, new QueryParameters.Settings(Optional.empty(), false, true)));
-    var value = (JsonObject) reply.value();
+    var value = settingsWithProtections(view);
     assertEquals(JsonBoolean.TRUE, value.members().get("stale"));
     assertEquals(new JsonInteger(4), value.members().get("compile"));
+    assertEquals(
+        new JsonObject(Map.of("site.ae", new JsonInteger(2))), value.members().get("versions"));
     assertFalse(value.members().containsKey("protections"));
     assertEquals(
         new Failure(-32801, "Content modified"),
@@ -170,6 +166,98 @@ class SnapshotRequestsTest {
             view,
             Encoding.UTF32,
             new QueryParameters.Members("missing", new Position(0, 0), Optional.empty())));
+  }
+
+  @Test
+  void settingsOmitRestoredProtectionsWhileTheCompileIsPending(@TempDir Path site) {
+    var snapshot = protectedSnapshot();
+    var seed =
+        new Workspace.Seed(
+            4, Optional.of(snapshot), Optional.empty(), Map.of(), Set.of(), Optional.empty());
+    var runCompile = new CompletableFuture<Void>();
+    try (var timer = Executors.newSingleThreadScheduledExecutor();
+        var worker = Executors.newSingleThreadExecutor();
+        var workspace =
+            new Workspace(
+                site,
+                EditorContext.start(EditorInputs.NONE),
+                new Workspace.Threads(timer, worker),
+                _ -> {})) {
+      timer.execute(runCompile::join);
+      try {
+        workspace.restore(seed);
+        workspace.start();
+        assertFalse(workspace.currentView().isDone());
+        var value = settingsWithProtections(workspace.view());
+        assertEquals(JsonBoolean.TRUE, value.members().get("stale"));
+        assertEquals(new JsonInteger(4), value.members().get("compile"));
+        assertFalse(value.members().containsKey("protections"));
+      } finally {
+        runCompile.complete(null);
+      }
+    }
+  }
+
+  @Test
+  void currentBindingWithoutSiteConstraintsOmitsProtections() {
+    var capture = new AuthoringCapture(Map.of(), Map.of(), Map.of(), Map.of());
+    var snapshot = settingsSnapshot(capture);
+    var bound =
+        new EditorResult.Bound(
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            List.of(),
+            Optional.empty(),
+            Optional.of(capture));
+    var result =
+        new EditorResult(
+            List.of(),
+            Map.of(),
+            List.of(),
+            snapshot.inputs(),
+            snapshot.metadata(),
+            Optional.of(bound),
+            new EditorResult.Status(
+                new EditorResult.Stored.Unselected(),
+                new EditorResult.Stored.Unselected(),
+                List.of()));
+    var ready =
+        new Workspace.Ready(new CompileResult(result, snapshot.versions(), 0), 4, List.of());
+    var value = settingsWithProtections(new Workspace.View(Optional.of(snapshot), ready));
+
+    assertEquals(JsonBoolean.FALSE, value.members().get("stale"));
+    assertFalse(value.members().containsKey("protections"));
+  }
+
+  private static BoundSnapshot protectedSnapshot() {
+    var constraints =
+        new SiteConstraints(
+            new Box(0, 0, 0, 15, 15, 15), Map.of("reserve", new Box(0, 0, 0, 1, 1, 1)));
+    return settingsSnapshot(
+        new AuthoringCapture(Map.of(), Map.of(), Map.of(), Map.of(), Optional.of(constraints)));
+  }
+
+  private static BoundSnapshot settingsSnapshot(AuthoringCapture capture) {
+    return new BoundSnapshot(
+        "retained",
+        Map.of("site.ae", 2),
+        Map.of(),
+        List.of(),
+        Optional.of(4),
+        Optional.of(new EditorResult.Metadata(List.of(), Map.of(), List.of())),
+        List.of(),
+        Optional.of(List.of()),
+        new BoundSnapshot.Unlowered(),
+        Optional.empty(),
+        Optional.of(capture));
+  }
+
+  private static JsonObject settingsWithProtections(Workspace.View view) {
+    var reply =
+        SnapshotRequests.settings(
+            view, Encoding.UTF32, new QueryParameters.Settings(Optional.empty(), false, true));
+    return assertInstanceOf(JsonObject.class, assertInstanceOf(Success.class, reply).value());
   }
 
   @Test

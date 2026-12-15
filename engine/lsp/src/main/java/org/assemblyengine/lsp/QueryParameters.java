@@ -3,6 +3,7 @@ package org.assemblyengine.lsp;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
@@ -74,29 +75,32 @@ final class QueryParameters {
         || !(object.members().get("target") instanceof JsonObject target)) {
       return Optional.empty();
     }
-    var selected = snapshot(object);
     Optional<PrintTarget> identity = printTarget(target);
-    if (selected.isEmpty() || identity.isEmpty()) {
+    if (identity.isEmpty()) {
       return Optional.empty();
     }
-    var checkpoint = selected.orElseThrow();
-    var destination = identity.orElseThrow();
-    if (object.members().containsKey("members")) {
-      if (!(destination instanceof PrintGroup group)
-          || object.members().containsKey("member")
-          || object.members().containsKey("value")
-          || !(object.members().get("members") instanceof JsonObject values)
-          || values.members().isEmpty()
-          || values.members().values().stream().anyMatch(value -> value instanceof JsonNull)) {
-        return Optional.empty();
-      }
-      return Optional.of(new PrintSettings(group, values.members(), checkpoint));
-    }
+    PrintTarget destination = identity.orElseThrow();
+    return withSnapshot(
+        object,
+        checkpoint -> {
+          if (object.members().containsKey("members")) {
+            if (!(destination instanceof PrintGroup group)
+                || object.members().containsKey("member")
+                || object.members().containsKey("value")
+                || !(object.members().get("members") instanceof JsonObject values)
+                || values.members().isEmpty()
+                || values.members().values().stream()
+                    .anyMatch(value -> value instanceof JsonNull)) {
+              return Optional.empty();
+            }
+            return Optional.of(new PrintSettings(group, values.members(), checkpoint));
+          }
 
-    if (!(object.members().get("member") instanceof JsonString member)
-        || !object.members().containsKey("value")) return Optional.empty();
-    return Optional.of(
-        new Print(destination, member.value(), object.members().get("value"), checkpoint));
+          if (!(object.members().get("member") instanceof JsonString member)
+              || !object.members().containsKey("value")) return Optional.empty();
+          return Optional.of(
+              new Print(destination, member.value(), object.members().get("value"), checkpoint));
+        });
   }
 
   /// Keeps the two target forms distinct.
@@ -121,13 +125,10 @@ final class QueryParameters {
         || !(object.members().get("path") instanceof JsonString path)) {
       return Optional.empty();
     }
-    var snapshot = snapshot(object);
     Optional<Position> start =
         Optional.ofNullable(object.members().get("start")).flatMap(QueryParameters::position);
-    if (snapshot.isEmpty() || start.isEmpty()) {
-      return Optional.empty();
-    }
-    return Optional.of(new Members(path.value(), start.orElseThrow(), snapshot.orElseThrow()));
+    return withSnapshot(
+        object, id -> start.map(position -> new Members(path.value(), position, id)));
   }
 
   /// Reads the settings parameters, refusing extra members and non-boolean flags.
@@ -143,20 +144,25 @@ final class QueryParameters {
         || !(protections instanceof JsonBoolean includeProtections)) {
       return Optional.empty();
     }
-    return snapshot(object)
-        .map(id ->
-            new Settings(
-                id, includeEffective == JsonBoolean.TRUE, includeProtections == JsonBoolean.TRUE));
+    return withSnapshot(
+        object,
+        id ->
+            Optional.of(
+                new Settings(
+                    id,
+                    includeEffective == JsonBoolean.TRUE,
+                    includeProtections == JsonBoolean.TRUE)));
   }
 
-  /// An absent field is a valid selection. A present field must be a string.
-  private static Optional<Optional<String>> snapshot(JsonObject object) {
+  /// Passes a valid selector to the request parser. A JSON null is an invalid selector.
+  private static <Q> Optional<Q> withSnapshot(
+      JsonObject object, Function<Optional<String>, Optional<Q>> read) {
     JsonValue value = object.members().get("snapshot");
     if (value == null) {
-      return Optional.of(Optional.empty());
+      return read.apply(Optional.empty());
     }
     return value instanceof JsonString string
-        ? Optional.of(Optional.of(string.value()))
+        ? read.apply(Optional.of(string.value()))
         : Optional.empty();
   }
 

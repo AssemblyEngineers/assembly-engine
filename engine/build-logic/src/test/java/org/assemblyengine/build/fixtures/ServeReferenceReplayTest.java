@@ -65,6 +65,7 @@ class ServeReferenceReplayTest {
                     "settings-protections-one",
                     "settings-protections-many",
                     "settings-protections-unknown",
+                    "settings-protections-older-binding",
                     "settings-invalid-params",
                     "settings-other-snapshot",
                     "stale-retained")))

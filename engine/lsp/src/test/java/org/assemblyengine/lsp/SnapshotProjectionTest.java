@@ -274,13 +274,13 @@ class SnapshotProjectionTest {
             Encoding.UTF16,
             Freshness.STALE,
             new QueryParameters.Settings(Optional.empty(), false, false));
-    var groups = (JsonArray) result.members().get("groups");
+    var groups = (JsonArray) result.get("groups");
     assertEquals(
         List.of("alpha", "middle", "zeta", "", "𐀀"),
         groups.elements().stream()
             .map(value -> ((JsonString) ((JsonObject) value).members().get("group")).value())
             .toList());
-    assertEquals(new JsonInteger(7), result.members().get("compile"));
+    assertEquals(new JsonInteger(7), result.get("compile"));
     assertEquals(JsonNull.NULL, ((JsonObject) groups.elements().getFirst()).members().get("block"));
     var middle = (JsonObject) groups.elements().get(1);
     var member = (JsonObject) ((JsonArray) middle.members().get("members")).elements().getFirst();
@@ -299,38 +299,11 @@ class SnapshotProjectionTest {
             Encoding.UTF16,
             Freshness.STALE,
             new QueryParameters.Settings(Optional.empty(), true, false));
-    var effectiveGroup =
-        (JsonObject) ((JsonArray) effective.members().get("groups")).elements().get(1);
+    var effectiveGroup = (JsonObject) ((JsonArray) effective.get("groups")).elements().get(1);
     var written =
         (JsonObject) ((JsonArray) effectiveGroup.members().get("members")).elements().getFirst();
     assertEquals(new JsonInteger(3), written.members().get("effectiveValue"));
     assertEquals(new JsonString("written"), written.members().get("valueSource"));
-  }
-
-  @Test
-  void authoringWithoutSiteConstraintsDoesNotEstablishKnownAbsence() {
-    var capture = new EditorResult.AuthoringCapture(Map.of(), Map.of(), Map.of(), Map.of());
-    var snapshot =
-        new BoundSnapshot(
-            "retained",
-            Map.of(),
-            Map.of(),
-            List.of(),
-            Optional.of(1),
-            Optional.of(new EditorResult.Metadata(List.of(), Map.of(), List.of())),
-            List.of(),
-            Optional.of(List.of()),
-            new BoundSnapshot.Unlowered(),
-            Optional.empty(),
-            Optional.of(capture));
-
-    var result =
-        SnapshotProjection.settings(
-            snapshot,
-            Encoding.UTF32,
-            Freshness.CURRENT,
-            new QueryParameters.Settings(Optional.empty(), false, true));
-    assertFalse(result.members().containsKey("protections"));
   }
 
   @Test

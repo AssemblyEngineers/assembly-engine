@@ -95,6 +95,24 @@ class QueryParametersTest {
   }
 
   @Test
+  void snapshotSelectorsDistinguishOmissionStringsAndInvalidValues() {
+    String target = "\"target\":{\"group\":\"g\"},\"member\":\"x\",\"value\":null";
+    assertEquals(
+        Optional.empty(),
+        QueryParameters.print(value("{" + target + "}")).orElseThrow().snapshot());
+    assertEquals(
+        Optional.of(""),
+        QueryParameters.print(value("{" + target + ",\"snapshot\":\"\"}"))
+            .orElseThrow()
+            .snapshot());
+    for (String invalid : List.of("null", "false", "1", "[]", "{}")) {
+      String selector = "\"snapshot\":" + invalid;
+      assertTrue(QueryParameters.print(value("{" + target + "," + selector + "}")).isEmpty());
+      assertTrue(QueryParameters.settings(value("{" + selector + "}")).isEmpty());
+    }
+  }
+
+  @Test
   void readsLocationsAndReferenceContext() {
     JsonValue params =
         value(

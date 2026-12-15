@@ -1017,13 +1017,21 @@ final class ServeSession {
     return Reply.of(result);
   }
 
-  /// Legacy bindings without captured inputs also lack the authoring capture that depends on them.
+  /// Session requests follow the compile barrier. Only that compile can supply site constraints,
+  /// and a legacy binding without captured inputs lacks the authoring capture that needs them.
   private void addProtections(ObjectNode result) {
+    Bound bound = retained.orElseThrow();
+    if (bound.compile() != compiles) {
+      if (retainedInputsCaptured) {
+        facts.add("settings-protections-older-binding");
+      }
+      return;
+    }
     if (!retainedInputsCaptured) {
       facts.add("settings-protections-unknown");
       return;
     }
-    List<JsonNode> boxes = retained.orElseThrow().protections();
+    List<JsonNode> boxes = bound.protections();
     result.set("protections", JSON.valueToTree(boxes));
     facts.add(
         switch (boxes.size()) {

@@ -31,6 +31,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /// Tests that a published compile reaches the publisher outside the workspace's monitor and in the
 /// order compiles were published, while the client still sees the order it saw when publication
@@ -399,9 +401,10 @@ class WorkspaceTest {
     }
   }
 
-  @Test
-  void aRestoredWorkspaceNumbersOnFromTheSeedKeepsItsSnapshotAndCompilesItsBuffers()
-      throws Exception {
+  @ParameterizedTest
+  @CsvSource({"1, 3", "7, 8"})
+  void aRestoredWorkspaceNumbersAfterBothTheSeedAndItsRetainedBinding(
+      int seedCompile, int nextCompile) throws Exception {
     BoundSnapshot retained;
     try (var first = new Workspace(site, NOTHING_STORED, threads(), _ -> {})) {
       first.start();
@@ -429,7 +432,7 @@ class WorkspaceTest {
             3);
     var seed =
         new Workspace.Seed(
-            7,
+            seedCompile,
             Optional.of(retained),
             Optional.empty(),
             Map.of("floor.ae", new OpenBuffers.Buffer(5, "not a design {")),
@@ -442,7 +445,7 @@ class WorkspaceTest {
       Workspace.View view = workspace.currentView().get(10, TimeUnit.SECONDS);
 
       var ready = (Workspace.Ready) view.stage();
-      assertEquals(8, ready.compile());
+      assertEquals(nextCompile, ready.compile());
       assertEquals(Map.of("floor.ae", 5), ready.result().versions());
       assertEquals(3, ready.result().context());
       assertEquals(context, workspace.context());

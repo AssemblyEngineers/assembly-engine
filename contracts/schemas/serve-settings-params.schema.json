@@ -15,7 +15,7 @@
       "default": false
     },
     "protections": {
-      "description": "Include site protection boxes when the retained snapshot has the complete list.",
+      "description": "Include site protection boxes when the current compile has finished, produced the selected binding, and captured the complete list.",
       "type": "boolean",
       "default": false
     }

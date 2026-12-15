@@ -17,6 +17,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.EditorResult.AuthoringCapture;
 import org.assemblyengine.engine.core.EditorResult.Source;
 import org.assemblyengine.engine.core.MemberEdit;
 import org.assemblyengine.engine.core.MemberEdit.SettingsForm;
@@ -100,8 +101,20 @@ final class SnapshotRequests {
     if (retained.isEmpty()) {
       return new Failure(-32801, "Content modified");
     }
-    return new Success(
-        SnapshotProjection.settings(retained.orElseThrow(), encoding, freshness(view), query));
+    BoundSnapshot snapshot = retained.orElseThrow();
+    var result = SnapshotProjection.settings(snapshot, encoding, freshness(view), query);
+    // Findings can make the reply stale even when this compile produced the binding.
+    if (query.protections()
+        && view.stage() instanceof Workspace.Ready ready
+        && ready.compile() == snapshot.compile().orElseThrow()) {
+      snapshot
+          .authoring()
+          .flatMap(AuthoringCapture::constraints)
+          .ifPresent(constraints ->
+              result.put(
+                  "protections", SnapshotProjection.protectionBoxes(constraints.protections())));
+    }
+    return new Success(new JsonObject(result));
   }
 
   /// Resolves the target and prints against the captured binding, in refusal order.

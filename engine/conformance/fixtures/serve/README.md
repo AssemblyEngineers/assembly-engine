@@ -12,11 +12,13 @@ Run the packaged command replay and the independent model tests from `engine/`.
 ```sh
 ./gradlew :serve:conformance --tests '*ServeRuntimeConformanceTest'
 ./gradlew :build-logic:test --tests '*ServeReferenceReplayTest'
+./gradlew :cli:conformance --tests '*SettingsProtectionsConformanceTest'
 ```
 
 The packaged replay runs the supported sessions and the help cases, with additional tests
 for restart, shutdown, checkpoints and worker behavior. The reference tests check selected
-refusal and edit transcripts and selected queue, compile and restart traces.
+refusal and edit transcripts and selected queue, compile and restart traces. The settings
+test checks protections after an edit binds and needs a solve.
 
 Run the row replays from the same directory.
 
@@ -118,12 +120,15 @@ give `Invalid params`. A well-formed request for a different retained snapshot g
 `Content modified`. See the [request schema](../../../../contracts/schemas/serve-settings-params.schema.json)
 and [result schema](../../../../contracts/schemas/serve-settings.schema.json).
 
-When `protections` is true, the result includes the boxes from all the selected retained
-snapshot's design files if the authoring capture contains the complete list. It uses the
-same binding as `groups`, including when the result is stale. The array is ordered by
-protection name in code point order. Each box contains only `min` and `max`, inclusive
-`[x, y, z]` corners of signed 64-bit integers. An empty array confirms the site has no
-protections. The member is omitted when the list is unknown or the client did not opt in.
+When `protections` is true, the result includes the boxes from all design files if the
+current compile has finished, produced the selected binding, and captured the complete
+list. A compile with findings can produce that binding and return both `stale: true` and
+`protections`. A request waits for a pending compile. If that compile fails to bind,
+retained settings carry their original compile number and document versions without
+`protections`. The field is also omitted when the capture lacks site constraints.
+Boxes are in code point order of protection name. Each box contains only `min` and `max`,
+inclusive `[x, y, z]` corners of signed 64-bit integers. An empty array confirms the site has
+no protections.
 
 ### Traces
 
@@ -307,7 +312,7 @@ and a solver.
 | `print-parity` | `R-SERVE-33`, `R-SERVE-148` | An edit applied in a session with the stored files selected, which plans with no finding |
 | `print-refusals` | `R-SERVE-33`, `R-SERVE-145`, `R-SERVE-52` | Each row of the refusals, the neighboring rows that meet, an invalid value of each type, a missing data file, and numbers at the bounds of the syntax stage |
 | `settings-groups` | `R-SERVE-45`, `R-SERVE-46`, `R-SERVE-47`, `R-SERVE-49`, `R-SERVE-145` | Two groups in order, one with no block, and a print into each |
-| `settings-protections` | [Workspace settings](#workspace-settings) | Opt-in protection boxes across design files, open edits, stale and missing capture, and invalid parameters |
+| `settings-protections` | [Workspace settings](#workspace-settings) | Opt-in protection boxes across design files and open edits, with omission for an older binding or missing capture |
 | `slot` | `R-SERVE-36`, `R-SERVE-144`, `R-SERVE-157`, `R-SERVE-49`, `R-SERVE-50`, `R-SERVE-145`, `R-SERVE-52` | A part's members, with the kernel's labels for its host and slot, and slot printing, including refusals |
 | `before-bound` | `R-SERVE-35`, `R-SERVE-87` | Requests before any compile has bound |
 | `no-authoring` | `R-SERVE-53`, `R-SERVE-59`, `R-SERVE-64`, `R-SERVE-65`, `R-SERVE-67`, `R-SERVE-75`, `R-SERVE-87` | Tools and jobs of a site with no authoring module |

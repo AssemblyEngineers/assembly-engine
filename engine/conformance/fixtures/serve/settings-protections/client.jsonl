@@ -12,9 +12,9 @@
 {"id":10,"jsonrpc":"2.0","method":"ae/workspace/settings","params":{"protections":true,"snapshot":"762e5294acb5833052430c763a7447883bf35c6549ed96c141c4583f2696bfe1"}}
 {"jsonrpc":"2.0","method":"textDocument/didChange","params":{"contentChanges":[{"text":"pr"}],"textDocument":{"uri":"file:///site/pads.ae","version":2}}}
 {"id":11,"jsonrpc":"2.0","method":"ae/workspace/settings","params":{"protections":true,"snapshot":"0792e423cbeb8fb312bb62308e176fcf0f14c58aedc7205efd3256b29a8f42d9"}}
-{"id":12,"jsonrpc":"2.0","method":"ae/workspace/settings","params":{"protections":true}}
 {"jsonrpc":"2.0","method":"textDocument/didChange","params":{"contentChanges":[{"text":"marker shelf {}\n"}],"textDocument":{"uri":"file:///site/pads.ae","version":3}}}
 {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"languageId":"ae","text":"# No protection\n","uri":"file:///site/reserve.ae","version":1}}}
+{"id":12,"jsonrpc":"2.0","method":"ae/workspace/settings","params":{"protections":true}}
 {"id":13,"jsonrpc":"2.0","method":"ae/workspace/settings","params":{"protections":true}}
 {"id":14,"jsonrpc":"2.0","method":"shutdown"}
 {"jsonrpc":"2.0","method":"exit"}

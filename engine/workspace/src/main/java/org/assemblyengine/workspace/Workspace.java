@@ -187,16 +187,19 @@ public final class Workspace implements AutoCloseable {
   }
 
   /// Takes up where an ended workspace left off, before the first compile starts: its compile
-  /// numbers go on from the seed's, its retained snapshot is the seed's, and its buffers, those
-  /// waiting for their text and its context are the seed's. A blocked identity in the seed keeps
-  /// the first compile from running when the inputs are still of that identity.
+  /// numbers continue after both the seed's last compile and its retained binding. Its retained
+  /// snapshot, buffers, those waiting for their text and context come from the seed. A blocked
+  /// identity keeps the first compile from running when the inputs are still of that identity.
   public void restore(Seed seed) {
     synchronized (delivering) {
       synchronized (scheduler) {
         if (started) {
           throw new IllegalStateException("a workspace is restored before it starts");
         }
-        compiles = seed.compiles();
+        // Reusing the binding's number would let a new compile claim its retained facts.
+        int retainedCompile =
+            seed.retained().flatMap(BoundSnapshot::compile).orElse(seed.compiles());
+        compiles = Math.max(seed.compiles(), retainedCompile);
         view = new View(seed.retained(), view.stage());
         blocked = seed.blocked().orElse(null);
         seed.buffers().forEach(buffers::open);
@@ -481,7 +484,8 @@ public final class Workspace implements AutoCloseable {
 
   /// Numbers a compile after the last one handed on and gives it to the publisher.
   private Ready handOn(Delivery delivery) {
-    var ready = new Ready(delivery.compile(), compiles + 1, delivery.explanations());
+    var ready =
+        new Ready(delivery.compile(), Math.incrementExact(compiles), delivery.explanations());
     delivery
         .bound()
         .map(snapshot -> snapshot.numbered(ready.compile()))
