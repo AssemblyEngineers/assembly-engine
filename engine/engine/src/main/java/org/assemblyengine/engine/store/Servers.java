@@ -14,6 +14,7 @@ import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.ServerName;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
@@ -24,7 +25,7 @@ import org.assemblyengine.engine.schema.Tree;
 /// `schemas/servers.schema.json`.
 public final class Servers {
   /// A server name of the file, which a receipt also records.
-  public static final Pattern NAME = Pattern.compile("[a-z][a-z0-9_-]{0,63}");
+  public static final Pattern NAME = ServerName.FORM;
 
   private static final Pattern KEY = Pattern.compile("[A-Za-z0-9._~+/-]+=*");
   private static final Pattern ABSOLUTE = Pattern.compile("/|[A-Za-z]:[\\\\/]");

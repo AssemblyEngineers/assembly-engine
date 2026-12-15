@@ -15,6 +15,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.ResourceLocation;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Refusal;
 import org.assemblyengine.sync.protocol.Position;
@@ -26,9 +27,7 @@ import org.jspecify.annotations.Nullable;
 /// member by member, so the first wrong member ends the read and names itself. Readers share this
 /// type in a package the module does not export.
 public final class Tree {
-  private static final Pattern RESOURCE_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
   private static final Pattern NAME = Pattern.compile("[a-z0-9_]+");
-  private static final int RESOURCE_ID_LENGTH = 256;
   private static final int NAME_LENGTH = 64;
   private static final int POSITION_AXES = 3;
   private static final String RESOURCE_ID_RULE =
@@ -128,7 +127,7 @@ public final class Tree {
     Map<String, Tree> entries = entries();
 
     for (Map.Entry<String, Tree> entry : entries.entrySet()) {
-      if (!isResourceId(entry.getKey())) {
+      if (!ResourceLocation.isValid(entry.getKey())) {
         throw entry.getValue().mismatch(RESOURCE_ID_RULE + " as a key");
       }
     }
@@ -201,7 +200,7 @@ public final class Tree {
   public String resourceId() {
     String text = string();
 
-    if (!isResourceId(text)) {
+    if (!ResourceLocation.isValid(text)) {
       throw mismatch(RESOURCE_ID_RULE);
     }
     return text;
@@ -290,10 +289,6 @@ public final class Tree {
       throw mismatch("must be an object");
     }
     return object.members();
-  }
-
-  private static boolean isResourceId(String text) {
-    return text.length() <= RESOURCE_ID_LENGTH && RESOURCE_ID.matcher(text).matches();
   }
 
   private static boolean isName(String text) {

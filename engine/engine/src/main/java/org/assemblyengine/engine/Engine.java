@@ -63,6 +63,7 @@ import org.assemblyengine.engine.core.Queried;
 import org.assemblyengine.engine.core.Region;
 import org.assemblyengine.engine.core.RenderOutcome;
 import org.assemblyengine.engine.core.RenderRequest;
+import org.assemblyengine.engine.core.RestorationComparison;
 import org.assemblyengine.engine.core.RetainedCompile;
 import org.assemblyengine.engine.core.RollbackOutcome;
 import org.assemblyengine.engine.core.ScenePruneRequest;
@@ -98,6 +99,7 @@ import org.assemblyengine.engine.plan.core.SolvedData;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.Staging;
+import org.assemblyengine.engine.receipt.RollbackComparison;
 import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.LockedJars;
 import org.assemblyengine.engine.registry.LockedLibraries;
@@ -686,6 +688,12 @@ public final class Engine {
   /// prefix names, a snapshot read after the apply.
   public Verification check(String receipt, DigestPrefix snapshot) throws EngineIoException {
     return new Verifier(site).verify(receipt, snapshot);
+  }
+
+  /// Compares completed reversals with one saved snapshot using only local evidence.
+  public RestorationComparison compareRollback(RestorationComparison.Query query)
+      throws EngineIoException {
+    return new RollbackComparison(site).compare(query);
   }
 
   // Inspect
