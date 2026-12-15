@@ -94,10 +94,11 @@ class SolvedDataTest {
   }
 
   @Test
-  void blockDefaultsDistinguishUnavailableRegistryMissingBlockAndPropertylessState() {
+  void blockDefaultsAcceptRegistryAvailabilityAndPerBlockEvidence() {
     for (String observation :
         List.of(
             "null",
+            "true",
             "{\"minecraft:air\":{},\"minecraft:birch_log\":{\"axis\":\"x\"},\"test:missing\":null}")) {
       var envelope = SolvedData.read(withBlockDefaults(observation)).orElseThrow();
       assertArrayEquals(CONTEXT, CanonicalJson.write(envelope.constraints()));
@@ -110,6 +111,7 @@ class SolvedDataTest {
         List.of(
             "{}",
             "[]",
+            "false",
             "{\"birch_log\":null}",
             "{\"minecraft:air\":false}",
             "{\"minecraft:birch_log\":{\"axis\":4}}",

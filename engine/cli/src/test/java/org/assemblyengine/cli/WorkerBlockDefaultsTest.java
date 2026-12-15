@@ -16,6 +16,7 @@ import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
+import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
@@ -37,6 +38,7 @@ class WorkerBlockDefaultsTest {
   private static final String BIRCH = "minecraft:birch_log";
   private static final String AIR = "minecraft:air";
   private static final String MISSING = "example:missing";
+  private static final String MALFORMED = "birch_log";
   private static final BlockState ACROSS = new BlockState(BIRCH, Map.of("axis", "x"));
   private static final JsonObject PROPERTYLESS = family(Map.of(), Map.of());
 
@@ -113,6 +115,34 @@ class WorkerBlockDefaultsTest {
   }
 
   @Test
+  void malformedLookupReplaysRegistryPresenceWithoutRetainingTheId() throws Exception {
+    install();
+    var original = selected(registry(log("x"), "y", false));
+    var problem = prepare(original);
+    assertEquals(Optional.empty(), problem.defaultBlockState(MALFORMED));
+    byte[] context = problem.context(ANSWER);
+    save(context);
+
+    assertEquals(SolveState.CURRENT, solveState(original));
+    assertEquals(SolveState.CURRENT, solveState(selected(registry(null, "z", false))));
+    assertEquals(SolveState.STALE, solveState(EditorInputs.NONE));
+    assertEquals(JsonBoolean.TRUE, ((JsonObject) json(context)).members().get("blockDefaults"));
+  }
+
+  @Test
+  void malformedLookupThatThrowsReplaysRegistryAbsence() throws Exception {
+    install();
+    var problem = prepare(EditorInputs.NONE);
+    assertThrows(IllegalStateException.class, () -> problem.defaultBlockState(MALFORMED));
+    byte[] context = problem.context(ANSWER);
+    save(context);
+
+    assertEquals(SolveState.CURRENT, solveState(EditorInputs.NONE));
+    assertEquals(SolveState.STALE, solveState(selected(registry(log("x"), "y", false))));
+    assertEquals(JsonNull.NULL, ((JsonObject) json(context)).members().get("blockDefaults"));
+  }
+
+  @Test
   void caughtUnavailabilityReplaysAndLegacyContextsStayCurrent() throws Exception {
     install();
     var problem = prepare(EditorInputs.NONE);
@@ -136,7 +166,7 @@ class WorkerBlockDefaultsTest {
     assertEquals(Optional.of(ACROSS), problem.defaultBlockState(BIRCH));
     assertEquals(Optional.empty(), problem.defaultBlockState(MISSING));
     assertEquals(Optional.of(new BlockState(AIR, Map.of())), problem.defaultBlockState(AIR));
-    assertEquals(Optional.empty(), problem.defaultBlockState("birch_log"));
+    assertEquals(Optional.empty(), problem.defaultBlockState(MALFORMED));
     assertThrows(NullPointerException.class, () -> problem.defaultBlockState(null));
   }
 
