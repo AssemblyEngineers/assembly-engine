@@ -16,17 +16,16 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.RestorationComparison.Receipt;
 import org.assemblyengine.engine.reader.Abort;
+import org.assemblyengine.engine.receipt.ReceiptFiles.State;
 import org.assemblyengine.engine.schema.Tree;
 
 /// The receipt identities that can affect a comparison. There is no index of the receipts that name
 /// an apply, so every receipt must disclose a readable identity before a selected pair can be
-/// trusted. Only the selected receipts need their own files and the reversal checked in full.
+/// trusted. Competing failures need their receipt metadata checked. Only the selected pair needs
+/// its requests and reversal checked.
 final class RollbackReceiptScope {
   private static final String KIND = "kind";
   private static final String ID = "receipt_id";
-  private static final String INDEX = "index";
-  private static final String REQUEST = "request";
-  private static final String RESULT = "result";
   private static final String ROLLS_BACK = "rolls_back";
   private static final String STATE = "state";
 
@@ -51,13 +50,11 @@ final class RollbackReceiptScope {
       throw context.abort(Cause.MISNAMED, "receipt_id is not the name of the directory");
     }
 
-    Tree state = identity.member(STATE);
-    String declared = state.string();
-    switch (declared) {
-      case "prepared", "done", "rolled_back", "failed" -> {}
-      default -> throw state.mismatch("must be prepared, done, failed or rolled_back");
+    State declared = State.of(identity.member(STATE));
+    Optional<String> original = namedApply(identity);
+    if (original.isPresent()) {
+      checkCompetitor(id, original.get(), declared, bytes, context);
     }
-    namedApply(identity).ifPresent(original -> checkCompetitor(id, original, identity, declared));
 
     if (selected.contains(id)) {
       fingerprints.put(id, Fingerprint.of(bytes));
@@ -65,21 +62,13 @@ final class RollbackReceiptScope {
   }
 
   /// An unselected rollback of a selected apply may be ignored only if it records failure.
-  private void checkCompetitor(String id, String original, Tree identity, String declared) {
+  private void checkCompetitor(
+      String id, String original, State declared, byte[] bytes, ReceiptReading.Context context) {
     String expected = reversals.get(original);
-    if (expected == null || expected.equals(id)) {
-      return;
-    }
-    if (!declared.equals("failed")) {
+    if (expected != null
+        && !expected.equals(id)
+        && !ReceiptFiles.isFailedRollback(declared, bytes, context)) {
       throw new Abort(ReceiptReading.disagreement(id, expected + " also rolls back " + original));
-    }
-    if (identity.has(INDEX)
-        || Fingerprint.parse(identity.member(REQUEST).string()).isEmpty()
-        || identity
-            .optional(RESULT)
-            .filter(result -> !result.string().equals("failed"))
-            .isPresent()) {
-      throw identity.mismatch("does not consistently record a failed rollback");
     }
   }
 
@@ -125,12 +114,7 @@ final class RollbackReceiptScope {
         String member = stream.string();
         Token value = stream.next();
         switch (member) {
-          case KIND, ID, ROLLS_BACK, STATE, REQUEST -> members.put(member, text(stream, value));
-          case RESULT -> members.put(member, resultState(stream, value));
-          case INDEX -> {
-            members.put(member, JsonNull.NULL);
-            skip(stream, value);
-          }
+          case KIND, ID, ROLLS_BACK, STATE -> members.put(member, text(stream, value));
           default -> skip(stream, value);
         }
       }
@@ -139,27 +123,6 @@ final class RollbackReceiptScope {
     } catch (CanonicalStream.NotCanonical _) {
       throw context.abort(Cause.NOT_CANONICAL, "receipt.json is not canonical JSON");
     }
-  }
-
-  /// The result's state can contradict a failure declaration. Keep just that field, since a result
-  /// can contain lists of positions and the comparison only needs the failure signal.
-  private static JsonValue resultState(CanonicalStream stream, Token start)
-      throws CanonicalStream.NotCanonical {
-    if (start != Token.START_OBJECT) {
-      skip(stream, start);
-      return JsonNull.NULL;
-    }
-    JsonValue state = JsonNull.NULL;
-    for (Token token = stream.next(); token != Token.END_OBJECT; token = stream.next()) {
-      String member = stream.string();
-      Token value = stream.next();
-      if (member.equals(STATE)) {
-        state = text(stream, value);
-      } else {
-        skip(stream, value);
-      }
-    }
-    return state;
   }
 
   /// Records a wrong type without allocating an unrelated value that may be a large container.

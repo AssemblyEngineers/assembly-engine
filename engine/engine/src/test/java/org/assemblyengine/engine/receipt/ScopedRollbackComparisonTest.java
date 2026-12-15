@@ -4,10 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,10 +26,14 @@ import org.assemblyengine.engine.core.RestorationComparison.Reason;
 import org.assemblyengine.engine.core.RestorationComparison.Receipt;
 import org.assemblyengine.engine.core.RestorationComparison.Unavailable;
 import org.assemblyengine.engine.reader.Abort;
+import org.assemblyengine.engine.store.StoreReader;
 import org.assemblyengine.engine.store.StoredKind;
 import org.assemblyengine.sync.protocol.Cell;
+import org.assemblyengine.sync.protocol.ChunkPos;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Position;
+import org.assemblyengine.sync.protocol.Snapshot;
+import org.assemblyengine.sync.protocol.SnapshotChunk;
 import org.assemblyengine.sync.protocol.TransactionRequest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -36,6 +42,7 @@ import org.junit.jupiter.api.io.TempDir;
 class ScopedRollbackComparisonTest {
   private static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"));
   private static final String PLAN = "p-0d8de32b011a9134";
+  private static final String RETRIED_PLAN = "p-fa33de085ac59a25";
   private static final String SERVER = "live";
   private static final String DIMENSION = "minecraft:overworld";
   private static final String SNAPSHOT =
@@ -46,6 +53,8 @@ class ScopedRollbackComparisonTest {
   private static final Unavailable RECEIPTS = new Unavailable(Reason.RECEIPTS);
   private static final Compared PUBLIC_EXAMPLE =
       new Compared(DIMENSION, 1_728_103, 2, 1, 1, List.of(new At(0, 0, 0)));
+  private static final Compared RETRIED_EXAMPLE =
+      new Compared(DIMENSION, 1_728_203, 256, 1, 0, List.of(new At(0, 0, 0)));
 
   @TempDir Path site;
 
@@ -138,6 +147,92 @@ class ScopedRollbackComparisonTest {
     String done = Files.readString(file);
     Files.writeString(file, done.substring(0, done.lastIndexOf("\"done\"")) + "\"failed\"}");
     assertEquals(RECEIPTS, compare(query));
+  }
+
+  @Test
+  void refusesCompetingFailureWithoutAFinishedTick() throws IOException {
+    Query query = installRetriedRollback();
+    var store = new ReceiptStore(site);
+    assertInstanceOf(Outcome.Done.class, store.checked());
+    assertEquals(RETRIED_EXAMPLE, compare(query));
+
+    ReceiptStoreTestSupport.editReceipt(site, ROLLBACK, "\"finished_tick\":1728101,", "");
+
+    assertEquals(Cause.INVALID_MEMBERS, ReceiptStoreTestSupport.refusal(store).cause());
+    assertEquals(RECEIPTS, compare(query));
+  }
+
+  @Test
+  void acceptsAnsweredAndUnansweredFailuresWithUnreadableRequests() throws IOException {
+    Query query = installRetriedRollback();
+    Path request = requestFile(ROLLBACK);
+    String fingerprint = Fingerprint.of(Files.readAllBytes(request)).text();
+    Files.delete(request);
+    Files.createDirectory(request);
+    assertEquals(RETRIED_EXAMPLE, compare(query));
+
+    // A legacy result still identifies its receipt by key.
+    ReceiptStoreTestSupport.editReceipt(
+        site, ROLLBACK, ",\"request\":\"" + fingerprint + "\",\"skipped\"", ",\"skipped\"");
+    assertEquals(RETRIED_EXAMPLE, compare(query));
+
+    Path unanswered =
+        FIXTURES
+            .resolve("receipt/rollback-refused/receipts")
+            .resolve(ROLLBACK)
+            .resolve(ReceiptFiles.RECEIPT);
+    Files.copy(unanswered, receiptFile(ROLLBACK), StandardCopyOption.REPLACE_EXISTING);
+    assertEquals(RETRIED_EXAMPLE, compare(query));
+  }
+
+  @Test
+  void refusesACompetingResultForAnotherKeyOrFingerprint() throws IOException {
+    Query query = installRetriedRollback();
+    Path file = receiptFile(ROLLBACK);
+    String saved = Files.readString(file);
+    String key = RETRIED_PLAN + ":" + ROLLBACK;
+    String otherKey = RETRIED_PLAN + ":" + NEXT;
+    ReceiptStoreTestSupport.editReceipt(
+        site,
+        ROLLBACK,
+        ReceiptStoreTestSupport.transactionId(key),
+        ReceiptStoreTestSupport.transactionId(otherKey));
+    ReceiptStoreTestSupport.editReceipt(site, ROLLBACK, key, otherKey);
+    assertCompetingResultRefused(query, "result.key is not the key of the request");
+
+    Files.writeString(file, saved);
+    String fingerprint = Fingerprint.of(Files.readAllBytes(requestFile(ROLLBACK))).text();
+    ReceiptStoreTestSupport.editReceipt(
+        site,
+        ROLLBACK,
+        "\"" + fingerprint + "\",\"skipped\"",
+        "\"" + fingerprint(query) + "\",\"skipped\"");
+    assertCompetingResultRefused(query, "result.request is not the receipt's request");
+  }
+
+  private void assertCompetingResultRefused(Query query, String reason) throws IOException {
+    var refusal = ReceiptStoreTestSupport.refusal(new ReceiptStore(site));
+    assertEquals(Cause.INCONSISTENT, refusal.cause());
+    assertTrue(refusal.reason().endsWith(reason), refusal.reason());
+    assertEquals(RECEIPTS, compare(query));
+  }
+
+  @Test
+  void refusesConflictingMetadataOnAFailedCompetitor() throws IOException {
+    Query query = installRetriedRollback();
+    Path file = receiptFile(ROLLBACK);
+    String saved = Files.readString(file);
+    var store = new ReceiptStore(site);
+    for (String invalid :
+        List.of(
+            "{\"dimension\":\"minecraft:overworld\"," + saved.substring(1),
+            saved.replace("\"server\":\"sandbox\",", "\"server\":\"sandbox\",\"stage\":0,"),
+            saved.replace("\"kind\":\"rollback\",", "\"kind\":\"rollback\",\"left\":[],"))) {
+      assertNotEquals(saved, invalid);
+      Files.writeString(file, invalid);
+      assertEquals(Cause.INVALID_MEMBERS, ReceiptStoreTestSupport.refusal(store).cause());
+      assertEquals(RECEIPTS, compare(query), invalid);
+    }
   }
 
   @Test
@@ -248,19 +343,47 @@ class ScopedRollbackComparisonTest {
 
   /// Uses the same receipt and snapshot bytes as the public protocol example.
   private Query installExample() throws IOException {
-    Path receipts = FIXTURES.resolve("receipt/live-rolled-back-left/receipts");
+    installReceipts("live-rolled-back-left", List.of(APPLY, ROLLBACK));
+    Path target = site.resolve(StoredKind.SNAPSHOT.path(SNAPSHOT));
+    Files.createDirectories(target.getParent());
+    Files.copy(FIXTURES.resolve("index/snapshots/" + SNAPSHOT + ".json"), target);
+    return query();
+  }
+
+  private Query installRetriedRollback() throws IOException {
+    installReceipts("rollback-retried", List.of(APPLY, ROLLBACK, NEXT));
+    var air = new Content.Plain("minecraft:air", Map.of());
+    var chunk =
+        new SnapshotChunk.Ok(
+            new ChunkPos(0, 0), List.of(air), List.of(new SnapshotChunk.Run(0, 4096)));
+    var snapshot =
+        new Snapshot(
+            DIMENSION,
+            RETRIED_EXAMPLE.tick(),
+            0,
+            16,
+            new Snapshot.Area(0, 0, 1, 1),
+            List.of(chunk));
+    byte[] bytes = snapshot.toBytes();
+    String digest = StoreReader.digest(bytes);
+    Path target = site.resolve(StoredKind.SNAPSHOT.path(digest));
+    Files.createDirectories(target.getParent());
+    Files.write(target, bytes);
+
+    String request = Fingerprint.of(Files.readAllBytes(requestFile(NEXT))).text();
+    return new Query(
+        RETRIED_PLAN, "sandbox", digest, List.of(new Receipt(NEXT, APPLY, Optional.of(request))));
+  }
+
+  private void installReceipts(String fixture, List<String> ids) throws IOException {
+    Path receipts = FIXTURES.resolve("receipt").resolve(fixture).resolve("receipts");
     Files.createDirectories(site.resolve(ReceiptStore.RECEIPTS));
-    for (String id : List.of(APPLY, ROLLBACK)) {
+    for (String id : ids) {
       Path target = Files.createDirectory(directory(id));
       for (String name : List.of(ReceiptFiles.RECEIPT, ReceiptFiles.REQUEST)) {
         Files.copy(receipts.resolve(id).resolve(name), target.resolve(name));
       }
     }
-
-    Path target = site.resolve(StoredKind.SNAPSHOT.path(SNAPSHOT));
-    Files.createDirectories(target.getParent());
-    Files.copy(FIXTURES.resolve("index/snapshots/" + SNAPSHOT + ".json"), target);
-    return query();
   }
 
   private Query query() throws IOException {

@@ -108,7 +108,7 @@ final class ReceiptFiles {
   }
 
   /// The `state` a receipt names, which decides the result it may take.
-  private enum State {
+  enum State {
     PREPARED,
     DONE,
     FAILED,
@@ -291,6 +291,34 @@ final class ReceiptFiles {
     return receipt;
   }
 
+  /// Classifies a competing rollback whose identity the scope has checked from these same bytes.
+  /// Only a declared failure needs its full metadata read. Without the request file, the result
+  /// must answer the key derived from the receipt and any fingerprint it gives must match the
+  /// receipt's. Agreement with the request's contents requires reading the request itself.
+  static boolean isFailedRollback(
+      State declared, byte[] receiptBytes, ReceiptReading.Context context) {
+    if (declared != State.FAILED) {
+      return false;
+    }
+
+    ReceiptScan.Scanned scanned = ReceiptScan.scan(receiptBytes, _ -> {}, context);
+    Tree root = context.tree(scanned.value()).object(REQUIRED, OPTIONAL);
+    String id = root.member("receipt_id").string();
+    String planId = root.member("plan_id").string(PLAN_ID, "must be a plan id");
+    String fingerprint = sentFingerprint(root, root.member("request"));
+    root.member("server").string(Servers.NAME, "must be a server name");
+    rollback(root);
+
+    StoredReceipt.Status status = sentStatus(root, root.member("state"), declared);
+    indexAfter(root, status);
+    resultOf(status)
+        .ifPresent(answer -> {
+          checkResultKey(answer, planId + ":" + id, context);
+          checkResultFingerprint(answer, fingerprint, context);
+        });
+    return true;
+  }
+
   /// The `request.json` the directory holds, or null when it holds none.
   private static @Nullable RequestFile requestFile(
       RequestBytes requestBytes, ReceiptReading.Context context) {
@@ -363,20 +391,18 @@ final class ReceiptFiles {
                 Cause.WRONG_FILES,
                 "the directory holds a " + REQUEST + ", but " + RECEIPT + " names no request"));
 
-    return sent(root, request, requestFile.outline());
+    return StoredReceipt.Request.Sent.of(requestFile.outline(), sentFingerprint(root, request));
   }
 
-  /// The request of a receipt that sends a transaction, which names the fingerprint of its
-  /// `request.json` and no dimension. The fingerprint is kept as the receipt names it, and the
-  /// receipt is refused later if it is not the file's own.
-  private static StoredReceipt.Request.Sent sent(
-      Tree root, Tree request, TransactionRequest.Outline outline) {
+  /// The fingerprint a sent receipt declares. Its request already supplies the dimension, and
+  /// checks against the request file come after the receipt's schema checks.
+  private static String sentFingerprint(Tree root, Tree request) {
     String fingerprint = request.string(FINGERPRINT, "must be a fingerprint");
     if (root.has(DIMENSION)) {
       throw root.mismatch("has dimension only when it has no request");
     }
 
-    return StoredReceipt.Request.Sent.of(outline, fingerprint);
+    return fingerprint;
   }
 
   /// The request of an index-only receipt, which names its dimension and nothing only a receipt
@@ -624,13 +650,15 @@ final class ReceiptFiles {
 
     return switch (request) {
       case StoredReceipt.Request.Unsent _ -> indexOnlyStatus(state, named);
-      case StoredReceipt.Request.Sent _ -> {
-        Optional<Tree> result = root.optional(RESULT);
-        yield result
-            .map(answer -> answeredStatus(state, named, result(answer)))
-            .orElseGet(() -> unansweredStatus(state, named));
-      }
+      case StoredReceipt.Request.Sent _ -> sentStatus(root, state, named);
     };
+  }
+
+  /// A sent receipt's status depends on its recorded answer, even before the request is checked.
+  private static StoredReceipt.Status sentStatus(Tree root, Tree state, State named) {
+    return root.optional(RESULT)
+        .map(answer -> answeredStatus(state, named, result(answer)))
+        .orElseGet(() -> unansweredStatus(state, named));
   }
 
   /// The status of an index-only receipt, which holds no answer and is never `failed`.
@@ -739,21 +767,31 @@ final class ReceiptFiles {
             result -> checkResult(result, request.outline(), request.fingerprint(), context));
   }
 
-  /// The result is the answer to this request: its key, its count of cells and, when it holds one,
-  /// its fingerprint. A result stored before the mod answered with a fingerprint has none, and is
-  /// still this request's.
+  /// A full read checks the count of cells after the result's key and before its fingerprint.
   private static void checkResult(
       TransactionState result,
       TransactionRequest.Outline request,
       String fingerprint,
       ReceiptReading.Context context) {
-    if (!result.key().equals(request.key())) {
-      throw context.abort(Cause.INCONSISTENT, "result.key is not the key of the request");
-    }
+    checkResultKey(result, request.key(), context);
     if (result.cells() != request.cellCount()) {
       throw context.abort(
           Cause.INCONSISTENT, "result.cells is not the count of cells of the request");
     }
+    checkResultFingerprint(result, fingerprint, context);
+  }
+
+  /// The transaction key identifies the plan and receipt even in a result with no fingerprint.
+  private static void checkResultKey(
+      TransactionState result, String key, ReceiptReading.Context context) {
+    if (!result.key().equals(key)) {
+      throw context.abort(Cause.INCONSISTENT, "result.key is not the key of the request");
+    }
+  }
+
+  /// When present, the fingerprint identifies the exact accepted body. Older results lack it.
+  private static void checkResultFingerprint(
+      TransactionState result, String fingerprint, ReceiptReading.Context context) {
     if (result.request() instanceof TransactionState.Request.Recorded recorded
         && !recorded.records(fingerprint)) {
       throw context.abort(Cause.INCONSISTENT, "result.request is not the receipt's request");
