@@ -22,11 +22,14 @@ import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
+import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.CanonicalStream.Token;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.CapturedSolverInputs;
 import org.assemblyengine.engine.core.CapturedWorld.State;
 import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.StrandedQueries;
 import org.assemblyengine.engine.store.StoreReader;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.ChunkPos;
@@ -122,17 +125,37 @@ class StrandedConformanceTest {
       values.add(nullCell);
     }
     List<CapturedSolverInputs.Cell> removed = fixture.nullList() ? null : values;
+    checkAndReplay(fixture, inputs, removed);
+  }
+
+  /// The captured outcome must match the fixture and replay through the world's physical check.
+  private static void checkAndReplay(
+      Case fixture, CapturedSolverInputs inputs, List<CapturedSolverInputs.Cell> removed)
+      throws Exception {
+    var queries = new StrandedQueries();
+    var check = inputs.physicalCheck();
     if ("NullPointerException".equals(fixture.error())) {
-      assertThrows(NullPointerException.class, () -> inputs.stranded().apply(removed));
-    } else if (fixture.error() != null) {
-      var error = assertThrows(IllegalStateException.class, () -> inputs.stranded().apply(removed));
-      assertEquals(fixture.error(), error.getMessage());
-    } else if (fixture.replacements().isEmpty()) {
-      assertEquals(fixture.expected(), inputs.stranded().apply(removed));
-    } else {
-      assertEquals(
-          fixture.expected(), inputs.physicalCheck().stranded(removed, fixture.replacements()));
+      assertThrows(
+          NullPointerException.class,
+          () -> queries.observe(check, removed, fixture.replacements()));
+      assertTrue(queries.observation().isEmpty());
+      return;
     }
+    if (fixture.error() != null) {
+      var error =
+          assertThrows(
+              IllegalStateException.class,
+              () -> queries.observe(check, removed, fixture.replacements()));
+      assertEquals(fixture.error(), error.getMessage());
+    } else {
+      assertEquals(fixture.expected(), queries.observe(check, removed, fixture.replacements()));
+    }
+
+    var recorded = CanonicalJson.stream(CanonicalJson.write(queries.observation().orElseThrow()));
+    assertEquals(Token.START_ARRAY, recorded.next());
+    var replay = StrandedQueries.read(recorded);
+    assertEquals(Token.END, recorded.next());
+    assertTrue(replay.test(inputs.world().physicalCheck().orElseThrow()));
   }
 
   private static Case read(Path directory) throws IOException {

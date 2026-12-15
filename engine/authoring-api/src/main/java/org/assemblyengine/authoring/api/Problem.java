@@ -88,6 +88,8 @@ public interface Problem extends ProblemWorld {
 
   /// The cells that would be left unsupported if the given cells were cleared, by the kernel's
   /// physical rules over [#world()], in the order of [Position].
+  ///
+  /// The Engine records this check as an edit with no replacements, as in [#stranded(List, Map)].
   List<Position> stranded(List<Position> removed);
 
   /// The cells left unsupported by one simultaneous edit of [#world()], using the same floating,
@@ -96,10 +98,10 @@ public interface Problem extends ProblemWorld {
   /// position takes precedence over clearing it. A replaced cell can itself be reported if its
   /// final state is unsupported.
   ///
-  /// The Engine evaluates the edit against the immutable stored snapshot. It records replacement
-  /// queries, including empty results, and a saved solve becomes stale if replay changes what the
-  /// solver observed. The check does not authorize an edit or validate a plan. With no replacements
-  /// this is the removal-only check.
+  /// The Engine evaluates the edit against the immutable stored snapshot and records the outcome,
+  /// including an empty result or a refusal. A saved solve becomes stale if replay changes the
+  /// outcome or the check cannot be replayed. The check does not authorize an edit or validate a
+  /// plan. With no replacements this is the removal-only check.
   ///
   /// @param removed the positions to clear, in any order and with duplicates allowed
   /// @param replacements the final state at each replacement position, in any order. Each block

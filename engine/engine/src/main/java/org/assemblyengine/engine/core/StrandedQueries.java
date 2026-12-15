@@ -37,16 +37,16 @@ public final class StrandedQueries {
   private static final int PAIR = 2;
   private final Map<JsonArray, Fingerprint> observed = new LinkedHashMap<>();
 
-  /// A solve starts with no replacement observations.
+  /// Starts a set of observations scoped to one solve.
   public StrandedQueries() {}
 
   /// Coalesces duplicates and overlap so equivalent simultaneous edits have one observation.
   private record Query(List<Cell> clears, Map<Cell, State> replacements) {
-    /// A position with a final state is a replacement in either spelling of the edit.
+    /// A replacement wins at an overlapping cell. An empty edit still runs because an absent
+    /// snapshot can refuse it.
     private Query {
       var ordered = new TreeMap<Cell, State>(CELL_ORDER);
       ordered.putAll(Map.copyOf(replacements));
-      if (ordered.isEmpty()) throw SolveInputs.invalid();
       replacements = Collections.unmodifiableMap(ordered);
       var removed = new TreeSet<Cell>(CELL_ORDER);
       removed.addAll(List.copyOf(clears));

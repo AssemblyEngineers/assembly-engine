@@ -327,10 +327,7 @@ final class WorkerProblem implements Problem {
     var states = new LinkedHashMap<Cell, CapturedWorld.State>();
     replacements.forEach((at, state) ->
         states.put(cell(at), new CapturedWorld.State(state.block(), state.properties())));
-    var result =
-        states.isEmpty()
-            ? physicalCheck.stranded(clears, states)
-            : strandedQueries.observe(physicalCheck, clears, states);
+    var result = strandedQueries.observe(physicalCheck, clears, states);
     return result.stream().map(at -> new Position(at.x(), at.y(), at.z())).toList();
   }
 

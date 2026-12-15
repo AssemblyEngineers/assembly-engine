@@ -113,7 +113,7 @@ public final class SolvedData {
       Optional<PeerAreaIntersections> intersections,
       SettingDefaults settingDefaults) {}
 
-  /// Replacement requests can be large. Retain their verdict in the envelope and release the
+  /// Physical check requests can be large. Retain their verdict in the envelope and release the
   /// decoded edits after replay.
   private record Header(
       Context context,
@@ -182,7 +182,7 @@ public final class SolvedData {
     }
   }
 
-  /// Only a saved replacement query needs an available physical check in the current capture.
+  /// Contexts without physical observations can replay without the captured physical check.
   private static boolean matchesStrandedQueries(Header header, CapturedWorld world) {
     return header
         .strandedQueries()

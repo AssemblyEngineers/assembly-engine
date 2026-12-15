@@ -94,16 +94,22 @@ class SolvedDataTest {
   }
 
   @Test
-  void refusesMalformedReplacementObservations() {
+  void readsCanonicalStrandedRequestsAndRejectsMalformedObservations() {
     String digest = "\"" + Fingerprint.of(new byte[] {0}).text() + "\"";
     String replacements = "[[[0,1,0],[\"minecraft:stone\",{}]]]";
     String row = "[[[]," + replacements + "]," + digest + "]";
+    String clears = "[[2,0,0],[1,0,1],[0,1,0]]";
     assertTrue(SolvedData.read(withStrandedQueries("[" + row + "]")).isPresent());
+    assertTrue(
+        SolvedData.read(withStrandedQueries("[[[" + clears + ",[]]," + digest + "]]")).isPresent());
+    assertTrue(SolvedData.read(withStrandedQueries("[[[[],[]]," + digest + "]]")).isPresent());
     for (String malformed :
         List.of(
             "[]",
             "[" + row + "," + row + "]",
-            "[[[[],[]]," + digest + "]]",
+            "[[[[[0,1,0],[1,0,0]],[]]," + digest + "]]",
+            "[[[[[1,0,0],[2,0,-1]],[]]," + digest + "]]",
+            "[[[[[0,1,0],[0,1,0]],[]]," + digest + "]]",
             "[[[[[0,1,0]]," + replacements + "]," + digest + "]]",
             "[[[[]," + replacements + "],\"invalid\"]]")) {
       assertTrue(SolvedData.read(withStrandedQueries(malformed)).isEmpty(), malformed);

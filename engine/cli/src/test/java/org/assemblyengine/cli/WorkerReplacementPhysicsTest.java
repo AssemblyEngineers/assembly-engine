@@ -52,9 +52,6 @@ class WorkerReplacementPhysicsTest {
     var problem = prepare(original);
     byte[] legacy = problem.context(ANSWER);
 
-    assertEquals(List.of(LEAF), problem.stranded(List.of(TRUNK)));
-    assertEquals(List.of(LEAF), problem.stranded(List.of(TRUNK), Map.of()));
-    assertArrayEquals(legacy, problem.context(ANSWER));
     assertEquals(List.of(), problem.stranded(List.of(TRUNK, TRUNK), Map.of(TRUNK, LOG)));
     byte[] context = problem.context(ANSWER);
 
@@ -70,6 +67,62 @@ class WorkerReplacementPhysicsTest {
 
     save(legacy);
     assertEquals(SolveState.CURRENT, solveState(EditorInputs.NONE));
+  }
+
+  @Test
+  void removalOverloadsSaveTheSameNormalizedEditAndReplayItsResult() throws Exception {
+    install();
+    var original = snapshot(BASE_RUNS);
+    var harmless = new Position(8, 2, 8);
+    var problem = prepare(original);
+    assertEquals(List.of(LEAF), problem.stranded(List.of(harmless, TRUNK, TRUNK)));
+    byte[] context = problem.context(ANSWER);
+
+    var equivalent = prepare(original);
+    assertEquals(List.of(LEAF), equivalent.stranded(List.of(TRUNK, harmless), Map.of()));
+    assertArrayEquals(context, equivalent.context(ANSWER));
+    assertEquals(List.of(LEAF), equivalent.stranded(List.of(harmless, TRUNK)));
+    assertArrayEquals(context, equivalent.context(ANSWER));
+
+    save(context);
+    assertEquals(SolveState.CURRENT, solveState(original));
+    assertEquals(SolveState.CURRENT, solveState(snapshot(DISTANT_RUNS)));
+    assertEquals(SolveState.STALE, solveState(snapshot(FALLING_RUNS)));
+  }
+
+  @Test
+  void emptyRemovalChecksDistinguishAnEmptyResultFromAnAbsentSnapshot() throws Exception {
+    install();
+    var original = snapshot(BASE_RUNS);
+    var captured = prepare(original);
+    assertEquals(List.of(), captured.stranded(List.of()));
+    save(captured.context(ANSWER));
+    assertEquals(SolveState.CURRENT, solveState(snapshot(FALLING_RUNS)));
+    assertEquals(SolveState.STALE, solveState(EditorInputs.NONE));
+
+    var absent = prepare(EditorInputs.NONE);
+    assertEquals(
+        "No stored snapshot",
+        assertThrows(IllegalStateException.class, () -> absent.stranded(List.of(), Map.of()))
+            .getMessage());
+    save(absent.context(ANSWER));
+    assertEquals(SolveState.CURRENT, solveState(EditorInputs.NONE));
+    assertEquals(SolveState.STALE, solveState(original));
+  }
+
+  @Test
+  void removalRefusalsReplayTheFirstUnknownCellInFootprintOrder() throws Exception {
+    install();
+    var original = snapshot(BASE_RUNS);
+    var captured = prepare(original);
+    var later = new Position(-1, 2, 0);
+    assertEquals(
+        "Unknown cell at 16,1,0",
+        assertThrows(IllegalStateException.class, () -> captured.stranded(List.of(later, UNKNOWN)))
+            .getMessage());
+    save(captured.context(ANSWER));
+    assertEquals(SolveState.CURRENT, solveState(snapshot(DISTANT_RUNS)));
+    assertEquals(SolveState.STALE, solveState(EditorInputs.NONE));
   }
 
   @Test
