@@ -41,9 +41,10 @@ record ReceiptPlan(PlanReading.Request request, Equality equality) {
         .map(masks -> new ReceiptPlan(request, new Equality(masks)));
   }
 
-  /// The recorded chunks must cover exactly the ownership changes of the selected request. Rollback
-  /// uses these lists without the plan, so recovery cannot add omitted chunks or accept extra ones.
-  /// The view holds every listed chunk of the request's dimension when it has releases.
+  /// Rollback uses the recorded chunks without the plan, so recovery requires exact coverage. The
+  /// view holds every listed chunk of the request's dimension when it has releases. A write under a
+  /// different scoped role can proceed only if the selected releases retire the record occupying
+  /// its cell's scoped slot.
   boolean matchesIndex(StoredReceipt.Kind.Apply apply, IndexView before) {
     PlanReading.Releases releases = request.releases();
     // An unsent apply can still have selected releases with no live records left to retire.
@@ -52,7 +53,8 @@ record ReceiptPlan(PlanReading.Request request, Equality equality) {
     }
     return Set.copyOf(apply.confirmChunks()).equals(Set.copyOf(confirmChunks(request)))
         && Set.copyOf(apply.releaseChunks()).equals(Set.copyOf(releaseChunks(before, releases)))
-        && !IndexChange.releasedSince(before, releases);
+        && !IndexChange.releasedSince(before, releases)
+        && !IndexChange.conflictsWithScopedWrites(before, request);
   }
 
   /// Records the confirm chunks in coordinate order so rollback can find the adoptions.

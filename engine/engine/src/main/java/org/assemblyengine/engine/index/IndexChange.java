@@ -42,7 +42,7 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
 
   /// Merges a done apply receipt into a view of the selected writes, confirmations and recorded
   /// release chunks. A scoped write replaces only its own role. Other writes and confirmations
-  /// replace all live roles at the touched cell. A scoped claim leaves other shares live unless a
+  /// replace all live roles at the touched cell. A scoped write leaves other shares live unless a
   /// release also retires them.
   ///
   /// A release retires live records held by a released element in the affected chunks. When only
@@ -61,16 +61,16 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
       }
     }
 
-    var claims = new LinkedHashMap<Position, Integer>();
+    var scopedWrites = new LinkedHashMap<Position, Integer>();
     request
         .cells()
-        .claims()
+        .scopedWrites()
         .forEach((at, name) ->
-            claims.put(
+            scopedWrites.put(
                 at,
-                Objects.requireNonNull(ids.roles().get(name), "each claim's role has an id").id()));
+                Objects.requireNonNull(ids.roles().get(name), "each write's role has an id").id()));
 
-    var merge = new OwnershipMerge(request.cells(), ids, claims, released, number);
+    var merge = new OwnershipMerge(request.cells(), ids, scopedWrites, released, number);
     var changed = new TreeMap<String, List<IndexRecord>>(CodePointOrder.INSTANCE);
     touched.forEach((path, chunk) -> {
       List<IndexRecord> held = view.records(chunk.chunk());
@@ -174,7 +174,7 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
   private record OwnershipMerge(
       PlanReading.Cells cells,
       OwnershipIds ids,
-      Map<Position, Integer> claims,
+      Map<Position, Integer> scopedWrites,
       Set<Integer> released,
       long number) {
     /// Keep historical records alongside new live records in the chunk's canonical file order.
@@ -208,9 +208,9 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
         return RecordChange.KEEP;
       }
       Position at = record.position();
-      Integer claim = claims.get(at);
-      // A scoped claim replaces only its own role. A release can still affect any role.
-      if (touched.contains(at) && (claim == null || claim == record.role())) {
+      Integer writeRole = scopedWrites.get(at);
+      // A scoped write replaces only its own role. A release can still affect any role.
+      if (touched.contains(at) && (writeRole == null || writeRole == record.role())) {
         return RecordChange.RETIRE;
       }
       if (!record.heldBy(released)) {
@@ -253,12 +253,12 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
   }
 
   /// Whether the index holds, at a write cell or a confirm cell of the plan, a live record that is
-  /// foreign to the plan manifest's `elements` and `releases` together and that no scoped claim of
+  /// foreign to the plan manifest's `elements` and `releases` together and that no scoped write of
   /// the plan retains. The view holds the plan's chunks.
   public static boolean touchesForeign(IndexView view, PlanReading.Accepted plan) {
     var named = new LinkedHashSet<String>(plan.declared().elements());
     named.addAll(plan.releases().names());
-    Set<Position> foreign = view.foreignCells(named, plan.cells().claims());
+    Set<Position> foreign = view.foreignCells(named, plan.cells().scopedWrites());
     if (foreign.isEmpty()) {
       return false;
     }
@@ -298,10 +298,10 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
             record.isLive() && record.heldBy(released) && record.since() > releases.through());
   }
 
-  /// Whether a scoped write would leave a second active scoped role at its position. A claim whose
-  /// primary owner is being released cannot block the new claim.
-  public static boolean touchesClaimed(IndexView view, PlanReading.Accepted plan) {
-    return !view.claimedCells(plan.cells().claims(), plan.releases().names()).isEmpty();
+  /// Whether merging the selected request would leave two live scoped roles at a cell. Only
+  /// releases in this request can retire an occupying role that the write retains.
+  public static boolean conflictsWithScopedWrites(IndexView view, PlanReading.Request request) {
+    return !view.claimedCells(request.cells().scopedWrites(), request.releases().names()).isEmpty();
   }
 
   /// The plan's chunks, those of its write cells and of its confirm cells, in code point order of

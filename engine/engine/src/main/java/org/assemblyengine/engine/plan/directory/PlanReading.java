@@ -2,7 +2,6 @@ package org.assemblyengine.engine.plan.directory;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -219,19 +218,20 @@ public final class PlanReading {
       coOwners = Map.copyOf(coOwners);
     }
 
-    /// The scoped roles of write cells by position. Confirmations adopt cells in place and
-    /// therefore do not establish scoped claims.
-    public Map<Position, String> claims() {
-      var adopted = new LinkedHashSet<Position>();
-      confirms.forEach(confirm -> adopted.add(confirm.at()));
-
-      var claims = new LinkedHashMap<Position, String>();
-      owners.forEach((at, owner) -> {
-        if (owner.role().scoped() && !adopted.contains(at)) {
-          claims.put(at, owner.role().name());
+    /// The roles of incoming scoped writes by position. Those writes retain other roles when
+    /// merged. A confirmation replaces all live roles at its cell, and its own live record then
+    /// occupies the cell's scoped slot if its role is scoped.
+    public Map<Position, String> scopedWrites() {
+      var scoped = new LinkedHashMap<Position, String>();
+      for (List<Cell> unit : units) {
+        for (Cell cell : unit) {
+          PlanCell.Owner owner = owners.get(cell.at());
+          if (owner != null && owner.role().scoped()) {
+            scoped.put(cell.at(), owner.role().name());
+          }
         }
-      });
-      return Collections.unmodifiableMap(claims);
+      }
+      return Collections.unmodifiableMap(scoped);
     }
   }
 

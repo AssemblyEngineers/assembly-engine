@@ -52,11 +52,11 @@ public record IndexView(
     return foreignCells(names, Map.of());
   }
 
-  /// The same cells, leaving out a live record that a scoped claim retains: the cell is a claim in
-  /// `claims`, and the record's role is not the claim's.
+  /// The same cells, leaving out live records a scoped write retains because it writes under
+  /// another role.
   ///
-  /// @param claims the name of the scoped role of each cell that is a scoped claim
-  public Set<Position> foreignCells(Set<String> names, Map<Position, String> claims) {
+  /// @param scopedWrites the role name of each incoming scoped write, by position
+  public Set<Position> foreignCells(Set<String> names, Map<Position, String> scopedWrites) {
     var foreign = new TreeSet<Integer>();
     manifest
         .elements()
@@ -74,8 +74,8 @@ public record IndexView(
 
     for (List<IndexRecord> records : chunks.values()) {
       for (IndexRecord record : records) {
-        String claim = claims.get(record.position());
-        boolean retained = claim != null && !claim.equals(roleNames.get(record.role()));
+        String writeRole = scopedWrites.get(record.position());
+        boolean retained = writeRole != null && !writeRole.equals(roleNames.get(record.role()));
         if (record.isLive()
             && !retained
             && (foreign.contains(record.element())
@@ -87,14 +87,16 @@ public record IndexView(
     return Collections.unmodifiableSet(cells);
   }
 
-  /// The cells of `claims` that hold a live record of a scoped role other than the claim's: a
-  /// second active scoped claim. A record of an element the plan releases is no claim, since the
-  /// merge retires it first.
+  /// The incoming scoped writes whose cell is occupied by another live scoped role. Every live
+  /// record under a scoped role occupies the cell's single scoped slot, whether it came from a
+  /// write or a confirmation. Releasing the primary owner frees the slot in the same merge.
+  /// Releasing only a co-owner leaves the primary owner's share live.
   ///
-  /// @param claims the name of the scoped role of each cell that is a scoped claim
-  /// @param releases the names of the elements the plan releases
-  public Set<Position> claimedCells(Map<Position, String> claims, Collection<String> releases) {
-    if (claims.isEmpty()) {
+  /// @param scopedWrites the role name of each incoming scoped write, by position
+  /// @param releases the names of the elements the same merge releases
+  public Set<Position> claimedCells(
+      Map<Position, String> scopedWrites, Collection<String> releases) {
+    if (scopedWrites.isEmpty()) {
       return Set.of();
     }
 
@@ -105,12 +107,12 @@ public record IndexView(
 
     for (List<IndexRecord> records : chunks.values()) {
       for (IndexRecord record : records) {
-        String claim = claims.get(record.position());
-        if (claim != null
+        String writeRole = scopedWrites.get(record.position());
+        if (writeRole != null
             && record.isLive()
             && !released.contains(record.element())
             && scoped.contains(record.role())
-            && !claim.equals(roleNames.get(record.role()))) {
+            && !writeRole.equals(roleNames.get(record.role()))) {
           cells.add(record.position());
         }
       }

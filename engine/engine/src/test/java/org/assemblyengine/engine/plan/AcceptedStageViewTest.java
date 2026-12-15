@@ -422,7 +422,7 @@ class AcceptedStageViewTest {
             base.releases(),
             base.metadata());
 
-    assertEquals(Map.of(A, "scoped"), plan.cells().claims());
-    assertThrows(UnsupportedOperationException.class, () -> plan.cells().claims().clear());
+    assertEquals(Map.of(A, "scoped"), plan.cells().scopedWrites());
+    assertThrows(UnsupportedOperationException.class, () -> plan.cells().scopedWrites().clear());
   }
 }

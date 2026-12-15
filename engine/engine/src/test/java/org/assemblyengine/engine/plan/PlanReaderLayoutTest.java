@@ -84,7 +84,7 @@ class PlanReaderLayoutTest {
     assertEquals(
         new PlanCell.Owner("gate", new PlanCell.Role("test:edge", "edge", true)),
         cells.owners().get(adopted));
-    assertEquals(Map.of(scoped, "test:edge"), cells.claims());
+    assertEquals(Map.of(scoped, "test:edge"), cells.scopedWrites());
     assertEquals(
         List.of("minecraft:air", "minecraft:dirt", "minecraft:grass", "minecraft:stone"),
         List.copyOf(plan.families().keySet()));
@@ -110,8 +110,8 @@ class PlanReaderLayoutTest {
     assertEquals(List.of(), second.cells().conflicts());
     assertEquals(Map.of(), first.cells().coOwners());
     assertEquals(Map.of(scoped, List.of("wall", "floor")), second.cells().coOwners());
-    assertEquals(Map.of(), first.cells().claims());
-    assertEquals(Map.of(scoped, "test:edge"), second.cells().claims());
+    assertEquals(Map.of(), first.cells().scopedWrites());
+    assertEquals(Map.of(scoped, "test:edge"), second.cells().scopedWrites());
     assertEquals(plan.supports().stages().get(1), second.supports());
     assertSame(plan.metadata(), first.metadata());
     assertSame(plan.metadata(), second.metadata());

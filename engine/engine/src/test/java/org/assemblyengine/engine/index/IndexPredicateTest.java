@@ -185,16 +185,13 @@ class IndexPredicateTest {
             IndexChange.touchesForeign(
                 view, claims(roles, Set.of("wall"), Map.of(C, owner("wall"))))));
 
-    // The plan's claims are the cells owned under a scoped role.
     assertEquals(
         Map.of(A, "core:glaze"),
-        claims(roles, Set.of("wall"), Map.of(A, glaze, C, owner("wall"))).cells().claims());
+        claims(roles, Set.of("wall"), Map.of(A, glaze, C, owner("wall"))).cells().scopedWrites());
   }
 
   @Test
-  void aConfirmCellOwnedUnderAScopedRoleIsNoClaim() {
-    // The plan reader accepts a confirm cell under a scoped role, which adopts a cell in place
-    // and replaces nothing, so it retains nothing and its merge retires every live record there.
+  void aScopedConfirmationIsAbsentFromTheIncomingScopedWrites() {
     var glaze = new PlanCell.Owner("wall", scoped("core:glaze"));
     PlanReading.Accepted adopting =
         planOf(
@@ -205,7 +202,7 @@ class IndexPredicateTest {
             withScoped("core:glaze"),
             Map.of(A, glaze, B, owner("wall")));
 
-    assertEquals(Map.of(), adopting.cells().claims());
+    assertEquals(Map.of(), adopting.cells().scopedWrites());
   }
 
   @Test
@@ -233,27 +230,11 @@ class IndexPredicateTest {
                     List.of(
                         IndexRecord.live(A, 2, 1, 1), IndexRecord.live(B, 2, 2, 1, List.of(1))))),
             List.of());
-    var roles = withScoped("core:glaze", "core:sign");
-    var sign = new PlanCell.Owner("wall", scoped("core:sign"));
-
-    // The claim at A meets a second claim until the plan releases paint, and the claim at B meets
-    // one unless the plan releases stripe, the record's element.
-    assertEquals(
-        List.of(true, false, true, false),
-        List.of(
-            IndexChange.touchesClaimed(view, claims(roles, Set.of("wall"), Map.of(A, sign))),
-            IndexChange.touchesClaimed(
-                view,
-                IndexSites.releasing(
-                    claims(roles, Set.of("wall"), Map.of(A, sign)), List.of("paint"))),
-            IndexChange.touchesClaimed(
-                view,
-                IndexSites.releasing(
-                    claims(roles, Set.of("wall"), Map.of(B, sign)), List.of("paint"))),
-            IndexChange.touchesClaimed(
-                view,
-                IndexSites.releasing(
-                    claims(roles, Set.of("wall"), Map.of(B, sign)), List.of("stripe")))));
+    var writes = Map.of(A, "core:sign", B, "core:sign");
+    assertEquals(Set.of(A, B), view.claimedCells(writes, List.of()));
+    // Paint's release frees A but keeps stripe's share at B live.
+    assertEquals(Set.of(B), view.claimedCells(writes, List.of("paint")));
+    assertEquals(Set.of(A), view.claimedCells(writes, List.of("stripe")));
   }
 
   @Test
@@ -392,25 +373,10 @@ class IndexPredicateTest {
                         new IndexRecord(1, 0, 0, 2, 1, 1, 2, List.of()),
                         IndexRecord.live(C, 1, 1, 1)))),
             List.of());
-    var roles = withScoped("core:glaze", "core:sign");
-    var sign = new PlanCell.Owner("wall", scoped("core:sign"));
-
-    // A claim of core:sign at A has a live record of core:glaze at its cell, so it is a second
-    // claim; a claim of core:glaze itself replaces it, a retired record is no claim,
-    // a record of an unscoped role is none either, and an unscoped owner at A claims nothing.
+    // A different scoped write conflicts only with the live scoped role at A.
     assertEquals(
-        List.of(true, false, false, false, false),
-        List.of(
-            IndexChange.touchesClaimed(view, claims(roles, Set.of("wall"), Map.of(A, sign))),
-            IndexChange.touchesClaimed(
-                view,
-                claims(
-                    roles,
-                    Set.of("wall"),
-                    Map.of(A, new PlanCell.Owner("wall", scoped("core:glaze"))))),
-            IndexChange.touchesClaimed(view, claims(roles, Set.of("wall"), Map.of(B, sign))),
-            IndexChange.touchesClaimed(view, claims(roles, Set.of("wall"), Map.of(C, sign))),
-            IndexChange.touchesClaimed(
-                view, claims(roles, Set.of("wall"), Map.of(A, owner("wall"))))));
+        Set.of(A),
+        view.claimedCells(Map.of(A, "core:sign", B, "core:sign", C, "core:sign"), List.of()));
+    assertEquals(Set.of(), view.claimedCells(Map.of(A, "core:glaze"), List.of()));
   }
 }

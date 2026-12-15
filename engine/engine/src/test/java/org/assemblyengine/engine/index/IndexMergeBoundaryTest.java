@@ -8,6 +8,7 @@ import static org.assemblyengine.engine.index.IndexSites.withScoped;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -19,6 +20,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.plan.core.PlanCell;
+import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.sync.protocol.Cell;
@@ -40,7 +42,9 @@ class IndexMergeBoundaryTest {
   private static final Position UNTOUCHED = new Position(32, 0, 0);
   private static final String GLAZE = "shapes:glaze";
   private static final Content AIR = new Content.Plain("minecraft:air", Map.of());
+  private static final Content DIRT = new Content.Plain("minecraft:dirt", Map.of());
   private static final Content STONE = new Content.Plain("minecraft:stone", Map.of());
+  private static final Content TERRACOTTA = new Content.Plain("minecraft:terracotta", Map.of());
 
   @TempDir Path site;
 
@@ -97,6 +101,113 @@ class IndexMergeBoundaryTest {
     assertEquals(
         before.manifest().files().get(untouched), undone.manifest().files().get(untouched));
     assertEquals(merged.manifest().roles(), undone.manifest().roles());
+  }
+
+  @Test
+  void aReadBackScopedConfirmationBlocksTheNextWriteUnderAnotherScopedRole() throws IOException {
+    var above = new Position(1, 1, 0);
+    var far = new Position(16, 0, 0);
+    seedScopedShares(above, far);
+
+    List<List<Cell>> units = List.of(List.of(new Cell(NEIGHBOR, STONE, TERRACOTTA)));
+    var confirms =
+        List.of(
+            new PlanReading.Confirm(CLAIMED, STONE, "stripe"),
+            new PlanReading.Confirm(above, STONE, "stripe"));
+    var stripe = new PlanCell.Owner("stripe", scoped(GLAZE));
+    var plan =
+        IndexSites.releasing(
+            planOf(
+                PLAN,
+                units,
+                confirms,
+                Set.of("wall", "paint", "stripe"),
+                withScoped(GLAZE),
+                Map.of(CLAIMED, stripe, NEIGHBOR, stripe, above, stripe)),
+            List.of("gate"),
+            2);
+    assertEquals(Map.of(NEIGHBOR, GLAZE), plan.cells().scopedWrites());
+
+    StoredReceipt applying =
+        IndexSites.done(
+            site,
+            PLAN,
+            List.of(new StoredReceipt.ConfirmChunk(0, 0)),
+            List.of(new StoredReceipt.ConfirmChunk(0, 0), new StoredReceipt.ConfirmChunk(1, 0)),
+            id -> new TransactionRequest(PLAN + ":" + id, DIMENSION, 1728600, Map.of(), units));
+    IndexSites.merge(site, applying, plan);
+    IndexView read = IndexSites.view(site);
+    assertEquals(
+        Map.of(
+            Chunk.of(DIMENSION, CLAIMED).path(),
+            "sha256:095de8ef2b66d62cde998db65ea36916fb272f906e771a9dc1f12ecf3fef24f3",
+            Chunk.of(DIMENSION, far).path(),
+            "sha256:9d9742b171db458007bf536904bc1ab30ec9ccd0bb7f9c4a75e047f221503e4d"),
+        read.manifest().files());
+
+    var surface = scoped("shapes:surface");
+    var next =
+        planOf(
+            PLAN,
+            List.of(List.of(new Cell(above, STONE, TERRACOTTA))),
+            List.of(),
+            Set.of("face", "stripe"),
+            withScoped(GLAZE, surface.name()),
+            Map.of(above, new PlanCell.Owner("face", surface)));
+    assertTrue(IndexChange.conflictsWithScopedWrites(read, IndexSites.unstaged(next)));
+  }
+
+  private void seedScopedShares(Position above, Position far) throws IOException {
+    List<List<Cell>> baseWrites =
+        List.of(
+            List.of(
+                new Cell(CLAIMED, AIR, DIRT), new Cell(NEIGHBOR, AIR, DIRT),
+                new Cell(above, AIR, STONE), new Cell(far, AIR, STONE)));
+    StoredReceipt baseReceipt =
+        IndexSites.done(
+            site,
+            PLAN,
+            id ->
+                new TransactionRequest(PLAN + ":" + id, DIMENSION, 1728600, Map.of(), baseWrites));
+    var basePlan =
+        planOf(
+            PLAN,
+            baseWrites,
+            List.of(),
+            Set.of("gate", "wall"),
+            base(),
+            Map.of(
+                CLAIMED,
+                owner("wall"),
+                NEIGHBOR,
+                owner("wall"),
+                above,
+                owner("wall"),
+                far,
+                owner("gate")),
+            Map.of(CLAIMED, List.of("gate"), NEIGHBOR, List.of("gate")));
+    IndexSites.merge(site, baseReceipt, basePlan);
+
+    List<List<Cell>> scopedWrites =
+        List.of(List.of(new Cell(CLAIMED, DIRT, STONE), new Cell(NEIGHBOR, DIRT, STONE)));
+    StoredReceipt glazeReceipt =
+        IndexSites.done(
+            site,
+            PLAN,
+            id ->
+                new TransactionRequest(
+                    PLAN + ":" + id, DIMENSION, 1728600, Map.of(), scopedWrites));
+    var paint = new PlanCell.Owner("paint", scoped(GLAZE));
+    IndexSites.merge(
+        site,
+        glazeReceipt,
+        planOf(
+            PLAN,
+            scopedWrites,
+            List.of(),
+            Set.of("paint", "gate", "wall"),
+            withScoped(GLAZE),
+            Map.of(CLAIMED, paint, NEIGHBOR, paint)));
   }
 
   private static StoredReceipt doneRollback(ReceiptStore store, StoredReceipt applied)

@@ -603,7 +603,7 @@ public final class IndexReader {
     }
   }
 
-  /// A cell holds at most one live record of a scoped role.
+  /// A cell holds at most one live record of a scoped role, including records from confirmations.
   private static void atMostOneScopedClaim(String shown, Known known, List<IndexRecord> records) {
     var claimed = new LinkedHashSet<Position>();
     for (IndexRecord record : records) {

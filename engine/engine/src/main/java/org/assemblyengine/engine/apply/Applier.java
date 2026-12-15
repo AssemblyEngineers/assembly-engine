@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.SortedSet;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -48,6 +49,7 @@ import org.assemblyengine.engine.store.ServersFile;
 import org.assemblyengine.engine.store.SyncAnswer;
 import org.assemblyengine.engine.store.SyncClient;
 import org.assemblyengine.sync.protocol.Box;
+import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Info;
 import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.Position;
@@ -279,7 +281,7 @@ public final class Applier {
       return new Outcome.Refused<>(Refusals.findings(start));
     }
 
-    Outcome<List<StoredReceipt.ConfirmChunk>> owned = owned(run.plan(), held.receipts());
+    Outcome<List<StoredReceipt.ConfirmChunk>> owned = owned(run.plan(), stage, held.receipts());
     if (!(owned instanceof Outcome.Done<List<StoredReceipt.ConfirmChunk>>(var releaseChunks))) {
       return new Outcome.Refused<>(Refusals.findings(owned));
     }
@@ -329,7 +331,8 @@ public final class Applier {
   /// reach beyond the written or adopted cells, so they require reading the index across the plan's
   /// dimension. The receipt preserves those extra chunk locations.
   private Outcome<List<StoredReceipt.ConfirmChunk>> owned(
-      PlanReading.Accepted plan, List<StoredReceipt> receipts) throws EngineIoException {
+      PlanReading.Accepted plan, OptionalInt firstStage, List<StoredReceipt> receipts)
+      throws EngineIoException {
     if (!Chunk.directories(plan.dimension())) {
       return refusal(planFinding(plan.planId(), Cause.DIMENSION_PATH));
     }
@@ -343,11 +346,40 @@ public final class Applier {
           refusal(planFinding(plan.planId(), Cause.RELEASED_SINCE));
       case Reading.Accepted<IndexView> index when IndexChange.touchesForeign(index.value(), plan) ->
           refusal(planFinding(plan.planId(), Cause.OWNED));
-      case Reading.Accepted<IndexView> index when IndexChange.touchesClaimed(index.value(), plan) ->
+      case Reading.Accepted<IndexView> index when touchesClaimed(index.value(), plan, firstStage) ->
           refusal(planFinding(plan.planId(), Cause.CLAIMED));
       case Reading.Accepted<IndexView> index ->
           new Outcome.Done<>(ReceiptPlan.releaseChunks(index.value(), plan.releases()));
     };
+  }
+
+  /// The whole plan is checked before the first request. When resuming after stage zero, pending
+  /// writes cannot rely on releases that only stage zero can make.
+  static boolean touchesClaimed(
+      IndexView index, PlanReading.Accepted plan, OptionalInt firstStage) {
+    Map<Position, String> scopedWrites = plan.cells().scopedWrites();
+    List<String> releases = plan.releases().names();
+    if (!index.claimedCells(scopedWrites, releases).isEmpty()) {
+      return true;
+    }
+    if (firstStage.orElse(0) == 0 || releases.isEmpty()) {
+      return false;
+    }
+
+    Set<Position> occupied = index.claimedCells(scopedWrites, List.of());
+    if (occupied.isEmpty()) {
+      return false;
+    }
+    int stages = plan.staging().orElseThrow().stages().size();
+    for (int stage = firstStage.getAsInt(); stage < stages; stage++) {
+      if (plan.stageUnits(stage).stream()
+          .flatMap(List::stream)
+          .map(Cell::at)
+          .anyMatch(occupied::contains)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// The partial read of the plan's chunks, and for a plan with releases every chunk file of its
@@ -655,13 +687,17 @@ public final class Applier {
         : new ApplyOutcome.Staged(plan.planId(), sent, findings);
   }
 
-  /// Merges the receipt's selected ownership changes under the lock used for preflight.
+  /// Merges the receipt's selected ownership changes under the lock used for preflight. The
+  /// selected request must still satisfy the scoped-role invariant on the view being committed.
   private Outcome<List<StoredReceipt>> merge(
       Held held, List<StoredReceipt> receipts, StoredReceipt applied, PlanReading.Request request)
       throws EngineIoException {
     return switch (IndexReader.part(site, receipts, IndexChange.chunks(request, applied))) {
       case Reading.Refused<IndexView> refused ->
           new Outcome.Refused<>(List.of(refused.refusal().finding(Code.INDEX)));
+      case Reading.Accepted<IndexView> index
+          when IndexChange.conflictsWithScopedWrites(index.value(), request) ->
+          refusal(Reconciler.reconcileFinding(applied, Cause.WRONG_PLAN));
       case Reading.Accepted<IndexView> index ->
           new Outcome.Done<>(
               List.copyOf(
