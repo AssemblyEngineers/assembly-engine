@@ -230,9 +230,10 @@ class AuthoringApiTest {
     assertEquals(List.of(), legacy.intersectingAreaPaths(List.of()));
     assertThrows(UnsupportedOperationException.class, result::clear);
     assertThrows(NullPointerException.class, () -> legacy.intersectingAreaPaths(null));
+    Box[] incomplete = new Box[2];
+    incomplete[0] = inside;
     assertThrows(
-        NullPointerException.class,
-        () -> legacy.intersectingAreaPaths(Arrays.asList(inside, null)));
+        NullPointerException.class, () -> legacy.intersectingAreaPaths(Arrays.asList(incomplete)));
   }
 
   /// Compiles the four-component pattern used by existing clients.
