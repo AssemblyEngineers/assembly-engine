@@ -2,6 +2,8 @@ package org.assemblyengine.sync.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -12,9 +14,14 @@ import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.FailureCode;
 import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.Progress;
+import org.assemblyengine.sync.protocol.ProtectionList;
+import org.assemblyengine.sync.protocol.RefusalCode;
+import org.assemblyengine.sync.protocol.Route;
 import org.assemblyengine.sync.protocol.TransactionRequest;
 import org.assemblyengine.sync.protocol.TransactionState;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /// Pins that with `transaction_item_drops` on, the items the game drops while the mod writes are
 /// held and added once the transaction is done, and a transaction that fails adds none. The fake
@@ -164,11 +171,10 @@ class HeldDropsTest {
     }
   }
 
-  /// The transaction is done and durable when the items are added, so a break then cannot fail it:
-  /// it stays `done`, its cells stay written, and the server stops, as for a break while it closes.
-  /// The fake game breaks the retain of the first chunk of items.
+  /// A broken retain during release leaves the durable outcome intact. Lookups stay `running` while
+  /// the game still holds the items and the server has only been asked to stop.
   @Test
-  void aBreakWhileTheItemsAreAddedLeavesTheTransactionDoneAndStopsTheServer() {
+  void aBreakBeforeAddingItemsStopsTheServerWithDoneStillUnpublished() {
     TransactionRequest request = removeOneSupport();
     var game = leverOnStone(request);
     game.onRetain(() -> {
@@ -184,10 +190,129 @@ class HeldDropsTest {
         game.tick();
       }
 
-      assertInstanceOf(Progress.Done.class, mod.state(KEY).progress());
+      assertInstanceOf(Progress.Running.class, mod.state(KEY).progress());
       assertEquals(TxFixtures.AIR, game.memoryAt(TxFixtures.WORLD, 1, 5, 5));
       assertEquals(TxFixtures.AIR, game.memoryAt(TxFixtures.WORLD, 1, 6, 5));
       assertEquals(List.of(), game.discardedDrops());
+      assertEquals(List.of(), game.addedDrops());
+    }
+  }
+
+  /// The adapter may hand off a prefix before it throws, leaving that prefix in its held list. Even
+  /// a replayed tick may not add it again or let another write in before the server stops.
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void aPartialHandoffStaysRunningUntilTheServerRestarts(boolean refused)
+      throws InterruptedException {
+    List<Position> supports = List.of(at(1, 5, 5), at(3, 5, 5));
+    TransactionRequest request = removing(supports);
+    TransactionRequest next =
+        TxFixtures.request(
+            "site-a:apply:0002",
+            List.of(unit(TxFixtures.cell(9, 5, 9, TxFixtures.AIR, TxFixtures.DIRT))));
+    FakeGame game = leversOn(request, supports).slowEntities(0, 0, 1);
+    List<FakeGame.Popped> items = itemsOf(supports);
+    List<FakeGame.Popped> prefix = items.subList(0, 1);
+    try (var mod = Harness.droppingItems(game)) {
+      assertEquals(202, mod.post(request).status());
+      game.tickUntil(() -> !game.heldDrops().isEmpty());
+      game.awaitQueued();
+      mod.flush.holdNext();
+      game.tick();
+      mod.flush.awaitHeld();
+      TransactionState running = mod.state(KEY);
+      assertInstanceOf(Progress.Running.class, running.progress());
+      assertEquals(2, running.written());
+      assertEquals(List.of(), game.addedDrops());
+      mod.flush.release();
+
+      game.awaitQueued();
+      game.tick();
+      assertEquals(running, mod.state(KEY));
+      assertEquals(List.of(), game.addedDrops());
+      game.repeatNextTask();
+      RuntimeException broken =
+          refused
+              ? new IllegalStateException("the game refused a held item entity")
+              : new UnsupportedOperationException("the game threw while adding an entity");
+      game.failCalls(
+          "addHeldDrop",
+          () -> {
+            assertEquals(prefix, game.addedDrops());
+            assertEquals(running, mod.state(KEY));
+            return broken;
+          },
+          2);
+      tickThroughReleaseFault(game, broken);
+      assertTrue(game.shutDownRequested());
+      assertEquals(running, mod.state(KEY));
+      game.tick();
+      assertEquals(running, mod.state(KEY));
+      assertEquals(prefix, game.addedDrops());
+      assertEquals(items, game.heldDrops());
+      assertEquals(List.of(), game.discardedDrops());
+      assertEquals(
+          RefusalCode.KEY_USED,
+          Fixtures.refusal(mod.post(request), Route.CREATE_TRANSACTION).code());
+      assertEquals(
+          RefusalCode.TRANSACTION_ACTIVE,
+          Fixtures.refusal(mod.post(next), Route.CREATE_TRANSACTION).code());
+      assertEquals(
+          RefusalCode.TRANSACTION_ACTIVE,
+          Fixtures.refusal(
+                  mod.put(new ProtectionList(Harness.SITE, List.of(), 1)), Route.PUT_PROTECTIONS)
+              .code());
+      game.save(mod.transactions.fence);
+    }
+
+    // The actual stop loses held items. The journal still commits the cells and their written
+    // count.
+    game.crash();
+    try (var restarted = Harness.droppingItems(game)) {
+      TransactionState done = restarted.state(KEY);
+      assertInstanceOf(Progress.Done.class, done.progress());
+      assertEquals(2, done.written());
+      assertEquals(TxFixtures.AIR, game.memoryAt(TxFixtures.WORLD, 1, 5, 5));
+      assertEquals(TxFixtures.AIR, game.memoryAt(TxFixtures.WORLD, 3, 6, 5));
+      assertEquals(List.of(), game.heldDrops());
+      assertEquals(202, restarted.post(next).status());
+      game.tickUntil(() -> ended(restarted.state(next.key())));
+      assertInstanceOf(Progress.Done.class, restarted.state(next.key()).progress());
+      assertEquals(done, restarted.state(KEY));
+      assertEquals(prefix, game.addedDrops());
+    }
+  }
+
+  private static void tickThroughReleaseFault(FakeGame game, RuntimeException fault) {
+    if (fault instanceof IllegalStateException) {
+      game.tick();
+    } else {
+      assertSame(fault, assertThrows(UnsupportedOperationException.class, game::tick));
+    }
+  }
+
+  /// A normal stop after the done line is confirmed may leave held items that never reached the
+  /// game. The new session reads the committed cells and does not recreate the lost items.
+  @Test
+  void aStopAfterTheDoneFlushCanLoseAllHeldItems() {
+    TransactionRequest request = removeOneSupport();
+    FakeGame game = leverOnStone(request);
+    try (var mod = Harness.droppingItems(game)) {
+      assertEquals(202, mod.post(request).status());
+      game.tickUntil(() -> mod.state(KEY).written() == 1);
+      game.awaitQueued();
+      assertInstanceOf(Progress.Running.class, mod.state(KEY).progress());
+      assertEquals(List.of(popped(at(1, 6, 5))), game.heldDrops());
+      assertEquals(List.of(), game.addedDrops());
+      game.save(mod.transactions.fence);
+    }
+
+    game.crash();
+    try (var restarted = Harness.droppingItems(game)) {
+      assertInstanceOf(Progress.Done.class, restarted.state(KEY).progress());
+      assertEquals(TxFixtures.AIR, game.memoryAt(TxFixtures.WORLD, 1, 5, 5));
+      assertEquals(TxFixtures.AIR, game.memoryAt(TxFixtures.WORLD, 1, 6, 5));
+      assertEquals(List.of(), game.heldDrops());
       assertEquals(List.of(), game.addedDrops());
     }
   }
@@ -233,6 +358,10 @@ class HeldDropsTest {
     var game = leversOn(request, supports);
     try (var mod = Harness.droppingItems(game)) {
       mod.post(request);
+
+      game.tickUntil(() -> !game.addedDrops().isEmpty());
+      assertInstanceOf(Progress.Running.class, mod.state(KEY).progress());
+      assertEquals(itemsOf(supports.subList(0, 1024)), game.addedDrops());
 
       runToEnd(mod);
 

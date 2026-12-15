@@ -239,7 +239,10 @@ final class CellAccess {
     }
     List<ItemEntity> added = items.subList(0, count);
     for (ItemEntity item : added) {
-      level.addFreshEntity(item);
+      // A duplicate UUID can belong to another entity, so a refusal cannot confirm this handoff.
+      if (!level.addFreshEntity(item)) {
+        throw new IllegalStateException("the game refused a held item entity");
+      }
     }
     added.clear();
 

@@ -235,9 +235,8 @@ final class FakeGame implements GameAccess {
         "writeCell", () -> new IllegalStateException("the game refused a cell"), numbers);
   }
 
-  /// Makes the calls of one method, `readCell`, `readChunk`, `writeCell`, `release` or `gameTime`,
-  /// numbered from now (the next is 1) throw what the supplier makes, as a mod that throws inside a
-  /// game call does.
+  /// Makes selected calls of a method throw, counting from 1 when armed. For `addHeldDrop`, the
+  /// count is per entity passed to the game.
   FakeGame failCalls(String call, Supplier<RuntimeException> fault, Integer... numbers) {
     failing.put(call, new Failing(new LinkedHashSet<>(List.of(numbers)), fault));
     return this;
@@ -359,6 +358,7 @@ final class FakeGame implements GameAccess {
     }
     retained.clear();
     retainedAt.clear();
+    heldDrops.clear();
     queued.clear();
   }
 
@@ -400,6 +400,11 @@ final class FakeGame implements GameAccess {
     if (queued.isEmpty()) {
       throw new AssertionError("no task was queued for the next tick");
     }
+  }
+
+  /// Lets a test replay a scheduled task while a requested shutdown has yet to take effect.
+  void repeatNextTask() {
+    queued.add(queued.element());
   }
 
   /// Waits for the journal's writer thread to hand a confirmation back, then runs the tick that
@@ -712,8 +717,10 @@ final class FakeGame implements GameAccess {
       if (!entitiesLoaded(dimension, Chunks.of(popped.at()))) {
         throw new IllegalStateException("added items to a chunk whose entities are not loaded");
       }
+      maybeFail("addHeldDrop");
+      addedDrops.add(popped);
     }
-    addedDrops.addAll(added);
+    // The game binding clears the group only after every add call returns.
     var left = heldDrops.iterator();
     for (int removed = 0; removed < count; ) {
       if (left.next().dimension().equals(dimension)) {

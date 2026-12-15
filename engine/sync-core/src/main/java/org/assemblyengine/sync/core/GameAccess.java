@@ -123,6 +123,10 @@ public interface GameAccess {
   /// Adds the first `count` of the item entities held in a dimension, in the order the game would
   /// have added them, and goes on holding the rest. Every chunk of the first `count` entries of
   /// [#heldDropChunks] MUST be retained, with its entities loaded.
+  ///
+  /// A normal return confirms the entire group was added. If the game throws, some entities may
+  /// already have been handed off and may still appear in [#heldDropChunks]. The core cannot retry
+  /// this call after a throw.
   void releaseHeldDrops(String dimension, int count);
 
   /// Forgets the item entities held in a dimension, so none of them is ever added.
@@ -155,7 +159,7 @@ public interface GameAccess {
   /// Entities it already moved stay moved.
   Optional<Position> relocateEntities(String dimension, List<Position> cells);
 
-  /// Stops the server in a controlled way, saving the world, after a durable update stalled. May be
-  /// called from any thread.
+  /// Requests a controlled server stop that saves the world. May return before the server has
+  /// stopped and may be called from any thread.
   void shutDown();
 }

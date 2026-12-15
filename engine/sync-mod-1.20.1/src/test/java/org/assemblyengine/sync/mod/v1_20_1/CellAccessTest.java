@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -40,6 +41,8 @@ import org.assemblyengine.sync.core.ItemDrops;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Position;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /// Pins what a write reports of the cells the game changes in turn, a write the game throws from
 /// included, and of its own cell when the game sets it again, and when it keeps the game from
@@ -129,6 +132,7 @@ class CellAccessTest {
     HeldChunks source;
     BiConsumer<Level, BlockPos> setting;
     BiPredicate<Level, ItemEntity> keepsOut;
+    Predicate<Entity> acceptsEntity;
     Runnable meanwhile;
     Map<BlockPos, List<Reaction>> reactions;
     // What a block becomes once it is placed, set by the game in the same call, as the game's
@@ -166,6 +170,9 @@ class CellAccessTest {
 
     @Override
     public boolean addFreshEntity(Entity entity) {
+      if (!acceptsEntity.test(entity)) {
+        return false;
+      }
       added.add(entity);
       if (entity instanceof PoppedItem item) {
         dropped.add(item.at);
@@ -225,6 +232,7 @@ class CellAccessTest {
     level.source = source;
     level.setting = setting;
     level.keepsOut = keepsOut;
+    level.acceptsEntity = ignored -> true;
     level.meanwhile = () -> {};
 
     level.reactions = new HashMap<>();
@@ -457,6 +465,35 @@ class CellAccessTest {
 
     assertEquals(List.of(new BlockPos(1, 6, 5), new BlockPos(1, 5, 6)), level.dropped);
     assertEquals(List.of(), cells.heldChunks(level));
+  }
+
+  /// A refusal ends the handoff at that item. The game may already have added an earlier item, so
+  /// the failed group cannot be retried.
+  @ParameterizedTest
+  @ValueSource(ints = {0, 1})
+  void aRefusedItemFailsTheReleaseBeforeAddingLaterItems(int accepted) {
+    var cells = new CellAccess();
+    var support = new BlockPos(1, 5, 5);
+    List<BlockPos> drops = List.of(support.above(), support.south(), support.east());
+    ReactingLevel level =
+        level(
+            cells,
+            Set.of(new ChunkPos(0, 0)),
+            Map.of(support, STONE, drops.get(0), LEVER, drops.get(1), LEVER, drops.get(2), LEVER));
+    level.reactions.put(support, drops.stream().map(at -> new Reaction(at, AIR, true)).toList());
+    var attempts = new ArrayList<BlockPos>();
+    level.acceptsEntity =
+        entity -> {
+          attempts.add(((PoppedItem) entity).at);
+          return attempts.size() <= accepted;
+        };
+
+    write(cells, level, support, AIR, ItemDrops.HOLD);
+
+    assertThrows(IllegalStateException.class, () -> cells.releaseHeld(level, drops.size()));
+    assertEquals(drops.subList(0, accepted + 1), attempts);
+    assertEquals(drops.subList(0, accepted), level.dropped);
+    assertEquals(List.of(chunk(0, 0), chunk(0, 0), chunk(0, 0)), cells.heldChunks(level));
   }
 
   /// The game removes a replaced block's entity itself, so its container spills its contents as

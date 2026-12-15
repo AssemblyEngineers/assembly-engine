@@ -37,7 +37,8 @@ import org.assemblyengine.sync.protocol.TransactionState;
 /// journal flush is confirmed or it is restored. Confirmation advances `written` and lets the next
 /// batch start. Failure handling restores the batch in memory first, then reads the confirmed
 /// batches from the journal and restores them newest first. With `transaction_item_drops` enabled,
-/// the journal's durable `done` record precedes release of held item drops.
+/// the journal's durable `done` record precedes release of held item drops, which precedes
+/// publication to lookups.
 ///
 /// Writing retains the unit's reach so entities in neighboring chunks are loaded before they might
 /// need to move. Retaining ahead and keeping chunks shared with the next batch gives their entities
@@ -59,7 +60,7 @@ final class Execution {
   /// A run moves forward from `CHECKING` to `WRITING`, and between `WRITING` and `CONFIRMING` once
   /// per batch. Writing ends in `FINISHING`, then `DROPPING`, and the run is over. A failure in
   /// `CHECKING`, `WRITING`, `CONFIRMING` or `FINISHING` moves to `RESTORING`, then `CLOSING`, and
-  /// the run is over.
+  /// the run is over. A finished run or one that requested shutdown is inactive.
   private enum Phase {
     /// Every cell is checked against its `expect`, and the neighbors of changed cells against their
     /// support.
@@ -75,7 +76,9 @@ final class Execution {
     /// The batches are put back, newest first.
     RESTORING,
     /// The line that says `failed` is flushing.
-    CLOSING
+    CLOSING,
+    /// No further task may advance this run.
+    INACTIVE
   }
 
   private final Transactions owner;
@@ -153,11 +156,17 @@ final class Execution {
   /// Exceptions that escape the handler propagate to the game after requesting shutdown. The
   /// transaction slot stays occupied until shutdown.
   private void guarded(Runnable work) {
+    if (phase == Phase.INACTIVE) {
+      return;
+    }
     boolean settled = false;
     try {
       work.run();
       settled = true;
     } catch (IllegalStateException | IllegalArgumentException | UncheckedIOException e) {
+      if (phase == Phase.INACTIVE) {
+        throw e;
+      }
       LOG.log(System.Logger.Level.ERROR, "A transaction broke an invariant", e);
       // A transaction that is done and durable cannot fail any more, so a break while it adds its
       // held items ends like one while it closes.
@@ -185,6 +194,7 @@ final class Execution {
       case RESTORING -> restoreNext();
       case CONFIRMING, FINISHING, CLOSING ->
           throw new IllegalStateException("a step ran while the transaction waited for a flush");
+      case INACTIVE -> throw new IllegalStateException("a step ran after the run ended");
     }
   }
 
@@ -535,7 +545,7 @@ final class Execution {
         dropping();
       }
       case CLOSING -> end();
-      case CHECKING, WRITING, DROPPING, RESTORING ->
+      case CHECKING, WRITING, DROPPING, RESTORING, INACTIVE ->
           throw new IllegalStateException("a flush was confirmed that nothing waited for");
     }
   }
@@ -568,7 +578,7 @@ final class Execution {
             System.Logger.Level.ERROR, "The end of a transaction could not be journaled", error);
         stopServing();
       }
-      case CHECKING, WRITING, DROPPING, RESTORING ->
+      case CHECKING, WRITING, DROPPING, RESTORING, INACTIVE ->
           throw new IllegalStateException("a flush failed that nothing waited for");
     }
   }
@@ -625,15 +635,24 @@ final class Execution {
   /// The transaction is over and durable: readers see its last state, and the next may begin.
   private void end() {
     owner.publish(state);
+    phase = Phase.INACTIVE;
     owner.ended();
   }
 
-  /// Publishes the current state and requests shutdown without freeing the transaction slot. If the
-  /// registry still says `queued` at startup, recovery restores complete journal batches and
-  /// rebuilds `written` from them, including batches whose flush was never confirmed here. The
-  /// fence keeps the unconfirmed batch's chunk changes off disk until restoration or confirmation.
+  /// Requests shutdown without freeing the transaction slot. A staged `failed` may be published
+  /// during shutdown. A staged `done` can only be published by [#end], after drop release returns.
+  ///
+  /// A release that throws may have handed off part of its group. Stop advancing this run before
+  /// asking the game to stop, so queued tasks cannot retry the handoff. An actual stop loses the
+  /// remaining drops, and startup reads the durable `done` without releasing any of them.
   private void stopServing() {
-    owner.publish(state);
+    if (phase == Phase.INACTIVE) {
+      return;
+    }
+    phase = Phase.INACTIVE;
+    if (state.progress() instanceof Progress.Failed) {
+      owner.publish(state);
+    }
     game.shutDown();
   }
 

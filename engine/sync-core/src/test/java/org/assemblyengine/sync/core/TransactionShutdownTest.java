@@ -9,6 +9,7 @@ import static org.assemblyengine.sync.core.TransactionTestSupport.unit;
 import static org.assemblyengine.sync.core.TransactionTestSupport.worldFor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -219,18 +220,26 @@ class TransactionShutdownTest {
     }
   }
 
-  /// A mod that throws while the cells are checked shuts the server down.
+  /// A mod that throws in the first checking tick shuts the server down. A replay of the start task
+  /// must not take the queued request through checking a second time.
   @Test
   void aModThatThrowsWhileCheckingShutsTheServerDown() {
     TransactionRequest request = twoCellsInOneUnit();
     var game = worldFor(request);
     try (var mod = Harness.over(game)) {
-      mod.post(request);
+      assertEquals(202, mod.post(request).status());
+      assertInstanceOf(Progress.Queued.class, mod.state(KEY).progress());
       game.failCalls("readCell", ModFault::new, 1);
+      game.repeatNextTask();
 
-      List<RuntimeException> escaped = tickUntilShutDown(game);
+      assertThrows(ModFault.class, game::tick);
+      TransactionState running = mod.state(KEY);
+      assertInstanceOf(Progress.Running.class, running.progress());
+      game.tick();
+      game.tick();
 
-      assertEquals(1, escaped.size());
+      assertEquals(running, mod.state(KEY));
+      assertEquals(List.of(), game.writes());
       assertShutDown(mod);
     }
   }
