@@ -47,13 +47,14 @@ public final class RollbackComparison {
     snapshots = new SnapshotStore(site);
   }
 
-  /// A comparison is reported only after every requested reversal and every sent position has
-  /// supplied usable evidence.
+  /// Compares sent writes with one saved sample. The latest sent reversal's finish tick is a lower
+  /// bound on the sample tick. If no reversal sent a request, the counts describe only recorded
+  /// left positions and zero observed cells.
   public RestorationComparison compare(Query query) {
     try {
       Evidence evidence = evidence(query);
       SnapshotTiles snapshot = snapshot(query.snapshot());
-      if (snapshot.tick() < evidence.latestFinish()) {
+      if (snapshot.tick() < evidence.earliestSnapshotTick()) {
         throw new Refused(Reason.EARLY);
       }
 
@@ -83,8 +84,8 @@ public final class RollbackComparison {
   private record Reversal(
       StoredReceipt receipt, StoredReceipt.Kind.Rollback kind, OptionalLong finished) {}
 
-  /// The selected reversals and the tick at or after which all of them finished.
-  private record Evidence(List<Reversal> reversals, long latestFinish, int positions) {
+  /// The selected reversals and the minimum snapshot tick for their sent transactions.
+  private record Evidence(List<Reversal> reversals, long earliestSnapshotTick, int positions) {
     private Evidence {
       reversals = List.copyOf(reversals);
     }
@@ -100,7 +101,8 @@ public final class RollbackComparison {
     var selected = new ArrayList<Reversal>();
     long positions = 0;
     long previousId = 0;
-    long latestFinish = 0;
+    // Snapshot ticks are nonnegative. Reversals without a transaction leave the bound unchanged.
+    long earliestSnapshotTick = 0;
     for (RestorationComparison.Receipt claim : query.receipts()) {
       Reversal reversal = reversal(query, claim, checked);
       StoredReceipt receipt = reversal.receipt();
@@ -113,41 +115,35 @@ public final class RollbackComparison {
         throw new Refused(Reason.LIMIT);
       }
 
-      latestFinish = Math.max(latestFinish, reversal.finished().orElse(0));
+      earliestSnapshotTick = Math.max(earliestSnapshotTick, reversal.finished().orElse(0));
       selected.add(reversal);
     }
 
-    // Reversals for a site are serialized. A later sent reversal bounds the completion of
-    // earlier index-only reversals, but an index-only tail supplies no such tick.
-    if (selected.getLast().finished().isEmpty()) {
-      throw new Refused(Reason.EARLY);
-    }
-    return new Evidence(selected, latestFinish, (int) positions);
+    return new Evidence(selected, earliestSnapshotTick, (int) positions);
   }
 
-  /// Binds a claim to the completed rollback and the apply it undid on that same server.
+  /// Binds the claim and target to the completed rollback, with both ownership changes recorded.
   private static Reversal reversal(
       Query query, RestorationComparison.Receipt claim, List<StoredReceipt> checked) {
     StoredReceipt receipt = named(checked, claim.id());
-    StoredReceipt applied = named(checked, claim.rollsBack());
     if (!(receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback)
-        || !rollback.rollsBack().equals(applied.id())
-        || !(receipt.status() instanceof StoredReceipt.Status.Done)
-        || !(applied.kind() instanceof StoredReceipt.Kind.Apply)
-        || !(applied.status() instanceof StoredReceipt.Status.RolledBack)) {
-      throw new Refused(Reason.RECEIPTS);
-    }
-    if (!completedFor(query, receipt)
-        || !completedFor(query, applied)
+        || !rollback.rollsBack().equals(claim.rollsBack())
+        || !(receipt.status() instanceof StoredReceipt.Status.Done completion)
+        || !receipt.planId().equals(query.planId())
+        || !receipt.server().equals(query.server())
+        || receipt.indexAfter().isEmpty()
         || !claim.request().equals(fingerprint(receipt))) {
       throw new Refused(Reason.RECEIPTS);
     }
-    OptionalLong appliedTick = finishTick(applied);
-    OptionalLong reversedTick = finishTick(receipt);
-    if (reversedTick.isPresent() && reversedTick.getAsLong() < appliedTick.orElse(0)) {
-      throw new Refused(Reason.EARLY);
+
+    // The checked store binds this apply and its request to the rollback. The apply supplies the
+    // original states, while the rollback's result supplies timing on the comparison target.
+    StoredReceipt applied = named(checked, rollback.rollsBack());
+    if (!(applied.status() instanceof StoredReceipt.Status.RolledBack)
+        || applied.indexAfter().isEmpty()) {
+      throw new Refused(Reason.RECEIPTS);
     }
-    return new Reversal(receipt, rollback, reversedTick);
+    return new Reversal(receipt, rollback, finishTick(receipt, completion));
   }
 
   /// The checked store has already verified that receipt numbers are consecutive from one.
@@ -159,32 +155,17 @@ public final class RollbackComparison {
     return checked.get((int) number - 1);
   }
 
-  /// The ownership change is recorded separately from a transaction's completed state.
-  private static boolean completedFor(Query query, StoredReceipt receipt) {
-    return receipt.planId().equals(query.planId())
-        && receipt.server().equals(query.server())
-        && receipt.indexAfter().isPresent();
-  }
-
   private static Optional<String> fingerprint(StoredReceipt receipt) {
     return receipt.indexOnly() ? Optional.empty() : Optional.of(receipt.requestFingerprint());
   }
 
-  /// A result without its accepted request fingerprint cannot attest to those exact bytes.
-  private static OptionalLong finishTick(StoredReceipt receipt) {
+  /// A sent reversal needs a finish tick from the result that attests to its exact request bytes.
+  private static OptionalLong finishTick(
+      StoredReceipt receipt, StoredReceipt.Status.Done completion) {
     if (receipt.indexOnly()) {
       return OptionalLong.empty();
     }
-    Optional<TransactionState> result =
-        switch (receipt.status()) {
-          case StoredReceipt.Status.Done done -> done.result();
-          case StoredReceipt.Status.RolledBack rolledBack -> rolledBack.result();
-          case StoredReceipt.Status.Prepared _,
-              StoredReceipt.Status.Failed _,
-              StoredReceipt.Status.FailedUnanswered _ ->
-              throw new Refused(Reason.RECEIPTS);
-        };
-    TransactionState state = result.orElseThrow(() -> new Refused(Reason.RECEIPTS));
+    TransactionState state = completion.result().orElseThrow(() -> new Refused(Reason.RECEIPTS));
     if (state.purpose() != Purpose.PLAN
         || !state.request().records(receipt.requestFingerprint())
         || !(state.progress() instanceof Progress.Done done)) {

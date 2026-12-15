@@ -48,6 +48,7 @@ class RollbackComparisonTest {
       Path.of(System.getProperty("assembly.fixtureRoot"), "receipt");
   private static final String PLAN = "p-fa33de085ac59a25";
   private static final String LIVE_PLAN = "p-0d8de32b011a9134";
+  private static final String STAGED_PLAN = "p-1642bd70e9e7f1b2";
   private static final String SERVER = "sandbox";
   private static final String OVERWORLD = "minecraft:overworld";
   private static final String APPLY = "r-000000000001";
@@ -135,7 +136,7 @@ class RollbackComparisonTest {
   }
 
   @Test
-  void countsAnEarlierAllLeftReversalButRefusesOverlappingClaims() throws IOException {
+  void refusesOverlappingSentAndLeftClaims() throws IOException {
     var a = new Cell(new Position(0, 0, 0), AIR, STONE);
     var b = new Cell(new Position(1, 0, 0), AIR, STONE);
     var store = new ReceiptStore(site);
@@ -151,7 +152,6 @@ class RollbackComparisonTest {
 
     Receipt noWrites = claim(unsent.id(), applied.id());
     String snapshot = save(tile(OVERWORLD, 0, FINISHED, AIR));
-    assertEquals(new Unavailable(Reason.EARLY), compare(PLAN, SERVER, snapshot, noWrites));
     Receipt later = reverse(b, Map.of());
     assertEquals(
         new Compared(OVERWORLD, FINISHED, 1, 0, 1, List.of()),
@@ -165,14 +165,50 @@ class RollbackComparisonTest {
   }
 
   @Test
-  void refusesAComparisonEndingWithAnUntimedReversal() throws IOException {
+  void keepsTheSentCountsAndAddsLeftAtEachSavedTick() throws IOException {
     copyReceipts("staged-rolled-back-live");
     Receipt floor = claim("r-000000000003", ROLLBACK);
     Receipt door = claim("r-000000000004", APPLY);
-    String snapshot = save(tile(OVERWORLD, 0, FINISHED, AIR));
+    String snapshot = save(tile(OVERWORLD, 0, FINISHED, -16, STONE));
     assertEquals(
-        new Unavailable(Reason.EARLY),
-        compare("p-1642bd70e9e7f1b2", "live", snapshot, floor, door));
+        new Compared(OVERWORLD, FINISHED, 1, 0, 0, List.of()),
+        compare(STAGED_PLAN, "live", snapshot, floor));
+    assertEquals(
+        new Compared(OVERWORLD, FINISHED, 1, 0, 2, List.of()),
+        compare(STAGED_PLAN, "live", snapshot, floor, door));
+    long laterTick = FINISHED + 1;
+    String later = save(tile(OVERWORLD, 0, laterTick, -16, STONE));
+    assertEquals(
+        new Compared(OVERWORLD, laterTick, 1, 0, 2, List.of()),
+        compare(STAGED_PLAN, "live", later, floor, door));
+    String early = save(tile(OVERWORLD, 0, FINISHED - 1, -16, STONE));
+    assertEquals(new Unavailable(Reason.EARLY), compare(STAGED_PLAN, "live", early, floor, door));
+  }
+
+  @Test
+  void countsAllLeftPositionsWithoutObservingAny() throws IOException {
+    copyReceipts("live-rolled-back-all-left");
+    Receipt receipt = claim(ROLLBACK, APPLY);
+    String snapshot = save(tile(OVERWORLD, 1, 0, STONE));
+    assertEquals(
+        new Compared(OVERWORLD, 0, 0, 0, 3, List.of()),
+        compare(LIVE_PLAN, "live", snapshot, receipt));
+    String anotherDimension = save(tile("minecraft:the_nether", 1, 0, STONE));
+    assertEquals(
+        new Unavailable(Reason.DIMENSION), compare(LIVE_PLAN, "live", anotherDimension, receipt));
+    Receipt unexpectedRequest = new Receipt(ROLLBACK, APPLY, Optional.of("sha256:" + MISSING));
+    assertEquals(
+        new Unavailable(Reason.RECEIPTS), compare(LIVE_PLAN, "live", snapshot, unexpectedRequest));
+  }
+
+  @Test
+  void reportsZeroObservedCellsForAnIndexOnlyApplyAndRollback() throws IOException {
+    copyReceipts("rolled-back-index-only");
+    Receipt receipt = claim("r-000000000004", "r-000000000003");
+    String snapshot = save(tile(OVERWORLD, 0, 0, AIR));
+    assertEquals(
+        new Compared(OVERWORLD, 0, 0, 0, 0, List.of()),
+        compare("p-80670d702ac684ec", SERVER, snapshot, receipt));
   }
 
   @Test
@@ -234,27 +270,52 @@ class RollbackComparisonTest {
   }
 
   @Test
-  void requiresBothSidesToRecordTheSameServer() throws IOException {
+  void comparesOnTheReversalTargetUsingOnlyItsFinishTick() throws IOException {
     copyReceipts("rolled-back-sandbox-copy");
+    Receipt receipt = claim(ROLLBACK, APPLY);
     String snapshot = save(tile(OVERWORLD, 0, FINISHED, AIR));
-    assertEquals(
-        new Unavailable(Reason.RECEIPTS),
-        compare(PLAN, "sandbox-copy", snapshot, claim(ROLLBACK, APPLY)));
+    var compared = new Compared(OVERWORLD, FINISHED, 256, 1, 0, List.of(new At(0, 0, 0)));
+    assertEquals(compared, compare(PLAN, "sandbox-copy", snapshot, receipt));
+    assertEquals(new Unavailable(Reason.RECEIPTS), compare(PLAN, SERVER, snapshot, receipt));
+
+    Path original = requestFile(APPLY).resolveSibling("receipt.json");
+    Files.writeString(
+        original,
+        Files.readString(original)
+            .replace("\"finished_tick\":1728003", "\"finished_tick\":1728203"));
+    assertEquals(compared, compare(PLAN, "sandbox-copy", snapshot, receipt));
   }
 
   @Test
-  void requiresTheDoneResultToIdentifyTheExactRequest() throws IOException {
+  void acceptsAnOriginalResultWithoutARecordedRequestFingerprint() throws IOException {
+    copyReceipts("rolled-back");
+    Path originalRequest = requestFile(APPLY);
+    Path original = originalRequest.resolveSibling("receipt.json");
+    String fingerprint = Fingerprint.of(Files.readAllBytes(originalRequest)).text();
+    Files.writeString(
+        original,
+        Files.readString(original)
+            .replace(",\"request\":\"" + fingerprint + "\",\"state\"", ",\"state\""));
+    String snapshot = save(tile(OVERWORLD, 0, FINISHED, AIR));
+    assertEquals(
+        new Compared(OVERWORLD, FINISHED, 256, 1, 0, List.of(new At(0, 0, 0))),
+        compare(PLAN, SERVER, snapshot, claim(ROLLBACK, APPLY)));
+  }
+
+  @Test
+  void requiresTheRollbackResultToIdentifyTheExactRequest() throws IOException {
     copyReceipts("rolled-back");
     Receipt receipt = claim(ROLLBACK, APPLY);
     Path record = requestFile(ROLLBACK).resolveSibling("receipt.json");
     String fingerprint = receipt.request().orElseThrow();
-    Files.writeString(
-        record,
-        Files.readString(record)
-            .replace(",\"request\":\"" + fingerprint + "\",\"state\"", ",\"state\""));
-    assertEquals(
-        new Unavailable(Reason.RECEIPTS),
-        compare(PLAN, SERVER, save(tile(OVERWORLD, 0, FINISHED, AIR)), receipt));
+    String saved = Files.readString(record);
+    String resultRequest = ",\"request\":\"" + fingerprint + "\",\"state\"";
+    String snapshot = save(tile(OVERWORLD, 0, FINISHED, AIR));
+    for (String invalid :
+        List.of(",\"state\"", ",\"request\":\"sha256:" + MISSING + "\",\"state\"")) {
+      Files.writeString(record, saved.replace(resultRequest, invalid));
+      assertEquals(new Unavailable(Reason.RECEIPTS), compare(PLAN, SERVER, snapshot, receipt));
+    }
   }
 
   @Test
@@ -266,14 +327,17 @@ class RollbackComparisonTest {
   }
 
   @Test
-  void requiresTheRollbackToHaveFinishedItsOwnershipChange() throws IOException {
+  void requiresBothOwnershipChangesToBeRecorded() throws IOException {
     copyReceipts("rolled-back");
     Receipt receipt = claim(ROLLBACK, APPLY);
-    Path record = requestFile(ROLLBACK).resolveSibling("receipt.json");
-    String saved = Files.readString(record);
-    Files.writeString(record, "{" + saved.substring(saved.indexOf("\"kind\"")));
     String snapshot = save(tile(OVERWORLD, 0, FINISHED, AIR));
-    assertEquals(new Unavailable(Reason.RECEIPTS), compare(PLAN, SERVER, snapshot, receipt));
+    for (String id : List.of(APPLY, ROLLBACK)) {
+      Path record = requestFile(id).resolveSibling("receipt.json");
+      String saved = Files.readString(record);
+      Files.writeString(record, "{" + saved.substring(saved.indexOf("\"kind\"")));
+      assertEquals(new Unavailable(Reason.RECEIPTS), compare(PLAN, SERVER, snapshot, receipt), id);
+      Files.writeString(record, saved);
+    }
   }
 
   @Test
@@ -370,11 +434,15 @@ class RollbackComparisonTest {
   }
 
   private static Snapshot tile(String dimension, int cx, long tick, Content fill) {
+    return tile(dimension, cx, tick, 0, fill);
+  }
+
+  private static Snapshot tile(String dimension, int cx, long tick, long minY, Content fill) {
     var box = new Snapshot.Area(cx, 0, 1, 1);
     var chunk =
         new SnapshotChunk.Ok(
             new ChunkPos(cx, 0), List.of(fill), List.of(new SnapshotChunk.Run(0, 4096)));
-    return new Snapshot(dimension, tick, 0, 16, box, List.of(chunk));
+    return new Snapshot(dimension, tick, minY, 16, box, List.of(chunk));
   }
 
   private String save(Snapshot snapshot) throws IOException {
