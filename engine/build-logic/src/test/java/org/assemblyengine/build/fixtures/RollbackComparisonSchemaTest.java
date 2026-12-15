@@ -58,6 +58,7 @@ class RollbackComparisonSchemaTest {
         assertTrue(valid, () -> params + " " + violations);
         JsonNode result = response.path("result");
         assertValidity(resultSchema, result, true);
+        assertTrue(consistentResultCounts(result), result::toString);
         params
             .properties()
             .forEach(member ->
@@ -132,6 +133,34 @@ class RollbackComparisonSchemaTest {
     assertValidity(resultSchema, result, valid);
   }
 
+  @Test
+  void anAllLeftResultCanReportZeroComparedCells() {
+    var result = (ObjectNode) cases.getFirst().path("response").path("result").deepCopy();
+    ((ObjectNode) result.path("receipts").path(0)).remove("request");
+    result.put("compared", 0).put("different", 0).putArray("examples");
+    assertValidity(resultSchema, result, true);
+    assertTrue(consistentResultCounts(result), result::toString);
+  }
+
+  @Test
+  void differentCannotExceedCompared() {
+    var result = (ObjectNode) cases.getFirst().path("response").path("result").deepCopy();
+    result.put("compared", 0);
+    assertValidity(resultSchema, result, true);
+    assertFalse(consistentResultCounts(result), result::toString);
+  }
+
+  @Test
+  void comparedAndLeftMustFitTogetherInASignedInt() {
+    var result = (ObjectNode) cases.getFirst().path("response").path("result").deepCopy();
+    result.put("compared", Integer.MAX_VALUE - 1);
+    assertValidity(resultSchema, result, true);
+    assertTrue(consistentResultCounts(result), result::toString);
+    result.put("compared", Integer.MAX_VALUE);
+    assertValidity(resultSchema, result, true);
+    assertFalse(consistentResultCounts(result), result::toString);
+  }
+
   private static boolean distinctReceiptIds(JsonNode receipts) {
     var ids = new HashSet<String>();
     for (JsonNode receipt : receipts) {
@@ -141,6 +170,17 @@ class RollbackComparisonSchemaTest {
       }
     }
     return true;
+  }
+
+  /// After schema validation, check the relations between individually bounded counts.
+  private static boolean consistentResultCounts(JsonNode result) {
+    if (!"compared".equals(result.path("outcome").asString())) {
+      return true;
+    }
+    long compared = result.path("compared").asLong();
+    long different = result.path("different").asLong();
+    long left = result.path("left").asLong();
+    return different <= compared && compared + left <= Integer.MAX_VALUE;
   }
 
   private static void assertValidity(Schema schema, JsonNode value, boolean valid) {

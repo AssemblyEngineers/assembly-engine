@@ -7,11 +7,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-/// A comparison of the block states sent for completed reversals with one saved snapshot.
+/// Compares saved observations with the original block states sent by completed reversals. Samples
+/// may have been read at different ticks and may never have coexisted in the world.
 public sealed interface RestorationComparison
     permits RestorationComparison.Compared, RestorationComparison.Unavailable {
-  /// Identifies a completed reversal and its original apply. An absent request fingerprint
-  /// identifies an index-only reversal.
+  /// Identifies a completed reversal and its paired apply in the checked receipt history. The
+  /// original apply supplies the states to compare and may record a different server. An absent
+  /// request fingerprint identifies an index-only reversal.
   record Receipt(String id, String rollsBack, Optional<String> request) {
     private static final Pattern RECEIPT_ID = Pattern.compile("r-[0-9]{12}");
     private static final Pattern REQUEST = Pattern.compile("sha256:[0-9a-f]{64}");
@@ -30,7 +32,10 @@ public sealed interface RestorationComparison
     }
   }
 
-  /// Names one exact snapshot and the reversals in execution order.
+  /// Names one exact snapshot and the reversals in execution order. The server name binds the
+  /// reversal receipts. The snapshot digest identifies saved bytes and cannot prove their origin.
+  /// For same-server readback, the caller must fetch all samples from the reversal server without
+  /// resuming a fetch or reusing saved tiles.
   record Query(String planId, String server, String snapshot, List<Receipt> receipts) {
     /// Maximum number of reversals that a comparison can select.
     public static final int MAX_RECEIPTS = 4096;
@@ -60,8 +65,12 @@ public sealed interface RestorationComparison
   /// A cell coordinate in the compared dimension.
   record At(int x, int y, int z) {}
 
-  /// The counts cover the saved rollback requests. Compared includes different, and left counts
-  /// positions intentionally left alone. Examples are a deterministic sample of differences.
+  /// The tick records the start of the earliest saved read. Only sent reversals supply a time
+  /// bound, using the latest selected finish tick. Ticks from different servers are incomparable.
+  /// Compared includes different. Left counts positions intentionally left alone in the checked
+  /// receipts, including completed index-only reversals at the end of the selection. An all-left
+  /// result compares zero cells and establishes no match. Examples are a deterministic sample of
+  /// differences.
   record Compared(
       String dimension, long tick, long compared, long different, long left, List<At> examples)
       implements RestorationComparison {

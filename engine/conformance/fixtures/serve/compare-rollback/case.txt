@@ -7,7 +7,18 @@ index/snapshots. The rollback sent (3, 0, 0) and (0, 0, 0), and left (1, 0, 0) a
 The snapshot records air at both sent positions. Only the original chest at (0, 0, 0)
 differs, and the snapshot tick equals the rollback finish tick.
 
-A missing snapshot, a changed request fingerprint and a missing receipt give unavailable
-results. A null fingerprint and a reused ID give Invalid params. Unavailable replies
-preserve the identity, including receipt order and the omission of an index-only
-fingerprint.
+A missing snapshot, a changed request fingerprint, a missing receipt, and a mismatched
+reversal server give unavailable results. A null fingerprint and a reused ID give
+Invalid params. Unavailable replies preserve the identity, including receipt order and
+the omission of an index-only fingerprint.
+
+The server in the request binds the reversal receipt. In a separate site, the same saved
+snapshot also gives compared with the sandbox pair in receipt/rolled-back when the
+request names that pair's plan, server, and rollback fingerprint. The overworld snapshot
+7545cfb2fe88b1601cf50c0fce6d335ae76914299956ba0bd0873e8cd2342910 in index/snapshots
+is early for both pairs.
+
+The tiled-snapshots/fetch-resume fixture reuses two saved tiles and fetches the third.
+Its journal keys reuse by dimension and boxes without recording their source server.
+For same-server readback, the caller must fetch every sample from the reversal server
+in a fresh fetch with no resumed tiles.
