@@ -3,6 +3,7 @@ package org.assemblyengine.engine.plan.lower;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import org.assemblyengine.engine.space.Boxes;
 import org.assemblyengine.extension.api.lowering.Anchor;
 import org.assemblyengine.extension.api.lowering.Form;
@@ -78,7 +79,9 @@ final class FormedCells {
       case Form.Stamp stamp -> stamped(stamp, cell) ? Membership.SET : Membership.UNSET;
       case Form.Sweep sweep -> swept(sweep, cell) ? Membership.SET : Membership.UNSET;
       case Form.Columns columns ->
-          in(columns.box(), cell) && filled(columns, cell) ? Membership.SET : Membership.UNSET;
+          filled(columns, cell, context.bounds(), context::stored)
+              ? Membership.SET
+              : Membership.UNSET;
       case Form.Removal removal ->
           in(removal.box(), cell) && cleared(removal, cell) ? Membership.SET : Membership.UNSET;
       case Form.Mark _, Form.Feature _, Form.Terminal _ -> Membership.UNSET;
@@ -138,23 +141,36 @@ final class FormedCells {
             || HoleFill.fills(within.lines().path(), sweep.profile(), cell));
   }
 
-  /// Whether the columns fill the cell: no cell above it in its column, from the box's top, is
-  /// ground in the stored snapshot. The snapshot is read inside the bounds alone, since how far it
-  /// reaches past them is not the lowerer's doing, so a cell it is not read for counts as filled.
-  private boolean filled(Form.Columns columns, Position cell) {
-    for (long y = columns.box().max().y(); y >= cell.y(); y--) {
-      var above = new Position(cell.x(), y, cell.z());
-      if (in(context.bounds(), above) && ground(columns, above)) {
-        return false;
-      }
+  /// A cell in the authored box is filled unless the snapshot gives ground at or above it in the
+  /// column inside the site. Terminals judge even a column dropped by ownership or refused for
+  /// reaching outside the site. Only known ground in the clipped segment can stop that column.
+  static boolean filled(
+      Form.Columns columns,
+      Position cell,
+      Box bounds,
+      Function<Position, Optional<String>> stored) {
+    Box box = columns.box();
+    if (!in(box, cell)) {
+      return false;
     }
 
-    return true;
-  }
+    var segment = new Box(cell, new Position(cell.x(), box.max().y(), cell.z()));
+    if (!Boxes.overlaps(bounds, segment)) {
+      return true;
+    }
 
-  private boolean ground(Form.Columns columns, Position cell) {
-    Optional<String> block = context.stored(cell);
-    return block.filter(content -> GroundScan.ground(columns.passes(), content)).isPresent();
+    long top = Math.min(box.max().y(), bounds.max().y());
+    long bottom = Math.max(cell.y(), bounds.min().y());
+    for (long y = top; ; y--) {
+      Optional<String> block = stored.apply(new Position(cell.x(), y, cell.z()));
+      if (block.isPresent() && GroundScan.ground(columns.passes(), block.orElseThrow())) {
+        return false;
+      }
+      // The bottom itself can be ground, and stepping below it can wrap.
+      if (y == bottom) {
+        return true;
+      }
+    }
   }
 
   /// Whether the removal clears the cell: the stored snapshot gives it no content, or one of the
