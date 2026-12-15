@@ -12,8 +12,9 @@ and the expected old worker state (`retained` or `retired-silently`). An `end` p
 end of the named open work; it is invalid for idle work. Each line starts with a live worker for the
 prior load and is independent of the other lines.
 An assignment case holds `case.txt` and `assignment.txt`: each line proposes assigning a named live
-worker to a named load and gives `accepted` or `refused`. Workers and loads are abstract identities;
-the lines model the cardinality constraint and prescribe no request or launch protocol.
+worker to a named load and gives `accepted` or `refused`. The rows give a sequence of distinct
+worker candidates for one load. The names are abstract identities and the rows only prescribe the
+cardinality constraint.
 Every file here is exact bytes, so `.gitattributes` turns off line-ending conversion for the
 directory.
 
@@ -119,17 +120,27 @@ the source metadata, encoded payload and CRC, with its own computed local offset
 
 ## Run the checks
 
-Run the component loading and authoring API cases from `engine/`.
+Run the component loading, authoring API and worker load cases from `engine/`.
 
 ```sh
 ./gradlew :engine:conformance --tests '*AuthoringPartsConformanceTest'
 ./gradlew :authoring:conformance --tests '*CoreAuthoringConformanceTest'
+./gradlew :serve:test --tests '*WorkerLoadConformanceTest'
 ```
 
 `AuthoringPartsConformanceTest` compares Engine registration, findings and exception
 chains. `CoreAuthoringConformanceTest` checks the authoring part loads and class lookups
-as well as sessions, settings reads and solver results. The lifetime and assignment
-rows describe worker process behavior.
+as well as sessions, settings reads and solver results. `WorkerLoadConformanceTest` reads
+`worker-load-lifetime/lifetime.txt` and `worker-load-assignment/assignment.txt` and replays
+them through the serve router with in-memory children. A lifetime row observes the old
+worker after a bound checkpoint or after the session or job finishes. The session ends
+with a cancel and the worker's next input request. The job ends with a completion report
+and the reply to a pending `ae/job/result` request. Silent retirement is checked through
+the successor's first request, by which point the router would have sent any stop notice.
+For assignment, each candidate prompts a list request on the same registered load. A
+worker launch counts as `accepted`. Reusing the live worker counts as `refused` for the
+additional assignment, and the list request still succeeds.
+
 `./gradlew :serve:conformance --tests '*ServeRuntimeConformanceTest'` exercises packaged
 worker lifetimes, including reuse when site uses change and replacement when an idle worker's
 load changes.
