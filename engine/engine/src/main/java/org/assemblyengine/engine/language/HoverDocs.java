@@ -21,10 +21,8 @@ import org.assemblyengine.engine.language.syntax.Tokens.Token;
 /// Builds hover content from one compile: what a finding means, what a block type or member is for,
 /// and what a value refers to.
 ///
-/// A kernel construct is described from its language rules. An extension kind is described in two
-/// parts that never mix: what the engine reads from its registration (members and their types, the
-/// features it publishes, the reads it makes) and what its component says about it, quoted as
-/// given. Nothing is inferred from a member's name. A hover that depends on a check that did not
+/// A kernel construct is described from its language rules. An extension kind uses its retained
+/// declaration and any help its component supplied. A hover that depends on a check that did not
 /// run says so in a note rather than guessing.
 final class HoverDocs {
   private final EditorQueries queries;
@@ -103,8 +101,9 @@ final class HoverDocs {
               new EditorQuery.Hover(
                   kernelKind(kind, doc), range(path, token.start(), token.end())));
     }
-    return extensionKind(component, kind)
-        .map(doc -> new EditorQuery.Hover(doc, range(path, token.start(), token.end())));
+    return registered(component, kind)
+        .map(doc ->
+            new EditorQuery.Hover(extensionKind(doc), range(path, token.start(), token.end())));
   }
 
   /// A kernel block type: its purpose, members and an example.
@@ -131,29 +130,13 @@ final class HoverDocs {
         List.of());
   }
 
-  /// An extension kind: what its registration declares and, separately, what its author says.
-  private Optional<HoverDoc> extensionKind(String component, String name) {
-    Optional<EditorResult.Kind> found = registered(component, name);
-    if (found.isEmpty()) return Optional.empty();
-    EditorResult.Kind kind = found.orElseThrow();
+  /// Presentation can describe constraints beyond the declared types. Only an authored example can
+  /// attest to them. The placeholder block remains available for a bare declaration.
+  private static HoverDoc extensionKind(EditorResult.Kind kind) {
+    String component = kind.component();
+    boolean presented = MemberHelp.supplied(kind);
     var sections = new ArrayList<HoverSection>();
-    var members = new ArrayList<String>();
-    kind.members()
-        .forEach((member, type) ->
-            members.add(
-                "`"
-                    + member
-                    + "` ("
-                    + type
-                    + (kind.optional().contains(member) ? ", optional" : ", required")
-                    + "): "
-                    + Explainer.typeText(type)
-                    + choiceText(kind, member)
-                    + fieldText(kind, member)
-                    + authorText(kind, member)
-                        .map(text -> ". From `" + component + "`: " + text)
-                        .orElse("")));
-    sections.add(new HoverSection("Members", members));
+    if (!presented) sections.add(declaredMembers(kind));
     List<String> reads = kind.reads().stream().map(HoverDocs::readText).toList();
     if (!reads.isEmpty()) {
       sections.add(new HoverSection("Reads", reads));
@@ -172,77 +155,74 @@ final class HoverDocs {
                   .toList()));
     }
 
+    String source = "An element kind registered by `" + component + "`.";
     String summary =
         kind.docs()
             .map(docs -> "From `" + component + "`: " + docs.summary())
-            .orElse(
-                "An element kind registered by `"
-                    + component
-                    + "`. The component gives no"
-                    + " description of it, so what follows is only what the engine reads from its"
-                    + " registration; what each member means is the component's to say.");
+            .orElseGet(() ->
+                presented
+                    ? source
+                    : source
+                        + " The component gives no description of it, so what follows is only what"
+                        + " the engine reads from its registration; what each member means is the"
+                        + " component's to say.");
+    boolean placeholder = !presented;
     Optional<String> example =
-        kind.docs().flatMap(EditorResult.KindDocs::example).or(() -> Optional.of(skeleton(kind)));
-    var notes = new ArrayList<String>();
-    if (kind.docs().flatMap(EditorResult.KindDocs::example).isEmpty()) {
-      notes.add("The example is a skeleton with placeholder values, not a recommendation.");
-    }
-    return Optional.of(
-        new HoverDoc(
-            signature(name, kind.members(), kind.optional()) + "  (" + component + ")",
-            summary,
-            sections,
-            example,
-            notes,
-            List.of()));
+        placeholder
+            ? Optional.of(skeleton(kind))
+            : kind.docs().flatMap(EditorResult.KindDocs::example);
+    String title =
+        presented
+            ? kind.name() + " <name> { ... }"
+            : signature(kind.name(), kind.members(), kind.optional());
+    return new HoverDoc(
+        title + "  (" + component + ")",
+        summary,
+        sections,
+        example,
+        placeholder
+            ? List.of("The example is a skeleton with placeholder values, not a recommendation.")
+            : List.of(),
+        List.of(),
+        presented ? MemberHelp.overview(kind) : Optional.empty());
+  }
+
+  /// Type guidance for kinds whose registrations give the editor no author help.
+  private static HoverSection declaredMembers(EditorResult.Kind kind) {
+    var members = new ArrayList<String>();
+    kind.members()
+        .forEach((member, type) ->
+            members.add(
+                "`"
+                    + member
+                    + "` ("
+                    + type
+                    + (kind.optional().contains(member) ? ", optional" : ", required")
+                    + "): "
+                    + Explainer.typeText(type)
+                    + choiceText(kind, member)
+                    + fieldText(kind, member)));
+    return new HoverSection("Members", members);
   }
 
   /// A member name: its type, whether it is required, and what it means.
   private Optional<EditorQuery.Hover> member(String path, Block block, Token token) {
     String name = token.spelling();
-    String kind = block.kind().spelling();
-    Map<String, String> declared = queries.members(path, block);
-    String type = declared.get(name);
+    String type = queries.members(path, block).get(name);
     if (type == null) return Optional.empty();
 
-    var notes = new ArrayList<String>();
-    String meaning;
     boolean optional = queries.optional(path, block).contains(name);
     EditorResult.MemberPresentation facts = presentation(path, block, name);
-    Optional<String> component = queries.component(path, kind);
-    Optional<EditorResult.Group> group = queries.group(path, block);
-    if (group.isPresent()) {
-      meaning =
-          "A setting of the group `"
-              + group.orElseThrow().name()
-              + "` that `"
-              + group.orElseThrow().component()
-              + "` declares.";
-    } else if (component.isPresent() && component.orElseThrow().equals("kernel")) {
-      meaning = KernelDocs.block(kind).map(doc -> doc.members().getOrDefault(name, "")).orElse("");
-    } else {
-      Optional<EditorResult.Kind> registered = component.flatMap(c -> registered(c, kind));
-      meaning =
-          registered
-              .filter(_ -> facts.text("description").isEmpty())
-              .flatMap(k -> authorText(k, name))
-              .map(text -> "From `" + component.orElseThrow() + "`: " + text)
-              .orElseGet(() ->
-                  facts.text("description").isPresent()
-                      ? ""
-                      : "`" + component.orElse("") + "` gives no description of this member.");
-      registered.ifPresent(k ->
-          k.reads().stream()
-              .filter(read -> read.member().equals(name))
-              .forEach(read -> notes.add("`" + kind + "` " + readText(read))));
-    }
-    if (type.equals("RESOURCE_ID") && registryMissing()) {
-      notes.add(
-          "No registry is selected, so the block named here is not checked and block ids are not offered.");
-    }
+    Optional<EditorResult.Kind> registered = queries.registered(path, block);
+    boolean presented = registered.filter(MemberHelp::supplied).isPresent();
+    String meaning =
+        registered
+            .map(kind -> extensionMemberMeaning(kind, name, facts))
+            .orElseGet(() -> kernelMemberMeaning(path, block, name));
+    String syntax = presented ? MemberHelp.syntax(type) : "Takes " + Explainer.typeText(type) + ".";
     List<String> words = queries.choices(path, block).getOrDefault(name, List.of());
     var sections = new ArrayList<HoverSection>();
-    if (type.equals("CHOICE")) {
+    if (type.equals("CHOICE") && !(presented && MemberHelp.hasChoiceHelp(facts))) {
       sections.add(new HoverSection("Values", words));
     }
     if (type.equals("RECORDS")) {
@@ -253,16 +233,54 @@ final class HoverDocs {
                   .map(field -> field.name() + ": " + field.type())
                   .toList()));
     }
+    var notes = new ArrayList<String>();
+    registered.ifPresent(kind ->
+        kind.reads().stream()
+            .filter(read -> read.member().equals(name))
+            .forEach(read -> notes.add("`" + kind.name() + "` " + readText(read))));
+    if (type.equals("RESOURCE_ID") && registryMissing()) {
+      notes.add(
+          "No registry is selected, so the block named here is not checked and block ids are not offered.");
+    }
     var doc =
         new HoverDoc(
             memberTitle(name, type, optional ? "optional" : "required", facts),
-            (meaning.isEmpty() ? "" : meaning + " ") + "Takes " + Explainer.typeText(type) + ".",
+            meaning + syntax,
             sections,
             Optional.empty(),
             notes,
             List.of(),
-            facts.text("description"));
+            presented ? MemberHelp.detail(facts, type, words) : facts.text("description"));
     return Optional.of(new EditorQuery.Hover(doc, range(path, token.start(), token.end())));
+  }
+
+  /// Settings take their member meanings from the scoped group, the other kernel blocks from their
+  /// fixed definitions.
+  private String kernelMemberMeaning(String path, Block block, String name) {
+    Optional<EditorResult.Group> group = queries.group(path, block);
+    if (group.isPresent()) {
+      return "A setting of the group `"
+          + group.orElseThrow().name()
+          + "` that `"
+          + group.orElseThrow().component()
+          + "` declares. ";
+    }
+    return KernelDocs.block(block.kind().spelling())
+        .map(doc -> doc.members().get(name))
+        .map(text -> text + " ")
+        .orElse("");
+  }
+
+  /// Presentation prose is rendered by the plain author-text field. Legacy prose is the fallback.
+  private static String extensionMemberMeaning(
+      EditorResult.Kind kind, String name, EditorResult.MemberPresentation facts) {
+    if (facts.text("description").isPresent()) return "";
+    return MemberHelp.legacyDescription(kind, name)
+        .map(text -> "From `" + kind.component() + "`: " + text + " ")
+        .orElseGet(() ->
+            MemberHelp.supplied(kind)
+                ? ""
+                : "`" + kind.component() + "` gives no description of this member. ");
   }
 
   /// Resolves presentation against the kind chosen for the file, including library files.
@@ -333,12 +351,12 @@ final class HoverDocs {
                     field.type(),
                     field.optional() ? "optional" : "required",
                     fieldFacts),
-                "Takes " + Explainer.typeText(field.type()) + ".",
+                MemberHelp.syntax(field.type()),
                 List.of(),
                 Optional.empty(),
                 List.of(),
                 List.of(),
-                fieldFacts.text("description")))
+                MemberHelp.detail(fieldFacts, field.type(), field.choices())))
         .findFirst();
   }
 
@@ -494,10 +512,6 @@ final class HoverDocs {
         .flatMap(m -> m.kinds().stream())
         .filter(k -> k.component().equals(component) && k.name().equals(name))
         .findFirst();
-  }
-
-  private static Optional<String> authorText(EditorResult.Kind kind, String member) {
-    return kind.docs().flatMap(docs -> Optional.ofNullable(docs.members().get(member)));
   }
 
   /// What a read takes, as a sentence about its member.

@@ -6,6 +6,7 @@ import static org.assemblyengine.lsp.MemberPresentationFixture.object;
 import static org.assemblyengine.lsp.MemberPresentationFixture.string;
 import static org.assemblyengine.lsp.MemberPresentationFixture.text;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -39,7 +40,85 @@ record MemberPresentationEditor(EditorWorkspace workspace, EditorResult result, 
     }
 
     JsonObject completion = completion(object(input, "completion"), element);
+    checkKindHelp(element);
+    checkChoiceHelp(assignment("mode", element).start());
     return new JsonObject(Map.of("hover", new JsonObject(hover), "completion", completion));
+  }
+
+  private void checkKindHelp(int offset) {
+    var plain = hoverAt(offset, Initialize.Markup.PLAINTEXT);
+    var markdown = hoverAt(offset, Initialize.Markup.MARKDOWN);
+    var range =
+        new JsonObject(
+            Map.of(
+                "start", position(source.position(offset)),
+                "end", position(source.position(offset + "profile".length()))));
+    assertEquals(range, plain.members().get("range"));
+    assertEquals(range, markdown.members().get("range"));
+
+    String text = hoverText(plain, "plaintext");
+    assertInOrder(
+        text,
+        "Style",
+        "mode (optional)",
+        "change (Change): Use the proposed profile.",
+        "hold (Hold): Keep the existing profile.",
+        "• match",
+        "Shape",
+        "height (optional)",
+        "Height above the row origin.",
+        "Suggested range: 0 to 10 blocks.",
+        "Other members",
+        "grade (optional)",
+        "rows (required)",
+        "material (optional)",
+        "width (optional)");
+    assertTrue(text.contains("Write one of these words without quotes."), text);
+    assertFalse(text.contains("Example:"), text);
+    assertFalse(text.contains("gives no description"), text);
+    String markup = hoverText(markdown, "markdown");
+    assertTrue(markup.startsWith("```ae\nprofile <name> "), markup);
+    assertTrue(markup.contains("Keep the existing profile\\."), markup);
+    assertTrue(markup.contains("Write a list of records in brackets"), markup);
+  }
+
+  private void checkChoiceHelp(int offset) {
+    String plain = hoverText(hoverAt(offset, Initialize.Markup.PLAINTEXT), "plaintext");
+    assertInOrder(
+        plain,
+        "mode: CHOICE (optional)",
+        "Write a word without quotes.",
+        "change (Change): Use the proposed profile.",
+        "hold (Hold): Keep the existing profile.",
+        "• match");
+    String markup = hoverText(hoverAt(offset, Initialize.Markup.MARKDOWN), "markdown");
+    assertTrue(markup.contains("hold \\(Hold\\)\\: Keep the existing profile\\."), markup);
+  }
+
+  private static void assertInOrder(String text, String... fragments) {
+    int next = 0;
+    for (String fragment : fragments) {
+      int found = text.indexOf(fragment, next);
+      assertTrue(found >= 0, () -> "Missing or out of order: " + fragment + "\n" + text);
+      next = found + fragment.length();
+    }
+  }
+
+  private JsonObject hoverAt(int offset, Initialize.Markup markup) {
+    return request("textDocument/hover", offset, markup);
+  }
+
+  private static String hoverText(JsonObject reply, String kind) {
+    var contents = object(reply, "contents");
+    assertEquals(kind, text(contents, "kind"));
+    return text(contents, "value");
+  }
+
+  private static JsonObject position(SourcePositions.Position position) {
+    return new JsonObject(
+        Map.of(
+            "line", new JsonInteger(position.line()),
+            "character", new JsonInteger(position.character())));
   }
 
   private JsonObject hover(String target, int block) {
@@ -98,12 +177,15 @@ record MemberPresentationEditor(EditorWorkspace workspace, EditorResult result, 
   }
 
   private JsonObject request(String method, int offset) {
+    return request(method, offset, Initialize.Markup.MARKDOWN);
+  }
+
+  private JsonObject request(String method, int offset, Initialize.Markup markup) {
     var position = source.position(offset);
     var query =
         new EditorRequests.Query(
             source.path(), Optional.of(position), EditorQuery.Declaration.OMIT);
-    return success(
-        EditorRequests.answer(method, query, workspace, result, Initialize.Markup.MARKDOWN));
+    return success(EditorRequests.answer(method, query, workspace, result, markup));
   }
 
   private MatchResult assignment(String target, int block) {

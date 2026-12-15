@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.language;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
@@ -33,6 +34,11 @@ class EditorQueriesTest {
           List.of("minecraft:glass", "minecraft:stone"));
 
   private static EditorQueries queries(Map<String, String> files) {
+    return queries(files, METADATA);
+  }
+
+  /// Supplies retained declarations without running unrelated world checks.
+  private static EditorQueries queries(Map<String, String> files, EditorResult.Metadata metadata) {
     var sources = new java.util.LinkedHashMap<String, EditorResult.Source>();
     files.forEach((path, text) ->
         sources.put(path, new EditorResult.Source(text.getBytes(StandardCharsets.UTF_8))));
@@ -42,7 +48,7 @@ class EditorQueriesTest {
             sources,
             List.of(),
             Optional.empty(),
-            Optional.of(METADATA),
+            Optional.of(metadata),
             Optional.empty(),
             NOTHING_RAN));
   }
@@ -161,6 +167,106 @@ class EditorQueriesTest {
   private static JsonObject facts(String label, String description) {
     return new JsonObject(
         Map.of("label", new JsonString(label), "description", new JsonString(description)));
+  }
+
+  @Test
+  void hoverUsesTheScopedKindAndKeepsItsExplicitExample() {
+    String design = "road path { depth = 9 cut = 10 }";
+    var siteDocs =
+        new EditorResult.KindDocs(
+            "Raise a track.", Map.of("cut", "Cut below the track."), Optional.of(design));
+    var libraryDocs =
+        new EditorResult.KindDocs(
+            "Dig a channel.", Map.of("cut", "Cut below the channel."), Optional.empty());
+    var editor =
+        queries(
+            Map.of(
+                "site.ae", SITE,
+                "site-road.ae", design,
+                "library/road.ae", design,
+                "ambiguous/road.ae", design),
+            new EditorResult.Metadata(
+                List.of(
+                    documentedRoad("example.channels", "Channel depth", libraryDocs),
+                    documentedRoad("example.roads", "Track depth", siteDocs)),
+                Map.of(
+                    "library", List.of("example.channels"),
+                    "ambiguous", List.of("example.channels", "example.roads")),
+                List.of()));
+
+    var road = editor.hover("site-road.ae", 1).orElseThrow();
+    assertEquals(new EditorQuery.Range("site-road.ae", 0, 4), road.range());
+    assertEquals(Optional.of(design), road.doc().example());
+    assertTrue(road.doc().summary().contains("Raise a track."));
+    String roadHelp = road.doc().presentation().orElseThrow();
+    assertTrue(roadHelp.contains("Track depth"), roadHelp);
+    assertTrue(roadHelp.contains("Cut below the track."), roadHelp);
+
+    var channel = editor.hover("library/road.ae", 1).orElseThrow().doc();
+    assertTrue(channel.summary().contains("Dig a channel."));
+    assertEquals(Optional.empty(), channel.example());
+    String channelHelp = channel.presentation().orElseThrow();
+    assertTrue(channelHelp.contains("Channel depth"), channelHelp);
+    assertFalse(channelHelp.contains("Track depth"), channelHelp);
+    var member = editor.hover("library/road.ae", design.indexOf("depth")).orElseThrow().doc();
+    assertEquals("Channel depth | depth: INTEGER (required)", member.title());
+    assertTrue(editor.hover("ambiguous/road.ae", 1).isEmpty());
+  }
+
+  private static EditorResult.Kind documentedRoad(
+      String component, String label, EditorResult.KindDocs docs) {
+    return new EditorResult.Kind(
+        component,
+        "road",
+        Map.of("depth", "INTEGER", "cut", "INTEGER"),
+        List.of(),
+        List.of(),
+        Optional.of(docs),
+        Set.of(),
+        Map.of(),
+        Map.of(),
+        Optional.empty(),
+        Map.of(),
+        new EditorResult.Presentation(
+            Map.of("depth", EditorResult.MemberPresentation.plain(label, "Set the depth.")),
+            List.of()));
+  }
+
+  @Test
+  void kindHoverBoundsItsOverviewWithoutDroppingNamesFromCompletion() {
+    var names = List.of("zeta", "alpha", "one", "two", "three", "four", "five", "six", "seven");
+    var members = new LinkedHashMap<String, String>();
+    names.forEach(name -> members.put(name, "INTEGER"));
+    var kind =
+        new EditorResult.Kind(
+            "example.roads",
+            "road",
+            members,
+            List.of(),
+            List.of(),
+            Optional.of(new EditorResult.KindDocs("Set the route.", Map.of(), Optional.empty())),
+            Set.of(),
+            Map.of(),
+            Map.of());
+    String design = "road path {\n  ";
+    var editor =
+        queries(
+            Map.of("site.ae", SITE, "a.ae", design),
+            new EditorResult.Metadata(List.of(kind), Map.of(), List.of()));
+
+    var doc = editor.hover("a.ae", 0).orElseThrow().doc();
+    String overview = doc.presentation().orElseThrow();
+    assertTrue(
+        overview.indexOf("zeta (required)") < overview.indexOf("alpha (required)"), overview);
+    assertTrue(overview.contains("six (required)"), overview);
+    assertFalse(overview.contains("seven"), overview);
+    assertTrue(overview.contains("More members: 1."), overview);
+    assertEquals(Optional.empty(), doc.example());
+    assertEquals(
+        names.stream().sorted().toList(),
+        editor.completion("a.ae", design.length()).stream()
+            .map(EditorQuery.Completion::label)
+            .toList());
   }
 
   @Test
