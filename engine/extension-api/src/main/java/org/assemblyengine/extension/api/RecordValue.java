@@ -2,51 +2,73 @@ package org.assemblyengine.extension.api;
 
 import org.assemblyengine.extension.api.space.Box;
 
-/// One record of a member of type [Member.Type#RECORDS], as a lowerer reads it: the value the
-/// design gave for each field the member declares. The values are the canonical ones, so a lowerer
-/// sees the same record whatever the layout of the design file.
+/// A read-only view of one record in an element member or site setting of type
+/// [Member.Type#RECORDS].
 ///
-/// A field is a required or optional member of type [Member.Type#BOX], [Member.Type#INTEGER],
-/// [Member.Type#NUMBER], [Member.Type#RESOURCE_ID], [Member.Type#CHOICE] or [Member.Type#ELEMENT].
-/// A record that leaves an optional field out holds no value for it. Every record view provides
-/// scalar fallback accessors, including the views given to tools and solvers. Reading an element
-/// field gives the name and makes no read of the element: no element is waited for, and its
-/// existence is not checked.
+/// An ordinary field read uses the written value. Scalar fallback reads first match a field by
+/// [Member]'s record equality and then use the written value, if present. An omitted field can use
+/// its registered default or an inherited setting through the corresponding accessor. A fallback
+/// leaves [#has(Name)] unchanged. Fields in settings records are required and support written
+/// values only.
 ///
-/// A field's value is never a list, a record or a file, so the view has no method that gives one.
-/// The engine gives a lowerer a guarded view that is equal only to itself.
+/// Reading a field of type [Member.Type#ELEMENT] returns a name without checking whether that
+/// element exists or waiting for it to lower. Engine-supplied views compare by identity.
 public interface RecordValue {
   /// Reads the written integer field, or its declared default if the field is unset.
   ///
-  /// @throws IllegalArgumentException if the record does not declare this integer field, or if
-  ///   neither a written value nor a default exists
+  /// @param field a declaration equal to an integer field of this record
+  /// @return the written or default integer
+  /// @throws NullPointerException if the declaration is null
+  /// @throws IllegalArgumentException if the declaration fails to match, or the field is unset and
+  ///   has no default
   long integerOrDefault(Member field);
 
   /// Reads the written exact number field, or its declared default if the field is unset.
   ///
-  /// @throws IllegalArgumentException if the record does not declare this number field, or if
-  ///   neither a written value nor a default exists
+  /// @param field a declaration equal to a number field of this record
+  /// @return the written or default exact number in reduced form
+  /// @throws NullPointerException if the declaration is null
+  /// @throws IllegalArgumentException if the declaration fails to match, or the field is unset and
+  ///   has no default
   Rational numberOrDefault(Member field);
 
-  /// Reads the written choice field or its declared default, as an index from zero.
+  /// Reads the written choice field or its declared default if the field is unset.
   ///
-  /// @throws IllegalArgumentException if the record does not declare this choice field, or if
-  ///   neither a written value nor a default exists
+  /// @param field a declaration equal to a choice field of this record
+  /// @return the zero-based index of the selected word in the field's choices
+  /// @throws NullPointerException if the declaration is null
+  /// @throws IllegalArgumentException if the declaration fails to match, or the field is unset and
+  ///   has no default
   int choiceOrDefault(Member field);
 
-  /// Reads the written integer field or the value in effect for the setting it inherits.
+  /// Reads the written integer field or, if unset, reads the inherited setting with
+  /// [Setting#integerOrDefault()].
   ///
-  /// @throws IllegalArgumentException for a wrong declaration or when neither value is available
+  /// @param field a declaration equal to an integer field of this record
+  /// @return the written or inherited integer
+  /// @throws NullPointerException if the declaration is null
+  /// @throws IllegalArgumentException if the declaration fails to match, or the field is unset and
+  ///   has no inherited value
   long integerOrSetting(Member field);
 
-  /// Reads the written exact number field or the value in effect for the setting it inherits.
+  /// Reads the written exact number field or, if unset, reads the inherited setting with
+  /// [Setting#numberOrDefault()].
   ///
-  /// @throws IllegalArgumentException for a wrong declaration or when neither value is available
+  /// @param field a declaration equal to a number field of this record
+  /// @return the written or inherited exact number in reduced form
+  /// @throws NullPointerException if the declaration is null
+  /// @throws IllegalArgumentException if the declaration fails to match, or the field is unset and
+  ///   has no inherited value
   Rational numberOrSetting(Member field);
 
-  /// Reads the written or inherited choice field as an index in this field's words.
+  /// Selects the written choice or, if unset, the inherited setting's written or default word.
   ///
-  /// @throws IllegalArgumentException for a wrong declaration or when neither value is available
+  /// @param field a declaration equal to a choice field of this record
+  /// @return the zero-based index of the selected word in this field's choices, which can be in a
+  ///   different order from the setting's choices
+  /// @throws NullPointerException if the declaration is null
+  /// @throws IllegalArgumentException if the declaration fails to match, or the field is unset and
+  ///   has no inherited value
   int choiceOrSetting(Member field);
 
   /// Whether the record holds an optional field.

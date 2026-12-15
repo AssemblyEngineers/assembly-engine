@@ -7,45 +7,69 @@ import org.assemblyengine.extension.api.read.Value;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 
-/// An element of a site as its kind's lowerer, rules and report contributors read it: its name and
-/// the values of the members its kind declares, and what it reads of the elements its element
-/// members name.
+/// A read-only view of a site element, its declared members and its component's settings. Declared
+/// reads also give access to named elements' results when available.
 ///
 /// A member the kind declares as [Member.Presence#OPTIONAL] may be absent. An ordinary value read
-/// of an absent member throws [IllegalStateException]. The scalar fallback accessors are available
-/// on every element view, including those given to tools and solvers.
+/// of an absent member throws [IllegalStateException]. Scalar fallback reads match the supplied
+/// [Member] by record equality, check its type, then look for a written value before consulting the
+/// registered default or inherited setting. A fallback leaves [#has(Name)] unchanged.
 public interface Element {
   /// Reads the written integer, or the kind's declared default if the member is unset.
   ///
-  /// @throws IllegalArgumentException if the kind does not declare this integer member, or if
-  ///   neither a written value nor a default exists
+  /// @param member a declaration equal to an integer member of this kind
+  /// @return the written integer or the registered integer default
+  /// @throws NullPointerException if the declaration is null
+  /// @throws IllegalArgumentException if the declaration fails to match, or the member is unset and
+  ///   has no default
   long integerOrDefault(Member member);
 
   /// Reads the written exact number, or the kind's declared default if the member is unset.
   ///
-  /// @throws IllegalArgumentException if the kind does not declare this number member, or if
-  ///   neither a written value nor a default exists
+  /// @param member a declaration equal to a number member of this kind
+  /// @return the written or default exact number in reduced form
+  /// @throws NullPointerException if the declaration is null
+  /// @throws IllegalArgumentException if the declaration fails to match, or the member is unset and
+  ///   has no default
   Rational numberOrDefault(Member member);
 
-  /// Reads the written choice or the kind's declared default, as an index from zero.
+  /// Reads the written choice or the kind's declared default if the member is unset.
   ///
-  /// @throws IllegalArgumentException if the kind does not declare this choice member, or if
-  ///   neither a written value nor a default exists
+  /// @param member a declaration equal to a choice member of this kind
+  /// @return the zero-based index of the selected word in the member's choices
+  /// @throws NullPointerException if the declaration is null
+  /// @throws IllegalArgumentException if the declaration fails to match, or the member is unset and
+  ///   has no default
   int choiceOrDefault(Member member);
 
-  /// Reads the written integer or the value in effect for the component setting it inherits.
+  /// Reads the written integer or, if unset, reads the inherited setting with
+  /// [Setting#integerOrDefault()].
   ///
-  /// @throws IllegalArgumentException for a wrong declaration or when neither value is available
+  /// @param member a declaration equal to an integer member of this kind
+  /// @return the written or inherited integer
+  /// @throws NullPointerException if the declaration is null
+  /// @throws IllegalArgumentException if the declaration fails to match, or the member is unset and
+  ///   has no inherited value
   long integerOrSetting(Member member);
 
-  /// Reads the written exact number or the value in effect for the component setting it inherits.
+  /// Reads the written exact number or, if unset, reads the inherited setting with
+  /// [Setting#numberOrDefault()].
   ///
-  /// @throws IllegalArgumentException for a wrong declaration or when neither value is available
+  /// @param member a declaration equal to a number member of this kind
+  /// @return the written or inherited exact number in reduced form
+  /// @throws NullPointerException if the declaration is null
+  /// @throws IllegalArgumentException if the declaration fails to match, or the member is unset and
+  ///   has no inherited value
   Rational numberOrSetting(Member member);
 
-  /// Reads the written or inherited choice as an index in this member's words.
+  /// Selects the written choice or, if unset, the inherited setting's written or default word.
   ///
-  /// @throws IllegalArgumentException for a wrong declaration or when neither value is available
+  /// @param member a declaration equal to a choice member of this kind
+  /// @return the zero-based index of the selected word in this member's choices, which can be in a
+  ///   different order from the setting's choices
+  /// @throws NullPointerException if the declaration is null
+  /// @throws IllegalArgumentException if the declaration fails to match, or the member is unset and
+  ///   has no inherited value
   int choiceOrSetting(Member member);
 
   /// The element's name, the block's second name.
@@ -184,12 +208,12 @@ public interface Element {
   ///   and comes before any check of the index
   Name element(Name member, int index);
 
-  /// The bytes of the file a member of type [Member.Type#DATA_FILE] names. Each call gives a new
-  /// read-only buffer at position 0 over the bytes the plan read before it lowered, so a change to
-  /// the file during the plan changes nothing.
+  /// Reads the captured bytes of a [Member.Type#DATA_FILE] member. The data file kind determines
+  /// whether the result holds the entire file ([Member.DataFileKind#RAW]) or the solve payload
+  /// ([Member.DataFileKind#SOLVED]). Each call starts with its own cursor at position zero.
   ///
   /// @param member the member's name
-  /// @return a read-only buffer of the file's bytes
+  /// @return a read-only buffer over the captured bytes for this member
   /// @throws NullPointerException when the name is null
   /// @throws IllegalArgumentException when the kind declares no member of that name and type
   /// @throws IllegalStateException when the design left the member out

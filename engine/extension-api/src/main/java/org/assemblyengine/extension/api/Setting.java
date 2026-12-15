@@ -4,18 +4,15 @@ import java.util.List;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 
-/// One setting of the group of the component that registered an element's kind, as the element's
-/// lowerer, rules and report contributors read it with [Element#setting(Name)]. It reads as the
-/// same-named methods of [Element] read a member, without the name, and holds the value of the
-/// site's single `settings` block for the group. The values are the canonical ones, so a component
-/// sees the same value whatever the layout or the file of the block.
+/// A read-only view of a site setting. [Element#setting(Name)] looks up a setting in the group
+/// registered by the component that owns the element's kind.
 ///
-/// A setting the site's block leaves out, or the group has no block for, is absent in ordinary
-/// reads. The scalar `OrDefault` methods read the value in effect: the written value first, then
-/// the registered default. An ordinary read of an absent setting throws [IllegalStateException] and
-/// also refuses the element that needs it if the setting is required.
+/// A setting is absent when the site has no block for its group or leaves it out of a written
+/// block. Ordinary reads of absent settings throw [IllegalStateException]. When the engine builds a
+/// plan, an ordinary read of a missing required setting also records a refusal for the element.
 ///
-/// The engine gives a component a guarded proxy that is equal only to itself.
+/// Scalar fallback reads use the written value first and the registered default second. They leave
+/// [#has()] unchanged. Engine-supplied views compare by identity.
 public interface Setting {
   /// Whether the site's block for the group holds the setting.
   ///
@@ -41,6 +38,7 @@ public interface Setting {
 
   /// Reads the written integer or its registered default.
   ///
+  /// @return the integer in effect for this site
   /// @throws IllegalArgumentException for the wrong type or an unset setting with no default
   long integerOrDefault();
 
@@ -73,8 +71,9 @@ public interface Setting {
   /// @throws IllegalStateException when the site gave the setting no value
   int choice();
 
-  /// Reads the written choice or its registered default, as a zero-based word index.
+  /// Selects the written choice or its registered default.
   ///
+  /// @return the zero-based index of the selected word in this setting's declared choices
   /// @throws IllegalArgumentException for the wrong type or an unset setting with no default
   int choiceOrDefault();
 
@@ -88,6 +87,7 @@ public interface Setting {
 
   /// Reads the written exact number or its registered default.
   ///
+  /// @return the exact number in effect for this site, in reduced form
   /// @throws IllegalArgumentException for the wrong type or an unset setting with no default
   Rational numberOrDefault();
 

@@ -3,24 +3,28 @@ package org.assemblyengine.extension.api;
 import java.util.List;
 import java.util.Objects;
 
-/// A member an element kind's elements hold, by its name, the type of its value, whether a design
-/// may leave it out and, for a choice, the words it takes and, for a list of records, the fields of
-/// each record. A feature an element kind publishes is declared the same way, and must be required.
+/// The declaration of a writable member, record field, site setting or published feature.
 ///
-/// An absent optional member has no value in the design. A kind that states a default for a number,
-/// an integer or a choice, with [MemberPresentation], reads the member through
-/// [Element#integerOrDefault(Member)] and its siblings to get that default, so the editor and all
-/// extension callers read it from one declaration.
+/// At registration, a choice must declare a nonempty list of unique words with the spelling of a
+/// [Name]. A records member must declare a nonempty list of uniquely named fields. The written list
+/// of records can be empty. Field and feature types depend on where the member is declared. See
+/// [Type#RECORDS], [SettingsDeclaration] and [ElementKind].
 ///
-/// @param name the member's name
-/// @param type the type of the member's value
-/// @param presence whether every element must hold the member
+/// Record equality compares all components, including choice and field order. Presentation lives on
+/// the owning kind or settings group and leaves member equality unchanged. Attachments and fallback
+/// reads match the complete declaration by equality.
+///
+/// @param name the name used in the enclosing declaration
+/// @param type the shape of a written value or published feature
+/// @param presence whether the enclosing element, record or settings block may omit the value.
+///   Published features must be required
 /// @param choices the words a member of type [Type#CHOICE] takes, in the order declared, and none
 ///   for a member of another type
 /// @param fields the fields of each record of a member of type [Type#RECORDS], in the order
 ///   declared, and none for a member of another type
-/// @param dataFileKind whether a data file holds raw or solved data
-/// @param peerArea whether this box describes an area visible to peer solvers
+/// @param dataFileKind how a data file is read. Only an optional [Type#DATA_FILE] can use
+///   [DataFileKind#SOLVED]
+/// @param peerArea whether a box marks an area visible to peer solvers
 public record Member(
     Name name,
     Type type,
@@ -37,55 +41,54 @@ public record Member(
     SOLVED
   }
 
-  /// The type of a member's value, as a design file spells it.
+  /// The types available for member declarations.
   public enum Type {
-    /// A box: a record of a `min` and a `max`.
+    /// A box written as a record with `min` and `max` positions.
     BOX,
     /// An integer in the signed 64-bit range.
     INTEGER,
     /// A string holding a resource id.
     RESOURCE_ID,
-    /// A string holding the name of an element of the site, which a read of the element kind is of.
+    /// The name of an element in the site. At element scope, a kind can declare reads through it.
     ELEMENT,
-    /// A string holding the path of a file under the site's `data/` directory, whose bytes the
-    /// element's lowerer reads.
+    /// The path of a file under the site's `data/` directory, read through
+    /// [Element#dataFile(Name)].
     DATA_FILE,
     /// An ordered list of positions.
     POSITIONS,
-    /// A string that is one of a few words the member declares, which a lowerer reads as the index
-    /// of the word.
+    /// One of the declared words, read as a zero-based index in declaration order.
     CHOICE,
-    /// A list of records, each holding the fields the member declares. A field is a member of type
+    /// An ordered list of records. Element and part fields may be required or optional and use
     /// [Type#BOX], [Type#INTEGER], [Type#NUMBER], [Type#RESOURCE_ID], [Type#CHOICE] or
-    /// [Type#ELEMENT], required or optional, and a lowerer reads a record through
-    /// [Element#record(Name, int)].
+    /// [Type#ELEMENT]. [SettingsDeclaration] defines the narrower rules for settings fields. Read
+    /// each record through [Element#record(Name, int)] or [Setting#record(int)].
     RECORDS,
     /// An exact number a design writes as an integer, a decimal such as `6.25` or a fraction such
     /// as `1/6`, which a lowerer reads as a [Rational].
     NUMBER,
-    /// A list of strings, each the name of an element of the site. A read of the element kind is of
-    /// each of those elements, at the index of its name.
+    /// An ordered list of element names. The kind can declare reads through the list, addressed by
+    /// the zero-based index of each name.
     ELEMENTS,
     /// A list of integers, each in the signed 64-bit range, which may be empty and may repeat an
     /// integer. A lowerer reads it through [Element#integers(Name)].
     INTEGERS
   }
 
-  /// Whether a design must give a member.
+  /// Whether a written element, record or settings block must supply a value.
   public enum Presence {
-    /// Every element of the kind holds the member.
+    /// The enclosing block or record must supply a value.
     REQUIRED,
-    /// An element of the kind may leave the member out, and a lowerer tests [Element#has(Name)]
-    /// before it reads one.
+    /// The value may be absent. Use the relevant presence check or a scalar fallback accessor.
     OPTIONAL
   }
 
-  /// Checks the parts and copies the choices and the fields.
+  /// Takes unmodifiable copies of the choices and fields. Registration checks whether the
+  /// declaration is valid in its enclosing kind or settings group.
   ///
   /// @throws NullPointerException when a part, a choice or a field is null
-  /// @throws IllegalArgumentException when the type is not [Type#CHOICE] and the choices are not
-  ///   empty, solved data is not an optional data file, or the peer-area role is on a non-box
-  ///   member
+  /// @throws IllegalArgumentException for choices on a non-choice member, fields on a non-records
+  ///   member, solved data on anything other than an optional data file, or a peer-area role on a
+  ///   non-box member
   public Member {
     Objects.requireNonNull(name, "a member needs a name");
     Objects.requireNonNull(type, "a member needs a type");
@@ -108,12 +111,26 @@ public record Member(
     }
   }
 
-  /// Attaches display facts to this member for registration with its kind.
+  /// Prepares presentation for this member to register with its owner.
+  ///
+  /// @param facts editor metadata or a scalar fallback for this member
+  /// @return presentation for this member with an empty list of field presentations
+  /// @throws NullPointerException if the facts are null
   public MemberPresentation.Declaration withPresentation(MemberPresentation facts) {
     return new MemberPresentation.Declaration(this, facts, List.of());
   }
 
-  /// A member with no peer-area role, retaining the existing constructor descriptor.
+  /// Creates a member with no peer-area role.
+  ///
+  /// @param name the name used in the enclosing declaration
+  /// @param type the shape of the value
+  /// @param presence whether the design must supply the value
+  /// @param choices design words in index order for a choice, otherwise empty
+  /// @param fields declarations in field order for a records member, otherwise empty
+  /// @param dataFileKind how a data file is read, [DataFileKind#RAW] for other types
+  /// @throws NullPointerException if any argument or list entry is null
+  /// @throws IllegalArgumentException for choices or fields on the wrong type, or solved data on
+  ///   anything other than an optional data file
   public Member(
       Name name,
       Type type,
@@ -124,19 +141,27 @@ public record Member(
     this(name, type, presence, choices, fields, dataFileKind, false);
   }
 
-  /// A raw member with the given fields, retaining the original constructor descriptor.
+  /// Creates a member with raw data file handling and no peer-area role.
+  ///
+  /// @param name the name used in the enclosing declaration
+  /// @param type the shape of the value
+  /// @param presence whether the design must supply the value
+  /// @param choices design words in index order for a choice, otherwise empty
+  /// @param fields declarations in field order for a records member, otherwise empty
+  /// @throws NullPointerException if any argument or list entry is null
+  /// @throws IllegalArgumentException for choices on a non-choice member or fields on a non-records
+  ///   member
   public Member(
       Name name, Type type, Presence presence, List<String> choices, List<Member> fields) {
     this(name, type, presence, choices, fields, DataFileKind.RAW);
   }
 
-  /// A member with no fields. A component built against level `0.5.3` links to this constructor by
-  /// its descriptor.
+  /// Creates a member with no record fields, raw data file handling and no peer-area role.
   ///
   /// @param name the member's name
   /// @param type the type of the member's value
-  /// @param presence whether every element must hold the member
-  /// @param choices the words a member of type [Type#CHOICE] takes, in the order declared
+  /// @param presence whether the design must supply the value
+  /// @param choices design words in index order for a choice, otherwise empty
   /// @throws NullPointerException when the name, the type, the presence or the choices are null, or
   ///   a choice is
   /// @throws IllegalArgumentException when the type is not [Type#CHOICE] and the choices are not
@@ -145,7 +170,8 @@ public record Member(
     this(name, type, presence, choices, List.of());
   }
 
-  /// A required member with no choices and no fields.
+  /// Creates a required member with no choices or fields. Use [#choice(Name, String...)] or
+  /// [#records(Name, Member...)] to declare a registrable choice or records member.
   ///
   /// @param name the member's name
   /// @param type the type of the member's value
@@ -154,7 +180,7 @@ public record Member(
     this(name, type, Presence.REQUIRED, List.of(), List.of());
   }
 
-  /// A required member with no choices and no fields, as [#Member(Name, Type)] makes it.
+  /// Creates a required member with no choices or fields, as [#Member(Name, Type)] does.
   ///
   /// @param name the member's name
   /// @param type the type of the member's value
@@ -164,7 +190,8 @@ public record Member(
     return new Member(name, type);
   }
 
-  /// A member a design may leave out, with no choices and no fields.
+  /// Creates an optional member with no choices or fields. To keep those lists, use
+  /// [#optional(Member)] on a complete declaration.
   ///
   /// @param name the member's name
   /// @param type the type of the member's value
@@ -174,10 +201,11 @@ public record Member(
     return new Member(name, type, Presence.OPTIONAL, List.of(), List.of());
   }
 
-  /// The member it is given, made one a design may leave out.
+  /// Makes an existing declaration optional, keeping its type-specific details.
   ///
-  /// @param member the member
-  /// @return a member equal to it in all but its presence
+  /// @param member the declaration whose choices, fields and other details are retained
+  /// @return a declaration whose presence is [Presence#OPTIONAL] and whose other components match
+  ///   the original
   /// @throws NullPointerException when the member is null
   public static Member optional(Member member) {
     Objects.requireNonNull(member, "a member needs a member to make optional");
@@ -192,12 +220,20 @@ public record Member(
   }
 
   /// A required box visible to peer solvers, as a member or a record field.
+  ///
+  /// @param name the name used for the box in the design
+  /// @return a required [Type#BOX] declaration marked as a peer area
+  /// @throws NullPointerException if the name is null
   public static Member peerArea(Name name) {
     return new Member(
         name, Type.BOX, Presence.REQUIRED, List.of(), List.of(), DataFileKind.RAW, true);
   }
 
   /// An optional data file whose contents are a captured solve and its context.
+  ///
+  /// @param name the member name used to refer to the captured solve
+  /// @return a [Type#DATA_FILE] declaration read as [DataFileKind#SOLVED]
+  /// @throws NullPointerException if the name is null
   public static Member solvedDataFile(Name name) {
     return new Member(
         name, Type.DATA_FILE, Presence.OPTIONAL, List.of(), List.of(), DataFileKind.SOLVED);
@@ -206,22 +242,21 @@ public record Member(
   /// A required member of type [Type#CHOICE], whose value is one of the words given.
   ///
   /// @param name the member's name
-  /// @param values the words it takes, in the order they are declared
-  /// @return the member
+  /// @param values the words in index order. Registration requires a nonempty list of unique words
+  ///   with the spelling of a [Name]
+  /// @return a required choice declaration
   /// @throws NullPointerException when the name or the values are null, or a value is
   public static Member choice(Name name, String... values) {
     Objects.requireNonNull(values, "a choice needs its values");
     return new Member(name, Type.CHOICE, Presence.REQUIRED, List.of(values), List.of());
   }
 
-  /// A required member of type [Type#RECORDS], whose value is a list of records that each hold the
-  /// fields given. A field is a member of type [Type#BOX], [Type#INTEGER], [Type#NUMBER],
-  /// [Type#RESOURCE_ID], [Type#CHOICE] or [Type#ELEMENT], made optional with [#optional(Member)];
-  /// the registry refuses any other.
+  /// Declares a required list whose records share the given field declarations.
   ///
   /// @param name the member's name
-  /// @param fields the fields of each record, in the order they are declared
-  /// @return the member
+  /// @param fields the fields in declaration order. Registration requires at least one field,
+  ///   unique field names and types allowed by the enclosing kind or settings group
+  /// @return a required records declaration
   /// @throws NullPointerException when the name or the fields are null, or a field is
   public static Member records(Name name, Member... fields) {
     Objects.requireNonNull(fields, "a records member needs its fields");
