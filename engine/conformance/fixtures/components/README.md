@@ -31,7 +31,7 @@ And it holds exactly one of these, which is the outcome:
 - `thrown.txt`: the load ends by throwing, and each line is the binary name of a throwable in the
   chain of causes, the thrown one first.
 
-A conformance test loads each case's directory and compares the outcome with the case's file. It
+`ComponentsConformanceTest` loads each case's directory and compares the outcome with the case's file. It
 then loads a case that has `registrations.txt` a second time in the same Java Virtual Machine and
 compares that outcome too, since a load starts from nothing another load left (`R-COMP-121`,
 `R-COMP-122`).
@@ -57,42 +57,26 @@ instead of giving the case's findings (`R-COMP-29`). Every other class keeps the
 back to `0x0045` gives that output. `jar tf` lists a jar's entries and `javap -v` shows a class
 and its constant pool, so a jar can be read against its source.
 
-The test build materializes the source-reproducible jars from those inputs before a fixture
-consumer runs. It preserves the metadata and transformations above without using a committed
-copy of the generated jar. Deliberately malformed or unbuilt jars remain exact inputs unless
-their recipe names the transformation that makes them.
+Gradle's `fixtureJars` task materializes the source-reproducible jars in
+`engine/build/conformance-fixtures/` before the tests run. The
+[`jars.json`](../../jars.json) recipes record the inputs, metadata and transformations.
+Deliberately malformed or unbuilt jars remain exact inputs unless their recipe names the
+transformation that makes them.
 
-## The check
+## Run the cases
 
-The `componentsFixtures` task checks each case with a reader of its own,
-independent of every implementation. It reads each jar's bytes directly
-rather than through `java.util.zip.ZipFile`, which checks neither a local header's name nor an
-entry's CRC-32, and it reads each class with a class file reader of
-its own, which finds a class of the platform through the platform class loader. The check:
+Run the component loading tests from `engine/` with Java 25.
 
-- it works out the load findings from the case's files, with the order of
-  `R-COMP-64` and `R-COMP-28`, and a case with `findings.txt` lists exactly those findings when
-  there are any;
-- a case that cites `R-COMP-167` lists exactly the class scan messages its classes give, rendered
-  from the finding catalog with one example per broken class rule, in `class-refusals.txt`;
-- in a case whose files give load findings, each class entry of each readable jar under
-  `.ae/components` is empty or has the major version 65535;
-- each class and member of the allow-list is named by some class that the check reads;
-- a case with `registrations.txt` or `thrown.txt`, or whose `findings.txt` lists other findings,
-  has none of those findings;
-- a registration finding has its expected place and named part; one with cause `kernel_name`
-  names a kernel block type, and one with cause
-  `duplicate` names a `Name` that is no kernel block type;
-- no component refused by `R-COMP-37` has a registration finding;
-- the lines of `findings.txt` and `registrations.txt` are in the order of `R-COMP-49` and
-  `R-COMP-46`, none twice, and `thrown.txt` lists at least one binary name;
-- a registration names a `Name` that is no kernel block type and a component the lock names;
-- a case cites each requirement whose rule its findings show broken, and every requirement is
-  cited by some case.
+```sh
+./gradlew --daemon --max-workers=2 :engine:conformance --tests '*ComponentsConformanceTest'
+```
 
-It also checks that the codes, names and causes match the finding catalog, that the API packages are exactly the packages
-the API's module exports, and that each class of the allow-list is one the
-platform class loader finds and declares each member the allow-list gives it.
+The test compares the findings in their expected order, including class scan messages for cases
+with `class-refusals.txt`. The `fixtureJarInventory` task checks the archive inventory
+before materialization. The `findingCatalogCheck` task checks expected codes and causes against
+the [finding catalog](../../../../contracts/findings.json). The requirement IDs in the table
+index behaviors such as finding order (`R-COMP-64`, `R-COMP-28`) and entry class refusal
+(`R-COMP-37`).
 
 ## Cases
 
@@ -221,7 +205,7 @@ platform class loader finds and declares each member the allow-list gives it.
 | `rule-unknown-kind` | A rule for `beam` declared before the component registers `beam` | `R-COMP-142` |
 | `rule-duplicate` | Three rules named `low` for one element kind, which give one finding | `R-COMP-143`, `R-COMP-147` |
 | `rules-declared` | Rules named `low` and `high` for `beam`, with margins 1 and 16, and a rule named `low` for `arch`, with margin 8, which the load accepts, so the margins 1 and 16 and one rule name for two kinds are not refused (`R-EXTRULE-8`) | `R-COMP-46`, `R-COMP-120` |
-| `shapes-legacy-member` | A component of API level `0.5.0` whose kind declares its members with the two-part `Member` constructor, which the load accepts at level `0.5.10`, and whose members are required | `R-COMP-16`, `R-COMP-46` |
+| `shapes-legacy-member` | A component that declares API level `0.5.0` loads and registers required members declared with the two-argument `Member` constructor | `R-COMP-16`, `R-COMP-46` |
 | `shapes-optional-choice` | A component of API level `0.5.3` whose kind declares an optional data file, an optional integer, a choice and an optional choice, and whose `lower` tests `has`, reads `choice` as an index and gets an `IllegalStateException` for an absent integer, which the load accepts | `R-COMP-46`, `R-COMP-61` |
 | `shapes-records` | A component of API level `0.5.5` whose kind declares a list of records with a box, an integer, a resource id and a choice for fields and an optional list of records, and whose `lower` reads `count` and `record`, tests `has`, reads each field and finds that a record it is given equals itself and no other view, which the load accepts | `R-COMP-46`, `R-COMP-61` |
 | `shapes-elements` | A component of API level `0.5.7` whose kinds declare a list of element names and an optional element, whose junctions read the facet and feature of each name of the list by index and check their own reads, and whose eight other kinds read through an optional element the design leaves out, testing `has` first or going about the failure by letting it propagate, catching it and returning forms, throwing a refusal, returning a null, throwing a checked exception, throwing an error or returning a part of a role the component did not register, which the load accepts | `R-COMP-46`, `R-COMP-61` |

@@ -66,21 +66,17 @@ phase 1 come before those of phase 2, which are the kinds that declare a read of
 whatever members the blocks hold. The model leaves out an element that reads an element of phase
 2 from phase 1, and an element that reads one with `unsettled_facet`.
 
-The `memberShapesFixtures` task checks each case with a validator of its own, independent of every
-implementation. A conformance run maps a design case to the engine's reader, binder and lowerer
-with the kinds registered in a test component, and compares the findings, the canonical form, the
-answers of each read and the order of the lowerers with the case. It maps a registration case to
-registrations made through the engine's `Registry`.
+## Component loading and lowering
 
-## Fixture jars the implementation adds
-
-No case here needs a jar. The implementation adds these cases to the components fixtures, built
-with `tools/FixtureJars.java`:
+The member shapes cases register their kinds directly. For coverage through a component jar, the
+[components fixtures](../components/README.md#cases) supply the `shapes-legacy-member`,
+`shapes-optional-choice`, `shapes-records` and `shapes-elements` jars through Gradle's
+`fixtureJars` task.
 
 | Case | What it shows |
 |---|---|
-| A component built against `0.5.0` that registers a kind with `new Member(name, type)` | It loads at level `0.5.10`, and its members are required |
-| A component built against `0.5.7` that registers an optional member, a choice, a records member and an element list | It loads, and its kind binds the members |
+| `shapes-legacy-member` declares API level `0.5.0` and registers a kind with `new Member(name, type)` | The component loads, and its members are required |
+| `shapes-optional-choice`, `shapes-records` and `shapes-elements` declare API levels `0.5.3`, `0.5.5` and `0.5.7`, respectively | The components load, and their kinds bind optional members, choices, lists of records and lists of elements |
 | A component whose lowerer reads `has`, `choice`, `count` and `record` | It passes the allow-list, and a record it receives is a guarded proxy |
 | A component whose lowerer reads through an optional element member the design left out, in one kind without catching the failure, in another catching it and returning forms, and in a third throwing a `LoweringRefusal` | All three elements get `AE3003` `dependency`, set no cell, the plan goes on, and an element that reads any of them gets `dependency` |
 | A component whose lowerer reads through an optional element member the design left out, catches the failure, and returns a null, or a list that holds a null (`R-LOWER-33`) | The element gets `AE3003` `dependency` and no other finding, sets no cell, and the plan goes on: no `NullPointerException` ends it |
@@ -90,30 +86,25 @@ with `tools/FixtureJars.java`:
 | A component whose lowerer reads an optional member of type `INTEGER` that the design left out and lets the failure propagate | The plan ends by throwing the `IllegalStateException` (`R-LOWER-31`), and no element is refused |
 | A component whose lowerer tests `has` and skips the read of an optional element member the design left out | Its element is lowered and planned |
 | A component that registers a feature of type `CHOICE` | The load gives `AE8014` `choice_feature` |
+| A component that registers a required feature of type `DATA_FILE` | The load gives `AE8014` `data_file_feature` at the component jar |
 | A component that registers a records member with a `DATA_FILE` field | The load gives `AE8014` `field_type` |
 
-The change that brought optional members and choices built the first row as the components case
-`shapes-legacy-member`, and the optional member and the choice of the second row and the `has` and
-`choice` reads of the third as `shapes-optional-choice`. The change that brought lists of records
-built the records member of the second row and the `count` and `record` reads of the third as
-`shapes-records`, whose lowerer finds that a record it receives equals itself and no other view of
-the same record, which only a guarded proxy does. The change that brought lists of elements built
-the element list of the second row and the rows that need the refusal of an element as
-`shapes-elements`, whose kinds go about a read through an absent optional element in each way the
-rows name, and whose junctions read a list by index and check their own reads. The two rows for an optional member
-the lowerer reads, `INTEGER` and `has`, are run with lowerers registered in
-`OptionalMembersLoweringTest`, since a jar adds nothing to them. The rows for a feature of type
-`CHOICE` and for a records member with a `DATA_FILE` field are run in `ComponentRegistryTest`, which
-packs a component with that declaration at test time and loads it: the components fixture check
-does not know `AE8014` until the run is on, so a jar of either cannot be a components case.
-`MemberShapesRegistrationConformanceTest` checks the registry's refusals and does not load.
+`ShapesComponentTest` loads the legacy member, optional choice and records fixtures. The records
+lowerer checks the identity of a guarded record view. `ElementListsComponentTest` loads
+`shapes-elements` to exercise indexed reads and refusals through absent optional element members.
+`OptionalMembersLoweringTest` registers lowerers directly to exercise reads of absent optional
+members. `ComponentRegistryTest` packs and loads components at test time to check the
+`choice_feature`, `data_file_feature` and `field_type` refusals.
 
 ## Conformance tests
 
-`MemberShapesConformanceTest` in `engine/src/conformance` runs every design case for the syntax
-and canonical form of its design under `language.ebnf`, and each case for the stages its files give
-it: binding, reads, the editor and lowering; `MemberShapesRegistrationConformanceTest` runs the
-registration cases. The reads of a case go through the proxy a component's lowerer is given, so a
+`MemberShapesConformanceTest` runs every design case for syntax and canonical form, and checks
+the binding, reads, editor and lowering results supplied by the case. The grammar lives in
+[`contracts/language.ebnf`](../../../../contracts/language.ebnf).
+`MemberShapesRegistrationConformanceTest` registers the kinds in each registration case and
+checks the refusals in `findings.txt` and which kinds register successfully. See the
+[fixture guide](../README.md#run-the-families-locally) for the command to run both classes.
+The reads of a design case go through the proxy a component's lowerer is given, so a
 record is read as a component reads it, and the lowerers of a lowering case are registered behind
 the proxy a loaded component's are. A case with a lowerer that reads a facet that comes out
 unsettled is lowered with one more element, which sets the ground the publisher stands on, and the
@@ -166,7 +157,7 @@ answers leave that element out.
 | `lower-empty-list` | `R-SHAPE-30`, `R-SHAPE-40` | An empty list has no publisher and counts 0, and a list left out is refused at the count |
 | `lower-cycle` | `R-SHAPE-28` | A list that names its element, or closes a loop, is a cycle |
 | `lower-feature-read` | `R-SHAPE-27` | A name whose kind lacks the feature stops the lowerer |
-| `register-feature-types` | `R-SHAPE-32` | Features of the new types and optional features are refused |
+| `register-feature-types` | `R-SHAPE-32` | Refuses required `CHOICE`, `RECORDS`, `ELEMENTS` and `DATA_FILE` features and optional features. Presence and `NUMBER` checks take precedence over `data_file_feature`. A required data file member is accepted. |
 | `register-choices` | `R-SHAPE-33` | A choice with no value, a repeated value or a value that is no name |
 | `register-records` | `R-SHAPE-34` | A records member with no field, a field that holds a data file or two fields of one name is refused, and optional, number and element name fields are accepted |
 | `register-element-reads` | `R-SHAPE-31` | A read through an element list is accepted and one through another member is refused |

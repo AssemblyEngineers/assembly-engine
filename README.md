@@ -26,6 +26,8 @@ The override affects planning only. The process also uses memory outside the Jav
 | `engine/conformance/fixtures/` | Conformance inputs and expected outputs |
 
 See the [contributor instructions](AGENTS.md) for repository rules and verification.
+Use the [conformance fixture guide](engine/conformance/fixtures/README.md) to look up a
+case or requirement ID, read its expected result, and run its suite locally.
 
 Format and verify the build from `engine/`.
 

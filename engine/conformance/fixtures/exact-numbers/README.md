@@ -64,11 +64,11 @@ A query of `editor.txt` is one of these:
 | `hover <member>` | `type=<TYPE> presence=<required\|optional>` |
 | `range <line:column>` | The range of a diagnostic placed there, `line:column-line:column`: from the place to the end of the token that holds it |
 
-The `exactNumbersFixtures` task checks each case with a validator of its own, independent of every
-implementation. A conformance run maps a design case to the engine's reader, binder and lowerer
-with the kinds registered in a test component, and compares the findings, the canonical form and
-the answers of each read with the case. It maps a registration case to registrations made through
-the engine's `Registry`.
+`ExactNumbersConformanceTest` runs the design cases against the engine's reader, binder and lowerer
+with the kinds registered in a test component. It compares the findings, canonical form and read
+answers with the case. `ExactNumbersRegistrationConformanceTest` runs the registration cases
+through the engine's `Registry`. From `engine/` with Java 25, run both with
+`./gradlew --daemon --max-workers=2 :engine:conformance --tests '*ExactNumbers*'`.
 
 ## Cases that need the member shapes
 
@@ -80,12 +80,13 @@ presence of a member. The conformance run checks all four.
 
 ## Fixture jars
 
-The components fixtures hold the cases that need a jar, built with `tools/FixtureJars.java`:
+The [components fixtures](../components/README.md#cases) provide the jars that Gradle's
+`fixtureJars` task prepares for the loader tests.
 
 | Case | What it shows |
 |---|---|
-| `shapes-legacy-member`, built against `0.5.0` and registering a kind with `new Member(name, type)` | It loads at level `0.5.10` |
-| `numbers-declared`, built against `0.5.6` and registering a kind with `Member.number` | It loads, its kind binds the numbers, and its lowerer reads a number with `Element.number` and rounds it with `floor`, `ceil` and `round`, which passes the allow-list and gives the `Rational`s of the reads cases |
+| `shapes-legacy-member` declares API level `0.5.0` and registers a kind with `new Member(name, type)` | The component loads and registers required members |
+| `numbers-declared` declares API level `0.5.6` and registers a kind with `Member.number` | It loads, its kind binds the numbers, and its lowerer reads a number with `Element.number` and rounds it with `floor`, `ceil` and `round`, which passes the allow-list and gives the `Rational`s of the reads cases |
 | `numbers-wrapping`, whose lowerer adds two numerators near the end of the range | Its result wraps as a `long` does, and the same forms come out on every run |
 | `ComponentRegistryTest` in the engine, which packs a component that registers a feature of type `NUMBER` into a jar | The load gives `AE8015` `number_feature` |
 

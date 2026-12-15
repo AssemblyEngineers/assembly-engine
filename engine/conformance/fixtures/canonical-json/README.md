@@ -23,10 +23,11 @@ A conformance test runs every case of every kind:
 - a refusal: reading `input` refuses it;
 - a fingerprint refusal: reading `fingerprint.txt` as a fingerprint refuses it.
 
-The `canonicalJsonFixtures` task checks each case with a reader and writer of
-its own, independent of every implementation. It also checks that the tables below list exactly the
-case directories, that each requirement a row cites is recognized, and that each
-refusal fails at the stage its row names. It fails when a kind has no cases.
+The `canonicalJsonFixtures` task checks each case with a separate reference reader and writer.
+It checks that the tables below list exactly the case directories, that each row cites IDs
+in [`contracts/canonical-json.ids`](../../../../contracts/canonical-json.ids), and that each
+refusal fails at the stage its row names. It fails when a kind has no cases. The tables and
+golden files describe behavior, and the ID list supplies the allowed keys for the tables.
 
 ## Values
 
