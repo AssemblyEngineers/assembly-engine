@@ -17,6 +17,10 @@ final class TestPipe {
   private final int capacity;
   private final CountDownLatch full;
   private boolean closed;
+  private long bytesWritten;
+  private long readsStarted;
+  // A buffered reader can drain the pipe before handling what it read.
+  private long readAtEmpty = -1;
 
   /// A pipe that holds any number of bytes.
   TestPipe() {
@@ -96,6 +100,21 @@ final class TestPipe {
     return bytes.size();
   }
 
+  synchronized long readsStarted() {
+    return readsStarted;
+  }
+
+  void awaitReadAfter(long previous) throws InterruptedException {
+    TestWait.until(this, () -> readsStarted > previous, "the next pipe read");
+  }
+
+  /// With one reader and a complete frame already written, only a read for a later frame can wait
+  /// beyond this position.
+  synchronized void awaitReadPastWrites() throws InterruptedException {
+    long position = bytesWritten;
+    TestWait.until(this, () -> readAtEmpty >= position, "a pipe read past byte " + position);
+  }
+
   private synchronized void put(byte value) throws IOException {
     if (bytes.size() >= capacity && !closed) {
       full.countDown();
@@ -105,10 +124,16 @@ final class TestPipe {
       throw new IOException("the pipe is closed");
     }
     bytes.addLast(value);
+    bytesWritten++;
     notifyAll();
   }
 
   private synchronized int take() throws IOException {
+    readsStarted++;
+    if (bytes.isEmpty()) {
+      readAtEmpty = bytesWritten;
+      notifyAll();
+    }
     awaitWhile(() -> bytes.isEmpty() && !closed);
     if (bytes.isEmpty()) {
       return -1;

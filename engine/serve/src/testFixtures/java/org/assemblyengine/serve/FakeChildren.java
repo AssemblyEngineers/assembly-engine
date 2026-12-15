@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -24,6 +25,7 @@ final class FakeChildren implements Launcher {
     private final TestPipe toFront = new TestPipe();
     private final ChildChannel channel;
     private final SeedRace race;
+    private final CountDownLatch exitObserved = new CountDownLatch(EXIT_GATE_COUNT);
     private boolean destroyed;
     private volatile CountDownLatch exitGate;
 
@@ -68,6 +70,20 @@ final class FakeChildren implements Launcher {
       return channel;
     }
 
+    long inputReadsStarted() {
+      return toChild.readsStarted();
+    }
+
+    void awaitInputReadAfter(long previous) throws InterruptedException {
+      toChild.awaitReadAfter(previous);
+    }
+
+    /// Waits for the pump to handle the frames already written. Its next read follows the router
+    /// callback even when the router has detached this child and ignores the frame.
+    void awaitOutputHandled() throws InterruptedException {
+      toFront.awaitReadPastWrites();
+    }
+
     /// Opens the child's endpoint with a gate on its reports, instead of the default channel.
     ChildChannel channel(UnaryOperator<OutputStream> reports) {
       return new ChildChannel(toChild.input(), reports.apply(toFront.output()));
@@ -81,6 +97,10 @@ final class FakeChildren implements Launcher {
     /// Whether the front ended this child.
     synchronized boolean destroyed() {
       return destroyed;
+    }
+
+    void awaitDestroyed() throws InterruptedException {
+      TestWait.until(this, () -> destroyed, "the router to destroy the " + role + " process");
     }
 
     /// Ends the child by itself: its output ends, which the front reads as its end.
@@ -108,7 +128,7 @@ final class FakeChildren implements Launcher {
         public int read() throws IOException {
           int value = input.read();
           if (value < 0) {
-            race.pumpEnded.countDown();
+            race.pumpAtEof.complete(Thread.currentThread());
           }
           if (value >= 0 && race.failed.get()) {
             race.awaitPump();
@@ -145,7 +165,15 @@ final class FakeChildren implements Launcher {
     public int waitFor() throws InterruptedException {
       CountDownLatch gate = exitGate;
       if (gate != null) gate.await();
+      exitObserved.countDown();
       return 0;
+    }
+
+    /// The fake process has let the exit waiter return. Router cleanup proceeds separately.
+    void awaitProcessExit() throws InterruptedException {
+      if (!exitObserved.await(TestWait.LIMIT.toMillis(), TimeUnit.MILLISECONDS)) {
+        throw new AssertionError("process exit did not reach its waiter");
+      }
     }
 
     /// Holds process exit after destroy until the test releases it.
@@ -174,6 +202,7 @@ final class FakeChildren implements Launcher {
     public synchronized void destroy() {
       destroyed = true;
       toChild.close();
+      notifyAll();
     }
 
     @Override
@@ -194,7 +223,7 @@ final class FakeChildren implements Launcher {
     final CountDownLatch draining = new CountDownLatch(1);
     final CountDownLatch pump = new CountDownLatch(1);
     final CountDownLatch pumping = new CountDownLatch(1);
-    final CountDownLatch pumpEnded = new CountDownLatch(1);
+    final CompletableFuture<Thread> pumpAtEof = new CompletableFuture<>();
     final AtomicBoolean failed = new AtomicBoolean();
     final AtomicInteger checks = new AtomicInteger();
 
@@ -261,6 +290,7 @@ final class FakeChildren implements Launcher {
     }
     var child = new FakeChild(role, race);
     started.add(child);
+    notifyAll();
     return child;
   }
 
@@ -272,5 +302,16 @@ final class FakeChildren implements Launcher {
   /// The child of a role the front started last.
   synchronized FakeChild last(Role role) {
     return of(role).getLast();
+  }
+
+  synchronized FakeChild awaitFirst(Role role) throws InterruptedException {
+    TestWait.until(this, () -> !of(role).isEmpty(), "the first " + role + " process");
+    return of(role).getFirst();
+  }
+
+  synchronized FakeChild awaitReplacement(FakeChild previous) throws InterruptedException {
+    Role role = previous.role();
+    TestWait.until(this, () -> last(role) != previous, "a replacement " + role + " process");
+    return last(role);
   }
 }

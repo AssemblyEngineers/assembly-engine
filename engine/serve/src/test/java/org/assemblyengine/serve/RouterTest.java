@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -271,14 +270,14 @@ class RouterTest {
   @Test
   void whileTheDocumentsWaitForTheirTextARequestForTheWorkerIsRefused() throws Exception {
     var front = Front.initialized(BOUND);
+    var compile = front.compile();
 
     // The request waits until the compile process has acted on the body before it.
     front.send("not json");
     front.send(request("1", "ae/tool/list", ""));
-    assertEquals("unreadable", front.take(front.compile()));
-    front.compile().channel().resynchronizationTakenWaiting();
-    CompletableFuture<String> change = front.takeLater(front.compile());
-    Front.settle();
+    assertEquals("unreadable", front.take(compile));
+    compile.channel().resynchronizationTakenWaiting();
+    var change = front.ask(compile);
 
     assertEquals(
         List.of(
@@ -288,12 +287,12 @@ class RouterTest {
         front.waiting());
     front.send(notification("textDocument/didChange", "{}"));
     assertEquals(notification("textDocument/didChange", "{}"), Front.within(change::get));
-    front.compile().channel().resynchronized();
-    CompletableFuture<String> _ = front.takeLater(front.compile());
-    Front.settle();
+    compile.channel().resynchronized();
+    var next = front.ask(compile);
     front.send(request("2", "ae/tool/list", ""));
     assertEquals("retained none", front.take(front.worker()));
     assertEquals(request("2", "ae/tool/list", ""), front.take(front.worker()));
+    assertStillWaitingForCompileInput(front, next);
   }
 
   @Test
@@ -308,11 +307,11 @@ class RouterTest {
     front.send(request("0", "ae/tool/list", ""));
     assertEquals(error("0", -32801, "Content modified"), front.waiting().getLast());
     front.compile().channel().resynchronizationTakenDone();
-    CompletableFuture<String> _ = front.takeLater(front.compile());
-    Front.settle();
+    var next = front.ask(front.compile());
     front.send(request("1", "ae/tool/list", ""));
     assertEquals("retained none", front.take(front.worker()));
     assertEquals(request("1", "ae/tool/list", ""), front.take(front.worker()));
+    assertStillWaitingForCompileInput(front, next);
   }
 
   @Test
@@ -321,16 +320,16 @@ class RouterTest {
     front.send("not json");
     assertEquals("unreadable", front.take(front.compile()));
     front.compile().channel().resynchronizationTakenDone();
-    Front.settle();
+    front.compile().awaitOutputHandled();
 
     front.send(request("0", "ae/tool/list", ""));
     assertEquals(error("0", -32801, "Content modified"), front.waiting().getLast());
     assertTrue(front.children.of(Launcher.Role.WORKER).isEmpty());
-    CompletableFuture<String> _ = front.takeLater(front.compile());
-    Front.settle();
+    var next = front.ask(front.compile());
     front.send(request("1", "ae/tool/list", ""));
     assertEquals("retained none", front.take(front.worker()));
     assertEquals(request("1", "ae/tool/list", ""), front.take(front.worker()));
+    assertStillWaitingForCompileInput(front, next);
   }
 
   @Test
@@ -340,18 +339,17 @@ class RouterTest {
     front.send("not json");
     assertEquals("unreadable", front.take(first));
     first.channel().resynchronizationTakenDone();
-    Front.settle();
     first.exit();
-    Front.settle();
+    assertEquals(compileStopped("exited", 120, "{}"), front.await(3).getLast());
 
     front.send(request("0", "ae/tool/list", ""));
     assertEquals("begin initialized", front.take(front.compile()));
     assertEquals("activate", front.take(front.compile()));
-    CompletableFuture<String> _ = front.takeLater(front.compile());
-    Front.settle();
+    var next = front.ask(front.compile());
     assertEquals(1, front.children.of(Launcher.Role.WORKER).size());
     assertEquals("retained none", front.take(front.worker()));
     assertEquals(request("0", "ae/tool/list", ""), front.take(front.worker()));
+    assertStillWaitingForCompileInput(front, next);
   }
 
   @Test
@@ -363,13 +361,11 @@ class RouterTest {
     assertEquals(3, front.waiting().size());
     assertEquals("unreadable", front.take(front.compile()));
     front.compile().channel().resynchronizationTakenDone();
-    Front.settle();
+    front.compile().awaitOutputHandled();
     front.send(request("2", "ae/tool/list", ""));
     assertEquals("retained none", front.take(front.worker()));
     assertEquals(request("2", "ae/tool/list", ""), front.take(front.worker()));
     assertEquals("begin", front.take(front.compile()));
-    CompletableFuture<String> _ = front.takeLater(front.compile());
-    Front.settle();
   }
 
   // Routing and cancels.
@@ -508,13 +504,14 @@ class RouterTest {
   @Test
   void aWorkerHearsTheRetainedSnapshotBeforeTheFirstMessageAfterItChanges() throws Exception {
     var front = Front.initialized(BOUND);
+    var compile = front.compile();
     front.send(request("1", "ae/tool/list", ""));
     var worker = front.worker();
-    front.take(worker);
-    front.take(worker);
+    assertEquals("retained none", front.take(worker));
+    assertEquals(request("1", "ae/tool/list", ""), front.take(worker));
 
-    front.compile().channel().bound(1, "abc", RouterRestartTest.checkpoint("abc"));
-    Thread.sleep(200);
+    compile.channel().bound(1, "abc", RouterRestartTest.checkpoint("abc"));
+    compile.awaitOutputHandled();
     front.send(request("2", "ae/tool/list", ""));
     front.send(request("3", "ae/tool/list", ""));
 
@@ -553,7 +550,7 @@ class RouterTest {
     first.channel().compileStarted(1, java.util.Map.of("a.ae", 3));
     front.send(notification("textDocument/didChange", "{}"));
     front.send(request("2", "textDocument/hover", "{}"));
-    Thread.sleep(200);
+    first.awaitOutputHandled();
 
     front.send(padded("3", "textDocument/hover", (int) BOUND));
 
@@ -674,7 +671,7 @@ class RouterTest {
 
     front.reply(first, result("1", "{\"tools\":[]}"));
     first.channel().bound(1, "abc", RouterRestartTest.checkpoint("abc"));
-    Thread.sleep(300);
+    first.awaitOutputHandled();
 
     assertEquals(3, front.waiting().size());
     front.send(request("4", "ae/tool/list", ""));
@@ -688,6 +685,8 @@ class RouterTest {
     var worker = front.worker();
     front.take(worker);
     front.take(worker);
+    worker.channel().toolCalling(new JsonInteger(FIRST_TOOL_CALL_ID));
+    front.awaitTimers(Duration.ofSeconds(WAIT_TIMEOUT_SECONDS), FIRST_TIMER_COUNT);
     front.reply(worker, result("1", "{\"tools\":[]}"));
     front.await(1);
     front.fire(Duration.ofSeconds(30));
@@ -765,7 +764,7 @@ class RouterTest {
       worker.releaseExit();
     }
     assertEquals(workerStopped("tool_failure"), front.read());
-    var replacement = awaitReplacement(front, worker);
+    var replacement = front.children.awaitReplacement(worker);
     front.delivery(replacement);
     assertEquals(request("3", "ae/tool/list", ""), front.take(replacement));
     front.router.finish();
@@ -776,7 +775,7 @@ class RouterTest {
     var front = Front.initialized(BOUND);
     var compile = front.compile();
     compile.channel().bound(INITIAL_COMPILE_GENERATION, "A", loadedCheckpoint("A", "a"));
-    Front.settle();
+    compile.awaitOutputHandled();
     front.send(request("1", "ae/tool/begin", "{}"));
     var worker = front.worker();
     var first = (Delivery.Retained) front.delivery(worker);
@@ -784,6 +783,7 @@ class RouterTest {
     front.take(worker);
 
     compile.channel().bound(2, "B", loadedCheckpoint("B", "b"));
+    compile.awaitOutputHandled();
     worker.channel().toolOpened("1");
     front.reply(
         worker,
@@ -821,7 +821,7 @@ class RouterTest {
     } finally {
       worker.releaseExit();
     }
-    var replacement = awaitReplacement(front, worker);
+    var replacement = front.children.awaitReplacement(worker);
     var heard = (Delivery.Retained) front.delivery(replacement);
     assertEquals(1, heard.load().orElseThrow().sessions());
     assertEquals(
@@ -831,15 +831,6 @@ class RouterTest {
     assertEquals(request("5", "ae/tool/list", ""), front.take(replacement));
     assertEquals(3, front.waiting().size());
     front.router.finish();
-  }
-
-  /// A replacement can launch on the exit thread after the test releases the old process.
-  private static FakeChildren.FakeChild awaitReplacement(Front front, FakeChildren.FakeChild old)
-      throws Exception {
-    return Front.within(() -> {
-      while (front.worker() == old) Thread.sleep(10);
-      return front.worker();
-    });
   }
 
   private static JsonObject loadedCheckpoint(String id, String digit) {
@@ -873,7 +864,7 @@ class RouterTest {
     var front = Front.initialized(BOUND);
     var compile = front.compile();
     compile.channel().bound(1, "A", loadedCheckpoint("A", "a"));
-    Front.settle();
+    compile.awaitOutputHandled();
     String change = notification("textDocument/didChange", "{}");
     front.send(change);
     front.send(request("1", "ae/tool/commit", "{\"session\":\"1\"}"));
@@ -881,13 +872,12 @@ class RouterTest {
 
     assertEquals(change, front.take(compile));
     compile.channel().accepted(buffer("a.ae", NINTH_BUFFER_VERSION));
-    var next = front.takeLater(compile);
-    Front.settle();
+    var next = front.ask(compile);
     var worker = front.worker();
     var heard = (Delivery.Retained) front.delivery(worker);
     assertEquals(List.of(buffer("a.ae", 9)), heard.load().orElseThrow().current().buffers());
     assertEquals(request("1", "ae/tool/commit", "{\"session\":\"1\"}"), front.take(worker));
-    assertFalse(next.isDone());
+    assertStillWaitingForCompileInput(front, next);
   }
 
   @Test
@@ -896,14 +886,14 @@ class RouterTest {
     var compile = front.compile();
     compile.channel().bound(INITIAL_COMPILE_GENERATION, "A", loadedCheckpoint("A", "a"));
     compile.channel().syntaxPublished("a.ae");
-    Front.settle();
+    compile.awaitOutputHandled();
     front.send(request("1", "ae/job/result", "{\"job\":\"x\"}"));
     var worker = front.worker();
     var heard = (Delivery.Retained) front.delivery(worker);
     assertEquals(List.of("a.ae"), heard.load().orElseThrow().current().syntax());
     front.take(worker);
     compile.channel().published("a.ae");
-    Front.settle();
+    compile.awaitOutputHandled();
     front.send(request("2", "ae/job/result", "{\"job\":\"x\"}"));
     heard = (Delivery.Retained) front.delivery(worker);
     assertEquals(List.of(), heard.load().orElseThrow().current().syntax());
@@ -916,7 +906,7 @@ class RouterTest {
       var front = Front.initialized(BOUND, ledger);
       var compile = front.compile();
       compile.channel().bound(INITIAL_COMPILE_GENERATION, "A", loadedCheckpoint("A", "a"));
-      Front.settle();
+      compile.awaitOutputHandled();
       String job = "a".repeat(JOB_IDENTIFIER_LENGTH);
       front.send(request("9", "ae/job/start", "{}"));
       var worker = front.worker();
@@ -936,15 +926,14 @@ class RouterTest {
       front.send(cancel);
       assertEquals(change, front.take(compile));
       compile.channel().accepted(buffer("a.ae", NINTH_BUFFER_VERSION));
-      var next = front.takeLater(compile);
-      Front.settle();
+      var next = front.ask(compile);
       var heard = (Delivery.Retained) front.delivery(worker);
       assertEquals(
           List.of(buffer("a.ae", NINTH_BUFFER_VERSION)),
           heard.load().orElseThrow().current().buffers());
       assertEquals(result, front.take(worker));
       assertEquals(cancel, front.take(worker));
-      assertFalse(next.isDone());
+      assertStillWaitingForCompileInput(front, next);
       front.router.finish();
     }
   }
@@ -971,7 +960,7 @@ class RouterTest {
     var front = Front.initialized(BOUND);
     var compile = front.compile();
     compile.channel().bound(INITIAL_COMPILE_GENERATION, "A", loadedCheckpoint("A", "a"));
-    Front.settle();
+    compile.awaitOutputHandled();
     String change = notification("textDocument/didChange", "{}");
     String result = request("1", "ae/job/result", "{\"job\":\"x\"}");
     String cancel = request("2", "ae/job/cancel", "{\"job\":\"x\"}");
@@ -981,13 +970,22 @@ class RouterTest {
     assertTrue(front.children.of(Launcher.Role.WORKER).isEmpty());
     assertEquals(change, front.take(compile));
     compile.channel().accepted(buffer("a.ae", NINTH_BUFFER_VERSION));
-    var next = front.takeLater(compile);
-    Front.settle();
+    var next = front.ask(compile);
     var worker = front.worker();
     front.delivery(worker);
     assertEquals(result, front.take(worker));
     assertEquals(cancel, front.take(worker));
+    assertStillWaitingForCompileInput(front, next);
+  }
+
+  private static void assertStillWaitingForCompileInput(Front front, CompletableFuture<String> next)
+      throws Exception {
     assertFalse(next.isDone());
+    // The same feeder writes every delivery in order. The outstanding take must receive our
+    // next request, even if an unexpected earlier delivery would still be in transit.
+    String hover = request("7", "textDocument/hover", "{}");
+    front.send(hover);
+    assertEquals(hover, Front.within(next::get));
   }
 
   @Test
@@ -996,7 +994,7 @@ class RouterTest {
       var front = Front.initialized(BOUND, ledger);
       var compile = front.compile();
       compile.channel().bound(INITIAL_COMPILE_GENERATION, "A", loadedCheckpoint("A", "a"));
-      Front.settle();
+      compile.awaitOutputHandled();
       String job = "a".repeat(JOB_IDENTIFIER_LENGTH);
       front.send(request("9", "ae/job/start", "{}"));
       var worker = front.worker();
@@ -1135,9 +1133,13 @@ class RouterTest {
     front.reply(compile, part);
     front.await(3);
     assertFalse(front.router.end().isDone());
+    // Two messages fit. Hold them through a stall, then cross the bound with the next message.
+    assertEquals(part, front.read());
     front.router.writing(front.client.progress());
     front.fire(Duration.ofSeconds(30));
-    front.reply(compile, result("1", "null"));
+    assertTrue(front.client.stalled());
+    assertFalse(front.router.end().isDone());
+    front.reply(compile, part);
 
     assertEquals(new Router.End(1, Router.Drain.DROP), Front.within(front.router.end()::get));
   }
@@ -1225,10 +1227,11 @@ class RouterTest {
   @Test
   void whatAChildSendsAfterExitIsNotWritten() throws Exception {
     var front = Front.initialized(BOUND);
+    var compile = front.compile();
 
     front.send(notification("exit", ""));
-    front.reply(front.compile(), "{\"jsonrpc\":\"2.0\",\"method\":\"ae/resync\"}");
-    Thread.sleep(300);
+    front.reply(compile, "{\"jsonrpc\":\"2.0\",\"method\":\"ae/resync\"}");
+    compile.awaitOutputHandled();
 
     assertEquals(List.of(), front.waiting());
   }
@@ -1271,8 +1274,8 @@ class RouterTest {
     // The buffers the overflow or the end kept from compiling, in path order.
     ran.compile().channel().accepted(buffer("b.ae", 2));
     ran.compile().channel().accepted(buffer("a.ae", 6));
-    Thread.sleep(200);
 
+    // Each pump handles the reports already in its pipe before it tells the router about EOF.
     running.compile().exit();
     ran.compile().exit();
 
@@ -1287,8 +1290,8 @@ class RouterTest {
     front.compile().channel().compileStarted(1, Map.of("a.ae", 1));
     front.compile().channel().compileStarted(2, Map.of("a.ae", 2));
     front.compile().channel().compileEnded(2);
-    Thread.sleep(200);
 
+    // Closing the writer preserves the reports ahead of EOF on the same pipe.
     front.compile().exit();
 
     assertEquals(List.of(compileStopped("exited", 120, "{\"a.ae\":1}")), front.await(1));
@@ -1297,13 +1300,15 @@ class RouterTest {
   @Test
   void aStopNamesNoCompileOfAProcessEndedBeforeIt() throws Exception {
     var front = Front.initialized(BOUND);
-    front.compile().channel().compileStarted(3, Map.of("a.ae", 1));
-    Thread.sleep(200);
+    var first = front.compile();
+    first.channel().compileStarted(3, Map.of("a.ae", 1));
+    first.awaitOutputHandled();
+
     front.send(padded("1", "textDocument/hover", (int) BOUND + 1));
+    assertEquals(compileStopped("overflow", 120, "{\"a.ae\":1}"), front.waiting().get(1));
     var second = front.compile();
     second.channel().compileStarted(1, Map.of("a.ae", 2));
     second.channel().compileEnded(1);
-    Thread.sleep(200);
 
     second.exit();
 
@@ -1401,13 +1406,13 @@ class RouterTest {
   @Test
   void aMoveWhileTheDocumentsWaitForTheirTextGoesToAWorker() throws Exception {
     var front = Front.initialized(BOUND);
+    var compile = front.compile();
     front.send("not json");
     front.send(move("1", "corner", 0));
-    front.take(front.compile());
-    front.compile().channel().resynchronizing();
+    assertEquals("unreadable", front.take(compile));
+    compile.channel().resynchronizing();
 
-    CompletableFuture<String> _ = front.takeLater(front.compile());
-    Front.settle();
+    var next = front.ask(compile);
 
     assertEquals(
         List.of(
@@ -1415,6 +1420,7 @@ class RouterTest {
         front.waiting());
     assertEquals("retained none", front.take(front.worker()));
     assertEquals(move("1", "corner", 0), front.take(front.worker()));
+    assertStillWaitingForCompileInput(front, next);
   }
 
   @Test
@@ -1425,26 +1431,15 @@ class RouterTest {
     front.take(first);
     front.take(first);
     // The worker asks for its next input while its queue is empty, then the queue overflows.
-    CompletableFuture<Void> asked =
-        CompletableFuture.runAsync(
-            () -> {
-              try {
-                first.channel().take();
-              } catch (IOException _) {
-                // The front ends this worker, which ends its pipe inside the read.
-              }
-            },
-            Front.OWN_THREAD);
-    Thread.sleep(200);
+    var asked = front.ask(first);
     front.send(padded("9", "ae/job/list", (int) BOUND + 1));
-    Front.within(asked::get);
+    assertEquals("end", Front.within(asked::get));
 
     front.send(request("3", "ae/tool/list", ""));
     front.send(request("4", "ae/tool/list", ""));
-    var second = front.worker();
+    var second = front.children.awaitReplacement(first);
     front.take(second);
     assertEquals(request("3", "ae/tool/list", ""), front.take(second));
-    Thread.sleep(200);
     front.send(notification("$/cancelRequest", "{\"id\":4}"));
 
     // Request 4 waited in the queue, since the new worker had asked for one input alone.
@@ -1455,8 +1450,10 @@ class RouterTest {
   void aCompileProcessThatEndsBeforeInitializeIsReplacedByTheNextRequestAndBegunOnce()
       throws Exception {
     var front = new Front(BOUND);
-    front.compile().exit();
-    Thread.sleep(200);
+    var first = front.compile();
+    first.exit();
+    // Before initialize the router publishes no stop. Destruction confirms it acted on EOF.
+    first.awaitDestroyed();
 
     front.send(request("1", "initialize", "{\"rootUri\":\"file:///site\"}"));
     front.send(request("2", "textDocument/hover", "{}"));
@@ -1602,7 +1599,7 @@ class RouterTest {
     assertEquals("unreadable", front.take(front.compile()));
 
     front.compile().channel().resynchronized();
-    Thread.sleep(200);
+    front.compile().awaitOutputHandled();
     front.send(request("1", "ae/tool/list", ""));
     assertEquals(error("1", -32801, "Content modified"), front.waiting().getLast());
     assertTrue(front.children.of(Launcher.Role.WORKER).isEmpty());
@@ -1611,11 +1608,11 @@ class RouterTest {
     assertEquals("unreadable", front.take(front.compile()));
     front.compile().channel().resynchronizationTakenDone();
     assertEquals("activate", front.take(front.compile()));
-    CompletableFuture<String> _ = front.takeLater(front.compile());
-    Front.settle();
+    var next = front.ask(front.compile());
     front.send(request("2", "ae/tool/list", ""));
     assertEquals("retained none", front.take(front.worker()));
     assertEquals(request("2", "ae/tool/list", ""), front.take(front.worker()));
+    assertStillWaitingForCompileInput(front, next);
   }
 
   @Test
@@ -1643,7 +1640,7 @@ class RouterTest {
     assertEquals("begin initialized", front.take(front.compile()));
     assertEquals("unreadable", front.take(front.compile()));
     old.channel().resynchronizationTakenDone();
-    Thread.sleep(200);
+    old.awaitOutputHandled();
     front.send(request("9", "ae/tool/list", ""));
     assertEquals(error("9", -32801, "Content modified"), front.waiting().getLast());
     assertTrue(front.children.of(Launcher.Role.WORKER).isEmpty());
@@ -1651,11 +1648,11 @@ class RouterTest {
     assertEquals("unreadable", front.take(front.compile()));
     front.compile().channel().resynchronizationTakenDone();
     assertEquals("activate", front.take(front.compile()));
-    CompletableFuture<String> _ = front.takeLater(front.compile());
-    Front.settle();
+    var next = front.ask(front.compile());
     front.send(request("10", "ae/tool/list", ""));
     assertEquals("retained none", front.take(front.worker()));
     assertEquals(request("10", "ae/tool/list", ""), front.take(front.worker()));
+    assertStillWaitingForCompileInput(front, next);
     front.send(request("8", "shutdown", ""));
     assertEquals(result("8", "null"), front.waiting().getLast());
   }

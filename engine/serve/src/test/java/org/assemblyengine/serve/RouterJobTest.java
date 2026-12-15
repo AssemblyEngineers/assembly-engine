@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -30,11 +31,9 @@ class RouterJobTest {
   private static final int JOB_ID_LENGTH = 64;
   private static final int REQUEST_BUFFER_BYTES = 1000;
   private static final int REGISTERED_JOB_NUMBER = 1;
-  private static final int POLL_INTERVAL_MILLIS = 10;
   private static final int OPERATION_TIMEOUT_SECONDS = 10;
   private static final int ACK_TIMEOUT_MILLIS = 200;
   private static final int EXPECTED_ONE_WORKER = 1;
-  private static final int EXPECTED_TWO_WORKERS = 2;
   private static final int EXPECTED_ONE_MESSAGE = 1;
   private static final int EXPECTED_THREE_MESSAGES = 3;
   private static final int EXPECTED_FOUR_MESSAGES = 4;
@@ -60,10 +59,6 @@ class RouterJobTest {
       front.reply(worker, result("1", "null"));
       front.read();
       worker.exit();
-      Front.within(() -> {
-        while (!worker.destroyed()) Thread.sleep(POLL_INTERVAL_MILLIS);
-        return null;
-      });
       front.read();
       front.send(request("2", "ae/job/discard", "{\"job\":\"" + job + "\"}"));
       var replacement = front.worker();
@@ -130,10 +125,7 @@ class RouterJobTest {
         }
         assertTrue(front.read().contains("\"jobs\":[]"));
         assertFalse(Files.exists(directory));
-        FakeChildren.FakeChild replacement;
-        synchronized (front.router) {
-          replacement = front.worker();
-        }
+        var replacement = front.children.awaitReplacement(worker);
         front.take(replacement);
         assertEquals(lookup, front.take(replacement));
       } finally {
@@ -189,28 +181,18 @@ class RouterJobTest {
       var worker = front.worker();
       front.take(worker);
       front.take(worker);
-      var acknowledged =
-          CompletableFuture.runAsync(
-              () -> {
-                try {
-                  worker.channel().registerJob(new JsonInteger(REGISTERED_JOB_NUMBER), job);
-                } catch (IOException failure) {
-                  throw new CompletionException(failure);
-                }
-              },
-              Front.OWN_THREAD);
+      var acknowledged = registerLater(worker, job);
       assertTrue(entered.await(OPERATION_TIMEOUT_SECONDS, TimeUnit.SECONDS));
-      org.junit.jupiter.api.Assertions.assertThrows(
+      worker.awaitOutputHandled();
+      // The append is gated throughout this observation of the pending acknowledgment.
+      assertThrows(
           TimeoutException.class,
           () -> acknowledged.get(ACK_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS));
       front.send("[]");
       assertTrue(front.read().contains("Invalid Request"));
       worker.delayExit();
       worker.exit();
-      Front.within(() -> {
-        while (!worker.destroyed()) Thread.sleep(POLL_INTERVAL_MILLIS);
-        return null;
-      });
+      worker.awaitDestroyed();
       front.send(request("3", "ae/job/list", ""));
       assertEquals(EXPECTED_ONE_WORKER, front.children.of(Launcher.Role.WORKER).size());
       CompletableFuture<Void> finished = front.router.finishAsync();
@@ -288,10 +270,8 @@ class RouterJobTest {
       assertTrue(entered.await(OPERATION_TIMEOUT_SECONDS, TimeUnit.SECONDS));
       worker.report(
           Controls.jobRegister(new JsonInteger(REGISTERED_JOB_NUMBER), "d".repeat(JOB_ID_LENGTH)));
-      Front.within(() -> {
-        while (!worker.destroyed()) Thread.sleep(POLL_INTERVAL_MILLIS);
-        return null;
-      });
+      worker.awaitOutputHandled();
+      assertTrue(worker.destroyed());
       release.countDown();
       front.router.finishAsync().get(OPERATION_TIMEOUT_SECONDS, TimeUnit.SECONDS);
     } finally {
@@ -303,6 +283,7 @@ class RouterJobTest {
   void replacementWaitsForAppendAndActualExit() throws Exception {
     var entered = new CountDownLatch(LATCH_COUNT);
     var release = new CountDownLatch(LATCH_COUNT);
+    var appended = new CountDownLatch(LATCH_COUNT);
     try (var ledger = JobLedger.open(site)) {
       var front =
           Front.initialized(
@@ -318,6 +299,7 @@ class RouterJobTest {
                   throw new IOException(failure);
                 }
                 owner.register(id);
+                appended.countDown();
               });
       front.send(request("1", "ae/job/start", "{}"));
       var worker = front.worker();
@@ -327,25 +309,22 @@ class RouterJobTest {
           Controls.jobRegister(new JsonInteger(REGISTERED_JOB_NUMBER), "e".repeat(JOB_ID_LENGTH)));
       assertTrue(entered.await(OPERATION_TIMEOUT_SECONDS, TimeUnit.SECONDS));
       worker.delayExit();
-      worker.exit();
-      Front.within(() -> {
-        while (!worker.destroyed()) Thread.sleep(POLL_INTERVAL_MILLIS);
-        return null;
-      });
-      front.send(request("2", "ae/job/list", ""));
-      release.countDown();
-      Front.within(() -> {
-        while (Files.size(site.resolve(".ae/jobs/serve-1")) == 0)
-          Thread.sleep(POLL_INTERVAL_MILLIS);
-        return null;
-      });
-      assertEquals(EXPECTED_ONE_WORKER, front.children.of(Launcher.Role.WORKER).size());
-      worker.releaseExit();
-      Front.within(() -> {
-        while (front.children.of(Launcher.Role.WORKER).size() != EXPECTED_TWO_WORKERS)
-          Thread.sleep(POLL_INTERVAL_MILLIS);
-        return null;
-      });
+      try {
+        worker.exit();
+        assertTrue(front.read().contains("Worker stopped"));
+        front.send(request("2", "ae/job/list", ""));
+        release.countDown();
+        assertTrue(appended.await(OPERATION_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+        assertEquals(EXPECTED_ONE_WORKER, front.children.of(Launcher.Role.WORKER).size());
+        assertTrue(front.waiting().isEmpty());
+      } finally {
+        worker.releaseExit();
+      }
+      assertTrue(front.read().contains("\"jobs\":[]"));
+      var replacement = front.children.awaitReplacement(worker);
+      assertEquals(List.of(worker, replacement), front.children.of(Launcher.Role.WORKER));
+      front.take(replacement);
+      assertEquals(request("2", "ae/job/list", ""), front.take(replacement));
       front.router.finish();
     } finally {
       release.countDown();
@@ -380,19 +359,17 @@ class RouterJobTest {
           Controls.jobRegister(new JsonInteger(REGISTERED_JOB_NUMBER), "f".repeat(JOB_ID_LENGTH)));
       assertTrue(entered.await(OPERATION_TIMEOUT_SECONDS, TimeUnit.SECONDS));
       worker.exit();
-      Front.within(() -> {
-        while (!worker.destroyed()) Thread.sleep(POLL_INTERVAL_MILLIS);
-        return null;
-      });
+      assertTrue(front.read().contains("Worker stopped"));
+      worker.awaitProcessExit();
       front.send(request("2", "ae/job/list", ""));
-      Front.settle();
       assertEquals(EXPECTED_ONE_WORKER, front.children.of(Launcher.Role.WORKER).size());
+      assertTrue(front.waiting().isEmpty());
       release.countDown();
-      Front.within(() -> {
-        while (front.children.of(Launcher.Role.WORKER).size() != EXPECTED_TWO_WORKERS)
-          Thread.sleep(POLL_INTERVAL_MILLIS);
-        return null;
-      });
+      assertTrue(front.read().contains("\"jobs\":[]"));
+      var replacement = front.children.awaitReplacement(worker);
+      assertEquals(List.of(worker, replacement), front.children.of(Launcher.Role.WORKER));
+      front.take(replacement);
+      assertEquals(request("2", "ae/job/list", ""), front.take(replacement));
       front.router.finish();
     } finally {
       release.countDown();
@@ -423,29 +400,26 @@ class RouterJobTest {
       var worker = front.worker();
       front.take(worker);
       front.take(worker);
-      worker.report(
-          Controls.jobRegister(new JsonInteger(REGISTERED_JOB_NUMBER), "a".repeat(JOB_ID_LENGTH)));
+      var acknowledged = registerLater(worker, "a".repeat(JOB_ID_LENGTH));
       assertTrue(entered.await(OPERATION_TIMEOUT_SECONDS, TimeUnit.SECONDS));
       front.reply(worker, result("1", "null"));
-      front.read();
-      release.countDown();
-      Front.settle();
-      front.send(request("3", "ae/tool/list", ""));
-      Front.settle();
-      assertFalse(
-          front.waiting().stream()
-              .anyMatch(
-                  message -> message.contains("\"job\":\"" + "a".repeat(JOB_ID_LENGTH) + "\"")),
-          front.waiting().toString());
-      Front.within(() -> {
-        while (!worker.destroyed()) Thread.sleep(POLL_INTERVAL_MILLIS);
-        return null;
-      });
+      assertEquals(result("1", "null"), front.read());
+      worker.delayExit();
+      try {
+        release.countDown();
+        worker.awaitDestroyed();
+        front.send(request("3", "ae/tool/list", ""));
+        assertTrue(front.waiting().isEmpty());
+      } finally {
+        worker.releaseExit();
+      }
+      assertThrows(
+          ExecutionException.class,
+          () -> acknowledged.get(OPERATION_TIMEOUT_SECONDS, TimeUnit.SECONDS));
       String stopped = front.read();
       assertTrue(stopped.contains("\"jobs\":[]"), stopped);
       front.send(request("2", "ae/job/start", "{}"));
-      var replacement = front.worker();
-      assertTrue(replacement != worker);
+      var replacement = front.children.awaitReplacement(worker);
       front.take(replacement);
       assertEquals(request("3", "ae/tool/list", ""), front.take(replacement));
       assertEquals(request("2", "ae/job/start", "{}"), front.take(replacement));
@@ -483,16 +457,7 @@ class RouterJobTest {
       var worker = front.worker();
       front.take(worker);
       assertEquals(start, front.take(worker));
-      var acknowledged =
-          CompletableFuture.runAsync(
-              () -> {
-                try {
-                  worker.channel().registerJob(new JsonInteger(REGISTERED_JOB_NUMBER), job);
-                } catch (IOException failure) {
-                  throw new CompletionException(failure);
-                }
-              },
-              Front.OWN_THREAD);
+      var acknowledged = registerLater(worker, job);
       assertTrue(entered.await(OPERATION_TIMEOUT_SECONDS, TimeUnit.SECONDS));
       front.reply(worker, result("1", "null"));
       assertEquals(result("1", "null"), front.read());
@@ -597,12 +562,23 @@ class RouterJobTest {
       assertTrue(
           front.await(EXPECTED_FOUR_MESSAGES).getLast().contains("\"jobs\":[\"" + job + "\"]"));
       assertFalse(Files.exists(jobs.resolve(job)));
-      Front.within(() -> {
-        while (front.children.of(Launcher.Role.WORKER).size() < EXPECTED_TWO_WORKERS)
-          Thread.sleep(POLL_INTERVAL_MILLIS);
-        return null;
-      });
+      var replacement = front.children.awaitReplacement(worker);
+      front.take(replacement);
+      front.take(replacement);
+      assertEquals(request("6", "ae/job/list", ""), front.take(replacement));
       front.router.finish();
     }
+  }
+
+  private static CompletableFuture<Void> registerLater(FakeChildren.FakeChild worker, String job) {
+    return CompletableFuture.runAsync(
+        () -> {
+          try {
+            worker.channel().registerJob(new JsonInteger(REGISTERED_JOB_NUMBER), job);
+          } catch (IOException failure) {
+            throw new CompletionException(failure);
+          }
+        },
+        Front.OWN_THREAD);
   }
 }

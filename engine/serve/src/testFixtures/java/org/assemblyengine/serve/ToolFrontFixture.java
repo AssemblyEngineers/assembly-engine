@@ -68,10 +68,10 @@ public final class ToolFrontFixture {
         }
         if (condition == Condition.PENDING_JOB) {
           front.send("not json");
-          front.take(front.compile());
-          front.compile().channel().resynchronizationTakenWaiting();
-          var _ = front.takeLater(front.compile());
-          Front.settle();
+          var compile = front.compile();
+          front.take(compile);
+          compile.channel().resynchronizationTakenWaiting();
+          var _ = front.ask(compile);
           front.read();
           front.read();
         }
@@ -147,11 +147,13 @@ public final class ToolFrontFixture {
           || messages.stream().anyMatch(message -> message.contains("\"edit\""))) {
         throw new AssertionError("failed worker survived or published an edit: " + messages);
       }
-      Front.settle();
-      if (front.children.of(Role.WORKER).size() != 1) {
-        throw new AssertionError("worker recovery was eager");
+      // The stop notice is published during the exit callback, before its launch decision.
+      synchronized (front.router) {
+        if (front.children.of(Role.WORKER).size() != 1) {
+          throw new AssertionError("worker recovery was eager");
+        }
+        front.send(Front.request("3", "ae/tool/list", "{}"));
       }
-      front.send(Front.request("3", "ae/tool/list", "{}"));
       var replacement = front.worker();
       front.take(replacement);
       front.take(replacement);

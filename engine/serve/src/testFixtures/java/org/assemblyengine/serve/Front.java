@@ -20,7 +20,6 @@ import org.assemblyengine.canonical.json.ReadResult;
 /// A front for a test: the router over fake children, timers the test fires by hand, and the client
 /// queue, which nothing writes, so the test reads what waits in it.
 final class Front {
-  private static final Duration WAIT = Duration.ofSeconds(10);
   private static final JobLedger NO_LEDGER = null;
 
   /// Runs each task on a daemon thread of its own. A wait on a pipe may never end, and a test
@@ -91,13 +90,11 @@ final class Front {
     notifyAll();
   }
 
-  synchronized void awaitTimers(Duration delay, int count) throws InterruptedException {
-    int attempts = 0;
-    while (timers.stream().filter(timer -> timer.delay().equals(delay)).count() < count
-        && attempts++ < 10) wait(WAIT.toMillis() / 10);
-    if (timers.stream().filter(timer -> timer.delay().equals(delay)).count() < count) {
-      throw new AssertionError("timer was not scheduled");
-    }
+  void awaitTimers(Duration delay, int count) throws InterruptedException {
+    TestWait.until(
+        this,
+        () -> timers.stream().filter(timer -> timer.delay().equals(delay)).count() >= count,
+        count + " timers with delay " + delay);
   }
 
   /// Runs every timer of this delay that has not run.
@@ -161,10 +158,15 @@ final class Front {
         OWN_THREAD);
   }
 
-  /// Waits until the front has acted on what a child or a client sent from another thread. The
-  /// front acts on each frame as its pump reads it, so a short wait is enough for a test.
-  static void settle() throws InterruptedException {
-    Thread.sleep(200);
+  /// Starts the first take or the next take after an ordinary delivery. The channel reads its input
+  /// only after it writes the entire take control. Waiting for the pump after that read proves the
+  /// router acted on the ask and prior reports, even if no new input is ready.
+  CompletableFuture<String> ask(FakeChildren.FakeChild child) throws InterruptedException {
+    long reads = child.inputReadsStarted();
+    var next = takeLater(child);
+    child.awaitInputReadAfter(reads);
+    child.awaitOutputHandled();
+    return next;
   }
 
   static String describe(Delivery delivery) {
@@ -194,26 +196,24 @@ final class Front {
   }
 
   /// Waits until at least `count` messages wait for the client, and returns them.
-  List<String> await(int count) throws Exception {
-    long rounds = WAIT.toMillis() / 10;
-    for (long round = 0; round < rounds && waiting().size() < count; round++) {
-      Thread.sleep(10);
+  List<String> await(int count) throws InterruptedException {
+    synchronized (client) {
+      TestWait.until(client, () -> client.waiting().size() >= count, count + " client messages");
+      return waiting();
     }
-    if (waiting().size() < count) {
-      throw new AssertionError("expected " + count + " messages for the client, got " + waiting());
-    }
-    return waiting();
   }
 
   /// Waits until the last message waiting for the client is this one, and returns all that wait.
-  List<String> awaitLast(String message) throws Exception {
-    long rounds = WAIT.toMillis() / 10;
-    for (long round = 0;
-        round < rounds && (waiting().isEmpty() || !waiting().getLast().equals(message));
-        round++) {
-      Thread.sleep(10);
+  List<String> awaitLast(String message) throws InterruptedException {
+    synchronized (client) {
+      TestWait.until(client, () -> lastIs(message), "client message " + message);
+      return waiting();
     }
-    return waiting();
+  }
+
+  private boolean lastIs(String message) {
+    var messages = waiting();
+    return !messages.isEmpty() && messages.getLast().equals(message);
   }
 
   /// The client reads the first message waiting for it.
@@ -237,7 +237,7 @@ final class Front {
             },
             OWN_THREAD);
     try {
-      return future.get(WAIT.toMillis(), TimeUnit.MILLISECONDS);
+      return future.get(TestWait.LIMIT.toMillis(), TimeUnit.MILLISECONDS);
     } catch (TimeoutException | ExecutionException failure) {
       future.cancel(true);
       throw new AssertionError("the wait failed or took too long", failure);
