@@ -6,9 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.assemblyengine.engine.core.CapturedWorld.State;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Parsed;
@@ -17,7 +19,7 @@ import org.assemblyengine.world.physics.FloatingComponents;
 import org.assemblyengine.world.physics.Physics;
 import org.junit.jupiter.api.Test;
 
-/// Exercises simultaneous removal against independent physical scenarios.
+/// Exercises simultaneous edits against independent physical scenarios.
 class CapturedPhysicsTest {
   private static final long WEST_COLUMN = 0;
   private static final long EAST_COLUMN = 1;
@@ -102,6 +104,105 @@ class CapturedPhysicsTest {
         List.of(LOWER_FALLING_CELL),
         CapturedPhysics.stranded(
             world(cells), WORLD_FLOOR, registry(), PHYSICS, List.of(UNRELATED_REMOVAL)));
+  }
+
+  @Test
+  void simultaneousTrunkReplacementsPreserveBothCrowns() throws Exception {
+    var eastRoot = at(9, FLOOR_LAYER, WORLD_Z_ORIGIN);
+    var eastTrunk = at(9, LOWER_LAYER, WORLD_Z_ORIGIN);
+    var eastCrown = LOWER_FALLING_CELL;
+    var eastCrownGround = at(FALLING_COLUMN, FLOOR_LAYER, WORLD_Z_ORIGIN);
+    var captured =
+        world(
+            Map.of(
+                LOG_SUPPORT,
+                STONE,
+                LOG_CELL,
+                LOG,
+                LEAF_SUPPORT,
+                STONE,
+                LEAF_CELL,
+                LEAF,
+                eastRoot,
+                STONE,
+                eastTrunk,
+                LOG,
+                eastCrownGround,
+                STONE,
+                eastCrown,
+                LEAF));
+    var oak = registry();
+    var blocks = new HashMap<>(oak.blocks());
+    blocks.put("minecraft:birch_log", blocks.get("minecraft:oak_log"));
+    var registry = new Registry(oak.game(), oak.mods(), blocks);
+    var physics = new HashMap<>(PHYSICS);
+    physics.put("minecraft:birch_log", PHYSICS.get("minecraft:oak_log"));
+    var birch = new State("minecraft:birch_log", Map.of("axis", "y"));
+    var removed = List.of(eastTrunk, LOG_CELL, eastTrunk);
+    var replacements = new LinkedHashMap<Position, State>();
+    replacements.put(eastTrunk, birch);
+    replacements.put(LOG_CELL, birch);
+    assertEquals(
+        List.of(),
+        CapturedPhysics.stranded(captured, WORLD_FLOOR, registry, physics, removed, replacements));
+
+    replacements.put(eastTrunk, new State("minecraft:stone", Map.of()));
+    assertEquals(
+        List.of(eastCrown),
+        CapturedPhysics.stranded(captured, WORLD_FLOOR, registry, physics, removed, replacements));
+    assertEquals(
+        List.of(LEAF_CELL, eastCrown),
+        CapturedPhysics.stranded(captured, WORLD_FLOOR, registry, physics, removed));
+  }
+
+  @Test
+  void aReplacementInTheClearListCanItselfBeUnsupported() throws Exception {
+    var replacement = new State("minecraft:stone", Map.of());
+    assertEquals(
+        List.of(WEST_MIDDLE_CELL),
+        CapturedPhysics.stranded(
+            world(Map.of()),
+            WORLD_FLOOR,
+            registry(),
+            PHYSICS,
+            List.of(WEST_MIDDLE_CELL),
+            Map.of(WEST_MIDDLE_CELL, replacement)));
+  }
+
+  @Test
+  void replacementStatesAndPositionsMustBeKnown() throws Exception {
+    var registry = registry();
+    for (State malformed :
+        List.of(
+            new State("fixture:unregistered", Map.of()),
+            new State("invalid block", Map.of()),
+            new State("minecraft:oak_log", Map.of()),
+            new State("minecraft:oak_log", Map.of("axis", "invalid")),
+            new State("minecraft:oak_log", Map.of("axis", "y", "extra", "true")))) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () ->
+              CapturedPhysics.stranded(
+                  world(Map.of()),
+                  WORLD_FLOOR,
+                  registry,
+                  PHYSICS,
+                  List.of(),
+                  Map.of(WEST_LOWER_CELL, malformed)));
+    }
+    var stone = new State("minecraft:stone", Map.of());
+    var error =
+        assertThrows(
+            IllegalStateException.class,
+            () ->
+                CapturedPhysics.stranded(
+                    world(Map.of()),
+                    WORLD_FLOOR,
+                    registry,
+                    PHYSICS,
+                    List.of(FAR_UNKNOWN_REMOVAL),
+                    Map.of(NEAR_UNKNOWN_REMOVAL, stone)));
+    assertEquals("Unknown cell at 40,1,0", error.getMessage());
   }
 
   private static Content block(String name) {

@@ -1,7 +1,6 @@
 package org.assemblyengine.cli;
 
 import java.io.IOException;
-import java.util.Objects;
 import java.util.Optional;
 import org.assemblyengine.authoring.AuthoringParts;
 import org.assemblyengine.authoring.Catalog;
@@ -12,7 +11,6 @@ import org.assemblyengine.engine.core.CapturedSolverInputs;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.extension.api.Name;
-import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.serve.ToolBinding;
 
 /// One solver and its problem pinned to the same retained binding and generation.
@@ -173,20 +171,6 @@ record WorkerSolve(
   /// Adapts the selected element and its directly named elements from this capture.
   static Optional<WorkerProblem> problem(Capture capture, EditorResult.Element target) {
     var inputs = capture.inputs();
-    return WorkerProblem.create(
-        capture.binding(),
-        target,
-        inputs.world(),
-        removed -> {
-          Objects.requireNonNull(removed).forEach(Objects::requireNonNull);
-          var cells =
-              removed.stream()
-                  .map(position ->
-                      new CapturedSolverInputs.Cell(position.x(), position.y(), position.z()))
-                  .toList();
-          return inputs.stranded().apply(cells).stream()
-              .map(cell -> new Position(cell.x(), cell.y(), cell.z()))
-              .toList();
-        });
+    return WorkerProblem.create(capture.binding(), target, inputs.world(), inputs.physicalCheck());
   }
 }

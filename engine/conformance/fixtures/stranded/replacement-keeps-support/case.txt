@@ -1,0 +1,14 @@
+box 0 0 0 15 15 15
+floor 0
+cell 0 0 0 stone
+cell 0 1 0 log
+cell 1 0 0 stone
+cell 1 1 0 leaf
+cell 4 0 0 stone
+cell 4 1 0 log
+cell 5 0 0 stone
+cell 5 1 0 leaf
+remove 4 1 0
+remove 0 1 0
+replace 4 1 0 crosswise-log
+replace 0 1 0 crosswise-log

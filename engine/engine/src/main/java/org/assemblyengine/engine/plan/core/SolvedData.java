@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CanonicalStream;
 import org.assemblyengine.canonical.json.CanonicalStream.NotCanonical;
@@ -21,11 +22,13 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.core.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.core.CapturedWorld;
 import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.PeerAreaIntersections;
 import org.assemblyengine.engine.core.SolveInputs;
 import org.assemblyengine.engine.core.SolveInputs.AreaObservation;
+import org.assemblyengine.engine.core.StrandedQueries;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
 import org.jspecify.annotations.Nullable;
@@ -57,7 +60,7 @@ public final class SolvedData {
 
   /// A view over captured file bytes: validation reads only the context, never copies the payload.
   public static final class Envelope {
-    private final Header header;
+    private final Context context;
     private final WorldObservations.Comparison comparison;
     private final byte[] file;
     private final int payloadStart;
@@ -65,8 +68,8 @@ public final class SolvedData {
     /// Holds the checked header and a slice of the compile-owned file until a lowerer needs its
     /// payload.
     private Envelope(
-        Header header, WorldObservations.Comparison comparison, byte[] file, int payloadStart) {
-      this.header = header;
+        Context context, WorldObservations.Comparison comparison, byte[] file, int payloadStart) {
+      this.context = context;
       this.comparison = comparison;
       this.file = file;
       this.payloadStart = payloadStart;
@@ -74,22 +77,22 @@ public final class SolvedData {
 
     /// Returns the validated base context fields.
     public JsonObject constraints() {
-      return header.constraints();
+      return context.constraints();
     }
 
     /// Returns the observed area scope and projection, including an observed empty projection.
     public Optional<AreaObservation> areas() {
-      return header.areas();
+      return context.areas();
     }
 
     /// Replays each captured intersection query against the current peer declarations and boxes.
     public boolean areaIntersectionsMatch(EditorResult.SolvedBinding binding, String target) {
-      return header.intersections().map(queries -> queries.matches(binding, target)).orElse(true);
+      return context.intersections().map(queries -> queries.matches(binding, target)).orElse(true);
     }
 
     /// Compares fallback evidence after the base context has matched.
     public boolean settingDefaultsMatch(EditorResult.Metadata metadata, Set<String> ownComponents) {
-      return header.settingDefaults().matches(metadata, ownComponents);
+      return context.settingDefaults().matches(metadata, ownComponents);
     }
 
     /// Whether every replayed world value matches the selected snapshot.
@@ -103,12 +106,18 @@ public final class SolvedData {
     }
   }
 
-  /// The context data retained across world rows and the wire shape that follows it.
-  private record Header(
+  /// Binding observations remain available after the snapshot observations have been compared.
+  private record Context(
       JsonObject constraints,
       Optional<AreaObservation> areas,
       Optional<PeerAreaIntersections> intersections,
-      SettingDefaults settingDefaults,
+      SettingDefaults settingDefaults) {}
+
+  /// Replacement requests can be large. Retain their verdict in the envelope and release the
+  /// decoded edits after replay.
+  private record Header(
+      Context context,
+      Optional<Predicate<PhysicalCheck>> strandedQueries,
       boolean hasWorld,
       Token tail) {}
 
@@ -156,16 +165,29 @@ public final class SolvedData {
         if (tail != Token.KEY) throw invalid();
         field(input, "world", Token.START_ARRAY);
         Token first = input.next();
-        if (header.areas().isEmpty() && first == Token.END_ARRAY) throw invalid();
+        if (header.context().areas().isEmpty() && first == Token.END_ARRAY) throw invalid();
         comparison = new WorldObservations(input, world).read(first);
         tail = input.next();
       }
       if (tail != Token.END_OBJECT) throw invalid();
       require(input, Token.END);
-      return Optional.of(new Envelope(header, comparison, bytes, end));
+      if (comparison == WorldObservations.Comparison.MATCH
+          && world != null
+          && !matchesStrandedQueries(header, world)) {
+        comparison = WorldObservations.Comparison.STALE;
+      }
+      return Optional.of(new Envelope(header.context(), comparison, bytes, end));
     } catch (NotCanonical | InvalidContext invalid) {
       return Optional.empty();
     }
+  }
+
+  /// Only a saved replacement query needs an available physical check in the current capture.
+  private static boolean matchesStrandedQueries(Header header, CapturedWorld world) {
+    return header
+        .strandedQueries()
+        .map(replay -> world.physicalCheck().filter(replay).isPresent())
+        .orElse(true);
   }
 
   /// Checks the header before snapshot access so a snapshot fault is never classified as bad data.
@@ -196,11 +218,19 @@ public final class SolvedData {
         defaults = Optional.of(SettingDefaults.read(input, candidates));
         tail = input.next();
       }
+      Optional<Predicate<PhysicalCheck>> strandedQueries = Optional.empty();
+      if (tail == Token.KEY && input.string().equals("strandedQueries")) {
+        require(input, Token.START_ARRAY);
+        strandedQueries = Optional.of(StrandedQueries.read(input));
+        tail = input.next();
+      }
       return new Header(
-          constraints,
-          areas,
-          intersections,
-          new SettingDefaults(Map.copyOf(candidates), defaults),
+          new Context(
+              constraints,
+              areas,
+              intersections,
+              new SettingDefaults(Map.copyOf(candidates), defaults)),
+          strandedQueries,
           hasWorld,
           tail);
     } catch (IllegalArgumentException

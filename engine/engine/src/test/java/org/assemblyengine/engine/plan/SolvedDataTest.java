@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.plan.core.SolvedData;
 import org.junit.jupiter.api.Test;
@@ -90,6 +91,30 @@ class SolvedDataTest {
           assertThrows(IllegalStateException.class, () -> Engine.solvedPayload(invalid, "solved"))
               .getMessage());
     }
+  }
+
+  @Test
+  void refusesMalformedReplacementObservations() {
+    String digest = "\"" + Fingerprint.of(new byte[] {0}).text() + "\"";
+    String replacements = "[[[0,1,0],[\"minecraft:stone\",{}]]]";
+    String row = "[[[]," + replacements + "]," + digest + "]";
+    assertTrue(SolvedData.read(withStrandedQueries("[" + row + "]")).isPresent());
+    for (String malformed :
+        List.of(
+            "[]",
+            "[" + row + "," + row + "]",
+            "[[[[],[]]," + digest + "]]",
+            "[[[[[0,1,0]]," + replacements + "]," + digest + "]]",
+            "[[[[]," + replacements + "],\"invalid\"]]")) {
+      assertTrue(SolvedData.read(withStrandedQueries(malformed)).isEmpty(), malformed);
+    }
+  }
+
+  private static byte[] withStrandedQueries(String queries) {
+    String base = new String(CONTEXT, StandardCharsets.UTF_8);
+    return SolvedData.write(
+        bytes(base.substring(0, base.length() - 1) + ",\"strandedQueries\":" + queries + "}"),
+        new byte[0]);
   }
 
   @Test

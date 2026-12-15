@@ -1,7 +1,9 @@
 package org.assemblyengine.engine.core;
 
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import org.assemblyengine.engine.core.CapturedSolverInputs.PhysicalCheck;
 
 /// The read-only world of one retained snapshot selection.
 public interface CapturedWorld {
@@ -9,6 +11,7 @@ public interface CapturedWorld {
   record State(String block, Map<String, String> properties) {
     /// Retains the immutable properties of the captured cell.
     public State {
+      Objects.requireNonNull(block);
       properties = Map.copyOf(properties);
     }
   }
@@ -24,6 +27,11 @@ public interface CapturedWorld {
 
   /// Returns the stored biome id, or empty when no captured biome covers the position.
   Optional<String> biome(int x, int y, int z);
+
+  /// The physical check when this world has the captured inputs needed for replay.
+  default Optional<PhysicalCheck> physicalCheck() {
+    return Optional.empty();
+  }
 
   /// Describes an unknown cell identically for all authoring reads.
   static IllegalStateException unknown(int x, int y, int z) {

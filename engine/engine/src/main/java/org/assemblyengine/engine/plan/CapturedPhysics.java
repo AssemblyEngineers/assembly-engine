@@ -7,12 +7,19 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.assemblyengine.engine.core.CapturedSolverInputs;
+import org.assemblyengine.engine.core.CapturedSolverInputs.Cell;
+import org.assemblyengine.engine.core.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.core.CapturedWorld;
+import org.assemblyengine.engine.core.CapturedWorld.State;
 import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.plan.core.WorldFaults;
+import org.assemblyengine.engine.plan.core.WriteCell;
 import org.assemblyengine.engine.registry.ComponentRegistry;
+import org.assemblyengine.engine.registry.Loaded;
 import org.assemblyengine.engine.store.SnapshotLoad;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
@@ -27,33 +34,65 @@ import org.jspecify.annotations.Nullable;
 
 /// Rebuilds the physics operation from the same retained generation as the solver parts.
 public final class CapturedPhysics {
-  private static final Content AIR = new Content.Plain("minecraft:air", Map.of());
-
   private CapturedPhysics() {}
 
   /// The world with no selected snapshot.
   public static CapturedWorld absentWorld() {
-    return new World(_ -> Optional.empty(), _ -> Optional.empty());
+    return emptyWorld(CapturedPhysics::absent);
+  }
+
+  private static CapturedWorld emptyWorld(@Nullable PhysicalCheck check) {
+    return new World(_ -> Optional.empty(), _ -> Optional.empty(), Optional.ofNullable(check));
   }
 
   /// Adapts a stored snapshot view without composing planned changes.
   public static CapturedWorld world(SnapshotView view) {
-    return new World(view::read, view::biomeAt);
+    return new World(view::read, view::biomeAt, Optional.empty());
+  }
+
+  /// Source inspection may use the snapshot without having the registry for a physical check.
+  static CapturedWorld planningWorld(StoredInputs.Selection selection, Loaded components) {
+    if (selection.snapshot().isEmpty()) return absentWorld();
+    if (!(selection.snapshot().orElseThrow().outcome() instanceof Outcome.Done(var load))) {
+      return emptyWorld(null);
+    }
+    return planningWorld(
+        load.snapshot(),
+        selection.registryInput().map(StoredInputs.RegistryInput::registry).orElse(null),
+        components);
+  }
+
+  /// The full planning pass has both selected inputs.
+  static CapturedWorld planningWorld(StoredInputs.Loaded stored, Loaded components) {
+    return planningWorld(stored.snapshot(), stored.registry(), components);
+  }
+
+  /// A snapshot on its own can replay cell and biome observations.
+  static CapturedWorld planningWorld(SnapshotTiles snapshot) {
+    return new PlanningView(snapshot).world(null);
   }
 
   /// Indexes the planning snapshot only if there is a world observation to replay.
-  static CapturedWorld planningWorld(SnapshotTiles snapshot) {
+  private static CapturedWorld planningWorld(
+      SnapshotTiles snapshot, @Nullable Registry registry, Loaded components) {
     var planning = new PlanningView(snapshot);
-    return new World(at -> planning.view().read(at), at -> planning.view().biomeAt(at));
+    if (registry == null) return planning.world(null);
+    return planning.world((removed, replacements) ->
+        planning.check(registry, components).stranded(removed, replacements));
   }
 
   /// The planner's snapshot view, indexed on demand and shared by all replayed reads.
   private static final class PlanningView {
     private final SnapshotTiles snapshot;
     private @Nullable SnapshotView indexed;
+    private @Nullable PhysicalCheck physical;
 
     private PlanningView(SnapshotTiles snapshot) {
       this.snapshot = snapshot;
+    }
+
+    private World world(@Nullable PhysicalCheck check) {
+      return new World(at -> view().read(at), at -> view().biomeAt(at), Optional.ofNullable(check));
     }
 
     /// Builds the shared index at the first captured cell or biome lookup.
@@ -65,10 +104,23 @@ public final class CapturedPhysics {
       }
       return view;
     }
+
+    /// Legacy solved files need neither a physical rule map nor a replay of the rules.
+    private PhysicalCheck check(Registry registry, Loaded components) {
+      PhysicalCheck check = physical;
+      if (check == null) {
+        check = physicalCheck(this::view, registry, physics(components));
+        physical = check;
+      }
+      return check;
+    }
   }
 
   /// Projects captured cells and their biomes without exposing block entity payloads.
-  private record World(FloatingComponents.World cells, Function<Position, Optional<String>> biomes)
+  private record World(
+      FloatingComponents.World cells,
+      Function<Position, Optional<String>> biomes,
+      Optional<PhysicalCheck> physicalCheck)
       implements CapturedWorld {
     @Override
     public String block(int x, int y, int z) {
@@ -103,7 +155,8 @@ public final class CapturedPhysics {
     if (constraints.world().isEmpty()) return Optional.empty();
     if (constraints.world().orElseThrow() instanceof EditorResult.WorldSelection.Absent) {
       return Optional.of(
-          new CapturedSolverInputs(generation.parts(), absentWorld(), CapturedPhysics::absent));
+          new CapturedSolverInputs(
+              generation.parts(), absentWorld(), removed -> absent(removed, Map.of())));
     }
     if (constraints.registry().isEmpty()
         || !(constraints.registry().orElseThrow()
@@ -117,29 +170,49 @@ public final class CapturedPhysics {
     var snapshot = SnapshotLoad.restore(selected.path(), files);
     if (snapshot.isEmpty()) return Optional.empty();
     var view = new SnapshotView(snapshot.orElseThrow().snapshot());
-    var physics = new LinkedHashMap<String, Physics>();
-    generation
-        .loaded()
-        .families()
-        .forEach(family -> family.physics().ifPresent(value -> physics.put(family.block(), value)));
+    var check = physicalCheck(() -> view, registry.value(), physics(generation.loaded()));
+    var world = new World(view::read, view::biomeAt, Optional.of(check));
     return Optional.of(
         new CapturedSolverInputs(
-            generation.parts(),
-            world(view),
-            removed -> {
-              Objects.requireNonNull(removed).forEach(Objects::requireNonNull);
-              var positions =
-                  removed.stream().map(cell -> new Position(cell.x(), cell.y(), cell.z())).toList();
-              return stranded(view::read, view.floorY(), registry.value(), physics, positions)
-                  .stream()
-                  .map(position ->
-                      new CapturedSolverInputs.Cell(position.x(), position.y(), position.z()))
-                  .toList();
-            }));
+            generation.parts(), world, removed -> check.stranded(removed, Map.of())));
   }
 
-  private static List<CapturedSolverInputs.Cell> absent(List<CapturedSolverInputs.Cell> removed) {
+  /// Uses the same block pack declarations in planning and in the retained worker.
+  private static Map<String, Physics> physics(Loaded components) {
+    var physics = new LinkedHashMap<String, Physics>();
+    components
+        .families()
+        .forEach(family -> family.physics().ifPresent(value -> physics.put(family.block(), value)));
+    return Map.copyOf(physics);
+  }
+
+  /// Converts the engine's exported cell types without requiring the extension API at that
+  /// boundary.
+  private static PhysicalCheck physicalCheck(
+      Supplier<SnapshotView> snapshot, Registry registry, Map<String, Physics> physics) {
+    return (removed, replacements) -> {
+      var clears = List.copyOf(removed).stream().map(CapturedPhysics::position).toList();
+      var states = new LinkedHashMap<Position, State>();
+      replacements.forEach((at, state) -> states.put(position(at), state));
+      var view = snapshot.get();
+      return stranded(view::read, view.floorY(), registry, physics, clears, states).stream()
+          .map(at -> new Cell(at.x(), at.y(), at.z()))
+          .toList();
+    };
+  }
+
+  private static Position position(Cell at) {
+    return new Position(at.x(), at.y(), at.z());
+  }
+
+  /// Retains input validation and distinguishes absent data from a known empty edit.
+  private static List<Cell> absent(List<Cell> removed, Map<Cell, State> replacements) {
     Objects.requireNonNull(removed).forEach(Objects::requireNonNull);
+    Objects.requireNonNull(replacements)
+        .forEach((cell, state) -> {
+          Objects.requireNonNull(cell);
+          Objects.requireNonNull(state);
+        });
     throw new IllegalStateException("No stored snapshot");
   }
 
@@ -150,27 +223,79 @@ public final class CapturedPhysics {
       Registry registry,
       Map<String, Physics> physics,
       List<Position> removed) {
-    Objects.requireNonNull(removed).forEach(Objects::requireNonNull);
-    var footprint = new TreeSet<Position>(removed);
-    for (Position position : footprint) {
-      if (before.at(position).isEmpty()) throw unknown(position);
-    }
-    if (footprint.isEmpty()) return List.of();
+    return stranded(before, floorY, registry, physics, removed, Map.of());
+  }
+
+  /// Every edited position is a write for the physical rules, including replacements at clears.
+  static List<Position> stranded(
+      FloatingComponents.World before,
+      long floorY,
+      Registry registry,
+      Map<String, Physics> physics,
+      List<Position> removed,
+      Map<Position, State> replacements) {
+    var clears = List.copyOf(removed);
+    var states = Map.copyOf(replacements);
+    var overlay = checkedOverlay(before, registry, clears, states);
+    if (overlay.isEmpty()) return List.of();
     FloatingComponents.World after =
-        position -> footprint.contains(position) ? Optional.of(AIR) : before.at(position);
+        position -> {
+          var replacement = overlay.get(position);
+          return replacement == null ? before.at(position) : Optional.of(replacement);
+        };
     var setters = new LinkedHashMap<Position, String>();
-    footprint.forEach(position -> setters.put(position, "removed"));
+    overlay.keySet().forEach(position -> setters.put(position, "edit"));
     var evaluation = new PhysicsRules.Evaluation(physics, Map.of(), setters);
     var result = new TreeSet<Position>();
-    FloatingComponents.newlyFloating(before, after, floorY, footprint).forEach(result::addAll);
+    FloatingComponents.newlyFloating(before, after, floorY, overlay.keySet())
+        .forEach(result::addAll);
     PhysicsRules.falling(after, registry, evaluation).values().forEach(result::addAll);
     PhysicsRules.decaying(before, after, evaluation).values().forEach(result::addAll);
-    result.removeAll(footprint);
+    for (Position position : clears) {
+      if (!states.containsKey(position)) result.remove(position);
+    }
     return List.copyOf(result);
   }
 
+  /// Checks knownness and replacement states in footprint order before the rules see any edit.
+  private static Map<Position, Content> checkedOverlay(
+      FloatingComponents.World before,
+      Registry registry,
+      List<Position> clears,
+      Map<Position, State> replacements) {
+    var footprint = new TreeSet<>(clears);
+    footprint.addAll(replacements.keySet());
+    var overlay = new LinkedHashMap<Position, Content>();
+    for (Position position : footprint) {
+      if (before.at(position).isEmpty()) throw unknown(position);
+      var state = replacements.get(position);
+      overlay.put(position, state == null ? WriteCell.AIR : exact(registry, position, state));
+    }
+    return overlay;
+  }
+
+  /// An unregistered or incomplete state cannot enter the overlay as apparent support.
+  private static Content exact(Registry registry, Position position, State state) {
+    var family = registry.blocks().get(state.block());
+    if (family == null) {
+      throw new IllegalArgumentException(
+          "Unregistered replacement block at " + coordinates(position) + ": " + state.block());
+    }
+    var properties = family.states().properties();
+    if (!properties.keySet().equals(state.properties().keySet())
+        || !properties.entrySet().stream()
+            .allMatch(entry -> entry.getValue().contains(state.properties().get(entry.getKey())))) {
+      throw new IllegalArgumentException(
+          "Invalid exact replacement state at " + coordinates(position) + ": " + state.block());
+    }
+    return new Content.Plain(state.block(), state.properties());
+  }
+
   private static IllegalStateException unknown(Position position) {
-    return new IllegalStateException(
-        "Unknown cell at " + position.x() + "," + position.y() + "," + position.z());
+    return new IllegalStateException("Unknown cell at " + coordinates(position));
+  }
+
+  private static String coordinates(Position position) {
+    return position.x() + "," + position.y() + "," + position.z();
   }
 }

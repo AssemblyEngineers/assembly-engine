@@ -2,11 +2,13 @@ package org.assemblyengine.authoring.api;
 
 import java.nio.ByteBuffer;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Setting;
 import org.assemblyengine.extension.api.rule.WorldView;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -87,6 +89,37 @@ public interface Problem extends ProblemWorld {
   /// The cells that would be left unsupported if the given cells were cleared, by the kernel's
   /// physical rules over [#world()], in the order of [Position].
   List<Position> stranded(List<Position> removed);
+
+  /// The cells left unsupported by one simultaneous edit of [#world()], using the same floating,
+  /// falling and decay rules as [#stranded(List)]. Every removed or replaced position belongs to
+  /// the edit, even if the final state equals the captured state. A replacement at a removed
+  /// position takes precedence over clearing it. A replaced cell can itself be reported if its
+  /// final state is unsupported.
+  ///
+  /// The Engine evaluates the edit against the immutable stored snapshot. It records replacement
+  /// queries, including empty results, and a saved solve becomes stale if replay changes what the
+  /// solver observed. The check does not authorize an edit or validate a plan. With no replacements
+  /// this is the removal-only check.
+  ///
+  /// @param removed the positions to clear, in any order and with duplicates allowed
+  /// @param replacements the final state at each replacement position, in any order. Each block
+  ///   must be registered in the capture, with every property supplied at a legal value. The check
+  ///   never fills in default properties.
+  /// @return the distinct unsupported cells in [Position] order, in an unmodifiable list
+  /// @throws NullPointerException if either input or any position or state is null
+  /// @throws IllegalArgumentException if a replacement is not an exact state in the captured
+  ///   registry
+  /// @throws IllegalStateException if there is no stored snapshot or any edited position is unknown
+  /// @throws UnsupportedOperationException if replacements are supplied to an implementation that
+  ///   only supports removals
+  /// @since 0.2.3
+  default List<Position> stranded(List<Position> removed, Map<Position, BlockState> replacements) {
+    var clears = List.copyOf(removed);
+    if (!Map.copyOf(replacements).isEmpty()) {
+      throw new UnsupportedOperationException("Replacement queries are not supported");
+    }
+    return List.copyOf(stranded(clears));
+  }
 
   /// Captured component-wide and element-owned files, in code point order of their relative paths.
   List<StoreName> storeNames();

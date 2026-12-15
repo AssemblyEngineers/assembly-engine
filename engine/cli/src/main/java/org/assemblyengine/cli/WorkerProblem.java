@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
-import java.util.function.Function;
 import org.assemblyengine.authoring.SiteSettings;
 import org.assemblyengine.authoring.api.ElementArea;
 import org.assemblyengine.authoring.api.ElementAreaPath;
@@ -27,13 +26,17 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.core.CapturedSolverInputs.Cell;
+import org.assemblyengine.engine.core.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.core.CapturedWorld;
 import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.PeerAreaIntersections;
 import org.assemblyengine.engine.core.SolveInputs;
+import org.assemblyengine.engine.core.StrandedQueries;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Setting;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.serve.ToolBinding;
@@ -47,7 +50,8 @@ final class WorkerProblem implements Problem {
   private final WorkerSnapshot world;
   private final Box bounds;
   private final List<Box> protections;
-  private final Function<List<Position>, List<Position>> stranded;
+  private final PhysicalCheck physicalCheck;
+  private final StrandedQueries strandedQueries = new StrandedQueries();
   private final EditorResult.SolvedBinding binding;
   private final String target;
   private final Map<PeerAreaIntersections.Query, List<SolveInputs.Area>> areaIntersections =
@@ -68,7 +72,7 @@ final class WorkerProblem implements Problem {
       CapturedWorld world,
       Box bounds,
       List<Box> protections,
-      Function<List<Position>, List<Position>> stranded,
+      PhysicalCheck physicalCheck,
       EditorResult.SolvedBinding binding,
       String target) {
     this.element = element;
@@ -77,7 +81,7 @@ final class WorkerProblem implements Problem {
     this.world = new WorkerSnapshot(world);
     this.bounds = bounds;
     this.protections = List.copyOf(protections);
-    this.stranded = stranded;
+    this.physicalCheck = physicalCheck;
 
     this.binding = binding;
     this.target = target;
@@ -88,7 +92,7 @@ final class WorkerProblem implements Problem {
       ToolBinding binding,
       EditorResult.Element target,
       CapturedWorld world,
-      Function<List<Position>, List<Position>> stranded) {
+      PhysicalCheck physicalCheck) {
     if (!binding.capturedSourcesValid()
         || binding.metadata().isEmpty()
         || binding.facts().load().isEmpty()
@@ -133,7 +137,7 @@ final class WorkerProblem implements Problem {
             world,
             box(constraints.bounds()),
             protections.values().stream().map(WorkerProblem::box).toList(),
-            stranded,
+            physicalCheck,
             new EditorResult.SolvedBinding(
                 metadata,
                 load.uses(),
@@ -205,6 +209,7 @@ final class WorkerProblem implements Problem {
       observed.put(
           "areaIntersections", PeerAreaIntersections.encode(solverKinds, areaIntersections));
     }
+    strandedQueries.observation().ifPresent(value -> observed.put("strandedQueries", value));
     return Engine.solvedContext(binding, target, member.text(), new JsonObject(observed));
   }
 
@@ -313,7 +318,24 @@ final class WorkerProblem implements Problem {
 
   @Override
   public List<Position> stranded(List<Position> removed) {
-    return stranded.apply(removed);
+    return stranded(removed, Map.of());
+  }
+
+  @Override
+  public List<Position> stranded(List<Position> removed, Map<Position, BlockState> replacements) {
+    var clears = List.copyOf(removed).stream().map(WorkerProblem::cell).toList();
+    var states = new LinkedHashMap<Cell, CapturedWorld.State>();
+    replacements.forEach((at, state) ->
+        states.put(cell(at), new CapturedWorld.State(state.block(), state.properties())));
+    var result =
+        states.isEmpty()
+            ? physicalCheck.stranded(clears, states)
+            : strandedQueries.observe(physicalCheck, clears, states);
+    return result.stream().map(at -> new Position(at.x(), at.y(), at.z())).toList();
+  }
+
+  private static Cell cell(Position at) {
+    return new Cell(at.x(), at.y(), at.z());
   }
 
   @Override

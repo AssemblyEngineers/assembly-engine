@@ -219,7 +219,8 @@ class SolverCaptureConformanceTest {
             true);
     var element =
         bound.elements().stream().filter(e -> e.name().equals(target)).findFirst().orElseThrow();
-    return WorkerProblem.create(binding, element, world, List::copyOf).orElseThrow();
+    return WorkerProblem.create(binding, element, world, (removed, _) -> List.copyOf(removed))
+        .orElseThrow();
   }
 
   /// Unknown cells remain observations, even when the solver catches the refusal and continues.

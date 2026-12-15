@@ -25,6 +25,7 @@ import java.util.zip.ZipOutputStream;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.CapturedSolverInputs;
+import org.assemblyengine.engine.core.CapturedWorld.State;
 import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.store.StoreReader;
 import org.assemblyengine.extension.api.space.Position;
@@ -71,6 +72,7 @@ class StrandedConformanceTest {
       long floor,
       Map<Position, Content> cells,
       List<CapturedSolverInputs.Cell> removed,
+      Map<CapturedSolverInputs.Cell, State> replacements,
       List<CapturedSolverInputs.Cell> expected,
       boolean absent,
       boolean nullList,
@@ -125,8 +127,11 @@ class StrandedConformanceTest {
     } else if (fixture.error() != null) {
       var error = assertThrows(IllegalStateException.class, () -> inputs.stranded().apply(removed));
       assertEquals(fixture.error(), error.getMessage());
-    } else {
+    } else if (fixture.replacements().isEmpty()) {
       assertEquals(fixture.expected(), inputs.stranded().apply(removed));
+    } else {
+      assertEquals(
+          fixture.expected(), inputs.physicalCheck().stranded(removed, fixture.replacements()));
     }
   }
 
@@ -134,6 +139,7 @@ class StrandedConformanceTest {
     var boxes = new ArrayList<Box>();
     var cells = new LinkedHashMap<Position, Content>();
     var removed = new ArrayList<CapturedSolverInputs.Cell>();
+    var replacements = new LinkedHashMap<CapturedSolverInputs.Cell, State>();
     var expected = new ArrayList<CapturedSolverInputs.Cell>();
     long floor = 0;
     boolean absent = false, nullList = false, nullElement = false;
@@ -154,6 +160,10 @@ class StrandedConformanceTest {
         case "floor" -> floor = number(fields, FLOOR_FIELD);
         case "cell" -> cells.put(position(fields), content(fields[BLOCK_ROLE_FIELD]));
         case "remove" -> removed.add(cell(fields));
+        case "replace" -> {
+          var state = content(fields[BLOCK_ROLE_FIELD]);
+          replacements.put(cell(fields), new State(state.block(), state.properties()));
+        }
         case "expect" -> expected.add(cell(fields));
         case "absent" -> absent = true;
         case "null-list" -> nullList = true;
@@ -162,7 +172,8 @@ class StrandedConformanceTest {
         default -> throw new IllegalArgumentException("unknown fixture line: " + line);
       }
     }
-    return new Case(boxes, floor, cells, removed, expected, absent, nullList, nullElement, error);
+    return new Case(
+        boxes, floor, cells, removed, replacements, expected, absent, nullList, nullElement, error);
   }
 
   private static long number(String[] fields, int index) {
@@ -184,6 +195,7 @@ class StrandedConformanceTest {
       case "stone" -> new Content.Plain("minecraft:stone", Map.of());
       case "falls" -> new Content.Plain("minecraft:sand", Map.of());
       case "log" -> new Content.Plain("minecraft:oak_log", Map.of());
+      case "crosswise-log" -> new Content.Plain("minecraft:oak_log", Map.of("axis", "x"));
       case "leaf" -> new Content.Plain("minecraft:oak_leaves", Map.of("persistent", "false"));
       case "kept" -> new Content.Plain("minecraft:oak_leaves", Map.of("persistent", "true"));
       case "free" -> new Content.Plain("fixture:free", Map.of());

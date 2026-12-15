@@ -267,7 +267,7 @@ class SolverPeerAreasConformanceTest {
             (_, _) -> {
               throw new AssertionError("fixture calls the reads directly");
             });
-    return WorkerProblem.create(binding, current, world, List::copyOf)
+    return WorkerProblem.create(binding, current, world, (removed, _) -> List.copyOf(removed))
         .orElseThrow()
         .forSolver(solver);
   }

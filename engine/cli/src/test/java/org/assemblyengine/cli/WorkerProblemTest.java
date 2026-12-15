@@ -56,7 +56,8 @@ class WorkerProblemTest {
     var metadata = roadMetadata();
     var world = Engine.capturedWorld(new EditorResult.WorldSelection.Absent()).orElseThrow();
     var problem =
-        WorkerProblem.create(binding(metadata, facts, true), target, world, List::copyOf)
+        WorkerProblem.create(
+                binding(metadata, facts, true), target, world, (removed, _) -> List.copyOf(removed))
             .orElseThrow();
 
     assertEquals(WIDTH, problem.named(new Name("named")).integer(new Name("width")));
@@ -72,7 +73,11 @@ class WorkerProblemTest {
               .getMessage());
     }
     assertTrue(
-        WorkerProblem.create(binding(metadata, facts, false), target, world, List::copyOf)
+        WorkerProblem.create(
+                binding(metadata, facts, false),
+                target,
+                world,
+                (removed, _) -> List.copyOf(removed))
             .isEmpty());
   }
 

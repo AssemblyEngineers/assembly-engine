@@ -444,11 +444,7 @@ public final class Planner {
     }
 
     var metadata = EditorProjection.metadata(components, before.blockIds());
-    CapturedWorld world =
-        selection.snapshot().orElse(null)
-                instanceof StoredInputs.Selected(var _, Outcome.Done(var load))
-            ? CapturedPhysics.planningWorld(load.snapshot())
-            : CapturedPhysics.absentWorld();
+    var world = CapturedPhysics.planningWorld(selection, components);
     var captured =
         new Captured(
             Optional.of(designs),
@@ -687,7 +683,7 @@ public final class Planner {
                 source.inspection(),
                 source.metadata(),
                 capturedData,
-                CapturedPhysics.planningWorld(compiling.stored().snapshot()))
+                CapturedPhysics.planningWorld(compiling.stored(), compiling.components()))
             : Map.of();
     return new SiteCompilation(
         refused.refusedAs(),
@@ -939,7 +935,7 @@ public final class Planner {
 
     // An element reads the group of its own component, and the site's block for it.
     var settings = new GroupSettings(components.settings(), compiled.settings());
-    var solveWorld = CapturedPhysics.planningWorld(stored.snapshot());
+    var solveWorld = CapturedPhysics.planningWorld(stored, components);
     Preflight checked =
         solvedData(
             compiled,

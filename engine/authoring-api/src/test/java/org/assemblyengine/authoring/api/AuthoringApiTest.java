@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -28,6 +29,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.rule.WorldView;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
@@ -165,6 +167,42 @@ class AuthoringApiTest {
                 method.getName().equals("world")
                     && method.getParameterCount() == 0
                     && method.getReturnType() == WorldView.class));
+  }
+
+  @Test
+  void legacyProblemsKeepTheRemovalOperationAndRefuseReplacements() {
+    var cell = new Position(0, 1, 0);
+    var positions = List.of(cell, cell);
+    var legacy =
+        (Problem)
+            Proxy.newProxyInstance(
+                Problem.class.getClassLoader(),
+                new Class<?>[] {Problem.class},
+                (proxy, method, arguments) -> {
+                  if (method.isDefault())
+                    return InvocationHandler.invokeDefault(proxy, method, arguments);
+                  assertEquals("stranded", method.getName());
+                  assertEquals(1, method.getParameterCount());
+                  assertEquals(positions, arguments[0]);
+                  return new ArrayList<>(List.of(cell));
+                });
+    assertEquals(List.of(cell), legacy.stranded(positions));
+    var result = legacy.stranded(positions, Map.of());
+    assertEquals(List.of(cell), result);
+    assertThrows(UnsupportedOperationException.class, result::clear);
+    var replacement = new BlockState("minecraft:stone", Map.of());
+    assertThrows(
+        UnsupportedOperationException.class,
+        () -> legacy.stranded(positions, Map.of(cell, replacement)));
+    assertThrows(NullPointerException.class, () -> legacy.stranded(positions, null));
+    Position[] incomplete = new Position[2];
+    incomplete[0] = cell;
+    assertThrows(
+        NullPointerException.class,
+        () -> legacy.stranded(Arrays.asList(incomplete), Map.of(cell, replacement)));
+    var malformed = new HashMap<Position, BlockState>();
+    malformed.put(cell, null);
+    assertThrows(NullPointerException.class, () -> legacy.stranded(positions, malformed));
   }
 
   @Test
