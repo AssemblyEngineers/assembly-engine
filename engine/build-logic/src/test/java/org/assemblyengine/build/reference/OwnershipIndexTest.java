@@ -16,9 +16,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/// Pins the reference merge of the ownership index fixtures check for a scoped claim and a release,
-/// which no case of `engine/conformance/fixtures/index/` merges, since the plan directory fixtures
-/// hold no plan with a scoped role.
+/// Checks index diagnostics and the ownership spans created by writes, claims and releases.
 class OwnershipIndexTest {
   private static final String DIMENSION = "minecraft:overworld";
   private static final ObjectMapper JSON = new ObjectMapper();
@@ -372,13 +370,12 @@ class OwnershipIndexTest {
     var roles = new TreeMap<String, OwnershipIndex.Role>(ReferenceJson::compareCodePoints);
     roles.put("base", new OwnershipIndex.Role("body", 1, false));
     roles.put("overlay", new OwnershipIndex.Role("overlay", 2, true));
-    roles.put("other", new OwnershipIndex.Role("overlay", 3, true));
     var manifest =
         new OwnershipIndex.Manifest(
             elements,
             new TreeMap<>(ReferenceJson::compareCodePoints),
             3,
-            4,
+            3,
             "r-000000000001",
             roles);
 
@@ -390,7 +387,7 @@ class OwnershipIndexTest {
             new OwnershipIndex.Record(0, 0, 0, 2, 2, 1, 0, List.of(1)),
             new OwnershipIndex.Record(1, 0, 0, 2, 2, 1, 0, List.of(1)),
             new OwnershipIndex.Record(2, 0, 0, 2, 2, 1, 0, List.of(1)),
-            new OwnershipIndex.Record(3, 0, 0, 2, 2, 1, 0, List.of(1)),
+            new OwnershipIndex.Record(3, 0, 0, 1, 2, 1, 0, List.of(1)),
             new OwnershipIndex.Record(4, 0, 0, 2, 2, 1, 0, List.of(1))));
 
     var cells =
@@ -399,7 +396,8 @@ class OwnershipIndexTest {
             new OwnershipIndex.Cell(1, 0, 0, new OwnershipIndex.Owned("wall", "base"), List.of()),
             new OwnershipIndex.Cell(
                 2, 0, 0, new OwnershipIndex.Owned("wall", "overlay"), List.of()),
-            new OwnershipIndex.Cell(3, 0, 0, new OwnershipIndex.Owned("wall", "other"), List.of()));
+            new OwnershipIndex.Cell(
+                3, 0, 0, new OwnershipIndex.Owned("wall", "overlay"), List.of()));
 
     var merged =
         OwnershipIndex.merge(
@@ -418,9 +416,9 @@ class OwnershipIndexTest {
             new OwnershipIndex.Record(1, 0, 0, 2, 2, 1, 2, List.of(1)),
             new OwnershipIndex.Record(2, 0, 0, 2, 2, 1, 2, List.of(1)),
             new OwnershipIndex.Record(2, 0, 0, 2, 2, 2, 0, List.of()),
-            new OwnershipIndex.Record(3, 0, 0, 2, 2, 1, 2, List.of(1)),
+            new OwnershipIndex.Record(3, 0, 0, 1, 2, 1, 2, List.of(1)),
+            new OwnershipIndex.Record(3, 0, 0, 1, 2, 2, 0, List.of()),
             new OwnershipIndex.Record(3, 0, 0, 2, 2, 2, 0, List.of()),
-            new OwnershipIndex.Record(3, 0, 0, 3, 2, 2, 0, List.of()),
             new OwnershipIndex.Record(4, 0, 0, 2, 2, 1, 2, List.of(1)),
             new OwnershipIndex.Record(4, 0, 0, 2, 2, 2, 0, List.of())),
         merged.chunks().get(path));

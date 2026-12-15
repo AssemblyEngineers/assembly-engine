@@ -4,9 +4,11 @@ import com.networknt.schema.Schema;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
@@ -66,6 +68,8 @@ public final class OwnershipIndex {
 
   private OwnershipIndex() {}
 
+  private record Position(long x, long y, long z) {}
+
   /// A primary owner's share of a cell in one role. `since` names the apply receipt that opens the
   /// span. `until` names the apply receipt that closes it, or is zero for a live share.
   public record Record(
@@ -90,8 +94,12 @@ public final class OwnershipIndex {
       coOwners = List.copyOf(coOwners);
     }
 
-    boolean at(long[] cell) {
-      return x == cell[0] && y == cell[1] && z == cell[2];
+    private Position position() {
+      return new Position(x, y, z);
+    }
+
+    private boolean at(Position cell) {
+      return x == cell.x() && y == cell.y() && z == cell.z();
     }
   }
 
@@ -218,27 +226,47 @@ public final class OwnershipIndex {
     }
   }
 
-  /// Ownership of a written cell.
+  /// Ownership recorded for a written or confirmed cell.
   public sealed interface Claim permits Owned, Ownerless {}
 
   /// The paired element and role of an owned cell.
   public record Owned(String element, String role) implements Claim {
     public Owned {
-      java.util.Objects.requireNonNull(element);
-      java.util.Objects.requireNonNull(role);
+      Objects.requireNonNull(element);
+      Objects.requireNonNull(role);
     }
   }
 
   /// A cell no element owns.
   public record Ownerless() implements Claim {}
 
-  /// One written or confirmed cell and its co-owners. This model takes replacement scope from the
-  /// role alone. It cannot represent a scoped confirmation that replaces all live roles.
-  public record Cell(long x, long y, long z, Claim claim, List<String> coOwners) {
-    /// Copies the co-owners.
+  /// The plan evidence that touches a cell.
+  public enum CellKind {
+    /// A plan write, including a clear.
+    WRITE,
+    /// Adoption in place, which replaces every live role even under a scoped owner.
+    CONFIRM
+  }
+
+  /// One written or confirmed cell and its resulting ownership.
+  public record Cell(long x, long y, long z, Claim claim, List<String> coOwners, CellKind kind) {
+    /// Copies the co-owners. A confirmation adopts the cell for one owner.
     public Cell {
-      java.util.Objects.requireNonNull(claim);
+      Objects.requireNonNull(claim);
+      Objects.requireNonNull(kind);
       coOwners = List.copyOf(coOwners);
+      if (kind == CellKind.CONFIRM && (!(claim instanceof Owned) || !coOwners.isEmpty())) {
+        throw new IllegalArgumentException("a confirmation has one owner and no co-owners");
+      }
+    }
+
+    /// A written cell, including a clear.
+    public Cell(long x, long y, long z, Claim claim, List<String> coOwners) {
+      this(x, y, z, claim, coOwners, CellKind.WRITE);
+    }
+
+    private Position position() {
+      return new Position(x, y, z);
     }
   }
 
@@ -252,28 +280,6 @@ public final class OwnershipIndex {
   public record Partial(Set<String> paths) implements Selection {
     public Partial {
       paths = Set.copyOf(paths);
-    }
-  }
-
-  private sealed interface Write permits NoWrite, AllRoles, ScopedRole {
-    boolean retires(int role);
-  }
-
-  private record NoWrite() implements Write {
-    public boolean retires(int role) {
-      return false;
-    }
-  }
-
-  private record AllRoles() implements Write {
-    public boolean retires(int role) {
-      return true;
-    }
-  }
-
-  private record ScopedRole(int id) implements Write {
-    public boolean retires(int role) {
-      return id == role;
     }
   }
 
@@ -317,7 +323,7 @@ public final class OwnershipIndex {
       SortedMap<String, JsonNode> receipts,
       Selection selection,
       Schemas schemas) {
-    java.util.Objects.requireNonNull(selection);
+    Objects.requireNonNull(selection);
     var breaks = new TreeSet<Break>();
     if (pending) {
       breaks.add(new Break("R-INDEX-62", PENDING));
@@ -638,7 +644,7 @@ public final class OwnershipIndex {
   /// @param before the index before the merge
   /// @param dimension the plan's dimension
   /// @param declared each role the plan's manifest declares, with its class and scoped flag
-  /// @param cells the plan's written and `confirm` cells
+  /// @param cells the selected request's writes, clears and confirmations, each position once
   /// @param receipt the apply receipt's id
   /// @param releases the names of the elements the plan releases
   /// @param releaseChunks the paths of the chunk files the receipt's `release_chunks` names
@@ -691,14 +697,12 @@ public final class OwnershipIndex {
     release(chunks, before.manifest().elements(), cells, roles, releases, releaseChunks, number);
 
     for (Cell cell : cells) {
-      long[] at = {cell.x(), cell.y(), cell.z()};
+      Position at = cell.position();
       List<Record> records =
           chunks.computeIfAbsent(
               Chunk.of(dimension, cell.x(), cell.z()).path(), p -> new ArrayList<>());
-      // A scoped claim replaces only the live records of its own role.
-      Write write = write(cell, roles);
       records.replaceAll(r ->
-          r.at(at) && r.until() == 0 && write.retires(r.role())
+          r.at(at) && r.until() == 0 && replaces(cell, r.role(), roles)
               ? new Record(
                   r.x(), r.y(), r.z(), r.role(), r.element(), r.since(), number, r.coOwners())
               : r);
@@ -720,15 +724,13 @@ public final class OwnershipIndex {
     return changed(chunks, elements, nextElement, nextRole, roles, receipt);
   }
 
-  private static Write write(Cell cell, SortedMap<String, Role> roles) {
-    if (cell.claim() instanceof Owned claim) {
-      Role role = roles.get(claim.role());
-      if (role.scoped()) {
-        return new ScopedRole(role.id());
-      }
+  /// Only a scoped write retains other live roles. A confirmation adopts the whole cell.
+  private static boolean replaces(Cell cell, int heldRole, SortedMap<String, Role> roles) {
+    if (cell.kind() == CellKind.CONFIRM || !(cell.claim() instanceof Owned owner)) {
+      return true;
     }
-
-    return new AllRoles();
+    Role role = roles.get(owner.role());
+    return !role.scoped() || role.id() == heldRole;
   }
 
   /// Retires released shares in the receipt's release chunks. When the primary owner stays, carry
@@ -752,9 +754,10 @@ public final class OwnershipIndex {
       return;
     }
 
-    var written = new TreeMap<String, Write>();
+    // Lookup only. Chunk paths and record order determine the output in changed().
+    var touched = new HashMap<Position, Cell>();
     for (Cell cell : cells) {
-      written.put(cell.x() + "," + cell.y() + "," + cell.z(), write(cell, roles));
+      touched.put(cell.position(), cell);
     }
 
     for (String path : releaseChunks) {
@@ -777,9 +780,8 @@ public final class OwnershipIndex {
         next.add(
             new Record(
                 r.x(), r.y(), r.z(), r.role(), r.element(), r.since(), number, r.coOwners()));
-        Write claim = written.getOrDefault(r.x() + "," + r.y() + "," + r.z(), new NoWrite());
-        boolean retiredByPlan = claim.retires(r.role());
-        if (!retiredByPlan && !released.contains(r.element())) {
+        Cell cell = touched.get(r.position());
+        if (!released.contains(r.element()) && (cell == null || !replaces(cell, r.role(), roles))) {
           next.add(
               new Record(
                   r.x(),
@@ -796,8 +798,8 @@ public final class OwnershipIndex {
     }
   }
 
-  /// Drops spans opened by the apply and reopens spans it closed. The rollback advances the receipt
-  /// pointer while preserving the id tables and counters.
+  /// Reverses an apply after rollback admission. Drops spans opened by the apply and reopens spans
+  /// it closed. The rollback advances the receipt pointer while preserving the tables and counters.
   public static Index unmerge(Index before, long number, String receipt) {
     var chunks = new TreeMap<String, List<Record>>(ReferenceJson::compareCodePoints);
     before
