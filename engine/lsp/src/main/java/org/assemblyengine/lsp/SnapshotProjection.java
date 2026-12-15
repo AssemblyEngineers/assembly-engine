@@ -17,6 +17,7 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.core.EditorResult.AuthoringCapture;
 import org.assemblyengine.engine.core.EditorResult.Box;
 import org.assemblyengine.engine.core.EditorResult.Element;
 import org.assemblyengine.engine.core.EditorResult.Field;
@@ -140,8 +141,8 @@ final class SnapshotProjection {
     return Optional.of(new JsonObject(result));
   }
 
-  /// Projects the settings groups of the site's used components in code-point order of their names
-  /// and then of their components, with each setting's value in effect when the query asks for it.
+  /// Projects settings in code point order by group name, then component. The optional facts come
+  /// from the same binding as the groups.
   static JsonObject settings(
       BoundSnapshot snapshot,
       Encoding encoding,
@@ -158,7 +159,24 @@ final class SnapshotProjection {
             .map(group -> group(snapshot, encoding, group, mode))
             .toList();
     result.put("groups", new JsonArray(groups));
+    if (query.protections()) {
+      snapshot
+          .authoring()
+          .flatMap(AuthoringCapture::constraints)
+          .ifPresent(
+              constraints -> result.put("protections", protectionBoxes(constraints.protections())));
+    }
     return new JsonObject(result);
+  }
+
+  /// Only captured constraints establish completeness, including an empty list. The names determine
+  /// the wire order even though the reply carries only the boxes.
+  private static JsonArray protectionBoxes(Map<String, Box> protections) {
+    return new JsonArray(
+        protections.entrySet().stream()
+            .sorted(Map.Entry.comparingByKey(CodePointOrder.INSTANCE))
+            .map(entry -> box(entry.getValue()))
+            .toList());
   }
 
   /// Uses the captured site declaration rather than inferring usage from locked components.

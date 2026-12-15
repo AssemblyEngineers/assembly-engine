@@ -77,8 +77,7 @@ final class SnapshotRequests {
 
   /// Selects the retained element before projecting its declared members.
   static Reply members(Workspace.View view, Encoding encoding, QueryParameters.Members query) {
-    Optional<BoundSnapshot> retained =
-        select(view, new QueryParameters.Settings(query.snapshot(), false));
+    Optional<BoundSnapshot> retained = select(view, query);
     if (retained.isEmpty()) {
       return new Failure(-32801, "Content modified");
     }
@@ -108,7 +107,7 @@ final class SnapshotRequests {
   /// Resolves the target and prints against the captured binding, in refusal order.
   static Reply print(
       EditorWorkspace workspace, Workspace.View view, QueryParameters.PrintRequest query) {
-    var selected = select(view, new QueryParameters.Settings(query.snapshot(), false));
+    var selected = select(view, query);
     if (selected.isEmpty()
         || selected.orElseThrow().inputs().isEmpty()
         || !(view.stage() instanceof Workspace.Ready ready)) {
@@ -384,11 +383,11 @@ final class SnapshotRequests {
 
   /// Selects the retained snapshot when the optional identity agrees.
   private static Optional<BoundSnapshot> select(
-      Workspace.View view, QueryParameters.Settings query) {
+      Workspace.View view, QueryParameters.SnapshotRequest request) {
+    var expected = request.snapshot();
     return view.bound()
         .filter(snapshot -> snapshot.compile().isPresent() && snapshot.metadata().isPresent())
-        .filter(snapshot ->
-            query.snapshot().isEmpty() || query.snapshot().orElseThrow().equals(snapshot.id()));
+        .filter(snapshot -> expected.isEmpty() || expected.orElseThrow().equals(snapshot.id()));
   }
 
   /// Compares the identity against the position projected from the retained source.

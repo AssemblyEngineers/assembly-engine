@@ -2,6 +2,7 @@ package org.assemblyengine.lsp;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
@@ -13,6 +14,8 @@ import org.assemblyengine.lsp.SourcePositions.Position;
 
 /// Reads editor and custom request parameters before any request is dispatched.
 final class QueryParameters {
+  private static final Set<String> SETTINGS_PARAMS = Set.of("snapshot", "effective", "protections");
+
   private QueryParameters() {}
 
   /// A document URI and the selected zero-based position within it.
@@ -24,12 +27,19 @@ final class QueryParameters {
   /// An element identity within a retained snapshot.
   record ElementCells(String path, Position start, String snapshot) {}
 
-  /// An element identity and optional retained snapshot.
-  record Members(String path, Position start, Optional<String> snapshot) {}
+  /// An authoring request that may require a particular retained checkpoint.
+  interface SnapshotRequest {
+    /// The checkpoint identity the client expects, when it specified one.
+    Optional<String> snapshot();
+  }
 
-  /// The optional retained snapshot for a settings request, and whether the reply carries the value
-  /// in effect of each setting.
-  record Settings(Optional<String> snapshot, boolean effective) {}
+  /// An element identity and optional retained snapshot.
+  record Members(String path, Position start, Optional<String> snapshot)
+      implements SnapshotRequest {}
+
+  /// Selects a retained snapshot and optionally includes effective values and site protections.
+  record Settings(Optional<String> snapshot, boolean effective, boolean protections)
+      implements SnapshotRequest {}
 
   /// A target is either an element's source identity or a settings group.
   sealed interface PrintTarget permits PrintElement, PrintGroup {}
@@ -41,12 +51,9 @@ final class QueryParameters {
   record PrintGroup(String group) implements PrintTarget {}
 
   /// The two forms of a print request.
-  sealed interface PrintRequest permits Print, PrintSettings {
+  sealed interface PrintRequest extends SnapshotRequest permits Print, PrintSettings {
     /// The element or settings group the edit is for.
     PrintTarget target();
-
-    /// The retained checkpoint the client expects, when it specified one.
-    Optional<String> snapshot();
   }
 
   /// A member replacement against an optional checkpoint identity.
@@ -67,12 +74,12 @@ final class QueryParameters {
         || !(object.members().get("target") instanceof JsonObject target)) {
       return Optional.empty();
     }
-    Optional<Settings> selected = snapshot(object);
+    var selected = snapshot(object);
     Optional<PrintTarget> identity = printTarget(target);
     if (selected.isEmpty() || identity.isEmpty()) {
       return Optional.empty();
     }
-    var checkpoint = selected.orElseThrow().snapshot();
+    var checkpoint = selected.orElseThrow();
     var destination = identity.orElseThrow();
     if (object.members().containsKey("members")) {
       if (!(destination instanceof PrintGroup group)
@@ -114,39 +121,42 @@ final class QueryParameters {
         || !(object.members().get("path") instanceof JsonString path)) {
       return Optional.empty();
     }
-    Optional<Settings> snapshot = snapshot(object);
+    var snapshot = snapshot(object);
     Optional<Position> start =
         Optional.ofNullable(object.members().get("start")).flatMap(QueryParameters::position);
     if (snapshot.isEmpty() || start.isEmpty()) {
       return Optional.empty();
     }
-    return Optional.of(
-        new Members(path.value(), start.orElseThrow(), snapshot.orElseThrow().snapshot()));
+    return Optional.of(new Members(path.value(), start.orElseThrow(), snapshot.orElseThrow()));
   }
 
-  /// Reads the settings parameters, refusing extra members and a non-boolean `effective`.
+  /// Reads the settings parameters, refusing extra members and non-boolean flags.
   static Optional<Settings> settings(JsonValue params) {
     if (!(params instanceof JsonObject object)
-        || object.members().keySet().stream()
-            .anyMatch(key -> !key.equals("snapshot") && !key.equals("effective"))) {
+        || !SETTINGS_PARAMS.containsAll(object.members().keySet())) {
       return Optional.empty();
     }
 
     JsonValue effective = object.members().getOrDefault("effective", JsonBoolean.FALSE);
-    if (!(effective instanceof JsonBoolean asked)) {
+    JsonValue protections = object.members().getOrDefault("protections", JsonBoolean.FALSE);
+    if (!(effective instanceof JsonBoolean includeEffective)
+        || !(protections instanceof JsonBoolean includeProtections)) {
       return Optional.empty();
     }
-    return snapshot(object).map(read -> new Settings(read.snapshot(), asked == JsonBoolean.TRUE));
+    return snapshot(object)
+        .map(id ->
+            new Settings(
+                id, includeEffective == JsonBoolean.TRUE, includeProtections == JsonBoolean.TRUE));
   }
 
-  /// Reads an optional snapshot without accepting null or other types.
-  private static Optional<Settings> snapshot(JsonObject object) {
+  /// An absent field is a valid selection. A present field must be a string.
+  private static Optional<Optional<String>> snapshot(JsonObject object) {
     JsonValue value = object.members().get("snapshot");
     if (value == null) {
-      return Optional.of(new Settings(Optional.empty(), false));
+      return Optional.of(Optional.empty());
     }
     return value instanceof JsonString string
-        ? Optional.of(new Settings(Optional.of(string.value()), false))
+        ? Optional.of(Optional.of(string.value()))
         : Optional.empty();
   }
 

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ae serve settings parameters",
+  "description": "The params object of ae/workspace/settings. The request may omit params.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "snapshot": {
+      "description": "The retained snapshot identity the client expects. A different identity gives Content modified.",
+      "type": "string"
+    },
+    "effective": {
+      "description": "Include the effective value and value source of each setting.",
+      "type": "boolean",
+      "default": false
+    },
+    "protections": {
+      "description": "Include site protection boxes when the retained snapshot has the complete list.",
+      "type": "boolean",
+      "default": false
+    }
+  }
+}

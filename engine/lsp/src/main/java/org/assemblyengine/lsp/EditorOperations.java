@@ -222,7 +222,7 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
   private static CompletableFuture<Reply> settings(EditorWorkspace workspace, Call call) {
     var query =
         call.params().isEmpty()
-            ? Optional.of(new QueryParameters.Settings(Optional.empty(), false))
+            ? Optional.of(new QueryParameters.Settings(Optional.empty(), false, false))
             : call.params().flatMap(QueryParameters::settings);
     return query
         .map(accepted ->

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonValue;
@@ -59,13 +60,13 @@ class QueryParametersTest {
                     "{\"path\":\"a.ae\",\"start\":{\"line\":0,\"character\":0},\"snapshot\":null}"))
             .isEmpty());
     assertEquals(
-        new QueryParameters.Settings(Optional.of("abc"), false),
+        new QueryParameters.Settings(Optional.of("abc"), false, false),
         QueryParameters.settings(value("{\"snapshot\":\"abc\"}")).orElseThrow());
     assertEquals(
-        new QueryParameters.Settings(Optional.empty(), true),
+        new QueryParameters.Settings(Optional.empty(), true, false),
         QueryParameters.settings(value("{\"effective\":true}")).orElseThrow());
     assertEquals(
-        new QueryParameters.Settings(Optional.of("abc"), false),
+        new QueryParameters.Settings(Optional.of("abc"), false, false),
         QueryParameters.settings(value("{\"effective\":false,\"snapshot\":\"abc\"}"))
             .orElseThrow());
     assertTrue(QueryParameters.settings(value("{\"group\":\"x\"}")).isEmpty());
@@ -73,6 +74,24 @@ class QueryParametersTest {
     assertTrue(QueryParameters.settings(value("{\"effective\":\"true\"}")).isEmpty());
     assertTrue(QueryParameters.settings(value("{\"effective\":null}")).isEmpty());
     assertTrue(QueryParameters.settings(value("[]")).isEmpty());
+  }
+
+  @Test
+  void settingsProtectionsAreAnIndependentBooleanOptIn() {
+    assertEquals(
+        new QueryParameters.Settings(Optional.of("abc"), true, true),
+        QueryParameters.settings(
+                value("{\"snapshot\":\"abc\",\"effective\":true,\"protections\":true}"))
+            .orElseThrow());
+    assertEquals(
+        new QueryParameters.Settings(Optional.empty(), false, false),
+        QueryParameters.settings(value("{\"protections\":false}")).orElseThrow());
+
+    for (String invalid : List.of("null", "1", "\"true\"", "[]", "{}")) {
+      assertTrue(QueryParameters.settings(value("{\"protections\":" + invalid + "}")).isEmpty());
+    }
+    assertTrue(
+        QueryParameters.settings(value("{\"protections\":true,\"unknown\":false}")).isEmpty());
   }
 
   @Test

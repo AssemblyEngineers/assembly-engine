@@ -273,7 +273,7 @@ class SnapshotProjectionTest {
             snapshot,
             Encoding.UTF16,
             Freshness.STALE,
-            new QueryParameters.Settings(Optional.empty(), false));
+            new QueryParameters.Settings(Optional.empty(), false, false));
     var groups = (JsonArray) result.members().get("groups");
     assertEquals(
         List.of("alpha", "middle", "zeta", "", "𐀀"),
@@ -298,13 +298,39 @@ class SnapshotProjectionTest {
             snapshot,
             Encoding.UTF16,
             Freshness.STALE,
-            new QueryParameters.Settings(Optional.empty(), true));
+            new QueryParameters.Settings(Optional.empty(), true, false));
     var effectiveGroup =
         (JsonObject) ((JsonArray) effective.members().get("groups")).elements().get(1);
     var written =
         (JsonObject) ((JsonArray) effectiveGroup.members().get("members")).elements().getFirst();
     assertEquals(new JsonInteger(3), written.members().get("effectiveValue"));
     assertEquals(new JsonString("written"), written.members().get("valueSource"));
+  }
+
+  @Test
+  void authoringWithoutSiteConstraintsDoesNotEstablishKnownAbsence() {
+    var capture = new EditorResult.AuthoringCapture(Map.of(), Map.of(), Map.of(), Map.of());
+    var snapshot =
+        new BoundSnapshot(
+            "retained",
+            Map.of(),
+            Map.of(),
+            List.of(),
+            Optional.of(1),
+            Optional.of(new EditorResult.Metadata(List.of(), Map.of(), List.of())),
+            List.of(),
+            Optional.of(List.of()),
+            new BoundSnapshot.Unlowered(),
+            Optional.empty(),
+            Optional.of(capture));
+
+    var result =
+        SnapshotProjection.settings(
+            snapshot,
+            Encoding.UTF32,
+            Freshness.CURRENT,
+            new QueryParameters.Settings(Optional.empty(), false, true));
+    assertFalse(result.members().containsKey("protections"));
   }
 
   @Test

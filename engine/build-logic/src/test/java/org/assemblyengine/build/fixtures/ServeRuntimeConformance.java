@@ -34,6 +34,7 @@ public final class ServeRuntimeConformance {
           "print-parity",
           "print-refusals",
           "settings-groups",
+          "settings-protections",
           "slot");
 
   /// The help cases of the `ae serve` fixtures.

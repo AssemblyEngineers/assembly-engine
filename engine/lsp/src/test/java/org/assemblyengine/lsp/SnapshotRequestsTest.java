@@ -1,6 +1,7 @@
 package org.assemblyengine.lsp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import java.nio.charset.StandardCharsets;
@@ -68,7 +69,7 @@ class SnapshotRequestsTest {
       assertEquals(
           failure,
           SnapshotRequests.settings(
-              view, Encoding.UTF32, new QueryParameters.Settings(Optional.empty(), false)));
+              view, Encoding.UTF32, new QueryParameters.Settings(Optional.empty(), false, true)));
       assertEquals(
           failure,
           SnapshotRequests.members(
@@ -148,20 +149,21 @@ class SnapshotRequestsTest {
         assertInstanceOf(
             Success.class,
             SnapshotRequests.settings(
-                view, Encoding.UTF32, new QueryParameters.Settings(Optional.empty(), false)));
+                view, Encoding.UTF32, new QueryParameters.Settings(Optional.empty(), false, true)));
     var value = (JsonObject) reply.value();
     assertEquals(JsonBoolean.TRUE, value.members().get("stale"));
     assertEquals(new JsonInteger(4), value.members().get("compile"));
+    assertFalse(value.members().containsKey("protections"));
     assertEquals(
         new Failure(-32801, "Content modified"),
         SnapshotRequests.settings(
-            view, Encoding.UTF32, new QueryParameters.Settings(Optional.of("other"), false)));
+            view, Encoding.UTF32, new QueryParameters.Settings(Optional.of("other"), false, true)));
     assertEquals(
         new Failure(-32801, "Content modified"),
         SnapshotRequests.settings(
             new Workspace.View(Optional.empty(), ready),
             Encoding.UTF32,
-            new QueryParameters.Settings(Optional.empty(), false)));
+            new QueryParameters.Settings(Optional.empty(), false, true)));
     assertEquals(
         new Failure(-32602, "Unknown element"),
         SnapshotRequests.members(

@@ -57,7 +57,17 @@ class ServeReferenceReplayTest {
                     "print-remove-last-commented",
                     "print-add-comments-only")),
             new Coverage("print-parity", Set.of("edit-applied")),
-            new Coverage("settings-groups", Set.of("print-settings", "print-refused-block")))
+            new Coverage("settings-groups", Set.of("print-settings", "print-refused-block")),
+            new Coverage(
+                "settings-protections",
+                Set.of(
+                    "settings-protections-empty",
+                    "settings-protections-one",
+                    "settings-protections-many",
+                    "settings-protections-unknown",
+                    "settings-invalid-params",
+                    "settings-other-snapshot",
+                    "stale-retained")))
         .map(sample -> dynamicTest(sample.name(), () -> replaySession(sample, contracts)));
   }
 
@@ -105,6 +115,7 @@ class ServeReferenceReplayTest {
         LspFixtures.language(REPOSITORY),
         LspFixtures.capabilities(LspFixtures.Encoding.UTF32).path("capabilities"),
         member,
+        schema("serve-settings-params.schema.json"),
         Map.of(
             "ae/workspace/members", schema("serve-members.schema.json"),
             "ae/workspace/settings", schema("serve-settings.schema.json"),

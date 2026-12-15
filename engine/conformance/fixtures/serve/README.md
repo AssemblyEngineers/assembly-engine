@@ -109,6 +109,22 @@ it has diagnostics, which a document with a syntax finding has and a document pu
 now clean has not. The lines here are the bytes `ae lsp`
 sends, and the conformance run compares them.
 
+### Workspace settings
+
+`ae/workspace/settings` accepts omitted params or an object with optional `snapshot`,
+`effective`, and `protections` members. `snapshot` is a string. The other two members are
+booleans and default to false. Unknown members and values of the wrong type, including null,
+give `Invalid params`. A well-formed request for a different retained snapshot gives
+`Content modified`. See the [request schema](../../../../contracts/schemas/serve-settings-params.schema.json)
+and [result schema](../../../../contracts/schemas/serve-settings.schema.json).
+
+When `protections` is true, the result includes the boxes from all the selected retained
+snapshot's design files if the authoring capture contains the complete list. It uses the
+same binding as `groups`, including when the result is stale. The array is ordered by
+protection name in code point order. Each box contains only `min` and `max`, inclusive
+`[x, y, z]` corners of signed 64-bit integers. An empty array confirms the site has no
+protections. The member is omitted when the list is unknown or the client did not opt in.
+
 ### Traces
 
 A line of `trace.txt` is an event, a state the model must be in after the events before it, a
@@ -291,6 +307,7 @@ and a solver.
 | `print-parity` | `R-SERVE-33`, `R-SERVE-148` | An edit applied in a session with the stored files selected, which plans with no finding |
 | `print-refusals` | `R-SERVE-33`, `R-SERVE-145`, `R-SERVE-52` | Each row of the refusals, the neighboring rows that meet, an invalid value of each type, a missing data file, and numbers at the bounds of the syntax stage |
 | `settings-groups` | `R-SERVE-45`, `R-SERVE-46`, `R-SERVE-47`, `R-SERVE-49`, `R-SERVE-145` | Two groups in order, one with no block, and a print into each |
+| `settings-protections` | [Workspace settings](#workspace-settings) | Opt-in protection boxes across design files, open edits, stale and missing capture, and invalid parameters |
 | `slot` | `R-SERVE-36`, `R-SERVE-144`, `R-SERVE-157`, `R-SERVE-49`, `R-SERVE-50`, `R-SERVE-145`, `R-SERVE-52` | A part's members, with the kernel's labels for its host and slot, and slot printing, including refusals |
 | `before-bound` | `R-SERVE-35`, `R-SERVE-87` | Requests before any compile has bound |
 | `no-authoring` | `R-SERVE-53`, `R-SERVE-59`, `R-SERVE-64`, `R-SERVE-65`, `R-SERVE-67`, `R-SERVE-75`, `R-SERVE-87` | Tools and jobs of a site with no authoring module |

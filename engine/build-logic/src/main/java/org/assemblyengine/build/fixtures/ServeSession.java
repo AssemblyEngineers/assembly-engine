@@ -45,25 +45,28 @@ final class ServeSession {
       List.of("case.txt", "scenario.json", "client.jsonl", "server.jsonl", "site", "kinds.txt");
   private static final Set<String> KERNEL_BLOCKS =
       Set.of("site", "protection", "owns", "downgrade", "view");
+  private static final Member PROTECTION_BOX = new Member("box", "BOX", true, List.of(), List.of());
 
   /// What every session case is checked against: the grammar, the capabilities of `ae lsp`, the
-  /// member `ae serve` adds to them, and the schema of each method's result.
+  /// member `ae serve` adds to them, and the schemas for requests and results.
   record Contracts(
       Language language,
       JsonNode lspCapabilities,
       JsonNode serveMember,
+      ContractSchemas.Loaded settingsParams,
       Map<String, ContractSchemas.Loaded> schemas) {}
 
   /// Where a case is: the repository, the case's path for findings, and its directory.
   record Repository(Path repository, String path, Path directory) {}
 
-  // A compile that bound: the compile number, its identity, the versions and the sources by path.
+  // A compile that bound, including the protection boxes in name order.
   private record Bound(
       int compile,
       String snapshot,
       ObjectNode versions,
       Map<String, Language.Source> sources,
-      Set<String> data) {}
+      Set<String> data,
+      List<JsonNode> protections) {}
 
   // A server line the model expects: an exact line, with the method whose result schema it is
   // checked against, or a diagnostics notification held to its uri, version and whether it has
@@ -484,7 +487,14 @@ final class ServeSession {
     stale = !broken.isEmpty();
     if (broken.isEmpty() && binds(sources, data)) {
       retained =
-          Optional.of(new Bound(compiles, identity(sources, data), versions(), sources, data));
+          Optional.of(
+              new Bound(
+                  compiles,
+                  identity(sources, data),
+                  versions(),
+                  sources,
+                  data,
+                  protections(sources)));
       retainedBindingNumber = true;
       retainedAuthoringDeclarations = true;
       retainedInputsCaptured = true;
@@ -492,6 +502,22 @@ final class ServeSession {
     } else {
       facts.add(retained.isPresent() ? "stale-retained" : "never-bound");
     }
+  }
+
+  /// Reads from the effective sources at the compile barrier, along with the other retained facts.
+  private static List<JsonNode> protections(Map<String, Language.Source> sources) {
+    var byName = new TreeMap<String, JsonNode>(ReferenceJson::compareCodePoints);
+    for (Language.Source source : sources.values()) {
+      for (Ebnf.Symbol block : ShapeSyntax.blocks(source.tree().orElseThrow())) {
+        if (name(source, block, 0).equals("protection")) {
+          Ebnf.Symbol box = members(block, source.text()).get(PROTECTION_BOX.name());
+          byName.put(
+              name(source, block, 1),
+              ServeValues.read(PROTECTION_BOX, box, source.text()).orElseThrow());
+        }
+      }
+    }
+    return List.copyOf(byName.values());
   }
 
   // Whether each block binds to the kernel's block types and the declarations, which the model
@@ -847,7 +873,7 @@ final class ServeSession {
         .put("name", name(element.get().source(), element.get().block(), 1))
         .put("kind", kind.name())
         .put("component", kind.component());
-    result.set("members", entries(kind, element));
+    result.set("members", entries(kind, element, false));
     facts.add(kind.component().equals(ServeKinds.KERNEL) ? "members-cells" : "members-extension");
     if (kind.owner() == ServeKinds.Owner.CELLS || kind.owner() == ServeKinds.Owner.PART) {
       facts.add("members-kernel-presentation");
@@ -874,7 +900,7 @@ final class ServeSession {
     return Optional.empty();
   }
 
-  private ArrayNode entries(Declaration declaration, Optional<Located> block) {
+  private ArrayNode entries(Declaration declaration, Optional<Located> block, boolean effective) {
     ArrayNode entries = JSON.createArrayNode();
     Map<String, Ebnf.Symbol> held =
         block.map(b -> members(b.block(), b.source().text())).orElse(Map.of());
@@ -909,6 +935,11 @@ final class ServeSession {
           value == null ? JSON.nullNode() : ServeValues.read(member, value, text).orElseThrow();
       entry.set("value", read);
       entry.set("range", value == null ? JSON.nullNode() : span(text, value.start(), value.end()));
+      if (effective) {
+        // Session fixtures use declarations with no defaults.
+        entry.set("effectiveValue", read);
+        entry.put("valueSource", value == null ? "unset" : "written");
+      }
       ServeKinds.kernelPresentation(declaration, member.name())
           .ifPresent(presentation -> present(entry, presentation));
       facts.add(value == null ? "value-absent" : "value-" + member.type());
@@ -939,12 +970,8 @@ final class ServeSession {
   }
 
   private Reply settings(JsonNode params) {
-    boolean onlySnapshot =
-        params.isMissingNode()
-            || (params.isObject()
-                && params.properties().stream()
-                    .allMatch(e -> e.getKey().equals("snapshot") && e.getValue().isString()));
-    if (!onlySnapshot) {
+    if (!params.isMissingNode()
+        && !contracts.settingsParams().schema().validate(params).isEmpty()) {
       facts.add("settings-invalid-params");
       invalidParamsBeforeIncomplete("settings");
       return Reply.error(-32602, "Invalid params");
@@ -966,7 +993,7 @@ final class ServeSession {
       Optional<Located> block = settingsBlock(group.name());
       ObjectNode entry =
           groups.addObject().put("group", group.name()).put("component", group.component());
-      entry.set("members", entries(group, block));
+      entry.set("members", entries(group, block, params.path("effective").asBoolean(false)));
       entry.set(
           "block",
           block.isEmpty()
@@ -984,7 +1011,26 @@ final class ServeSession {
     if (used.size() > 1) {
       facts.add("settings-several-groups");
     }
+    if (params.path("protections").asBoolean(false)) {
+      addProtections(result);
+    }
     return Reply.of(result);
+  }
+
+  /// Legacy bindings without captured inputs also lack the authoring capture that depends on them.
+  private void addProtections(ObjectNode result) {
+    if (!retainedInputsCaptured) {
+      facts.add("settings-protections-unknown");
+      return;
+    }
+    List<JsonNode> boxes = retained.orElseThrow().protections();
+    result.set("protections", JSON.valueToTree(boxes));
+    facts.add(
+        switch (boxes.size()) {
+          case 0 -> "settings-protections-empty";
+          case 1 -> "settings-protections-one";
+          default -> "settings-protections-many";
+        });
   }
 
   private Optional<Located> settingsBlock(String group) {
