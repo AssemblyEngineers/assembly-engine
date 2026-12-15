@@ -12,8 +12,10 @@ import org.assemblyengine.engine.core.CapturedSolverInputs;
 import org.assemblyengine.engine.core.CapturedSolverInputs.Cell;
 import org.assemblyengine.engine.core.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.core.CapturedWorld;
+import org.assemblyengine.engine.core.CapturedWorld.BlockDefaults;
 import org.assemblyengine.engine.core.CapturedWorld.State;
 import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.EditorResult.RegistrySelection;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.plan.core.WorldFaults;
@@ -38,28 +40,32 @@ public final class CapturedPhysics {
 
   /// The world with no selected snapshot.
   public static CapturedWorld absentWorld() {
-    return emptyWorld(CapturedPhysics::absent);
+    return emptyWorld(null, CapturedPhysics::absent);
   }
 
-  private static CapturedWorld emptyWorld(@Nullable PhysicalCheck check) {
-    return new World(_ -> Optional.empty(), _ -> Optional.empty(), Optional.ofNullable(check));
+  /// Registry defaults remain available when no snapshot could provide cells.
+  private static CapturedWorld emptyWorld(
+      @Nullable Registry registry, @Nullable PhysicalCheck check) {
+    return new World(
+        _ -> Optional.empty(),
+        _ -> Optional.empty(),
+        Optional.ofNullable(check),
+        defaults(registry));
   }
 
   /// Adapts a stored snapshot view without composing planned changes.
   public static CapturedWorld world(SnapshotView view) {
-    return new World(view::read, view::biomeAt, Optional.empty());
+    return new World(view::read, view::biomeAt, Optional.empty(), Optional.empty());
   }
 
-  /// Source inspection may use the snapshot without having the registry for a physical check.
+  /// Source inspection can replay registry and snapshot reads independently.
   static CapturedWorld planningWorld(StoredInputs.Selection selection, Loaded components) {
-    if (selection.snapshot().isEmpty()) return absentWorld();
+    var registry = selection.registryInput().map(StoredInputs.RegistryInput::registry).orElse(null);
+    if (selection.snapshot().isEmpty()) return emptyWorld(registry, CapturedPhysics::absent);
     if (!(selection.snapshot().orElseThrow().outcome() instanceof Outcome.Done(var load))) {
-      return emptyWorld(null);
+      return emptyWorld(registry, null);
     }
-    return planningWorld(
-        load.snapshot(),
-        selection.registryInput().map(StoredInputs.RegistryInput::registry).orElse(null),
-        components);
+    return planningWorld(load.snapshot(), registry, components);
   }
 
   /// The full planning pass has both selected inputs.
@@ -69,16 +75,26 @@ public final class CapturedPhysics {
 
   /// A snapshot on its own can replay cell and biome observations.
   static CapturedWorld planningWorld(SnapshotTiles snapshot) {
-    return new PlanningView(snapshot).world(null);
+    return new PlanningView(snapshot).world(null, null);
   }
 
   /// Indexes the planning snapshot only if there is a world observation to replay.
   private static CapturedWorld planningWorld(
       SnapshotTiles snapshot, @Nullable Registry registry, Loaded components) {
     var planning = new PlanningView(snapshot);
-    if (registry == null) return planning.world(null);
-    return planning.world((removed, replacements) ->
-        planning.check(registry, components).stranded(removed, replacements));
+    if (registry == null) return planning.world(null, null);
+    return planning.world(
+        registry,
+        (removed, replacements) ->
+            planning.check(registry, components).stranded(removed, replacements));
+  }
+
+  /// Planning expands bare blocks from these same validated, complete defaults.
+  private static Optional<BlockDefaults> defaults(@Nullable Registry registry) {
+    if (registry == null) return Optional.empty();
+    return Optional.of(block ->
+        Optional.ofNullable(registry.blocks().get(block))
+            .map(family -> new State(block, family.states().defaults())));
   }
 
   /// The planner's snapshot view, indexed on demand and shared by all replayed reads.
@@ -91,8 +107,13 @@ public final class CapturedPhysics {
       this.snapshot = snapshot;
     }
 
-    private World world(@Nullable PhysicalCheck check) {
-      return new World(at -> view().read(at), at -> view().biomeAt(at), Optional.ofNullable(check));
+    /// Registry reads do not need the lazy snapshot index.
+    private World world(@Nullable Registry registry, @Nullable PhysicalCheck check) {
+      return new World(
+          at -> view().read(at),
+          at -> view().biomeAt(at),
+          Optional.ofNullable(check),
+          defaults(registry));
     }
 
     /// Builds the shared index at the first captured cell or biome lookup.
@@ -120,7 +141,8 @@ public final class CapturedPhysics {
   private record World(
       FloatingComponents.World cells,
       Function<Position, Optional<String>> biomes,
-      Optional<PhysicalCheck> physicalCheck)
+      Optional<PhysicalCheck> physicalCheck,
+      Optional<BlockDefaults> blockDefaults)
       implements CapturedWorld {
     @Override
     public String block(int x, int y, int z) {
@@ -148,33 +170,40 @@ public final class CapturedPhysics {
     }
   }
 
-  /// Reconstructs a selected snapshot and registry, or the explicit absent-world operation.
+  /// Reconstructs the captured registry independently of whether a snapshot was selected.
   public static Optional<CapturedSolverInputs> prepare(
       ComponentRegistry.CapturedGeneration generation, EditorResult.SiteConstraints constraints)
       throws EngineIoException {
     if (constraints.world().isEmpty()) return Optional.empty();
+    var registry = capturedRegistry(constraints.registry().orElse(null));
     if (constraints.world().orElseThrow() instanceof EditorResult.WorldSelection.Absent) {
       return Optional.of(
           new CapturedSolverInputs(
-              generation.parts(), absentWorld(), removed -> absent(removed, Map.of())));
+              generation.parts(),
+              emptyWorld(registry, CapturedPhysics::absent),
+              removed -> absent(removed, Map.of())));
     }
-    if (constraints.registry().isEmpty()
-        || !(constraints.registry().orElseThrow()
-            instanceof EditorResult.RegistrySelection.Selected selectedRegistry))
-      return Optional.empty();
-    if (!(Registry.read(selectedRegistry.bytes().bytes())
-        instanceof Parsed.Accepted<Registry> registry)) return Optional.empty();
+    if (registry == null) return Optional.empty();
     var selected = (EditorResult.WorldSelection.Selected) constraints.world().orElseThrow();
     var files = new LinkedHashMap<String, byte[]>();
     selected.files().forEach((path, source) -> files.put(path, source.bytes()));
     var snapshot = SnapshotLoad.restore(selected.path(), files);
     if (snapshot.isEmpty()) return Optional.empty();
     var view = new SnapshotView(snapshot.orElseThrow().snapshot());
-    var check = physicalCheck(() -> view, registry.value(), physics(generation.loaded()));
-    var world = new World(view::read, view::biomeAt, Optional.of(check));
+    var check = physicalCheck(() -> view, registry, physics(generation.loaded()));
+    var world = new World(view::read, view::biomeAt, Optional.of(check), defaults(registry));
     return Optional.of(
         new CapturedSolverInputs(
             generation.parts(), world, removed -> check.stranded(removed, Map.of())));
+  }
+
+  /// Uses only the checked selection held by the checkpoint, even when disk has changed.
+  private static @Nullable Registry capturedRegistry(@Nullable RegistrySelection selection) {
+    if (selection instanceof RegistrySelection.Selected selected
+        && Registry.read(selected.bytes().bytes()) instanceof Parsed.Accepted<Registry> accepted) {
+      return accepted.value();
+    }
+    return null;
   }
 
   /// Uses the same block pack declarations in planning and in the retained worker.

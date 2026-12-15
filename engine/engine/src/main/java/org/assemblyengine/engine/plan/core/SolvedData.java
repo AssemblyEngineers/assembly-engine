@@ -22,6 +22,7 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.core.BlockDefaultObservations;
 import org.assemblyengine.engine.core.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.core.CapturedWorld;
 import org.assemblyengine.engine.core.EditorResult;
@@ -95,7 +96,7 @@ public final class SolvedData {
       return context.settingDefaults().matches(metadata, ownComponents);
     }
 
-    /// Whether every replayed world value matches the selected snapshot.
+    /// Whether the replayed snapshot and registry values match the planning selection.
     public boolean worldMatches() {
       return comparison == WorldObservations.Comparison.MATCH;
     }
@@ -113,10 +114,10 @@ public final class SolvedData {
       Optional<PeerAreaIntersections> intersections,
       SettingDefaults settingDefaults) {}
 
-  /// Physical check requests can be large. Retain their verdict in the envelope and release the
-  /// decoded edits after replay.
+  /// Releases decoded registry and physical observations after replay, keeping only their verdict.
   private record Header(
       Context context,
+      Optional<Predicate<CapturedWorld>> blockDefaults,
       Optional<Predicate<PhysicalCheck>> strandedQueries,
       boolean hasWorld,
       Token tail) {}
@@ -173,7 +174,7 @@ public final class SolvedData {
       require(input, Token.END);
       if (comparison == WorldObservations.Comparison.MATCH
           && world != null
-          && !matchesStrandedQueries(header, world)) {
+          && !matchesCapturedInputs(header, world)) {
         comparison = WorldObservations.Comparison.STALE;
       }
       return Optional.of(new Envelope(header.context(), comparison, bytes, end));
@@ -182,12 +183,13 @@ public final class SolvedData {
     }
   }
 
-  /// Contexts without physical observations can replay without the captured physical check.
-  private static boolean matchesStrandedQueries(Header header, CapturedWorld world) {
-    return header
-        .strandedQueries()
-        .map(replay -> world.physicalCheck().filter(replay).isPresent())
-        .orElse(true);
+  /// Contexts can use either input independently, including explicit unavailability.
+  private static boolean matchesCapturedInputs(Header header, CapturedWorld world) {
+    return header.blockDefaults().map(replay -> replay.test(world)).orElse(true)
+        && header
+            .strandedQueries()
+            .map(replay -> world.physicalCheck().filter(replay).isPresent())
+            .orElse(true);
   }
 
   /// Checks the header before snapshot access so a snapshot fault is never classified as bad data.
@@ -207,6 +209,11 @@ public final class SolvedData {
         Token type = input.next();
         if (type == Token.START_ARRAY) areas = Optional.of(SolveInputs.readAreas(input));
         else if (type != Token.NULL) throw invalid();
+        require(input, Token.KEY);
+      }
+      Optional<Predicate<CapturedWorld>> blockDefaults = Optional.empty();
+      if (input.string().equals("blockDefaults")) {
+        blockDefaults = Optional.of(BlockDefaultObservations.read(input));
         require(input, Token.KEY);
       }
 
@@ -230,6 +237,7 @@ public final class SolvedData {
               areas,
               intersections,
               new SettingDefaults(Map.copyOf(candidates), defaults)),
+          blockDefaults,
           strandedQueries,
           hasWorld,
           tail);

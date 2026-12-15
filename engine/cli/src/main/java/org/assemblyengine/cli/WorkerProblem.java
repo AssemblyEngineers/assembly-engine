@@ -26,6 +26,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.core.BlockDefaultObservations;
 import org.assemblyengine.engine.core.CapturedSolverInputs.Cell;
 import org.assemblyengine.engine.core.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.core.CapturedWorld;
@@ -48,6 +49,7 @@ final class WorkerProblem implements Problem {
   private final Map<String, Element> named;
   private final SiteSettings settings;
   private final WorkerSnapshot world;
+  private final BlockDefaultObservations blockDefaults;
   private final Box bounds;
   private final List<Box> protections;
   private final PhysicalCheck physicalCheck;
@@ -79,6 +81,7 @@ final class WorkerProblem implements Problem {
     this.named = Map.copyOf(named);
     this.settings = settings;
     this.world = new WorkerSnapshot(world);
+    this.blockDefaults = new BlockDefaultObservations(world);
     this.bounds = bounds;
     this.protections = List.copyOf(protections);
     this.physicalCheck = physicalCheck;
@@ -205,6 +208,7 @@ final class WorkerProblem implements Problem {
       observed.put("areas", areaObservation);
       observed.put("world", reads);
     }
+    blockDefaults.observation().ifPresent(value -> observed.put("blockDefaults", value));
     if (!areaIntersections.isEmpty()) {
       observed.put(
           "areaIntersections", PeerAreaIntersections.encode(solverKinds, areaIntersections));
@@ -233,6 +237,13 @@ final class WorkerProblem implements Problem {
   @Override
   public SnapshotWorld world() {
     return world;
+  }
+
+  @Override
+  public Optional<BlockState> defaultBlockState(String block) {
+    return blockDefaults
+        .observe(block)
+        .map(state -> new BlockState(state.block(), state.properties()));
   }
 
   @Override

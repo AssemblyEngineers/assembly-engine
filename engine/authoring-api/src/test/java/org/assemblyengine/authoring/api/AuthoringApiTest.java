@@ -170,6 +170,22 @@ class AuthoringApiTest {
   }
 
   @Test
+  void legacyProblemsRefuseDefaultStateLookupsAndCheckNullFirst() {
+    var legacy =
+        (Problem)
+            Proxy.newProxyInstance(
+                Problem.class.getClassLoader(),
+                new Class<?>[] {Problem.class},
+                (proxy, method, arguments) -> {
+                  assertTrue(method.isDefault());
+                  return InvocationHandler.invokeDefault(proxy, method, arguments);
+                });
+    assertThrows(
+        UnsupportedOperationException.class, () -> legacy.defaultBlockState("minecraft:birch_log"));
+    assertThrows(NullPointerException.class, () -> legacy.defaultBlockState(null));
+  }
+
+  @Test
   void legacyProblemsKeepTheRemovalOperationAndRefuseReplacements() {
     var cell = new Position(0, 1, 0);
     var positions = List.of(cell, cell);

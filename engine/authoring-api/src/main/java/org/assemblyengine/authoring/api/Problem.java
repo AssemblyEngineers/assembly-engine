@@ -3,6 +3,7 @@ package org.assemblyengine.authoring.api;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
@@ -54,6 +55,24 @@ public interface Problem extends ProblemWorld {
   /// @return the read-only view, whose queries report unknown data if no snapshot was selected
   @Override
   SnapshotWorld world();
+
+  /// Looks up a block's exact default state in the registry selected for planning.
+  ///
+  /// The state contains every property and its default value, including an empty property map for a
+  /// block with no properties. The lookup does not require a stored snapshot. The engine records
+  /// the lookup outcome, including absence or an unavailable registry. A saved solve becomes stale
+  /// if the outcome changes on replay.
+  ///
+  /// @param block the exact block resource id, such as `minecraft:birch_log`
+  /// @return the immutable default state, or empty if the selected registry has no such block
+  /// @throws NullPointerException if the block is null
+  /// @throws IllegalStateException if the selected registry is unavailable
+  /// @throws UnsupportedOperationException if this implementation does not support the lookup
+  /// @since 0.2.3
+  default Optional<BlockState> defaultBlockState(String block) {
+    Objects.requireNonNull(block);
+    throw new UnsupportedOperationException("Default block state lookups are not supported");
+  }
 
   /// Lists present boxes marked as peer areas on other elements of the solver's declared kinds. The
   /// engine tracks the full projection, including an empty result. Use

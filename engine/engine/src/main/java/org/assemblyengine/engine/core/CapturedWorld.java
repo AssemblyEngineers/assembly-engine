@@ -5,11 +5,11 @@ import java.util.Objects;
 import java.util.Optional;
 import org.assemblyengine.engine.core.CapturedSolverInputs.PhysicalCheck;
 
-/// The read-only world of one retained snapshot selection.
+/// The read-only world and registry of one retained planning selection.
 public interface CapturedWorld {
-  /// A known block and its exact stored properties.
+  /// A known block and an exact assignment of its properties.
   record State(String block, Map<String, String> properties) {
-    /// Retains the immutable properties of the captured cell.
+    /// Keeps the captured state independent of the map supplied by the caller.
     public State {
       Objects.requireNonNull(block);
       properties = Map.copyOf(properties);
@@ -27,6 +27,18 @@ public interface CapturedWorld {
 
   /// Returns the stored biome id, or empty when no captured biome covers the position.
   Optional<String> biome(int x, int y, int z);
+
+  /// The selected registry's default states, available even without a selected snapshot.
+  default Optional<BlockDefaults> blockDefaults() {
+    return Optional.empty();
+  }
+
+  /// An immutable lookup in a selected registry.
+  @FunctionalInterface
+  interface BlockDefaults {
+    /// Returns every default property of the registered block, or empty for an unknown id.
+    Optional<State> state(String block);
+  }
 
   /// The physical check when this world has the captured inputs needed for replay.
   default Optional<PhysicalCheck> physicalCheck() {

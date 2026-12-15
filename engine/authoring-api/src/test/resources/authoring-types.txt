@@ -40,7 +40,7 @@
 | `SequenceInput` | record | implements `GestureInput`: `List<Position> points` |
 
 ### Solver inputs
-| `Problem` | interface | `SnapshotWorld world()`, `List<ElementArea> otherAreas()` |
+| `Problem` | interface | `SnapshotWorld world()`, `Optional<BlockState> defaultBlockState(String block)`, `List<ElementArea> otherAreas()` |
 | `SnapshotWorld` | interface | extends `org.assemblyengine.extension.api.rule.WorldView`; `BlockState blockState(int x, int y, int z)`, `boolean hasBlockEntity(int x, int y, int z)` |
 | `ElementArea` | record | `Name element`, `Name kind`, `Name member`, `Box box` |
 biome `String biome(int x, int y, int z)`

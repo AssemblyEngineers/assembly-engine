@@ -94,6 +94,41 @@ class SolvedDataTest {
   }
 
   @Test
+  void blockDefaultsDistinguishUnavailableRegistryMissingBlockAndPropertylessState() {
+    for (String observation :
+        List.of(
+            "null",
+            "{\"minecraft:air\":{},\"minecraft:birch_log\":{\"axis\":\"x\"},\"test:missing\":null}")) {
+      var envelope = SolvedData.read(withBlockDefaults(observation)).orElseThrow();
+      assertArrayEquals(CONTEXT, CanonicalJson.write(envelope.constraints()));
+    }
+  }
+
+  @Test
+  void blockDefaultsRejectMalformedOrNoncanonicalEvidence() {
+    for (String observation :
+        List.of(
+            "{}",
+            "[]",
+            "{\"birch_log\":null}",
+            "{\"minecraft:air\":false}",
+            "{\"minecraft:birch_log\":{\"axis\":4}}",
+            "{\"minecraft:birch_log\":{\"not a name\":\"x\"}}",
+            "{\"minecraft:birch_log\":{\"axis\":\"not a value\"}}",
+            "{\"minecraft:birch_log\":{\"axis\":\"x\",\"axis\":\"y\"}}",
+            "{\"minecraft:birch_log\":{},\"minecraft:air\":{}}",
+            "{\"minecraft:air\":{},\"minecraft:air\":null}")) {
+      assertTrue(SolvedData.read(withBlockDefaults(observation)).isEmpty(), observation);
+    }
+  }
+
+  private static byte[] withBlockDefaults(String observation) {
+    String base = new String(CONTEXT, StandardCharsets.UTF_8);
+    return SolvedData.write(
+        bytes("{\"blockDefaults\":" + observation + "," + base.substring(1)), new byte[0]);
+  }
+
+  @Test
   void readsCanonicalStrandedRequestsAndRejectsMalformedObservations() {
     String digest = "\"" + Fingerprint.of(new byte[] {0}).text() + "\"";
     String replacements = "[[[0,1,0],[\"minecraft:stone\",{}]]]";
