@@ -19,11 +19,10 @@ import org.assemblyengine.sync.protocol.Equality;
 import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.TransactionRequest;
 
-/// A selected plan request that matches the durable apply request, with its comparison masks.
+/// A selected plan request bound to the receipt's durable writes and confirmation chunks.
 record ReceiptPlan(PlanReading.Request request, Equality equality) {
-  /// The plan id and optional stage number select a candidate. Before using its ownership, compare
-  /// its write units with the receipt's stored request. Recovery also checks the chunk lists
-  /// against the selected confirmations and the pre-merge index.
+  /// The plan id and stage select a candidate. Its ownership is evidence only when the ordered
+  /// request and confirmation coverage agree with the receipt. The masks come from that request.
   static Optional<ReceiptPlan> match(
       ReceiptStore store, StoredReceipt receipt, PlanReading.Accepted whole)
       throws EngineIoException {
@@ -38,21 +37,20 @@ record ReceiptPlan(PlanReading.Request request, Equality equality) {
 
     PlanReading.Request request = selected.get();
     return requestMasks(store, receipt, request.dimension(), request.cells().units())
+        .filter(_ -> Set.copyOf(apply.confirmChunks()).equals(Set.copyOf(confirmChunks(request))))
         .map(masks -> new ReceiptPlan(request, new Equality(masks)));
   }
 
-  /// Rollback uses the recorded chunks without the plan, so recovery requires exact coverage. The
-  /// view holds every listed chunk of the request's dimension when it has releases. A write under a
-  /// different scoped role can proceed only if the selected releases retire the record occupying
-  /// its cell's scoped slot.
+  /// Recovery checks release coverage against the pre-merge index because rollback relies on the
+  /// recorded chunks. When there are releases, the view covers the request's whole dimension. A
+  /// write under a different scoped role can proceed only if those releases retire the occupant.
   boolean matchesIndex(StoredReceipt.Kind.Apply apply, IndexView before) {
     PlanReading.Releases releases = request.releases();
     // An unsent apply can still have selected releases with no live records left to retire.
     if (request.cells().units().isEmpty() && releases.names().isEmpty()) {
       return false;
     }
-    return Set.copyOf(apply.confirmChunks()).equals(Set.copyOf(confirmChunks(request)))
-        && Set.copyOf(apply.releaseChunks()).equals(Set.copyOf(releaseChunks(before, releases)))
+    return Set.copyOf(apply.releaseChunks()).equals(Set.copyOf(releaseChunks(before, releases)))
         && !IndexChange.releasedSince(before, releases)
         && !IndexChange.conflictsWithScopedWrites(before, request);
   }

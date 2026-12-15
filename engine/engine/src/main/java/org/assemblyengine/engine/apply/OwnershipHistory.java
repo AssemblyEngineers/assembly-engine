@@ -126,8 +126,9 @@ final class OwnershipHistory {
     return current.since() == receipt;
   }
 
-  /// Collect candidate cells before reading any receipts, so each request and needed plan is read
-  /// once. Stop at the receipt being checked, or trace all the way back for content judgment.
+  /// Collect candidate cells before reading any receipts, so the writes and plan match for a
+  /// receipt can be shared across cells. Stop at the receipt being checked, or trace all the way
+  /// back for content judgment.
   private IndexRecord traceCandidates(IndexRecord record, long stopAt) {
     IndexRecord current = record;
     while (current.since() > stopAt) {
@@ -257,7 +258,8 @@ final class OwnershipHistory {
   private record AppliedPlan(
       Set<Integer> released, long through, Map<Position, PlannedCell> cells) {}
 
-  /// Preserve the plan reader's finding when a receipt needs plan evidence.
+  /// Preserve the plan reader's finding when a receipt needs plan evidence. Only then rescan the
+  /// fingerprinted request, since direct writes can supply content without a plan directory.
   private Outcome<AppliedPlan> readPlan(StoredReceipt since) throws EngineIoException {
     return switch (PlanReader.read(site, since.planId())) {
       case Reading.Refused(var refused) ->
@@ -267,13 +269,13 @@ final class OwnershipHistory {
   }
 
   /// A later stage's writes and a first stage's releases belong only to their respective receipts.
-  private Outcome<AppliedPlan> appliedRequest(StoredReceipt since, PlanReading.Accepted whole) {
-    var apply = (StoredReceipt.Kind.Apply) since.kind();
-    Optional<PlanReading.Request> applied = whole.request(apply.stage());
-    if (applied.isEmpty() || !dimension.equals(whole.dimension())) {
+  private Outcome<AppliedPlan> appliedRequest(StoredReceipt since, PlanReading.Accepted whole)
+      throws EngineIoException {
+    Optional<ReceiptPlan> applied = ReceiptPlan.match(store, since, whole);
+    if (applied.isEmpty()) {
       return wrongPlan(since);
     }
-    PlanReading.Request request = applied.get();
+    PlanReading.Request request = applied.get().request();
     Set<Position> positions = Objects.requireNonNull(wanted.get(since.number()));
     var cells = new LinkedHashMap<Position, PlannedCell>();
     for (List<Cell> unit : request.cells().units()) {

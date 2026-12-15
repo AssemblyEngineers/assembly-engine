@@ -56,6 +56,9 @@ class DriftHistoryTest {
   private static final String DIMENSION = "minecraft:overworld";
   private static final String RELEASE = "p-16e763482cd5b72f";
   private static final String STAGED = "p-c79d1590569d8fcd";
+  private static final String STAGED_ADOPTION = "p-8711238223385171";
+  private static final Position FOOTING = new Position(1, -1, 1);
+  private static final String FOOTING_CHUNKS = "\"confirm_chunks\":[[0,0]],";
   private static final String DIRT_PLAN = "p-0000000000000001";
   private static final String STONE_PLAN = "p-0000000000000002";
   private static final String LOG_PLAN = "p-0000000000000003";
@@ -232,6 +235,75 @@ class DriftHistoryTest {
     assertEquals(new DiffOutcome.Agrees(4), new DriftJudge(site).diff(snapshot));
   }
 
+  @Test
+  void theMatchingFirstStageConfirmsTheFooting() throws IOException {
+    PlanReading.Accepted plan = copyStagedAdoption();
+    StoredReceipt first = stagedReceipt(0);
+    IndexView view = IndexSites.view(site);
+    IndexRecord footing = liveAt(view, FOOTING);
+
+    assertEquals(
+        plan.stage(0),
+        ReceiptPlan.match(new ReceiptStore(site), first, plan).orElseThrow().request());
+    assertEquals(
+        new Outcome.Done<>(Map.of(footing, new OwnershipHistory.Confirmed(first, STONE))),
+        expected(view, footing));
+  }
+
+  @Test
+  void aRelabeledSecondStageCannotConfirmTheFooting() throws IOException {
+    PlanReading.Accepted plan = copyStagedAdoption();
+    Path file = site.resolve("receipts/r-000000000002/receipt.json");
+    String receipt = Files.readString(file).replace("\"stage\":1", "\"stage\":0");
+    // Give the receipt the correct confirmation chunks while keeping the lever's durable request.
+    Files.writeString(file, "{" + FOOTING_CHUNKS + receipt.substring(1));
+    StoredReceipt relabeled = stagedReceipt(1);
+    IndexView view = IndexSites.view(site);
+    IndexRecord footing = liveAt(view, FOOTING);
+    IndexRecord falseShare =
+        IndexRecord.live(FOOTING, footing.role(), footing.element(), relabeled.number());
+    Chunk chunk = Chunk.of(DIMENSION, FOOTING);
+    var chunks = new TreeMap<>(view.chunks());
+    chunks.put(
+        chunk.path(),
+        view.records(chunk).stream()
+            .map(record -> record.equals(footing) ? falseShare : record)
+            .toList());
+    var inconsistent = new IndexView(true, view.manifest(), chunks, view.acceptances());
+
+    assertEquals(wrongPlan(relabeled), expected(inconsistent, falseShare));
+    assertTrue(ReceiptPlan.match(new ReceiptStore(site), relabeled, plan).isEmpty());
+  }
+
+  @Test
+  void theFirstStageWithoutConfirmationChunksCannotConfirmTheFooting() throws IOException {
+    PlanReading.Accepted plan = copyStagedAdoption();
+    Path file = site.resolve("receipts/r-000000000001/receipt.json");
+    Files.writeString(file, Files.readString(file).replace(FOOTING_CHUNKS, ""));
+    StoredReceipt missingChunks = stagedReceipt(0);
+    IndexView view = IndexSites.view(site);
+
+    assertEquals(wrongPlan(missingChunks), expected(view, liveAt(view, FOOTING)));
+    assertTrue(ReceiptPlan.match(new ReceiptStore(site), missingChunks, plan).isEmpty());
+    assertEquals(
+        wrongPlan(missingChunks), new DriftJudge(site).accept(storeSnapshot(ADOPTED_SNAPSHOT)));
+    assertEquals(view, IndexSites.view(site));
+  }
+
+  private PlanReading.Accepted copyStagedAdoption() throws IOException {
+    copyPlan("staged-adopt-lever", STAGED_ADOPTION);
+    DamagedPlans.copyTree(
+        FIXTURES.resolve("receipt/applied-staged-adopting/receipts"), site.resolve("receipts"));
+    DamagedPlans.copyTree(
+        FIXTURES.resolve("index/merged-staged-adopting/index"), site.resolve("index"));
+    return readPlan(STAGED_ADOPTION);
+  }
+
+  private StoredReceipt stagedReceipt(int index) throws IOException {
+    var accepted = (Outcome.Done<List<StoredReceipt>>) new ReceiptStore(site).checked();
+    return accepted.value().get(index);
+  }
+
   private DigestPrefix storeSnapshot(String digest) throws IOException {
     String file = digest + ".json";
     Path snapshots = Files.createDirectories(site.resolve(".ae/snapshots"));
@@ -383,9 +455,8 @@ class DriftHistoryTest {
     return new StoredReceipt.ConfirmChunk(chunk.cx(), chunk.cz());
   }
 
-  /// Neither valid receipt syntax nor adjoining ownership spans can vouch for a missing write.
-  private static Outcome<Map<IndexRecord, OwnershipHistory.Expected>> wrongPlan(
-      StoredReceipt since) {
+  /// The refusal identifies the receipt whose plan cannot account for the record.
+  private static <T> Outcome.Refused<T> wrongPlan(StoredReceipt since) {
     return new Outcome.Refused<>(
         List.of(
             new Finding.Named(
