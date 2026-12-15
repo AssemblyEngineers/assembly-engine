@@ -283,16 +283,19 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
   /// that the index gained after the point the plan released from: its `since` is greater than the
   /// plan's `released_through`. The view holds every chunk file of the plan's dimension.
   public static boolean releasedSince(IndexView view, PlanReading.Accepted plan) {
-    Set<Integer> released = view.elementIds(plan.releases().names());
+    return releasedSince(view, plan.releases());
+  }
+
+  /// The same check for one request's releases, which are empty on stages after the first.
+  public static boolean releasedSince(IndexView view, PlanReading.Releases releases) {
+    Set<Integer> released = view.elementIds(releases.names());
     if (released.isEmpty()) {
       return false;
     }
     return view.chunks().values().stream()
         .flatMap(List::stream)
         .anyMatch(record ->
-            record.isLive()
-                && record.heldBy(released)
-                && record.since() > plan.releases().through());
+            record.isLive() && record.heldBy(released) && record.since() > releases.through());
   }
 
   /// Whether a scoped write would leave a second active scoped role at its position. A claim whose

@@ -1,10 +1,16 @@
 package org.assemblyengine.engine.apply;
 
+import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.index.Chunk;
+import org.assemblyengine.engine.index.IndexChange;
+import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
@@ -16,8 +22,8 @@ import org.assemblyengine.sync.protocol.TransactionRequest;
 /// A selected plan request that matches the durable apply request, with its comparison masks.
 record ReceiptPlan(PlanReading.Request request, Equality equality) {
   /// The plan id and optional stage number select a candidate. Before using its ownership, compare
-  /// its write units with the receipt's stored request. Confirmations and releases come from the
-  /// selected plan. This match leaves the receipt's chunk lists unchecked against those changes.
+  /// its write units with the receipt's stored request. Recovery also checks the chunk lists
+  /// against the selected confirmations and the pre-merge index.
   static Optional<ReceiptPlan> match(
       ReceiptStore store, StoredReceipt receipt, PlanReading.Accepted whole)
       throws EngineIoException {
@@ -33,6 +39,41 @@ record ReceiptPlan(PlanReading.Request request, Equality equality) {
     PlanReading.Request request = selected.get();
     return requestMasks(store, receipt, request.dimension(), request.cells().units())
         .map(masks -> new ReceiptPlan(request, new Equality(masks)));
+  }
+
+  /// The recorded chunks must cover exactly the ownership changes of the selected request. Rollback
+  /// uses these lists without the plan, so recovery cannot add omitted chunks or accept extra ones.
+  /// The view holds every listed chunk of the request's dimension when it has releases.
+  boolean matchesIndex(StoredReceipt.Kind.Apply apply, IndexView before) {
+    PlanReading.Releases releases = request.releases();
+    // An unsent apply can still have selected releases with no live records left to retire.
+    if (request.cells().units().isEmpty() && releases.names().isEmpty()) {
+      return false;
+    }
+    return Set.copyOf(apply.confirmChunks()).equals(Set.copyOf(confirmChunks(request)))
+        && Set.copyOf(apply.releaseChunks()).equals(Set.copyOf(releaseChunks(before, releases)))
+        && !IndexChange.releasedSince(before, releases);
+  }
+
+  /// Records the confirm chunks in coordinate order so rollback can find the adoptions.
+  static List<StoredReceipt.ConfirmChunk> confirmChunks(PlanReading.Request request) {
+    var chunks =
+        new TreeSet<StoredReceipt.ConfirmChunk>(
+            Comparator.comparingLong(StoredReceipt.ConfirmChunk::cx)
+                .thenComparingLong(StoredReceipt.ConfirmChunk::cz));
+    for (PlanReading.Confirm confirm : request.cells().confirms()) {
+      Chunk chunk = Chunk.of(request.dimension(), confirm.at());
+      chunks.add(new StoredReceipt.ConfirmChunk(chunk.cx(), chunk.cz()));
+    }
+    return List.copyOf(chunks);
+  }
+
+  /// Records the chunks with live primary owners or co-owners the plan releases.
+  static List<StoredReceipt.ConfirmChunk> releaseChunks(
+      IndexView view, PlanReading.Releases releases) {
+    return view.releasedChunks(releases.names()).stream()
+        .map(chunk -> new StoredReceipt.ConfirmChunk(chunk.cx(), chunk.cz()))
+        .toList();
   }
 
   /// Matches the dimension, atomic unit boundaries and ordered cells, including both contents of

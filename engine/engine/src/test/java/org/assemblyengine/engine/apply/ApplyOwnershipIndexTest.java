@@ -4,6 +4,7 @@ import static org.assemblyengine.engine.apply.ApplyIndexes.indexHolding;
 import static org.assemblyengine.engine.apply.ApplyPlans.SITE;
 import static org.assemblyengine.engine.apply.ApplyProtections.box;
 import static org.assemblyengine.engine.apply.ApplyProtections.protections;
+import static org.assemblyengine.engine.apply.ApplyReplies.described;
 import static org.assemblyengine.engine.apply.ApplyReplies.id;
 import static org.assemblyengine.engine.apply.ApplyReplies.placed;
 import static org.assemblyengine.engine.apply.ApplyReplies.refusal;
@@ -21,12 +22,15 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.ApplyMode;
 import org.assemblyengine.engine.core.ApplyOutcome;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.core.RollbackOutcome;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexManifest;
@@ -380,23 +384,24 @@ class ApplyOwnershipIndexTest {
   // Gives the site a done apply receipt of the one cell, merged into the index with the cell owned
   // by the element.
   private void indexOwning(Position at, String element) throws IOException {
-    var air = new Content.Plain("minecraft:air", Map.of());
-    var stone = new Content.Plain("minecraft:stone", Map.of());
-
-    StoredReceipt done =
-        IndexSites.done(
-            site,
-            planId,
-            id ->
-                new TransactionRequest(
-                    planId + ":" + id,
-                    "minecraft:overworld",
-                    1728600,
-                    Map.of(),
-                    List.of(List.of(new Cell(at, air, stone)))));
-
+    StoredReceipt done = receiptAt("minecraft:overworld", at);
     IndexSites.merge(
         site, done, IndexSites.plan(planId, new ReceiptStore(site).request(done), element));
+  }
+
+  private StoredReceipt receiptAt(String dimension, Position at) throws IOException {
+    var air = new Content.Plain("minecraft:air", Map.of());
+    var stone = new Content.Plain("minecraft:stone", Map.of());
+    return IndexSites.done(
+        site,
+        planId,
+        id ->
+            new TransactionRequest(
+                planId + ":" + id,
+                dimension,
+                1728600,
+                Map.of(),
+                List.of(List.of(new Cell(at, air, stone)))));
   }
 
   @Test
@@ -551,6 +556,141 @@ class ApplyOwnershipIndexTest {
     assertEquals(
         List.of(IndexRecord.live(new Position(40, 3, 40), 1, 1, 1).withUntil(2)),
         IndexSites.view(site).records(Chunk.of("minecraft:overworld", new Position(40, 3, 40))));
+  }
+
+  @Test
+  void refusesRecoveryWhenTheReceiptOmitsAReleaseChunkOutsideTheWrites() throws IOException {
+    indexOwning(new Position(5, 0, 0), "gate");
+    var far = new Position(40, 3, 40);
+    StoredReceipt claim = receiptAt("minecraft:overworld", far);
+    IndexSites.merge(
+        site,
+        claim,
+        IndexSites.claiming(planId, new ReceiptStore(site).request(claim), "gate", "core:glaze"));
+    planId = plans.publish();
+    IndexSites.done(
+        site,
+        planId,
+        List.of(),
+        List.of(new StoredReceipt.ConfirmChunk(0, 0)),
+        receipts.planRequest(planId, planId));
+
+    assertRecoveryRefused(3);
+
+    assertEquals(
+        List.of(IndexRecord.live(far, 2, 1, 2)),
+        IndexSites.view(site).records(Chunk.of("minecraft:overworld", far)));
+  }
+
+  @Test
+  void refusesRecoveryWhenTheReceiptIncludesAChunkWithoutARelease() throws IOException {
+    indexOwning(new Position(40, 3, 40), "gate");
+    planId = plans.publish();
+    IndexSites.done(
+        site,
+        planId,
+        List.of(),
+        List.of(new StoredReceipt.ConfirmChunk(0, 0), new StoredReceipt.ConfirmChunk(2, 2)),
+        receipts.planRequest(planId, planId));
+
+    assertRecoveryRefused(2);
+  }
+
+  @Test
+  void refusesRecoveryWhenARecordedChunkHasOwnershipNewerThanTheReleaseCutoff() throws IOException {
+    indexOwning(new Position(40, 3, 40), "gate");
+    planId = plans.publish();
+    indexOwning(new Position(41, 3, 40), "gate");
+    IndexSites.done(
+        site,
+        planId,
+        List.of(),
+        List.of(new StoredReceipt.ConfirmChunk(2, 2)),
+        receipts.planRequest(planId, planId));
+
+    assertRecoveryRefused(3);
+  }
+
+  @Test
+  void refusesRecoveryWhenTheReceiptOmitsAConfirmationChunk() throws IOException {
+    indexOwning(new Position(40, 3, 40), "gate");
+    planId = plans.planAdoptingFloor();
+    IndexSites.done(
+        site,
+        planId,
+        List.of(),
+        List.of(new StoredReceipt.ConfirmChunk(2, 2)),
+        receipts.planRequest(planId, planId));
+
+    assertRecoveryRefused(2);
+  }
+
+  @Test
+  void refusesRecoveryOfAnUnsentReceiptForAnEmptyPlan() throws IOException {
+    files.write("floor.ae", "");
+    planId = plans.publish();
+    var store = new ReceiptStore(site);
+    StoredReceipt prepared = prepareIndexOnly(store, List.of());
+    store.complete(prepared, new StoredReceipt.Status.Done(Optional.empty()));
+
+    assertRecoveryRefused(1);
+  }
+
+  @Test
+  void recoversIndexOnlyReleasesWithinTheSelectedDimension() throws IOException {
+    var far = new Position(40, 3, 40);
+    indexOwning(far, "gate");
+    var store = new ReceiptStore(site);
+    StoredReceipt nether = receiptAt("minecraft:the_nether", far);
+    IndexSites.merge(site, nether, IndexSites.plan(planId, store.request(nether), "gate"));
+
+    files.write("floor.ae", "");
+    planId = plans.publish();
+    prepareIndexOnly(store, List.of(new StoredReceipt.ConfirmChunk(2, 2)));
+    assertEquals(
+        new RollbackOutcome.Declined(id(4), RollbackOutcome.Reason.UNKNOWN_RECEIPT),
+        recoverBeforeRollback(4));
+
+    // The recorded scope can be empty on a repeat apply of the same release plan.
+    prepareIndexOnly(store, List.of());
+    assertEquals(
+        new RollbackOutcome.Declined(id(5), RollbackOutcome.Reason.UNKNOWN_RECEIPT),
+        recoverBeforeRollback(5));
+    IndexView view = IndexSites.view(site);
+    assertEquals(id(4), view.manifest().receipt());
+    assertEquals(
+        List.of(IndexRecord.live(far, 1, 1, 1).withUntil(3)),
+        view.records(Chunk.of("minecraft:overworld", far)));
+    assertEquals(
+        List.of(IndexRecord.live(far, 1, 1, 2)),
+        view.records(Chunk.of("minecraft:the_nether", far)));
+  }
+
+  private StoredReceipt prepareIndexOnly(
+      ReceiptStore store, List<StoredReceipt.ConfirmChunk> releaseChunks) throws IOException {
+    return store.prepareIndexOnly(
+        new ReceiptStore.IndexOnlyInputs(
+            planId, "sandbox", "minecraft:overworld", List.of(), releaseChunks),
+        new ReceiptStore.Review(Optional.empty()));
+  }
+
+  private void assertRecoveryRefused(int number) throws IOException {
+    Map<String, String> before = files.files();
+    RollbackOutcome outcome = recoverBeforeRollback(number + 1);
+    var findings = assertInstanceOf(RollbackOutcome.Refused.class, outcome).findings();
+    assertEquals(List.of("AE6014 wrong_plan"), described(findings));
+    assertEquals(new Place.WholeFile("receipts/" + id(number)), findings.getFirst().place());
+    // The lock is created even if no apply has written an index yet.
+    var after = new TreeMap<>(files.files());
+    if (!before.containsKey(".ae/index/lock")) {
+      after.remove(".ae/index/lock");
+    }
+    assertEquals(before, after);
+  }
+
+  // Rolling back an unknown receipt runs recovery but makes no index changes of its own.
+  private RollbackOutcome recoverBeforeRollback(int unknown) throws IOException {
+    return new Rollbacker(site).rollBack(id(unknown), "servers.json", "sandbox");
   }
 
   @Test

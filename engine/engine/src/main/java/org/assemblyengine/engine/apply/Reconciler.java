@@ -99,7 +99,7 @@ final class Reconciler {
       if (receipt.status() instanceof StoredReceipt.Status.Done) {
         Optional<Finding> refused =
             switch (receipt.kind()) {
-              case StoredReceipt.Kind.Apply _ -> merge(current, receipt);
+              case StoredReceipt.Kind.Apply recorded -> merge(current, receipt, recorded);
               case StoredReceipt.Kind.Rollback rollback ->
                   unmerge(current, receipt, rollback.rollsBack());
             };
@@ -181,27 +181,40 @@ final class Reconciler {
   }
 
   /// Apply recovery needs the plan directory for the selected request's ownership and releases.
-  private Optional<Finding> merge(List<StoredReceipt> current, StoredReceipt applied)
+  private Optional<Finding> merge(
+      List<StoredReceipt> current, StoredReceipt applied, StoredReceipt.Kind.Apply recorded)
       throws EngineIoException {
     return switch (PlanReader.read(site, applied.planId())) {
       case Reading.Refused(var refused) ->
           Optional.of(PlanReader.unreadable(applied.planId(), refused.cause()));
-      case Reading.Accepted(var whole) -> mergeWith(current, applied, whole);
+      case Reading.Accepted(var whole) -> mergeWith(current, applied, recorded, whole);
     };
   }
 
-  /// The receipt must match the selected request before its cells can be merged.
+  /// A stopped apply must still match the pre-merge index. Read the selected dimension when the
+  /// request releases ownership because an omitted release can be outside all recorded chunks.
   private Optional<Finding> mergeWith(
-      List<StoredReceipt> current, StoredReceipt applied, PlanReading.Accepted whole)
+      List<StoredReceipt> current,
+      StoredReceipt applied,
+      StoredReceipt.Kind.Apply recorded,
+      PlanReading.Accepted whole)
       throws EngineIoException {
     Optional<ReceiptPlan> own = ReceiptPlan.match(store, applied, whole);
     if (own.isEmpty()) {
       return Optional.of(reconcileFinding(applied, Cause.WRONG_PLAN));
     }
 
-    PlanReading.Request request = own.get().request();
-    return switch (IndexReader.part(site, current, IndexChange.chunks(request, applied))) {
+    ReceiptPlan matched = own.get();
+    PlanReading.Request request = matched.request();
+    var chunks = IndexChange.chunks(request, applied);
+    var read =
+        request.releases().names().isEmpty()
+            ? IndexReader.part(site, current, chunks)
+            : IndexReader.partWithDimension(site, current, chunks, request.dimension());
+    return switch (read) {
       case Reading.Refused<IndexView> refused -> Optional.of(refused.refusal().finding(Code.INDEX));
+      case Reading.Accepted<IndexView> index when !matched.matchesIndex(recorded, index.value()) ->
+          Optional.of(reconcileFinding(applied, Cause.WRONG_PLAN));
       case Reading.Accepted<IndexView> index -> {
         replaceAll(
             current,

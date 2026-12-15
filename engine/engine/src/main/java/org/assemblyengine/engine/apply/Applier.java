@@ -4,13 +4,11 @@ import java.net.HttpURLConnection;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.SortedSet;
-import java.util.TreeSet;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import org.assemblyengine.engine.apply.fidelity.Fidelity;
@@ -348,7 +346,7 @@ public final class Applier {
       case Reading.Accepted<IndexView> index when IndexChange.touchesClaimed(index.value(), plan) ->
           refusal(planFinding(plan.planId(), Cause.CLAIMED));
       case Reading.Accepted<IndexView> index ->
-          new Outcome.Done<>(releaseChunks(index.value(), plan));
+          new Outcome.Done<>(ReceiptPlan.releaseChunks(index.value(), plan.releases()));
     };
   }
 
@@ -359,15 +357,6 @@ public final class Applier {
     return plan.releases().names().isEmpty()
         ? IndexReader.part(site, receipts, IndexChange.chunks(plan))
         : IndexReader.partWithDimension(site, receipts, IndexChange.chunks(plan), plan.dimension());
-  }
-
-  /// The chunks that hold a live record of an element the plan releases, once each, ascending by
-  /// `cx` and then `cz`, which the receipt keeps as `release_chunks`.
-  private static List<StoredReceipt.ConfirmChunk> releaseChunks(
-      IndexView view, PlanReading.Accepted plan) {
-    return view.releasedChunks(plan.releases().names()).stream()
-        .map(chunk -> new StoredReceipt.ConfirmChunk(chunk.cx(), chunk.cz()))
-        .toList();
   }
 
   /// Uses the site's stored protections for both the write check and the list sent to the server.
@@ -545,7 +534,7 @@ public final class Applier {
                 request.planId(),
                 run.targetName(),
                 request.dimension(),
-                confirmChunks(request),
+                ReceiptPlan.confirmChunks(request),
                 releaseChunks),
             new ReceiptStore.Review(run.review()));
 
@@ -604,7 +593,7 @@ public final class Applier {
         new ReceiptStore.ApplyInputs(
             request.planId(),
             run.targetName(),
-            confirmChunks(request),
+            ReceiptPlan.confirmChunks(request),
             released,
             transaction.supports(),
             Optional.of(order));
@@ -617,22 +606,6 @@ public final class Applier {
       return store.prepareLive(inputs, run.review().orElseThrow(), builder);
     }
     return store.prepare(inputs, builder);
-  }
-
-  /// The chunks of the plan's confirm cells, once each, ascending by `cx` and then `cz`, which the
-  /// receipt keeps so that a rollback, which reads no plan, finds the records the merge adds at
-  /// them.
-  private static List<StoredReceipt.ConfirmChunk> confirmChunks(PlanReading.Request request) {
-    var chunks =
-        new TreeSet<StoredReceipt.ConfirmChunk>(
-            Comparator.comparingLong(StoredReceipt.ConfirmChunk::cx)
-                .thenComparingLong(StoredReceipt.ConfirmChunk::cz));
-    for (PlanReading.Confirm confirm : request.cells().confirms()) {
-      Chunk chunk = Chunk.of(request.dimension(), confirm.at());
-      chunks.add(new StoredReceipt.ConfirmChunk(chunk.cx(), chunk.cz()));
-    }
-
-    return List.copyOf(chunks);
   }
 
   /// Sends the durable request once. An indeterminate submission leaves its receipt `prepared` for
