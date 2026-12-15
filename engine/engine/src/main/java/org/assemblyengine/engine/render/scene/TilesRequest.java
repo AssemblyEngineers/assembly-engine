@@ -33,7 +33,6 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.core.RetainedCompile;
 import org.assemblyengine.engine.core.SceneReply;
-import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.render.asset.AssetArchive;
 import org.assemblyengine.engine.render.asset.BiomeColors;
 import org.assemblyengine.engine.render.asset.SceneDetail;
@@ -44,8 +43,6 @@ import org.assemblyengine.engine.store.StoreReader;
 import org.assemblyengine.engine.store.StoredFile;
 import org.assemblyengine.engine.store.StoredFindings;
 import org.assemblyengine.engine.store.StoredKind;
-import org.assemblyengine.sync.protocol.Parsed;
-import org.assemblyengine.sync.protocol.Registry;
 import org.jspecify.annotations.Nullable;
 
 /// Answers `ae/scene/tiles`: the scene tiles of the world layer of a stored snapshot and of the
@@ -426,32 +423,18 @@ public final class TilesRequest {
 
     return switch (snapshots.open(StoredKind.REGISTRY, prefix.orElseThrow())) {
       case Outcome.Refused<StoredFile> refused -> refused.refusedAs();
-      case Outcome.Done<StoredFile> found -> dump(selector, found.value());
+      case Outcome.Done<StoredFile> found ->
+          StoreReader.readRegistry(found.value(), selector).map(_ -> dump(found.value()));
     };
   }
 
-  /// The dump a found file holds, if the reader accepts it. The reader checks the schema, and the
-  /// protocol's model the rules a schema cannot state, so a refusal by either is a file that does
-  /// not match its members.
-  private static Outcome<Dump> dump(String selector, StoredFile found) {
-    Reading<String> reading =
-        StoreReader.read(StoredKind.REGISTRY, found.fileName(), found.bytes());
-    if (reading instanceof Reading.Refused<String> refused) {
-      return new Outcome.Refused<>(
-          List.of(StoredFindings.refused(StoredKind.REGISTRY, found, selector, refused.refusal())));
-    }
-
-    if (Registry.read(found.bytes()) instanceof Parsed.Invalid<Registry>) {
-      return new Outcome.Refused<>(
-          List.of(StoredFindings.invalidMembers(StoredKind.REGISTRY, found, selector)));
-    }
-
+  /// The accepted dump's identity and biome colors are sufficient to color world tiles.
+  private static Dump dump(StoredFile found) {
     Map<String, BiomeColors.Entry> biomes =
         CanonicalJson.read(found.bytes()) instanceof ReadResult.Accepted(var value)
             ? BiomeColors.entriesOf(value)
             : Map.of();
-    return new Outcome.Done<>(
-        new Dump(new JsonString(Fingerprint.of(found.bytes()).text()), biomes));
+    return new Dump(new JsonString(Fingerprint.of(found.bytes()).text()), biomes);
   }
 
   /// The asset archive at a path relative to the site unless it is absolute, read as `ae render`

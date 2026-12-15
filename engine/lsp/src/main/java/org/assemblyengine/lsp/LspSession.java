@@ -237,7 +237,8 @@ final class LspSession {
       channel.write(JsonRpc.result(id, JsonNull.NULL));
     } else if (operations.resynchronizing()
         && (isEditorMethod(request.method())
-            || (operations.acceptsSceneRequests() && isSceneMethod(request.method())))) {
+            || (operations.acceptsSceneRequests()
+                && isResyncSensitiveSceneMethod(request.method())))) {
       channel.write(JsonRpc.error(id, -32801, "Content modified"));
     } else {
       editorRequest(request);
@@ -339,7 +340,8 @@ final class LspSession {
     };
   }
 
-  private static boolean isSceneMethod(String method) {
+  /// The saved column probe does not use open buffers and can proceed during their resync.
+  private static boolean isResyncSensitiveSceneMethod(String method) {
     return method.equals("ae/scene/designCells") || method.equals("ae/scene/tiles");
   }
 

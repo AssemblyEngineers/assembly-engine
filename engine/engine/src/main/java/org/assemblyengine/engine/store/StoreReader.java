@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.store;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiFunction;
@@ -10,10 +11,13 @@ import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
 import org.assemblyengine.engine.schema.Tree;
+import org.assemblyengine.sync.protocol.Parsed;
+import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.world.snapshot.StoredSnapshot;
 
 /// Reads a stored file by its kind, name and bytes, and refuses it exactly when the bytes are not
@@ -49,6 +53,22 @@ public final class StoreReader {
                 RegistryFile.read(root);
                 return opened.digest();
               });
+    };
+  }
+
+  /// Checks the stored-file rules before the protocol model checks the registry's state rules. A
+  /// refusal names the file as the caller selected it.
+  public static Outcome<Registry> readRegistry(StoredFile file, String selector) {
+    var kind = StoredKind.REGISTRY;
+    if (read(kind, file.fileName(), file.bytes()) instanceof Reading.Refused<String> refused) {
+      return new Outcome.Refused<>(
+          List.of(StoredFindings.refused(kind, file, selector, refused.refusal())));
+    }
+
+    return switch (Registry.read(file.bytes())) {
+      case Parsed.Accepted<Registry> accepted -> new Outcome.Done<>(accepted.value());
+      case Parsed.Invalid<Registry> _ ->
+          new Outcome.Refused<>(List.of(StoredFindings.invalidMembers(kind, file, selector)));
     };
   }
 

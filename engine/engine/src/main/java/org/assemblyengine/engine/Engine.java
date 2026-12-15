@@ -106,6 +106,7 @@ import org.assemblyengine.engine.registry.LockedLibraries;
 import org.assemblyengine.engine.registry.LockedParts;
 import org.assemblyengine.engine.registry.SiteLock;
 import org.assemblyengine.engine.render.Renderer;
+import org.assemblyengine.engine.render.scene.ColumnProbe;
 import org.assemblyengine.engine.render.scene.DesignCellsRequest;
 import org.assemblyengine.engine.render.scene.ScenePruner;
 import org.assemblyengine.engine.render.scene.SceneStore;
@@ -771,6 +772,13 @@ public final class Engine {
   public SceneReply sceneTiles(JsonValue params, Supplier<RetainedCompile> retained)
       throws EngineIoException, InterruptedException {
     return new TilesRequest(site, new SnapshotStore(site, sceneSnapshots)).answer(params, retained);
+  }
+
+  /// Answers `ae/scene/probeColumns` from exact saved inputs without entering a compile. The store
+  /// verifies the selected bytes on each request so a changed file cannot answer for its old
+  /// digest.
+  public SceneReply probeColumns(JsonValue params) throws EngineIoException, InterruptedException {
+    return ColumnProbe.answer(new SnapshotStore(site), params);
   }
 
   /// Answers `ae/scene/designCells`: writes the cells every element of the retained compile plans

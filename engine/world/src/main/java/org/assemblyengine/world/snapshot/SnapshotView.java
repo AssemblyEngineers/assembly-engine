@@ -153,8 +153,13 @@ public final class SnapshotView {
     return content(chunk, at);
   }
 
+  /// Compare the highest cell's layer rather than forming a top coordinate that may overflow. For
+  /// an ordered interval starting at or above the floor, a negative layer can only result from a
+  /// distance greater than Long.MAX_VALUE, outside any snapshot height.
   private boolean withinHeight(long lowest, long highest) {
-    return lowest >= snapshot.minY() && highest <= snapshot.minY() + snapshot.height() - 1;
+    long floor = snapshot.minY();
+    long highestLayer = highest - floor;
+    return lowest >= floor && highestLayer >= 0 && highestLayer < snapshot.height();
   }
 
   /// The index of the chunk that holds a cell, or a negative number when no tile holds it.

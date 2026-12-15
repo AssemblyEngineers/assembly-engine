@@ -251,6 +251,7 @@ class LspSessionTest {
     frame(input, "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"unknown\"}");
     frame(input, "{\"id\":4,\"jsonrpc\":\"2.0\",\"method\":\"ae/scene/designCells\"}");
     frame(input, "{\"id\":5,\"jsonrpc\":\"2.0\",\"method\":\"ae/scene/tiles\"}");
+    frame(input, "{\"id\":6,\"jsonrpc\":\"2.0\",\"method\":\"ae/scene/probeColumns\"}");
     frame(input, "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}");
     var output = new ByteArrayOutputStream();
     var operations =
@@ -263,6 +264,15 @@ class LspSessionTest {
           @Override
           public boolean acceptsSceneRequests() {
             return true;
+          }
+
+          @Override
+          public Optional<CompletableFuture<LspSession.Reply>> request(LspSession.Call call) {
+            if (call.method().equals("ae/scene/probeColumns")) {
+              return Optional.of(
+                  CompletableFuture.completedFuture(new LspSession.Success(JsonNull.NULL)));
+            }
+            return super.request(call);
           }
         };
 
@@ -283,6 +293,7 @@ class LspSessionTest {
     assertEquals(
         "{\"error\":{\"code\":-32801,\"message\":\"Content modified\"},\"id\":5,\"jsonrpc\":\"2.0\"}",
         messages.get(6));
+    assertEquals("{\"id\":6,\"jsonrpc\":\"2.0\",\"result\":null}", messages.get(7));
   }
 
   @Test

@@ -303,6 +303,7 @@ and a solver.
 | `transfer-resource` | `R-SERVE-104`, `R-SERVE-107`, `R-SERVE-108` | Exact resource outcomes, captured versions and demand-driven replacement |
 | `transfer-seed-order` | `R-SERVE-106` | Seed, carried notifications, pending and fresh resynchronizations, then later inputs |
 | `scene-availability` | `R-SERVE-95`, `R-SERVE-96`, `R-SERVE-97`, `R-SERVE-98` | Scene responses with legacy, no-lowering and empty retained designs |
+| `probe-columns` | [Column probe schema](../../../../contracts/schemas/serve-column-probe.schema.json) | Exact local snapshot, manifest and registry reads before compilation |
 | `initialize-options` | `R-SERVE-6`, `R-SERVE-7`, `R-SERVE-12` | Refused compile limits and options, then UTF-16 and a limit of 1 |
 | `members` | `R-SERVE-33`, `R-SERVE-35`, `R-SERVE-36`, `R-SERVE-37`, `R-SERVE-38`, `R-SERVE-39`, `R-SERVE-144`, `R-SERVE-157`, `R-SERVE-41`, `R-SERVE-42`, `R-SERVE-43`, `R-SERVE-44`, `R-SERVE-46`, `R-SERVE-47`, `R-SERVE-145` | The members of decks, a `cells` element and an abutment, and the settings, with each refusal; the kernel's presentation of `cells`; incomplete checkpoints, parameter precedence and recovery, including print refusal before unknown-target lookup while members and settings keep their behavior with captured inputs absent |
 | `members-solved` | `R-SERVE-139` | An edit invalidates the accepted mesh payload; each member verdict agrees with its compile on live and retained replies |

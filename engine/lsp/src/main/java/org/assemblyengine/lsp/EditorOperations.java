@@ -25,6 +25,8 @@ import org.assemblyengine.workspace.Workspace;
 
 /// Connects session requests and full-text notifications to one editor workspace.
 final class EditorOperations implements LspSession.Operations, AutoCloseable {
+  private static final String COLUMN_PROBE = "ae/scene/probeColumns";
+
   private final EditorContext.Selection startup;
   private final Workspace.Threads threads;
   private final CompileReports reports;
@@ -178,7 +180,8 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
     }
     if (acceptsSceneRequests()
         && (call.method().equals("ae/scene/designCells")
-            || call.method().equals("ae/scene/tiles"))) {
+            || call.method().equals("ae/scene/tiles")
+            || call.method().equals(COLUMN_PROBE))) {
       return Optional.of(scene(call, workspace));
     }
     Optional<Reply> context = ContextRequests.answer(call, workspace);
@@ -295,19 +298,20 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
         method.wireName(), query, active.workspace(), result, active.hover());
   }
 
-  /// Captures the ordered view before a scene request leaves the session reader.
+  /// The saved column probe is independent of the ordered editor view.
   private CompletableFuture<Reply> scene(Call call, EditorWorkspace workspace) {
-    var captured = workspace.currentView();
     var params = call.params().orElse(JsonNull.NULL);
-    // The Engine may refuse the request before it needs the retained compile.
-    Supplier<RetainedCompile> retained = () -> retained(captured.join());
+    Supplier<RetainedCompile> retained =
+        call.method().equals(COLUMN_PROBE) ? () -> RetainedCompile.NONE : captureCompile(workspace);
     return CompletableFuture.supplyAsync(
         () -> {
           try {
             SceneReply reply =
-                call.method().equals("ae/scene/tiles")
-                    ? workspace.engine().sceneTiles(params, retained)
-                    : workspace.engine().designCells(params, retained);
+                switch (call.method()) {
+                  case COLUMN_PROBE -> workspace.engine().probeColumns(params);
+                  case "ae/scene/tiles" -> workspace.engine().sceneTiles(params, retained);
+                  default -> workspace.engine().designCells(params, retained);
+                };
             return sceneReply(reply);
           } catch (IOException failure) {
             throw new CompletionException(failure);
@@ -317,6 +321,12 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
           }
         },
         threads.workers());
+  }
+
+  /// Captures the view before the request leaves the reader, then waits only if Engine needs it.
+  private static Supplier<RetainedCompile> captureCompile(EditorWorkspace workspace) {
+    var captured = workspace.currentView();
+    return () -> retained(captured.join());
   }
 
   @Override
