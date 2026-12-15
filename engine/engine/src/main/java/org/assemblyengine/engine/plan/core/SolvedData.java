@@ -26,6 +26,7 @@ import org.assemblyengine.engine.core.BlockDefaultObservations;
 import org.assemblyengine.engine.core.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.core.CapturedWorld;
 import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.MemberDefaultObservations;
 import org.assemblyengine.engine.core.PeerAreaIntersections;
 import org.assemblyengine.engine.core.SolveInputs;
 import org.assemblyengine.engine.core.SolveInputs.AreaObservation;
@@ -78,7 +79,7 @@ public final class SolvedData {
 
     /// Returns the validated base context fields.
     public JsonObject constraints() {
-      return context.constraints();
+      return context.bound().constraints();
     }
 
     /// Returns the observed area scope and projection, including an observed empty projection.
@@ -96,6 +97,16 @@ public final class SolvedData {
       return context.settingDefaults().matches(metadata, ownComponents);
     }
 
+    /// Replays scalar fallback reads against the current declarations in the solve's scope.
+    public boolean memberDefaultsMatch(
+        EditorResult.Metadata metadata, List<EditorResult.Element> scope) {
+      return context
+          .bound()
+          .memberDefaults()
+          .map(replay -> replay.matches(metadata, scope))
+          .orElse(true);
+    }
+
     /// Whether the replayed snapshot and registry values match the planning selection.
     public boolean worldMatches() {
       return comparison == WorldObservations.Comparison.MATCH;
@@ -109,10 +120,14 @@ public final class SolvedData {
 
   /// Binding observations remain available after the snapshot observations have been compared.
   private record Context(
-      JsonObject constraints,
+      BoundConstraints bound,
       Optional<AreaObservation> areas,
       Optional<PeerAreaIntersections> intersections,
       SettingDefaults settingDefaults) {}
+
+  /// The binding constraints share wire order with the optional member lookup evidence.
+  private record BoundConstraints(
+      JsonObject constraints, Optional<MemberDefaultObservations.Replay> memberDefaults) {}
 
   /// Releases decoded registry and physical observations after replay, keeping only their verdict.
   private record Header(
@@ -218,7 +233,7 @@ public final class SolvedData {
       }
 
       var candidates = new LinkedHashMap<SettingDefaults.Key, SettingDefaults.Candidate>();
-      var constraints = constraints(input, candidates);
+      var bound = boundConstraints(input, candidates);
       Token tail = input.next();
       Optional<Map<SettingDefaults.Key, JsonValue>> defaults = Optional.empty();
       if (tail == Token.KEY && input.string().equals("settingDefaults")) {
@@ -233,10 +248,7 @@ public final class SolvedData {
       }
       return new Header(
           new Context(
-              constraints,
-              areas,
-              intersections,
-              new SettingDefaults(Map.copyOf(candidates), defaults)),
+              bound, areas, intersections, new SettingDefaults(Map.copyOf(candidates), defaults)),
           blockDefaults,
           strandedQueries,
           hasWorld,
@@ -250,8 +262,8 @@ public final class SolvedData {
     }
   }
 
-  /// Reads the four required base members in canonical key order and checks their typed values.
-  private static JsonObject constraints(
+  /// Reads the binding fields in canonical key order and checks their typed values.
+  private static BoundConstraints boundConstraints(
       CanonicalStream input, Map<SettingDefaults.Key, SettingDefaults.Candidate> candidates)
       throws NotCanonical {
     field(input, "bounds", Token.START_ARRAY);
@@ -267,20 +279,27 @@ public final class SolvedData {
     JsonValue member = input.value();
     name(member);
     require(input, Token.KEY);
+    Optional<MemberDefaultObservations.Replay> memberDefaults = Optional.empty();
+    if (input.string().equals("memberDefaults")) {
+      memberDefaults = Optional.of(MemberDefaultObservations.read(input));
+      require(input, Token.KEY);
+    }
     field(input, "protections", Token.START_ARRAY);
     JsonValue protectedBoxes = input.value();
     protections(protectedBoxes);
 
-    return new JsonObject(
-        Map.of(
-            "bounds",
-            bounds,
-            "groups",
-            declarations,
-            "member",
-            member,
-            "protections",
-            protectedBoxes));
+    var constraints =
+        new JsonObject(
+            Map.of(
+                "bounds",
+                bounds,
+                "groups",
+                declarations,
+                "member",
+                member,
+                "protections",
+                protectedBoxes));
+    return new BoundConstraints(constraints, memberDefaults);
   }
 
   private static void field(CanonicalStream input, String key, Token type) throws NotCanonical {

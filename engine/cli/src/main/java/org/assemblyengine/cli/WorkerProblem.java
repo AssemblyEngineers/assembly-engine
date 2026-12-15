@@ -31,6 +31,7 @@ import org.assemblyengine.engine.core.CapturedSolverInputs.Cell;
 import org.assemblyengine.engine.core.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.core.CapturedWorld;
 import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.MemberDefaultObservations;
 import org.assemblyengine.engine.core.PeerAreaIntersections;
 import org.assemblyengine.engine.core.SolveInputs;
 import org.assemblyengine.engine.core.StrandedQueries;
@@ -48,6 +49,7 @@ final class WorkerProblem implements Problem {
   private final Element element;
   private final Map<String, Element> named;
   private final SiteSettings settings;
+  private final MemberDefaultObservations memberDefaults;
   private final WorkerSnapshot world;
   private final BlockDefaultObservations blockDefaults;
   private final Box bounds;
@@ -71,6 +73,7 @@ final class WorkerProblem implements Problem {
       Element element,
       Map<String, Element> named,
       SiteSettings settings,
+      MemberDefaultObservations memberDefaults,
       CapturedWorld world,
       Box bounds,
       List<Box> protections,
@@ -80,6 +83,7 @@ final class WorkerProblem implements Problem {
     this.element = element;
     this.named = Map.copyOf(named);
     this.settings = settings;
+    this.memberDefaults = memberDefaults;
     this.world = new WorkerSnapshot(world);
     this.blockDefaults = new BlockDefaultObservations(world);
     this.bounds = bounds;
@@ -113,7 +117,9 @@ final class WorkerProblem implements Problem {
     var targetValues = WorkerBinding.values(binding, target);
     if (kind.isEmpty() || targetValues.isEmpty()) return Optional.empty();
 
-    var settings = WorkerBinding.settings(metadata, load, binding.facts().settings());
+    var memberDefaults = new MemberDefaultObservations();
+    var settings =
+        WorkerBinding.settings(metadata, load, binding.facts().settings(), memberDefaults);
     var names = directNames(kind.orElseThrow(), target);
     if (names.isEmpty()) return Optional.empty();
     var named = new TreeMap<String, Element>(CodePointOrder.INSTANCE);
@@ -137,6 +143,7 @@ final class WorkerProblem implements Problem {
             targetValues.orElseThrow().element(settings),
             named,
             settings,
+            memberDefaults,
             world,
             box(constraints.bounds()),
             protections.values().stream().map(WorkerProblem::box).toList(),
@@ -204,6 +211,7 @@ final class WorkerProblem implements Problem {
     var reads = world.observations();
     var observed = new LinkedHashMap<String, JsonValue>();
     observed.put("settingDefaults", settings.observedDefaults());
+    memberDefaults.observation().ifPresent(value -> observed.put("memberDefaults", value));
     if (areaObservation != JsonNull.NULL || !reads.elements().isEmpty()) {
       observed.put("areas", areaObservation);
       observed.put("world", reads);

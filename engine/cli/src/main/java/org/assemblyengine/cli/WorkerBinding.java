@@ -18,6 +18,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.MemberDefaultObservations;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
@@ -26,6 +27,7 @@ import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.SettingsDeclaration;
 import org.assemblyengine.lsp.ToolProjection;
 import org.assemblyengine.serve.ToolBinding;
+import org.jspecify.annotations.Nullable;
 
 /// Adapts one retained binding into the immutable values an authoring part reads.
 final class WorkerBinding {
@@ -202,6 +204,15 @@ final class WorkerBinding {
       EditorResult.Metadata metadata,
       EditorResult.RegisteredLoad load,
       List<EditorResult.Setting> settings) {
+    return settings(metadata, load, settings, null);
+  }
+
+  /// Shares fallback evidence across the solve's target and named elements.
+  static SiteSettings settings(
+      EditorResult.Metadata metadata,
+      EditorResult.RegisteredLoad load,
+      List<EditorResult.Setting> settings,
+      @Nullable MemberDefaultObservations memberDefaults) {
     var components =
         load.fingerprints().keySet().stream()
             .map(id -> {
@@ -219,7 +230,9 @@ final class WorkerBinding {
       setting.members().forEach((name, value) -> values.put(name, value.value()));
       blocks.put(setting.group(), values);
     });
-    return new SiteSettings(components, blocks);
+    return memberDefaults == null
+        ? new SiteSettings(components, blocks)
+        : new SiteSettings(components, blocks, memberDefaults);
   }
 
   /// Restores the typed settings and their defaults for the authoring reader.

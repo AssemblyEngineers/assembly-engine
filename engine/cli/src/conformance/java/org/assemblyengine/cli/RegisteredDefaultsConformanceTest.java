@@ -2,6 +2,7 @@ package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import java.io.IOException;
 import java.net.URI;
@@ -39,6 +40,8 @@ class RegisteredDefaultsConformanceTest {
   private static final String TARGET = "rail";
   private static final String TRACK = "transport rail { peer = bridge }\ntransport bridge {}\n";
   private static final String ABSENT = "[\"absent\"]";
+  private static final String OMITTED_SETTINGS = settings(ABSENT, ABSENT, ABSENT);
+  private static final String NO_SETTING_READS = ",\"settingDefaults\":[]";
   private static final List<String> WORLD = List.of("--snapshot", SNAPSHOT, "--registry", REGISTRY);
   private static final EditorInputs INPUTS =
       new EditorInputs(
@@ -65,7 +68,7 @@ class RegisteredDefaultsConformanceTest {
     var original = original();
     var checkpoint = WorkerListFixtures.checkpoint(site, INPUTS);
     var accepted = solve("route");
-    byte[] first = expected(settings(ABSENT, ABSENT, ABSENT), observed(3), 3, 3, 2, 1);
+    byte[] first = expected(OMITTED_SETTINGS, "", observed(3), 3, 3, 2, 1);
 
     assertArrayEquals(first, accepted.accept());
     assertFreshness(SolveState.CURRENT);
@@ -73,7 +76,7 @@ class RegisteredDefaultsConformanceTest {
     assertFreshness(SolveState.STALE);
     assertArrayEquals(first, replay(original, checkpoint, "route"));
 
-    byte[] revised = expected(settings(ABSENT, ABSENT, ABSENT), observed(5), 5, 3, 2, 1);
+    byte[] revised = expected(OMITTED_SETTINGS, "", observed(5), 5, 3, 2, 1);
     assertArrayEquals(revised, solve("route").accept());
     assertFreshness(SolveState.CURRENT);
   }
@@ -86,7 +89,7 @@ class RegisteredDefaultsConformanceTest {
         "settings transport_settings { grade = -7/3 limit = 7 mode = slow }\n");
     var checkpoint = WorkerListFixtures.checkpoint(site, INPUTS);
     String groups = settings("[\"present\",[-7,3]]", "[\"present\",7]", "[\"present\",0]");
-    byte[] expected = expected(groups, "", 7, -7, 3, 0);
+    byte[] expected = expected(groups, "", "", 7, -7, 3, 0);
 
     assertArrayEquals(expected, solve("route").accept());
     assertFreshness(SolveState.CURRENT);
@@ -99,12 +102,108 @@ class RegisteredDefaultsConformanceTest {
   @Test
   void aSolveThatSkipsUnwrittenScalarsRecordsAnEmptyLookupSet() throws Exception {
     original();
-    byte[] expected =
-        expected(settings(ABSENT, ABSENT, ABSENT), ",\"settingDefaults\":[]", 0, 0, 0, 0);
+    byte[] expected = expected(OMITTED_SETTINGS, "", NO_SETTING_READS, 0, 0, 0, 0);
 
     assertArrayEquals(expected, solve("skip").accept());
     reviseDefault();
     assertFreshness(SolveState.CURRENT);
+  }
+
+  @Test
+  void anAcceptedSolveFollowsAnObservedElementDefaultAcrossRegistrationChanges() throws Exception {
+    var original = original();
+    original.writeTrackSite("transport rail { peer = bridge }\ntransport bridge { width = 9 }\n");
+    var checkpoint = WorkerListFixtures.checkpoint(site, INPUTS);
+    byte[] first = expectedMembers("[[[\"rail\",\"width\"],\"INTEGER\",3]]", 3, 9, 9, 3);
+    byte[] next = expectedMembers("[[[\"rail\",\"width\"],\"INTEGER\",5]]", 5, 9, 9, 5);
+
+    assertArrayEquals(first, solve("width").accept());
+    assertFreshness(SolveState.CURRENT);
+    assertNotEquals(
+        original.components().get(COMPONENT), reviseDefault().components().get(COMPONENT));
+    var revised = solve("width");
+    assertArrayEquals(next, Files.readAllBytes(revised.source()));
+    assertFreshness(SolveState.STALE);
+    assertArrayEquals(first, replay(original, checkpoint, "width"));
+    revised.accept();
+    assertFreshness(SolveState.CURRENT);
+  }
+
+  @Test
+  void writtenElementMembersKeepTheSolveCurrentAcrossRegistrationChanges() throws Exception {
+    var original = original();
+    original.writeTrackSite(
+        "transport rail { peer = bridge width = 7 }\ntransport bridge { width = 9 }\n");
+
+    byte[] accepted = solve("width").accept();
+    assertArrayEquals(expected(OMITTED_SETTINGS, "", NO_SETTING_READS, 7, 9, 9, 7), accepted);
+    reviseDefault();
+    assertFreshness(SolveState.CURRENT);
+    assertArrayEquals(accepted, solve("width").accept());
+  }
+
+  @Test
+  void aNamedPeersOmittedRecordFieldMakesItsSolveStale() throws Exception {
+    writeProfile("mode = fast");
+    var first =
+        expectedMembers("[[[\"bridge\",\"profile\",\"grade\"],\"NUMBER\",[3,2]]]", 3, 2, 1, 0);
+    var next =
+        expectedMembers("[[[\"bridge\",\"profile\",\"grade\"],\"NUMBER\",[5,2]]]", 5, 2, 1, 0);
+    assertProfileRevision(first, next);
+  }
+
+  @Test
+  void aCaughtMissingRecordDefaultMakesItsSolveStaleWhenItBecomesAvailable() throws Exception {
+    writeProfile("grade = 7");
+    var first =
+        expectedMembers("[[[\"bridge\",\"profile\",\"mode\"],\"CHOICE\",null]]", 7, 1, -1, 0);
+    var next = expectedMembers("[[[\"bridge\",\"profile\",\"mode\"],\"CHOICE\",1]]", 7, 1, 1, 0);
+    assertProfileRevision(first, next);
+  }
+
+  @Test
+  void recordFieldLookupsAreSortedByPathRegardlessOfReadOrder() throws Exception {
+    writeProfile("");
+    byte[] expected =
+        expectedMembers(
+            "[[[\"bridge\",\"profile\",\"grade\"],\"NUMBER\",[3,2]],[[\"bridge\",\"profile\",\"mode\"],\"CHOICE\",null]]",
+            3,
+            2,
+            -1,
+            0);
+    assertArrayEquals(expected, solve("profile").accept());
+    assertFreshness(SolveState.CURRENT);
+  }
+
+  @Test
+  void writtenRecordFieldsKeepTheirOriginalBytesAcrossRegistrationChanges() throws Exception {
+    writeProfile("grade = 7 mode = fast");
+    byte[] expected = expected(OMITTED_SETTINGS, "", NO_SETTING_READS, 7, 1, 1, 0);
+    assertArrayEquals(expected, solve("profile").accept());
+    reviseDefault();
+    assertFreshness(SolveState.CURRENT);
+    assertArrayEquals(expected, solve("profile").accept());
+  }
+
+  private void writeProfile(String written) throws IOException {
+    original()
+        .writeTrackSite(
+            "transport rail { peer = bridge }\ntransport bridge { profile = [{ "
+                + written
+                + " }, { grade = 9 mode = slow }] }\n");
+  }
+
+  private void assertProfileRevision(byte[] first, byte[] next) throws Exception {
+    assertArrayEquals(first, solve("profile").accept());
+    assertFreshness(SolveState.CURRENT);
+    reviseDefault();
+    assertFreshness(SolveState.STALE);
+    assertArrayEquals(next, solve("profile").accept());
+    assertFreshness(SolveState.CURRENT);
+  }
+
+  private static byte[] expectedMembers(String rows, long... values) {
+    return expected(OMITTED_SETTINGS, ",\"memberDefaults\":" + rows, NO_SETTING_READS, values);
   }
 
   private TransportJobSite original() throws IOException {
@@ -113,8 +212,8 @@ class RegisteredDefaultsConformanceTest {
     return original;
   }
 
-  private void reviseDefault() throws IOException {
-    TransportJobSite.install(site, WorkerListFixtures.Variant.FALLBACK_REVISED);
+  private TransportJobSite reviseDefault() throws IOException {
+    return TransportJobSite.install(site, WorkerListFixtures.Variant.FALLBACK_REVISED);
   }
 
   private Offer solve(String solver) {
@@ -213,12 +312,15 @@ class RegisteredDefaultsConformanceTest {
   }
 
   /// States the wire bytes independently of the captured declarations and reads.
-  private static byte[] expected(String groups, String observed, long... values) {
+  private static byte[] expected(
+      String groups, String memberDefaults, String settingDefaults, long... values) {
     String json =
         "{\"bounds\":[[0,0,0],[9,9,9]],\"groups\":"
             + groups
-            + ",\"member\":\"answer\",\"protections\":[]"
-            + observed
+            + ",\"member\":\"answer\""
+            + memberDefaults
+            + ",\"protections\":[]"
+            + settingDefaults
             + "}";
     var payload = ByteBuffer.allocate(values.length * Long.BYTES);
     for (long value : values) payload.putLong(value);

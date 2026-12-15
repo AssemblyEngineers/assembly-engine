@@ -12,6 +12,7 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.core.MemberDefaultObservations;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.MemberPresentation.Scalar;
@@ -41,6 +42,7 @@ public final class SiteSettings {
   private final Map<String, Map<String, JsonValue>> blocks;
   private final Map<DefaultRead, JsonValue> observed =
       new ConcurrentSkipListMap<>(DefaultRead.ORDER);
+  private final @Nullable MemberDefaultObservations memberDefaults;
 
   /// A locked component as the settings see it.
   ///
@@ -66,11 +68,29 @@ public final class SiteSettings {
   /// @param blocks the value of each setting each of the site's blocks holds, by setting name, by
   ///   the name of the block's group
   public SiteSettings(List<Component> components, Map<String, Map<String, JsonValue>> blocks) {
-    this.components =
-        components.stream()
-            .sorted(Comparator.comparing(Component::id, CodePointOrder.INSTANCE))
-            .toList();
+    this.components = ordered(components);
     this.blocks = Map.copyOf(blocks);
+    this.memberDefaults = null;
+  }
+
+  /// The settings and fallback recorder shared by all elements of a solve.
+  public SiteSettings(
+      List<Component> components,
+      Map<String, Map<String, JsonValue>> blocks,
+      MemberDefaultObservations memberDefaults) {
+    this.components = ordered(components);
+    this.blocks = Map.copyOf(blocks);
+    this.memberDefaults = Objects.requireNonNull(memberDefaults);
+  }
+
+  Optional<MemberDefaultObservations> memberDefaults() {
+    return Optional.ofNullable(memberDefaults);
+  }
+
+  private static List<Component> ordered(List<Component> components) {
+    return components.stream()
+        .sorted(Comparator.comparing(Component::id, CodePointOrder.INSTANCE))
+        .toList();
   }
 
   /// A setting of any group, as a solver reads it.

@@ -178,6 +178,23 @@ setting that shadows the same change. `RegisteredDefaultsConformanceTest` compar
 transferred worker results against the same expected envelope bytes and verifies both consumers
 after acceptance.
 
+## Registered element and record field defaults
+
+The optional `memberDefaults` field in a version 1 context holds a nonempty list of
+`[path, type, value]` rows.
+A path consists of the element and member names, followed by a field name for a records member.
+Rows are unique and sorted by path in code point order. Every record in the member shares its
+field registration. Integers use JSON integers, exact numbers use reduced `[numerator,
+denominator]` pairs, and choices use the zero-based index the solver reads. Null retains a
+missing default, since a solver can catch the refusal and still finish. Written reads and unused
+defaults add no rows.
+
+Planning and editor facts replay these lookups in the target's current scope. An accepted solve
+with an observed change is stale. Contexts without the field retain their existing checks, and a
+solve that makes no such reads keeps the older context format. The CLI conformance case checks the
+bytes after acceptance and repeats the solve after a component registration update, including
+written values and a caught missing default.
+
 ## Checkpoint coverage
 
 These are codec tests, not jobs fixture rows. Run them with `:workspace:test`.

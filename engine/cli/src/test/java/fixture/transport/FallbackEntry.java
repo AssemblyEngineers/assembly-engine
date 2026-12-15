@@ -13,21 +13,26 @@ import org.assemblyengine.extension.api.SettingsDeclaration;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Lowerer;
 
-/// Registers the scalar settings that the solver reads through its three setting access paths.
+/// Registers scalar settings and member defaults without changing the solved member's shape.
 public sealed class FallbackEntry implements Component permits FallbackEntry.Revised {
   private static final Name ANSWER = new Name("answer");
   private static final Member LIMIT = Member.optional(new Name("limit"), Member.Type.INTEGER);
   private static final Member GRADE = Member.optional(Member.number(new Name("grade")));
   private static final Member MODE =
       Member.optional(Member.choice(new Name("mode"), "slow", "fast"));
+  private static final Member WIDTH = Member.optional(new Name("width"), Member.Type.INTEGER);
+  private static final Member PROFILE =
+      Member.optional(Member.records(new Name("profile"), GRADE, MODE));
   private final long limit;
+  private final boolean suppliesProfileMode;
 
   public FallbackEntry() {
-    this(3);
+    this(3, false);
   }
 
-  private FallbackEntry(long limit) {
+  private FallbackEntry(long limit, boolean suppliesProfileMode) {
     this.limit = limit;
+    this.suppliesProfileMode = suppliesProfileMode;
   }
 
   @Override
@@ -47,10 +52,26 @@ public sealed class FallbackEntry implements Component permits FallbackEntry.Rev
             new Name("transport"),
             List.of(
                 Member.solvedDataFile(ANSWER),
+                WIDTH,
+                PROFILE,
                 Member.optional(new Name("peer"), Member.Type.ELEMENT)),
             List.of(),
             List.of(),
-            new CheckPayload()));
+            new CheckPayload(),
+            new MemberPresentation.Kind(
+                List.of(
+                    presented(WIDTH, MemberPresentation.builder().defaultValue(limit)),
+                    profilePresentation()),
+                List.of())));
+  }
+
+  private MemberPresentation.Declaration profilePresentation() {
+    var mode = MemberPresentation.builder();
+    if (suppliesProfileMode) mode.defaultValue("fast");
+    return presented(PROFILE, MemberPresentation.builder())
+        .withFields(
+            presented(GRADE, MemberPresentation.builder().defaultValue(new Rational(limit, 2))),
+            presented(MODE, mode));
   }
 
   private static MemberPresentation.Declaration presented(
@@ -58,10 +79,10 @@ public sealed class FallbackEntry implements Component permits FallbackEntry.Rev
     return new MemberPresentation.Declaration(member, facts.build(), List.of());
   }
 
-  /// The replacement uses the same kind and solver and changes only the integer default.
+  /// The replacement changes registered defaults while keeping the same declarations and solver.
   public static final class Revised extends FallbackEntry {
     public Revised() {
-      super(5);
+      super(5, true);
     }
   }
 

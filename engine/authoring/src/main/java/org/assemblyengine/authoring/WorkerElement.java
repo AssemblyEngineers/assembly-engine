@@ -3,11 +3,13 @@ package org.assemblyengine.authoring;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.BiFunction;
 import org.assemblyengine.authoring.kernel.KernelElement;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.core.MemberDefaultObservations.Slot;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
@@ -18,6 +20,7 @@ import org.assemblyengine.extension.api.read.Facet;
 import org.assemblyengine.extension.api.read.Value;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// An element as the worker gives it to a tool or a solver. It reads members, its own component's
 /// settings, element names, data files and digests as a lowerer's element does: a read of a member
@@ -45,17 +48,17 @@ final class WorkerElement implements KernelElement {
 
   @Override
   public long integerOrDefault(Member member) {
-    return Values.integer(member, withDefault(member, Member.Type.INTEGER));
+    return withDefault(member, Member.Type.INTEGER, Values::integer);
   }
 
   @Override
   public Rational numberOrDefault(Member member) {
-    return Values.number(member, withDefault(member, Member.Type.NUMBER));
+    return withDefault(member, Member.Type.NUMBER, Values::number);
   }
 
   @Override
   public int choiceOrDefault(Member member) {
-    return Values.choice(member, withDefault(member, Member.Type.CHOICE));
+    return withDefault(member, Member.Type.CHOICE, Values::choice);
   }
 
   @Override
@@ -91,15 +94,47 @@ final class WorkerElement implements KernelElement {
   }
 
   /// Selects a written value or a fallback from the kind in the retained binding.
-  private JsonValue withDefault(Member member, Member.Type type) {
+  private <T> T withDefault(
+      Member member, Member.Type type, BiFunction<Member, JsonValue, T> read) {
     Values.checkDeclaration(values.members(), member, type);
     String name = member.name().text();
     JsonValue written = values.values().get(name);
     if (written != null) {
-      return written;
+      return read.apply(member, written);
     }
     var facts = values.presentation().member(name).facts();
-    return Values.defaultValue(member, facts);
+    return registeredDefault(member, null, facts, read);
+  }
+
+  /// A solver can catch a missing-default refusal and finish. A present value goes through the
+  /// typed reader first, preserving its validation and exception.
+  <T> T registeredDefault(
+      Member scalar,
+      @Nullable Name records,
+      JsonObject facts,
+      BiFunction<Member, JsonValue, T> read) {
+    if (!facts.members().containsKey("default")) {
+      observeDefault(scalar, records, facts);
+    }
+    T value = read.apply(scalar, Values.defaultValue(scalar, facts));
+    observeDefault(scalar, records, facts);
+    return value;
+  }
+
+  /// Every record instance reaches the same registered field through its records member.
+  private void observeDefault(Member scalar, @Nullable Name records, JsonObject facts) {
+    if (scalar.presence() == Member.Presence.OPTIONAL) {
+      settings
+          .memberDefaults()
+          .ifPresent(observations -> {
+            String element = values.name().text();
+            var slot =
+                records == null
+                    ? new Slot(element, scalar.name().text(), Optional.empty())
+                    : new Slot(element, records.text(), Optional.of(scalar.name().text()));
+            observations.observe(slot, scalar.type().name(), scalar.choices(), facts);
+          });
+    }
   }
 
   @Override

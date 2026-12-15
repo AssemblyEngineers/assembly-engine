@@ -39,17 +39,17 @@ final class WorkerRecord implements RecordValue {
 
   @Override
   public long integerOrDefault(Member field) {
-    return Values.integer(field, withDefault(field, Member.Type.INTEGER));
+    return withDefault(field, Member.Type.INTEGER, Values::integer);
   }
 
   @Override
   public Rational numberOrDefault(Member field) {
-    return Values.number(field, withDefault(field, Member.Type.NUMBER));
+    return withDefault(field, Member.Type.NUMBER, Values::number);
   }
 
   @Override
   public int choiceOrDefault(Member field) {
-    return Values.choice(field, withDefault(field, Member.Type.CHOICE));
+    return withDefault(field, Member.Type.CHOICE, Values::choice);
   }
 
   @Override
@@ -79,9 +79,13 @@ final class WorkerRecord implements RecordValue {
   }
 
   /// Selects a written field or a fallback from this records member's presentation.
-  private JsonValue withDefault(Member field, Member.Type type) {
+  private <T> T withDefault(Member field, Member.Type type, BiFunction<Member, JsonValue, T> read) {
     JsonValue written = written(field, type);
-    return written == null ? Values.defaultValue(field, facts(field)) : written;
+    if (written != null) return read.apply(field, written);
+    var facts = facts(field);
+    return owner == null
+        ? read.apply(field, Values.defaultValue(field, facts))
+        : owner.registeredDefault(field, member.name(), facts, read);
   }
 
   private JsonObject facts(Member field) {

@@ -18,6 +18,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.core.EditorResult.Element;
 import org.assemblyengine.engine.core.EditorResult.SolvedBinding;
 import org.assemblyengine.engine.core.EditorResult.Value;
 import org.assemblyengine.engine.language.syntax.Numbers;
@@ -34,13 +35,13 @@ public final class SolvedContext {
 
   /// Encodes the effective settings and constraints for one solved member.
   public static byte[] of(SolvedBinding binding, String element, String member) {
-    return CanonicalJson.write(object(binding, ownComponents(binding, element), member));
+    return CanonicalJson.write(object(binding, ownComponents(scope(binding, element)), member));
   }
 
   /// Adds the input observations, preserving evidence of an empty set of fallback lookups.
   public static byte[] of(
       SolvedBinding binding, String element, String member, JsonObject observed) {
-    var base = object(binding, ownComponents(binding, element), member);
+    var base = object(binding, ownComponents(scope(binding, element)), member);
     if (observed.members().isEmpty()) return CanonicalJson.write(base);
 
     var fields = new LinkedHashMap<>(base.members());
@@ -57,8 +58,10 @@ public final class SolvedContext {
   static boolean matches(
       SolvedBinding binding, String element, String member, SolvedData.Envelope stored) {
     if (!stored.worldMatches()) return false;
-    var own = ownComponents(binding, element);
+    var scope = scope(binding, element);
+    var own = ownComponents(scope);
     return stored.constraints().equals(object(binding, own, member))
+        && stored.memberDefaultsMatch(binding.metadata(), scope)
         && stored.settingDefaultsMatch(binding.metadata(), own)
         && stored.areas().map(areas -> areas.matches(binding, element)).orElse(true)
         && stored.areaIntersectionsMatch(binding, element);
@@ -89,13 +92,19 @@ public final class SolvedContext {
         .orElseThrow();
   }
 
-  /// Includes the target's component and the components of its direct element references.
-  private static Set<String> ownComponents(SolvedBinding binding, String element) {
+  private static Set<String> ownComponents(List<Element> scope) {
+    var own = new LinkedHashSet<String>();
+    scope.forEach(element -> own.add(element.component()));
+    return own;
+  }
+
+  /// Only the target and its bound direct references contribute to the solve's binding scope.
+  private static List<Element> scope(SolvedBinding binding, String element) {
     var elements = binding.elements();
     var target = elements.stream().filter(e -> e.name().equals(element)).findFirst().orElseThrow();
     var kind = kindOf(binding, target.component(), target.kind());
-    var own = new LinkedHashSet<String>();
-    own.add(target.component());
+    var scope = new ArrayList<Element>();
+    scope.add(target);
     for (var member : kind.members().entrySet()) {
       if (!member.getValue().equals("ELEMENT") && !member.getValue().equals("ELEMENTS")) continue;
       var value = target.members().get(member.getKey());
@@ -104,13 +113,10 @@ public final class SolvedContext {
           value.value() instanceof JsonArray array ? array.elements() : List.of(value.value());
       for (JsonValue named : names) {
         String name = ((JsonString) named).value();
-        elements.stream()
-            .filter(e -> e.name().equals(name))
-            .findFirst()
-            .ifPresent(e -> own.add(e.component()));
+        elements.stream().filter(e -> e.name().equals(name)).findFirst().ifPresent(scope::add);
       }
     }
-    return own;
+    return scope;
   }
 
   /// Resolves each group name independently before putting its declarations in wire order.
