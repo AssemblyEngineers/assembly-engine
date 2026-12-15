@@ -9,15 +9,12 @@ refused; or the exception of a record that refuses its arguments. The cases stat
 plan directory: a sweep's anchors resolve to positions before the sweep rules apply, and
 the rules of the plan are those of the lowering fixtures. Every file here is exact bytes.
 
-The `varyingProfilesFixtures` task checks each case independently of the implementation.
-It works the outcome out with a model of its own, which lays the stations and the lines of a walked
-or a segmented path with the model of the walked paths fixtures, holds the cells a case gives to
-stations counted from 0, to a slope band that agrees with the two ends of each brace line and to
-each cell set once, each on its own, holds a keyed sweep whose keys all hold one list to the cells
-its model gives that list as a fixed profile (`R-LOWER-419`), and fails when this directory holds
-no case, when a case disagrees, when this index and the cases disagree, or when a required case is
-missing. The record rules are
-which `ApiValuesTest` of `extension-api` verifies, and the cases with `thrown.txt` show some of them.
+From `engine/`, run `./gradlew :engine:conformance --tests '*VaryingProfilesConformanceTest'`.
+The test compares the laid sweep or its refusal with the case files. To review the expected
+cells, count stations from 0, check the slope band against both ends of each brace line,
+and look for each cell once. When all keys carry one profile, compare the cells with the
+fixed profile (`R-LOWER-419`). Cases with `thrown.txt` give examples of record rules, which
+also have checks in `./gradlew :extension-api:test --tests '*ApiValuesTest'`.
 
 ## Layout
 
@@ -74,10 +71,9 @@ The lines of `seams.txt` are `seam <x> <y> <z>` for each seam cell of the sweep 
 site's bounds (`R-LOWER-431` and `R-EXTCOND-8`), each once, in
 ascending order of y, then z, then x, and then the one line `outside` when a seam cell lies outside
 them. The seam cells of a fixed profile of one-cell sections on a segmented path are those of
-`R-EXTCOND-8`, and of every other sweep those of `R-LOWER-431`. The check holds a fixed profile of
-one-cell sections on a segmented path also to the seam cells built from its
-terminals, worked out apart from the model, with those outside the bounds left out and `outside`
-after them.
+`R-EXTCOND-8`, and of every other sweep those of `R-LOWER-431`. For a separate check of
+a fixed profile of one-cell sections on a segmented path, derive its seam cells from
+the terminals. Keep the cells inside the bounds and append `outside` if any lie beyond them.
 
 ## The findings
 

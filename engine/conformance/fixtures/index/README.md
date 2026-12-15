@@ -41,7 +41,8 @@ A judgment of drift reads the stored snapshots of `snapshots/` here and of
 `engine/conformance/fixtures/check/snapshots/`, together, as the `.ae/snapshots/` of the site, so a
 value of `--snapshot` names a file among all of them.
 
-A conformance test runs `ae index verify` and `ae --json index verify` in a copy of each case's
+From `engine/`, run `./gradlew :cli:conformance --tests '*IndexConformanceTest'`.
+The test runs `ae index verify` and `ae --json index verify` in a copy of each case's
 site. A verify that finishes ends with exit status 0 and a refusal with 1. After the run, the site
 holds exactly the files it started with and an empty `.ae/index/lock`, except that a case with a
 pending change holds the `index/` of its `index.from` and the `receipts/` of its `receipts.from`
@@ -55,6 +56,11 @@ with exit status 0 whatever its verdict and leaves the site as it was, with no l
 with an `accept.txt` also runs `ae index accept-drift` and `ae --json index accept-drift`; one that
 finishes ends with exit status 0 and a refusal with 1, and either leaves an empty `.ae/index/lock`
 and, when it retired records, the `index/` of `accept.from` in place of the site's.
+
+Run `./gradlew :build-logic:test --tests '*OwnershipIndex*Test'` for the independent
+ownership model. `OwnershipIndexFixtureTest` checks that a scoped confirmation replaces
+all roles, a scoped write preserves the other owner's share, and unmerge restores the
+earlier chunks and manifest entries.
 
 ## Verify output
 

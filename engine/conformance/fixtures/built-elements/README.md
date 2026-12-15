@@ -4,8 +4,8 @@ These conformance fixtures cover built elements. A case states the model of a pl
 whose elements may already be built, or the live records of an index with the receipts that wrote
 them, and the expected findings, cells written, elements released,
 the rules and contributors called and what apply does, or what `ae index diff` answers. The cells
-hold real contents and the masks are real masks, so the case does not say which cells are in place:
-the check works that out with the equality of `R-SYNC-56`. The cases do not hold a plan directory,
+hold real contents and masks. To verify which cells are in place, compare their
+contents under the masks using `R-SYNC-56`. The cases do not hold a plan directory,
 whose bytes are the business of the plan directory fixtures. Every file here is exact bytes, so
 `.gitattributes` turns off line-ending conversion for the directory.
 
@@ -84,10 +84,10 @@ The lines of `expected.txt` for a plan case, in this order:
 A drift case has the lines `verdict` (`agrees` or `drifted`), `read` (the count of records) and
 `drifted` (the count of records whose content is not in place under the masks that apply to it).
 
-The `builtElementsFixtures` task checks each case with a validator of its own, independent of every
-implementation, and checks the expected finding against the catalog entry of
-`AE5007`. A conformance run maps a plan case to the inputs of the engine's cell planner: a stored
-snapshot, the masks of the block pack families and the elements. It compares the findings, the
+From `engine/`, run `./gradlew :engine:conformance --tests '*BuiltElementsConformanceTest' --tests '*BuiltDriftConformanceTest'`.
+Run `./gradlew findingCatalogCheck` for the `AE5007` codes and causes in `findings.txt`.
+The plan test passes a stored snapshot, the block pack masks and the elements to the
+Engine's cell planner. It compares the findings, the
 written cells, the rules and the contributors the cell planner gives with `expected.txt` and
 `findings.txt`. Three things in it are not the engine's:
 

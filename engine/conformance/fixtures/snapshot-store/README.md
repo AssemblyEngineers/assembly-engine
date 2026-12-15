@@ -26,8 +26,11 @@ A conformance test of the snapshot store answers its fetch with the From case's 
 that breaks `none` it expects the case's file at the case's path, and for a case that breaks
 `R-STORE-4` it expects any file but the case's.
 
-The `snapshotStoreFixtures` task checks each case with a validator of its
-own, independent of every implementation:
+From `engine/`, run `./gradlew :engine:conformance --tests '*SnapshotStoreConformanceTest'`.
+The test covers the readers and the files produced by fetch. The game version's registry
+has its own check in
+`./gradlew :sync-mod-1.20.1:conformance --tests '*RegistryFixtureConformanceTest'`.
+Use these rules to verify the case files directly.
 
 - a stored file is canonical JSON (`R-STORE-3`), is named by its digest (`R-STORE-2`), and
   matches its kind's schema (`R-STORE-5`, `R-STORE-8`);
@@ -39,11 +42,8 @@ own, independent of every implementation:
 - a `servers.json` is JSON of a value (`R-STORE-10`) and matches its schema (`R-STORE-11`);
 - the file breaks exactly the requirement its row gives, and no other.
 
-It also checks that each schema is a valid JSON Schema 2020-12 document, that the two stored
-schemas keep the definitions they share with
-the sync protocol, that the table lists exactly the case directories,
-that each requirement a row cites is recognized, that every kind of file and every
-requirement has a case, and it fails when there are no cases.
+Compare the stored schemas' shared definitions with the
+[sync protocol](../../../../contracts/sync-protocol.openapi.yaml).
 
 ## Cases
 

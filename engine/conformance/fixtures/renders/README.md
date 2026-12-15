@@ -158,14 +158,17 @@ third to write an image that differs from the first, so the color shows in the s
 with the case's `layered/` laid over `inputs/assets.zip` and then its `flat/`, and expects the same
 image and the same entry but for `assets` (`R-RNDR-70`).
 
-The `rendersFixtures` task checks each case with a validator of its own,
-independent of every implementation:
+## Run the checks
+
+From `engine/`, run `./gradlew :cli:conformance --tests '*RendersConformanceTest'`.
+The suite exercises directory reads and writes, comparisons, archives and their limits,
+tinting and overlays. Use these checks to verify the recorded expectations from the files.
 
 - `renders/` holds `renders.json` and the image file of each rendered entry and no other file
   (`R-RNDR-11`), and `renders.json` is canonical JSON that matches its schema (`R-RNDR-12`,
   `R-RNDR-13`), names the site's plan (`R-RNDR-14`) and lists its entries in order (`R-RNDR-15`);
-- each entry's `view` is `top`, `iso` or a view the plan's `views.json` holds (`R-RNDR-72`), which
-  the check reads when the manifest's `files` names it;
+- each entry's `view` is `top`, `iso` or a view the plan's `views.json` holds
+  (`R-RNDR-72`). The manifest's `files` names `views.json` when present;
 - each rendered entry's `assets` is the fingerprint of `inputs/assets.zip` (`R-RNDR-16`), and its
   `frame`, `unknown`, `unknown_margin`, `fallbacks` and `plan_fallbacks` are computed from the plan,
   the stored snapshot and the asset archive (`R-RNDR-17`, `R-RNDR-24`,
@@ -179,24 +182,23 @@ independent of every implementation:
   being computed from the pixels of its image, and each side follows the rules above that need no
   plan, but for `R-RNDR-31`, since `dimensions-differ` has an image of 800 by 450;
 - stone has assets in an archive case's archive exactly when the case breaks
-  `none`, and a case that breaks a rule gives stone assets once the check lifts that rule alone;
+  `none`. To isolate the named rule, check that fixing only that problem gives stone assets;
 - a bounds case's archive is a zip file of one entry, and breaks `R-RNDR-52` exactly when a run
-  reads the entry and it inflates past the bound, which the check counts on the bytes the entry's
-  data inflates to, reading the zip file with code of its own and trusting the entry's compressed
-  size and offset but no inflated size the file records;
+  reads the entry and it inflates past the bound. Count the bytes it actually inflates to,
+  using the compressed size and offset to locate the entry;
 - each entry a run reads from a totals case's archive keeps `R-RNDR-52`, and the archive breaks
   `R-RNDR-53` exactly when those entries together inflate past the bound, counted the same way;
 - a colors case's content is in the snapshot at exactly one cell of the plan, has no assets in
   `inputs/assets.zip` and has them with `tinted/` laid over it and with `untinted/`
   laid over that too, and no other content of the snapshot gains or loses assets by either;
 - the content's blockstate in `tinted/` selects only models of `tinted/`, every face of each model
-  of `tinted/` has the row's `tintindex`, and the row's Color is the one
-  the check's own color table gives the content at that `tintindex`, a case with
-  a color citing `R-RNDR-68` and one without citing `R-RNDR-69`;
+  of `tinted/` has the row's `tintindex`. Compare the row's Color with the tint for
+  that block and index. A case with a color cites `R-RNDR-68`. One without cites
+  `R-RNDR-69`;
 - `untinted/` holds each model of `tinted/` and, when the row gives a color, each texture of it, and
   no other file; each of its models is the model of `tinted/` with every `tintindex` removed, and
   each of its textures has the pixels of the texture of `tinted/` with the color multiplied in by
-  `R-RNDR-68`, which the check decodes with code of its own;
+  `R-RNDR-68`;
 - an overlays case's content is in the snapshot at exactly one cell of the plan, has no assets in
   `inputs/assets.zip` and has them with `layered/` laid over it and with `flat/`, and no other
   content of the snapshot gains or loses assets by either, and the case cites `R-RNDR-70`;
@@ -214,16 +216,12 @@ independent of every implementation:
   face in `layered/`, with the overlay's pixel in place of each where the overlay of that face is
   opaque, and the overlay's texture has as many pixels across and down as the cube's, every pixel
   clear (alpha 0) or opaque (alpha 255), at least one of each, and at least one opaque pixel that
-  differs from the cube's, all of which the check decodes with code of its own;
+  differs from the cube's;
 - the directory breaks exactly the requirement its row gives, and no other.
 
-It also checks that the schema is a valid JSON Schema 2020-12 document and that every definition
-shared with the sync protocol is the protocol's, that the tables list
-exactly the case directories, that each requirement a row cites is recognized, that
-every requirement has a case, and it fails when there are no cases. The rules it cannot check from
-files at rest, `R-RNDR-1` to `R-RNDR-10`, `R-RNDR-18` to `R-RNDR-23`, `R-RNDR-25`, `R-RNDR-26`,
-`R-RNDR-28`, `R-RNDR-29`, `R-RNDR-35`, `R-RNDR-42`, `R-RNDR-67` to `R-RNDR-71`, `R-RNDR-73` and
-`R-RNDR-74`, are the conformance tests' to check.
+See the [render command cases](../render/README.md) for CLI inputs and output.
+The biome-specific color comparisons run with
+`./gradlew :cli:conformance --tests '*BiomeColorsConformanceTest'`.
 
 ## Directories
 

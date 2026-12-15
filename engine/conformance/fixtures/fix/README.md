@@ -22,7 +22,12 @@ A case is a directory holding:
 
 The ten cases whose names start with `today-` are the files of the maintainers' comparison of today's syntax with tuned syntax: each `site/` holds a file as a site writes it today, and its `after/` the same file in tuned syntax. Fragments 5 and 9 of the comparison are each wrapped in a `bridge_type` block.
 
-A conformance test in `cli` runs every case in a copy of `site/`. The `fixFixtures` task checks each case with a model of its own, independent of every implementation, and runs the model again on the files a case writes to see that it applies no fix and writes no file. The model applies a finding's fix only when `findings.json` marks the fix of its code and cause mechanical, and offers, as an editor does, a rename for a member spelled one edit from exactly one declared member, which the catalog does not list. It binds a library's files with the site's and models only a library that uses the components the site uses.
+From `engine/`, run `./gradlew :cli:conformance --tests '*FixConformanceTest'`.
+The test runs each command in a copy of `site/` and compares its output and files. When a
+run changes files, the test runs the fix again and checks that the second run leaves them
+as they were. To review an expected fix, check the finding's mechanical fix in
+`contracts/findings.json` or compare the misspelled member with the declared members for
+a unique rename one edit away. A site's files and its library files bind together.
 
 ## Cases
 

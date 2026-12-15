@@ -45,23 +45,13 @@ explicit source-unit edges, independent of runtime `requires`. The chain's trans
 the infrastructure unit for `Link` and its separate stub unit for `Grade`. Cases with cyclic
 runtime dependencies use separate stubs, so their compilation graph remains acyclic.
 
-## The check
+## Run the checks
 
-The `transitiveRequiresFixtures` task checks each case with a reader of its
-own:
-
-- it reads the lock and the jars with the components check's reader, and a case whose lock that
-  reader refuses lists exactly those findings in `findings.txt`;
-- it takes each component's `requires` and `exports` from the `component.json` of its jar and
-  works out the closure of each component by walking `requires` with a visited set, so a cycle
-  ends, and compares it with `closure.txt`. A walk that takes more steps than the lock has
-  `requires` members fails the check, so a wrong walk cannot hang it;
-- it works out the result of each lookup from the package of the
-  class and the jars that hold a class in it, and compares it with `lookups.txt`;
-- a case with no `missing` lookup lists exactly the registrations of its lookups in
-  `registrations.txt`, and a case with one has the expected `thrown.txt`;
-- the source of the requesting component names each lookup's class;
-- a case cites only requirements it exercises, and `case.txt` cites those of its row.
+From `engine/`, run `./gradlew :engine:conformance --tests '*TransitiveRequiresConformanceTest'`.
+The test exercises component loading and compares the registrations, findings or thrown
+failure with the case. To check `closure.txt` by hand, follow `requires` in each locked
+`component.json` and visit each component once. For `lookups.txt`, compare the requester
+source's class name with the packages exported by the jars in that closure.
 
 ## Cases
 

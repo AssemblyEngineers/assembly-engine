@@ -31,8 +31,8 @@ The fields of a unit in `units.txt`:
 | `holds` | `-`, or the names of the units this unit holds back, separated by commas, which go after it; a unit that holds only itself back is written `-`, since the check refuses a unit's own name |
 
 A content is a block id, then its properties in brackets: `minecraft:oak_slab[type=bottom,waterlogged=true]`.
-A cell with a block entity has no place here, since this check reads no payload. The number of
-`planned` contents is the unit's cell count, which the stage bound counts. A unit that holds another
+The rows describe block states without payloads. The number of `planned` contents is
+the unit's cell count, which the stage bound counts. A unit that holds another
 back and is held back by it is on a hold cycle with it. A liquid unit that holds another unit back is
 a liquid support, and is ordered as a solid unit, so a row's `holds`, with the falling blocks below, decides how the unit is ordered.
 
@@ -41,18 +41,17 @@ cells has the cells `x,y,z` to `x,y+n-1,z`, where `x,y,z` is `lowest`. The conte
 `found` list those cells in the order `R-PLAN-57` gives a unit's cells: from the lowest cell up when
 the partner of the `from` of the lowest cell is a cell of the unit, as for a door that is replaced,
 and from the highest cell down otherwise, as for a door or a plant that is placed over cells with no
-partner. The check cannot tell which of the two a row is, since it reads no partner trait. It holds
-that no two units share a cell, the lowest or any above it.
+partner. Each unit occupies a distinct set of positions. The conformance test gives
+the recorded columns synthetic partner and support traits and uses the `planned`
+contents to exercise unit ordering.
 
 A falling block is a block the gravity rule reads as falling (`R-PLAN-160`): one whose block pack
-family declares the physics role `falls`. The cases are about vanilla blocks, so the check takes
-them from the `falls` lines of `engine/packs/vanilla-1.20.1/source.txt`, the source the vanilla
-pack is generated from, and a conformance run reads the same lines. A row does not name the unit a
+family declares the physics role `falls`. The conformance test reads the `falls` lines of
+`engine/packs/vanilla-1.20.1/source.txt`, the vanilla pack source. A row does not name the unit a
 falling block makes a liquid unit hold back, since position gives it: a liquid unit holds back the
 unit whose falling block lies directly over one of its cells, so a row's `holds` names only the
-holds of the support trait. The check cannot tell which cell of a unit of more cells than one a
-content is, so it refuses a falling block in such a unit only when the two orders of the unit's
-cells disagree on whether the block lies over a cell of a liquid unit.
+holds of the support trait. When reviewing a multi-cell unit for a falling hold,
+locate the falling block in its column and check the position directly below it.
 
 The `rollback` line is for a rollback that sends every unit of the apply request: a live rollback
 sends no unit that holds a position of its receipt's `left` (`R-RCPT-200`), and `rollback stages` is
@@ -73,17 +72,16 @@ The lines of `expected.txt`, in this order:
 | `rollback stages` | For a staged case, the stages in the order `ae rollback --stage` rolls them back, last first, each with its units reversed (`R-WATER-8`) |
 
 A stage takes, in order, as many units as fit within `stage.txt`'s number of cells, and a unit that
-would cross the bound goes whole to the next stage. The check does not count request bytes, which the
-plan directory fixtures do (`R-PLAN-285`).
+would cross the bound goes whole to the next stage. The [plan directory cases](../plan-directory/README.md)
+describe the additional request byte bound (`R-PLAN-285`).
 
-The `waterOrderFixtures` task checks each case with a validator of its own, independent of every
-implementation. A conformance run maps a case to the inputs of the engine's unit ordering and
+From `engine/`, run `./gradlew :engine:conformance --tests '*WaterOrderConformanceTest'`.
+The test maps a case to the inputs of the engine's unit ordering and
 compares the order, the liquid units and the stages it gives with `expected.txt`, and maps `rollback`
-to the units of a rollback receipt built from the apply request. It does not compare the `plan`
-line, which the task derives from the two orders: `order.json` is the canonical JSON of the units'
-positions in order and holds nothing else, so its bytes change exactly when the order does, and the
-change of the plan id is verified by the plan fixtures that the implementation change edits with the
-code.
+to the units of a rollback receipt built from the apply request. To verify the `plan` line,
+compare the two orders. `order.json` serializes the ordered units' positions, so changing
+the order changes its bytes and the plan ID. The [plan directory cases](../plan-directory/README.md)
+exercise published plan bytes and IDs.
 
 ## Cases
 

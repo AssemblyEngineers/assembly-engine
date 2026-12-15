@@ -36,9 +36,9 @@ Each line of `kinds.txt` is one of these, with fields separated by single spaces
 | `read <member> <feature\|facet> <name>` | A read of a feature or of a facet through a member. Only a registration case holds one, to show that it is no digest read |
 | `lowerer <member> <reads\|checks>` | How the kind's lowerer goes about the digest read through a member, at most once for a member: `reads` makes it whether or not the block holds the member, and `checks` calls `has` first and reads only when the block holds it. A kind with no line for a member makes no read through it |
 
-The model checks the shape of each value against the member's type and nothing else of binding: a
-block of a design case holds each required member its kind declares, once, and no member the kind
-does not declare, and the file a data file member names is in `data/`.
+To review the input to a digest, check each value against the declared member type.
+A design case's block gives each required member once, and a data file member refers
+to a file in `data/`.
 
 A call of `digests.txt` is made by the lowerer of the element named first, which must be an element
 whose lowerer the engine calls. Written with `rule ` or `contributor ` before it, it is made by a
@@ -52,8 +52,9 @@ bare, `null` for a null, and an index as an integer. The calls are:
 | `digestOf(<element>, <member>, <index>)` | The same for the name at the index of a member of type `ELEMENTS` |
 
 The exception is named by its class, followed by `refused` when the engine refuses the element at
-that call, which a lowerer's call does and a rule's or a contributor's does not. The model works out each digest from the design and the
-files of `data/`, and holds the answer to it.
+that call. A lowerer's read can refuse the element. A rule or contributor read reports
+its own failure. Use the design and the bytes in `data/` to verify the digest the
+case records.
 
 A line of `lowering.txt` is an element's name and `lowered` or `AE3003` and the cause, in order of
 name, for the extension elements of the design, then `order:` and the names of the elements in the
@@ -63,16 +64,18 @@ order the engine calls their lowerers, a refused element among them if its lower
 A line of `findings.txt` is a refusal of the registry, `code cause kind`, in order of code, cause and
 kind.
 
-The `elementDigestsFixtures` task checks each case with a validator of its own, independent of every
-implementation. A conformance run maps a design case to the engine's reader, binder and lowerer with
+From `engine/`, run `./gradlew :engine:conformance --tests '*ElementDigests*ConformanceTest'`.
+The design test uses the engine's reader, binder and lowerer with
 the kinds registered in a test component, and compares the digests, the exceptions and the order of
 the lowerers with the case. It maps a registration case to registrations made through the engine's
 `Registry`.
 
-## Fixture jars the implementation adds
+## Component loading cases
 
-No case here needs a jar. The implementation added these cases to the components fixtures
-(`engine/conformance/fixtures/components`), built with `tools/FixtureJars.java`:
+The [components fixtures](../components/README.md) contain these jars.
+`./gradlew :engine:conformance --tests '*ComponentsConformanceTest'` checks component loading.
+`./gradlew :engine:test --tests '*DigestComponentTest'` exercises the loaded components'
+digest reads. Both use the jars materialized by `fixtureJars`.
 
 | Case | What it shows |
 |---|---|

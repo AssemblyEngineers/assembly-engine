@@ -64,8 +64,15 @@ and from the record otherwise.
 
 ## How the cases are checked
 
-The `streamedFetchFixtures` task works out what each case must hold, with a reader that shares no
-code with the tool:
+Run the Engine's stream and stored biome checks and the sync core's route and exchange
+checks from `engine/`.
+
+```sh
+./gradlew :engine:conformance --tests '*StreamedFetchEngineConformanceTest' --tests '*StoredBiomesConformanceTest'
+./gradlew :sync-core:conformance --tests '*StreamedFetchConformanceTest'
+```
+
+Use the case files to verify the expected outcome.
 
 - A `stream` case is read line by line: which frames the
   engine stores, with the fingerprints of their lines, and which finding it raises. The frames it
@@ -86,17 +93,13 @@ code with the tool:
   way, and hold `biomes` on all of the `ok` chunks of a snapshot or on none, and each must follow
   the stream and biome rules.
 
-It also checks that the table lists exactly the case directories, that each requirement a row cites
-is recognized and exercised by the case, that every requirement has a case, that the
-catalog entries of `AE6017` and `AE6018` match the expected entries, that each situation listed in the
-gate's source is shown by some case, and it fails when there are no cases.
-
-The numbers of the `registry` case are the temperatures and downfalls of the game version 1.20.1 worked
-out into their biome positions. The gate checks their ranges and not their values, and the
-mod's conformance test against the game is what settles them: it compares the `colormap` of every
-`minecraft:` biome with the game. The case holds `minecraft:taiga`,
-which the game's lookup puts at y 203 and which arithmetic in floats puts at 204, so a mod that
-computes in floats passes no test held to the case.
+The [fetch command cases](../fetch/README.md) exercise the CLI, and the
+[tiled snapshot guide](../tiled-snapshots/README.md) gives the command for the streamed
+`--region` path. For the game-dependent registry values, run
+`./gradlew :sync-mod-1.20.1:conformance --tests '*BiomeRegistryConformanceTest'`.
+The test checks the `colormap` of every `minecraft:` biome against game version 1.20.1.
+For example, the game places `minecraft:taiga` at y 203, while arithmetic in floats
+would put it at 204.
 
 ## Cases
 

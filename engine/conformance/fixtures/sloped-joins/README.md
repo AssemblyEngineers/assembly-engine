@@ -7,12 +7,11 @@ a station to the next where the two ends of its join differ in y, and the cells 
 join set at every y from the lowest cell either end sets to the highest. Every file here is exact
 bytes.
 
-The `slopedJoinsFixtures` task checks each case independently of the implementation. It
-works the outcome out with the model of the varying profiles fixtures, setting each sloped join
-in place of `R-LOWER-418`. It fails when this directory holds no case, when a case disagrees,
-when this index and the cases disagree, or when a required case is missing. It also
-works out every sweep case of the varying profiles and the bands fixtures by both rules, and fails
-when one gives another outcome for a sloped join, since those runs share the same expected results.
+From `engine/`, run `./gradlew :engine:conformance --tests '*SlopedJoinsConformanceTest'`.
+The test compares the laid sweep with `cells.txt`. To check a join against `R-LOWER-418`,
+trace the two end sections and check that the join fills every y between their lowest and
+highest cells. The [varying profile](../varying-profiles/README.md) and [band](../bands/README.md)
+guides give the commands for their own sweep expectations.
 
 ## Layout
 

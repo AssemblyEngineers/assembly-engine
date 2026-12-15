@@ -24,7 +24,7 @@ A case is a directory holding:
 
 | Entry | Holds |
 |---|---|
-| `case.txt` | What the case shows; the `receiptFixtures` gate also counts the requirement ids it cites |
+| `case.txt` | What the case shows, with the requirement IDs it exercises |
 | `command.txt` | The arguments after `ae`, one per line |
 | `site.base` | The plan directory fixture case the site starts from; absent when it is `one-box` |
 | `site/` | Files laid over the starting site; absent when the starting site is enough |
@@ -54,8 +54,9 @@ A case is a directory holding:
 | `exit.txt` | The exit status |
 | `findings.txt` | For a case without `--json`, the finding lines it prints, in order: code, cause, path or `-`, line:column or `-` |
 
-A conformance test in `cli` starts two scripted sync mods on free ports of 127.0.0.1, `sandbox` with
-the key `sandbox-key` and `live` with the key `live-key`, and runs every case in a copy of the site
+From `engine/`, run `./gradlew :cli:conformance --tests '*ApplyConformanceTest'`.
+The test starts two scripted sync mods on free ports of 127.0.0.1, `sandbox` with
+the key `sandbox-key` and `live` with the key `live-key`, and runs each case in a copy of the site
 with these starting files:
 
 - the `one-box` site of the plan directory fixtures, with its plan `p-fa33de085ac59a25`, its stored
@@ -90,16 +91,17 @@ own answer. Each list a mod receives must be the case's `protection-list.json`, 
 `site` block (`R-SYNC-142`), with the version 4, one past the info's `protection_version` of 3
 (`R-SYNC-115`). A request the case does not script is
 answered 404. A mod answers the lookup of a receipt of the starting store, by the transaction id
-of its request's `key`, with the case's `<mod>-lookup.<id>.json` and its status, and the
-`receiptFixtures` gate fails on such a file whose `<id>` is no receipt of the store `receipts.base`
-names. After the run, the site must hold exactly the files it started with, except that
+of its request's `key`, with the case's `<mod>-lookup.<id>.json` and its status. The `<id>`
+names a receipt in the store from `receipts.base`. After the run, the site must hold exactly
+the files it started with, except that
 `receipts/` is the `receipts/` of `receipts.from` when the case has one, that when the case has an
 `index.from`, `index/` is that case's `index/`, or absent when it has none, and that when the case
 has an `index.lock`, the site also holds the empty lock file `.ae/index/lock`. Step 3 takes the
 lock (`R-INDEX-64`), so a run that reaches it leaves the lock file whether it applies, fails or is
-refused, and a run that step 1 or step 2 refuses leaves none (`R-INDEX-65`). The `indexFixtures`
-gate fails on a case with an `index.from` and no empty `index.lock`, since a merge holds the lock
-too (`R-INDEX-44`).
+refused, and a run that step 1 or step 2 refuses leaves none (`R-INDEX-65`). A case with an
+`index.from` also has an empty `index.lock`, since a merge holds the lock (`R-INDEX-44`).
+See the [receipt](../receipt/README.md) and [ownership index](../index/README.md) guides for
+checks of those stores.
 
 ## Shapes
 

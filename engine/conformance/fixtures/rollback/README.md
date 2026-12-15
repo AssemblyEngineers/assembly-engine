@@ -86,55 +86,35 @@ receipt, when it has one. Without `--json`, a rollback that succeeds prints `rol
 one for each rollback receipt that ends `done` with `--stage`, each followed by one line
 `left: <x> <y> <z> <cause>` for each member of that receipt's `left`.
 
-## The check
+## Run the checks
 
-The `rollbackFixtures` task checks every case with a validator of its own, independent of every
-implementation. It reads the command line. For a command line it accepts
-it first settles the receipts of the store of `receipts.base` that have no `index` and are
-`prepared` or `done`, one at a time in order of id: for a prepared
-receipt the requests of `R-RCPT-68` and its outcome from the info of the case and the case's
-`sandbox-lookup` answer, `AE6014`, `AE6005` or the new state; for a done apply receipt a merge,
-which needs a plan among those `site.plans` names, and for a done rollback receipt an unmerge after
-the partial read of the named receipt's chunks of the index of `index.base`. It does not compute
-the manifest a merge or an unmerge writes: a receipt that gains `index` has the one `receipts.from`
-gives it, and an index that reconciliation leaves must be read by the index reader against the
-settled store. It then computes the decision from the settled store, the receipt id
-and the server. A store is one the reader refuses exactly when its receipt fixture case breaks a
-requirement `R-RCPT-45` lists. It makes ownership decisions with the
-reference model of the index that the `indexFixtures` task uses: the positions of each request
-from its `request.json`, and the partial read of the index reconciliation leaves (`index.settled`,
-or `index.from`, or `index.base`) over the chunks of the named receipt's request, with its
-acceptance files. A run that sends no rollback must leave the settled store and index, in
-`receipts.from` and `index.from`. For a rollback that ends `done`, it checks that `index.from`
-names the index that the model's unmerge of the whole index before it leaves, and that the new
-receipt's `index.after` is the fingerprint of that index's manifest. For a rollback that is sent,
-it checks that the store of `receipts.from` is the settled store with one new rollback receipt
-naming the receipt, whose request expires 600 ticks after the sandbox's info and whose `masks` are
-the named request's with the post property of each family that the site's block pack data declares
-a post for added (`R-ROLLBACK-160`), and with the named receipt `rolled_back` exactly when the new
-receipt is `done`. It reads the block pack data of the case's site, the `site.base` case's lock and
-component jars with the files of `site/` over them, with the reader of the `blockPacksFixtures`
-task, and a read that gives findings is the refusal of `R-ROLLBACK-161`, which comes after the
-sandbox is chosen and before the sandbox's first request. For a refused submission, it checks that `submit.json` is a `Refusal`,
-that `submit.status` is the status the protocol's `POST /v1/transactions` gives the refusal's
-code, and that the new receipt is `failed` after a refusal of `R-SYNC-31` or `key_used` and
-`prepared` after any other. With `--stage` it lists the stage receipts of the named receipt's plan
-and server that are done from the settled store, last stage first, and rolls them back one after another: it
-decides each receipt after the first from the store with the rollback receipts and the states
-before it and from the index the unmerge before it left, takes the nth `GET /v1/info` for the nth
-rollback receipt, and holds the store of `receipts.from` to one rollback receipt for each receipt it
-sent, and `index.from` to the index of the last unmerge. For a server not marked as a sandbox it
-makes the decisions of `R-ROLLBACK-202` and `R-ROLLBACK-203` from the case's `site/`, computes the
-changed cells from the `live-snapshot` answers under the masks the rollback sends (`R-ROLLBACK-160`),
-and holds each new receipt's `left` to what they and the `support_removed` failures before it give,
-each request that is sent to expire 600 ticks after the info taken after the reads, and each
-receipt to the bytes of the record as `review.json`. From the outcome and the catalog's message templates it computes the exact standard output,
-standard error, exit status, findings and requests, and holds the case's files to them. It also
-checks that the table below lists exactly the case directories, that each requirement a row cites
-is recognized, that every requirement has a case, and that a case shows a refusal
-outside `R-SYNC-31` and other than `key_used` leaving the new receipt `prepared`, which
-`refused-fault` does and which its `R-ROLLBACK-14` alone does not keep, and it fails when there
-are no cases.
+From `engine/`, run `./gradlew :cli:conformance --tests '*RollbackConformanceTest'`.
+The test exercises the command with scripted servers and compares requests, output,
+receipts and index files. The [ownership index guide](../index/README.md) gives the
+separate reference check for scoped ownership.
+
+To verify an expected rollback, start with `receipts.base` and settle its prepared and
+done receipts without `index` in receipt ID order. Use the sandbox info and lookup
+for each prepared receipt (`R-RCPT-68`), the plan in `site.plans` for an apply merge,
+and the named receipt's chunks in `index.base` for an unmerge. Apply the ownership rules
+to the named receipt's write positions in the resulting index. A run that sends no
+rollback leaves the settled store and index. For a completed rollback, the new receipt's
+`index.after` fingerprints the manifest after the unmerge and the named receipt is
+`rolled_back`.
+
+Compare the request's expiry with the selected server's info plus 600 ticks. Its masks
+include the post property declared by each applicable family (`R-ROLLBACK-160`). A pack
+read refusal precedes the sandbox's first request (`R-ROLLBACK-161`). A submission
+refused under `R-SYNC-31` or with `key_used` leaves a failed receipt. A refusal such as
+`refused-fault` leaves it prepared (`R-ROLLBACK-14`).
+
+For `--stage`, start with the last done stage for the named plan and server. Use each
+stage's info reply and apply its receipt and index changes before considering the
+previous stage. For a live rollback, derive the decision from the case's site
+(`R-ROLLBACK-202`, `R-ROLLBACK-203`) and compare `live-snapshot` cells under the
+request masks. The changed cells and `support_removed` failures determine `left`.
+Use the info taken after the reads for expiry and compare the recorded review bytes
+with `review.json`.
 
 ## Cases
 

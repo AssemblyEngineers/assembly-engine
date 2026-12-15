@@ -38,11 +38,10 @@ The fields of a unit in `units.txt`, separated by vertical bars:
 | `holds` | `-`, or the names of the units this unit holds back in the plan, which go after it, separated by commas |
 
 A content is a block id, then its properties in brackets: `minecraft:oak_slab[type=top,waterlogged=true]`.
-A cell with a block entity has no place here. The cells of a unit lie in one column, directly above
-the lowest cell. The case lists a unit's cells from the lowest up, and the check cannot tell which
-cell of a unit of more cells than one a content is, so it refuses a falling block in the `expect` of
-such a unit. A unit that holds another back goes before it in the file, so the file is a valid order
-of the plan, and a hold cycle is refused. The check does not work out the order of the plan.
+The cases give block states without payloads. A unit's cells form a column from its
+lowest cell up. The cases that restore falling blocks use single-cell units for the
+falling blocks. The file gives the plan's unit order, with a unit before the units
+it holds back.
 
 A falling block is a block the gravity rule reads as falling (`R-PLAN-160`), taken from the `falls`
 lines of `engine/packs/vanilla-1.20.1/source.txt`. A liquid is a content that holds one by `R-WATER-1`
@@ -71,17 +70,16 @@ without the member the `rollback` line is the plain reverse order.
 The outcome of a receipt case is `accepted`, `refused by the schema` or `refused, rollback_order is
 not a permutation of the positions of the units`. A case refused by the schema is valid without its
 `rollback_order`. The outcome of a reading case is `accepted` or `refused, the units are not the
-named receipt's undos in its order`: the check builds the undos of the named request in the order
-of its `rollback_order`, or in reverse order without the member, leaves out each unit that has a
-cell in the rollback receipt's `left`, exchanges the found and written content of each cell and
-lists the cells of each unit from the last to the first, and accepts the receipt exactly when its
-units are those.
+named receipt's undos in its order`. To derive the expected units, use the named request's
+`rollback_order`, or its reverse unit order when that field is absent. Omit each unit
+with a cell in `left`, exchange the found and written content of each cell, and list
+the cells of each unit from last to first.
 
-The `rollbackLiquidsFixtures` task checks each case with a validator of its own, independent of
-every implementation. A conformance run maps a plan case to the request an apply builds and the
-named receipt a rollback reads, and compares the `rollback_order` apply writes and the order of the
-rollback's units with `expected.txt`. It maps a receipt case to a store with that receipt and reads
-it with the receipt reader, and a reading case to a store with both receipts.
+From `engine/`, run `./gradlew :engine:conformance --tests '*RollbackLiquids*ConformanceTest'`.
+`RollbackLiquidsConformanceTest` maps a plan case to an apply request and the named receipt
+a rollback reads. It compares the saved `rollback_order` and the rollback's units with
+`expected.txt`. `RollbackLiquidsReceiptsConformanceTest` exercises the reader with the
+one-receipt and two-receipt stores from the receipt and reading cases.
 
 ## Cases
 

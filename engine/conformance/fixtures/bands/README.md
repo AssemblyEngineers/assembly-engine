@@ -7,16 +7,12 @@ profiles fixtures write one (their `README.md`, under `engine/conformance/fixtur
 and the outcome of that sweep with the holes of the bands of its runs of sections filled. Every file
 here is exact bytes.
 
-The `bandsFixtures` task checks each case independently of the implementation. It works
-the outcome out with a model of its own, which lays the lines of a walked or a segmented path with
-the model of the walked paths fixtures and a sweep with the model of the varying profiles fixtures,
-and holds the cells of a band case to the properties of `R-LOWER-423` to `R-LOWER-425` each on its
-own: each cell once, in ascending order of y, then z, then x, every cell of each line listed, and
-each with an offset no greater in size than a line it is on, of one size the negative one. It holds
-a keyed sweep whose keys all hold one list to the cells its model gives that list as a fixed profile,
-holes filled alike (`R-LOWER-419`). It fails when this directory holds no case, when a case
-disagrees, when this index and the cases disagree, or when a required case is missing. The record
-types have their own checks.
+From `engine/`, run `./gradlew :engine:conformance --tests '*BandsConformanceTest'`.
+The test lays the paths and sweeps and compares the results with the case files. To check a
+band by hand against `R-LOWER-423` to `R-LOWER-425`, trace its offset lines. Each cell occurs
+once in y, z, x order. Where lines share a cell, use the smallest absolute offset and choose
+the negative offset on a tie. A keyed sweep with identical profiles at its keys fills the
+same holes as the fixed profile (`R-LOWER-419`).
 
 ## Layout
 

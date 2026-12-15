@@ -66,23 +66,15 @@ A stale family refuses the apply, so such a case states no readback and no world
 it. The model does not state the other rules of step 7, the sample's requests or a family that apply
 finds without a default payload, as the fidelity fixtures check.
 
-## The check
+## Run the checks
 
-The `blockEntityFieldsFixtures` task checks each case with a model of its own, independent of every
-implementation. It reads each pack as a value and checks the schema
-members of `design_set`, the rules of the read and the order in which a pack with a finding mutes
-them, the payload text with its grammar and limits, the first cause each part gives, the overlay and
-the encoding of the planned payload in the form of `R-SYNC-52`, the in-place test by the masks, the
-stale comparison, the sample, `ae check`, the second plan and the rollback with the tags its mask
-keeps. It compares the result with `expected.txt`, and it fails for a supported situation that
-no case shows, such as a text that is out of range in a byte, a short, an int and a long. It reads
-the expected causes against the catalog: a code and a name must be the catalog's, and each
-new or changed cause needs a case. Each case states its expected causes in `expected.txt`.
-
-A conformance run maps a case to the inputs of the engine's planner and of the apply steps: the
-packs, a registry dump with the traits of `registry.txt`, a lowerer for each element that returns
-the form of its lines with a `Part.withPayload` for a text, and the snapshot of `world.txt`.
-Additional behavior is verified by engine tests.
+From `engine/`, run `./gradlew :engine:conformance --tests '*BlockEntityFieldsConformanceTest'`.
+The test passes the packs, registry traits, lowered parts and snapshot to the Engine and
+compares its results with `expected.txt`. To verify an expectation from the inputs, start
+with the pack's `design_set` declaration and the payload text. Follow the rules in order
+to identify the first cause or encode the overlay as `R-SYNC-52` specifies. Compare the
+result under the mask for the in-place and stale checks, the sample, `ae check`, the
+second plan and the tags kept by rollback.
 
 ## Cases
 

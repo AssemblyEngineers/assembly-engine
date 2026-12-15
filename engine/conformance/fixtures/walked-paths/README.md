@@ -6,10 +6,10 @@ segmented. A case gives a sweep's laying, its corners with their radii, its prof
 and their expected outcome, laid out as the curved sweeps fixtures are (their
 `README.md`, under `engine/conformance/fixtures/curved-sweeps/`). Every file here is exact bytes.
 
-The `walkedPathsFixtures` task checks each case independently of the implementation, with
-the model and the properties the `curvedSweepsFixtures` task uses, and fails when this directory
-holds no case, when a case disagrees, when this index and the cases disagree, or when a requirement
-has no case here. The cases cover paths with only sharp corners.
+From `engine/`, run `./gradlew :engine:conformance --tests '*CurvedSweepsConformanceTest'`.
+The same class runs the [curved sweep cases](../curved-sweeps/README.md). The independent
+path-fit model tests empty final legs and reversals through
+`./gradlew :build-logic:test --tests '*CurvedPathsFitTest'`.
 
 ## Layout
 

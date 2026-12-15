@@ -102,36 +102,30 @@ Without `--json`, a check prints one line for landed or differs, and the finding
 `not checked: <receipt-id>` for not checked. The line of a landed verdict with a claimed written
 cell ends with `, cells claimed: <c>, cells judged: <j>`.
 
-## The check
+## Run the checks
 
-The `checkFixtures` task checks every case with a validator of its own, independent of every
-implementation. It reads the command line. For a command line it accepts,
-it builds the starting site above and decides the verdict, planning nothing. A store
-is one the reader refuses exactly when its receipt fixture case breaks a requirement `R-RCPT-45`
-lists. It finds the stored snapshot by prefix and checks that it is named by its content hash. It
-holds the applied plan to the reader's checks of its manifest and the fingerprints of its files,
-and reads the `write` cells of its cell files. For a receipt with `stage` it keeps the cells of the
-units of that stage, which `stages.json` counts from the first unit of `order.json`, and it
-answers `wrong_plan` when the receipt and the plan disagree about stages (`R-CHECK-100`,
-`R-CHECK-101`). It reads the `masks` of the receipt's `request.json`
-and compares each of those cells with the content the snapshot gives it under them, by the
-equality of `R-SYNC-56` that it computes itself (`R-CHECK-51`), parsing the payloads as
-`R-SYNC-52` gives them, and computes the model hash of the site's design files with the grammar's
-parser and canonical form, a file with a syntax finding counting as changed
-designs, and adds the raw bytes of each data file the applied plan's `data_files` lists, a listed
-file that is missing counting as changed too (`R-CHECK-402`). No plan fixture can have `data_files`,
-since a plan directory case is a site of `cells` elements, which name no data file, so no case shows
-a listed file that changed. `VerifierTest` in `engine` does: it plans, applies and checks a site
-with a `reader` element of the lowering fixtures' component, in one transaction and in stages, and
-the check answers `landed` until the listed file changes or goes, while a file the plan does not
-list changes nothing. `ModelHashTest` and `DesignsChangedTest` show the hash itself. It reads the site's `index/` with the reference reader of the index fixtures against the
-store's receipts, and sets aside each `write` cell where that index holds a live record of the
-receipt and a live record of another, scoped role of a later receipt (`R-CHECK-90`, `R-CHECK-91`);
-an index the reader refuses sets none aside. It reads the receipt's result for the tick. For a build that would land, it decodes every cell the snapshot gives and finds the components that newly float by `R-PLAN-120` and `R-PLAN-121`, taking the world before the plan from the `from` of each `write` cell (`R-CHECK-400`). From the verdict and the catalog's message
-templates it computes the exact standard output, standard error, exit status and finding lines, and
-holds the case's files to them. It also checks that the table below lists exactly the case
-directories, that each requirement a row cites is recognized, and that every
-requirement has a case, and it fails when there are no cases.
+From `engine/`, run `./gradlew :cli:conformance --tests '*CheckConformanceTest'`.
+The test runs the recorded command and compares the exit status, output and site files.
+
+To verify the verdict from the case, start with the receipt store, the applied plan
+and the stored snapshot named by the selector. Check the receipt against `R-RCPT-45`,
+the snapshot name against its content hash, and the plan files against the manifest's
+fingerprints. For a receipt with `stage`, keep the cells of the
+units of that stage, which `stages.json` counts from the first unit of `order.json`.
+The check answers `wrong_plan` when the receipt and the plan disagree about stages
+(`R-CHECK-100`, `R-CHECK-101`). Compare written cells under the receipt's `masks`
+using `R-SYNC-52` and `R-SYNC-56` (`R-CHECK-51`). Set aside a written cell only when
+the accepted index has a live record of the receipt and one of a later receipt's scoped
+roles (`R-CHECK-90`, `R-CHECK-91`). For a build that would land, check for newly
+floating components using the snapshot and each write's `from` content
+(`R-PLAN-120`, `R-PLAN-121`, `R-CHECK-400`).
+
+The [plan directory cases](../plan-directory/README.md) use `cells` elements. Run
+`./gradlew :engine:test --tests '*VerifierTest' --tests '*ModelHashTest' --tests '*DesignsChangedTest'`
+for the separate model hash and design change checks. `VerifierTest` plans, applies and
+checks a site with a `reader` element in one transaction and in stages. It checks the
+effect of changing or removing a listed data file (`R-CHECK-402`), and of changing
+a file the plan leaves unlisted.
 
 ## Cases
 

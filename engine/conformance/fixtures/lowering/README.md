@@ -140,8 +140,9 @@ that the bits of its `sets` set to `true`: 1 `north`, 2 `east`, 4 `south`, 8 `we
 `waterlogged` and 32 `snowy`, and with `facing` at `south` for 64 and `half` at `top` for 128. The
 jar of `merge-refused` is `fixture.chests`, a component that registers nothing, laid out the same
 way on the entry class of the plan directory case `chest-payload`, with a `families.json` whose
-three families break `R-LOWER-355` to `R-LOWER-357`. No rule of these jars needs its classes run,
-so the `loweringFixtures` task reads their `families.json` and the cases' `lowered.txt` instead.
+three families break `R-LOWER-355` to `R-LOWER-357`. Verify those refusals from the
+families' declarations and the case's registry dump. The class entries are immaterial
+to those rules.
 
 `fixture.composed` is the jar of the `composed` cases, laid out the same way: `component.json`,
 the classes `Composed$Echo`, `Composed$Slab` and `Composed`, and a `families.json` that declares
@@ -159,17 +160,17 @@ each that the overlay facet holds the same under `composed:overlay`. When both f
 gives one `Solid` of `minecraft:bedrock`, tagged `empty`, under `composed:body` in the cell above
 the top corner of `at`. It probes `R-READ-20`, `R-READ-21`, `R-READ-22`, `R-READ-32` and
 `R-READ-35` while lowering, with the throws of a null, a role and a member it does not read, and
-the cells and bounds of a facet that is full and one that is empty. The `loweringFixtures` task
-cannot run the jar, so for these rules it checks only that a case cites them, beside the phases,
-the lowering order, and the findings it works out itself from the cases' `lowered.txt`.
+the cells and bounds of a facet that is full and one that is empty. The conformance test
+runs the component. Use `lowered.txt` to trace phases, lowering order and the effects
+of the forms independently of the component.
 
 `fixture.masks` is the jar of the case `masked`, laid out the same way: `component.json`, the class
 `Entry`, which registers nothing, and a `families.json` that gives `minecraft:air` and
 `minecraft:stone` a mask with no property or payload tag, each listing the other under
 `transition`. The stored snapshot of the lowering cases holds only stone, air, bedrock and a chest
 inside the bounds, so a pair of blocks that the mask joins is the one way a case can set a cell
-that differs from the snapshot's and is still in place. The `loweringFixtures` task reads the
-`families.json` of every locked jar for the masks it judges a cell in place by.
+that differs from the snapshot's and is still in place. Look up the masks in the locked
+jars' `families.json` to judge whether a cell is in place.
 
 A `piece` element is one `Solid` of its `at`, whose part is of the block `block` with the tag
 `piece`, under the role its `role` picks: 0 `shapes:body`, 1 `shapes:surface`, 2 `shapes:overlay`,
@@ -194,8 +195,7 @@ lowering `statue` elements, `R-READ-8` while lowering `shadow` elements, `R-LOWE
 holds the names of the elements the cases lower, in the order the engine lowers them in each case,
 so a new element a case lowers needs a place in that list. A broken rule throws an
 `IllegalStateException`, which ends the plan, so a case that expects a plan or a refusal fails in
-the conformance test. The `loweringFixtures` task cannot run the jar, and for these rules checks
-only that a case cites them, beside the lowering order it works out itself. Every kind it
+the conformance test. The callback itself verifies these rules. Every kind it
 registers follows the component registration rules, so the load of `base/site/` has no
 finding; the components fixtures show each registration that rule refuses.
 
@@ -205,11 +205,10 @@ block the first byte of its data file `data` picks: `a` is `minecraft:stone`, `b
 probes `R-LOWER-26`, `R-LOWER-290` to `R-LOWER-293` while lowering: `dataFile` of a box member and
 of a member the kind does not declare throws an `IllegalArgumentException`, `box` of the data
 member does too, `dataFile(null)` throws a `NullPointerException`, a read from one buffer moves no
-other, and a buffer starts with every byte of the file left. The `loweringFixtures` task cannot run
-the jar, so for these rules it checks only that a case cites them. It works out `R-LOWER-372` from
-the designs and compares it with the `data` lines, but not `R-LOWER-374`, `R-LOWER-296` and
-`R-LOWER-297`, which requirement coverage keeps in the `data-file`
-row: `DataFileTest` and `PlanReaderTest` in `engine` show them, and the plan fixtures
+other, and a buffer starts with every byte of the file left. For `R-LOWER-372`, trace the
+file paths from the designs to the `data` lines. For `R-LOWER-374`, `R-LOWER-296` and
+`R-LOWER-297`, run
+`./gradlew :engine:test --tests '*DataFileTest' --tests '*PlanReaderTest'`. The plan fixtures
 `planned-data-file`, `planned-data-file-changed` and `planned-data-file-unnamed` show
 `R-LOWER-296` in their plan ids. The jar's `component.json` has
 the API level `0.5.0`, since it calls `Element.dataFile`, which level `0.1.6` added.
@@ -226,55 +225,31 @@ shows a lowerer that returns null, and the engine's unit tests show a list that 
 same way, for `R-LOWER-197` `part-null` shows a part lowerer that returns null, while the engine's
 unit tests show a map that holds a null part.
 
-## The check
+## Run the checks
 
-The `loweringFixtures` task checks each case with no code of the engine:
+From `engine/`, run `./gradlew :engine:conformance --tests '*LoweringConformanceTest'`.
+It runs planning with the generated components and checks the plan, findings or exception
+against the case. Start with the site's design and the forms in `lowered.txt` to
+verify an expectation independently.
 
-- the base and every case hold exactly the files of the layout, each case one outcome, and every
-  jar a lock names is at the path of its digest and has that digest;
-- the site's files read without a syntax finding, and each extension element names a kind of
-  `kinds.txt` and gives exactly its members with their types, except in a case whose outcome is a
-  load's refusal, which `R-LOWER-20` gives before the language stages run;
-- each `owns` block names one `cells` or extension element of the site, at most one per element,
-  and lists at least one role, each once, among `core:base` and the roles of `roles.txt`;
-- `lowered.txt` names the site's extension elements in the order of `R-READ-13`, which it works
-  out from `reads.txt`, the elements' element members and the forms the lines before give, up to
-  one that throws or whose forms hold null, until no element left is ready (`R-READ-14`), or
-  none when the stored snapshot is of another dimension than the site's or the load is refused,
-  and each of its roles is a role of `roles.txt` or a role that breaks `R-LOWER-34`;
-- each part's firmness is present exactly when its role's class is `earth`;
-- for a thrown case, the chain of `thrown.txt` is the one produced by the first form or
-  lowerer in `lowered.txt` that ends the plan, and no case without `thrown.txt` has one;
-- an element whose lines hold a part of a role the component did not register, two marks or two
-  slots of one name, or features that are not each declared one once with its type, has the cause
-  of the rule its earliest form breaks (`R-LOWER-34`, `R-LOWER-367`): `foreign_role`, `duplicate_mark`,
-  `duplicate_slot`, `undeclared_feature`, `duplicate_feature` or `feature_type`, or
-  `missing_feature` when no form breaks a rule and a declared feature has no line. It has no
-  forms, as a refused element has none: it sets no cell, its marks and features serve no element,
-  and each element that depends on it gets `dependency`;
-- for a plan, it finds the dependencies and resolves each element's anchors, drops the parts of
-  the roles an element does not own, composes each element's forms into the cells it sets inside the
-  site's bounds, composes the cells that several elements set by their standings, works out each
-  element's findings and the plan's elements, roles, write cells with their
-  co-owners and conflict cells, and compares them with `findings.txt` and `plan.txt`;
-- a refusal's findings are those of `R-LOWER-20`: each of `AE8012`, placed at the jar of a
-  component the lock names, or those of `R-LOWER-355` to `R-LOWER-358`: each of `AE5380`, which it
-  works out from the `merge` of each family in the `families.json` of the locked jars and the
-  case's registry dump, and a plan with such a merge is a refusal;
-- for a plan, it takes the merge of each family from the same jars, merges the overlays of a cell
-  as `R-LOWER-350` to `R-LOWER-353` give, and lists a cell's co-owners in code point order;
-- for a plan, it puts each element whose kind reads a composed facet in phase 2 and lowers it
-  after every element of phase 1 (`R-READ-33`), composes the cells of the `cells` elements and of
-  the phase-1 elements that resolved (`R-LOWER-310`) for each composed facet, and gives
-  `composed_chain` (`R-READ-37`) and `composed_unsettled` (`R-READ-38`), composing again without an element that fails;
-- a case cites at least one requirement, each requirement a row cites is recognized,
-  every requirement is cited by some case, and the table lists exactly the
-  case directories.
+- Use `reads.txt`, element members and earlier forms to trace the lowering order
+  (`R-READ-13`, `R-READ-14`). Before any language stages, a refused load yields
+  `AE8012` at the component jar (`R-LOWER-20`).
+- Compare each part's role and firmness with `roles.txt`. Check the forms in order for
+  `R-LOWER-34` and `R-LOWER-367`. A refused element provides no forms, and its readers
+  get `dependency`. In a thrown case the first form or lowerer that aborts planning
+  supplies the cause chain recorded in `thrown.txt`.
+- Resolve anchors, apply each element's `owns` selection and compose forms inside the site's
+  bounds. Use the standings and family merges to find write cells, co-owners in code point
+  order and conflicts (`R-LOWER-350` to `R-LOWER-353`). For `AE5380`, compare the
+  families' `merge` declarations with the registry dump (`R-LOWER-355` to `R-LOWER-358`).
+- An element that reads a composed facet goes in phase 2 (`R-READ-33`). Compose the
+  `cells` elements and the resolved phase-1 elements for that facet (`R-LOWER-310`).
+  Check the `composed_chain` and `composed_unsettled` causes
+  (`R-READ-37`, `R-READ-38`) and compose again without a refused element.
 
-It fails when the directory, `README.md`, `base/` or the cases are missing.
-
-The check also works out the findings of `AE4090` (`R-PLAN-121`, `R-PLAN-122`)
-from the plan's written cells and the case's snapshot. A case that sets blocks in the air over the
+Derive `AE4090` findings (`R-PLAN-121`, `R-PLAN-122`) from the written cells and
+the case's snapshot. A case that sets blocks in the air over the
 snapshot's air, which `stamped`, `swept`, `read`, `unseen` and `unsettled` do to show what their
 forms lower to, has those findings in its `findings.txt` beside the findings the case is about,
 and keeps every cell (`R-PLAN-123`).

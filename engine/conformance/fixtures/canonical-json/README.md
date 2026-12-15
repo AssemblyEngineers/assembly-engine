@@ -29,6 +29,19 @@ in [`contracts/canonical-json.ids`](../../../../contracts/canonical-json.ids), a
 refusal fails at the stage its row names. It fails when a kind has no cases. The tables and
 golden files describe behavior, and the ID list supplies the allowed keys for the tables.
 
+## Writer input
+
+For `R-JSON-6`, `CanonicalJson.write` takes a sealed `JsonValue`. The value constructors
+enforce the rules before writing. `ValueRulesTest` verifies that a lone surrogate is
+rejected in a string or object key. `JsonInteger` takes a signed 64-bit `long`, so an
+integer outside that range cannot be supplied as a value. `CanonicalJsonWriterTest`
+checks the bytes at both endpoints. Run from `engine/` with the
+[shared fixture setup](../README.md#run-the-families-locally).
+
+```sh
+./gradlew :canonical-json:test --tests '*ValueRulesTest' --tests '*CanonicalJsonWriterTest'
+```
+
 ## Values
 
 | Case | Requirements | What it shows |

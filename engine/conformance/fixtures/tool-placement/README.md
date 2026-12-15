@@ -1,6 +1,8 @@
 # Tool placement fixtures
 
-`toolPlacementFixtures` reads every row in `cases.jsonl` and checks it without loading an extension.
+From `engine/`, run `./gradlew :cli:conformance --tests '*ToolPlacementConformanceTest'`.
+The test matches the row IDs in `cases.jsonl` to the table and compares the recorded
+outcomes with the declaration, client input, front or worker behavior exercised by each row.
 The fixtures project the wire and callback outcomes for a test tool on `route item`. The tool
 copies the ordered cell positions to a POSITIONS member named `shape` and draws them. A box
 or open sequence draws a line, a closed sequence draws an outline, and one point draws no mark.
@@ -19,7 +21,7 @@ ended session id. Queue labels `move N` represent successive pending moves of th
 
 The finite validation checklist is: (1) declaration defaults and inclusive bounds; (2) client
 snapping, cell units and input order; (3) refusal precedence and retention; (4) proposal, overlay,
-commit, cancel and callback failure; (5) move coalescing; (6) schema and nonempty gate controls.
+commit, cancel and callback failure; (5) move coalescing.
 
 ## Cases
 

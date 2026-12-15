@@ -1,7 +1,9 @@
 # Original gravity order fixtures
 
-These fixtures describe unit ordering after cells and ordinary holds have been computed. The
-`originalGravityOrderFixtures` gate checks them without loading the planner or the game.
+These fixtures describe unit ordering after cells and ordinary holds have been computed.
+From `engine/`, run `./gradlew :engine:conformance --tests '*OriginalGravityOrderConformanceTest'`.
+The test passes the recorded cells and holds to the Engine's ordering code and checks the
+unit order, staging or refusal against the case.
 
 Each case has `case.txt` (requirement ids on the first line and a description on the second),
 `input.txt` and exactly one of `order.txt` and `findings.txt`. An order lists unit names,
@@ -19,8 +21,9 @@ An input starts with `top Y`, the highest cell of the captured dimension. Then c
 - `replaceable BLOCK` marks a block as replaceable in the case's registry.
 
 Falling blocks are the entries marked `falls` in the vanilla pack source. A captured content
-token of `@falling` expands the case once for every such block. Each case is small enough for
-the independent gate to check reachability of every pair of units.
+token of `@falling` expands the case once for every such block. To check an expected order
+by hand, trace reachability between the units using the ordinary holds and the holds required
+by captured falling blocks.
 
 | Case | What it shows |
 |---|---|

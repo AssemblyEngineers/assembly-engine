@@ -5,6 +5,25 @@ transcript format of the language server's fixtures, a trace of messages through
 processes of `ae serve`, a list of handle constraints, or a help text. Every file here is exact
 bytes, so `.gitattributes` turns off line-ending conversion for the directory.
 
+## Run the checks
+
+Run the packaged command replay and the independent model tests from `engine/`.
+
+```sh
+./gradlew :serve:conformance --tests '*ServeRuntimeConformanceTest'
+./gradlew :build-logic:test --tests '*ServeReferenceReplayTest'
+```
+
+The packaged replay runs the supported sessions and the help cases, with additional tests
+for restart, shutdown, checkpoints and worker behavior. The reference tests check selected
+refusal and edit transcripts and selected queue, compile and restart traces. The following
+tests exercise transfer framing, routing and scene requests.
+
+```sh
+./gradlew :serve:test --tests '*ControlTransferTest' --tests '*Router*Test'
+./gradlew :cli:test --tests '*ServeCommandTest'
+```
+
 ## Layout
 
 Every directory is a case, and each holds `case.txt`, which says what the case shows and cites the
@@ -67,7 +86,7 @@ The model adds the kernel's presentation to the members of `cells` and to a part
 description of its word `in_place`. None of these jars declares presentation of its own, so no
 other member carries a presentation fact.
 
-The `serveFixtures` task replays each session with a model of its own. It parses each design file
+The reference replay parses each selected session's design files
 of the effective site with `language.ebnf` at each compile barrier, binds each block to `kinds.txt`
 and the kernel's block types, and holds a design that does not bind or names an absent data file to
 be a problem of the case. A compile with no syntax finding binds, replaces the retained snapshot and
@@ -149,16 +168,18 @@ the axes and snap of the handle as the tool list gives them, the range the sessi
 the point, `-` for none, and each position written `x,y,z` in thousandths of a block; after the bar
 is the position the tool is given.
 
+Run `./gradlew :cli:test --tests '*ToolMotionTest'` for the runtime arithmetic checks
+on fixed axes, snapping and range limits.
+
 A help case runs `ae serve --help` or `ae --help`. The first prints the serve help text.
 The second prints the help of `engine/conformance/fixtures/fmt/help-root/stdout.txt`
 with the line of `serve` after the line of `lsp`, as picocli lays out the other descriptions: in the
 column the line of `lsp` starts its description in, on one line when the whole line fits in 80
 characters, as the line of `render` does, and otherwise wrapped at 79 with a further line indented by
-two more than that column, as the line of `serve` is. The help of the `fmt` case lists `serve`
-itself; the gate leaves that line out before it lays out its own, so the case is held to the
-serve help line and not to the `fmt` case's.
+two more than that column, as the line of `serve` is. Use the serve case's `stdout.txt`
+for the expected line.
 
-## What the gate holds every case to
+## Reviewing the expectations
 
 In a transfer case, `prior` and `candidate` are fixture-owned complete state values, and
 `scenarios` holds independent attempts. A scenario may replace `candidate` with malformed content.
@@ -168,23 +189,22 @@ Each scenario gives its direction, identity, configured `seconds`, taken-unanswe
 `requests`, ordered `carried`, `pending` and `fresh` obligations, and `steps`. Piece steps give a
 zero-based ordinal and separate body and envelope byte lengths. Completion gives the piece count
 and the encoded marker length. The lengths represent bounded data without allocating those bytes.
-`publish`, `interrupt`, `resource`, later `request`, `input` and `idle` steps exercise state and
-readiness transitions. The model checks the fixture's expected retained state reference, readiness,
-attempt count and exact ordered events. Expected values come from the fixture, independently of
-the model. Resource cases keep newer accepted buffers in `prior` than the versions captured in
-`candidate`. A later request captures a new seed from the then-current retained state. The gate
-requires every transfer situation, including exact-boundary success,
-incomplete publication, malformed content, both resource-failure directions and seed ordering.
-These finite cases do not measure production memory capacity or prescribe a transfer wire format.
+`publish`, `interrupt`, `resource`, later `request`, `input` and `idle` steps describe state and
+readiness transitions. Follow the steps to derive the retained state reference, readiness,
+attempt count and ordered events. Resource cases keep newer accepted buffers in `prior`
+than the versions captured in `candidate`. A later request captures a new seed from the
+then-current retained state. The scenarios include exact-boundary success, incomplete
+publication, malformed content, both resource-failure directions and seed ordering.
 
 In a scene availability case, each JSON line gives `availability`, `request` and `response`.
 The retained identity is `0123456789abcdef` repeated four times. `LEGACY` omits availability,
 `NO_LOWERING` records that lowering did not occur, and `PRESENT` holds an empty lowered design.
 The request uses the scene fixtures' shared inputs; the response holds `error` or `result`.
-The gate checks both methods, identity, shape, region, snapshot and assets precedence, and world-only independence.
+Compare both methods' responses for identity, shape, region, snapshot and assets precedence.
+A world-only request can succeed without a lowered design.
 
-Besides each case's own answers, the gate fails when no case shows one of the situations a wrong
-model would pass without: a document's diagnostics published and then cleared; each encoding, the
+When reviewing the transcripts and traces, look for these distinctions: a document's
+diagnostics published and then cleared; each encoding, the
 default, smallest and largest compile limit and each way an `initialize` option is refused; each
 member type read and refused; a number respelled; a number and an integer at the bound and past it,
 and at the limit of digits and past it; a range in UTF-16 that differs from one in code points; a
@@ -210,11 +230,10 @@ and a request and a scene request it answers before a scene request it took earl
 of sessions and jobs. The other neighboring rows of the print refusals never meet: an unknown target has no block or file, and
 a member that is unknown has no type to be required or valid.
 
-## Cases the change that brings the worker adds
+## Worker sessions
 
-No component of the repository has an authoring module, so these cases come with the fixture jars of
-the change that brings the worker, each a session against a component whose authoring module
-registers a tool and a solver:
+These cases describe sessions against a component whose authoring part registers a tool
+and a solver.
 
 | Case | What it shows |
 |---|---|

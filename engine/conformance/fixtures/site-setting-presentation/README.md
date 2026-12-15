@@ -1,6 +1,12 @@
 # Site setting presentation fixtures
 
-`siteSettingPresentationFixtures` checks these cases without loading any engine component.
+Run the Engine registration and read cases and the language server replies from `engine/`.
+
+```sh
+./gradlew :engine:conformance --tests '*SiteSettingPresentationConformanceTest'
+./gradlew :lsp:conformance --tests '*SiteSettingPresentationConformanceTest'
+```
+
 `base/components.json` is a data-only model of the components the sites use. Each entry holds
 the component's kinds and, under `settings`, its group of settings, in the form of the member
 presentation fixtures: `members` and `words` in declaration order, and `presentation` with the
@@ -27,9 +33,9 @@ display groups it replaces. `order` says whether the kind or the group registers
 `findings.txt` holds the finding of each refused attempt, in attempt order, as its code, cause,
 jar and subject. An attempt with no line registers without a finding.
 
-The gate derives every reply, read and finding from these inputs, and requires the cases
-together to show each presentation rule. Each `case.txt` cites exactly the
-requirements its requests, reads and attempts show.
+Review each expected reply, read and finding against the component declarations and
+written site. Each `case.txt` cites the requirements exercised by its requests, reads
+and registration attempts.
 
 ## Cases
 

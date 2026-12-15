@@ -8,14 +8,15 @@ exception of corners and radii the records refuse. The cases state no site, desi
 directory: a sweep's anchors resolve to positions before the sweep rules apply, and the
 rules of the plan are those of the lowering fixtures. Every file here is exact bytes.
 
-The `curvedSweepsFixtures` task checks each case independently of the implementation. It
-works the outcome out with a model of its own, holds the cells a case gives to the properties of
-`R-LOWER-388`, to stations counted from 0, to each cell set once and to a point at each `every`th
-station, each on its own, and fails when this directory holds no case, when a case disagrees, when
-this index and the cases disagree, or when a required case is missing. The record rules are
-verified by `ApiValuesTest` of `extension-api`, and walked paths have their
-cases under `engine/conformance/fixtures/walked-paths/`. No case here names a laying, so each path
-is walked when a radius is above 0 and segmented otherwise.
+From `engine/`, run `./gradlew :engine:conformance --tests '*CurvedSweepsConformanceTest'`.
+It also runs the [walked path cases](../walked-paths/README.md). To review the expected cells
+against `R-LOWER-388`, count stations from 0, check each cell occurs once and look for a slot
+point at each `every`th station. No case here names a laying, so a path is walked when a
+radius is above 0 and segmented otherwise.
+
+The record rules have their own tests in `./gradlew :extension-api:test --tests '*ApiValuesTest'`.
+The independent path-fit model has focused tests for tangent overlap, zero-length legs and
+reversals in `./gradlew :build-logic:test --tests '*CurvedPathsFitTest'`.
 
 ## Layout
 

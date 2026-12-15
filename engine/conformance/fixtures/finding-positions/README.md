@@ -37,49 +37,38 @@ the `data`. A refusal made with an empty message has `"reason": ""`, and its mes
 catalog's. The `name` of an `AE4360` finding is its whole message, the component's id, a slash, the
 rule's name, a colon, a space and the rule's text, which may be empty.
 
-A case tied to a plan fixture states the cells that plan's design produces, which the validator does
-not work out. The conformance run compares them with the plan the
-engine makes. Such a case also shows that a cell changes no line: the plan fixture's `findings.txt`
-names these findings, in this order, and its `stdout.txt` starts with these lines. The plan fixtures
+A case tied to a plan fixture states the cells that plan's design produces. The conformance
+run compares them with the plan the Engine makes. Cell positions leave the text lines
+unchanged. The plan fixture's `findings.txt` names these findings in the same order,
+and its `stdout.txt` starts with those lines. The plan fixtures
 use the sites of `plan-directory/`, `rules/` and `conditions/`, which their README names.
 
 A case that holds its own site is laid out as a plan fixture is. Its `base.txt` names the site under
 `engine/conformance/fixtures` it starts from, its `site/` is laid over that, and its `command.txt`
 is the `ae plan` command line. The run plans the site and compares its findings and their cells
 with the case's, and the lines with the start of the standard output. Every finding is placed in a
-file that the site or its base holds. A component that the site uses and the lock does not lock is
-one whose jar the implementation adds, and the case's `site/` has no lock for it yet: its Java
-source is under `components/<id>/`, the layout of the sources of the other fixtures, and a source
-no site uses is refused.
+file that the site or its base holds.
 
-## The jars the implementation adds
+## Fixture component
 
-The implementation that switches the run on builds this jar from `components/` the way the other
-fixture jars are built, with `javac --release 25 -g:none` against the API it adds, and adds to the
-`site/` of each case that uses it an `ae.lock` that locks it and the jar at `.ae/components/`:
+`fixtureJars` compiles the component and materializes its jar at the path named by each
+case's `ae.lock` in the build's fixture tree.
 
 | Component | Source | Jar for the cases |
 |---|---|---|
 | `fixture.positioned` | `components/fixture.positioned/` | `rule-problems`, `rule-cap` and `refusal-reason` |
 
-It needs `PositionedRule` and `LoweringRefusal(String)`, which the implementation adds, so no jar
-can be built before it. The other cases need no jar the repository does not hold.
-
 ## Validation
 
-The `findingPositionsFixtures` task checks each case with a validator of its own, independent of
-every implementation. It reads `found.json`, puts the findings in the order of `R-LANG-2` and
-`R-PLAN-343` and then of `R-FPOS-12`, lists each finding's cells as `R-FPOS-1` and `R-FPOS-2` say,
-and works out the event, the lines, the `data` members and the summaries from the finding catalog's
-templates, with a refusal's reason after the cause. It fails when a case differs.
+From `engine/`, run `./gradlew :engine:conformance --tests '*FindingPositionsConformanceTest'`.
+To verify the expected output, start with `found.json` and order the findings by
+`R-LANG-2`, `R-PLAN-343`, then `R-FPOS-12`. List their cells by `R-FPOS-1` and `R-FPOS-2`
+and use the catalog templates for the lines and summaries. A refusal puts the reason after
+the cause.
 
-What the fixtures do not show:
-
-- the cells a physics rule or an extension rule finds, which they state and the conformance run
-  compares;
-- the API values, which `ApiValuesTest` verifies;
-- the abort of the compile for a rule text that breaks its bounds and for a null problem, which has
-  no findings to show and which the unit tests of the rule host, `ExtensionRulesTest`, hold.
+For API values, run `./gradlew :extension-api:test --tests '*ApiValuesTest'`. For compile
+aborts when a rule gives text beyond its bounds or a null problem, run
+`./gradlew :engine:test --tests '*ExtensionRulesTest'`.
 
 ## Cases
 

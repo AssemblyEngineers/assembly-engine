@@ -1,16 +1,17 @@
 # Solve stale elements cases
 
 The cases of `ae solve --stale`. Each directory is one case.
-The `solveStaleFixtures` task checks every case with a model of its own and shares no code with the
-engine.
+From `engine/`, run `./gradlew :cli:conformance --tests '*SolveStaleConformanceTest'`.
+The test compares the command's offers with an independent acceptance client and checks
+the recorded findings, events and text. A second run checks that the settled site is unchanged.
 
 ## The fixture component
 
 The cases use one fixture component, `test.chain`, whose kinds are test kinds. Its solver `lay`
 lists the kinds a case's `site.txt` gives it. Its lowerer of a kind with a `SOLVED` member compares
 the digests the payload records with the digests it reads, and refuses with `stale_solution` when
-they differ and with `missing_solution` when the solved file is absent. The conformance run adds
-the component's jar with the implementation.
+they differ and with `missing_solution` when the solved file is absent. The conformance
+test installs the fixture component in the temporary site.
 
 ## Layout of a case
 

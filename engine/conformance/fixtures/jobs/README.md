@@ -1,13 +1,19 @@
 # Jobs fixtures
 
-These fixtures are independent of the implementation. A case's input describes a captured
-binding, a later planning binding and the solver's payload. Its expected observations are checked
-without calling a worker or planner. Engine cases run with `:engine:conformance` through
-`JobsConformanceTest`. Runtime cases run with `:cli:test` through `JobsRuntimeConformanceTest`,
-`JobsCapturedConformanceTest`, `JobsGenerationConformanceTest` and `JobsPinnedConformanceTest`; the
-running-first refusal runs with `:serve:test` through `JobsRunningConformanceTest`. These tests
-cover the fixture inventory through their respective worker, planner, callback and protocol
-consumers.
+A case's input describes a captured binding, a later planning binding or a solver's payload.
+The trace rows state the expected observations so they can be checked against those inputs.
+Run the following checks from `engine/`.
+
+```sh
+./gradlew :engine:conformance --tests '*JobsConformanceTest'
+./gradlew :cli:test --tests '*Jobs*ConformanceTest'
+./gradlew :serve:test --tests '*JobsRunningConformanceTest'
+```
+
+`JobsConformanceTest` checks the fixture inventory, solved data and planner behavior.
+The CLI tests cover worker and callback behavior, captured data, generation replacement,
+pinned tools and acceptance. `JobsRunningConformanceTest` covers an already-running job
+taking precedence over a missing capture.
 
 ## Cases
 

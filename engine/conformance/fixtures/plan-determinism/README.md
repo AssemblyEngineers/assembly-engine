@@ -1,11 +1,10 @@
 # Plan determinism fixture
 
-One site and the component it uses, which `ExtensionPlanDeterminismTest` in `cli` plans in
-separate JVMs and expects to give the same plan directory byte for byte. The test reads its design
-files, and the sessions of the `ae serve`
-fixtures take its lock, stored files and jars as their base, so `serveFixtures` reads those and a
-new jar changes the snapshot identities their server lines hold. Every file here is exact bytes,
-so `.gitattributes` turns off line-ending conversion for the directory.
+From `engine/`, run `./gradlew :cli:test --tests '*ExtensionPlanDeterminismTest'`.
+The test plans this site in separate JVMs and compares the plan directories byte for byte.
+The [serve sessions](../serve/README.md) also use the site's lock, stored files and jars as
+their base. Changing a jar can change the snapshot identities in those sessions. Every file
+here is exact bytes, so `.gitattributes` turns off line-ending conversion for the directory.
 
 ## Layout
 
@@ -15,12 +14,11 @@ so `.gitattributes` turns off line-ending conversion for the directory.
 | `sources/<component id>/` | The Java source of the classes in that component's jar, which a plan never reads |
 | `stubs/<component id>/` | The Java source of a class that component's classes name and another component's jar holds, which they are compiled against and no jar gets |
 
-The jars are made as the jars of the components fixtures are: stored entries dated 1980-01-01 00:00
-and class entries that are the output of `javac --release 25 -g:none`. `engine/tools/FixtureJars.java`
-rebuilds the class entries from `sources/` and renames a jar to its new digest, so a change to a
-source is a run of `java tools/FixtureJars.java` from `engine/` with Java 25, which also rewrites the
-lock. The site also locks the vanilla block pack, whose families give sand the role of a falling
-block.
+The test build uses `fixtureJars` to compile `sources/` with `javac --release 25 -g:none`
+and materialize the digest-named jars beside the copied lock in
+`engine/build/conformance-fixtures/`. The jars have stored entries dated 1980-01-01 00:00.
+The site also locks the vanilla block
+pack, whose families give sand the role of a falling block.
 
 ## The pinned plan id
 
@@ -28,10 +26,10 @@ The test pins the plan id, because the runs of one test agree on what a machine,
 file system give them, and only a pin carries the check from one machine to another. The plan id
 leaves out the jars, so a source change that moves no cell leaves it as it was. A change to the
 sources, the design files or the engine that moves this plan's bytes fails the first run, the
-english one, with a message that prints the new `planned:` line. Put that id in `PLAN_ID`. Then
-read the new plan: `STEEP_CELLS` and `FALLING_CELLS` name the cells of the findings, `CODES` their
-codes and their order, and `WATER` and `SAND` the units of `order.json` that the test expects the
-water to come before the sand in. Any of them may have moved with the plan.
+English one, with a message that prints the new `planned:` line. Before updating `PLAN_ID`,
+inspect the plan and check the change is expected. `STEEP_CELLS` and `FALLING_CELLS` name the
+cells of the findings, `CODES` gives their order, and `WATER` and `SAND` name the units
+in `order.json` that pin the water before the sand.
 
 ## The components
 

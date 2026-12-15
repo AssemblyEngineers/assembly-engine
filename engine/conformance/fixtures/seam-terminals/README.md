@@ -68,9 +68,9 @@ cell outside the bounds sets none (`R-LOWER-84`), while a solid or a cells form 
 cells, as the element's finding of `AE5001` is for a cell it sets there (`R-LOWER-48`). A terminal
 is judged by the cells its forms set before the drop and the bounds, as the lowerer returned them,
 and then follows its cell: it gives its seam cell only while its position is among the `sets` and
-inside the bounds. The check holds an element that sets a cell outside the bounds and has no finding
-of `AE3003` to state `AE5001` in `held`, and an element with a finding of `AE3003` to state none
-(`R-LOWER-95`); it works out no other cause of `AE5001`. The `finding` is `-`, or the code and
+inside the bounds. In `held`, record `AE5001` for an element that sets a cell outside
+the bounds and has no `AE3003` finding. When `AE3003` applies, omit the separate
+`AE5001` (`R-LOWER-95`). The `finding` is `-`, or the code and
 cause: `AE3003 terminal_outside`, `AE3003 terminal_inward`, `AE4172 no_seam` or `AE4170 open_seam`.
 The `tested` are the seam cells the plan tests with the seam conditions of the element's kind, as
 positions separated by semicolons in ascending order of y, then z, then x, or `-` for an element
@@ -84,12 +84,12 @@ condition of its kind.
 stated in `expected.txt`, since `findingCatalogCheck` refuses a fixture line
 for a cause the catalog lacks.
 
-The `seamTerminalsFixtures` task checks each case with a validator of its own, independent of every
-implementation, and checks the expected finding against the catalog entry of
-`AE4172`. A conformance run maps a case to the inputs of the engine's cell planner: the site's
-bounds, which are those of `bounds.txt` or, with none, the box that holds every position the case
-names, the snapshot, the registry with each seam condition of each kind that has one, and a
-lowerer for each element that returns its forms. It compares the findings, the cells set and the
+From `engine/`, run `./gradlew :engine:conformance --tests '*SeamTerminalsConformanceTest'`.
+Run `./gradlew findingCatalogCheck` for the `AE4172` codes and causes in `findings.txt`.
+The conformance test passes the site's bounds, snapshot, registry and lowerers to the
+Engine's cell planner. The bounds come from `bounds.txt` or the box containing every
+position the case names. The registry supplies the kinds' seam conditions and each
+lowerer returns the element's recorded forms. The test compares the findings, the cells set and the
 seam cells tested with `expected.txt` and `findings.txt`. The cases keep to cells, roles and the
 blocks of `contents.txt`, so a run gives each form a part of the role the form names, or of one
 role the kind registers when it names none, an element with a line in `owns.txt` the `owns` block of

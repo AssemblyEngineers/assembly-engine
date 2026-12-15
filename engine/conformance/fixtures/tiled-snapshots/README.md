@@ -12,11 +12,11 @@ that does not (`R-STREAM-21`), so the frame of every fetch case holds them, and 
 fetch case stores. Those cases fetch the End, so that the journal a case writes is named by a request
 that no other case's journal shares. The snapshots the other cases use (a site that is selected, a
 prune, a script of compiles) are files stored before biomes existed, which a stored file may lack
-(`R-BIOME-12`), and hold none. The `tiledSnapshotsFixtures` task reads each frame of a fetch case as
-`R-STREAM-21` does, by its canonical form, the frame schema, and then its chunks and biomes, and
-works out from that reading what the fetch stores and which finding it ends with, so a case whose
-files say another thing fails. It reads a stored tile as the reader of stored snapshots does, with
-the rule of `R-BIOME-12`, so a tile whose biomes break the rules is not reused.
+(`R-BIOME-12`), and hold none. To verify a fetch case, check each frame in the order
+`R-STREAM-21` defines. Check canonical form first, then the frame schema, then chunks
+and biomes. Compare
+the accepted frames with the stored tiles, and the first refusal with the expected
+finding. A stored tile whose biomes break `R-BIOME-12` cannot be reused.
 
 ## Layout
 
@@ -86,27 +86,22 @@ the properties in brackets. `findings.txt` has one line for each finding the cas
 cause, the name the finding gives (the selector as written, the server, the command that holds a
 lock, or `-`) and the place (a path, or `-`).
 
-The `tiledSnapshotsFixtures` task checks each case with a validator of its own,
-independent of every implementation:
+## Run the checks
 
-- it parses each value of `--region` and refuses invalid values, in the
-  order syntax, range, overlap, then the bound on the number of tiles, counted from the regions, then
-  cuts the regions on the grid itself, with floor division, and works out the body of the stream
-  request and its digest;
-- it reads every stored snapshot, every manifest with the
-  expected causes in order, and every journal and plan, and works out the
-  manifest and the journal that a fetch writes from the frames it is given, which must be the bytes of a
-  file of the pool, after the checks of the server, the journal and the protocol in that order;
-- it works out the view of each selected snapshot, the content of each cell read, and whether two
-  views agree;
-- it runs the compiles against the rules for reusing a load, and the prune against the locks it takes
-  and the rules for what is kept and removed;
-- it reads the rows for `AE8017`, `AE8018` and `AE8023` against the finding catalog, and the causes of
-  the order table against the catalog's;
-- it fails on a case it cannot place in one of the five kinds, on a file of the pool that no case
-  names, on a case that cites a requirement it does not exercise, when the table and the directories
-  differ, on a requirement with no case, on a situation no case shows that a wrong
-  implementation would pass without, and when there are no cases.
+Run the Engine and CLI tests from `engine/`.
+
+```sh
+./gradlew :engine:conformance --tests '*TiledFetchConformanceTest' --tests '*TiledSnapshots*ConformanceTest'
+./gradlew :cli:conformance --tests '*TiledFetchCommandConformanceTest' --tests '*TiledSnapshotsPruneConformanceTest'
+```
+
+The Engine tests cover region cuts, fetch and resume, snapshot selection and view equality,
+and reuse during editor compiles. The CLI tests cover command arguments, progress and prune.
+To verify an expected cut, check syntax, range, overlap and the tile count in that order.
+Use floor division to cut the regions on the grid and derive the request body and digest.
+For a fetch, trace the server, journal and protocol checks in order, then match the
+manifest or journal produced from the frames to the named bytes in `pool/`. For a prune,
+check the named locks and which stored files the retained manifests still reference.
 
 ## Cases
 

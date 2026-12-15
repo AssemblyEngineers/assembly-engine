@@ -117,29 +117,27 @@ The `duplicate-class` recipe appends one copy under its explicit `name`, without
 class payload. The original local and central entries stay first. Each appended entry preserves
 the source metadata, encoded payload and CRC, with its own computed local offset.
 
-## The check
+## Run the checks
 
-The `authoringFixtures` task checks each case with a reader of its own:
+Run the component loading and authoring API cases from `engine/`.
 
-- it reads the lock and the jars with the components check's reader, given the members of
-  `component.json` and its two part rules after every component rule, and a case whose load that reader refuses lists exactly those findings in
-  `findings.txt`;
-- a load that registers lists each component's kind in `registrations.txt`, and a load that throws
-  has the one lookup of a class that a part of the component's own jar holds and no jar's classes
-  hold;
-- it reads each authoring part of a load that registers, as the
-  components check reads a jar, with the authoring API's level and package and the
-  extension API's packages and jar rules' causes, and a worker that
-  refuses a part lists exactly those findings;
-- it works out the result of each lookup from the classes each part and each engine
-  part holds, the closure of the transitive requires check and the platform class loader, and checks
-  that the requester's part sources name the class;
-- it runs each session case through its states, and answers each read of a settings
-  case and each solve of a job case;
-- a case cites only requirements it exercises, `case.txt` cites those of its row, and every situation
-  a wrong reader would pass without is shown by some case;
-- the catalog's entries for `AE8021` and `AE8022` have the expected names and causes, are errors
-  no downgrade names, and fill the component id by `{name}` alone.
+```sh
+./gradlew :engine:conformance --tests '*AuthoringPartsConformanceTest'
+./gradlew :authoring:conformance --tests '*CoreAuthoringConformanceTest'
+```
+
+`AuthoringPartsConformanceTest` compares Engine registration, findings and exception
+chains. `CoreAuthoringConformanceTest` checks the authoring part loads and class lookups
+as well as sessions, settings reads and solver results. The lifetime and assignment
+rows describe worker process behavior.
+`./gradlew :serve:conformance --tests '*ServeRuntimeConformanceTest'` exercises packaged
+worker lifetimes, including reuse when site uses change and replacement when an idle worker's
+load changes.
+
+To review a part refusal, follow the site's lock to its `component.json` and compare the
+ordered findings. For a class lookup, follow the transitive `requires` closure and inspect
+the classes and exports of the engine and authoring parts. `./gradlew findingCatalogCheck`
+checks expected code and cause pairs in `findings.txt` against the catalog.
 
 ## Cases
 

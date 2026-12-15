@@ -1,16 +1,15 @@
 # Tool gesture fixtures
 
-The `toolGesturesFixtures` gate reads every JSONL row and computes its expected result without
-loading an implementation. Each row has `id`, `requirements`, `input` and `expected`.
-The index names every row once. Empty files, missing files, unknown files, missing cases,
-unknown requirement citations and changed expected results fail the gate.
+From `engine/`, run `./gradlew :cli:conformance --tests '*ToolGesturesConformanceTest'`.
+Each JSONL row has `id`, `requirements`, `input` and `expected`. The test requires
+a nonempty inventory and matches the row IDs to the table before replaying the cases.
 
 The six files are independent projections of one protocol, not executable extension code:
 
 - `overlays.jsonl` projects `handles` and `overlay` from each handle-bearing reply or notification.
   An invalid worker state produces `tool_failure`, not a client input refusal. Decimal JSON tokens
-  deliberately occur only in malformed-input cases. The overlay schema checks mark shapes;
-  the oracle additionally checks column ordering and integer token spelling.
+  deliberately occur only in malformed-input cases. Review mark shapes against the overlay
+  schema, and check column ordering and integer spelling in the recorded input.
 - `declarations.jsonl` supplies API declarations and expects their initial picks and ranges, or an
   exception. `legacy` means the existing constructors, with all new collections empty.
   Pick kinds project to code-point order; the picks and ranges retain declaration order.
@@ -38,8 +37,7 @@ The six files are independent projections of one protocol, not executable extens
 The finite validation checklist is: (1) all mark variants, styles, integer units and malformed
 marks; (2) input ordering, refusal precedence and unchanged state; (3) exact arithmetic and
 spelling; (4) member-backed moves, printer text, BOX cardinality and absent members;
-(5) callback and coalescing boundaries; (6) non-vacuous gate wiring and mutation controls.
-The `cli` conformance run executes every indexed case against the implementation and refuses an empty inventory.
+(5) callback and coalescing boundaries.
 The valid overlay cases run their named operation through real worker sessions and isolated
 component callbacks, including move previews. Malformed overlay states exercise the front's
 worker-state checks.

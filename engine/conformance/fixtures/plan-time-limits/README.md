@@ -23,7 +23,8 @@ Every directory but `base` is a case. A case is a directory holding:
 | `planned.txt` | The plan directory the run writes, relative to the site; absent when the run writes no plan |
 | `same-as.txt` | The case that has the same command line without `--time-limit` and its value; present exactly in a case with a limit that the run beats |
 
-A conformance test runs every case in a copy of its site and expects every file outside
+From `engine/`, run `./gradlew :cli:conformance --tests '*PlanTimeLimitsConformanceTest'`.
+The test runs every case in a copy of its site and expects every file outside
 `.ae/plans/` but `.ae/protections.json` to be unchanged, the plan directory in `planned.txt` to be
 the only one written, and `.ae/protections.json` to be the base site's or the case's own unless the
 run writes a plan. A case that times out writes nothing at all: its site must be as it began, and
@@ -44,6 +45,10 @@ run either way.
 A case with `same-as.txt` holds the output files of the case it names, byte for byte, and the same
 `site/`, so the comparison of `R-TLIMIT-8` can be read from the files alone.
 
+Run `./gradlew :cli:test --tests '*PlanTimeLimitTest'` to check the in-process decision
+boundary. It verifies that a run decides before writing or printing and that a failure
+also decides before leaving the command.
+
 ## The base site
 
 `base/site/` is a site directory:
@@ -60,7 +65,7 @@ A case with `same-as.txt` holds the output files of the case it names, byte for 
 reads. The jar is stored entries `component.json`, then `Entry`, `Kind` and `Spin` of the package
 `fixture.timelimit`, each dated 1980-01-01 00:00 and each class the output of
 `javac --release 25 -g:none` compiled against the classes of `org.assemblyengine.extension.api`.
-`engine/tools/FixtureJars.java` rebuilds the classes from the sources. The component's
+`fixtureJars` builds the jar from those sources for the tests. The component's
 `component.json` has the API level `0.5.1`.
 
 The component registers one role, `body`, and two element kinds, each with the one member `at`, a

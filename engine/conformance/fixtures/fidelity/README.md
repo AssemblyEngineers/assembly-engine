@@ -58,45 +58,18 @@ status 1 and empty stderr. For each case it expects stdout equal to
 to the case's `fidelity/` byte for byte. Every case but a dry run also leaves the empty lock file
 `.ae/index/lock`, which step 3 takes, and no other file.
 
-## The check
+## Run the checks
 
-The `fidelityFixtures` task checks each case with a model of its own,
-independent of every implementation. It checks the causes, their rules and
-the causes placed at the plan, and the finding catalog for the messages. For each case it lays the
-site out as the test does, then works out each request in turn and holds it to the next line of
-`exchanges.txt`:
-
-- it reads the site's block pack data with the reader of the `blockPacksFixtures` task and
-  requires that the read gives no finding, since such a read refuses the plan before any request
-  (`R-RCPT-85`), which the apply fixtures show;
-- it takes steps 1 to 5 as given, holding only that the live info, the sandbox info and the
-  registry are the requests sent and that each answer is its route's model;
-- for a case whose `command.txt` gives `--dry-run`, it requires that the plan writes a payload
-  family, since the case shows nothing otherwise, and then works out no other request, the line
-  `dry run passed: <plan id>` as the output and no record (`R-FIDELITY-39`);
-- it finds the plan's payload families in its cell files, takes their families from that read,
-  then applies the rules and record test to each family in code point order of block
-  ids;
-- for each family without a record it sends the sample requests, judging each answer by the
-  sync protocol's model of its route, compares the readback by `R-SYNC-56` with its own NBT
-  reader, and writes the record of a sample that passed, validated against the record schema;
-- when a sample loses an answer, it sends the restore `R-FIDELITY-38` gives, if any, takes no
-  answer of it, and ends the apply with no finding, and a lost answer anywhere else is a finding
-  of the check;
-- after a sample, it asks for the info again;
-- it takes step 8 as given: the protection list it sends, named by the site's `site` block, `hall`
-  (`R-SYNC-142`), must be refused with a cause of `AE6001`.
-
-It fails when a `command.txt` is not one of the two commands above, when a request differs from the script, when the script ends early or goes on after the
-last request, when `stdout.txt` is not exactly the lines worked out or `findings.txt` exactly
-their findings, when `fidelity/` is not
-exactly the site's records afterward, when a case's findings break a rule the case does not
-cite, and when a case loses an answer and does not cite `R-FIDELITY-38`. It also fails when the ids a row cites are not those `case.txt` cites, when a case has no
-row or a row no case, when a file under `answers/` is the body of no exchange, when a site under
-`sites/` is the base of no case, when a jar in any case or site holds a class file whose major
-version is not 65535 (the Java Virtual Machine then refuses to define it, as the `block-packs`
-fixtures' README describes), when a requirement has no case, and when there are no fixtures or no
-cases.
+From `engine/`, run `./gradlew :cli:conformance --tests '*FidelityConformanceTest'`.
+To verify an exchange sequence from its inputs, find the payload families in the plan's cell
+files and follow their block pack declarations in code point order of block ID. For each
+family without a record, compare its sample and readback under `R-SYNC-56`. A passing sample
+gives a record and another info request. A lost sample answer follows the restore rule
+of `R-FIDELITY-38`. When the apply reaches step 8, it sends the site's `hall`
+protection list (`R-SYNC-142`), and the script refuses it with `AE6001`.
+A dry run ends with `dry run passed: <plan id>` and creates no record
+(`R-FIDELITY-39`). The [apply cases](../apply/README.md) show refusal on a block pack read
+before any server request (`R-RCPT-85`).
 
 `FidelityConformanceTest` also runs three tests of its own for the other I/O failure of
 `R-FIDELITY-38`, a wait that is interrupted, which `exchanges.txt` cannot script because it holds

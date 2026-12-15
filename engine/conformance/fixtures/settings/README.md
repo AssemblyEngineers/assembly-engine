@@ -38,11 +38,9 @@ Each line of `kinds.txt` is one of these, with fields separated by single spaces
 | `field <name> <type> <presence> [<word>...]` | A field of the latest setting, which is of type `RECORDS` |
 | `kind <name> [empty]` | The component registers an element kind of that name, which declares no member. The elements of an `empty` kind set no cell; those of any other kind set some |
 
-The model binds the settings blocks of the design and nothing else of binding: a block of an
-element kind, of `cells` or of another kernel block type is held to its name alone, and its members
-are not checked. A name that is none of those is a problem of the case. The blocks of a design that
-the model does not bind are written as the engine would accept them, so that a conformance run
-reports the findings the case lists.
+When reviewing a settings finding, trace the group and member declarations in
+`kinds.txt` and the uses of the site or library. The surrounding element and kernel
+blocks give the Engine the rest of the design to bind during the conformance run.
 
 A line of `findings.txt` is a finding of the binding stage as the language fixtures write it, `code
 cause path line:column`, and for an `AE2003` finding the name of its member after the place, or a
@@ -83,17 +81,18 @@ A query of `editor.txt` is one of these:
 | `completion group <prefix>` | The groups of the used components that begin with the prefix, as `label/7/detail` sorted by label |
 | `symbols` | The names of the document symbols of `design.ae`, in source order |
 
-The `settingsFixtures` task checks each case with a validator of its own, independent of every
-implementation. A conformance run maps a design case to the engine's reader, binder and lowerer
-with the components registered in a test component, and compares the findings, the canonical form
-and the answers of each read with the case. It maps a registration case to registrations made
-through the engine's `Registry`.
+From `engine/`, run `./gradlew :engine:conformance --tests '*Settings*ConformanceTest'`.
+`SettingsConformanceTest` checks binding and lowering, `SettingsEditorConformanceTest` checks
+canonical form and editor answers, and `SettingsRegistrationConformanceTest` checks
+declarations through the Engine's registry.
 
-## Fixture jars and plan fixtures the implementation adds
+## Component loading and planning
 
-No case here needs a jar, since the declarations a jar would use are not in the API yet. The
-implementation adds these cases to the components fixtures, built with `tools/FixtureJars.java`, and
-these to the plan fixtures:
+The [components fixtures](../components/README.md) contain the jars for these loading
+and planning checks. Gradle builds them through `fixtureJars`. Run
+`./gradlew :engine:conformance --tests '*ComponentsConformanceTest'` for component loading
+and `./gradlew :engine:test --tests '*SettingsComponentTest' --tests '*SettingsPlanTest'`
+for settings reads, plan IDs and cell changes.
 
 | Case | What it shows |
 |---|---|

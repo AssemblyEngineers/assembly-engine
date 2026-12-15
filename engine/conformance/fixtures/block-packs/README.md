@@ -68,28 +68,19 @@ public final class Entry implements Component {
 The test build materializes these jars from the source above and each case's exact descriptor
 and data bytes.
 
-## The check
+## Run the checks
 
-The `blockPacksFixtures` task checks each case with a reader of its own,
-independent of every implementation. It reads the lock and the jars with the reader of the
-`componentsFixtures` task, then:
+From `engine/`, run `./gradlew :engine:conformance --tests '*BlockPacksConformanceTest'`.
+The test reads each case through the component registry. It checks read and load findings
+against `findings.txt`, or compares family fingerprints and checks the decoded defaults,
+masks, connections and physics. The class entries use major version 65535 to catch a reader
+that tries to define a class.
 
-- a case whose files give component findings lists exactly those
-  findings, and cites `R-PACK-7`;
-- otherwise it reads each locked jar's top-level `families.json`, refuses one that is not a value
-  (`R-PACK-2`) and then one the schema refuses (`R-PACK-3`), applies `R-PACK-4` to the packs with
-  neither and `R-PACK-5`, `R-PACK-15`, `R-PACK-110`, `R-PACK-111`, `R-PACK-130`, `R-PACK-131` and
-  `R-PACK-150` only when nothing so far is refused, and a case with `findings.txt` lists exactly those findings, with the expected code,
-  cause, place and named part, in the order of `R-COMP-49`;
-- a case with `families.txt` lists each family with the fingerprint of the value of its block id
-  and declaration (`R-PACK-12`);
-- a case cites each requirement whose rule its findings show broken, and every requirement is
-  cited by some case;
-- each class entry of each jar of a case has the major version 65535.
-
-It also checks findings against the catalog and that the schema's
-`ResourceId`, `Name`, `Mask` and `Payload` are the sync protocol's. It fails when the directory has no `README.md` or
-no case.
+To verify a refusal from the files, follow the lock to each jar. Component findings take
+precedence (`R-PACK-7`). For the top-level `families.json`, check the JSON value
+(`R-PACK-2`), the schema (`R-PACK-3`), then the family rules cited by the case. In an accepted
+case, each `families.txt` fingerprint covers the block ID and declaration (`R-PACK-12`).
+Run `./gradlew findingCatalogCheck` to check finding codes and causes against the catalog.
 
 ## Cases
 

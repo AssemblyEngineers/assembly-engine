@@ -111,11 +111,17 @@ reader expects it to refuse each case that breaks a requirement `R-RCPT-45` list
 other case: those that break `none`, and `rollback-interrupted` and `rollback-interrupted-unmerged`,
 whose `R-RCPT-40` is not on that list.
 
-The `receiptFixtures` task checks each case with a validator of its own,
-independent of every implementation:
+Run the receipt reader and the command tests that exercise the store from `engine/`.
 
-- the case holds only receipt directories with their two files and perhaps a `review.json`, which
-  it does not read (`R-RCPT-1`, `R-RCPT-2`, `R-RCPT-5`), numbered from `r-000000000001` up
+```sh
+./gradlew :engine:conformance --tests '*ReceiptStoreConformanceTest'
+./gradlew :cli:conformance --tests '*ApplyConformanceTest' --tests '*RollbackConformanceTest'
+```
+
+Use the case files to verify a saved store.
+
+- the case holds only receipt directories with their two files and perhaps a `review.json`
+  (`R-RCPT-1`, `R-RCPT-2`, `R-RCPT-5`), numbered from `r-000000000001` up
   (`R-RCPT-3`);
 - each file is canonical JSON and matches its schema (`R-RCPT-6`, `R-RCPT-7`, `R-RCPT-10`,
   `R-RCPT-11`), the receipt names its directory and fingerprints its request (`R-RCPT-8`,
@@ -124,16 +130,16 @@ independent of every implementation:
 - an apply receipt's request is computed from the plan: its id, dimension, units, `expect` and
   `write` (`R-RCPT-16`, `R-RCPT-17`, `R-RCPT-19` to `R-RCPT-21`), and so is its `confirm_chunks`
   (`R-RCPT-81`, `R-RCPT-82`), and its masks from a read of the block pack data of the plan case's
-  site by the `blockPacksFixtures` reader (`R-RCPT-83`). The receipt fixtures here derive
+  site (`R-RCPT-83`). The receipt fixtures here derive
   `supports` from the plan's `registry.json` (`R-RCPT-100`, `R-RCPT-101`). Apply also records
   the cell below each written block whose block pack declares the `falls` role, when that cell
   lies outside the request.
 - an apply receipt that has a request has a `rollback_order` that holds every position of the
   request's units once (`R-RESTORE-4`), and when no cell of that request has a liquid in its
   `expect` or its `write` (`R-WATER-1`, `R-WATER-2`) the order is plain reverse, from the last unit
-  down to the first (`R-RESTORE-7`). The order of a request that holds a liquid depends on the
-  plan's holds, which the task does not recompute, so it checks that order as a permutation alone.
-  No request in these stores holds a liquid, so each order here is plain reverse;
+  down to the first (`R-RESTORE-7`). The requests in these stores use plain reverse order.
+  The [rollback liquid cases](../rollback-liquids/README.md) exercise the holds that can
+  change that order;
 - the units of a rollback receipt's request are the named receipt's units, each with its cells
   reversed, without the units that `left` holds, in the order of the named receipt's
   `rollback_order` or in plain reverse order when it has none (`R-RCPT-200`, `R-RESTORE-15`);
@@ -144,32 +150,14 @@ independent of every implementation:
   and with a valid state transition (`R-RCPT-41` to `R-RCPT-44`);
 - the store breaks exactly the requirement its row gives, and no other.
 
-It also checks that each schema is a valid JSON Schema 2020-12 document, that the request schema is
-the protocol's `TransactionRequest` and every definition shared with
-the sync protocol is the protocol's, that the receipt schema's `state`
-values are the expected states, that the table lists exactly the case
-directories, that each requirement a row cites is recognized, that every requirement
-has a case, and it fails when there are no cases. The rules it cannot check from files at rest,
-`R-RCPT-4`, `R-RCPT-14`, `R-RCPT-15`, `R-RCPT-22`, `R-RCPT-26`, `R-RCPT-27`, `R-RCPT-37`,
-`R-RCPT-45`, `R-RCPT-46`, `R-RCPT-65`, `R-RCPT-66`, `R-RCPT-84` and `R-RCPT-85`, are the
-conformance tests' to check, and so are the rules of reconciliation, `R-RCPT-67` to `R-RCPT-80`,
-which the apply fixture cases that start from a receipt without `index` show. A plan with no unit
-gets no receipt, so `R-RCPT-46` has no store of its own: the apply fixture case
-`refused-empty-plan` shows it, and a plan refused for its block pack data gets none either, so
-`R-RCPT-84` and `R-RCPT-85` are shown by the apply fixture cases `failed-fence-line` and
-`refused-block-pack-read`. The task counts a requirement that the `case.txt` of a case under
-`engine/conformance/fixtures/apply/` cites as having a case, and fails on an id there that the
-check does not recognize, so no row of the table below cites `R-RCPT-46`, `R-RCPT-84` or
-`R-RCPT-85`. No store at rest shows
-the 409 `key_used` answer of `R-RCPT-26` either, so the task fails unless a case under
-`engine/conformance/fixtures/apply/` answers its submission with it and names in its
-`receipts.from` a case whose last receipt is failed with no result. A case that only shares its
-requirement ids with other cases is required by what it shows, so the task also fails unless a
-case that breaks none holds a `result` without `request` (`result-without-request`), a case that
-breaks `R-RCPT-47` holds a `result` of another request (`result-of-another-request`), and apply
-cases answer the submission 202 with a state whose `request` is another request's
-(`refused-another-request`) and with a state that has no `request` (`refused-without-request`),
-each naming in its `receipts.from` a case whose last receipt is prepared (`R-RCPT-22`).
+The [apply fixtures](../apply/README.md) show reconciliation (`R-RCPT-67` to
+`R-RCPT-80`) starting from receipts without `index`. See `refused-empty-plan`
+for a refusal before a receipt is written (`R-RCPT-46`), and `failed-fence-line`
+and `refused-block-pack-read` for pack reads (`R-RCPT-84`, `R-RCPT-85`).
+`refused-key-used` records the 409 response (`R-RCPT-26`).
+`refused-another-request` and `refused-without-request` record 202 responses
+that leave the new receipt prepared (`R-RCPT-22`). Compare those responses with
+the saved `result-of-another-request` and `result-without-request` cases below.
 
 ## Cases
 

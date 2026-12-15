@@ -20,9 +20,9 @@ A case is a directory that stands for a site directory, and holds:
 - the site's protections file at `.ae/protections.json`, which `ae plan` writes with the plan;
 - when the site has an ownership index, `index.base` and `receipts.base`, each one line naming
   the index fixture case (`index/<case>`) and receipt fixture case (`receipt/<case>`) whose
-  `index/` and `receipts/` the conformance test lays in the site before planning. The independent
-  check reads their live owner and co-owner records in the plan dimension (`R-INDEX-190`,
-  `R-INDEX-191`), including when no name qualifies for release. These are no file of the site;
+  `index/` and `receipts/` the conformance test lays in the site before planning. Use their
+  live owner and co-owner records in the plan dimension to verify expected releases
+  (`R-INDEX-190`, `R-INDEX-191`). The two base references belong to the fixture layout;
 - when the site locks components, its `ae.lock` and each locked jar at
   `.ae/components/<digest>.jar`, the block pack data a read of the site takes
   from the locked component. `ae plan` loads the jar, so its
@@ -43,8 +43,15 @@ A conformance test of a reader of plans expects it to accept each case's plan di
 Each case is compiled twice against the unchanged site. The second compile must leave every
 file byte-identical, including the published plan, index and receipts.
 
-The `planDirectoryFixtures` task checks each case with a validator of its
-own, independent of every implementation:
+Run the CLI publisher and the Engine reader from `engine/`.
+
+```sh
+./gradlew :cli:conformance --tests '*PlanDirectoryConformanceTest'
+./gradlew :engine:conformance --tests '*PlanReaderConformanceTest'
+```
+
+Follow the case's named site, snapshot and registry to verify a plan independently
+from its inputs.
 
 - the site, the stored snapshot and the stored registry dump are the bytes of the cases their
   columns name;
@@ -69,7 +76,7 @@ own, independent of every implementation:
   (`R-PLAN-61`). A block with a block entity has its family's `default_payload` as its `payload`
   (`R-PLAN-62`). Each property a connection rule of the family predicts is at the value the seen
   content of the cell's neighbor gives it (`R-PLAN-65`, `R-PLAN-66`), the family read from the
-  case's block pack data with the reader of the `blockPacksFixtures` task. The post of a family
+  case's [block pack data](../block-packs/README.md). The post of a family
   that declares one is at the value the post rule gives from the cell's sides and the content
   above it (`R-PLAN-301` to `R-PLAN-306`), and every other property is the design's
   (`R-PLAN-309`). A leaf, a block of a
@@ -109,32 +116,19 @@ own, independent of every implementation:
 - the plan has `stages.json` exactly when the case is in the table under `## Staged cases`
   (`R-PLAN-280`), which is valid against `schemas/plan-stages.schema.json` (`R-PLAN-281`), has the
   number that table gives for the case as its `max_cells` (`R-PLAN-282`), and has `stages` that add up
-  to the units (`R-PLAN-283`). The check works out the cells and the request bytes of each stage from
-  the cell files, and expects no stage to hold more than
-  `max_cells` cells or more than 66,060,288 request bytes (`R-PLAN-284`, `R-PLAN-285`) and each stage
-  but the last to take as many units as fit (`R-PLAN-286`).
+  to the units (`R-PLAN-283`). Count the cells and the request bytes of each stage from
+  the cell files. Each stage holds at most `max_cells` cells and at most 66,060,288
+  request bytes (`R-PLAN-284`, `R-PLAN-285`). Each stage before the last takes as many
+  whole units as fit (`R-PLAN-286`).
 
-It also checks that each schema is a valid JSON Schema 2020-12 document, that each definition a
-plan schema shares a name with in the sync protocol is the protocol's,
-that the table under `## Cases` lists exactly the case directories, that each case under `## Staged
-cases` is one of them, that each requirement a row cites is defined in
-the expected set, that every requirement has a case, and it fails when there are no cases. It works
-out the plan of the sites it can decide: `cells` elements
-whose boxes do not overlap, each of a block that `registry.json` lists and whose family gives a
-default payload exactly when the block has a block entity, never setting a cell the snapshot gives
-no content or a cell inside a protection or leaving a lone half of a block two cells tall or any
-half alone once its written cells are written (`R-PLAN-70`), which gets `AE5001` `lone_half`, and
-no written cell that is the support of a block the plan does not write, which gets `AE5004`
-`unwritten_dependent`, no written cell whose post the post rule cannot tell or that the game can
-change as the plan writes near an unset cell the rule reads, which gets `AE5270`
-(`R-PLAN-307`, `R-PLAN-308`, `R-PLAN-311`), and no write that leaves a component of blocks floating that did not float
-before it (`R-PLAN-121`), which gets `AE4090` `newly_floating`, found as the case's snapshot and
-its written cells give, in a site whose block pack data a read accepts. A cell is in place when
-the snapshot's content equals the planned content under the masks of the block packs the site
-locks (`R-PLAN-261`), and an element all of whose cells are in place and that does not adopt them
-gets `AE5007` `nothing_written` and no cell, as `fence-masked` shows. The check does not parse
-payloads, so a cell whose payload differs from the snapshot's while a mask names payload tags is
-a case it refuses, because it cannot say whether that cell is in place.
+For these sites, start with the `cells` boxes and the states in `registry.json`. Check written
+cells against snapshot coverage and protections. Check pairs for a lone half
+(`R-PLAN-70`, `AE5001`), supports for an unwritten dependent (`AE5004`), and connection
+neighbors for a post the game could change (`R-PLAN-307`, `R-PLAN-308`, `R-PLAN-311`, `AE5270`).
+Compare the cells before and after the write to identify newly floating components
+(`R-PLAN-121`, `AE4090`). To determine whether a cell is in place, compare its content
+under the masks of the locked packs (`R-PLAN-261`). In `fence-masked`, every cell is
+already in place and the element does not adopt them, so it gives `AE5007 nothing_written`.
 
 ## Staged cases
 

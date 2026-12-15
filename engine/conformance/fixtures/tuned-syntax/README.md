@@ -48,7 +48,17 @@ A query of `editor.txt` is one of these, with places counted in code points from
 
 A call of `edit.txt` is `level`, `word <member> <word>`, `words <member> [<word>,...]` or `string <member> <text>`, with `null` for a null argument and the text as a JSON string. Its answer is the edit's text, the level, or the name of the exception the call throws.
 
-The `tunedSyntaxFixtures` task checks each case with a model of its own, independent of every implementation. A conformance run maps each case to the engine's reader, formatter, binder, printer, language server and authoring API, with the kinds registered in a test component.
+Run the design and edit cases from `engine/`.
+
+```sh
+./gradlew :engine:conformance --tests '*TunedSyntaxConformanceTest'
+./gradlew :authoring:conformance --tests '*EditConformanceTest'
+```
+
+The Engine test checks parsing, formatting, binding, printing and editor queries with
+the fixture kinds. The authoring test runs the calls recorded in `edit.txt`. To review
+syntax expectations independently, compare the design and canonical text with the
+[language grammar](../../../../contracts/language.ebnf).
 
 ## Cases
 
