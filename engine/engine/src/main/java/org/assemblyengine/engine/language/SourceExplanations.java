@@ -22,6 +22,7 @@ import org.assemblyengine.engine.language.EditorSyntax.Block;
 import org.assemblyengine.engine.language.EditorSyntax.Document;
 import org.assemblyengine.engine.language.EditorSyntax.Member;
 import org.assemblyengine.engine.language.Explainer.Located;
+import org.assemblyengine.engine.language.syntax.Parser;
 import org.assemblyengine.engine.language.syntax.Tokens;
 import org.assemblyengine.engine.language.syntax.Tokens.Token;
 
@@ -35,6 +36,11 @@ final class SourceExplanations {
     draft.reference("contracts/language.ebnf");
     Cause cause = draft.finding().cause();
     String expectation = draft.finding() instanceof Finding.Plain plain ? plain.expectation() : "";
+    if (expectation.equals(Parser.CLOSING_QUOTE_EXPECTATION)) {
+      // At EOF the string needs closing before any of the surrounding lists or records.
+      draft.step("Add a double quote where the value should end on this line.");
+      return;
+    }
     if (cause == Cause.UNEXPECTED_CHARACTER && !expectation.isEmpty()) {
       return;
     }

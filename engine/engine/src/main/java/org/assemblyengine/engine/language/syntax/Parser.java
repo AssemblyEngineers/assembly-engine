@@ -33,6 +33,9 @@ import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
 /// Every parse method returns empty once the parser has failed, and the failure is the offset it
 /// recorded first, so the parser never reports a later offset for the same file.
 public final class Parser {
+  /// A string reached a line break or end of file between characters, outside an escape.
+  public static final String CLOSING_QUOTE_EXPECTATION = "Expected a closing double quote.";
+
   private static final int END = -1;
 
   /// Whether a list may contain another list.
@@ -411,14 +414,17 @@ public final class Parser {
     int start = pos;
     pos++;
     while (peek() != '"') {
-      if (peek() == '\\') {
+      int next = peek();
+      if (next == '\\') {
         pos++;
         if (peek() != '"' && peek() != '\\') {
           fail();
           return Optional.empty();
         }
-      } else if (!isStringChar(peek())) {
-        fail();
+      } else if (!isStringChar(next)) {
+        // A carriage return on its own is an invalid character, even at the end of the file.
+        boolean lineBreak = next == '\n' || (next == '\r' && source.at(pos + 1) == '\n');
+        fail(next == END || lineBreak ? CLOSING_QUOTE_EXPECTATION : "");
         return Optional.empty();
       }
       pos++;

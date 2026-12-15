@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.Explanation;
 import org.assemblyengine.engine.core.Finding;
@@ -23,6 +24,8 @@ import org.assemblyengine.engine.core.Place;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /// Checks the wording and placement of real syntax findings and their editor explanations.
 class SyntaxMessagesConformanceTest {
@@ -100,6 +103,87 @@ class SyntaxMessagesConformanceTest {
   @Test
   void aSecondListItemWithoutACommaKeepsItsDiagnostic() {
     assertUnexpectedCharacter("cells grade { area = [1 2] }", new Place.Position(DESIGN, 1, 25));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"\n", "\r\n"})
+  void unclosedStringAtLineBreak(String lineBreak) {
+    String source =
+        String.join(lineBreak, "cells grade {", "  block = \"minecraft:spruce_planks", "}");
+    assertClosingQuote(source, Cause.UNEXPECTED_CHARACTER, new Place.Position(DESIGN, 2, 35));
+  }
+
+  @Test
+  void unclosedListStringAtEndOfFileAfterAnEscapedQuote() {
+    assertClosingQuote(
+        "cells grade { area = [\"grass\\\"",
+        Cause.UNEXPECTED_END,
+        new Place.Position(DESIGN, 1, 31));
+  }
+
+  @Test
+  void closedStringWithEscapesStillNeedsAClosingBracket() {
+    assertEndOfFile(
+        "cells grade { area = [\"grass\\\"\\\\\"", 1, 34, "Expected `]` to close the list.");
+  }
+
+  @Test
+  void quoteInCommentStillNeedsAClosingBrace() {
+    assertEndOfFile("cells grade { area = 1\n  # \"grass", 2, 11, "Expected `}` to close `grade`.");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"q", "\n", "\r\n"})
+  void invalidEscapeTakesPrecedenceOverMissingQuote(String afterBackslash) {
+    assertUnexpectedCharacter(
+        "cells grade { area = \"grass\\" + afterBackslash, new Place.Position(DESIGN, 1, 29));
+  }
+
+  @Test
+  void unfinishedEscapeAtEndOfFileKeepsItsDiagnostic() {
+    assertEndOfFile(
+        "cells grade { area = \"grass\\",
+        1,
+        29,
+        "The file cannot be read as the .ae language: unexpected_end.",
+        "`grade.ae` ends before `cells grade` is closed: the `{` on line 1 has no matching `}`.");
+  }
+
+  @Test
+  void bareCarriageReturnIsNotALineBreak() {
+    assertUnexpectedCharacter("cells grade { area = \"grass\r", new Place.Position(DESIGN, 1, 28));
+  }
+
+  private static void assertClosingQuote(String source, Cause cause, Place.Position place) {
+    byte[] bytes = source.getBytes(StandardCharsets.UTF_8);
+    Finding finding = parse(bytes);
+    Explanation explanation = explain(bytes, finding);
+
+    assertEquals(Code.SYNTAX, finding.code());
+    assertEquals(cause, finding.cause());
+    assertEquals(place, finding.place());
+    assertEquals("Expected a closing double quote.", finding.message());
+    assertEquals(finding.message(), explanation.summary());
+    assertEquals(
+        List.of("Add a double quote where the value should end on this line."),
+        explanation.steps().stream().map(Explanation.Step::text).toList());
+    assertTrue(explanation.related().isEmpty());
+    assertTrue(explanation.fixes().isEmpty());
+  }
+
+  private static void assertEndOfFile(String source, int line, int column, String message) {
+    assertEndOfFile(source, line, column, message, message);
+  }
+
+  private static void assertEndOfFile(
+      String source, int line, int column, String message, String summary) {
+    byte[] bytes = source.getBytes(StandardCharsets.UTF_8);
+    Finding finding = parse(bytes);
+
+    assertEquals(Cause.UNEXPECTED_END, finding.cause());
+    assertEquals(new Place.Position(DESIGN, line, column), finding.place());
+    assertEquals(message, finding.message());
+    assertEquals(summary, explain(bytes, finding).summary());
   }
 
   private static void assertUnexpectedCharacter(String source, Place.Position place) {
