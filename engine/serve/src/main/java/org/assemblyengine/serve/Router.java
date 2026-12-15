@@ -12,21 +12,16 @@ import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Optional;
 import java.util.Set;
-import java.util.SortedMap;
-import java.util.SortedSet;
 import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.workspace.BoundSnapshot;
-import org.assemblyengine.workspace.CheckpointCodec;
+import org.assemblyengine.serve.RetainedPublication.CheckpointKind;
 import org.jspecify.annotations.Nullable;
 
 /// Routes client messages and supervises the compile and worker processes. Captures accepted
@@ -110,9 +105,7 @@ final class Router implements Child.Listener {
     // The input the child was last handed, until it asks for the next.
     private @Nullable Entry handed;
     private @Nullable SeedAttempt seedAttempt;
-    // For a worker, the version of the retained snapshot and blocked state it last heard.
-    private long heard = -1;
-    private long heardJobs = -1;
+    private @Nullable WorkerPublication heard;
     private boolean heardCompleted;
 
     private Destination(Launcher.Role role) {
@@ -159,6 +152,9 @@ final class Router implements Child.Listener {
   /// The replacement input and the versions captured with its seed.
   private record SeedAttempt(Starting starting, JsonObject versions) {}
 
+  /// The revisions that determine which retained state must precede the worker's next input.
+  private record WorkerPublication(long retained, long toolSessions, long completedJobs) {}
+
   /// A message for the worker that waits for the changes the client sent before it to settle, which
   /// they have once `settled` reaches `after`.
   private record Held(Relayed message, long after) {}
@@ -181,12 +177,6 @@ final class Router implements Child.Listener {
     HELD
   }
 
-  /// Whether the compile process needs an acknowledgment before publishing.
-  private enum CheckpointKind {
-    BOUND,
-    PREPARED
-  }
-
   private final ClientProtocol protocol;
   private final Launcher launcher;
   private final Timers timers;
@@ -197,15 +187,10 @@ final class Router implements Child.Listener {
   private final Destination worker = new Destination(Launcher.Role.WORKER);
   private final RoutedRequests requests = new RoutedRequests();
   private final WorkerJobState jobs;
+  private final RetainedPublication publication = new RetainedPublication();
   // The compiles that have started and not ended, by their run.
   private final NavigableMap<Integer, Run> running = new TreeMap<>();
   private final List<Held> held = new ArrayList<>();
-  // What the compile process reported, which the next one is seeded with: each open buffer by
-  // path, the paths of those that wait for their text, and the paths last published nonempty.
-  private final SortedMap<String, Controls.Buffer> buffers = new TreeMap<>(CodePointOrder.INSTANCE);
-  private final SortedSet<String> awaiting = new TreeSet<>(CodePointOrder.INSTANCE);
-  private final SortedSet<String> published = new TreeSet<>(CodePointOrder.INSTANCE);
-  private final SortedSet<String> syntax = new TreeSet<>(CodePointOrder.INSTANCE);
   private final CompletableFuture<End> end = new CompletableFuture<>();
   // Replacement can start before a retired compile exits, but shutdown still owns that process.
   private final Set<CompletableFuture<Void>> retiredCompiles = new LinkedHashSet<>();
@@ -217,23 +202,13 @@ final class Router implements Child.Listener {
   private boolean draining;
   private Delivery.@Nullable Begin begin;
   private ServeOptions options = new ServeOptions(ServeOptions.DEFAULT_LIMIT);
-  private @Nullable JsonObject context;
-  private int compiled;
-  private @Nullable String retained;
-  private @Nullable JsonObject retainedSnapshot;
-  private Delivery.@Nullable Load retainedLoad;
   private @Nullable Map<String, String> workerLoad;
   // A worker with a live tool session keeps its loaded part until that session ends.
   private @Nullable String toolSession;
   private long toolSessions;
-  private long retainedVersion;
   private int pendingResynchronizations;
+  // The acknowledgment belongs to compile.handed until the next take or detachment.
   private boolean resynchronizationAcknowledged;
-  // The identity of the inputs a compile ran past the limit with, while the compile process has
-  // not reported inputs of another.
-  private @Nullable String blocked;
-  // Whether the compile process last reported that the open documents wait for their text.
-  private boolean waiting;
   // How many inputs that change what a compile reads went to the compile queue, how many of them a
   // compile process has settled, and the count up to the latest body that is not JSON.
   private long changes;
@@ -479,7 +454,7 @@ final class Router implements Child.Listener {
     return !held.isEmpty()
         || replaying
         || (settled < changes
-            && (blocked != null
+            && (publication.blocked()
                 || resynchronizing()
                 || method.equals("ae/tool/commit")
                 || method.equals("ae/tool/gesture")
@@ -499,7 +474,7 @@ final class Router implements Child.Listener {
   /// Whether the open documents wait for their text: the compile process last said so, or a body
   /// that is not JSON, after which they will, has not settled.
   private boolean resynchronizing() {
-    return waiting || pendingResynchronizations > 0 || settled < unreadable;
+    return publication.waitingForText() || pendingResynchronizations > 0 || settled < unreadable;
   }
 
   /// Whether an input changes what a compile reads, so a message for the worker after it waits for
@@ -555,7 +530,7 @@ final class Router implements Child.Listener {
       if (request == null || request.taken()) {
         throw new IllegalStateException("refusing a worker request outside its queue");
       }
-      requests.complete(request);
+      completeRequest(worker, request);
       send(Messages.error(id.orElseThrow(), -32801, "Content modified"));
       return;
     }
@@ -644,7 +619,7 @@ final class Router implements Child.Listener {
             && held.removeIf(item -> item.message().request().filter(id::equals).isPresent()))) {
       throw new IllegalStateException("cancelling a request outside its queue");
     }
-    requests.complete(request);
+    completeRequest(destination, request);
     if (change != 0) removeChange(change);
     send(Messages.error(id, -32800, "Request cancelled"));
   }
@@ -736,6 +711,10 @@ final class Router implements Child.Listener {
       stop(destination, Reason.EXITED);
       return;
     }
+    if (destination == worker && updatesCompileState(report)) {
+      stop(worker, Reason.EXITED);
+      return;
+    }
     switch (report) {
       case Controls.Take _ -> asked(destination);
       case Controls.ToolSession state -> toolSession(destination, state);
@@ -755,10 +734,12 @@ final class Router implements Child.Listener {
           stop(destination, Reason.EXITED);
         }
       }
-      case Controls.Started started -> started(started);
-      case Controls.Ended ended -> running.remove(ended.run());
-      case Controls.Compiled done -> compiled = done.compile();
-      case Controls.Published publication -> recordPublication(publication);
+      case Controls.Started started -> {
+        if (destination == compile) started(started);
+      }
+      case Controls.Ended ended -> {
+        if (destination == compile) running.remove(ended.run());
+      }
       case Controls.Bound bound ->
           retainBound(
               destination,
@@ -774,48 +755,55 @@ final class Router implements Child.Listener {
               candidate.retained(),
               CheckpointKind.PREPARED);
       case Controls.ResourceFailed failed -> {
-        if (destination != compile || failed.compile() <= compiled) {
+        if (destination != compile || !publication.canPrepare(failed.compile())) {
           stop(destination, Reason.EXITED);
           return;
         }
         stopCompile(Reason.RESOURCE, null, failed.versions());
       }
-      case Controls.Resynchronization resync -> {
-        waiting = resync.waiting();
-        resynchronization();
+      case Controls.Compiled done -> {
+        if (!publication.compiled(done.compile())) stop(compile, Reason.EXITED);
       }
-      case Controls.ResynchronizationTaken resync -> {
-        pendingResynchronizations--;
-        resynchronizationAcknowledged = true;
-        waiting = resync.waiting();
-        resynchronization();
-      }
-      case Controls.Buffer buffer -> {
-        buffers.put(buffer.path(), buffer);
-        accepted(buffer.path());
-      }
-      case Controls.Closed closed -> {
-        buffers.remove(closed.path());
-        accepted(closed.path());
-      }
-      case Controls.Context accepted -> context = accepted.value();
-      case Controls.Unblocked _ -> {
-        blocked = null;
-        retainedVersion++;
-      }
+      case Controls.Published diagnostics -> publication.diagnostics(diagnostics);
+      case Controls.Resynchronization resync ->
+          publication.resynchronization(
+              resync.waiting() ? Controls.Waiting.YES : Controls.Waiting.NO);
+      case Controls.ResynchronizationTaken taken -> acknowledgeResynchronization(taken);
+      case Controls.Buffer buffer -> publication.accepted(buffer);
+      case Controls.Closed closed -> publication.closed(closed.path());
+      case Controls.Context accepted -> publication.selected(accepted.value());
+      case Controls.Unblocked _ -> publication.unblock();
     }
   }
 
-  /// Keeps the published paths for compile restarts and updates the syntax state workers read.
-  private void recordPublication(Controls.Published publication) {
-    if (publication.diagnostics()) {
-      published.add(publication.path());
-    } else {
-      published.remove(publication.path());
-    }
-    if (publication.syntax()) syntax.add(publication.path());
-    else syntax.remove(publication.path());
-    retainedVersion++;
+  /// Reports that would update the replacement seed or acknowledge compile input.
+  private static boolean updatesCompileState(Controls.Report report) {
+    return switch (report) {
+      case Controls.Compiled _,
+          Controls.Published _,
+          Controls.Resynchronization _,
+          Controls.ResynchronizationTaken _,
+          Controls.Buffer _,
+          Controls.Closed _,
+          Controls.Context _,
+          Controls.Unblocked _ ->
+          true;
+      case Controls.Take _,
+          Controls.Started _,
+          Controls.Ended _,
+          Controls.Bound _,
+          Controls.PrepareBound _,
+          Controls.InputResourceFailed _,
+          Controls.ResourceFailed _,
+          Controls.ToolSession _,
+          Controls.ToolCalling _,
+          Controls.ToolFailed _,
+          Controls.JobRegister _,
+          Controls.JobEnded _,
+          Controls.JobDiscard _,
+          Controls.JobDiscarded _ ->
+          false;
+    };
   }
 
   /// Only a worker executing a tool request can report a tool failure.
@@ -830,53 +818,38 @@ final class Router implements Child.Listener {
     }
   }
 
-  /// A prepared checkpoint advances the compile number only after its generation is validated.
+  /// The committed checkpoint survives even if sending its acknowledgment fails.
   private void retainBound(
       Destination destination, int number, String snapshot, JsonObject value, CheckpointKind kind) {
-    BoundSnapshot checkpoint;
     try {
-      checkpoint = CheckpointCodec.read(value);
-      if (destination != compile
-          || !checkpoint.id().equals(snapshot)
-          || checkpoint.compile().filter(generation -> generation != number).isPresent()
-          || (kind == CheckpointKind.PREPARED
-              && (checkpoint.compile().isEmpty() || number <= compiled))) {
+      if (destination != compile) {
         throw new IllegalStateException("bound checkpoint does not match its report");
       }
+      publication.retain(number, snapshot, value, kind);
     } catch (IllegalArgumentException | IllegalStateException failure) {
       error.println(
           "ae serve: a child process wrote an invalid checkpoint: " + failure.getMessage());
       stop(destination, Reason.EXITED);
       return;
     }
-    retained = snapshot;
-    retainedSnapshot = value;
-    retainedLoad = registeredLoad(checkpoint);
-    retainedVersion++;
     retireChangedWorker();
-    if (kind == CheckpointKind.PREPARED) {
-      compiled = number;
-      Child child = destination.child;
-      if (child != null) {
-        child.send(List.of(new Outbound.Control(Controls.boundAck(number, snapshot))), this);
-      }
+    Child child = destination.child;
+    if (kind == CheckpointKind.PREPARED && child != null) {
+      child.send(List.of(new Outbound.Control(Controls.boundAck(number, snapshot))), this);
     }
   }
 
-  /// Marks changed buffers for the worker and settles resynchronization of this path.
-  private void accepted(String path) {
-    retainedVersion++;
-    if (awaiting.remove(path) && awaiting.isEmpty()) {
-      waiting = false;
+  /// Only the unreadable input currently handed to the compiler can consume a pending obligation.
+  private void acknowledgeResynchronization(Controls.ResynchronizationTaken taken) {
+    if (!(compile.handed instanceof Unparsed)
+        || resynchronizationAcknowledged
+        || pendingResynchronizations <= 0) {
+      stop(compile, Reason.EXITED);
+      return;
     }
-  }
-
-  /// Records the documents that must supply text after a resynchronization starts.
-  private void resynchronization() {
-    awaiting.clear();
-    if (waiting) {
-      awaiting.addAll(buffers.keySet());
-    }
+    pendingResynchronizations--;
+    resynchronizationAcknowledged = true;
+    publication.resynchronization(taken.waiting() ? Controls.Waiting.YES : Controls.Waiting.NO);
   }
 
   /// A child asked for its next input, so it has acted on the one it was last handed, and every
@@ -888,9 +861,7 @@ final class Router implements Child.Listener {
       destination.seedAttempt = null;
     }
     destination.asked = true;
-    if (destination == worker) {
-      retireChangedWorker();
-    }
+    if (destination == compile) resynchronizationAcknowledged = false;
     if (destination == compile && last != null && changes(last)) {
       settled++;
     }
@@ -952,7 +923,7 @@ final class Router implements Child.Listener {
     var request = requests.find(response.id());
     if (request != null && !request.takenBy(child)) return;
     if (!validWorkerMessage(destination, response)) return;
-    if (request != null) answered(destination, request);
+    if (request != null) completeRequest(destination, request);
     client(body);
   }
 
@@ -967,7 +938,7 @@ final class Router implements Child.Listener {
   private void oversized(Destination destination, Child child, JsonValue id) {
     var request = requests.find(id);
     if (request != null && !request.takenBy(child)) return;
-    if (request != null) answered(destination, request);
+    if (request != null) completeRequest(destination, request);
     var data = new JsonObject(Map.of("limit", new JsonInteger(bound)));
     send(Messages.error(id, SERVER_ERROR, "Response too large", data));
   }
@@ -997,7 +968,6 @@ final class Router implements Child.Listener {
     }
     toolSessions++;
     toolSession = id;
-    retainedVersion++;
   }
 
   /// A commit or cancel can release only the session named by its request.
@@ -1012,9 +982,8 @@ final class Router implements Child.Listener {
     toolSession = null;
   }
 
-  /// A request a child took is answered. A start answered with an error holds no tool request back;
-  /// one answered with its job holds them until the job ends.
-  private void answered(Destination destination, RoutedRequests.Request request) {
+  /// Completing a request can release the last barrier to retiring an idle worker.
+  private void completeRequest(Destination destination, RoutedRequests.Request request) {
     destination.removeCancels(request);
     requests.complete(request);
     if (destination == worker) {
@@ -1094,6 +1063,8 @@ final class Router implements Child.Listener {
   /// Hands a child that asked its next input, if its queue holds one. A worker hears the retained
   /// snapshot and whether a compile is blocked first when either changed since it last heard them.
   private void hand(Destination destination) {
+    // Work can finish asynchronously after the worker asks. Recheck before taking from its queue.
+    if (destination == worker) retireChangedWorker();
     Child child = destination.child;
     if (child == null || !destination.asked) {
       return;
@@ -1106,14 +1077,8 @@ final class Router implements Child.Listener {
     destination.asked = false;
     var frames = new ArrayList<Outbound>();
     Entry entry = next.orElseThrow();
-    if (destination == worker
-        && (worker.heard != retainedVersion || worker.heardJobs != jobs.completedVersion())) {
-      addWorkerState(frames);
-    }
+    if (destination == worker) addWorkerState(frames);
     destination.handed = entry;
-    if (destination == compile && entry instanceof Unparsed) {
-      resynchronizationAcknowledged = false;
-    }
     frames.add(entry.outbound());
     if (entry instanceof Relayed relayed) {
       destination.cancels.remove(relayed);
@@ -1124,31 +1089,17 @@ final class Router implements Child.Listener {
 
   /// Places retained state ahead of the first worker input that can observe its new version.
   private void addWorkerState(List<Outbound> frames) {
-    worker.heard = retainedVersion;
-    worker.heardJobs = jobs.completedVersion();
-    var current =
-        new Delivery.Current(
-            begin == null ? JsonNull.NULL : begin.params(),
-            buffers.values().stream().map(Controls.Buffer::value).toList(),
-            List.copyOf(syntax));
-    Delivery.Load load = retainedLoad;
-    Optional<Delivery.Load> delivered =
-        load == null
-            ? Optional.empty()
-            : Optional.of(
-                new Delivery.Load(
-                    load.fingerprints(),
-                    load.uses(),
-                    load.kinds(),
-                    Optional.ofNullable(retainedSnapshot),
-                    toolSessions,
-                    current,
-                    jobs.sessionNumber()));
-    var heard = new Delivery.Retained(Optional.ofNullable(retained), blocked != null, delivered);
-    if (load != null && toolSession == null) {
-      workerLoad = load.fingerprints();
+    var stamp =
+        new WorkerPublication(publication.revision(), toolSessions, jobs.completedVersion());
+    if (stamp.equals(worker.heard)) return;
+    worker.heard = stamp;
+    var retained =
+        publication.forWorker(
+            begin == null ? JsonNull.NULL : begin.params(), toolSessions, jobs.sessionNumber());
+    if (toolSession == null && retained.load().isPresent()) {
+      workerLoad = retained.load().orElseThrow().fingerprints();
     }
-    frames.add(new Outbound.Control(Controls.retained(heard)));
+    frames.add(new Outbound.Control(Controls.retained(retained)));
     JsonObject completed = jobs.completed();
     boolean hasCompleted = !completed.members().isEmpty();
     if (hasCompleted || worker.heardCompleted) {
@@ -1197,8 +1148,7 @@ final class Router implements Child.Listener {
     announce(reason, versions);
     if (phase == Phase.ENDED) return;
     if (stuck != null) {
-      blocked = stuck.identity().orElse(null);
-      retainedVersion++;
+      publication.block(stuck.identity().orElse(null));
     }
     replayCompile(carried, reason);
   }
@@ -1267,6 +1217,8 @@ final class Router implements Child.Listener {
     if (destination == worker) {
       workerLoad = null;
       toolSession = null;
+    } else {
+      resynchronizationAcknowledged = false;
     }
     return child;
   }
@@ -1280,9 +1232,7 @@ final class Router implements Child.Listener {
         || toolSession != null
         || jobs.running()
         || jobs.discarding()
-        || workerLoad == null
-        || retainedLoad == null
-        || workerLoad.equals(retainedLoad.fingerprints())
+        || !publication.registrationChanged(workerLoad)
         || requests.firstStart().isPresent()
         || requests.hasTaken(child)) {
       return;
@@ -1292,18 +1242,6 @@ final class Router implements Child.Listener {
     workerLoad = null;
     child.end();
     awaitWorkerExit(child, () -> workerExited(null));
-  }
-
-  /// A legacy checkpoint may not have captured a registered load.
-  private static Delivery.@Nullable Load registeredLoad(BoundSnapshot checkpoint) {
-    var registered = checkpoint.registeredLoad();
-    if (registered.isEmpty()) {
-      return null;
-    }
-    var load = registered.orElseThrow();
-    List<Delivery.Kind> kinds =
-        checkpoint.metadata().orElseThrow().kinds().stream().map(Delivery.Kind::of).toList();
-    return new Delivery.Load(load.fingerprints(), load.uses(), kinds);
   }
 
   /// Answers each request with the error of a stopped process and the reason.
@@ -1321,13 +1259,7 @@ final class Router implements Child.Listener {
     if (!running.isEmpty()) {
       return running.lastEntry().getValue().versions();
     }
-    return bufferVersions();
-  }
-
-  private JsonObject bufferVersions() {
-    var versions = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
-    buffers.forEach((path, buffer) -> versions.put(path, new JsonInteger(buffer.version())));
-    return new JsonObject(versions);
+    return publication.bufferVersions();
   }
 
   /// Each current child has at most one starting entry, which is not carried across a stop.
@@ -1449,7 +1381,7 @@ final class Router implements Child.Listener {
   private void startWorker() {
     if (phase == Phase.ENDED) return;
     worker.child = launch(Launcher.Role.WORKER);
-    worker.heard = -1;
+    worker.heard = null;
     worker.heardCompleted = false;
   }
 
@@ -1460,9 +1392,9 @@ final class Router implements Child.Listener {
     compile.child = launch(Launcher.Role.COMPILE);
     Delivery.Begin begun = begin;
     if (compile.child != null && begun != null) {
-      var seeded = new Delivery.Begin(begun.params(), begun.initialized(), seed());
+      var seeded = new Delivery.Begin(begun.params(), begun.initialized(), publication.seed());
       var starting = new Starting(seeded);
-      compile.seedAttempt = new SeedAttempt(starting, bufferVersions());
+      compile.seedAttempt = new SeedAttempt(starting, publication.bufferVersions());
       compile.queue.addFirst(starting);
       changes++;
       // The start goes ahead of every change not yet settled, a body that is not JSON among them.
@@ -1471,26 +1403,6 @@ final class Router implements Child.Listener {
       }
       waitForAll();
     }
-  }
-
-  /// What a compile process that takes the place of an ended one starts from.
-  private JsonObject seed() {
-    var members = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
-    members.put("awaiting", strings(awaiting));
-    members.put("blocked", blocked == null ? JsonNull.NULL : new JsonString(blocked));
-    members.put(
-        "buffers",
-        new JsonArray(buffers.values().stream().<JsonValue>map(Controls.Buffer::value).toList()));
-
-    members.put("compile", new JsonInteger(compiled));
-    members.put("context", context == null ? JsonNull.NULL : context);
-    members.put("published", strings(published));
-    members.put("retained", retainedSnapshot == null ? JsonNull.NULL : retainedSnapshot);
-    return new JsonObject(members);
-  }
-
-  private static JsonArray strings(Set<String> values) {
-    return new JsonArray(values.stream().<JsonValue>map(JsonString::new).toList());
   }
 
   /// Starts a child, or ends the session when no child can be started.

@@ -1,6 +1,7 @@
 package org.assemblyengine.serve;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assemblyengine.serve.Front.notification;
 import static org.assemblyengine.serve.Front.request;
 import static org.assemblyengine.serve.Front.result;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -12,6 +13,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -120,6 +122,99 @@ class WorkerLoadConformanceTest {
   }
 
   @Test
+  void cancellingAHeldStartReleasesAnIdleWorkerWithAnOlderLoad() throws Exception {
+    var front = Front.initialized(QUEUE_BYTES);
+    try {
+      var prior = Fingerprint.of("prior load".getBytes(UTF_8));
+      var next = Fingerprint.of("changed load".getBytes(UTF_8));
+      bind(front, 1, prior);
+      var worker = startWork(front, Work.IDLE, prior);
+      var idle = front.ask(worker);
+      var compiler = front.compile();
+      compiler.exit();
+      assertTrue(front.read().contains("ae/compile/stopped"));
+
+      front.send(request("2", "ae/job/start", "{}"));
+      var replacement = front.children.awaitReplacement(compiler);
+      assertEquals("begin initialized", front.take(replacement));
+      assertEquals("activate", front.take(replacement));
+      bind(front, 2, next);
+      assertFalse(worker.destroyed());
+
+      front.send(notification("$/cancelRequest", "{\"id\":2}"));
+      assertTrue(front.read().contains("Request cancelled"));
+      assertTrue(worker.destroyed(), "the queued start no longer owns the reload barrier");
+      assertEquals("end", Front.within(idle::get));
+      String hover = request("\"hover\"", "textDocument/hover", "{}");
+      front.send(hover);
+      assertEquals(hover, front.take(replacement));
+      checkSuccessor(front, worker, next, false);
+      assertEquals(List.of(), front.waiting());
+    } finally {
+      finish(front);
+    }
+  }
+
+  @Test
+  void aBackgroundJobCanReleaseTheReloadBarrierWhileItsWorkerWaitsForInput(@TempDir Path site)
+      throws Exception {
+    try (var ledger = JobLedger.open(site)) {
+      var front = Front.initialized(QUEUE_BYTES, ledger);
+      try {
+        var prior = Fingerprint.of("prior load".getBytes(UTF_8));
+        var next = Fingerprint.of("changed load".getBytes(UTF_8));
+        bind(front, 1, prior);
+        var worker = startWork(front, Work.JOB, prior);
+        prepareJobObservation(front, worker, Point.LOAD);
+        var idle = front.ask(worker);
+        bind(front, 2, next);
+        assertFalse(worker.destroyed());
+
+        worker.channel().jobEnded(JOB, stoppedJob());
+        worker.awaitOutputHandled();
+        checkSuccessor(front, worker, next, true);
+        assertEquals("end", Front.within(idle::get));
+        assertEquals(List.of(), front.waiting());
+      } finally {
+        finish(front);
+      }
+    }
+  }
+
+  @Test
+  void aCheckpointWithoutKindMetadataCannotReplaceItsRegistration() throws Exception {
+    var front = Front.initialized(QUEUE_BYTES);
+    try {
+      var prior = Fingerprint.of("prior load".getBytes(UTF_8));
+      var next = Fingerprint.of("changed load".getBytes(UTF_8));
+      bind(front, 1, prior);
+      var candidate = checkpoint(2, next);
+      var fields = new LinkedHashMap<>(CheckpointCodec.write(candidate).members());
+      fields.remove("metadata");
+      var compiler = front.compile();
+      compiler.report(Controls.prepareBound(2, candidate.id(), new JsonObject(fields)));
+      compiler.awaitOutputHandled();
+      assertTrue(compiler.destroyed());
+      assertTrue(front.read().contains("\"reason\":\"exited\""));
+
+      String hover = request("\"hover\"", "textDocument/hover", "{}");
+      front.send(hover);
+      var replacement = front.compile();
+      var begin = assertInstanceOf(Delivery.Begin.class, front.delivery(replacement));
+      var seed = assertInstanceOf(JsonObject.class, begin.seed());
+      assertEquals(new JsonInteger(1), seed.members().get("compile"));
+      assertEquals(CheckpointCodec.write(checkpoint(1, prior)), seed.members().get("retained"));
+      assertEquals("activate", front.take(replacement));
+      assertEquals(hover, front.take(replacement));
+
+      var worker = startWork(front, Work.IDLE, prior);
+      assertFalse(worker.destroyed());
+    } finally {
+      finish(front);
+    }
+  }
+
+  @Test
   void assignment() throws Exception {
     var rows =
         rows("worker-load-assignment", "assignment.txt").stream()
@@ -177,6 +272,16 @@ class WorkerLoadConformanceTest {
   }
 
   private static void bind(Front front, int generation, Fingerprint jar) throws Exception {
+    var snapshot = checkpoint(generation, jar);
+    var compile = front.compile();
+    Front.within(() -> {
+      compile.channel().prepareBound(generation, snapshot.id(), CheckpointCodec.write(snapshot));
+      return null;
+    });
+  }
+
+  /// Captures one registration for a test without loading a part.
+  private static BoundSnapshot checkpoint(int generation, Fingerprint jar) {
     String digest = jar.digits();
     Map<String, String> fingerprints = Map.of(COMPONENT, jar.text());
     byte[] lock =
@@ -188,23 +293,17 @@ class WorkerLoadConformanceTest {
             new EditorResult.Input("jar", ".ae/components/" + digest + ".jar", Optional.of(digest)),
             new EditorResult.Input("lock", "ae.lock", Optional.of(Fingerprint.of(lock).digits())));
     String id = "snapshot-" + generation;
-    var snapshot =
-        new BoundSnapshot(
-            id,
-            Map.of(),
-            Map.of(),
-            List.of(),
-            Optional.of(generation),
-            Optional.of(new EditorResult.Metadata(List.of(), Map.of(), List.of())),
-            List.of(),
-            Optional.of(inputs),
-            new BoundSnapshot.Unknown(),
-            Optional.of(load));
-    var compile = front.compile();
-    Front.within(() -> {
-      compile.channel().prepareBound(generation, id, CheckpointCodec.write(snapshot));
-      return null;
-    });
+    return new BoundSnapshot(
+        id,
+        Map.of(),
+        Map.of(),
+        List.of(),
+        Optional.of(generation),
+        Optional.of(new EditorResult.Metadata(List.of(), Map.of(), List.of())),
+        List.of(),
+        Optional.of(inputs),
+        new BoundSnapshot.Unknown(),
+        Optional.of(load));
   }
 
   private static FakeChild startWork(Front front, Work work, Fingerprint prior) throws Exception {
@@ -273,20 +372,7 @@ class WorkerLoadConformanceTest {
         yield front.ask(worker);
       }
       case JOB -> {
-        var empty = new JsonArray(List.of());
-        var record =
-            new JsonObject(
-                Map.of(
-                    "edit",
-                    JsonNull.NULL,
-                    "files",
-                    empty,
-                    "job",
-                    new JsonString(JOB),
-                    "outcome",
-                    new JsonString("stopped"),
-                    "report",
-                    new JsonObject(Map.of("stops", empty, "summary", new JsonString("Stopped")))));
+        var record = stoppedJob();
         worker.channel().jobEnded(JOB, record);
         reply(front, worker, "2", json(record));
         yield pending;
@@ -294,10 +380,24 @@ class WorkerLoadConformanceTest {
     };
   }
 
+  /// A terminal record the next worker can restore without running the job again.
+  private static JsonObject stoppedJob() {
+    var empty = new JsonArray(List.of());
+    return new JsonObject(
+        Map.of(
+            "edit", JsonNull.NULL,
+            "files", empty,
+            "job", new JsonString(JOB),
+            "outcome", new JsonString("stopped"),
+            "report",
+                new JsonObject(Map.of("stops", empty, "summary", new JsonString("Stopped")))));
+  }
+
   private static void checkSuccessor(
       Front front, FakeChild worker, Fingerprint next, boolean completedJob) throws Exception {
     String list = request("3", LIST, "{}");
     front.send(list);
+    assertTrue(worker.destroyed(), "the new load must go to the successor");
     var successor = front.children.awaitReplacement(worker);
     assertLoad(front, successor, next);
     if (completedJob) {
