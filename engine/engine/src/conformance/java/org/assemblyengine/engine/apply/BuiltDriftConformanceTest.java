@@ -14,7 +14,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
-import org.assemblyengine.engine.index.IndexRecord;
+import org.assemblyengine.engine.apply.OwnershipHistory.Confirmed;
+import org.assemblyengine.engine.apply.OwnershipHistory.Expected;
+import org.assemblyengine.engine.apply.OwnershipHistory.Written;
 import org.assemblyengine.engine.plan.BuiltCases;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
@@ -27,12 +29,10 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
 /// Runs every drift case under `engine/conformance/fixtures/built-elements` through the engine's
-/// judgment of drift. The receipts of a case are the receipts of a store, each with the cells and
-/// the masks of its request, and the judgment picks the masks of each live record and compares the
-/// content the snapshot holds with the content the record's receipt left, as `ae index diff` does.
-/// The store's files and the index's are the judgment's input and not what it decides, so the
-/// receipts are held in memory and their cells are walked from the case. The cases are found by
-/// listing the directory, so a new case runs without a change here and an empty directory fails.
+/// comparison and lookup of masks for adopted cells. A case supplies the content source of each
+/// share as input, so a source that wrote the cell supplies its masks directly. For confirmations,
+/// the receipt walk uses the fixture's requests. The index fixtures exercise ownership history and
+/// stored snapshot readback through `ae index diff`.
 class BuiltDriftConformanceTest {
   private static final String OVERWORLD = "minecraft:overworld";
   private static final Content AIR = new Content.Plain("minecraft:air", Map.of());
@@ -55,9 +55,18 @@ class BuiltDriftConformanceTest {
       modelled.put(receipt.id(), receipt);
     }
 
-    var positions = new TreeMap<Long, Set<Position>>();
+    var evidence = new LinkedHashMap<BuiltCases.Live, Expected>();
+    var confirmations = new TreeMap<Long, Set<Position>>();
     for (BuiltCases.Live live : each.records()) {
-      positions.computeIfAbsent(number(live.since()), _ -> new LinkedHashSet<>()).add(live.at());
+      BuiltCases.Receipt source = modelled.get(live.since());
+      StoredReceipt stored = receipts.get(number(live.since()));
+      if (source.done() && source.cells().contains(live.at())) {
+        var equality = new Equality(each.masks().getOrDefault(source.id(), Map.of()));
+        evidence.put(live, new Written(stored, live.expected(), equality));
+      } else {
+        evidence.put(live, new Confirmed(stored, live.expected()));
+        confirmations.computeIfAbsent(stored.number(), _ -> new LinkedHashSet<>()).add(live.at());
+      }
     }
 
     DriftJudge.Walk walk =
@@ -68,13 +77,13 @@ class BuiltDriftConformanceTest {
 
           return new ReceiptStore.Walked(OVERWORLD, masks);
         };
-    Map<Long, Map<Position, Equality>> judging =
-        DriftJudge.judgingMasks(walk, receipts, positions, OVERWORLD);
+    Map<Long, Map<Position, Equality>> adopted =
+        DriftJudge.confirmationMasks(walk, receipts, confirmations, OVERWORLD);
 
     int drifted = 0;
-    for (BuiltCases.Live live : each.records()) {
-      var record = IndexRecord.live(live.at(), 1, 1, number(live.since()));
-      if (DriftJudge.drifted(judging, record, live.found(), live.expected())) {
+    for (var entry : evidence.entrySet()) {
+      BuiltCases.Live live = entry.getKey();
+      if (DriftJudge.drifted(entry.getValue(), live.found(), live.at(), adopted)) {
         drifted++;
       }
     }

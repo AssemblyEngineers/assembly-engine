@@ -4,6 +4,7 @@ import static org.assemblyengine.engine.plan.PlanData.AIR;
 import static org.assemblyengine.engine.plan.PlanData.DIRT;
 import static org.assemblyengine.engine.plan.PlanData.STONE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -23,6 +24,8 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.DiffOutcome;
+import org.assemblyengine.engine.core.DigestPrefix;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
@@ -38,6 +41,8 @@ import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.sync.protocol.Equality;
+import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.TransactionRequest;
@@ -53,6 +58,12 @@ class DriftHistoryTest {
   private static final String STAGED = "p-c79d1590569d8fcd";
   private static final String DIRT_PLAN = "p-0000000000000001";
   private static final String STONE_PLAN = "p-0000000000000002";
+  private static final String LOG_PLAN = "p-0000000000000003";
+  private static final String ADOPTION = "p-80670d702ac684ec";
+  private static final String LOG_SNAPSHOT =
+      "77944e8800f137140b8051d365413d03c8e69e0030a6727679b0ee8bf9c16429";
+  private static final String ADOPTED_SNAPSHOT =
+      "7545cfb2fe88b1601cf50c0fce6d335ae76914299956ba0bd0873e8cd2342910";
   private static final ReceiptStore.Review NO_REVIEW = new ReceiptStore.Review(Optional.empty());
   private static final List<String> CO_OWNERS = List.of("gone", "stay", "tuft");
 
@@ -64,8 +75,8 @@ class DriftHistoryTest {
     PlanReading.Accepted whole = readPlan(STAGED);
     // The later stage writes at this position. The first stage only releases its co-owner.
     Position at = whole.stage(1).cells().units().getFirst().getFirst().at();
-    writeShared(DIRT_PLAN, at, AIR, DIRT, CO_OWNERS);
-    StoredReceipt latest = writeShared(STONE_PLAN, at, DIRT, STONE, CO_OWNERS);
+    writeShared(DIRT_PLAN, new Cell(at, AIR, DIRT), CO_OWNERS, Map.of());
+    StoredReceipt latest = writeShared(STONE_PLAN, new Cell(at, DIRT, STONE), CO_OWNERS, Map.of());
     PlanReading.Request first = whole.stage(0);
     StoredReceipt staged = applyFirstStage(first, at, first.cells().units());
     IndexView afterStage = IndexSites.view(site);
@@ -77,9 +88,7 @@ class DriftHistoryTest {
     IndexView afterRelease = IndexSites.view(site);
     IndexRecord current = liveAt(afterRelease, at);
     assertEquals(IndexRecord.live(at, 1, 1, released.number(), List.of(3)), current);
-    assertEquals(
-        new Outcome.Done<>(Map.of(current, new OwnershipHistory.Expected(latest, STONE))),
-        expected(afterRelease, current));
+    assertWritten(afterRelease, current, latest, STONE);
 
     StoredReceipt rollback = undoRelease(released);
     IndexView afterRollback = IndexSites.view(site);
@@ -87,15 +96,13 @@ class DriftHistoryTest {
     assertEquals(rollback.id(), afterRollback.manifest().receipt());
     assertEquals(afterStage.records(chunk), afterRollback.records(chunk));
     IndexRecord restored = liveAt(afterRollback, at);
-    assertEquals(
-        new Outcome.Done<>(Map.of(restored, new OwnershipHistory.Expected(latest, STONE))),
-        expected(afterRollback, restored));
+    assertWritten(afterRollback, restored, latest, STONE);
   }
 
   @Test
   void anAdjacentSpanWithTheWrongRemainingShareDoesNotSupplyContent() throws IOException {
     Position at = new Position(32, 0, 0);
-    writeShared(STONE_PLAN, at, AIR, STONE, CO_OWNERS);
+    writeShared(STONE_PLAN, new Cell(at, AIR, STONE), CO_OWNERS, Map.of());
     StoredReceipt released = releaseAgain(1, at);
     IndexView correct = IndexSites.view(site);
     Chunk chunk = Chunk.of(DIMENSION, at);
@@ -114,7 +121,7 @@ class DriftHistoryTest {
     PlanReading.Request first = readPlan(STAGED).stage(0);
     List<List<Cell>> units = first.cells().units();
     Position at = units.getFirst().getFirst().at();
-    writeShared(DIRT_PLAN, at, AIR, DIRT, List.of("tuft"));
+    writeShared(DIRT_PLAN, new Cell(at, AIR, DIRT), List.of("tuft"), Map.of());
     // The merge has the same owner and reduced share a release would leave, but the stage
     // planned a replacement at the cell. Its receipt is missing the replacement's write.
     StoredReceipt missingWrite = applyFirstStage(first, at, units.subList(1, units.size()));
@@ -131,7 +138,8 @@ class DriftHistoryTest {
     List<List<Cell>> units = first.cells().units();
     Cell write = units.getFirst().getFirst();
     Position at = write.at();
-    StoredReceipt build = writeShared(DIRT_PLAN, at, AIR, write.expect(), List.of("tuft"));
+    StoredReceipt build =
+        writeShared(DIRT_PLAN, new Cell(at, AIR, write.expect()), List.of("tuft"), Map.of());
     StoredReceipt replace = applyFirstStage(first, at, units);
     IndexView view = IndexSites.view(site);
     IndexRecord live = liveAt(view, at);
@@ -145,21 +153,102 @@ class DriftHistoryTest {
             .toList());
 
     assertEquals(Set.of(), history(view).retainedFrom(List.of(live), build.number()));
-    assertEquals(
-        new Outcome.Done<>(Map.of(live, new OwnershipHistory.Expected(replace, write.write()))),
-        expected(view, live));
+    assertWritten(view, live, replace, write.write());
   }
 
-  /// Give two real receipts the same share so only the latest write can establish its content.
-  private StoredReceipt writeShared(
-      String id, Position at, Content from, Content to, List<String> coOwners) throws IOException {
+  @Test
+  void aCoOwnedWriteKeepsItsMaskUntilTheShareIsReplaced() throws IOException {
+    Position at = new Position(32, 0, 0);
+    var oak = new Content.Plain("minecraft:oak_log", Map.of("axis", "x"));
+    var turned = new Content.Plain(oak.block(), Map.of("axis", "z"));
+    var masks = Map.of(oak.block(), new Mask(List.of("axis"), List.of(), List.of()));
+    var snapshot = storeSnapshot(LOG_SNAPSHOT);
+    var judge = new DriftJudge(site);
+    assertTrue(new Equality(masks).equal(oak, turned));
+    assertFalse(new Equality(Map.of()).equal(oak, turned));
+
+    StoredReceipt base =
+        writeShared(LOG_PLAN, new Cell(at, AIR, oak), List.of("gone", "stay"), masks);
     var store = new ReceiptStore(site);
-    var cells = List.of(List.of(new Cell(at, from, to)));
+    StoredReceipt paint =
+        IndexSites.done(
+            site,
+            STONE_PLAN,
+            id ->
+                new TransactionRequest(
+                    STONE_PLAN + ":" + id,
+                    DIMENSION,
+                    100,
+                    Map.of(),
+                    List.of(List.of(new Cell(at, oak, STONE)))));
+    IndexSites.merge(
+        site, paint, IndexSites.claiming(STONE_PLAN, store.request(paint), "gone", "shapes:glaze"));
+    assertEquals(new DiffOutcome.Drifted(1, 1, List.of(paint.id()), 0), judge.diff(snapshot));
+
+    StoredReceipt release = releaseAgain(paint.number(), at);
+    IndexView view = IndexSites.view(site);
+    IndexRecord retained = liveAt(view, at);
+    assertEquals(release.number(), retained.since());
+    assertEquals(List.of(view.manifest().elements().get("stay")), retained.coOwners());
+    assertEquals(Set.of(at), history(view).retainedFrom(List.of(retained), base.number()));
+    assertWritten(view, retained, base, oak);
+    assertEquals(new DiffOutcome.Agrees(1), judge.diff(snapshot));
+
+    Files.move(planPath(release.planId()), site.resolve("removed-release-plan"));
+    assertEquals(
+        new DiffOutcome.NotChecked(PlanReader.unreadable(release.planId(), Cause.UNKNOWN)),
+        judge.diff(snapshot));
+
+    StoredReceipt edit = writeShared(LOG_PLAN, new Cell(at, STONE, oak), List.of("stay"), Map.of());
+    assertEquals(new DiffOutcome.Drifted(1, 1, List.of(edit.id()), 0), judge.diff(snapshot));
+  }
+
+  @Test
+  void anAdoptedCellUsesTheEarlierWriteAtItsOwnPosition() throws IOException {
+    var snapshot = storeSnapshot(ADOPTED_SNAPSHOT);
+    copyPlan("adopt-all-in-place-released", ADOPTION);
+    Position changed = new Position(0, -1, 0);
+    // This snapshot has air at one of the four confirmed stone cells. Allow the transition
+    // in the request that wrote that cell, while the newer request at its neighbor is exact.
+    var masks =
+        Map.of(
+            STONE.block(), new Mask(List.of(), List.of(), List.of(AIR.block())),
+            AIR.block(), new Mask(List.of(), List.of(), List.of(STONE.block())));
+    writeShared(STONE_PLAN, new Cell(changed, AIR, STONE), List.of(), masks);
+    writeShared(STONE_PLAN, new Cell(new Position(1, -1, 0), AIR, STONE), List.of(), Map.of());
+    var store = new ReceiptStore(site);
+    var chunk = List.of(receiptChunk(changed));
+    StoredReceipt prepared =
+        store.prepareIndexOnly(
+            new ReceiptStore.IndexOnlyInputs(ADOPTION, "sandbox", DIMENSION, chunk, chunk),
+            NO_REVIEW);
+    StoredReceipt done = store.complete(prepared, new StoredReceipt.Status.Done(Optional.empty()));
+    StoredReceipt adopted = IndexSites.merge(site, done, readPlan(ADOPTION));
+    IndexView view = IndexSites.view(site);
+    IndexRecord record = liveAt(view, changed);
+    assertEquals(
+        new Outcome.Done<>(Map.of(record, new OwnershipHistory.Confirmed(adopted, STONE))),
+        expected(view, record));
+    assertEquals(new DiffOutcome.Agrees(4), new DriftJudge(site).diff(snapshot));
+  }
+
+  private DigestPrefix storeSnapshot(String digest) throws IOException {
+    String file = digest + ".json";
+    Path snapshots = Files.createDirectories(site.resolve(".ae/snapshots"));
+    Files.copy(FIXTURES.resolve("index/snapshots").resolve(file), snapshots.resolve(file));
+    return new DigestPrefix(digest);
+  }
+
+  /// Store the request and merge the shares the fixture write owns.
+  private StoredReceipt writeShared(
+      String id, Cell write, List<String> coOwners, Map<String, Mask> masks) throws IOException {
+    var store = new ReceiptStore(site);
+    var cells = List.of(List.of(write));
     StoredReceipt done =
         IndexSites.done(
             site,
             id,
-            receipt -> new TransactionRequest(id + ":" + receipt, DIMENSION, 100, Map.of(), cells));
+            receipt -> new TransactionRequest(id + ":" + receipt, DIMENSION, 100, masks, cells));
     PlanReading.Accepted base = IndexSites.plan(id, store.request(done), "floor");
     var owners = new TreeSet<>(coOwners);
     owners.add("floor");
@@ -170,7 +259,7 @@ class DriftHistoryTest {
             base.origin(),
             base.blocking(),
             new PlanReading.Cells(
-                cells, List.of(), List.of(), base.cells().owners(), Map.of(at, coOwners)),
+                cells, List.of(), List.of(), base.cells().owners(), Map.of(write.at(), coOwners)),
             new PlanReading.Declared(owners, base.declared().roles()),
             base.supports(),
             base.staging(),
@@ -262,6 +351,16 @@ class DriftHistoryTest {
   private Outcome<Map<IndexRecord, OwnershipHistory.Expected>> expected(
       IndexView view, IndexRecord record) throws IOException {
     return history(view).expected(List.of(record));
+  }
+
+  private void assertWritten(
+      IndexView view, IndexRecord record, StoredReceipt source, Content content)
+      throws IOException {
+    var resolved =
+        (Outcome.Done<Map<IndexRecord, OwnershipHistory.Expected>>) expected(view, record);
+    var written = assertInstanceOf(OwnershipHistory.Written.class, resolved.value().get(record));
+    assertEquals(source, written.source());
+    assertEquals(content, written.content());
   }
 
   private OwnershipHistory history(IndexView view) throws IOException {

@@ -29,6 +29,7 @@ import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.sync.protocol.Equality;
 import org.assemblyengine.sync.protocol.Position;
 import org.jspecify.annotations.Nullable;
 
@@ -63,8 +64,20 @@ final class OwnershipHistory {
   /// A merge either established the share's content or carried a preceding share forward.
   sealed interface MergeEvidence permits Expected, Carried {}
 
-  /// The receipt that wrote or confirmed the share's content.
-  record Expected(StoredReceipt source, Content content) implements MergeEvidence {}
+  /// The content established for a share at its write or adoption.
+  sealed interface Expected extends MergeEvidence permits Written, Confirmed {
+    /// The receipt that established the content. It may precede the live record's since.
+    StoredReceipt source();
+
+    /// The unmasked content, which is also the evidence recorded if drift is accepted.
+    Content content();
+  }
+
+  /// A write and its equality come from the same fingerprinted request.
+  record Written(StoredReceipt source, Content content, Equality equality) implements Expected {}
+
+  /// Adoption establishes content without writing it. The mask lookup stops at this receipt.
+  record Confirmed(StoredReceipt source, Content content) implements Expected {}
 
   /// A release carried forward its predecessor's share without replacing its content.
   private record Carried(IndexRecord prior) implements MergeEvidence {}
@@ -182,10 +195,11 @@ final class OwnershipHistory {
       return wrongPlan(since);
     }
 
-    Content written = request.cells().get(current.position());
+    Content content = request.cells().get(current.position());
+    Written written = content == null ? null : new Written(since, content, request.equality());
     IndexRecord prior = predecessors.get(current);
     if (written != null && prior == null) {
-      return new Outcome.Done<>(new Expected(since, written));
+      return new Outcome.Done<>(written);
     }
 
     Outcome<AppliedPlan> read = plans.get(since.number());
@@ -206,7 +220,7 @@ final class OwnershipHistory {
       StoredReceipt since,
       IndexRecord current,
       @Nullable IndexRecord prior,
-      @Nullable Content written,
+      @Nullable Written written,
       AppliedPlan plan) {
     PlannedCell cell = plan.cells().get(current.position());
     if ((written != null) != (cell != null && cell.confirmed().isEmpty())) {
@@ -222,7 +236,7 @@ final class OwnershipHistory {
   }
 
   /// Request content is evidence only for ownership records in the request's dimension.
-  private record Writes(String dimension, Map<Position, Content> cells) {}
+  private record Writes(String dimension, Map<Position, Content> cells, Equality equality) {}
 
   /// Scan the fingerprinted request while keeping only writes at positions this judgment needs.
   private Writes readWrites(StoredReceipt since) throws EngineIoException {
@@ -236,7 +250,7 @@ final class OwnershipHistory {
                 cells.putIfAbsent(cell.at(), cell.write());
               }
             });
-    return new Writes(request.dimension(), cells);
+    return new Writes(request.dimension(), cells, new Equality(request.masks()));
   }
 
   /// The releases and cells of the request that contributed to this receipt's merge.
@@ -302,19 +316,20 @@ final class OwnershipHistory {
 
   /// A write or confirmation can supply content only for the share it installs.
   private Outcome<MergeEvidence> replacement(
-      StoredReceipt since, IndexRecord record, PlannedCell cell, @Nullable Content written) {
+      StoredReceipt since, IndexRecord record, PlannedCell cell, @Nullable Written written) {
     PlanCell.Owner owner = cell.owner().orElse(null);
-    Content content = cell.confirmed().orElse(written);
     IndexManifest manifest = index.manifest();
-    if (content == null
-        || owner == null
+    if (owner == null
         || !ownsRole(owner, record, manifest)
         || !Integer.valueOf(record.element()).equals(manifest.elements().get(owner.element()))
         || cell.coOwners().size() != record.coOwners().size()
         || !index.elementIds(cell.coOwners()).containsAll(record.coOwners())) {
       return wrongPlan(since);
     }
-    return new Outcome.Done<>(new Expected(since, content));
+    if (written != null) {
+      return new Outcome.Done<>(written);
+    }
+    return new Outcome.Done<>(new Confirmed(since, cell.confirmed().orElseThrow()));
   }
 
   private static boolean ownsRole(

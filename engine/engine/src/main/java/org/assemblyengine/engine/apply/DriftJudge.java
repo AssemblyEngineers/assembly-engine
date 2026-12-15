@@ -19,6 +19,9 @@ import java.util.TreeSet;
 import java.util.function.Consumer;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.apply.OwnershipHistory.Confirmed;
+import org.assemblyengine.engine.apply.OwnershipHistory.Expected;
+import org.assemblyengine.engine.apply.OwnershipHistory.Written;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.DiffOutcome;
@@ -56,11 +59,11 @@ import org.assemblyengine.world.snapshot.SnapshotView;
 
 /// `ae index diff` and `ae index accept-drift` below the command line: judges whether the live
 /// records of the ownership index hold, in a stored snapshot, the content their receipts left, from
-/// the receipt store, the whole index, the plans of `.ae/plans/` and the snapshot. Content is equal
-/// under the masks of the request that last wrote the cell, so a property the game owns is no
-/// drift. It sends no request and loads no extension code, and the diff writes nothing.
+/// the receipt store, the whole index, the plans of `.ae/plans/` and the snapshot. A written share
+/// keeps its write's masks across releases. An adopted share uses the masks of the latest
+/// successful write at the cell before confirmation, or exact equality if there is none. It sends
+/// no request and loads no extension code, and the diff writes nothing.
 public final class DriftJudge {
-  /// The equality of a record that no request wrote: the masks are empty, so it is exact.
   private static final Equality EXACT = new Equality(Map.of());
 
   private final Path site;
@@ -265,8 +268,8 @@ public final class DriftJudge {
     };
   }
 
-  /// Establish coverage and timing before reading receipt evidence. The first refusal from expected
-  /// content takes precedence over mask lookup or any difference in the snapshot.
+  /// Establish coverage and timing before reading receipt evidence. Refused history takes
+  /// precedence over the lookup of adoption masks or any difference in the snapshot.
   private Outcome<Judged> compare(
       ReceiptStore store, List<StoredReceipt> receipts, IndexView view, SnapshotLoad loaded)
       throws EngineIoException {
@@ -275,10 +278,9 @@ public final class DriftJudge {
     Coverage coverage = coverage(view, cells, snapshot.dimension());
     var byNumber = new TreeMap<Long, StoredReceipt>();
     receipts.forEach(receipt -> byNumber.put(receipt.number(), receipt));
-    NavigableMap<Long, Set<Position>> positions = positionsByReceipt(coverage.read());
-
-    Optional<StoredReceipt> early =
-        earlyReceipt(receipts, byNumber, positions.navigableKeySet(), snapshot.tick());
+    var liveSince = new TreeSet<Long>();
+    coverage.read().forEach(read -> liveSince.add(read.record().since()));
+    Optional<StoredReceipt> early = earlyReceipt(receipts, byNumber, liveSince, snapshot.tick());
     if (early.isPresent()) {
       return drift(Cause.EARLY_SNAPSHOT, early.get().id());
     }
@@ -286,18 +288,15 @@ public final class DriftJudge {
     var history = new OwnershipHistory(site, store, view, byNumber, snapshot.dimension());
     var covered = coverage.read().stream().map(Read::record).toList();
     return switch (history.expected(covered)) {
-      case Outcome.Refused<Map<IndexRecord, OwnershipHistory.Expected>> refused ->
-          refused.refusedAs();
-      case Outcome.Done<Map<IndexRecord, OwnershipHistory.Expected>> expected -> {
-        Optional<StoredReceipt> earlySource = earlySource(expected.value(), snapshot.tick());
+      case Outcome.Refused<Map<IndexRecord, Expected>> refused -> refused.refusedAs();
+      case Outcome.Done<Map<IndexRecord, Expected>>(var expected) -> {
+        Optional<StoredReceipt> earlySource = earlySource(expected, snapshot.tick());
         if (earlySource.isPresent()) {
           yield drift(Cause.EARLY_SNAPSHOT, earlySource.get().id());
         }
-        var evidence =
-            new ReceiptEvidence(
-                byNumber,
-                expected.value(),
-                judgingMasks(store::walk, byNumber, positions, snapshot.dimension()));
+        var adoptionMasks =
+            confirmationMasks(
+                store::walk, byNumber, confirmationPositions(expected), snapshot.dimension());
         yield new Outcome.Done<>(
             new Judged(
                 receipts,
@@ -305,7 +304,7 @@ public final class DriftJudge {
                 loaded.digest(),
                 loaded.path(),
                 snapshot,
-                evidence.differences(coverage.read(), cells),
+                differences(coverage.read(), cells, byNumber, expected, adoptionMasks),
                 coverage.read().size(),
                 coverage.unread()));
       }
@@ -345,16 +344,6 @@ public final class DriftJudge {
     return new Coverage(read, unread);
   }
 
-  /// Expected content is read by ascending receipt number so the oldest refusal wins.
-  private static NavigableMap<Long, Set<Position>> positionsByReceipt(List<Read> read) {
-    var positions = new TreeMap<Long, Set<Position>>();
-    read.forEach(each ->
-        positions
-            .computeIfAbsent(each.record().since(), _ -> new LinkedHashSet<>())
-            .add(each.record().position()));
-    return positions;
-  }
-
   /// A merged rollback can make the snapshot stale even when no surviving record names it.
   private static Optional<StoredReceipt> earlyReceipt(
       List<StoredReceipt> receipts,
@@ -380,7 +369,7 @@ public final class DriftJudge {
 
   /// An index-only release cannot make a snapshot eligible to judge an inherited write.
   private static Optional<StoredReceipt> earlySource(
-      Map<IndexRecord, OwnershipHistory.Expected> expected, long tick) {
+      Map<IndexRecord, Expected> expected, long tick) {
     return expected.entrySet().stream()
         .filter(entry -> entry.getKey().since() != entry.getValue().source().number())
         .map(entry -> entry.getValue().source())
@@ -389,36 +378,55 @@ public final class DriftJudge {
         .min(Comparator.comparingLong(StoredReceipt::number));
   }
 
-  /// The receipt supplying expected content may differ from the one supplying its equality mask,
-  /// for example when an apply adopts a cell that an earlier receipt wrote.
-  private record ReceiptEvidence(
-      Map<Long, StoredReceipt> receipts,
-      Map<IndexRecord, OwnershipHistory.Expected> expected,
-      Map<Long, Map<Position, Equality>> judging) {
-    /// Compare in coverage order, which is also the order the acceptance file requires.
-    List<Drift> differences(List<Read> read, SnapshotView cells) {
-      var differences = new ArrayList<Drift>();
-      for (Read each : read) {
-        IndexRecord record = each.record();
-        Content want =
-            Objects.requireNonNull(expected.get(record), "each read record's content").content();
-        Content found = cells.contentAt(Coordinates.fromSync(record.position())).orElseThrow();
-        if (drifted(judging, record, found, want)) {
-          differences.add(new Drift(each, receipt(receipts, record.since()).id(), want, found));
-        }
+  /// A later release does not move the boundary for finding a confirmed cell's last write.
+  private static Map<Long, Set<Position>> confirmationPositions(
+      Map<IndexRecord, Expected> expected) {
+    var positions = new LinkedHashMap<Long, Set<Position>>();
+    expected.forEach((record, content) -> {
+      if (content instanceof Confirmed confirmed) {
+        positions
+            .computeIfAbsent(confirmed.source().number(), _ -> new LinkedHashSet<>())
+            .add(record.position());
       }
-      return differences;
-    }
+    });
+    return positions;
   }
 
-  /// Whether the record has drifted: the content the snapshot gives its cell is not equal to the
-  /// content its receipt left there under the equality the record is judged by.
-  static boolean drifted(
-      Map<Long, Map<Position, Equality>> judging, IndexRecord record, Content found, Content want) {
-    Equality equality =
-        judging.getOrDefault(record.since(), Map.of()).getOrDefault(record.position(), EXACT);
+  /// Compare in coverage order, which is also the order the acceptance file requires.
+  private static List<Drift> differences(
+      List<Read> read,
+      SnapshotView cells,
+      Map<Long, StoredReceipt> receipts,
+      Map<IndexRecord, Expected> expected,
+      Map<Long, Map<Position, Equality>> adoptionMasks) {
+    var differences = new ArrayList<Drift>();
+    for (Read each : read) {
+      IndexRecord record = each.record();
+      Expected want = Objects.requireNonNull(expected.get(record), "each read record's content");
+      Content found = cells.contentAt(Coordinates.fromSync(record.position())).orElseThrow();
+      if (drifted(want, found, record.position(), adoptionMasks)) {
+        differences.add(
+            new Drift(each, receipt(receipts, record.since()).id(), want.content(), found));
+      }
+    }
+    return differences;
+  }
 
-    return !ContentEquality.equal(equality, found, want);
+  /// A written share's equality is already established. Only an adoption uses historical masks.
+  static boolean drifted(
+      Expected expected,
+      Content found,
+      Position at,
+      Map<Long, Map<Position, Equality>> adoptionMasks) {
+    Equality equality =
+        switch (expected) {
+          case Written written -> written.equality();
+          case Confirmed confirmed ->
+              adoptionMasks
+                  .getOrDefault(confirmed.source().number(), Map.of())
+                  .getOrDefault(at, EXACT);
+        };
+    return !ContentEquality.equal(equality, found, expected.content());
   }
 
   /// Walks the cells of the request of a receipt, as [ReceiptStore#walk] does.
@@ -429,28 +437,30 @@ public final class DriftJudge {
     ReceiptStore.Walked cells(StoredReceipt receipt, Consumer<Cell> cells) throws EngineIoException;
   }
 
-  /// The equality each read record is judged by, by the record's `since` and then its position. A
-  /// record is judged under the masks of the request of the receipt its content last came from: the
-  /// one of the highest number not above its `since` that is `done` and whose request has a cell at
-  /// the record's position. A failed receipt is passed over, since its cells did not land as a done
-  /// transaction. A record that no such request wrote has no entry here, so it is compared exactly.
-  static Map<Long, Map<Position, Equality>> judgingMasks(
+  /// For each confirmation, find the latest done request that wrote the cell in its dimension
+  /// before adoption. A confirmation with no such write has no entry and is compared exactly.
+  static Map<Long, Map<Position, Equality>> confirmationMasks(
       Walk walk,
       NavigableMap<Long, StoredReceipt> byNumber,
-      Map<Long, Set<Position>> positions,
+      Map<Long, Set<Position>> confirmations,
       String dimension)
       throws EngineIoException {
-    // The positions of the read records no request has been matched to, by `since`.
+    if (confirmations.isEmpty()) {
+      return Map.of();
+    }
     var unmatched = new TreeMap<Long, Set<Position>>();
-    positions.forEach((since, at) -> unmatched.put(since, new LinkedHashSet<>(at)));
-    var judging = new TreeMap<Long, Map<Position, Equality>>();
+    confirmations.forEach((confirmedAt, at) -> unmatched.put(confirmedAt, new LinkedHashSet<>(at)));
+    var masks = new TreeMap<Long, Map<Position, Equality>>();
 
-    for (StoredReceipt receipt : byNumber.descendingMap().values()) {
+    for (StoredReceipt receipt :
+        byNumber.headMap(unmatched.lastKey(), false).descendingMap().values()) {
+      if (receipt.indexOnly() || !(receipt.status() instanceof StoredReceipt.Status.Done)) {
+        continue;
+      }
+      var later = unmatched.tailMap(receipt.number(), false);
       var wanted = new LinkedHashSet<Position>();
-      unmatched.tailMap(receipt.number(), true).values().forEach(wanted::addAll);
-      if (wanted.isEmpty()
-          || receipt.indexOnly()
-          || !(receipt.status() instanceof StoredReceipt.Status.Done)) {
+      later.values().forEach(wanted::addAll);
+      if (wanted.isEmpty()) {
         continue;
       }
 
@@ -468,16 +478,16 @@ public final class DriftJudge {
       }
 
       var equality = new Equality(walked.masks());
-      for (var entry : unmatched.tailMap(receipt.number(), true).entrySet()) {
+      for (var entry : later.entrySet()) {
         var matched = new LinkedHashSet<>(entry.getValue());
         matched.retainAll(hit);
         matched.forEach(at ->
-            judging.computeIfAbsent(entry.getKey(), _ -> new LinkedHashMap<>()).put(at, equality));
+            masks.computeIfAbsent(entry.getKey(), _ -> new LinkedHashMap<>()).put(at, equality));
         entry.getValue().removeAll(matched);
       }
     }
 
-    return judging;
+    return masks;
   }
 
   /// Whether the snapshot's tick is at most the game time of the tick in which the receipt's
