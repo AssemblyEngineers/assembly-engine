@@ -1,7 +1,7 @@
 terrain defaulted {
   floor = 7
-  points = [[0, 1, 0], [1, 1, 0], [0, 1, 1]]
-  trail = [[0, 1, 0], [1, 1, 0]]
+  points = [[0, 3, 0], [1, 7, 0], [0, -1, 1]]
+  trail = [[0, 2, 0], [1, 6, 0]]
   pad = { min = [0, 2, 0] max = [2, 8, 2] }
   volume = { min = [0, 2, 0] max = [2, 8, 2] }
   rows = [

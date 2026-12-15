@@ -15,6 +15,8 @@ import org.assemblyengine.extension.api.PartKind;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.SettingsDeclaration;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /// What the registry makes of the presentation a kind attaches to its members: it accepts facts
 /// that describe a member the kind declares, and refuses any other with a message naming the
@@ -308,17 +310,19 @@ class RecorderPresentationTest {
   }
 
   @Test
-  void partConditionsCanUseChoicesWithoutPresentation() {
+  void aPartFootprintCanUseAClosureConditionOnAnUnmarkedChoice() {
     var recorder = new Recorder("shapes");
     var points = Member.required(new Name("points"), Member.Type.POSITIONS);
-    var closed = MemberPresentation.builder().closedWhen(MODE.name(), "hold").build();
+    var facts = MemberPresentation.builder().closedWhen(MODE.name(), "hold").footprint().build();
     var part = new PartKind(new Name("part"), List.of(points, MODE), _ -> Map.of());
+    var presentation = of(points.withPresentation(facts));
 
-    recorder.partKind(part.withPresentation(of(points.withPresentation(closed))));
+    recorder.partKind(part.withPresentation(presentation));
     recorder.close();
 
     assertEquals(Set.of(), recorder.refused());
     assertEquals(Set.of("part"), recorder.accepted().keySet());
+    assertEquals(presentation, recorder.accepted().get("part").presentation());
   }
 
   @Test
@@ -448,26 +452,31 @@ class RecorderPresentationTest {
     assertEquals("style.depth", only(recorder).kind());
   }
 
-  @Test
-  void siteSettingsDoNotAcceptFootprintOrConditionFacts() {
-    var box = Member.required(new Name("box"), Member.Type.BOX);
+  @ParameterizedTest
+  @EnumSource(names = {"BOX", "POSITIONS"})
+  void siteSettingsDoNotAcceptFootprintFacts(Member.Type type) {
+    var setting = Member.required(new Name("area"), type);
     var footprint = MemberPresentation.builder().footprint().build();
-    var conditional = MemberPresentation.builder().appliesWhen(MODE.name(), "hold").build();
-    var footprintRecorder = new Recorder("shapes");
-    var conditionRecorder = new Recorder("shapes");
+    var recorder = new Recorder("shapes");
 
-    footprintRecorder.settings(
-        new SettingsDeclaration(STYLE, List.of(box))
-            .withPresentation(of(box.withPresentation(footprint))));
-    conditionRecorder.settings(
+    recorder.settings(
+        new SettingsDeclaration(STYLE, List.of(setting))
+            .withPresentation(of(setting.withPresentation(footprint))));
+
+    assertEquals(
+        new Recorder.Refusal(Cause.INVALID_MEMBER_PRESENTATION, "style.area"), only(recorder));
+  }
+
+  @Test
+  void siteSettingsDoNotAcceptConditionFacts() {
+    var conditional = MemberPresentation.builder().appliesWhen(MODE.name(), "hold").build();
+    var recorder = new Recorder("shapes");
+    recorder.settings(
         new SettingsDeclaration(new Name("conditional"), List.of(DEPTH, MODE))
             .withPresentation(of(DEPTH.withPresentation(conditional))));
 
     assertEquals(
-        new Recorder.Refusal(Cause.INVALID_MEMBER_PRESENTATION, "style.box"),
-        only(footprintRecorder));
-    assertEquals(
         new Recorder.Refusal(Cause.INVALID_MEMBER_PRESENTATION, "conditional.depth"),
-        only(conditionRecorder));
+        only(recorder));
   }
 }

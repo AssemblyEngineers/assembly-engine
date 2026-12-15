@@ -1,7 +1,7 @@
 {
   "validFindings":[],
   "missingFindings":["AE2003 missing missing.ae 1:1 floor","AE2003 missing missing.ae 5:5 rise"],
-  "writtenPoints":[[0,1,0],[1,1,0],[0,1,1]],
+  "writtenPoints":[[0,3,0],[1,7,0],[0,-1,1]],
   "ordinaryReads":{
     "memberPad":{"min":[0,2,0],"max":[2,8,2]},
     "rowPad":{"min":[0,-1,0],"max":[1,5,1]},

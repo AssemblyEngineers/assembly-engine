@@ -40,9 +40,10 @@ final class PresentationChecks {
     return of(members, facts, Scope.SETTINGS, List.of());
   }
 
-  /// Whether a declaration belongs to a kind or a settings group.
+  /// Where a declaration sits relative to its owner.
   private enum Scope {
     KIND,
+    FIELD,
     SETTINGS
   }
 
@@ -73,14 +74,13 @@ final class PresentationChecks {
       String subject = prefix + member.name().text();
       if (!seen.add(member.name())
           || !members.contains(member)
-          || ((!prefix.isEmpty() || scope == Scope.SETTINGS) && !declaration.fields().isEmpty()))
-        return invalid(subject);
+          || (scope != Scope.KIND && !declaration.fields().isEmpty())) return invalid(subject);
       Optional<Cause> cause = check(member, declaration.facts(), members, groups, scope, settings);
       if (cause.isPresent()) return Optional.of(new Refusal(cause.orElseThrow(), subject));
       if (declaration.fields().isEmpty()) continue;
       Optional<Refusal> nested =
           declarations(
-              declaration.fields(), member.fields(), groups, subject + ".", scope, settings);
+              declaration.fields(), member.fields(), groups, subject + ".", Scope.FIELD, settings);
       if (nested.isPresent()) return nested;
     }
     return Optional.empty();
@@ -144,7 +144,7 @@ final class PresentationChecks {
   /// Footprints and conditions describe editing a kind, where condition targets share a scope.
   private static boolean invalidKindControls(
       Member member, MemberPresentation facts, List<Member> siblings, Scope scope) {
-    return (facts.footprint() && (scope == Scope.SETTINGS || member.type() != Member.Type.BOX))
+    return (facts.footprint() && !validFootprint(member.type(), scope))
         || (facts.appliesWhen().isPresent()
             && (scope == Scope.SETTINGS
                 || !validCondition(member, facts.appliesWhen().orElseThrow(), siblings)))
@@ -152,6 +152,11 @@ final class PresentationChecks {
             && (scope == Scope.SETTINGS
                 || member.type() != Member.Type.POSITIONS
                 || !validCondition(member, facts.closedWhen().orElseThrow(), siblings)));
+  }
+
+  private static boolean validFootprint(Member.Type type, Scope scope) {
+    return (type == Member.Type.BOX && scope != Scope.SETTINGS)
+        || (type == Member.Type.POSITIONS && scope == Scope.KIND);
   }
 
   private static boolean numeric(Member.Type type) {

@@ -1,0 +1,6 @@
+{
+  "points":{"type":"POSITIONS","footprint":true,"closedWhen":{"member":"profile","words":["hill","bowl"]},"value":[[0,3,0],[1,7,0],[0,-1,1]]},
+  "trail":{"type":"POSITIONS","value":[[0,2,0],[1,6,0]]},
+  "outline":{"type":"POSITIONS","footprint":true,"value":null},
+  "edit":{"value":[[2,3,1],[4,7,1],[2,-1,5]],"text":"[[2, 3, 1], [4, 7, 1], [2, -1, 5]]"}
+}

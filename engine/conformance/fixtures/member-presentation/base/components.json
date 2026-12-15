@@ -56,6 +56,7 @@
         {"name":"floor","type":"INTEGER"},
         {"name":"points","type":"POSITIONS"},
         {"name":"trail","type":"POSITIONS","optional":true},
+        {"name":"outline","type":"POSITIONS","optional":true},
         {"name":"pad","type":"BOX","optional":true},
         {"name":"volume","type":"BOX","optional":true},
         {"name":"rows","type":"RECORDS","fields":[
@@ -69,7 +70,8 @@
       ],
       "presentation": {"members":[
         {"name":"floor","facts":{"appliesWhen":{"member":"profile","words":["bowl"]}}},
-        {"name":"points","facts":{"appliesWhen":{"member":"flag","words":["yes"]},"closedWhen":{"member":"profile","words":["hill","bowl"]}}},
+        {"name":"points","facts":{"appliesWhen":{"member":"flag","words":["yes"]},"closedWhen":{"member":"profile","words":["hill","bowl"]},"footprint":true}},
+        {"name":"outline","facts":{"footprint":true}},
         {"name":"pad","facts":{"footprint":true}},
         {"name":"rows","fields":[
           {"name":"pad","facts":{"footprint":true}},

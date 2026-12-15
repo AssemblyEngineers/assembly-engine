@@ -103,7 +103,11 @@ class MemberPresentationConformanceTest {
     JsonValue expected = read(directory.resolve("expected.json"));
     switch (fixture) {
       case CHECKPOINT -> checkpoint(site, directory, input, object(expected), jars);
-      case CONDITION_INSPECTOR, FOOTPRINT -> terrain(fixture, site, input, expected, jars);
+      case CONDITION_INSPECTOR -> terrain(fixture, site, input, expected, jars);
+      case FOOTPRINT -> {
+        terrain(fixture, site, input, expected, jars);
+        PositionsFootprintReplay.verify(site, directory.resolve("positions.json"));
+      }
       case EDITOR -> editor(site, input, expected, jars);
       case KERNEL, UNBOUND, WIRE -> wire(fixture, directory, site, input, expected, jars);
     }

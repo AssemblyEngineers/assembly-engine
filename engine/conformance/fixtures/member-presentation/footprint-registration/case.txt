@@ -1,1 +1,1 @@
-Refuse a footprint on a non-BOX member or field and locate the affected declaration. `R-PRESENT-12`
+Refuse footprints on other member and field types and locate the affected declaration. A positions list is still an invalid record field. `R-PRESENT-12`

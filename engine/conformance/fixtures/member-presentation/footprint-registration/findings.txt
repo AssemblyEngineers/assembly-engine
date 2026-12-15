@@ -1,2 +1,3 @@
 AE8014 invalid_member_presentation fixture.terrain.jar terrain.floor
 AE8014 invalid_member_presentation fixture.terrain.jar terrain.rows.edge
+AE8014 field_type fixture.terrain.jar terrain

@@ -58,7 +58,9 @@ using a written or defaulted choice. The neutrality case compares the ordinary b
 lowerer with and without the terrain kind's presentation, using the same written design.
 
 The footprint cases model registration and compare wire facts, editor mode and edits for
-marked and unmarked boxes, at member scope and within a record row.
+marked and unmarked boxes, at member scope and within a record row. The packaged serve
+test uses `footprint/positions.json` to check marked and ordinary position triples and
+round-trip a horizontal edit through the printer.
 
 ## Cases
 
@@ -71,7 +73,7 @@ marked and unmarked boxes, at member scope and within a record row.
 | `condition-registration` | `R-PRESENT-8`, `R-PRESENT-9`, `R-PRESENT-10` |
 | `defaults` | `R-PRESENT-3` |
 | `editor` | `R-PRESENT-6`, `R-LSP-95`, `R-LSP-173`, `R-SHAPE-37` |
-| `footprint` | `R-SERVE-162`, `R-SERVE-163`, `R-SERVE-164` |
+| `footprint` | `R-PRESENT-12`, `R-SERVE-162`, `R-SERVE-163`, `R-SERVE-164` |
 | `footprint-registration` | `R-PRESENT-12` |
 | `kernel` | `R-SERVE-157`, `R-LSP-24`, `R-SERVE-33` |
 | `lowering` | `R-PRESENT-4`, `R-PRESENT-5` |

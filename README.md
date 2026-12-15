@@ -38,10 +38,20 @@ Format and verify the build from `engine/`.
 
 ## Building an extension
 
-The [Earthworks extension](https://github.com/AssemblyEngineers/assembly-earthworks) shows
-how to depend on `org.assemblyengine:extension-api:0.5.22` and
-`org.assemblyengine:authoring-api:0.2.3` from GitHub Packages. Keep both dependencies
-on the compile classpath. The Engine supplies their classes at runtime.
+Use `org.assemblyengine:extension-api:0.5.23` to register kinds and lower elements,
+and `org.assemblyengine:authoring-api:0.2.3` for tools and solvers. Both are
+available from GitHub Packages. Keep the API dependencies on the compile classpath.
+The Engine supplies their classes at runtime.
+Set `api` in `component.json` to the extension API level the component requires. Engine
+0.5.23 accepts components declaring 0.5.22 and earlier 0.5 patches.
+
+To present a ground outline, attach `MemberPresentation.builder().footprint().build()`
+to a `POSITIONS` member on an element or part kind and declare that the component
+requires `0.5.23`. An editor uses the X/Z coordinates as the horizontal footprint
+and preserves each written Y. `closedWhen` still controls when the outline closes.
+On a `BOX` member or record field, the same flag preserves both written Y bounds.
+The [members response schema](contracts/schemas/serve-members.schema.json) defines
+the wire flag.
 
 For local integration, run `./gradlew publishAllPublicationsToStagingRepository` from
 `engine/`. This writes the modules, POMs, source and Javadoc jars to

@@ -1,3 +1,4 @@
-- Emit `footprint: true` only for marked BOX members and fields, including an unwritten marked member with `value: null`. Omit it from unmarked boxes. `R-SERVE-162`
+- Emit `footprint: true` for marked BOX members and fields and marked POSITIONS members, including unwritten members with `value: null`. Omit it from unmarked declarations. `R-SERVE-162`
 - Give footprints no height grips or Change height action; give unmarked boxes both. `R-SERVE-163`
 - Move the x and z edges without changing either y bound of the member or field's written footprint. `R-SERVE-164`
+- Serve all three coordinates of marked and ordinary positions. Print a horizontal edit of a marked positions member with each submitted Y preserved. A footprint can coexist with a closure condition or stand alone. `R-PRESENT-12`

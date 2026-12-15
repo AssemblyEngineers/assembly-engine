@@ -15,6 +15,14 @@ import java.util.Optional;
 /// paragraph separators, or leading or trailing spaces. Label limits also apply to group and choice
 /// labels, and the description limit also applies to choice descriptions.
 ///
+/// Footprints are an opt-in editor orientation. For a [Member.Type#BOX] on an element or part,
+/// including a box field in a record, the editor uses the X/Z bounds and preserves both written Y
+/// bounds. Since extension API 0.5.23, a [Member.Type#POSITIONS] member of an element or part kind
+/// can use its X/Z coordinates as the horizontal footprint. The editor preserves each position's
+/// written Y. Orientation is independent of whether the positions form an open or closed outline,
+/// including [#closedWhen()]. The flag leaves the written XYZ values and their ordinary reads
+/// intact.
+///
 /// @param label display name, up to 80 code points
 /// @param singular display name for one entry of an element or part list, up to 80 code points
 /// @param description help text, up to 240 code points
@@ -31,8 +39,7 @@ import java.util.Optional;
 ///   choice order
 /// @param appliesWhen editor condition for whether an element or part member or field applies
 /// @param closedWhen editor condition for showing a positions member as a closed outline
-/// @param footprint whether to edit an element or part box as an x-z footprint while preserving its
-///   written y extent
+/// @param footprint whether the editor uses the horizontal footprint of a supported declaration
 /// @param coordinate world axis for an integer or exact number on an element or part
 /// @param inherits setting of the same component to read when an optional integer, exact number or
 ///   choice is absent. The setting must match the member type and all its choice words must occur
@@ -248,7 +255,7 @@ public record MemberPresentation(
   /// @param choices display facts keyed by declared choice words
   /// @param appliesWhen condition for the member or field to apply in the editor
   /// @param closedWhen condition for showing a positions member as a closed outline
-  /// @param footprint whether to show a box as an x-z footprint in the editor
+  /// @param footprint whether the editor uses the horizontal footprint of a supported declaration
   /// @throws NullPointerException if any optional, the choice list or any choice fact is null
   public MemberPresentation(
       Optional<String> label,
@@ -383,7 +390,9 @@ public record MemberPresentation(
       return this;
     }
 
-    /// Presents a box as an x-z footprint while preserving its written y extent.
+    /// Presents a [Member.Type#BOX] or kind-level [Member.Type#POSITIONS] as a horizontal
+    /// footprint. The editor preserves both written Y bounds of a box or the written Y of each
+    /// position. The positions can be open or closed, independently of this flag.
     ///
     /// @return this builder
     public Builder footprint() {

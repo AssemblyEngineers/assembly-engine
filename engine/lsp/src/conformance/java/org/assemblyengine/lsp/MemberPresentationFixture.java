@@ -37,7 +37,7 @@ final class MemberPresentationFixture {
   private MemberPresentationFixture() {}
 
   static Map<String, byte[]> compile(Path base, Path scratch) throws IOException {
-    return compile(base, scratch, "0.5.16");
+    return compile(base, scratch, "0.5.23");
   }
 
   /// Compiles every catalog component into a jar that declares the given extension API level.

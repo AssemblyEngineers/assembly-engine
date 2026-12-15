@@ -1,2 +1,2 @@
 - A nonapplicable floor still offsets the lowered form and a nonapplicable record field still reads as written. Closing an editor outline adds no point to the source. Missing required members and fields remain binding findings when their conditions are false. `R-PRESENT-11`
-- The marked box member and record field retain all written coordinates on ordinary reads with or without presentation. `R-PRESENT-12`
+- Marked positions, the marked box member and the marked box field retain all written coordinates on ordinary reads with or without presentation. `R-PRESENT-12`
