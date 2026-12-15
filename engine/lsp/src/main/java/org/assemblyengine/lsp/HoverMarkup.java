@@ -16,7 +16,8 @@ final class HoverMarkup {
   /// Markdown: the signature as a code block, then prose, lists, the example and references.
   private static String markdown(HoverDoc doc) {
     var text = new StringBuilder();
-    text.append("```ae\n").append(doc.title()).append("\n```\n\n").append(doc.summary());
+    text.append("```ae\n").append(doc.title()).append("\n```");
+    if (!doc.summary().isEmpty()) text.append("\n\n").append(doc.summary());
     doc.presentation().ifPresent(presentation -> text.append("\n\n").append(escape(presentation)));
     for (HoverSection section : doc.sections()) {
       text.append("\n\n").append(section.heading()).append(":\n");
@@ -37,7 +38,8 @@ final class HoverMarkup {
   /// Plain text: the same parts with the Markdown marks removed and the example indented.
   private static String plain(HoverDoc doc) {
     var text = new StringBuilder();
-    text.append(doc.title()).append("\n\n").append(strip(doc.summary()));
+    text.append(doc.title());
+    if (!doc.summary().isEmpty()) text.append("\n\n").append(strip(doc.summary()));
     doc.presentation().ifPresent(presentation -> text.append("\n\n").append(presentation));
     for (HoverSection section : doc.sections()) {
       text.append("\n\n").append(section.heading()).append(':');

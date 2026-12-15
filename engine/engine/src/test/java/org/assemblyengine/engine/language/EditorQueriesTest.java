@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.core.Cause;
@@ -119,13 +121,15 @@ class EditorQueriesTest {
 
   @Test
   void hoverShowsTheAuthorsLabelAndDescriptionOfAMemberAndOfARecordField() {
-    String source = "road route { depth = 3 rows = [{ rise = 1 }] }";
-    var fields = List.of(new EditorResult.Field("rise", "INTEGER", true, List.of()));
+    String source = "road route { depth = 3 rows = [{ rise = 1 edge = open }] }";
+    var fields =
+        List.of(
+            new EditorResult.Field("rise", "INTEGER", true, List.of()),
+            new EditorResult.Field("edge", "CHOICE", false, List.of("open", "closed")));
     var depth =
         new EditorResult.MemberPresentation(facts("Depth", "How deep <b>it</b> goes."), Map.of());
     var rows =
-        new EditorResult.MemberPresentation(
-            new JsonObject(Map.of()), Map.of("rise", facts("Rise", "Rise at the origin.")));
+        new EditorResult.MemberPresentation(new JsonObject(Map.of()), Map.of("rise", riseFacts()));
     var presentation =
         new EditorResult.Presentation(Map.of("depth", depth, "rows", rows), List.of());
     var road =
@@ -156,12 +160,33 @@ class EditorQueriesTest {
     var queries = new EditorQueries(result);
 
     var member = queries.hover("a.ae", source.indexOf("depth") + 1).orElseThrow().doc();
-    var field = queries.hover("a.ae", source.indexOf("rise") + 1).orElseThrow().doc();
+    int rise = source.indexOf("rise");
+    var field = queries.hover("a.ae", rise + 1).orElseThrow();
 
     assertEquals("Depth | depth: INTEGER (optional)", member.title());
     assertEquals(Optional.of("How deep <b>it</b> goes."), member.presentation());
-    assertEquals("Rise | rise: INTEGER (optional)", field.title());
-    assertEquals(Optional.of("Rise at the origin."), field.presentation());
+    assertEquals(new EditorQuery.Range("a.ae", rise, rise + "rise".length()), field.range());
+    assertEquals("Rise | rise: INTEGER (optional)", field.doc().title());
+    assertEquals(
+        Optional.of(
+            "Rise at the origin.\n\nWrite a positive whole number (blocks).\n\n"
+                + "Applies when edge is closed."),
+        field.doc().presentation());
+  }
+
+  private static JsonObject riseFacts() {
+    return new JsonObject(
+        Map.of(
+            "label", new JsonString("Rise"),
+            "description", new JsonString("Rise at the origin."),
+            "minimum", new JsonInteger(1),
+            "maximum", new JsonInteger(Long.MAX_VALUE),
+            "unit", new JsonString("blocks"),
+            "appliesWhen",
+                new JsonObject(
+                    Map.of(
+                        "member", new JsonString("edge"),
+                        "words", new JsonArray(List.of(new JsonString("closed")))))));
   }
 
   private static JsonObject facts(String label, String description) {
@@ -260,7 +285,8 @@ class EditorQueriesTest {
         overview.indexOf("zeta (required)") < overview.indexOf("alpha (required)"), overview);
     assertTrue(overview.contains("six (required)"), overview);
     assertFalse(overview.contains("seven"), overview);
-    assertTrue(overview.contains("More members: 1."), overview);
+    assertTrue(
+        overview.contains("9 members in all. Use completion to see what you can add."), overview);
     assertEquals(Optional.empty(), doc.example());
     assertEquals(
         names.stream().sorted().toList(),

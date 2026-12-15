@@ -155,14 +155,15 @@ final class HoverDocs {
                   .toList()));
     }
 
-    String source = "An element kind registered by `" + component + "`.";
     String summary =
         kind.docs()
             .map(docs -> "From `" + component + "`: " + docs.summary())
             .orElseGet(() ->
                 presented
-                    ? source
-                    : source
+                    ? ""
+                    : "An element kind registered by `"
+                        + component
+                        + "`."
                         + " The component gives no description of it, so what follows is only what"
                         + " the engine reads from its registration; what each member means is the"
                         + " component's to say.");
@@ -219,7 +220,10 @@ final class HoverDocs {
         registered
             .map(kind -> extensionMemberMeaning(kind, name, facts))
             .orElseGet(() -> kernelMemberMeaning(path, block, name));
-    String syntax = presented ? MemberHelp.syntax(type) : "Takes " + Explainer.typeText(type) + ".";
+    MemberHelp.ValueHelp help =
+        presented
+            ? MemberHelp.valueHelp(facts, type)
+            : new MemberHelp.ValueHelp("Takes " + Explainer.typeText(type) + ".", Optional.empty());
     List<String> words = queries.choices(path, block).getOrDefault(name, List.of());
     var sections = new ArrayList<HoverSection>();
     if (type.equals("CHOICE") && !(presented && MemberHelp.hasChoiceHelp(facts))) {
@@ -245,12 +249,12 @@ final class HoverDocs {
     var doc =
         new HoverDoc(
             memberTitle(name, type, optional ? "optional" : "required", facts),
-            meaning + syntax,
+            (meaning + help.syntax()).stripTrailing(),
             sections,
             Optional.empty(),
             notes,
             List.of(),
-            presented ? MemberHelp.detail(facts, type, words) : facts.text("description"));
+            presented ? MemberHelp.detail(facts, words, help) : facts.text("description"));
     return Optional.of(new EditorQuery.Hover(doc, range(path, token.start(), token.end())));
   }
 
@@ -344,20 +348,22 @@ final class HoverDocs {
             Objects.requireNonNull(facts.fields().get(token.spelling())), Map.of());
     return queries.recordFields(path, block).getOrDefault(name, List.of()).stream()
         .filter(field -> field.name().equals(token.spelling()))
-        .map(field ->
-            new HoverDoc(
-                memberTitle(
-                    field.name(),
-                    field.type(),
-                    field.optional() ? "optional" : "required",
-                    fieldFacts),
-                MemberHelp.syntax(field.type()),
-                List.of(),
-                Optional.empty(),
-                List.of(),
-                List.of(),
-                MemberHelp.detail(fieldFacts, field.type(), field.choices())))
+        .map(field -> fieldDoc(field, fieldFacts))
         .findFirst();
+  }
+
+  /// A field's own presentation guides writing its value within the row.
+  private static HoverDoc fieldDoc(
+      EditorResult.Field field, EditorResult.MemberPresentation facts) {
+    MemberHelp.ValueHelp help = MemberHelp.valueHelp(facts, field.type());
+    return new HoverDoc(
+        memberTitle(field.name(), field.type(), field.optional() ? "optional" : "required", facts),
+        help.syntax(),
+        List.of(),
+        Optional.empty(),
+        List.of(),
+        List.of(),
+        MemberHelp.detail(facts, field.choices(), help));
   }
 
   /// Recognizes a name followed by an equals sign at the top level of a single row.

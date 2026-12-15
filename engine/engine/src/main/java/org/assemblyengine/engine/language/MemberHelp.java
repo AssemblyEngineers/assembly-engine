@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.language;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,12 +15,19 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.EditorResult.Kind;
 import org.assemblyengine.engine.core.EditorResult.MemberPresentation;
 import org.assemblyengine.engine.core.EditorResult.Presentation;
+import org.assemblyengine.engine.language.syntax.Numbers;
 import org.jspecify.annotations.Nullable;
 
 /// Formats captured presentation for the hover's plain author-text field.
 final class MemberHelp {
   private static final int MEMBER_LIMIT = 8;
   private static final int CHOICE_LIMIT = 6;
+  private static final BigInteger INT_MIN = BigInteger.valueOf(Integer.MIN_VALUE);
+  private static final BigInteger INT_MAX = BigInteger.valueOf(Integer.MAX_VALUE);
+
+  /// Syntax can be used in the hover summary. Guidance may contain authored units and belongs in
+  /// the plain-text presentation, including when it can describe the syntax on its own.
+  record ValueHelp(String syntax, Optional<String> guidance) {}
 
   private MemberHelp() {}
 
@@ -57,9 +65,8 @@ final class MemberHelp {
         remaining--;
       }
     }
-    int omitted = members.size() - MEMBER_LIMIT;
-    if (omitted > 0) {
-      text.add("More members: " + omitted + ". Use completion to see their names.");
+    if (members.size() > MEMBER_LIMIT) {
+      text.add(members.size() + " members in all. Use completion to see what you can add.");
     }
     return text.length() == 0 ? Optional.empty() : Optional.of(text.toString());
   }
@@ -75,11 +82,12 @@ final class MemberHelp {
     facts.text("description").or(() -> legacyDescription(kind, name)).ifPresent(text::add);
     List<String> words = kind.choices().getOrDefault(name, List.of());
     if (words.isEmpty()) {
-      text.add(syntax(type));
+      ValueHelp help = valueHelp(facts, type);
+      if (!help.syntax().isEmpty()) text.add(help.syntax());
+      help.guidance().ifPresent(text::add);
     } else {
       text.add("Write one of these words without quotes.").add(choices(facts, words));
     }
-    numericGuidance(facts, type).ifPresent(text::add);
     applicability(facts).ifPresent(text::add);
     return text.toString();
   }
@@ -94,11 +102,11 @@ final class MemberHelp {
   }
 
   /// Keeps the description in its own paragraph, followed by facts that help write the value.
-  static Optional<String> detail(MemberPresentation facts, String type, List<String> words) {
+  static Optional<String> detail(MemberPresentation facts, List<String> words, ValueHelp help) {
     var text = new StringJoiner("\n\n");
     facts.text("description").ifPresent(text::add);
     if (hasChoiceHelp(facts) && !words.isEmpty()) text.add(choices(facts, words));
-    numericGuidance(facts, type).ifPresent(text::add);
+    help.guidance().ifPresent(text::add);
     applicability(facts).ifPresent(text::add);
     return text.length() == 0 ? Optional.empty() : Optional.of(text.toString());
   }
@@ -116,29 +124,93 @@ final class MemberHelp {
               + text(row, "label").map(label -> " (" + label + ")").orElse("")
               + text(row, "description").map(description -> ": " + description).orElse(""));
     }
-    int omitted = words.size() - CHOICE_LIMIT;
-    if (omitted > 0) text.add("More choices: " + omitted + ". Use completion to see their words.");
+    if (words.size() > CHOICE_LIMIT)
+      text.add("Use completion to see all " + words.size() + " choices.");
     return text.toString();
   }
 
-  /// The registered limits are suggestions, including when they describe each entry of a list.
-  private static Optional<String> numericGuidance(MemberPresentation facts, String type) {
-    Optional<String> minimum = bound(facts, "minimum");
-    Optional<String> maximum = bound(facts, "maximum");
-    Optional<String> unit = facts.text("unit");
+  /// Presentation bounds guide how to write a value. They do not establish what a kind can build.
+  static ValueHelp valueHelp(MemberPresentation facts, String type) {
+    String minimum = bound(facts, "minimum");
+    String maximum = bound(facts, "maximum");
+    String unit = facts.text("unit").orElse("");
+    boolean storageFloor = storageEdge(minimum, maximum, Integer.MIN_VALUE, Long.MIN_VALUE);
+    boolean storageCeiling = storageEdge(maximum, minimum, Integer.MAX_VALUE, Long.MAX_VALUE);
+    if (storageFloor) minimum = "";
+    if (storageCeiling) maximum = "";
+    if ((storageFloor || storageCeiling) && maximum.isEmpty() && describesMinimum(type, minimum)) {
+      return new ValueHelp("", Optional.of(ordinaryNumber(type, minimum, unit)));
+    }
     String scope = type.equals("INTEGERS") ? " per entry" : "";
-    String units = unit.map(value -> " " + value).orElse("");
-    if (minimum.isPresent() && maximum.isPresent()) {
-      return Optional.of(
-          "Suggested range" + scope + ": " + minimum.get() + " to " + maximum.get() + units + ".");
+    return new ValueHelp(syntax(type), limits(minimum, maximum, unit, scope));
+  }
+
+  /// Integral ratios are captured as integer spellings. A narrow endpoint is still meaningful if
+  /// the opposite bound falls outside that storage range, or if both bounds name the same value.
+  private static boolean storageEdge(String bound, String opposite, int narrow, long wide) {
+    if (bound.equals(opposite)) return false;
+    return bound.equals(Long.toString(wide))
+        || (bound.equals(Integer.toString(narrow))
+            && (opposite.isEmpty() || fitsIntRange(opposite)));
+  }
+
+  /// A fraction can cross a storage endpoint even when its rounded value fits.
+  private static boolean fitsIntRange(String bound) {
+    return Numbers.reduced(bound)
+        .map(value ->
+            value.numerator().compareTo(INT_MIN.multiply(value.denominator())) >= 0
+                && value.numerator().compareTo(INT_MAX.multiply(value.denominator())) <= 0)
+        .orElse(false);
+  }
+
+  /// A positive whole number starts at one, but a positive exact number can be smaller than one.
+  private static boolean describesMinimum(String type, String minimum) {
+    return minimum.isEmpty()
+        || minimum.equals("0")
+        || (!type.equals("NUMBER") && minimum.equals("1"));
+  }
+
+  /// Keeps units in the same instruction when the remaining bound can be spelled in words.
+  private static String ordinaryNumber(String type, String minimum, String unit) {
+    boolean list = type.equals("INTEGERS");
+    String units = units(unit, list ? " per entry" : "");
+    if (type.equals("NUMBER")) {
+      return minimum.equals("0")
+          ? "Write a nonnegative number" + units + " as an integer, decimal or fraction."
+          : "Write an integer, decimal or fraction" + units + ".";
     }
-    if (minimum.isPresent()) {
-      return minimum.map(value -> "Suggested minimum" + scope + ": " + value + units + ".");
+    String sign =
+        switch (minimum) {
+          case "0" -> "nonnegative ";
+          case "1" -> "positive ";
+          default -> "";
+        };
+    String spelling =
+        list
+            ? "Write a list of " + sign + "whole numbers in brackets"
+            : "Write a " + sign + "whole number";
+    String negative = sign.isEmpty() ? ", with a minus sign for negative values" : "";
+    return spelling + units + negative + ".";
+  }
+
+  /// A supplied unit still applies when there is no explicit lower or upper limit to display.
+  private static Optional<String> limits(
+      String minimum, String maximum, String unit, String scope) {
+    String suffix = units(unit, "") + ".";
+    if (!minimum.isEmpty() && !maximum.isEmpty()) {
+      return Optional.of("Limits" + scope + ": " + minimum + " to " + maximum + suffix);
     }
-    if (maximum.isPresent()) {
-      return maximum.map(value -> "Suggested maximum" + scope + ": " + value + units + ".");
+    if (!minimum.isEmpty()) {
+      return Optional.of("Lower limit" + scope + ": " + minimum + suffix);
     }
-    return unit.map(value -> "Unit: " + value + ".");
+    if (!maximum.isEmpty()) {
+      return Optional.of("Upper limit" + scope + ": " + maximum + suffix);
+    }
+    return unit.isEmpty() ? Optional.empty() : Optional.of("Unit" + scope + ": " + unit + ".");
+  }
+
+  private static String units(String unit, String scope) {
+    return unit.isEmpty() ? "" : " (" + unit + scope + ")";
   }
 
   /// Uses the controller's design name and words. Long conditions are summarized without presenting
@@ -165,10 +237,10 @@ final class MemberHelp {
   }
 
   /// A rational bound is already written in exact design syntax.
-  private static Optional<String> bound(MemberPresentation facts, String key) {
+  private static String bound(MemberPresentation facts, String key) {
     return facts.facts().members().get(key) instanceof JsonInteger(long value)
-        ? Optional.of(Long.toString(value))
-        : facts.text(key);
+        ? Long.toString(value)
+        : facts.text(key).orElse("");
   }
 
   /// Retains the captured order so the same index can serve as the group's display order.
@@ -187,7 +259,7 @@ final class MemberHelp {
   }
 
   /// Describes the spelling only. Numeric and geometry examples could violate the kind's rules.
-  static String syntax(String type) {
+  private static String syntax(String type) {
     return switch (type) {
       case "BOX" -> "Write { min = [x, y, z] max = [x, y, z] }.";
       case "INTEGER" -> "Write an integer.";

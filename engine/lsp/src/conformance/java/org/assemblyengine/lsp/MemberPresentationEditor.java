@@ -42,6 +42,7 @@ record MemberPresentationEditor(EditorWorkspace workspace, EditorResult result, 
     JsonObject completion = completion(object(input, "completion"), element);
     checkKindHelp(element);
     checkChoiceHelp(assignment("mode", element).start());
+    checkBoundedMemberHelp(assignment("height", element).start());
     return new JsonObject(Map.of("hover", new JsonObject(hover), "completion", completion));
   }
 
@@ -57,6 +58,7 @@ record MemberPresentationEditor(EditorWorkspace workspace, EditorResult result, 
     assertEquals(range, markdown.members().get("range"));
 
     String text = hoverText(plain, "plaintext");
+    assertTrue(text.startsWith("profile <name> { ... }  (fixture.presentation)\n\nStyle\n"), text);
     assertInOrder(
         text,
         "Style",
@@ -67,7 +69,7 @@ record MemberPresentationEditor(EditorWorkspace workspace, EditorResult result, 
         "Shape",
         "height (optional)",
         "Height above the row origin.",
-        "Suggested range: 0 to 10 blocks.",
+        "Limits: 0 to 10 (blocks).",
         "Other members",
         "grade (optional)",
         "rows (required)",
@@ -77,7 +79,9 @@ record MemberPresentationEditor(EditorWorkspace workspace, EditorResult result, 
     assertFalse(text.contains("Example:"), text);
     assertFalse(text.contains("gives no description"), text);
     String markup = hoverText(markdown, "markdown");
-    assertTrue(markup.startsWith("```ae\nprofile <name> "), markup);
+    assertTrue(
+        markup.startsWith("```ae\nprofile <name> { ... }  (fixture.presentation)\n```\n\nStyle\n"),
+        markup);
     assertTrue(markup.contains("Keep the existing profile\\."), markup);
     assertTrue(markup.contains("Write a list of records in brackets"), markup);
   }
@@ -93,6 +97,27 @@ record MemberPresentationEditor(EditorWorkspace workspace, EditorResult result, 
         "• match");
     String markup = hoverText(hoverAt(offset, Initialize.Markup.MARKDOWN), "markdown");
     assertTrue(markup.contains("hold \\(Hold\\)\\: Keep the existing profile\\."), markup);
+  }
+
+  private void checkBoundedMemberHelp(int offset) {
+    var plain = hoverAt(offset, Initialize.Markup.PLAINTEXT);
+    var markdown = hoverAt(offset, Initialize.Markup.MARKDOWN);
+    String text = hoverText(plain, "plaintext");
+    assertInOrder(
+        text,
+        "height: INTEGER (optional)",
+        "Write an integer.",
+        "Height above the row origin.",
+        "Limits: 0 to 10 (blocks).");
+    String markup = hoverText(markdown, "markdown");
+    assertTrue(markup.contains("Limits\\: 0 to 10 \\(blocks\\)\\."), markup);
+    var range =
+        new JsonObject(
+            Map.of(
+                "start", position(source.position(offset)),
+                "end", position(source.position(offset + "height".length()))));
+    assertEquals(range, plain.members().get("range"));
+    assertEquals(range, markdown.members().get("range"));
   }
 
   private static void assertInOrder(String text, String... fragments) {
