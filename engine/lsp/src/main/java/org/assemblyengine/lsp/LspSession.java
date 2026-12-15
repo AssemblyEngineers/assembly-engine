@@ -20,6 +20,7 @@ final class LspSession {
   private final Channel channel;
   private final Operations operations;
   private final PendingRequests requests = new PendingRequests();
+  private final ColumnProbeRequests probes = new ColumnProbeRequests();
   private final AtomicReference<OutputState> outputState = new AtomicReference<>(new Healthy());
   private final Queue<CompletableFuture<?>> callbacks = new ConcurrentLinkedQueue<>();
   private State state = State.NEW;
@@ -101,6 +102,11 @@ final class LspSession {
 
     /// Starts a recognized request, or returns empty for an unknown method.
     Optional<CompletableFuture<Reply>> request(Call call) throws IOException;
+
+    /// Supplies the pure saved-input probe for a compile child, with its own execution lifetime.
+    default Optional<ColumnProbeRequests.Read> columnProbe() {
+      return Optional.empty();
+    }
 
     /// Requires fresh full text for the open buffers.
     void resynchronize() throws IOException;
@@ -291,15 +297,17 @@ final class LspSession {
   /// Registers an asynchronous editor request so cancellation can win before its reply.
   private void editorRequest(JsonRpc.Request request) throws IOException {
     JsonValue id = request.id();
-    Optional<CompletableFuture<JsonObject>> registered = requests.register(id);
+    var registered = requests.register(id);
     if (registered.isEmpty()) {
       channel.write(JsonRpc.error(id, -32600, "Invalid Request"));
       return;
     }
-    CompletableFuture<JsonObject> response = registered.orElseThrow();
+    var registration = registered.orElseThrow();
     callbacks.removeIf(CompletableFuture::isDone);
-    callbacks.add(response.thenAccept(this::writeAsync));
+    callbacks.add(registration.response().thenAccept(this::writeAsync));
     var call = new Call(request.method(), request.params());
+    if (startProbe(id, call, registration)) return;
+
     Optional<CompletableFuture<Reply>> answer = operations.request(call);
     if (answer.isEmpty()) {
       requests.fail(id, -32601, "Method not found");
@@ -309,16 +317,34 @@ final class LspSession {
         answer
             .orElseThrow()
             .handle((reply, failure) -> {
-              if (!requests.claim(id, response)) {
-                return null;
-              }
-              if (failure == null) {
-                response.complete(replyMessage(id, reply));
-              } else {
-                failAsync(new IOException("editor request failed", failure));
-              }
+              settle(id, registration, reply, failure);
               return null;
             }));
+  }
+
+  /// Attaches task cancellation before the reader can take another frame. The worker may finish
+  /// immediately, but only the reader may cancel or clear the registration.
+  private boolean startProbe(JsonValue id, Call call, PendingRequests.Registration registration) {
+    if (!ColumnProbeRequests.METHOD.equals(call.method())) return false;
+    var read = operations.columnProbe();
+    if (read.isEmpty()) return false;
+    registration.onCancel(
+        probes.submit(
+            call.params().orElse(JsonNull.NULL),
+            read.orElseThrow(),
+            (reply, failure) -> settle(id, registration, reply, failure)));
+    return true;
+  }
+
+  /// A stale completion may neither answer a reused id nor close its session.
+  private void settle(
+      JsonValue id, PendingRequests.Registration registration, Reply reply, Throwable failure) {
+    if (!requests.claim(id, registration)) return;
+    if (failure == null) {
+      registration.response().complete(replyMessage(id, reply));
+    } else {
+      failAsync(new IOException("editor request failed", failure));
+    }
   }
 
   /// Only editor and custom requests are gated during buffer resynchronization.
@@ -417,6 +443,7 @@ final class LspSession {
   /// Retires the reader's registrations before the workspace closes and settles its waiters.
   private synchronized void finishSession() {
     outputState.set(new Ended());
+    probes.stop();
     requests.clear();
     callbacks.clear();
   }

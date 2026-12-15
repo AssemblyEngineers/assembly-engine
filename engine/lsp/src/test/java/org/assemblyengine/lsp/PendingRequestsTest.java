@@ -14,8 +14,8 @@ class PendingRequestsTest {
     var requests = new PendingRequests();
     var first = new JsonInteger(1);
     var second = new JsonInteger(2);
-    var cancelled = requests.register(first).orElseThrow();
-    var other = requests.register(second).orElseThrow();
+    var cancelled = requests.register(first).orElseThrow().response();
+    var other = requests.register(second).orElseThrow().response();
 
     requests.cancel(first);
     requests.complete(first, JsonNull.NULL);
@@ -29,7 +29,7 @@ class PendingRequestsTest {
   void cancellationAfterCompletionOrForUnknownIdHasNoEffect() {
     var requests = new PendingRequests();
     var id = new JsonInteger(1);
-    var response = requests.register(id).orElseThrow();
+    var response = requests.register(id).orElseThrow().response();
 
     assertTrue(requests.register(id).isEmpty());
     requests.complete(id, JsonNull.NULL);

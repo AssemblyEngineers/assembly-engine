@@ -8,23 +8,41 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonValue;
 
 /// Arbitrates settlement of unanswered requests. A wire id may be reused after settlement, so
-/// asynchronous work must claim the response future allocated when it registered.
+/// asynchronous work must claim the exact registration allocated before it started.
 final class PendingRequests {
-  private final Map<JsonValue, CompletableFuture<JsonObject>> requests = new LinkedHashMap<>();
+  private final Map<JsonValue, Registration> requests = new LinkedHashMap<>();
 
-  /// Registers an id once and returns the future response for the output writer.
-  synchronized Optional<CompletableFuture<JsonObject>> register(JsonValue id) {
+  /// The reader alone attaches or cancels private work. Shared operations attach no action.
+  static final class Registration {
+    private final CompletableFuture<JsonObject> response = new CompletableFuture<>();
+    private Runnable cancelWork = () -> {};
+
+    CompletableFuture<JsonObject> response() {
+      return response;
+    }
+
+    void onCancel(Runnable cancelWork) {
+      this.cancelWork = cancelWork;
+    }
+
+    void cancelWork() {
+      cancelWork.run();
+    }
+  }
+
+  /// Registers an id once, before the reader dispatches its work.
+  synchronized Optional<Registration> register(JsonValue id) {
     if (requests.containsKey(id)) {
       return Optional.empty();
     }
-    var response = new CompletableFuture<JsonObject>();
-    requests.put(id, response);
-    return Optional.of(response);
+    var registration = new Registration();
+    requests.put(id, registration);
+    return Optional.of(registration);
   }
 
   /// Claims only this registration, leaving any newer use of its wire id pending.
-  synchronized boolean claim(JsonValue id, CompletableFuture<JsonObject> response) {
-    return requests.remove(id, response);
+  synchronized boolean claim(JsonValue id, Registration registration) {
+    return requests.remove(id, registration);
   }
 
   /// Discards unanswered registrations when the session ends.
@@ -34,7 +52,8 @@ final class PendingRequests {
 
   /// Completes the current registration for a wire id on the reader.
   void complete(JsonValue id, JsonValue result) {
-    take(id).ifPresent(response -> response.complete(JsonRpc.result(id, result)));
+    take(id)
+        .ifPresent(registration -> registration.response().complete(JsonRpc.result(id, result)));
   }
 
   /// Fails the current registration for a wire id on the reader.
@@ -44,16 +63,20 @@ final class PendingRequests {
 
   /// Answers the current registration with a wire error prepared on the reader.
   void fail(JsonValue id, JsonObject error) {
-    take(id).ifPresent(response -> response.complete(error));
+    take(id).ifPresent(registration -> registration.response().complete(error));
   }
 
-  /// Cancels only the request's response, leaving a shared compile available to other requests.
+  /// Claims the reply before interrupting work that belongs only to this registration.
   void cancel(JsonValue id) {
-    fail(id, -32800, "Request cancelled");
+    take(id)
+        .ifPresent(registration -> {
+          registration.cancelWork();
+          registration.response().complete(JsonRpc.error(id, -32800, "Request cancelled"));
+        });
   }
 
   /// Releases the registry before completing the future, which may write to the channel.
-  private synchronized Optional<CompletableFuture<JsonObject>> take(JsonValue id) {
+  private synchronized Optional<Registration> take(JsonValue id) {
     return Optional.ofNullable(requests.remove(id));
   }
 }

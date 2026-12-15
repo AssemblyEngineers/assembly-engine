@@ -25,8 +25,6 @@ import org.assemblyengine.workspace.Workspace;
 
 /// Connects session requests and full-text notifications to one editor workspace.
 final class EditorOperations implements LspSession.Operations, AutoCloseable {
-  private static final String COLUMN_PROBE = "ae/scene/probeColumns";
-
   private final EditorContext.Selection startup;
   private final Workspace.Threads threads;
   private final CompileReports reports;
@@ -180,8 +178,7 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
     }
     if (acceptsSceneRequests()
         && (call.method().equals("ae/scene/designCells")
-            || call.method().equals("ae/scene/tiles")
-            || call.method().equals(COLUMN_PROBE))) {
+            || call.method().equals("ae/scene/tiles"))) {
       return Optional.of(scene(call, workspace));
     }
     Optional<Reply> context = ContextRequests.answer(call, workspace);
@@ -298,20 +295,25 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
         method.wireName(), query, active.workspace(), result, active.hover());
   }
 
-  /// The saved column probe is independent of the ordered editor view.
+  /// Hands the reader a saved-input operation that neither captures a view nor joins a compile.
+  @Override
+  public Optional<ColumnProbeRequests.Read> columnProbe() {
+    if (!acceptsSceneRequests()) return Optional.empty();
+    var engine = workspace().engine();
+    return Optional.of(params -> sceneReply(engine.probeColumns(params)));
+  }
+
+  /// Scene tiles and design cells retain the editor view taken on the reader.
   private CompletableFuture<Reply> scene(Call call, EditorWorkspace workspace) {
     var params = call.params().orElse(JsonNull.NULL);
-    Supplier<RetainedCompile> retained =
-        call.method().equals(COLUMN_PROBE) ? () -> RetainedCompile.NONE : captureCompile(workspace);
+    Supplier<RetainedCompile> retained = captureCompile(workspace);
     return CompletableFuture.supplyAsync(
         () -> {
           try {
             SceneReply reply =
-                switch (call.method()) {
-                  case COLUMN_PROBE -> workspace.engine().probeColumns(params);
-                  case "ae/scene/tiles" -> workspace.engine().sceneTiles(params, retained);
-                  default -> workspace.engine().designCells(params, retained);
-                };
+                call.method().equals("ae/scene/tiles")
+                    ? workspace.engine().sceneTiles(params, retained)
+                    : workspace.engine().designCells(params, retained);
             return sceneReply(reply);
           } catch (IOException failure) {
             throw new CompletionException(failure);

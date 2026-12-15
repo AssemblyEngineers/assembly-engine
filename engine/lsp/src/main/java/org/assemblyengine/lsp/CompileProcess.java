@@ -188,6 +188,11 @@ final class CompileProcess {
       return operations.request(call);
     }
 
+    @Override
+    public Optional<ColumnProbeRequests.Read> columnProbe() {
+      return operations.columnProbe();
+    }
+
     // The front marks the documents as waiting when it relays a body that is not JSON, so it is
     // told the state after every resynchronization, whatever it was before.
     @Override
