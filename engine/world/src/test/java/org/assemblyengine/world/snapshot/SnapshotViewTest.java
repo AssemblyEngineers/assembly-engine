@@ -8,14 +8,17 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.Biomes;
 import org.assemblyengine.sync.protocol.ChunkPos;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Snapshot;
 import org.assemblyengine.sync.protocol.SnapshotChunk;
+import org.assemblyengine.sync.protocol.SnapshotRuns;
 import org.assemblyengine.world.WorldData;
 import org.assemblyengine.world.WorldFault;
 import org.junit.jupiter.api.Test;
@@ -24,6 +27,9 @@ import org.junit.jupiter.api.Test;
 /// a cell falls in, the chunks of a box that has negative coordinates, the tile of a tiled snapshot
 /// that holds a cell, and the cells that are unknown rather than air.
 class SnapshotViewTest {
+  // A chunk of this height has 2^63 cells, so the last cell has index Long.MAX_VALUE.
+  private static final long SIGNED_CELL_HEIGHT = 1L << 55;
+
   // The box is the chunks [-1, -1], [0, -1], [-1, 0] and [0, 0], in that order, 16 layers from y 0.
   // Chunk [-1, 0] holds air at its first cell, stone in the other 255 cells of its first layer,
   // dirt in the first cell of its second layer and air in the rest. Chunk [0, 0] is unsafe.
@@ -161,17 +167,17 @@ class SnapshotViewTest {
   // Three tiles in key order whose chunks, taken tile by tile, are not: the first tile is a column
   // of the chunks [0, 0] and [0, 1], and the second the chunk [1, 0]. The third, [3, 0], leaves the
   // chunk [2, 0] in no tile.
-  private final SnapshotView tiled =
-      new SnapshotView(
-          new TiledSnapshot(
-              "minecraft:overworld",
-              0,
-              0,
-              16,
-              List.of(
-                  WorldData.snapshot(0, 0, 1, 2, List.of(filled(0, 0, STONE), filled(0, 1, DIRT))),
-                  WorldData.snapshot(1, 0, 1, 1, List.of(filled(1, 0, DIRT))),
-                  WorldData.snapshot(3, 0, 1, 1, List.of(WorldData.unsafe(3, 0))))));
+  private final TiledSnapshot tiles =
+      new TiledSnapshot(
+          "minecraft:overworld",
+          0,
+          0,
+          16,
+          List.of(
+              WorldData.snapshot(0, 0, 1, 2, List.of(filled(0, 0, STONE), filled(0, 1, DIRT))),
+              WorldData.snapshot(1, 0, 1, 1, List.of(filled(1, 0, DIRT))),
+              WorldData.snapshot(3, 0, 1, 1, List.of(WorldData.unsafe(3, 0)))));
+  private final SnapshotView tiled = new SnapshotView(tiles);
 
   private static SnapshotChunk filled(int cx, int cz, Content content) {
     return new SnapshotChunk.Ok(
@@ -179,11 +185,27 @@ class SnapshotViewTest {
   }
 
   @Test
-  void aCellOfATiledSnapshotHasTheContentOfTheTileThatHoldsItsChunk() {
-    assertEquals(Optional.of(STONE), tiled.read(new Position(0, 0, 0)));
-    assertEquals(Optional.of(DIRT), tiled.read(new Position(15, 15, 16)));
-    assertEquals(Optional.of(DIRT), tiled.read(new Position(16, 0, 15)));
-    assertEquals(Optional.of(DIRT), tiled.contentAt(new Position(31, 15, 0)));
+  void anInterruptibleViewFindsTheTileThatHoldsEachChunk() throws InterruptedException {
+    var probeView = SnapshotView.interruptibly(tiles);
+
+    assertEquals(Optional.of(STONE), probeView.read(new Position(0, 0, 0)));
+    assertEquals(Optional.of(DIRT), probeView.read(new Position(15, 15, 16)));
+    assertEquals(Optional.of(DIRT), probeView.read(new Position(16, 0, 15)));
+    assertEquals(Optional.of(DIRT), probeView.contentAt(new Position(31, 15, 0)));
+  }
+
+  @Test
+  void onlyTheInterruptibleFactoryConsumesAnInterrupt() {
+    Thread.currentThread().interrupt();
+    try {
+      var ordinary = new SnapshotView(tiles);
+      assertEquals(Optional.of(STONE), ordinary.read(new Position(0, 0, 0)));
+      assertTrue(Thread.currentThread().isInterrupted());
+      assertThrows(InterruptedException.class, () -> SnapshotView.interruptibly(tiles));
+      assertFalse(Thread.currentThread().isInterrupted());
+    } finally {
+      Thread.interrupted();
+    }
   }
 
   @Test
@@ -250,5 +272,81 @@ class SnapshotViewTest {
     assertTrue(low.knows(box(0, -64, 0, 0, -49, 0)));
     assertFalse(low.knows(box(0, -65, 0, 0, -64, 0)));
     assertFalse(low.knows(box(0, -64, 0, 0, -48, 0)));
+  }
+
+  @Test
+  void readsTheLastCellWhenOnlyTheExclusiveEndExceedsLongMax() {
+    var tall = new SnapshotView(singleChunk(0, SIGNED_CELL_HEIGHT, Long.MAX_VALUE, 1));
+    long top = SIGNED_CELL_HEIGHT - 1;
+
+    assertEquals(Optional.of(AIR), tall.read(new Position(0, 0, 0)));
+    assertEquals(Optional.of(AIR), tall.contentAt(new Position(14, top, 15)));
+    assertEquals(Optional.of(STONE), tall.read(new Position(15, top, 15)));
+    assertEquals(Optional.empty(), tall.read(new Position(0, top + 1, 0)));
+  }
+
+  @Test
+  void readsAtAndAcrossRunStartsBeyondTheSignedCellRange() {
+    long floor = -64;
+    long height = SIGNED_CELL_HEIGHT + 16;
+    // The third run starts at cell 143 of the first layer beyond the signed range.
+    var tall = new SnapshotView(singleChunk(floor, height, Long.MAX_VALUE, 144, 3953));
+    long firstWideLayer = floor + SIGNED_CELL_HEIGHT;
+
+    assertEquals(Optional.of(AIR), tall.read(new Position(0, floor, 0)));
+    assertEquals(Optional.of(STONE), tall.contentAt(new Position(15, firstWideLayer - 1, 15)));
+    assertEquals(Optional.of(STONE), tall.read(new Position(0, firstWideLayer, 0)));
+    assertEquals(Optional.of(STONE), tall.read(new Position(14, firstWideLayer, 8)));
+    assertEquals(Optional.of(DIRT), tall.contentAt(new Position(15, firstWideLayer, 8)));
+    assertEquals(Optional.of(DIRT), tall.read(new Position(15, floor + height - 1, 15)));
+    assertEquals(Optional.empty(), tall.read(new Position(0, floor + height, 0)));
+  }
+
+  @Test
+  void readsBiomeRunsBeyondTheSignedBiomeCellRange() {
+    // A chunk has four biome cells per world layer when counted over its full height.
+    long firstWideLayer = 1L << 61;
+    long height = firstWideLayer + 16;
+    String plains = "minecraft:plains";
+    String ocean = "minecraft:ocean";
+    String forest = "minecraft:forest";
+    var biomes =
+        new Biomes(
+            List.of(plains, ocean, forest),
+            List.of(
+                new SnapshotChunk.Run(0, Long.MAX_VALUE),
+                new SnapshotChunk.Run(1, 3),
+                new SnapshotChunk.Run(2, 62)));
+    // 64 runs of Long.MAX_VALUE leave 64 cells before the last 16 layers of blocks.
+    var runs = SnapshotRuns.of(65, run -> run % 2, run -> run < 64 ? Long.MAX_VALUE : 4160);
+    var chunk =
+        new SnapshotChunk.Ok(new ChunkPos(0, 0), List.of(AIR, STONE), runs, Optional.of(biomes));
+    var tall = new SnapshotView(singleChunk(0, height, chunk));
+
+    assertEquals(Optional.of(plains), tall.biomeAt(new Position(0, 0, 0)));
+    assertEquals(Optional.of(ocean), tall.biomeAt(new Position(15, firstWideLayer - 1, 15)));
+    assertEquals(Optional.of(ocean), tall.biomeAt(new Position(7, firstWideLayer, 0)));
+    assertEquals(Optional.of(forest), tall.biomeAt(new Position(8, firstWideLayer, 0)));
+    assertEquals(Optional.of(forest), tall.biomeAt(new Position(15, height - 1, 15)));
+    assertEquals(Optional.empty(), tall.biomeAt(new Position(0, height, 0)));
+
+    // The final block run starts 64 cells before block offset 2^69.
+    assertEquals(Optional.of(STONE), tall.read(new Position(15, firstWideLayer - 1, 11)));
+    assertEquals(Optional.of(AIR), tall.read(new Position(0, firstWideLayer - 1, 12)));
+  }
+
+  /// Gives each count a distinct content so every run boundary is observable.
+  private static StoredSnapshot singleChunk(long floor, long height, long... counts) {
+    var runs = new ArrayList<SnapshotChunk.Run>(counts.length);
+    for (int i = 0; i < counts.length; i++) {
+      runs.add(new SnapshotChunk.Run(i, counts[i]));
+    }
+    var palette = List.of(AIR, STONE, DIRT).subList(0, counts.length);
+    return singleChunk(floor, height, new SnapshotChunk.Ok(new ChunkPos(0, 0), palette, runs));
+  }
+
+  private static StoredSnapshot singleChunk(long floor, long height, SnapshotChunk.Ok chunk) {
+    return new StoredSnapshot(
+        "minecraft:overworld", 0, floor, height, new Snapshot.Area(0, 0, 1, 1), List.of(chunk));
   }
 }

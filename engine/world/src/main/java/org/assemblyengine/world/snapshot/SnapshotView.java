@@ -2,8 +2,9 @@ package org.assemblyengine.world.snapshot;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Biomes;
@@ -19,6 +20,9 @@ import org.assemblyengine.world.WorldFault;
 public final class SnapshotView {
   // The cells along an edge of the block of cells that has one biome.
   private static final int BIOME_SIDE = 4;
+  private static final int BIOMES_PER_SIDE = Coordinates.CHUNK_SIZE / BIOME_SIDE;
+  private static final int CELLS_PER_LAYER = Coordinates.CHUNK_SIZE * Coordinates.CHUNK_SIZE;
+  private static final int BIOMES_PER_LAYER = BIOMES_PER_SIDE * BIOMES_PER_SIDE;
 
   private final SnapshotTiles snapshot;
   // The key of every chunk of the tiles, ascending, so a chunk is found by a binary search whatever
@@ -26,61 +30,91 @@ public final class SnapshotView {
   // snapshot, so a snapshot of one tile needs no sorting.
   private final long[] keys;
   private final SnapshotChunk[] chunks;
-  // For each chunk in key order, the index of the first cell of each of its runs; empty for a chunk
-  // that is not `ok`. The cells of a chunk run from the lowest layer up, and within a layer by z
-  // and then x.
-  private final long[][] runStarts;
-  // The same for the runs of each chunk's biomes, over biome cells; empty for a chunk with none.
-  private final long[][] biomeStarts;
+  private final RunIndex runStarts;
+  private final RunIndex biomeStarts;
 
   /// A view of the snapshot's tiles, with the first cell of each run worked out once.
   ///
   /// @throws WorldFault when two tiles hold one chunk, which the reader of a manifest refuses
   public SnapshotView(SnapshotTiles snapshot) {
-    this.snapshot = snapshot;
+    this(snapshot, () -> {});
+  }
 
+  /// Builds a view for a probe that may be canceled while sorting chunks or indexing runs. Clears
+  /// the interrupt status when it throws [InterruptedException].
+  ///
+  /// @throws InterruptedException when the current thread is interrupted while building the view
+  /// @throws WorldFault when two tiles hold one chunk, which the reader of a manifest refuses
+  public static SnapshotView interruptibly(SnapshotTiles snapshot) throws InterruptedException {
+    try {
+      return new SnapshotView(snapshot, SnapshotView::checkInterrupted);
+    } catch (CancellationException _) {
+      throw new InterruptedException();
+    }
+  }
+
+  /// Populates both indexes before publishing the view so lookups need no synchronization.
+  private SnapshotView(SnapshotTiles snapshot, Runnable checkpoint) {
+    checkpoint.run();
+    this.snapshot = snapshot;
+    this.chunks = orderedChunks(snapshot.tiles(), checkpoint).toArray(new SnapshotChunk[0]);
+    checkpoint.run();
+    this.keys = new long[chunks.length];
+    this.runStarts = new RunIndex(chunks.length, snapshot.height(), CELLS_PER_LAYER);
+    this.biomeStarts =
+        new RunIndex(chunks.length, snapshot.height() / BIOME_SIDE, BIOMES_PER_LAYER);
+    for (int i = 0; i < chunks.length; i++) {
+      checkpoint.run();
+      SnapshotChunk chunk = chunks[i];
+      keys[i] = key(chunk);
+      if (i > 0 && keys[i] == keys[i - 1]) {
+        throw new WorldFault("tiles-share-no-chunk", chunk.chunk() + " is in two tiles");
+      }
+      if (chunk instanceof SnapshotChunk.Ok ok) {
+        runStarts.add(i, ok.runData(), checkpoint);
+        if (ok.biomes().isPresent()) {
+          biomeStarts.add(i, ok.biomes().orElseThrow().runData(), checkpoint);
+        }
+      }
+    }
+    checkpoint.run();
+  }
+
+  /// Each tile is already sorted, but its chunks may interleave with those of its neighbors.
+  private static List<SnapshotChunk> orderedChunks(
+      List<StoredSnapshot> tiles, Runnable checkpoint) {
+    if (tiles.size() == 1) {
+      return tiles.getFirst().chunks();
+    }
     var all = new ArrayList<SnapshotChunk>();
-    for (StoredSnapshot tile : snapshot.tiles()) {
+    for (StoredSnapshot tile : tiles) {
+      checkpoint.run();
       all.addAll(tile.chunks());
     }
-    if (snapshot.tiles().size() > 1) {
-      all.sort(Comparator.comparingLong(chunk -> key(chunk.chunk().cx(), chunk.chunk().cz())));
-    }
+    all.sort((first, second) -> {
+      checkpoint.run();
+      return Long.compare(key(first), key(second));
+    });
+    checkpoint.run();
+    return all;
+  }
 
-    this.keys = new long[all.size()];
-    this.chunks = all.toArray(new SnapshotChunk[0]);
-    this.runStarts = new long[all.size()][];
-    this.biomeStarts = new long[all.size()][];
-    for (int i = 0; i < chunks.length; i++) {
-      keys[i] = key(chunks[i].chunk().cx(), chunks[i].chunk().cz());
-      if (i > 0 && keys[i] == keys[i - 1]) {
-        throw new WorldFault("tiles-share-no-chunk", chunks[i].chunk() + " is in two tiles");
-      }
-      runStarts[i] = chunks[i] instanceof SnapshotChunk.Ok ok ? starts(ok.runData()) : new long[0];
-      biomeStarts[i] =
-          chunks[i] instanceof SnapshotChunk.Ok ok && ok.biomes().isPresent()
-              ? starts(ok.biomes().orElseThrow().runData())
-              : new long[0];
+  /// Unwinds through the sort comparator, which cannot throw a checked exception. The factory
+  /// translates this signal into a checked interruption.
+  private static void checkInterrupted() {
+    if (Thread.interrupted()) {
+      throw new CancellationException();
     }
+  }
+
+  private static long key(SnapshotChunk chunk) {
+    return key(chunk.chunk().cx(), chunk.chunk().cz());
   }
 
   /// A chunk's key: cz in the high half, and cx moved to start at zero in the low half, so that
   /// keys order by cz and then cx.
   private static long key(long cx, long cz) {
     return (cz << Integer.SIZE) | (cx - Integer.MIN_VALUE);
-  }
-
-  /// The index of the first cell of each of the runs.
-  private static long[] starts(SnapshotRuns runs) {
-    long[] starts = new long[runs.size()];
-    long next = 0;
-
-    for (int i = 0; i < starts.length; i++) {
-      starts[i] = next;
-      next = Math.addExact(next, runs.count(i));
-    }
-
-    return starts;
   }
 
   /// The y of the snapshot's lowest layer of cells.
@@ -109,13 +143,9 @@ public final class SnapshotView {
 
     Biomes biomes = ok.biomes().orElseThrow();
     long layer = (at.y() - snapshot.minY()) / BIOME_SIDE;
-    long z = Math.floorMod(at.z(), Coordinates.CHUNK_SIZE) / BIOME_SIDE;
-    long x = Math.floorMod(at.x(), Coordinates.CHUNK_SIZE) / BIOME_SIDE;
-    long cell = (layer * BIOME_SIDE + z) * BIOME_SIDE + x;
-
-    int found = Arrays.binarySearch(biomeStarts[chunk], cell);
-    // A biome cell inside a run is not a run's first, so the search returns the place after it.
-    int run = found >= 0 ? found : -found - 2;
+    int z = Math.floorMod(at.z(), Coordinates.CHUNK_SIZE) / BIOME_SIDE;
+    int x = Math.floorMod(at.x(), Coordinates.CHUNK_SIZE) / BIOME_SIDE;
+    int run = biomeStarts.find(chunk, layer, z * BIOMES_PER_SIDE + x);
     return Optional.of(biomes.palette().get(biomes.runData().paletteIndex(run)));
   }
 
@@ -186,15 +216,105 @@ public final class SnapshotView {
     }
 
     long layer = at.y() - snapshot.minY();
-    long z = Math.floorMod(at.z(), Coordinates.CHUNK_SIZE);
-    long x = Math.floorMod(at.x(), Coordinates.CHUNK_SIZE);
-    long cell = (layer * Coordinates.CHUNK_SIZE + z) * Coordinates.CHUNK_SIZE + x;
-
-    int found = Arrays.binarySearch(runStarts[chunk], cell);
-    // A cell inside a run is not a run's first cell, so the search returns the place after the run
-    // that holds it.
-    int run = found >= 0 ? found : -found - 2;
+    int z = Math.floorMod(at.z(), Coordinates.CHUNK_SIZE);
+    int x = Math.floorMod(at.x(), Coordinates.CHUNK_SIZE);
+    int run = runStarts.find(chunk, layer, z * Coordinates.CHUNK_SIZE + x);
 
     return Optional.of(ok.palette().get(ok.runData().paletteIndex(run)));
+  }
+
+  /// Starts of the runs in each indexed chunk, in layer, row, column order. A narrow index keeps
+  /// one flat offset per run. A wide index keeps the layer and one unsigned byte for the cell
+  /// within it, so even the largest permitted height can be searched without multiplying a layer by
+  /// the stride. No arrays escape construction or lookup.
+  private static final class RunIndex {
+    private static final byte[][] NO_WIDE_STARTS = new byte[0][];
+    private static final int RUN_CHECK_INTERVAL = 1024;
+
+    private final int cellsPerLayer;
+    private final long[][] starts;
+    private final byte[][] cellsWithinLayers;
+
+    /// Chooses the representation by checking whether the last cell of the last layer fits a signed
+    /// offset, without forming that offset or the exclusive end.
+    private RunIndex(int chunks, long layers, int cellsPerLayer) {
+      this.cellsPerLayer = cellsPerLayer;
+      this.starts = new long[chunks][];
+      long lastNarrowLayer = (Long.MAX_VALUE - (cellsPerLayer - 1)) / cellsPerLayer;
+      this.cellsWithinLayers = layers - 1 <= lastNarrowLayer ? NO_WIDE_STARTS : new byte[chunks][];
+    }
+
+    /// Stores starts only for chunks with runs, in the representation used by lookups.
+    private void add(int chunk, SnapshotRuns runs, Runnable checkpoint) {
+      checkpoint.run();
+      long[] chunkStarts = new long[runs.size()];
+      starts[chunk] = chunkStarts;
+      if (cellsWithinLayers.length == 0) {
+        indexOffsets(runs, chunkStarts, checkpoint);
+      } else {
+        byte[] cells = new byte[runs.size()];
+        cellsWithinLayers[chunk] = cells;
+        indexLayers(runs, chunkStarts, cells, checkpoint);
+      }
+    }
+
+    /// Stops at the last run start, which fits even when the sum of all counts would overflow.
+    private static void indexOffsets(SnapshotRuns runs, long[] offsets, Runnable checkpoint) {
+      long offset = 0;
+      for (int i = 1; i < offsets.length; i++) {
+        checkRun(i, checkpoint);
+        offset = Math.addExact(offset, runs.count(i - 1));
+        offsets[i] = offset;
+      }
+    }
+
+    /// Uses the quotient and remainder of each count so every indexed layer stays within the
+    /// validated height and every cell stays within its layer.
+    private void indexLayers(SnapshotRuns runs, long[] layers, byte[] cells, Runnable checkpoint) {
+      long layer = 0;
+      int cell = 0;
+      for (int i = 1; i < layers.length; i++) {
+        checkRun(i, checkpoint);
+        long count = runs.count(i - 1);
+        cell += (int) (count % cellsPerLayer);
+        layer = Math.addExact(layer, count / cellsPerLayer + cell / cellsPerLayer);
+        cell %= cellsPerLayer;
+        layers[i] = layer;
+        cells[i] = (byte) cell;
+      }
+    }
+
+    /// Bounds cancellation latency in a chunk with many runs without polling on every addition.
+    private static void checkRun(int run, Runnable checkpoint) {
+      if (run % RUN_CHECK_INTERVAL == 0) {
+        checkpoint.run();
+      }
+    }
+
+    /// Returns the run covering a cell already known to be within the indexed chunk's bounds.
+    private int find(int chunk, long layer, int cell) {
+      long[] chunkStarts = starts[chunk];
+      if (cellsWithinLayers.length == 0) {
+        int found = Arrays.binarySearch(chunkStarts, layer * cellsPerLayer + cell);
+        return found >= 0 ? found : -found - 2;
+      }
+      return findWide(chunkStarts, cellsWithinLayers[chunk], layer, cell);
+    }
+
+    /// Find the last start at or before the target by searching for its successor.
+    private static int findWide(long[] layers, byte[] cells, long layer, int cell) {
+      int low = 0;
+      int high = layers.length;
+      while (low < high) {
+        int mid = (low + high) >>> 1;
+        if (layers[mid] < layer
+            || (layers[mid] == layer && Byte.toUnsignedInt(cells[mid]) <= cell)) {
+          low = mid + 1;
+        } else {
+          high = mid;
+        }
+      }
+      return low - 1;
+    }
   }
 }
