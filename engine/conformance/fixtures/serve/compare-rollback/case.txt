@@ -1,0 +1,13 @@
+The stand-alone ae/receipts/compareRollback request compares saved evidence before
+compilation, with no configured server. See the public serve-rollback-comparison schema
+under contracts/schemas.
+
+Use receipt/live-rolled-back-left and the snapshot named by the compared response in
+index/snapshots. The rollback sent (3, 0, 0) and (0, 0, 0), and left (1, 0, 0) alone.
+The snapshot records air at both sent positions. Only the original chest at (0, 0, 0)
+differs, and the snapshot tick equals the rollback finish tick.
+
+A missing snapshot, a changed request fingerprint and a missing receipt give unavailable
+results. A null fingerprint and a reused ID give Invalid params. Unavailable replies
+preserve the identity, including receipt order and the omission of an index-only
+fingerprint.
