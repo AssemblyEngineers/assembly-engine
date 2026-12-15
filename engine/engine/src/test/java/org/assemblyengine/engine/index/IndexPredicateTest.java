@@ -188,7 +188,7 @@ class IndexPredicateTest {
     // The plan's claims are the cells owned under a scoped role.
     assertEquals(
         Map.of(A, "core:glaze"),
-        claims(roles, Set.of("wall"), Map.of(A, glaze, C, owner("wall"))).claims());
+        claims(roles, Set.of("wall"), Map.of(A, glaze, C, owner("wall"))).cells().claims());
   }
 
   @Test
@@ -205,7 +205,7 @@ class IndexPredicateTest {
             withScoped("core:glaze"),
             Map.of(A, glaze, B, owner("wall")));
 
-    assertEquals(Map.of(), adopting.claims());
+    assertEquals(Map.of(), adopting.cells().claims());
   }
 
   @Test

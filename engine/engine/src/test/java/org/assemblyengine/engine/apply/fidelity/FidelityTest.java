@@ -22,6 +22,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.CountDownLatch;
@@ -75,7 +76,7 @@ class FidelityTest {
   @TempDir Path site;
 
   /// Makes one unit of payload writes, with each block at the next position along x.
-  private static PlanReading.Accepted payloadPlan(String... blocks) {
+  private static PlanReading.Request payloadRequest(String... blocks) {
     var air = new Content.Plain("minecraft:air", Map.of());
     var writes = new ArrayList<Cell>(blocks.length);
     var families = new TreeMap<String, BlockFamily>(CodePointOrder.INSTANCE);
@@ -84,17 +85,16 @@ class FidelityTest {
       writes.add(new Cell(new Position(writes.size(), 0, 0), air, payload));
       families.put(block, PLAN_FAMILIES.get(block));
     }
-    return new PlanReading.Accepted(
+    return new PlanReading.Request(
         "p-" + "0".repeat(64),
         "minecraft:overworld",
         new PlanReading.Origin("model", "snapshot"),
-        false,
-        new PlanReading.Cells(List.of(writes), List.of(), List.of(), Map.of(), Map.of()),
         new PlanReading.Declared(new TreeSet<>(), new TreeMap<>()),
-        new PlanReading.Supports(List.of(), List.of()),
-        Optional.empty(),
-        new PlanReading.Releases(List.of(), 0),
-        new PlanReading.PlanMetadata(families, List.of(), List.of()));
+        new PlanReading.PlanMetadata(families, List.of(), List.of()),
+        OptionalInt.empty(),
+        new PlanReading.Cells(List.of(writes), List.of(), List.of(), Map.of(), Map.of()),
+        List.of(),
+        new PlanReading.Releases(List.of(), 0));
   }
 
   private static Registry registry() {
@@ -176,9 +176,10 @@ class FidelityTest {
       var server = new Servers.Server(mod.port(), "sandbox-key", true, List.of("/home/m/site"));
 
       // The barrel has no default payload, which refuses it, and the chest has no record.
-      PlanReading.Accepted plan = payloadPlan(BARREL, CHEST);
+      PlanReading.Request request = payloadRequest(BARREL, CHEST);
       Outcome<Optional<Info>> outcome =
-          Fidelity.run(site, plan, server, registry(), plan.families(), declared());
+          Fidelity.run(
+              site, request, server, registry(), request.metadata().families(), declared());
 
       assertInstanceOf(Outcome.Refused.class, outcome);
       List<Finding> findings = ((Outcome.Refused<Optional<Info>>) outcome).findings();
@@ -192,15 +193,15 @@ class FidelityTest {
   void collectsEveryScreeningFindingInBlockOrderBeforeRefusing() throws IOException {
     try (var mod = new ScriptedMod()) {
       var server = new Servers.Server(mod.port(), "sandbox-key", true, List.of("/home/m/site"));
-      PlanReading.Accepted accepted = payloadPlan(BARREL, CHEST);
+      PlanReading.Request request = payloadRequest(BARREL, CHEST);
 
       Outcome<Optional<Info>> outcome =
           Fidelity.run(
               site,
-              accepted,
+              request,
               server,
               registry(),
-              accepted.families(),
+              request.metadata().families(),
               List.of(family(BARREL), family(CHEST)));
 
       assertInstanceOf(Outcome.Refused.class, outcome);
@@ -217,7 +218,7 @@ class FidelityTest {
   @Test
   void restoresTheLastReadRunAfterAnInterruptedPollAndKeepsTheIoFailure() throws IOException {
     Thread applying = Thread.currentThread();
-    PlanReading.Accepted plan = payloadPlan(CHEST);
+    PlanReading.Request request = payloadRequest(CHEST);
     Family declaredChest = family(CHEST, PAYLOAD);
     try (var mod = new InterruptedPollMod(applying)) {
       var server = new Servers.Server(mod.port(), "sandbox-key", true, List.of("/home/m/site"));
@@ -227,7 +228,12 @@ class FidelityTest {
               EngineIoException.class,
               () ->
                   Fidelity.run(
-                      site, plan, server, registry(), plan.families(), List.of(declaredChest)));
+                      site,
+                      request,
+                      server,
+                      registry(),
+                      request.metadata().families(),
+                      List.of(declaredChest)));
 
       String transaction = mod.transactionPath();
       String url = "http://127.0.0.1:" + mod.port() + transaction;

@@ -25,18 +25,22 @@ record ApplyReceipts(ApplyFiles files) {
 
   StoredReceipt stageReceipt(String planId, int stage, boolean done) throws IOException {
     var plan = files.readPlan(planId);
-    PlanReading.Accepted view = plan.stage(stage);
+    PlanReading.Request request = plan.stage(stage);
 
     var store = new ReceiptStore(files.site());
     StoredReceipt prepared =
         store.prepareStage(
             new ReceiptStore.ApplyInputs(
-                planId, "sandbox", List.of(), List.of(), view.supports().whole(), Optional.empty()),
-            stage,
+                planId, "sandbox", List.of(), List.of(), request.supports(), Optional.empty()),
+            request.stageNumber().orElseThrow(),
             new ReceiptStore.Review(Optional.empty()),
             id ->
                 new TransactionRequest(
-                    planId + ":" + id, view.dimension(), 1000, Map.of(), view.cells().units()));
+                    planId + ":" + id,
+                    request.dimension(),
+                    1000,
+                    Map.of(),
+                    request.cells().units()));
 
     var recorded = new TransactionState.Request.Recorded(prepared.requestFingerprint());
     long cells = prepared.request().cellCount();

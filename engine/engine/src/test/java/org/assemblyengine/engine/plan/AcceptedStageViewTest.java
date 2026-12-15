@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.plan;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.ArrayList;
@@ -8,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -127,8 +129,8 @@ class AcceptedStageViewTest {
 
   @Test
   void aStageHasTheSupportsOfItsOwnRequest() {
-    assertEquals(List.of(new Position(0, -1, 0)), staged().stage(0).supports().whole());
-    assertEquals(List.of(new Position(2, -1, 0)), staged().stage(1).supports().whole());
+    assertEquals(List.of(new Position(0, -1, 0)), staged().stage(0).supports());
+    assertEquals(List.of(new Position(2, -1, 0)), staged().stage(1).supports());
   }
 
   @Test
@@ -140,43 +142,68 @@ class AcceptedStageViewTest {
 
   @Test
   void aReceiptWithAStageIsTheViewOfThatStageOfAPlanThatHasIt() {
-    assertEquals(Optional.of(staged().stage(1)), staged().forReceipt(1));
-    assertEquals(
-        List.of(List.of(cell(A)), List.of(cell(B))),
-        staged().forReceipt(0).orElseThrow().cells().units());
+    var whole = staged();
+    assertEquals(Optional.of(whole.stage(1)), whole.request(OptionalInt.of(1)));
+    var first = whole.request(OptionalInt.of(0)).orElseThrow();
+    assertEquals(OptionalInt.of(0), first.stageNumber());
+    assertEquals(List.of(List.of(cell(A)), List.of(cell(B))), first.cells().units());
   }
 
   @Test
   void aReceiptWithNoStageIsTheWholePlanOfAPlanWithNoStages() {
     PlanReading.Accepted whole = plan();
 
-    assertEquals(Optional.of(whole), whole.forReceipt());
+    var request = whole.request(OptionalInt.empty()).orElseThrow();
+    assertEquals(OptionalInt.empty(), request.stageNumber());
+    assertSame(whole.cells(), request.cells());
+    assertSame(whole.metadata(), request.metadata());
   }
 
   // A plan made with `--stage` that holds no unit has `stages` empty, so
   // its index-only receipt has no stage and is the receipt of the whole plan.
   @Test
   void aReceiptWithNoStageIsTheWholePlanOfAPlanWhoseStagesAreEmpty() {
-    PlanReading.Accepted whole = plan(new Staging(100, List.of()));
+    var base = plan();
+    var whole =
+        new PlanReading.Accepted(
+            base.planId(),
+            base.dimension(),
+            base.origin(),
+            base.blocking(),
+            new PlanReading.Cells(
+                List.of(),
+                base.cells().confirms(),
+                List.of(),
+                Map.of(ADOPTED, base.cells().owners().get(ADOPTED)),
+                Map.of()),
+            base.declared(),
+            new PlanReading.Supports(List.of(), List.of()),
+            Optional.of(new Staging(100, List.of())),
+            new PlanReading.Releases(List.of("old"), 42),
+            base.metadata());
 
-    assertEquals(Optional.of(whole), whole.forReceipt());
-    assertEquals(Optional.empty(), whole.forReceipt(0));
+    var request = whole.request(OptionalInt.empty()).orElseThrow();
+    assertEquals(OptionalInt.empty(), request.stageNumber());
+    assertSame(whole.cells(), request.cells());
+    assertSame(whole.releases(), request.releases());
+    assertEquals(Optional.empty(), whole.request(OptionalInt.of(0)));
   }
 
   @Test
   void aReceiptAndAPlanThatDisagreeAboutStagesHaveNoView() {
     // A stage on a plan with no such stage, and none on a plan that has stages.
-    assertEquals(Optional.empty(), staged().forReceipt(2));
-    assertEquals(Optional.empty(), plan().forReceipt(0));
-    assertEquals(Optional.empty(), staged().forReceipt());
+    assertEquals(Optional.empty(), staged().request(OptionalInt.of(2)));
+    assertEquals(Optional.empty(), plan().request(OptionalInt.of(0)));
+    assertEquals(Optional.empty(), staged().request(OptionalInt.empty()));
   }
 
   @Test
   void aNegativeReceiptStageThrowsForEveryPlanStageCount() {
-    assertThrows(IllegalArgumentException.class, () -> plan().forReceipt(-1));
+    assertThrows(IllegalArgumentException.class, () -> plan().request(OptionalInt.of(-1)));
     assertThrows(
-        IllegalArgumentException.class, () -> plan(new Staging(100, List.of())).forReceipt(-1));
-    assertThrows(IllegalArgumentException.class, () -> staged().forReceipt(-1));
+        IllegalArgumentException.class,
+        () -> plan(new Staging(100, List.of())).request(OptionalInt.of(-1)));
+    assertThrows(IllegalArgumentException.class, () -> staged().request(OptionalInt.of(-1)));
   }
 
   @Test
@@ -243,11 +270,13 @@ class AcceptedStageViewTest {
     assertEquals(List.of(), first.cells().conflicts());
     assertEquals(List.of(), second.cells().conflicts());
 
-    assertEquals(plan.families(), second.families());
-    assertEquals(plan.declared().elements(), second.declared().elements());
-    assertEquals(plan.declared().roles(), second.declared().roles());
-    assertEquals(List.of("data/a"), second.dataFiles());
-    assertEquals(Optional.of(view), second.view("view"));
+    assertEquals(OptionalInt.of(1), second.stageNumber());
+    assertSame(plan.origin(), second.origin());
+    assertSame(plan.declared(), second.declared());
+    assertSame(plan.metadata(), second.metadata());
+    assertEquals(plan.families(), second.metadata().families());
+    assertEquals(List.of("data/a"), second.metadata().dataFiles());
+    assertEquals(List.of(view), second.metadata().views());
   }
 
   @Test
@@ -393,7 +422,7 @@ class AcceptedStageViewTest {
             base.releases(),
             base.metadata());
 
-    assertEquals(Map.of(A, "scoped"), plan.claims());
-    assertThrows(UnsupportedOperationException.class, () -> plan.claims().clear());
+    assertEquals(Map.of(A, "scoped"), plan.cells().claims());
+    assertThrows(UnsupportedOperationException.class, () -> plan.cells().claims().clear());
   }
 }

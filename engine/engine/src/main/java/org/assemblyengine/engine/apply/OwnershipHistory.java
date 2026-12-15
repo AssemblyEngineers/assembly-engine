@@ -239,7 +239,7 @@ final class OwnershipHistory {
     return new Writes(request.dimension(), cells);
   }
 
-  /// The releases and cells of the stage that contributed to this receipt's merge.
+  /// The releases and cells of the request that contributed to this receipt's merge.
   private record AppliedPlan(
       Set<Integer> released, long through, Map<Position, PlannedCell> cells) {}
 
@@ -248,44 +248,43 @@ final class OwnershipHistory {
     return switch (PlanReader.read(site, since.planId())) {
       case Reading.Refused(var refused) ->
           new Outcome.Refused<>(List.of(PlanReader.unreadable(since.planId(), refused.cause())));
-      case Reading.Accepted(var whole) -> appliedStage(since, whole);
+      case Reading.Accepted(var whole) -> appliedRequest(since, whole);
     };
   }
 
   /// A later stage's writes and a first stage's releases belong only to their respective receipts.
-  private Outcome<AppliedPlan> appliedStage(StoredReceipt since, PlanReading.Accepted whole) {
-    var stage = ((StoredReceipt.Kind.Apply) since.kind()).stage();
-    Optional<PlanReading.Accepted> applied =
-        stage.isPresent() ? whole.forReceipt(stage.getAsInt()) : whole.forReceipt();
+  private Outcome<AppliedPlan> appliedRequest(StoredReceipt since, PlanReading.Accepted whole) {
+    var apply = (StoredReceipt.Kind.Apply) since.kind();
+    Optional<PlanReading.Request> applied = whole.request(apply.stage());
     if (applied.isEmpty() || !dimension.equals(whole.dimension())) {
       return wrongPlan(since);
     }
-    PlanReading.Accepted plan = applied.get();
+    PlanReading.Request request = applied.get();
     Set<Position> positions = Objects.requireNonNull(wanted.get(since.number()));
     var cells = new LinkedHashMap<Position, PlannedCell>();
-    for (List<Cell> unit : plan.cells().units()) {
+    for (List<Cell> unit : request.cells().units()) {
       for (Cell cell : unit) {
         if (positions.contains(cell.at())) {
-          cells.put(cell.at(), plannedCell(plan, cell.at(), null));
+          cells.put(cell.at(), plannedCell(request.cells(), cell.at(), null));
         }
       }
     }
-    for (PlanReading.Confirm confirm : plan.cells().confirms()) {
+    for (PlanReading.Confirm confirm : request.cells().confirms()) {
       if (positions.contains(confirm.at())) {
-        cells.put(confirm.at(), plannedCell(plan, confirm.at(), confirm.from()));
+        cells.put(confirm.at(), plannedCell(request.cells(), confirm.at(), confirm.from()));
       }
     }
     return new Outcome.Done<>(
         new AppliedPlan(
-            index.elementIds(plan.releases().names()), plan.releases().through(), cells));
+            index.elementIds(request.releases().names()), request.releases().through(), cells));
   }
 
   /// Project ownership onto touched cells, including writes without an owner.
   private static PlannedCell plannedCell(
-      PlanReading.Accepted plan, Position at, @Nullable Content confirmed) {
+      PlanReading.Cells cells, Position at, @Nullable Content confirmed) {
     return new PlannedCell(
-        Optional.ofNullable(plan.cells().owners().get(at)),
-        plan.cells().coOwners().getOrDefault(at, List.of()),
+        Optional.ofNullable(cells.owners().get(at)),
+        cells.coOwners().getOrDefault(at, List.of()),
         Optional.ofNullable(confirmed));
   }
 

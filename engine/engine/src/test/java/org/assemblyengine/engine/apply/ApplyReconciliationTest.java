@@ -577,16 +577,11 @@ class ApplyReconciliationTest {
     planId = plans.planInTwoStages();
     receipts.stageReceipt(planId, 0, true);
     var plan = files.readPlan(planId);
-    PlanReading.Accepted second = plan.stage(1);
+    PlanReading.Request second = plan.stage(1);
     new ReceiptStore(site)
         .prepareStage(
             new ReceiptStore.ApplyInputs(
-                planId,
-                "sandbox",
-                List.of(),
-                List.of(),
-                second.supports().whole(),
-                Optional.empty()),
+                planId, "sandbox", List.of(), List.of(), second.supports(), Optional.empty()),
             1,
             new ReceiptStore.Review(Optional.empty()),
             id ->

@@ -4,6 +4,7 @@ import static org.assemblyengine.engine.index.IndexSites.base;
 import static org.assemblyengine.engine.index.IndexSites.owner;
 import static org.assemblyengine.engine.index.IndexSites.planOf;
 import static org.assemblyengine.engine.index.IndexSites.scoped;
+import static org.assemblyengine.engine.index.IndexSites.unstaged;
 import static org.assemblyengine.engine.index.IndexSites.withScoped;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -76,12 +77,12 @@ class IndexChangeTest {
   }
 
   // The plan of the cells with the co-owners of some of them.
-  private static PlanReading.Accepted coOwned(
+  private static PlanReading.Request coOwned(
       StoredReceipt receipt,
       Map<Position, PlanCell.Owner> owners,
       Map<Position, List<String>> coOwners,
       Position... cells) {
-    return plan(receipt, owners, coOwners, base(), List.of(), cells);
+    return unstaged(plan(receipt, owners, coOwners, base(), List.of(), cells));
   }
 
   private static PlanReading.Accepted plan(
@@ -130,7 +131,7 @@ class IndexChangeTest {
         IndexChange.merge(
             new IndexView(false, IndexManifest.empty(), new TreeMap<>(), List.of()),
             first,
-            plan(first, owners, roles, A, B, C));
+            unstaged(plan(first, owners, roles, A, B, C)));
 
     // `floor` before `wall`, `core:base` before `core:rail`, each role with the class and the
     // scoped flag the plan gives it, and the unowned cell gets no record.
@@ -165,12 +166,13 @@ class IndexChangeTest {
         IndexChange.merge(
             new IndexView(false, IndexManifest.empty(), new TreeMap<>(), List.of()),
             first,
-            plan(first, owned, base(), A, B));
+            unstaged(plan(first, owned, base(), A, B)));
 
     StoredReceipt second = receipt(A);
 
     // The second plan writes A and leaves it with no owner, and does not write B.
-    IndexChange change = IndexChange.merge(view(before), second, plan(second, Map.of(), base(), A));
+    IndexChange change =
+        IndexChange.merge(view(before), second, unstaged(plan(second, Map.of(), base(), A)));
 
     assertEquals(
         List.of(
@@ -214,11 +216,12 @@ class IndexChangeTest {
         IndexChange.merge(
             new IndexView(false, IndexManifest.empty(), new TreeMap<>(), List.of()),
             first,
-            plan(first, owned, base(), A, B));
+            unstaged(plan(first, owned, base(), A, B)));
 
     StoredReceipt second = receipt(A);
     IndexChange merged =
-        IndexChange.merge(view(before), second, plan(second, Map.of(A, owner("wall")), base(), A));
+        IndexChange.merge(
+            view(before), second, unstaged(plan(second, Map.of(A, owner("wall")), base(), A)));
 
     StoredReceipt rollback = receipt(C);
 
@@ -243,7 +246,7 @@ class IndexChangeTest {
         IndexChange.merge(
             new IndexView(false, IndexManifest.empty(), new TreeMap<>(), List.of()),
             first,
-            plan(first, Map.of(A, owner("floor")), base(), A));
+            unstaged(plan(first, Map.of(A, owner("floor")), base(), A)));
 
     IndexChange change =
         IndexChange.unmerge(view(merged), first, receipt(B), List.of(Chunk.of(OVERWORLD, A)));
@@ -260,21 +263,22 @@ class IndexChangeTest {
         IndexChange.merge(
             new IndexView(false, IndexManifest.empty(), new TreeMap<>(), List.of()),
             second,
-            plan(second, Map.of(A, owner("floor")), base(), A));
+            unstaged(plan(second, Map.of(A, owner("floor")), base(), A)));
 
     IndexChange both =
         IndexChange.merge(
             new IndexView(false, IndexManifest.empty(), new TreeMap<>(), List.of()),
             first,
-            plan(first, Map.of(A, owner("floor")), base(), A));
+            unstaged(plan(first, Map.of(A, owner("floor")), base(), A)));
 
     IndexChange over =
-        IndexChange.merge(view(both), second, plan(second, Map.of(A, owner("wall")), base(), A));
+        IndexChange.merge(
+            view(both), second, unstaged(plan(second, Map.of(A, owner("wall")), base(), A)));
 
     // Apply's checks and rollback's refusals rule both out before anything is sent.
     assertThrows(
         EngineFault.class,
-        () -> IndexChange.merge(view(later), first, plan(first, Map.of(), base(), A)));
+        () -> IndexChange.merge(view(later), first, unstaged(plan(first, Map.of(), base(), A))));
     assertThrows(
         EngineFault.class,
         () -> IndexChange.unmerge(view(over), first, receipt(B), List.of(Chunk.of(OVERWORLD, A))));
@@ -305,10 +309,10 @@ class IndexChangeTest {
     assertEquals(
         List.of(true, false, false, true),
         List.of(
-            IndexChange.rolesAgree(held, same),
-            IndexChange.rolesAgree(held, scoped),
-            IndexChange.rolesAgree(held, edge),
-            IndexChange.rolesAgree(held, other)));
+            IndexChange.rolesAgree(held, same.declared()),
+            IndexChange.rolesAgree(held, scoped.declared()),
+            IndexChange.rolesAgree(held, edge.declared()),
+            IndexChange.rolesAgree(held, other.declared())));
   }
 
   private static PlanReading.Accepted planOfRoles(Map<String, PlanCell.Role> roles) {
@@ -330,7 +334,7 @@ class IndexChangeTest {
         IndexChange.merge(
             new IndexView(false, IndexManifest.empty(), new TreeMap<>(), List.of()),
             first,
-            plan(first, Map.of(A, owner("floor"), B, owner("floor")), base(), A, B));
+            unstaged(plan(first, Map.of(A, owner("floor"), B, owner("floor")), base(), A, B)));
 
     StoredReceipt second = receipt(C);
     var owners = new LinkedHashMap<Position, PlanCell.Owner>();
@@ -343,7 +347,7 @@ class IndexChangeTest {
     assertEquals(
         List.of(Chunk.of(OVERWORLD, A), Chunk.of(OVERWORLD, FAR)), IndexChange.chunks(adopting));
 
-    IndexChange change = IndexChange.merge(view(before), second, adopting);
+    IndexChange change = IndexChange.merge(view(before), second, unstaged(adopting));
 
     // Floor's record of A is retired and wall's added, as for a written cell; B, which the plan
     // neither writes nor adopts, keeps its record.
@@ -437,7 +441,7 @@ class IndexChangeTest {
         IndexChange.merge(
             new IndexView(false, IndexManifest.empty(), new TreeMap<>(), List.of()),
             first,
-            plan(first, Map.of(A, owner("floor"), B, owner("floor")), base(), A, B));
+            unstaged(plan(first, Map.of(A, owner("floor"), B, owner("floor")), base(), A, B)));
 
     StoredReceipt second = receipt(A, B);
     var owners = new LinkedHashMap<Position, PlanCell.Owner>();
@@ -446,7 +450,7 @@ class IndexChangeTest {
 
     IndexChange claimed =
         IndexChange.merge(
-            view(before), second, plan(second, owners, withScoped("core:glaze"), A, B));
+            view(before), second, unstaged(plan(second, owners, withScoped("core:glaze"), A, B)));
 
     // Paint's claim at A leaves floor's record under core:base live, while wall's write at B,
     // which is no claim, retires it.
@@ -474,11 +478,12 @@ class IndexChangeTest {
         IndexChange.merge(
             new IndexView(false, IndexManifest.empty(), new TreeMap<>(), List.of()),
             first,
-            plan(
-                first,
-                Map.of(A, new PlanCell.Owner("paint", scoped("core:glaze"))),
-                withScoped("core:glaze"),
-                A));
+            unstaged(
+                plan(
+                    first,
+                    Map.of(A, new PlanCell.Owner("paint", scoped("core:glaze"))),
+                    withScoped("core:glaze"),
+                    A)));
 
     StoredReceipt second = receipt(A);
 
@@ -486,11 +491,12 @@ class IndexChangeTest {
         IndexChange.merge(
             view(before),
             second,
-            plan(
-                second,
-                Map.of(A, new PlanCell.Owner("stripe", scoped("core:glaze"))),
-                withScoped("core:glaze"),
-                A));
+            unstaged(
+                plan(
+                    second,
+                    Map.of(A, new PlanCell.Owner("stripe", scoped("core:glaze"))),
+                    withScoped("core:glaze"),
+                    A)));
 
     // The claim replaces its own role: paint's record ends and stripe's begins.
     assertEquals(
@@ -528,7 +534,7 @@ class IndexChangeTest {
     return IndexChange.merge(
         new IndexView(false, IndexManifest.empty(), new TreeMap<>(), List.of()),
         first,
-        plan(first, owners, base(), A, B, C, FAR));
+        unstaged(plan(first, owners, base(), A, B, C, FAR)));
   }
 
   @Test
@@ -545,7 +551,7 @@ class IndexChangeTest {
     PlanReading.Accepted plan =
         IndexSites.releasing(plan(second, Map.of(), base(), FAR), List.of("gate"));
 
-    IndexChange change = IndexChange.merge(view(before), second, plan);
+    IndexChange change = IndexChange.merge(view(before), second, unstaged(plan));
 
     // Gate's records at A and B, cells the plan does not write, end with the receipt's number,
     // floor's does not, and gate's at FAR ends as the plan's write retires it. Nothing is added,
@@ -575,11 +581,11 @@ class IndexChangeTest {
     PlanReading.Accepted plan =
         IndexSites.releasing(plan(second, Map.of(), base(), FAR), List.of("gate"));
 
-    IndexChange change = IndexChange.merge(view(before), second, plan);
+    IndexChange change = IndexChange.merge(view(before), second, unstaged(plan));
 
     // Only the chunk of FAR is passed over: the chunk of A is not in `chunks`.
     assertEquals(List.of(Chunk.of(OVERWORLD, FAR).path()), List.copyOf(change.chunks().keySet()));
-    assertEquals(List.of(Chunk.of(OVERWORLD, FAR)), IndexChange.chunks(plan, second));
+    assertEquals(List.of(Chunk.of(OVERWORLD, FAR)), IndexChange.chunks(unstaged(plan), second));
   }
 
   @Test
@@ -602,7 +608,7 @@ class IndexChangeTest {
     PlanReading.Accepted plan =
         IndexSites.releasing(plan(second, Map.of(), base(), C), List.of("path"));
 
-    IndexChange change = IndexChange.merge(view(before), second, plan);
+    IndexChange change = IndexChange.merge(view(before), second, unstaged(plan));
 
     // Wall's record of A, co-owned by path and post, ends and is added again with post alone;
     // path's own record of B ends and nothing replaces it, and C, which the plan writes, has no
@@ -631,7 +637,7 @@ class IndexChangeTest {
     PlanReading.Accepted plan =
         IndexSites.releasing(plan(second, Map.of(), base(), C), List.of("path"));
 
-    IndexChange change = IndexChange.merge(view(before), second, plan);
+    IndexChange change = IndexChange.merge(view(before), second, unstaged(plan));
 
     // The merged cell's three co-owners are the record's ids in ascending order, and releasing one
     // of them keeps the owner's record with the other two.
@@ -656,7 +662,7 @@ class IndexChangeTest {
     PlanReading.Accepted plan =
         IndexSites.releasing(plan(second, Map.of(), base(), C), List.of("path"));
 
-    IndexChange change = IndexChange.merge(view(before), second, plan);
+    IndexChange change = IndexChange.merge(view(before), second, unstaged(plan));
 
     // The owner path is released, so the record ends and wall, which stays, does not keep it.
     assertEquals(List.of(IndexRecord.live(A, 1, 1, 1, List.of(2)).withUntil(2)), records(change));
@@ -685,7 +691,7 @@ class IndexChangeTest {
         IndexSites.releasing(
             plan(second, second_owners, withScoped("core:glaze"), A, B), List.of("path"));
 
-    IndexChange change = IndexChange.merge(view(before), second, plan);
+    IndexChange change = IndexChange.merge(view(before), second, unstaged(plan));
 
     // wall is element 2 (path is 1), floor gets 3 and paint 4. At A the plan's write retires
     // wall's record, so the release keeps nothing there. At B the claim replaces only core:glaze,
@@ -711,7 +717,7 @@ class IndexChangeTest {
     PlanReading.Accepted plan =
         IndexSites.releasing(plan(second, Map.of(), base(), d), List.of("ghost"));
 
-    IndexChange change = IndexChange.merge(view(before), second, plan);
+    IndexChange change = IndexChange.merge(view(before), second, unstaged(plan));
 
     assertEquals(records(before), records(change));
     assertEquals(before.manifest().elements(), change.manifest().elements());
@@ -728,7 +734,7 @@ class IndexChangeTest {
         IndexSites.releasing(
             plan(second, Map.of(FAR, owner("floor")), base(), FAR), List.of("gate"));
 
-    IndexChange merged = IndexChange.merge(view(before), second, plan);
+    IndexChange merged = IndexChange.merge(view(before), second, unstaged(plan));
 
     IndexChange undone =
         IndexChange.unmerge(

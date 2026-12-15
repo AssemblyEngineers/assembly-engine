@@ -193,7 +193,7 @@ final class Reconciler {
     };
   }
 
-  /// Merges the cells of the receipt's own stage of the plan the reader accepted.
+  /// The receipt must match the selected request before its cells can be merged.
   private Optional<Finding> mergeWith(
       List<StoredReceipt> current, StoredReceipt applied, PlanReading.Accepted whole)
       throws EngineIoException {
@@ -202,14 +202,14 @@ final class Reconciler {
       return Optional.of(reconcileFinding(applied, Cause.WRONG_PLAN));
     }
 
-    PlanReading.Accepted plan = own.get().plan();
-    return switch (IndexReader.part(site, current, IndexChange.chunks(plan, applied))) {
+    PlanReading.Request request = own.get().request();
+    return switch (IndexReader.part(site, current, IndexChange.chunks(request, applied))) {
       case Reading.Refused<IndexView> refused -> Optional.of(refused.refusal().finding(Code.INDEX));
       case Reading.Accepted<IndexView> index -> {
         replaceAll(
             current,
             IndexFiles.commit(
-                lock, site, store, current, IndexChange.merge(index.value(), applied, plan)));
+                lock, site, store, current, IndexChange.merge(index.value(), applied, request)));
         yield Optional.empty();
       }
     };

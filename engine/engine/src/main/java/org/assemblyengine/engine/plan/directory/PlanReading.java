@@ -1,6 +1,5 @@
 package org.assemblyengine.engine.plan.directory;
 
-import java.util.AbstractList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -8,7 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.RandomAccess;
+import java.util.OptionalInt;
 import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeMap;
@@ -24,7 +23,7 @@ import org.assemblyengine.sync.protocol.Position;
 public final class PlanReading {
   private PlanReading() {}
 
-  /// The plan breaks none of the rules of the plan directory format.
+  /// A verified whole plan. Its stage offsets are relative to the complete list of write units.
   ///
   /// @param planId the plan id, which names the directory
   /// @param dimension the dimension every cell is in
@@ -70,65 +69,54 @@ public final class PlanReading {
       return metadata.views();
     }
 
-    /// The name of the role of each write cell that is a scoped claim: its owner is not null and
-    /// the owner's role is scoped, by the manifest's `roles`. A confirm cell is no claim, since it
-    /// adopts a cell in place.
-    public Map<Position, String> claims() {
-      var adopted = new LinkedHashSet<Position>();
-      cells.confirms().forEach(confirm -> adopted.add(confirm.at()));
-
-      var claims = new LinkedHashMap<Position, String>();
-      cells
-          .owners()
-          .forEach((at, owner) -> {
-            if (owner.role().scoped() && !adopted.contains(at)) {
-              claims.put(at, owner.role().name());
-            }
-          });
-
-      return Collections.unmodifiableMap(claims);
-    }
-
-    /// The whole plan for a receipt with no stage, or empty when the plan has stages. A plan made
-    /// with `--stage` that holds no unit has no stage to apply, so its index-only receipt has none.
-    public Optional<Accepted> forReceipt() {
-      int count = staging.map(each -> each.stages().size()).orElse(0);
-
-      return count > 0 ? Optional.empty() : Optional.of(this);
-    }
-
-    /// The plan as the receipt applied this stage, or empty when the plan has no such stage.
+    /// Selects the request for an apply or its receipt. An absent stage number selects all cells
+    /// only when the plan has no stages. This includes an index-only plan made with `--stage` whose
+    /// stage list is empty.
     ///
-    /// @throws IllegalArgumentException when the stage is negative
-    public Optional<Accepted> forReceipt(int stage) {
+    /// @return empty when the given stage number does not address a request of this plan
+    /// @throws IllegalArgumentException when the stage number is negative
+    public Optional<Request> request(OptionalInt stageNumber) {
       int count = staging.map(each -> each.stages().size()).orElse(0);
-
-      return stage < count ? Optional.of(stage(stage)) : Optional.empty();
+      if (stageNumber.isPresent()) {
+        int index = stageNumber.getAsInt();
+        return index < count ? Optional.of(stage(index)) : Optional.empty();
+      }
+      return count == 0
+          ? Optional.of(
+              new Request(
+                  planId,
+                  dimension,
+                  origin,
+                  declared,
+                  metadata,
+                  stageNumber,
+                  cells,
+                  supports.whole(),
+                  releases))
+          : Optional.empty();
     }
 
-    /// The plan as apply sends stage `index`: its units, the confirm cells and the releases with
-    /// stage 0 and no other stage, the owners of those cells alone, and the supports of that
-    /// stage's request. What a stage's request, receipt and merge into the index are made from is
-    /// this view, so nothing of another stage's cells is in them.
+    /// Selects one stage's cells and external supports. Confirmations and releases travel with
+    /// stage 0 so they are merged once, even across a resumed apply.
     ///
     /// @throws IllegalArgumentException when the plan has no such stage
-    public Accepted stage(int index) {
+    public Request stage(int index) {
       List<List<Cell>> units = stageUnits(index);
       List<Confirm> adopted = index == 0 ? cells.confirms() : List.of();
-      return new Accepted(
+      return new Request(
           planId,
           dimension,
           origin,
-          blocking,
-          PlanCellLayout.stageCells(units, adopted, cells.owners(), cells.coOwners()),
           declared,
-          supports.forStage(index),
-          staging,
-          index == 0 ? releases : NO_RELEASES,
-          metadata);
+          metadata,
+          OptionalInt.of(index),
+          PlanCellLayout.stageCells(units, adopted, cells.owners(), cells.coOwners()),
+          supports.stages().get(index),
+          index == 0 ? releases : NO_RELEASES);
     }
 
-    /// The write units of a stage, for matching a stored request before resuming apply.
+    /// The write units of a stage. Resume can match past requests and track earlier writes without
+    /// projecting their ownership again.
     ///
     /// @throws IllegalArgumentException when the plan has no such stage
     public List<List<Cell>> stageUnits(int index) {
@@ -171,7 +159,27 @@ public final class PlanReading {
     }
   }
 
-  /// The registry families, data file paths and views shared by a plan and its stage views.
+  /// The cells, supports and releases for one apply request and its index merge. Plan identity,
+  /// declarations and metadata are shared across requests. Only the whole plan can select a stage.
+  ///
+  /// @param stageNumber the zero-based stage number, or empty for an unstaged or index-only request
+  public record Request(
+      String planId,
+      String dimension,
+      Origin origin,
+      Declared declared,
+      PlanMetadata metadata,
+      OptionalInt stageNumber,
+      Cells cells,
+      List<Position> supports,
+      Releases releases) {
+    /// Keeps the selected supports in their existing order.
+    public Request {
+      supports = List.copyOf(supports);
+    }
+  }
+
+  /// The registry families, data file paths and views shared by a plan and its requests.
   public record PlanMetadata(
       SortedMap<String, BlockFamily> families, List<String> dataFiles, List<View> views) {
     /// Snapshots these collections before any stage can share them.
@@ -207,6 +215,21 @@ public final class PlanReading {
       owners = Map.copyOf(owners);
       coOwners = Map.copyOf(coOwners);
     }
+
+    /// The scoped roles of write cells by position. Confirmations adopt cells in place and
+    /// therefore do not establish scoped claims.
+    public Map<Position, String> claims() {
+      var adopted = new LinkedHashSet<Position>();
+      confirms.forEach(confirm -> adopted.add(confirm.at()));
+
+      var claims = new LinkedHashMap<Position, String>();
+      owners.forEach((at, owner) -> {
+        if (owner.role().scoped() && !adopted.contains(at)) {
+          claims.put(at, owner.role().name());
+        }
+      });
+      return Collections.unmodifiableMap(claims);
+    }
   }
 
   /// Supports of the whole request and of each stage's request, in stage order.
@@ -218,33 +241,7 @@ public final class PlanReading {
     /// Copies the supports, including each stage.
     public Supports {
       whole = List.copyOf(whole);
-      if (!(stages instanceof StageSupports)) {
-        stages = new StageSupports(stages);
-      }
-    }
-
-    private Supports forStage(int stage) {
-      return new Supports(stages.get(stage), stages);
-    }
-  }
-
-  /// A snapshot of all support lists, including each inner list, shared by stage views.
-  private static final class StageSupports extends AbstractList<List<Position>>
-      implements RandomAccess {
-    private final List<List<Position>> stages;
-
-    private StageSupports(List<List<Position>> stages) {
-      this.stages = stages.stream().map(List::copyOf).toList();
-    }
-
-    @Override
-    public List<Position> get(int index) {
-      return stages.get(index);
-    }
-
-    @Override
-    public int size() {
-      return stages.size();
+      stages = stages.stream().map(List::copyOf).toList();
     }
   }
 

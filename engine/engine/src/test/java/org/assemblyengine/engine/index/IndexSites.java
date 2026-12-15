@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -237,9 +238,20 @@ public final class IndexSites {
     return store.complete(prepared, new StoredReceipt.Status.Done(state));
   }
 
-  /// Merges the done apply receipt with the plan, as `ae apply` does once the store holds it
-  /// `done`, and returns the receipt with its `index`.
+  /// Selects the only request of a fixture plan built without a stage layout.
+  static PlanReading.Request unstaged(PlanReading.Accepted plan) {
+    return plan.request(OptionalInt.empty()).orElseThrow();
+  }
+
+  /// Merges a fixture plan that already describes the entire request.
   public static StoredReceipt merge(Path site, StoredReceipt applied, PlanReading.Accepted plan)
+      throws IOException {
+    return merge(site, applied, unstaged(plan));
+  }
+
+  /// Merges the selected request, as `ae apply` does once the store holds the receipt `done`, and
+  /// returns the receipt with its `index`.
+  public static StoredReceipt merge(Path site, StoredReceipt applied, PlanReading.Request request)
       throws IOException {
     var store = new ReceiptStore(site);
     var receipts = ((Reading.Accepted<List<StoredReceipt>>) store.read()).value();
@@ -247,11 +259,11 @@ public final class IndexSites {
       List<StoredReceipt> current = IndexFiles.completePending(lock, site, store, receipts);
       var view =
           ((Reading.Accepted<IndexView>)
-                  IndexReader.part(site, current, IndexChange.chunks(plan, applied)))
+                  IndexReader.part(site, current, IndexChange.chunks(request, applied)))
               .value();
 
       List<StoredReceipt> merged =
-          IndexFiles.commit(lock, site, store, current, IndexChange.merge(view, applied, plan));
+          IndexFiles.commit(lock, site, store, current, IndexChange.merge(view, applied, request));
       return merged.stream()
           .filter(receipt -> receipt.id().equals(applied.id()))
           .findFirst()
@@ -266,7 +278,9 @@ public final class IndexSites {
       throws IOException {
     IndexChange change =
         IndexChange.merge(
-            new IndexView(false, IndexManifest.empty(), new TreeMap<>(), List.of()), done, plan);
+            new IndexView(false, IndexManifest.empty(), new TreeMap<>(), List.of()),
+            done,
+            unstaged(plan));
     var files = new TreeMap<String, String>(CodePointOrder.INSTANCE);
     byte[] manifest = change.manifest().bytes();
     files.put(IndexManifest.NAME, stage(site, manifest));

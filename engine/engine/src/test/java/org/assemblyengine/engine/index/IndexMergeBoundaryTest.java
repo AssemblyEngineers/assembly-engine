@@ -81,7 +81,7 @@ class IndexMergeBoundaryTest {
         merged.records(far));
     assertEquals(
         before.manifest().files().get(untouched), merged.manifest().files().get(untouched));
-    assertEquals(List.of(far, near), IndexChange.chunks(plan, applied));
+    assertEquals(List.of(far, near), IndexChange.chunks(IndexSites.unstaged(plan), applied));
 
     var store = new ReceiptStore(site);
     StoredReceipt later = done(List.of(), NEIGHBOR);
@@ -127,7 +127,7 @@ class IndexMergeBoundaryTest {
             Set.of("floor"),
             base(),
             Map.of(CLAIMED, owner("floor")));
-    IndexChange change = IndexChange.merge(before, receipt, plan);
+    IndexChange change = IndexChange.merge(before, receipt, IndexSites.unstaged(plan));
 
     assertEquals(Map.of("floor", Integer.MAX_VALUE - 1), change.manifest().elements());
     assertEquals(Integer.MAX_VALUE, change.manifest().nextElement());
@@ -153,10 +153,16 @@ class IndexMergeBoundaryTest {
             Map.of(NEIGHBOR, owner("wall")));
     assertEquals(
         "index-role-unchanged-since-apply-checked",
-        assertThrows(EngineFault.class, () -> IndexChange.merge(full, next, conflict)).invariant());
+        assertThrows(
+                EngineFault.class,
+                () -> IndexChange.merge(full, next, IndexSites.unstaged(conflict)))
+            .invariant());
     assertEquals(
         "index-ids-fit-the-counter",
-        assertThrows(EngineFault.class, () -> IndexChange.merge(full, next, matching)).invariant());
+        assertThrows(
+                EngineFault.class,
+                () -> IndexChange.merge(full, next, IndexSites.unstaged(matching)))
+            .invariant());
   }
 
   private IndexView sharedOwnership() throws IOException {

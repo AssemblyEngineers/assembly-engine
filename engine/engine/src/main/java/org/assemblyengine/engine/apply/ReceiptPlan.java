@@ -13,8 +13,8 @@ import org.assemblyengine.sync.protocol.Equality;
 import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.TransactionRequest;
 
-/// The plan view an apply receipt sent and the equality it asked the server to use.
-record ReceiptPlan(PlanReading.Accepted plan, Equality equality) {
+/// The plan request an apply receipt matched and the equality it asked the server to use.
+record ReceiptPlan(PlanReading.Request request, Equality equality) {
   /// A stage number only selects a candidate. The receipt store can validate its files on its own,
   /// but only a match against the plan permits using the candidate's cells and owners.
   static Optional<ReceiptPlan> match(
@@ -24,16 +24,14 @@ record ReceiptPlan(PlanReading.Accepted plan, Equality equality) {
         || !whole.planId().equals(receipt.planId())) {
       return Optional.empty();
     }
-    var stage = apply.stage();
-    Optional<PlanReading.Accepted> selected =
-        stage.isPresent() ? whole.forReceipt(stage.getAsInt()) : whole.forReceipt();
+    Optional<PlanReading.Request> selected = whole.request(apply.stage());
     if (selected.isEmpty()) {
       return Optional.empty();
     }
 
-    PlanReading.Accepted plan = selected.get();
-    return requestMasks(store, receipt, plan.dimension(), plan.cells().units())
-        .map(masks -> new ReceiptPlan(plan, new Equality(masks)));
+    PlanReading.Request request = selected.get();
+    return requestMasks(store, receipt, request.dimension(), request.cells().units())
+        .map(masks -> new ReceiptPlan(request, new Equality(masks)));
   }
 
   /// Returns the masks only when the dimension, unit boundaries and every cell in write order

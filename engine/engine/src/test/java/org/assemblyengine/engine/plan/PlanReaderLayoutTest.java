@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonObject;
@@ -83,7 +84,7 @@ class PlanReaderLayoutTest {
     assertEquals(
         new PlanCell.Owner("gate", new PlanCell.Role("test:edge", "edge", true)),
         cells.owners().get(adopted));
-    assertEquals(Map.of(scoped, "test:edge"), plan.claims());
+    assertEquals(Map.of(scoped, "test:edge"), cells.claims());
     assertEquals(
         List.of("minecraft:air", "minecraft:dirt", "minecraft:grass", "minecraft:stone"),
         List.copyOf(plan.families().keySet()));
@@ -98,7 +99,7 @@ class PlanReaderLayoutTest {
   void stageViewsSharePlanMetadataAndKeepOnlyTheirOwnCells() throws IOException {
     var plan = accepted(seal(stagedFiles(), STAGED_ROLES));
     var first = plan.stage(0);
-    var second = plan.forReceipt(1).orElseThrow();
+    var second = plan.request(OptionalInt.of(1)).orElseThrow();
     var scoped = new Position(-1, 1, 0);
 
     assertEquals(plan.cells().units().subList(0, 2), first.cells().units());
@@ -109,15 +110,16 @@ class PlanReaderLayoutTest {
     assertEquals(List.of(), second.cells().conflicts());
     assertEquals(Map.of(), first.cells().coOwners());
     assertEquals(Map.of(scoped, List.of("wall", "floor")), second.cells().coOwners());
-    assertEquals(Map.of(), first.claims());
-    assertEquals(Map.of(scoped, "test:edge"), second.claims());
-    assertEquals(plan.supports().stages().get(1), second.supports().whole());
+    assertEquals(Map.of(), first.cells().claims());
+    assertEquals(Map.of(scoped, "test:edge"), second.cells().claims());
+    assertEquals(plan.supports().stages().get(1), second.supports());
     assertSame(plan.metadata(), first.metadata());
     assertSame(plan.metadata(), second.metadata());
-    assertSame(plan.families(), first.families());
-    assertSame(plan.families(), second.families());
-    assertSame(plan.supports().stages(), second.supports().stages());
-    assertSame(plan.staging(), second.staging());
+    assertSame(plan.families(), first.metadata().families());
+    assertSame(plan.families(), second.metadata().families());
+    assertSame(plan.declared(), second.declared());
+    assertEquals(OptionalInt.of(0), first.stageNumber());
+    assertEquals(OptionalInt.of(1), second.stageNumber());
   }
 
   /// The grass stands on a write in its own stage, a write in another stage or a confirm.

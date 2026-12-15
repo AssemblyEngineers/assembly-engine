@@ -540,7 +540,7 @@ class ApplyStagingTest {
 
     var found = new ArrayList<List<Position>>();
     for (int i = 0; i < plan.staging().orElseThrow().stages().size(); i++) {
-      found.add(plan.stage(i).supports().whole());
+      found.add(plan.stage(i).supports());
     }
 
     assertEquals(1, found.stream().filter(supports -> !supports.isEmpty()).count());

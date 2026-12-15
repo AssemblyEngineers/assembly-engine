@@ -125,38 +125,38 @@ public final class Fidelity {
   /// @param behavior what the registry gives the block
   private record Key(String block, String declaration, Behavior behavior) {}
 
-  /// Runs step 7 for a plan against the target, whose registry answer at step 5 is `registry` and
-  /// gives the plan's blocks the identities `families`. `declared` is what the apply's one read of
-  /// the site's block pack data gave, before any request, so step 7 makes no read of its own and a
-  /// read's findings have refused the plan already. A plan with no payload family sends no request.
+  /// Runs step 7 for a selected request. The target's answer at step 5 is `registry` and gives the
+  /// plan's blocks the identities `families`. The apply has already checked the site's block pack
+  /// data in `declared`, so this step does not load it again. Only payload families in the selected
+  /// request need sampling.
   public static Outcome<Optional<Info>> run(
       Path site,
-      PlanReading.Accepted plan,
+      PlanReading.Request request,
       Servers.Server server,
       Registry registry,
       Map<String, BlockFamily> families,
       List<Family> declared)
       throws EngineIoException {
-    SortedSet<String> blocks = payloadFamilies(plan);
+    SortedSet<String> blocks = payloadFamilies(request);
     if (blocks.isEmpty()) {
       return new Outcome.Done<>(Optional.empty());
     }
 
-    return switch (screen(site, plan, registry, families, blocks, declared)) {
+    return switch (screen(site, request, registry, families, blocks, declared)) {
       case Outcome.Refused<List<Candidate>> refused -> refused.refusedAs();
       case Outcome.Done<List<Candidate>> done -> sample(site, server, done.value(), declared);
     };
   }
 
   /// The content each write cell of the plan is to hold.
-  private static List<Content> writes(PlanReading.Accepted plan) {
-    return plan.cells().units().stream().flatMap(List::stream).map(Cell::write).toList();
+  private static List<Content> writes(PlanReading.Request request) {
+    return request.cells().units().stream().flatMap(List::stream).map(Cell::write).toList();
   }
 
   /// The blocks the `to` of a write cell of the plan holds with a payload, in code point order.
-  private static SortedSet<String> payloadFamilies(PlanReading.Accepted plan) {
+  private static SortedSet<String> payloadFamilies(PlanReading.Request request) {
     var blocks = new TreeSet<String>(CodePointOrder.INSTANCE);
-    for (List<Cell> unit : plan.cells().units()) {
+    for (List<Cell> unit : request.cells().units()) {
       for (Cell cell : unit) {
         if (cell.write().optionalPayload().isPresent()) {
           blocks.add(cell.write().block());
@@ -174,7 +174,7 @@ public final class Fidelity {
   /// yet.
   private static Outcome<List<Candidate>> screen(
       Path site,
-      PlanReading.Accepted plan,
+      PlanReading.Request request,
       Registry registry,
       Map<String, BlockFamily> families,
       SortedSet<String> blocks,
@@ -185,7 +185,7 @@ public final class Fidelity {
       byBlock.put(family.block(), family);
     }
 
-    var planPlace = new Place.WholeFile(PlanPaths.directory(plan.planId()));
+    var planPlace = new Place.WholeFile(PlanPaths.directory(request.planId()));
     var findings = new ArrayList<Finding>();
     var unrecorded = new ArrayList<Candidate>();
 
@@ -205,7 +205,7 @@ public final class Fidelity {
 
       var sample =
           new Content.WithPayload(block, entry.states().defaults(), family.defaultPayload().get());
-      if (stale(writes(plan), family)) {
+      if (stale(writes(request), family)) {
         findings.add(finding(Cause.STALE_FAMILY, planPlace, block));
         continue;
       }

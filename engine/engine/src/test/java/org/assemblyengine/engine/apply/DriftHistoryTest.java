@@ -66,7 +66,7 @@ class DriftHistoryTest {
     Position at = whole.stage(1).cells().units().getFirst().getFirst().at();
     writeShared(DIRT_PLAN, at, AIR, DIRT, CO_OWNERS);
     StoredReceipt latest = writeShared(STONE_PLAN, at, DIRT, STONE, CO_OWNERS);
-    PlanReading.Accepted first = whole.stage(0);
+    PlanReading.Request first = whole.stage(0);
     StoredReceipt staged = applyFirstStage(first, at, first.cells().units());
     IndexView afterStage = IndexSites.view(site);
     Chunk chunk = Chunk.of(DIMENSION, at);
@@ -111,7 +111,7 @@ class DriftHistoryTest {
   @Test
   void aPlannedReplacementCannotBorrowThePreviousSharesWrite() throws IOException {
     copyPlan("staged-released", STAGED);
-    PlanReading.Accepted first = readPlan(STAGED).stage(0);
+    PlanReading.Request first = readPlan(STAGED).stage(0);
     List<List<Cell>> units = first.cells().units();
     Position at = units.getFirst().getFirst().at();
     writeShared(DIRT_PLAN, at, AIR, DIRT, List.of("tuft"));
@@ -127,7 +127,7 @@ class DriftHistoryTest {
   @Test
   void aReplacementByTheSameOwnerBreaksTheReleaseLineage() throws IOException {
     copyPlan("staged-released", STAGED);
-    PlanReading.Accepted first = readPlan(STAGED).stage(0);
+    PlanReading.Request first = readPlan(STAGED).stage(0);
     List<List<Cell>> units = first.cells().units();
     Cell write = units.getFirst().getFirst();
     Position at = write.at();
@@ -181,7 +181,7 @@ class DriftHistoryTest {
 
   /// Materialize the stage-zero receipt and its merge with the supplied transaction units.
   private StoredReceipt applyFirstStage(
-      PlanReading.Accepted first, Position at, List<List<Cell>> units) throws IOException {
+      PlanReading.Request first, Position at, List<List<Cell>> units) throws IOException {
     var store = new ReceiptStore(site);
     var inputs =
         new ReceiptStore.ApplyInputs(

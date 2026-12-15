@@ -43,34 +43,35 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
     chunks = Collections.unmodifiableSortedMap(copy);
   }
 
-  /// The merge of a `done` apply receipt and the plan it applied, into a view that holds the plan's
-  /// chunks, those of its write cells and of its confirm cells, and the receipt's `release_chunks`.
-  /// Each live record of a cell the plan writes or adopts is retired with the receipt's number, and
-  /// each such cell with an owner gains a live record of it, which every confirm cell has. Each
-  /// live record that an element the plan releases holds is retired too, at any cell of the chunks,
-  /// and a record whose owner stays keeps its share of the cell in a live record without the
-  /// released co-owners.
+  /// The merge of a `done` apply receipt and its selected request into a view that holds the write
+  /// and confirm chunks of that request and the receipt's `release_chunks`. Each live record of a
+  /// cell the plan writes or adopts is retired with the receipt's number, and each such cell with
+  /// an owner gains a live record of it, which every confirm cell has. Each live record that an
+  /// element the plan releases holds is retired too, at any cell of the chunks, and a record whose
+  /// owner stays keeps its share of the cell in a live record without the released co-owners.
   public static IndexChange merge(
-      IndexView view, StoredReceipt applied, PlanReading.Accepted plan) {
+      IndexView view, StoredReceipt applied, PlanReading.Request request) {
     long number = applied.number();
     IndexManifest before = view.manifest();
-    OwnershipIds ids = allocateIds(before, plan);
-    var touched = touchedChunks(plan);
-    Set<Integer> released = view.elementIds(plan.releases().names());
+    OwnershipIds ids = allocateIds(before, request);
+    var touched = touchedChunks(request);
+    Set<Integer> released = view.elementIds(request.releases().names());
     if (!released.isEmpty() && applied.kind() instanceof StoredReceipt.Kind.Apply apply) {
       for (StoredReceipt.ConfirmChunk held : apply.releaseChunks()) {
-        touch(touched, new Chunk(plan.dimension(), held.cx(), held.cz()));
+        touch(touched, new Chunk(request.dimension(), held.cx(), held.cz()));
       }
     }
 
     var claims = new LinkedHashMap<Position, Integer>();
-    plan.claims()
+    request
+        .cells()
+        .claims()
         .forEach((at, name) ->
             claims.put(
                 at,
                 Objects.requireNonNull(ids.roles().get(name), "each claim's role has an id").id()));
 
-    var merge = new OwnershipMerge(plan.cells(), ids, claims, released, number);
+    var merge = new OwnershipMerge(request.cells(), ids, claims, released, number);
     var changed = new TreeMap<String, List<IndexRecord>>(CodePointOrder.INSTANCE);
     touched.forEach((path, chunk) -> {
       List<IndexRecord> held = view.records(chunk.chunk());
@@ -97,13 +98,13 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
       int nextRole) {}
 
   /// Reserve ids only for active owners and co-owners, in name order independently of write order.
-  private static OwnershipIds allocateIds(IndexManifest before, PlanReading.Accepted plan) {
+  private static OwnershipIds allocateIds(IndexManifest before, PlanReading.Request request) {
     var elements = new TreeMap<>(before.elements());
     var roles = new TreeMap<>(before.roles());
     var newElements = new TreeSet<String>(CodePointOrder.INSTANCE);
     var newRoles = new TreeSet<String>(CodePointOrder.INSTANCE);
 
-    for (PlanCell.Owner owner : plan.cells().owners().values()) {
+    for (PlanCell.Owner owner : request.cells().owners().values()) {
       if (!elements.containsKey(owner.element())) {
         newElements.add(owner.element());
       }
@@ -113,7 +114,7 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
       }
     }
 
-    for (List<String> coOwners : plan.cells().coOwners().values()) {
+    for (List<String> coOwners : request.cells().coOwners().values()) {
       for (String coOwner : coOwners) {
         if (!elements.containsKey(coOwner)) {
           newElements.add(coOwner);
@@ -121,10 +122,10 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
       }
     }
 
-    if (!rolesAgree(before, plan)) {
+    if (!rolesAgree(before, request.declared())) {
       throw new EngineFault(
           "index-role-unchanged-since-apply-checked",
-          "a role of " + plan.planId() + " is held with another class or scoped flag");
+          "a role of " + request.planId() + " is held with another class or scoped flag");
     }
 
     long nextElement = before.nextElement();
@@ -135,7 +136,8 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
     long nextRole = before.nextRole();
     for (String name : newRoles) {
       PlanCell.Role declared =
-          Objects.requireNonNull(plan.declared().roles().get(name), "an owner's role is declared");
+          Objects.requireNonNull(
+              request.declared().roles().get(name), "an owner's role is declared");
       roles.put(
           name,
           new IndexManifest.Role(declared.spatialClass(), counted(nextRole++), declared.scoped()));
@@ -148,9 +150,11 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
   /// add a chunk without adding any cells to replace.
   private record TouchedChunk(Chunk chunk, Set<Position> cells) {}
 
-  private static SortedMap<String, TouchedChunk> touchedChunks(PlanReading.Accepted plan) {
+  /// Record only writes and adoptions as replacements. Release chunks join the merge separately.
+  private static SortedMap<String, TouchedChunk> touchedChunks(PlanReading.Request request) {
     var touched = new TreeMap<String, TouchedChunk>(CodePointOrder.INSTANCE);
-    touched(plan, at -> touch(touched, Chunk.of(plan.dimension(), at)).cells().add(at));
+    touched(
+        request.cells(), at -> touch(touched, Chunk.of(request.dimension(), at)).cells().add(at));
     return touched;
   }
 
@@ -237,8 +241,8 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
 
   /// Whether every role the plan's manifest declares that the index holds has the class and the
   /// scoped flag the index holds for it.
-  public static boolean rolesAgree(IndexManifest held, PlanReading.Accepted plan) {
-    for (var declared : plan.declared().roles().entrySet()) {
+  public static boolean rolesAgree(IndexManifest held, PlanReading.Declared declarations) {
+    for (var declared : declarations.roles().entrySet()) {
       IndexManifest.Role role = held.roles().get(declared.getKey());
       if (role != null
           && !(role.spatialClass().equals(declared.getValue().spatialClass())
@@ -255,7 +259,7 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
   public static boolean touchesForeign(IndexView view, PlanReading.Accepted plan) {
     var named = new LinkedHashSet<String>(plan.declared().elements());
     named.addAll(plan.releases().names());
-    Set<Position> foreign = view.foreignCells(named, plan.claims());
+    Set<Position> foreign = view.foreignCells(named, plan.cells().claims());
     if (foreign.isEmpty()) {
       return false;
     }
@@ -295,31 +299,35 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
   /// Whether the index holds, at a write cell of the plan that is a scoped claim, a live record of
   /// a scoped role other than the claim's: a second active claim. The view holds the plan's chunks.
   public static boolean touchesClaimed(IndexView view, PlanReading.Accepted plan) {
-    return !view.claimedCells(plan.claims(), plan.releases().names()).isEmpty();
+    return !view.claimedCells(plan.cells().claims(), plan.releases().names()).isEmpty();
   }
 
   /// The plan's chunks, those of its write cells and of its confirm cells, in code point order of
   /// their paths.
   public static List<Chunk> chunks(PlanReading.Accepted plan) {
-    var chunks = new TreeMap<String, Chunk>(CodePointOrder.INSTANCE);
-    touched(
-        plan,
-        at -> {
-          Chunk chunk = Chunk.of(plan.dimension(), at);
-          chunks.putIfAbsent(chunk.path(), chunk);
-        });
-    return List.copyOf(chunks.values());
+    return List.copyOf(chunks(plan.dimension(), plan.cells()).values());
   }
 
-  /// The plan's chunks and the receipt's `release_chunks`, in code point order of their paths: the
-  /// chunks a merge of the receipt reads.
-  public static List<Chunk> chunks(PlanReading.Accepted plan, StoredReceipt applied) {
+  /// Use path order so the receipt's release chunks can join the touched chunks in place.
+  private static SortedMap<String, Chunk> chunks(String dimension, PlanReading.Cells cells) {
     var chunks = new TreeMap<String, Chunk>(CodePointOrder.INSTANCE);
-    chunks(plan).forEach(chunk -> chunks.put(chunk.path(), chunk));
+    touched(
+        cells,
+        at -> {
+          Chunk chunk = Chunk.of(dimension, at);
+          chunks.putIfAbsent(chunk.path(), chunk);
+        });
+    return chunks;
+  }
+
+  /// The request's chunks and the receipt's `release_chunks`, in code point order of their paths:
+  /// the chunks a merge of the receipt reads.
+  public static List<Chunk> chunks(PlanReading.Request request, StoredReceipt applied) {
+    var chunks = chunks(request.dimension(), request.cells());
 
     if (applied.kind() instanceof StoredReceipt.Kind.Apply apply) {
       for (StoredReceipt.ConfirmChunk held : apply.releaseChunks()) {
-        var chunk = new Chunk(plan.dimension(), held.cx(), held.cz());
+        var chunk = new Chunk(request.dimension(), held.cx(), held.cz());
         chunks.putIfAbsent(chunk.path(), chunk);
       }
     }
@@ -328,14 +336,14 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
 
   /// Passes each cell the plan writes or adopts to the action: its write cells in write order, then
   /// its confirm cells. A plan holds up to 2,000,000 cells, so they are not gathered into a list.
-  private static void touched(PlanReading.Accepted plan, Consumer<Position> action) {
-    for (List<Cell> unit : plan.cells().units()) {
+  private static void touched(PlanReading.Cells cells, Consumer<Position> action) {
+    for (List<Cell> unit : cells.units()) {
       for (Cell cell : unit) {
         action.accept(cell.at());
       }
     }
 
-    for (PlanReading.Confirm confirm : plan.cells().confirms()) {
+    for (PlanReading.Confirm confirm : cells.confirms()) {
       action.accept(confirm.at());
     }
   }

@@ -63,8 +63,8 @@ final class RequestSupports {
 
   /// The plan supplies registry-trait supports. Gravity is declared independently by the site's
   /// verified block packs, so a falling block also depends on the position immediately below it.
-  List<Position> external(PlanReading.Accepted request) {
-    List<Position> declared = request.supports().whole();
+  List<Position> external(PlanReading.Request request) {
+    List<Position> declared = request.supports();
     if (falling.isEmpty()) {
       return declared;
     }
@@ -101,7 +101,7 @@ final class RequestSupports {
   /// still match those writes under the apply masks at the time of the read.
   List<Finding> checkEarlier(
       Servers.Server server,
-      PlanReading.Accepted request,
+      PlanReading.Request request,
       List<Position> external,
       Map<String, Mask> masks)
       throws EngineIoException {

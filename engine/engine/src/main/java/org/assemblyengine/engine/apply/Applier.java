@@ -129,30 +129,26 @@ public final class Applier {
   }
 
   /// What steps 3 to 5 learned that the steps after them use: the stage the run starts at, empty
-  /// for a plan made without `--stage`; the chunks that hold the records the plan's releases
+  /// for an unstaged or index-only request; the chunks that hold the records the plan's releases
   /// retire; the protections file of the site; and the registry the server answered with and the
   /// identity it gives each block of the plan.
   private record Preflight(
-      OptionalInt stage,
+      OptionalInt firstStage,
       List<StoredReceipt.ConfirmChunk> releaseChunks,
       ProtectionsFile.Content protections,
       Answers.RegistryPayload registry) {}
 
-  /// What one transaction of a run carries: the plan as that transaction sends it, which is the
-  /// stage's view for a plan made with `--stage` and the whole plan otherwise, the stage's index
-  /// for a plan made with `--stage`, and the chunks that hold the records the whole plan's releases
-  /// retire, the registry the server answered with for ordering the rollback, and the positions
-  /// outside the request that its writes depend on.
+  /// The selected request, the chunks containing records the plan releases, the registry used to
+  /// order the rollback, and the supports including gravity dependencies from the block packs.
   private record Transaction(
-      PlanReading.Accepted plan,
-      OptionalInt stage,
+      PlanReading.Request request,
       List<StoredReceipt.ConfirmChunk> releaseChunks,
       Registry registry,
       List<Position> supports) {}
 
-  /// A stage whose transaction ended `done` and was merged, and the receipts of the store as that
-  /// left them.
-  private record Landed(ApplyOutcome.Sent stage, List<StoredReceipt> receipts) {}
+  /// The receipt whose transaction ended `done` and was merged, and the receipts of the store as
+  /// that left them.
+  private record Landed(StoredReceipt receipt, List<StoredReceipt> receipts) {}
 
   /// Applies the plan that the prefix of its id names to the server `targetName` of the
   /// `servers.json` at the path `serversFile`, which is relative to the site. A target marked as a
@@ -409,7 +405,7 @@ public final class Applier {
     return switch (readIndexPart(receipts, plan)) {
       case Reading.Refused<IndexView> refused -> refusal(refused.refusal().finding(Code.INDEX));
       case Reading.Accepted<IndexView> index
-          when !IndexChange.rolesAgree(index.value().manifest(), plan) ->
+          when !IndexChange.rolesAgree(index.value().manifest(), plan.declared()) ->
           refusal(planFinding(plan.planId(), Cause.ROLE_CHANGED));
       case Reading.Accepted<IndexView> index when IndexChange.releasedSince(index.value(), plan) ->
           refusal(planFinding(plan.planId(), Cause.RELEASED_SINCE));
@@ -506,10 +502,10 @@ public final class Applier {
     return List.copyOf(findings);
   }
 
-  /// Steps 6 to 10 for each stage of the plan, one transaction for each: the whole plan is the one
-  /// stage of a plan made without `--stage`. A stage that ended `done` and was merged is followed
-  /// by the next stage of the plan under the same lock, if there is one, and the run stops at the
-  /// first stage that does not end `done`. A dry run ends at step 6 of the first stage.
+  /// Steps 6 to 10 for each request of the plan. An unstaged plan has one request without a stage
+  /// number. A stage that ended `done` and was merged is followed by the next stage of the plan
+  /// under the same lock, if there is one, and the run stops at the first stage that does not end
+  /// `done`. A dry run ends at step 6 of the first stage.
   ///
   /// Step 6: the server applied to must still hold each cell the stage adopts and each external
   /// support written by an earlier stage. The reads come after registry validation and before
@@ -532,18 +528,18 @@ public final class Applier {
     var sent = new ArrayList<ApplyOutcome.Sent>();
     Info info = start;
     Held held = first;
-    OptionalInt stage = preflight.stage();
+    OptionalInt stage = preflight.firstStage();
     var supports = new RequestSupports(run.families(), plan, stage);
 
     while (true) {
-      PlanReading.Accepted stagePlan = stage.isPresent() ? plan.stage(stage.getAsInt()) : plan;
-      List<Finding> refusals = ConfirmRead.check(stagePlan, run.server(), masks);
+      PlanReading.Request request = plan.request(stage).orElseThrow();
+      List<Finding> refusals = ConfirmRead.check(request, run.server(), masks);
       if (!refusals.isEmpty()) {
         return stopped(plan, sent, refusals);
       }
 
-      List<Position> external = supports.external(stagePlan);
-      refusals = supports.checkEarlier(run.server(), stagePlan, external, masks);
+      List<Position> external = supports.external(request);
+      refusals = supports.checkEarlier(run.server(), request, external, masks);
       if (!refusals.isEmpty()) {
         return stopped(plan, sent, refusals);
       }
@@ -554,7 +550,7 @@ public final class Applier {
       }
 
       if (!withoutUnits) {
-        Outcome<Optional<Info>> sampled = sample(run, stagePlan, preflight);
+        Outcome<Optional<Info>> sampled = sample(run, request, preflight);
         if (!(sampled instanceof Outcome.Done<Optional<Info>>(var sampledInfo))) {
           return stopped(plan, sent, Refusals.findings(sampled));
         }
@@ -569,7 +565,7 @@ public final class Applier {
         }
 
         if (withoutUnits) {
-          return indexOnly(run, held, preflight.releaseChunks());
+          return indexOnly(run, held, request, preflight.releaseChunks());
         }
       } else {
         Outcome<Info> asked = Answers.info(run.server());
@@ -582,40 +578,40 @@ public final class Applier {
 
       var transaction =
           new Transaction(
-              stagePlan,
-              stage,
-              preflight.releaseChunks(),
-              preflight.registry().registry(),
-              external);
+              request, preflight.releaseChunks(), preflight.registry().registry(), external);
       Outcome<Landed> sending = send(run, info, held, transaction);
       if (!(sending instanceof Outcome.Done<Landed>(var landed))) {
         return stopped(plan, sent, Refusals.findings(sending));
       }
 
-      ApplyOutcome.Sent done = landed.stage();
-      if (stage.isEmpty()) {
-        return new ApplyOutcome.Applied(plan.planId(), done.receiptId(), done.path(), done.cells());
+      StoredReceipt receipt = landed.receipt();
+      String path = ReceiptStore.RECEIPTS + "/" + receipt.id();
+      long cells = receipt.request().cellCount();
+      OptionalInt stageNumber = request.stageNumber();
+      if (stageNumber.isEmpty()) {
+        return new ApplyOutcome.Applied(plan.planId(), receipt.id(), path, cells);
       }
 
+      var done = new ApplyOutcome.Sent(stageNumber.getAsInt(), receipt.id(), path, cells);
       sent.add(done);
       run.finished().accept(plan.planId(), done);
-      int following = stage.getAsInt() + 1;
+      int following = stageNumber.getAsInt() + 1;
       if (following == plan.staging().orElseThrow().stages().size()) {
         return new ApplyOutcome.Staged(plan.planId(), sent, List.of());
       }
 
-      supports.landed(stagePlan.cells().units());
+      supports.landed(request.cells().units());
       stage = OptionalInt.of(following);
       held = held.withReceipts(landed.receipts());
     }
   }
 
   /// Step 7 for a stage: samples each payload family of the stage that has no fidelity record.
-  private Outcome<Optional<Info>> sample(
-      Run run, PlanReading.Accepted stagePlan, Preflight preflight) throws EngineIoException {
+  private Outcome<Optional<Info>> sample(Run run, PlanReading.Request request, Preflight preflight)
+      throws EngineIoException {
     return Fidelity.run(
         site,
-        stagePlan,
+        request,
         run.server(),
         preflight.registry().registry(),
         preflight.registry().families(),
@@ -628,17 +624,20 @@ public final class Applier {
   /// request, made `done` at once and merged into the index under the lock step 3 took. The server
   /// was asked for its info, its registry and the snapshots of the `confirm` re-read, and was sent
   /// the list.
-  private ApplyOutcome indexOnly(Run run, Held held, List<StoredReceipt.ConfirmChunk> releaseChunks)
+  private ApplyOutcome indexOnly(
+      Run run,
+      Held held,
+      PlanReading.Request request,
+      List<StoredReceipt.ConfirmChunk> releaseChunks)
       throws EngineIoException {
-    PlanReading.Accepted plan = run.plan();
     ReceiptStore store = held.store();
     StoredReceipt prepared =
         store.prepareIndexOnly(
             new ReceiptStore.IndexOnlyInputs(
-                plan.planId(),
+                request.planId(),
                 run.targetName(),
-                plan.dimension(),
-                confirmChunks(plan),
+                request.dimension(),
+                confirmChunks(request),
                 releaseChunks),
             new ReceiptStore.Review(run.review()));
 
@@ -647,12 +646,12 @@ public final class Applier {
 
     var current = new ArrayList<>(held.receipts());
     current.add(completed);
-    return switch (merge(held, current, completed, plan)) {
+    return switch (merge(held, current, completed, request)) {
       case Outcome.Refused<List<StoredReceipt>> refused ->
           new ApplyOutcome.Refused(refused.findings());
       case Outcome.Done<List<StoredReceipt>> _ ->
           new ApplyOutcome.Applied(
-              plan.planId(), prepared.id(), ReceiptStore.RECEIPTS + "/" + prepared.id(), 0);
+              request.planId(), prepared.id(), ReceiptStore.RECEIPTS + "/" + prepared.id(), 0);
     };
   }
 
@@ -685,26 +684,32 @@ public final class Applier {
   private StoredReceipt prepareReceipt(Run run, Info info, Held held, Transaction transaction)
       throws EngineIoException {
     ReceiptStore store = held.store();
-    PlanReading.Accepted plan = transaction.plan();
+    PlanReading.Request request = transaction.request();
     Map<String, Mask> masks = Fidelity.masks(run.families());
     ReceiptStore.RequestBuilder builder =
-        id -> request(plan, masks, id, info.tick() + ServerRules.EXPIRY_TICKS);
+        id ->
+            new TransactionRequest(
+                request.planId() + ":" + id,
+                request.dimension(),
+                info.tick() + ServerRules.EXPIRY_TICKS,
+                masks,
+                request.cells().units());
     List<StoredReceipt.ConfirmChunk> released =
-        plan.releases().names().isEmpty() ? List.of() : transaction.releaseChunks();
+        request.releases().names().isEmpty() ? List.of() : transaction.releaseChunks();
     List<Integer> order =
-        RollbackOrder.of(plan.cells().units(), transaction.registry(), run.families());
+        RollbackOrder.of(request.cells().units(), transaction.registry(), run.families());
     var inputs =
         new ReceiptStore.ApplyInputs(
-            plan.planId(),
+            request.planId(),
             run.targetName(),
-            confirmChunks(plan),
+            confirmChunks(request),
             released,
             transaction.supports(),
             Optional.of(order));
 
-    if (transaction.stage().isPresent()) {
+    if (request.stageNumber().isPresent()) {
       return store.prepareStage(
-          inputs, transaction.stage().getAsInt(), new ReceiptStore.Review(run.review()), builder);
+          inputs, request.stageNumber().getAsInt(), new ReceiptStore.Review(run.review()), builder);
     }
     if (run.review().isPresent()) {
       return store.prepareLive(inputs, run.review().orElseThrow(), builder);
@@ -712,24 +717,16 @@ public final class Applier {
     return store.prepare(inputs, builder);
   }
 
-  /// The request of an apply receipt: every unit of the plan, expecting what the plan found and
-  /// writing what it sets, with the mask of each family the site declares.
-  private static TransactionRequest request(
-      PlanReading.Accepted plan, Map<String, Mask> masks, String id, long lastTick) {
-    return new TransactionRequest(
-        plan.planId() + ":" + id, plan.dimension(), lastTick, masks, plan.cells().units());
-  }
-
   /// The chunks of the plan's confirm cells, once each, ascending by `cx` and then `cz`, which the
   /// receipt keeps so that a rollback, which reads no plan, finds the records the merge adds at
   /// them.
-  private static List<StoredReceipt.ConfirmChunk> confirmChunks(PlanReading.Accepted plan) {
+  private static List<StoredReceipt.ConfirmChunk> confirmChunks(PlanReading.Request request) {
     var chunks =
         new TreeSet<StoredReceipt.ConfirmChunk>(
             Comparator.comparingLong(StoredReceipt.ConfirmChunk::cx)
                 .thenComparingLong(StoredReceipt.ConfirmChunk::cz));
-    for (PlanReading.Confirm confirm : plan.cells().confirms()) {
-      Chunk chunk = Chunk.of(plan.dimension(), confirm.at());
+    for (PlanReading.Confirm confirm : request.cells().confirms()) {
+      Chunk chunk = Chunk.of(request.dimension(), confirm.at());
       chunks.add(new StoredReceipt.ConfirmChunk(chunk.cx(), chunk.cz()));
     }
 
@@ -763,7 +760,7 @@ public final class Applier {
     if (completed.status() instanceof StoredReceipt.Status.Done) {
       var current = new ArrayList<>(held.receipts());
       current.add(completed);
-      switch (merge(held, current, completed, transaction.plan())) {
+      switch (merge(held, current, completed, transaction.request())) {
         case Outcome.Refused<List<StoredReceipt>> refused -> findings.addAll(refused.findings());
         case Outcome.Done<List<StoredReceipt>> made -> merged = made.value();
       }
@@ -773,13 +770,7 @@ public final class Applier {
       return new Outcome.Refused<>(findings);
     }
 
-    var done =
-        new ApplyOutcome.Sent(
-            transaction.stage().orElse(0),
-            prepared.id(),
-            ReceiptStore.RECEIPTS + "/" + prepared.id(),
-            prepared.request().cellCount());
-    return new Outcome.Done<>(new Landed(done, merged));
+    return new Outcome.Done<>(new Landed(completed, merged));
   }
 
   /// The end of a run that has a stage it did not finish: a refusal when it sent no stage, and
@@ -791,12 +782,11 @@ public final class Applier {
         : new ApplyOutcome.Staged(plan.planId(), sent, findings);
   }
 
-  /// Merges the done receipt into the index under the lock step 3 took. The plan is the stage's
-  /// view for a stage receipt, so only the cells of its units are merged.
+  /// Merges the done receipt into the index under the lock step 3 took, using only its request.
   private Outcome<List<StoredReceipt>> merge(
-      Held held, List<StoredReceipt> receipts, StoredReceipt applied, PlanReading.Accepted plan)
+      Held held, List<StoredReceipt> receipts, StoredReceipt applied, PlanReading.Request request)
       throws EngineIoException {
-    return switch (IndexReader.part(site, receipts, IndexChange.chunks(plan, applied))) {
+    return switch (IndexReader.part(site, receipts, IndexChange.chunks(request, applied))) {
       case Reading.Refused<IndexView> refused ->
           new Outcome.Refused<>(List.of(refused.refusal().finding(Code.INDEX)));
       case Reading.Accepted<IndexView> index ->
@@ -807,7 +797,7 @@ public final class Applier {
                       site,
                       held.store(),
                       receipts,
-                      IndexChange.merge(index.value(), applied, plan))));
+                      IndexChange.merge(index.value(), applied, request))));
     };
   }
 

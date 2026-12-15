@@ -47,19 +47,19 @@ final class ConfirmRead {
   /// holds it when the content the answers give it is equal to it under `masks`. A plan with no
   /// `confirm` cell sends nothing.
   static List<Finding> check(
-      PlanReading.Accepted plan, Servers.Server target, Map<String, Mask> masks)
+      PlanReading.Request request, Servers.Server target, Map<String, Mask> masks)
       throws EngineIoException {
     var equality = new Equality(masks);
     var elements = new Elements();
     List<Finding> unusable =
         RegionReads.read(
             target,
-            plan.dimension(),
-            plan.cells().confirms(),
+            request.dimension(),
+            request.cells().confirms(),
             PlanReading.Confirm::at,
             (cells, answer) -> compare(cells, answer, equality, elements));
 
-    return unusable.isEmpty() ? findings(plan.planId(), elements) : unusable;
+    return unusable.isEmpty() ? findings(request.planId(), elements) : unusable;
   }
 
   /// Marks the element of each cell whose content in the answer is not equal to its `from` under

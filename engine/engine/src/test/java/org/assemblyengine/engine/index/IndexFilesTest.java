@@ -66,7 +66,9 @@ class IndexFilesTest {
 
   private IndexChange merge() {
     return IndexChange.merge(
-        new IndexView(false, IndexManifest.empty(), new TreeMap<>(), List.of()), applied, plan);
+        new IndexView(false, IndexManifest.empty(), new TreeMap<>(), List.of()),
+        applied,
+        IndexSites.unstaged(plan));
   }
 
   private List<StoredReceipt> receipts() throws IOException {

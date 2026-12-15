@@ -9,7 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.engine.plan.ModelHash;
@@ -41,21 +41,20 @@ class DesignsChangedTest {
     Files.writeString(site.resolve(path), content, StandardCharsets.UTF_8);
   }
 
-  // The plan that the site's designs and the files in `listed` make, as the plan reader gives it.
-  private PlanReading.Accepted planOf(List<String> listed) throws Exception {
+  // Use the model hash of the designs and listed files at the time of the apply.
+  private PlanReading.Request requestOf(List<String> listed) throws Exception {
     String model = ModelHash.read(site, listed).orElseThrow();
 
-    return new PlanReading.Accepted(
+    return new PlanReading.Request(
         "p-0000000000000000",
         "minecraft:overworld",
         new PlanReading.Origin(model, "sha256:" + "0".repeat(64)),
-        false,
-        new PlanReading.Cells(List.of(), List.of(), List.of(), Map.of(), Map.of()),
         new PlanReading.Declared(new TreeSet<>(), new TreeMap<>()),
-        new PlanReading.Supports(List.of(), List.of()),
-        Optional.empty(),
-        new PlanReading.Releases(List.of(), 0),
-        new PlanReading.PlanMetadata(new TreeMap<>(), listed, List.of()));
+        new PlanReading.PlanMetadata(new TreeMap<>(), listed, List.of()),
+        OptionalInt.empty(),
+        new PlanReading.Cells(List.of(), List.of(), List.of(), Map.of(), Map.of()),
+        List.of(),
+        new PlanReading.Releases(List.of(), 0));
   }
 
   @Test
@@ -63,7 +62,7 @@ class DesignsChangedTest {
     write("site.ae", SITE);
     write("data/roads/curve.txt", "a\n");
 
-    PlanReading.Accepted plan = planOf(LISTED);
+    PlanReading.Request plan = requestOf(LISTED);
 
     assertFalse(Verifier.designsChanged(site, plan));
 
@@ -85,7 +84,7 @@ class DesignsChangedTest {
     write("site.ae", SITE);
     write("data/roads/curve.txt", "a\n");
 
-    PlanReading.Accepted plan = planOf(LISTED);
+    PlanReading.Request plan = requestOf(LISTED);
 
     write("data/spare.txt", "added after the apply\n");
     write("data/roads/other.txt", "so is this\n");
@@ -97,7 +96,7 @@ class DesignsChangedTest {
   void aPlanThatListsNoDataFileIgnoresTheDataDirectory() throws Exception {
     write("site.ae", SITE);
 
-    PlanReading.Accepted plan = planOf(List.of());
+    PlanReading.Request plan = requestOf(List.of());
 
     write("data/spare.txt", "added after the apply\n");
 

@@ -189,8 +189,10 @@ public final class Verifier {
   /// no model hash, so they are not the applied designs, and nor are designs whose data files,
   /// which the plan's manifest lists, are gone or changed. Solved paths are inventoried so a first
   /// solve cannot pass unnoticed; other unlisted files are not inputs.
-  static boolean designsChanged(Path site, PlanReading.Accepted plan) throws EngineIoException {
-    return ModelHash.read(site, plan.dataFiles()).filter(plan.origin().model()::equals).isEmpty();
+  static boolean designsChanged(Path site, PlanReading.Request request) throws EngineIoException {
+    return ModelHash.read(site, request.metadata().dataFiles())
+        .filter(request.origin().model()::equals)
+        .isEmpty();
   }
 
   /// A difference fails the check whatever else could not be checked. Without one, designs that
@@ -199,14 +201,15 @@ public final class Verifier {
   /// in its dimension, is a build that landed.
   private Verification judge(Usable applied, ReceiptPlan matched, SnapshotTiles snapshot)
       throws EngineIoException {
-    PlanReading.Accepted plan = matched.plan();
-    Comparison comparison = compare(plan, snapshot, matched.equality(), claimed(applied, plan));
+    PlanReading.Request request = matched.request();
+    Comparison comparison =
+        compare(request, snapshot, matched.equality(), claimed(applied, request));
     if (comparison.differing() > 0) {
       return new Verification.Differs(applied.planId(), comparison.differing());
     }
 
     var causes = new ArrayList<Cause>();
-    if (designsChanged(site, plan)) {
+    if (designsChanged(site, request)) {
       causes.add(Cause.DESIGNS_CHANGED);
     }
     if (comparison.unread() > 0) {
@@ -216,7 +219,7 @@ public final class Verifier {
         && snapshot.tick() < applied.finishedTick().getAsLong()) {
       causes.add(Cause.EARLY_SNAPSHOT);
     }
-    if (!snapshot.dimension().equals(plan.dimension())) {
+    if (!snapshot.dimension().equals(request.dimension())) {
       causes.add(Cause.OTHER_DIMENSION);
     }
 
@@ -224,7 +227,7 @@ public final class Verifier {
       return notChecked(applied.receiptId(), causes);
     }
 
-    long floating = floating(plan, snapshot);
+    long floating = floating(request, snapshot);
     if (floating > 0) {
       return new Verification.Floating(applied.planId(), floating);
     }
@@ -238,7 +241,7 @@ public final class Verifier {
 
   /// A later scoped claim can cover the build's own live share even after a release advances it. A
   /// refused index or a pending merge or unmerge leaves no reliable evidence of claims.
-  private Set<Position> claimed(Usable applied, PlanReading.Accepted plan)
+  private Set<Position> claimed(Usable applied, PlanReading.Request request)
       throws EngineIoException {
     if (indexBehind(applied.store())
         || !(IndexReader.whole(site, applied.store())
@@ -248,14 +251,14 @@ public final class Verifier {
 
     IndexView view = accepted.value();
     long number = applied.receipt().number();
-    List<IndexRecord> candidates = claimCandidates(view, plan, number);
+    List<IndexRecord> candidates = claimCandidates(view, request, number);
     if (candidates.isEmpty()) {
       return Set.of();
     }
     var receipts = new TreeMap<Long, StoredReceipt>();
     applied.store().forEach(receipt -> receipts.put(receipt.number(), receipt));
     var history =
-        new OwnershipHistory(site, new ReceiptStore(site), view, receipts, plan.dimension());
+        new OwnershipHistory(site, new ReceiptStore(site), view, receipts, request.dimension());
     return history.retainedFrom(candidates, number);
   }
 
@@ -270,13 +273,13 @@ public final class Verifier {
 
   /// Only shares at writes in the build's dimension can affect this comparison.
   private static List<IndexRecord> claimCandidates(
-      IndexView view, PlanReading.Accepted plan, long number) {
+      IndexView view, PlanReading.Request request, long number) {
     Set<Integer> scoped = view.scopedRoles();
     if (scoped.isEmpty()) {
       return List.of();
     }
     Set<Position> written =
-        plan.cells().units().stream()
+        request.cells().units().stream()
             .flatMap(List::stream)
             .map(Cell::at)
             .collect(Collectors.toCollection(LinkedHashSet::new));
@@ -285,7 +288,7 @@ public final class Verifier {
       if (!Chunk.parse(chunk.getKey())
           .orElseThrow(() -> new EngineFault("index-paths-are-chunks", chunk.getKey()))
           .dimension()
-          .equals(plan.dimension())) {
+          .equals(request.dimension())) {
         continue;
       }
       ScopedClaims claims = ScopedClaims.in(chunk.getValue(), scoped);
@@ -306,10 +309,10 @@ public final class Verifier {
   /// in the world before the apply. The world before is the snapshot with each cell the plan writes
   /// at the content the plan expects there. The check reads the plan's cells instead of planning
   /// the site again, which would load the extensions that lowered it.
-  private static long floating(PlanReading.Accepted plan, SnapshotTiles snapshot) {
+  private static long floating(PlanReading.Request request, SnapshotTiles snapshot) {
     var view = WorldFaults.view(snapshot);
     var expected =
-        plan.cells().units().stream()
+        request.cells().units().stream()
             .flatMap(List::stream)
             .collect(
                 Collectors.toMap(
@@ -330,15 +333,18 @@ public final class Verifier {
   /// neither read nor unread. A snapshot of another dimension reads none of them, whatever its
   /// coordinates, and a cell it does not read never differs.
   private static Comparison compare(
-      PlanReading.Accepted plan, SnapshotTiles snapshot, Equality equality, Set<Position> claimed) {
+      PlanReading.Request request,
+      SnapshotTiles snapshot,
+      Equality equality,
+      Set<Position> claimed) {
     var view = WorldFaults.view(snapshot);
-    boolean sameDimension = snapshot.dimension().equals(plan.dimension());
+    boolean sameDimension = snapshot.dimension().equals(request.dimension());
     long differing = 0;
     long unread = 0;
     long claims = 0;
     long judged = 0;
 
-    for (List<Cell> unit : plan.cells().units()) {
+    for (List<Cell> unit : request.cells().units()) {
       for (Cell cell : unit) {
         if (claimed.contains(cell.at())) {
           claims++;

@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
@@ -68,24 +69,23 @@ class FidelityRecordTest {
 
   @TempDir Path site;
 
-  // A plan that writes a chest with a payload.
-  private static PlanReading.Accepted plan() {
+  // A request that writes a chest with a payload.
+  private static PlanReading.Request request() {
     var air = new Content.Plain("minecraft:air", Map.of());
     var chest =
         new Cell(new Position(0, 0, 0), air, new Content.WithPayload(BLOCK, Map.of(), PAYLOAD));
     var families = new TreeMap<String, BlockFamily>(CodePointOrder.INSTANCE);
     families.put(BLOCK, new BlockFamily(STATES, TRAITS));
-    return new PlanReading.Accepted(
+    return new PlanReading.Request(
         "p-" + "0".repeat(64),
         "minecraft:overworld",
         new PlanReading.Origin("model", "snapshot"),
-        false,
-        new PlanReading.Cells(List.of(List.of(chest)), List.of(), List.of(), Map.of(), Map.of()),
         new PlanReading.Declared(new TreeSet<>(), new TreeMap<>()),
-        new PlanReading.Supports(List.of(), List.of()),
-        Optional.empty(),
-        new PlanReading.Releases(List.of(), 0),
-        new PlanReading.PlanMetadata(families, List.of(), List.of()));
+        new PlanReading.PlanMetadata(families, List.of(), List.of()),
+        OptionalInt.empty(),
+        new PlanReading.Cells(List.of(List.of(chest)), List.of(), List.of(), Map.of(), Map.of()),
+        List.of(),
+        new PlanReading.Releases(List.of(), 0));
   }
 
   private static Registry registry() {
@@ -124,9 +124,9 @@ class FidelityRecordTest {
 
   private List<String> outcome() throws IOException {
     var server = new Servers.Server(1, "sandbox-key", true, List.of("/home/m/site"));
-    PlanReading.Accepted plan = plan();
+    PlanReading.Request request = request();
     Outcome<Optional<Info>> outcome =
-        Fidelity.run(site, plan, server, registry(), plan.families(), declared());
+        Fidelity.run(site, request, server, registry(), request.metadata().families(), declared());
     if (outcome instanceof Outcome.Done<Optional<Info>> passed) {
       assertEquals(Optional.empty(), passed.value());
       return List.of("passed");
