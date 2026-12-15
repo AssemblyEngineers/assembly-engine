@@ -19,6 +19,9 @@ import org.assemblyengine.engine.core.RestorationComparison.Reason;
 import org.assemblyengine.engine.core.RestorationComparison.Unavailable;
 import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.plan.core.WorldFaults;
+import org.assemblyengine.engine.reader.Abort;
+import org.assemblyengine.engine.receipt.ReceiptStore.ReversalHeader;
+import org.assemblyengine.engine.receipt.ReceiptStore.ReversalPair;
 import org.assemblyengine.engine.store.SnapshotLoad;
 import org.assemblyengine.engine.store.SnapshotStore;
 import org.assemblyengine.extension.api.space.Position;
@@ -51,8 +54,13 @@ public final class RollbackComparison {
   /// bound on the sample tick. If no reversal sent a request, the counts describe only recorded
   /// left positions and zero observed cells.
   public RestorationComparison compare(Query query) {
+    return compare(query, MAX_POSITIONS);
+  }
+
+  /// Applies the same position budget to sent cells and positions left alone across all claims.
+  RestorationComparison compare(Query query, int maxPositions) {
     try {
-      Evidence evidence = evidence(query);
+      Evidence evidence = evidence(query, maxPositions);
       SnapshotTiles snapshot = snapshot(query.snapshot());
       if (snapshot.tick() < evidence.earliestSnapshotTick()) {
         throw new Refused(Reason.EARLY);
@@ -65,6 +73,8 @@ public final class RollbackComparison {
       return comparison.result();
     } catch (Refused refused) {
       return new Unavailable(refused.reason);
+    } catch (Abort invalidReceipt) {
+      return new Unavailable(Reason.RECEIPTS);
     } catch (EngineIoException | UncheckedIOException unreadable) {
       return new Unavailable(Reason.UNREADABLE);
     } catch (EngineFault fault) {
@@ -80,9 +90,16 @@ public final class RollbackComparison {
     }
   }
 
-  /// A reversal identified in the checked store, with no finish tick when it sent nothing.
+  /// A checked reversal, with no request header or finish tick when it sent nothing.
   private record Reversal(
-      StoredReceipt receipt, StoredReceipt.Kind.Rollback kind, OptionalLong finished) {}
+      StoredReceipt receipt,
+      StoredReceipt.Kind.Rollback kind,
+      OptionalLong finished,
+      Optional<ReversalHeader> header) {
+    private long positions() {
+      return receipt.request().cellCount() + kind.left().size();
+    }
+  }
 
   /// The selected reversals and the minimum snapshot tick for their sent transactions.
   private record Evidence(List<Reversal> reversals, long earliestSnapshotTick, int positions) {
@@ -92,29 +109,22 @@ public final class RollbackComparison {
   }
 
   /// Resolves the exact claims in execution order and bounds their total work before comparison.
-  private Evidence evidence(Query query) throws EngineIoException {
-    // The checked store verifies that the reversed units and their writes are exactly the
-    // original apply's units and expectations, except for the recorded left units.
-    if (!(receipts.checked() instanceof Outcome.Done<List<StoredReceipt>>(var checked))) {
-      throw new Refused(Reason.RECEIPTS);
-    }
+  private Evidence evidence(Query query, int maxPositions) throws EngineIoException {
+    RollbackReceiptScope scope = receipts.reversalScope(query.receipts());
     var selected = new ArrayList<Reversal>();
     long positions = 0;
     long previousId = 0;
     // Snapshot ticks are nonnegative. Reversals without a transaction leave the bound unchanged.
     long earliestSnapshotTick = 0;
     for (RestorationComparison.Receipt claim : query.receipts()) {
-      Reversal reversal = reversal(query, claim, checked);
-      StoredReceipt receipt = reversal.receipt();
-      if (receipt.number() <= previousId) {
+      ReversalPair pair = receipts.readReversalPair(scope, claim);
+      long number = pair.reversal().number();
+      if (number <= previousId) {
         throw new Refused(Reason.RECEIPTS);
       }
-      previousId = receipt.number();
-      positions += receipt.request().cellCount() + reversal.kind().left().size();
-      if (positions > MAX_POSITIONS) {
-        throw new Refused(Reason.LIMIT);
-      }
-
+      previousId = number;
+      Reversal reversal = reversal(query, claim, pair, maxPositions - positions);
+      positions += reversal.positions();
       earliestSnapshotTick = Math.max(earliestSnapshotTick, reversal.finished().orElse(0));
       selected.add(reversal);
     }
@@ -123,9 +133,10 @@ public final class RollbackComparison {
   }
 
   /// Binds the claim and target to the completed rollback, with both ownership changes recorded.
-  private static Reversal reversal(
-      Query query, RestorationComparison.Receipt claim, List<StoredReceipt> checked) {
-    StoredReceipt receipt = named(checked, claim.id());
+  private Reversal reversal(
+      Query query, RestorationComparison.Receipt claim, ReversalPair pair, long remaining)
+      throws EngineIoException {
+    StoredReceipt receipt = pair.reversal();
     if (!(receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback)
         || !rollback.rollsBack().equals(claim.rollsBack())
         || !(receipt.status() instanceof StoredReceipt.Status.Done completion)
@@ -136,23 +147,17 @@ public final class RollbackComparison {
       throw new Refused(Reason.RECEIPTS);
     }
 
-    // The checked store binds this apply and its request to the rollback. The apply supplies the
-    // original states, while the rollback's result supplies timing on the comparison target.
-    StoredReceipt applied = named(checked, rollback.rollsBack());
+    StoredReceipt applied = pair.original();
     if (!(applied.status() instanceof StoredReceipt.Status.RolledBack)
         || applied.indexAfter().isEmpty()) {
       throw new Refused(Reason.RECEIPTS);
     }
-    return new Reversal(receipt, rollback, finishTick(receipt, completion));
-  }
-
-  /// The checked store has already verified that receipt numbers are consecutive from one.
-  private static StoredReceipt named(List<StoredReceipt> checked, String id) {
-    long number = Long.parseLong(id.substring(2));
-    if (number < 1 || number > checked.size()) {
-      throw new Refused(Reason.RECEIPTS);
+    OptionalLong finished = finishTick(receipt, completion);
+    long positions = receipt.request().cellCount() + rollback.left().size();
+    if (positions > remaining) {
+      throw new Refused(Reason.LIMIT);
     }
-    return checked.get((int) number - 1);
+    return new Reversal(receipt, rollback, finished, receipts.checkReversalPair(pair, positions));
   }
 
   private static Optional<String> fingerprint(StoredReceipt receipt) {
@@ -192,10 +197,8 @@ public final class RollbackComparison {
     switch (receipt.request()) {
       case StoredReceipt.Request.Unsent unsent -> comparison.dimension(unsent.dimension());
       case StoredReceipt.Request.Sent _ -> {
-        // Both walks use the same fingerprint-checked bytes. The first supplies the masks
-        // without retaining the decoded cells of a potentially large request.
         var source = receipts.cells(receipt);
-        var request = source.walk(_ -> {});
+        ReversalHeader request = reversal.header().orElseThrow();
         if (request.purpose() != Purpose.PLAN) {
           throw new Refused(Reason.RECEIPTS);
         }

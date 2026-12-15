@@ -54,7 +54,7 @@ final class CrossReceiptRules {
                     "rolls_back names "
                         + rollback.rollsBack()
                         + ", which is not a receipt of the store")
-                : against(receipt, named, new Sources(requests, orders));
+                : against(receipt, named, requests, orders);
         if (broken.isPresent()) {
           return broken;
         }
@@ -64,12 +64,10 @@ final class CrossReceiptRules {
     return states(receipts, byId);
   }
 
-  /// What the rules read of the receipts of the store besides the receipts themselves.
-  private record Sources(Requests requests, Orders orders) {}
-
   /// A rollback receipt against the receipt of the store it names.
-  private static Optional<Refusal> against(
-      StoredReceipt rollback, StoredReceipt named, Sources sources) throws EngineIoException {
+  static Optional<Refusal> against(
+      StoredReceipt rollback, StoredReceipt named, Requests requests, Orders orders)
+      throws EngineIoException {
     String names = "rolls_back names " + named.id() + ", which ";
     if (CodePointOrder.INSTANCE.compare(named.id(), rollback.id()) >= 0) {
       return broken(rollback, names + "does not have a lower id");
@@ -108,8 +106,7 @@ final class CrossReceiptRules {
     }
     // The named request goes into the index and is let go before the rollback's is loaded, so
     // the two requests' files are never held together.
-    var index =
-        new CellIndex(named.id(), sources.requests().of(named), named.request().cellCount());
+    var index = new CellIndex(named.id(), requests.of(named), named.request().cellCount());
     Optional<Refusal> brokenLeft = index.checkLeft(rollback.id(), left);
     if (brokenLeft.isPresent()) {
       return brokenLeft;
@@ -122,8 +119,8 @@ final class CrossReceiptRules {
     // The units are those of the named request in the order its apply recorded, or in reverse
     // order for a receipt written before the order was recorded.
     List<Integer> order =
-        sources.orders().of(named).orElseGet(() -> RollbackRequest.plainReverse(index.unitCount()));
-    return index.check(rollback.id(), sources.requests().of(rollback), left, order);
+        orders.of(named).orElseGet(() -> RollbackRequest.plainReverse(index.unitCount()));
+    return index.check(rollback.id(), requests.of(rollback), left, order);
   }
 
   /// A receipt is `rolled_back` only when a done rollback names it, and no two rollbacks that have

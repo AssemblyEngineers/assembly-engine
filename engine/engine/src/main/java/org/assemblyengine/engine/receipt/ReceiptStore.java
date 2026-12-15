@@ -2,6 +2,7 @@ package org.assemblyengine.engine.receipt;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -22,6 +23,7 @@ import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.core.RestorationComparison.Receipt;
 import org.assemblyengine.engine.core.RollbackOutcome;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
@@ -30,7 +32,9 @@ import org.assemblyengine.sync.protocol.CellSource;
 import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.Parsed;
 import org.assemblyengine.sync.protocol.Position;
+import org.assemblyengine.sync.protocol.Purpose;
 import org.assemblyengine.sync.protocol.TransactionRequest;
+import org.jspecify.annotations.Nullable;
 
 /// The site's receipt store, the directory `receipts/`: it reads the store, allocates the id of the
 /// next receipt, writes a receipt before its request is sent, and moves it to the state the mod's
@@ -152,18 +156,7 @@ public final class ReceiptStore {
     var read = new ArrayList<StoredReceipt>();
     for (int i = 0; i < names.size(); i++) {
       String name = names.get(i);
-      if (!Files.isDirectory(receipts.resolve(name)) || !ReceiptFiles.ID.matcher(name).matches()) {
-        throw new Abort(
-            ReceiptReading.refusal(
-                Cause.WRONG_FILES, RECEIPTS + "/" + name + " is not a receipt directory"));
-      }
-
-      if (!name.equals(idOf(i + 1))) {
-        throw new Abort(
-            ReceiptReading.refusal(
-                Cause.MISNAMED, RECEIPTS + "/" + name + " is not the id " + idOf(i + 1)));
-      }
-
+      checkDirectory(receipts, name, i + 1);
       read.add(readOne(receipts.resolve(name), name));
     }
 
@@ -175,8 +168,128 @@ public final class ReceiptStore {
     return List.copyOf(read);
   }
 
+  /// A receipt's path and sequence number agree before any file inside it can be trusted.
+  private static void checkDirectory(Path receipts, String name, int number) {
+    if (!Files.isDirectory(receipts.resolve(name)) || !ReceiptFiles.ID.matcher(name).matches()) {
+      throw new Abort(
+          ReceiptReading.refusal(
+              Cause.WRONG_FILES, RECEIPTS + "/" + name + " is not a receipt directory"));
+    }
+
+    if (Long.parseLong(name, 2, name.length(), 10) != number) {
+      throw new Abort(
+          ReceiptReading.refusal(
+              Cause.MISNAMED, RECEIPTS + "/" + name + " is not the id " + idOf(number)));
+    }
+  }
+
+  /// Establishes the receipt identities for a read-only comparison without opening any requests.
+  RollbackReceiptScope reversalScope(List<Receipt> claims) throws EngineIoException {
+    var scope = new RollbackReceiptScope(claims);
+    Path receipts = site.resolve(RECEIPTS);
+    List<String> names = Files.exists(receipts) ? entries(receipts) : List.of();
+    for (int i = 0; i < names.size(); i++) {
+      String name = names.get(i);
+      checkDirectory(receipts, name, i + 1);
+      scope.scan(name, scopedReceiptBytes(name));
+    }
+    scope.requireComplete();
+    return scope;
+  }
+
+  /// Both receipts have passed the file reader. The order comes from the exact apply bytes it read.
+  record ReversalPair(
+      StoredReceipt reversal, StoredReceipt original, Optional<List<Integer>> rollbackOrder) {}
+
+  /// Loads the two receipt files and their requests only after their identities are scoped.
+  ReversalPair readReversalPair(RollbackReceiptScope scope, Receipt claim)
+      throws EngineIoException {
+    StoredReceipt reversal = readSelected(scope, claim.id(), scopedReceiptBytes(claim.id()));
+    byte[] originalBytes = scopedReceiptBytes(claim.rollsBack());
+    StoredReceipt original = readSelected(scope, claim.rollsBack(), originalBytes);
+    Optional<List<Integer>> order =
+        reversal.indexOnly() || original.indexOnly()
+            ? Optional.empty()
+            : ReceiptFiles.rollbackOrder(originalBytes);
+    return new ReversalPair(reversal, original, order);
+  }
+
+  /// The receipt read for cross-checking must be the one whose identity was scanned.
+  private StoredReceipt readSelected(RollbackReceiptScope scope, String id, byte[] bytes)
+      throws EngineIoException {
+    scope.verify(id, bytes);
+    Path directory = site.resolve(RECEIPTS).resolve(id);
+    return readOne(directory, id, receiptEntries(directory, id), bytes);
+  }
+
+  /// A missing identity prevents ruling out a competitor, just as a malformed identity does.
+  private byte[] scopedReceiptBytes(String id) throws EngineIoException {
+    String shown = RECEIPTS + "/" + id + "/" + ReceiptFiles.RECEIPT;
+    try {
+      return readFile(site.resolve(shown), shown);
+    } catch (EngineIoException unreadable) {
+      if (unreadable.getCause() instanceof NoSuchFileException) {
+        throw new Abort(ReceiptReading.refusal(Cause.WRONG_FILES, shown + " is missing"));
+      }
+      throw unreadable;
+    }
+  }
+
+  /// The header of the request accepted by the pair rules. Unit sizes were needed only there.
+  record ReversalHeader(String dimension, Map<String, Mask> masks, Purpose purpose) {}
+
+  /// Checks just this association. Its position budget must be checked before indexing either side.
+  Optional<ReversalHeader> checkReversalPair(ReversalPair pair, long positions)
+      throws EngineIoException {
+    StoredReceipt reversal = pair.reversal();
+    // A valid reversal accounts for the whole apply, so the budget also bounds the index.
+    if (pair.original().request().cellCount() != positions) {
+      throw new Abort(
+          ReceiptReading.disagreement(reversal.id(), "does not account for every original cell"));
+    }
+
+    var requests = new ReversalRequests(reversal.id());
+    CrossReceiptRules.against(reversal, pair.original(), requests, _ -> pair.rollbackOrder())
+        .ifPresent(broken -> {
+          throw new Abort(broken);
+        });
+    return Optional.ofNullable(requests.header);
+  }
+
+  /// Captures the checked reversal header on its existing cross-receipt walk. Comparison opens a
+  /// fresh fingerprint-checked stream for the same request, so no pair leaves its bytes here.
+  private final class ReversalRequests implements CrossReceiptRules.Requests {
+    private final String reversal;
+    private @Nullable ReversalHeader header;
+
+    ReversalRequests(String reversal) {
+      this.reversal = reversal;
+    }
+
+    @Override
+    public CellSource of(StoredReceipt receipt) throws EngineIoException {
+      CellSource source = cells(receipt);
+      if (!receipt.id().equals(reversal)) {
+        return source;
+      }
+      return visitor -> {
+        var outline = source.walk(visitor);
+        header = new ReversalHeader(outline.dimension(), outline.masks(), outline.purpose());
+        return outline;
+      };
+    }
+  }
+
   /// Reads one receipt directory, carrying its path to every failure source.
   private StoredReceipt readOne(Path directory, String name) throws EngineIoException {
+    Set<String> present = receiptEntries(directory, name);
+    byte[] receipt =
+        readFile(directory.resolve(ReceiptFiles.RECEIPT), RECEIPTS + "/" + name + "/receipt.json");
+    return readOne(directory, name, present, receipt);
+  }
+
+  /// The request's presence must agree with the receipt. Review bytes are outside this read.
+  private static Set<String> receiptEntries(Path directory, String name) throws EngineIoException {
     String shown = RECEIPTS + "/" + name;
     Set<String> present = Set.copyOf(entries(directory));
     // A receipt that sends no transaction has no `request.json`; whether it should have one is
@@ -195,8 +308,13 @@ public final class ReceiptStore {
               shown
                   + " does not hold receipt.json, request.json when it sends one, and no other file"));
     }
+    return present;
+  }
 
-    byte[] receipt = readFile(directory.resolve(ReceiptFiles.RECEIPT), shown + "/receipt.json");
+  /// Checks that the request belongs to exactly the receipt bytes supplied by the caller.
+  private static StoredReceipt readOne(
+      Path directory, String name, Set<String> present, byte[] receipt) throws EngineIoException {
+    String shown = RECEIPTS + "/" + name;
     Optional<byte[]> request =
         present.contains(ReceiptFiles.REQUEST)
             ? Optional.of(
