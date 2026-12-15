@@ -77,7 +77,7 @@ record LoweringContext(
         new PartPayloads(inputs.registry(), inputs.payloads(), inputs.designSets()));
   }
 
-  /// The box of the site, outside which a lowering visits no cell.
+  /// The site bounds used to limit cell contributions.
   Box bounds() {
     return site.bounds();
   }
@@ -87,9 +87,8 @@ record LoweringContext(
     return view.knows(new Box(at, at)) ? view.contentAt(at).map(Content::block) : Optional.empty();
   }
 
-  /// The cells of a resolution whose owner's role has the name, each with its composed content: a
-  /// listed block's properties hold its defaults under those its part sets. An unlisted block has
-  /// no defaults to add.
+  /// Builds an ordinary facet from cells owned under the requested role. Explicit properties
+  /// override registry defaults. An unlisted block has only its explicit properties.
   SortedMap<Position, SetCell> under(SortedMap<Position, SetCell> cells, String role) {
     var facet = new TreeMap<Position, SetCell>(BOTTOM_UP);
     cells.forEach((at, cell) -> {
@@ -101,7 +100,7 @@ record LoweringContext(
         }
 
         properties.putAll(cell.properties());
-        // A read of a cell shows its block and properties, and nothing of its payload.
+        // Facets expose block state only, so payload changes do not invalidate the read.
         facet.put(
             at,
             new SetCell(cell.block(), properties, cell.owner(), cell.standing(), Optional.empty()));

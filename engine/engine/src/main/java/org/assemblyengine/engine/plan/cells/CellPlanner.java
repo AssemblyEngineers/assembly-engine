@@ -56,64 +56,34 @@ import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.world.snapshot.SnapshotTiles;
 import org.assemblyengine.world.snapshot.SnapshotView;
 
-/// Works out the write, confirm and conflict cells of a site against a stored snapshot and a
-/// registry dump.
+/// Plans a site's writes, confirms and conflicts against a stored snapshot and registry dump. A
+/// `cells` element starts with the block's default state. For a two-cell block, its columns
+/// alternate the default and partner states from the bottom up. Extension parts supply explicit
+/// properties over registry defaults and may override declared fields in a block entity's default
+/// payload.
 ///
-/// A `cells` element sets each cell of its box to its block in its default state. A block two cells
-/// tall, one whose default state has a partner, is set in its default state and its partner state
-/// by turns, pairing each column's cells from the bottom up. A cell's planned content is the
-/// content its source sets it to, with each property its block pack family's connection rules
-/// predict from the cell's neighbors, the post its family's `post` holds as the post rule tells it,
-/// and for a leaf that is not kept its distance ([CellPrediction] works these out). The plan has a
-/// written cell for each cell the elements set that does not hold its planned content already, from
-/// the content the snapshot gives it to its planned content, which the plan files hold as a `clear`
-/// cell when that content is air. A cell holds its planned content already, and is in place, when
-/// the two are equal under the masks of the block pack families, which ignore the properties and
-/// payload tags the game owns: an element with `adopt = "in_place"` adopts it, and the plan has a
-/// `confirm` cell for it, while for any other element the plan has no cell for it.
+/// [Composition] resolves only shared cells, using the sparse cells from lowering and the
+/// intersections of `cells` boxes. Only setters with the highest standing can contend. If they
+/// cannot share the cell, each gets `AE3004` and the plan records a conflict. Placement holds
+/// elements with conflicts or `AE5001` causes out of the writes and confirms. The original
+/// composition remains available for inspecting the design.
 ///
-/// An element is planned only when it sets cells the snapshot gives content, to a listed block that
-/// has a block entity exactly when its block pack family gives it a default payload, and leaves no
-/// half of a block two cells tall alone. A block with a block entity is set with that payload. An
-/// element that breaks one of those gets a finding of `AE5001` and no cells, since nothing fixes
-/// the cells it would have: for a lone half, a box an odd number of cells tall or a block with no
-/// partner state, or a write cell that leaves a half alone once the plan is written, such as the
-/// clearing of one half of a door. An element whose box shares a cell with a protection gets that
-/// finding and no cells too, whether or not it adopts. An element with none of those that owns a
-/// scoped claim at a cell where the index holds the active claim of another scoped role gets
-/// `claimed` and no cells. The other elements are still planned. Any of these findings blocks the
-/// plan.
+/// [CellPrediction] adjusts content for connections, posts and leaf distance before comparison. A
+/// changed cell records the snapshot and planned content. Planned air is serialized as a `clear`. A
+/// cell that matches under the block families' masks is already in place and appears in the plan
+/// only as a `confirm` for an adopting `cells` element.
 ///
-/// An element that does not adopt and has no finding of the kinds above gets a finding of `AE5007`
-/// when it writes nothing: `nothing_written` when every cell it sets is in place, and
-/// `sets_no_cells` when it sets none. An extension element of a kind declared data-only sets none
-/// by design and gets no finding. That finding is a warning, so it does not block the plan, and the
-/// element is planned like any other.
-///
-/// Once every element is planned, [CellFindings] finds what is wrong with the cells they write.
-///
-/// An extension element sets the cells its forms compose to, and is planned the same way under the
-/// causes of `AE5001` that apply to it. It never adopts, and sets no block with a block entity,
-/// whatever its family declares.
-///
-/// A cell that several elements set goes to its contenders, the elements of the highest standing
-/// there, and the others lose it. Contenders that cannot share it conflict: each gets a finding of
-/// `AE3004`, the plan has a `conflict` cell there, and no cell whose source or co-owner has a
-/// finding is written. Only the cells two elements set are composed, found from the extension
-/// elements' set cells and the shared boxes of `cells` elements, so the rest of a large box is
-/// visited once, when it is planned.
+/// The `AE5007` warning means a non-adopting element sets no cells (`sets_no_cells`) or all its
+/// cells are already in place (`nothing_written`). Data-only kinds are exempt from the warning.
 public final class CellPlanner {
-  /// What the elements of a site plan to.
+  /// The result of placing and checking a site's cells.
   ///
-  /// @param cells every cell the elements without a finding set that is not in place already, from
-  ///   the bottom up
-  /// @param confirms every cell in place that an element without a finding adopts, from the bottom
-  ///   up
-  /// @param conflicts every cell whose contenders conflict, from the bottom up
-  /// @param findings what kept the other elements from being planned, by path, line, column, code,
-  ///   cause and member name, and then by message
-  /// @param reports the bytes of each report file the contributors wrote, by its path in the plan,
-  ///   in code point order; empty when no contributor was called
+  /// @param cells proposed writes, from the bottom up
+  /// @param confirms adopted cells already in place, from the bottom up
+  /// @param conflicts cells whose highest-standing contenders conflict, from the bottom up
+  /// @param findings diagnostics in [SiteCheck#orderedByMessage(List)] order
+  /// @param reports report file bytes by plan path in code point order, empty when no contributor
+  ///   ran
   public record Planned(
       List<WriteCell> cells,
       List<ConfirmCell> confirms,
@@ -133,14 +103,13 @@ public final class CellPlanner {
     }
   }
 
-  /// What one pass over the elements gave.
+  /// The result of one placement pass with a fixed set of held elements.
   ///
   /// @param cells the write cells of the elements that are not held
   /// @param confirms the confirm cells of the elements that are not held
   /// @param findings the lowering and planning findings for this round
-  /// @param claiming the elements that are not held and write a scoped claim at a cell where the
-  ///   ownership index holds the active claim of another scoped role
-  /// @param writers the element that writes each of `cells`, in the same order
+  /// @param claiming elements whose proposed writes hit another scoped role's active claim
+  /// @param writers source attribution parallel to `cells`, including unowned writes
   record Round(
       List<WriteCell> cells,
       List<ConfirmCell> confirms,
@@ -148,10 +117,10 @@ public final class CellPlanner {
       SortedSet<String> claiming,
       List<Writer> writers) {}
 
-  /// An element that writes cells, and the place a finding of it goes.
+  /// The source element of a write and the location for its findings.
   public record Writer(String name, Place place) {}
 
-  /// What the components declared that the plan evaluates once the elements are composed.
+  /// Component declarations evaluated after composition.
   ///
   /// @param conditions the terminal-seam and captured-support conditions
   /// @param rules the rules, which the plan runs after the conditions
@@ -161,9 +130,9 @@ public final class CellPlanner {
   /// The site to plan.
   ///
   /// @param site the compiled site
-  /// @param lowered what the site's extension elements lowered to
-  /// @param claimed the cells that are scoped claims and at which the ownership index holds a live
-  ///   record of another scoped role; an element that would write one of them gets `claimed`
+  /// @param lowered the settled results of the site's extension elements
+  /// @param claimed proposed scoped writes for which the index holds a competing active claim. An
+  ///   element that would write one of those cells gets `claimed`.
   public record SiteInput(Site site, List<Lowered> lowered, Set<Position> claimed) {
     /// Copies the lowered elements and the claimed cells.
     public SiteInput {
@@ -171,7 +140,7 @@ public final class CellPlanner {
       claimed = Set.copyOf(claimed);
     }
 
-    /// A site whose claims the ownership index has not been read for: none is held.
+    /// Starts with no competing claims for preliminary placement, before the index is read.
     public SiteInput(Site site, List<Lowered> lowered) {
       this(site, lowered, Set.of());
     }
@@ -194,14 +163,13 @@ public final class CellPlanner {
   private final SnapshotView view;
   private final List<Box> protections;
 
-  /// The `cells` elements of the site that take part: those that own `core:base`. A `cells` element
-  /// that does not sets no cell.
+  /// The `cells` elements eligible to set cells because they own `core:base`.
   private final List<Site.Element> elements;
 
-  /// How the cells that two or more elements set compose.
+  /// Shared-cell outcomes, computed before placement checks can hold any setters.
   private final Composition composition;
 
-  /// The elements that set cells, which the planner adds to as it finds them.
+  /// Setters that pass initial placement checks and can supply content for neighbor prediction.
   private final SettingElements setting;
 
   private final CellPrediction prediction;
@@ -242,25 +210,22 @@ public final class CellPlanner {
             new SettingRefusals());
   }
 
-  /// Plans the cells of a site against the stored world, with the families' declarations and what
-  /// the components declared.
+  /// Plans the site's cells against the stored snapshot, then evaluates rules and reports.
   ///
-  /// @param input the site and the elements its extension elements lowered to
+  /// @param input the site, settled extension results and competing claims
   /// @param stored the stored snapshot and registry dump the cells are planned against
-  /// @param families what the block pack families declare
-  /// @param declared what the components declared, which the plan evaluates once the elements are
-  ///   composed
+  /// @param families block pack family declarations used for composition, prediction and comparison
+  /// @param declared conditions, rules and report contributors
   public static Planned plan(
       SiteInput input, Stored stored, FamilyDeclarations families, Declared declared) {
     return place(input, stored, families, declared.conditions())
         .evaluatePlan(declared.rules(), declared.reports());
   }
 
-  /// What a plan and its design cells are. The design cells are worked out when asked for, from
-  /// captured composition and prediction data.
+  /// The plan and a design view reconstructed on demand from the captured composition.
   ///
-  /// @param planned what the elements plan to
-  /// @param design the design cells of the plan, which the plan's cells do not change
+  /// @param planned the proposed writes, confirms, conflicts, findings and reports
+  /// @param design the complete design view, including cells held out of the proposed writes
   /// @param view the captured world, retained for ordering the writes
   /// @param writerOf locates the element that produced a composed write, including unowned clears
   public record Designed(
@@ -369,7 +334,8 @@ public final class CellPlanner {
     }
   }
 
-  /// Plans each element, and gives the findings of the ones that have any.
+  /// Places cells, holds elements with competing claims, then checks the surviving writes for
+  /// orphaned halves before evaluating physical constraints and conditions.
   private Placement place() {
     List<Lowered> lowered = input.lowered();
     var causes = new TreeMap<String, List<Cause>>(CodePointOrder.INSTANCE);
@@ -378,16 +344,13 @@ public final class CellPlanner {
     Set<String> held = heldElements(causes);
 
     Round round = round(elements, lowered, causes, held);
-    // An element with no other finding that owns a scoped claim at a cell where the index holds the
-    // active claim of another scoped role gets `claimed` and no cell. It is then held, so no cell
-    // whose source or co-owner it is is written either.
+    // Holding a claimant also removes writes it co-owns. Rebuild the round before checking pairs.
     if (!round.claiming().isEmpty()) {
       hold(round.claiming(), Cause.CLAIMED, causes, held);
       round = round(elements, lowered, causes, held);
     }
-    // The cells of the elements still in the plan are judged together, none of them left out for
-    // this cause first, so which element leaves a half alone does not depend on their order. Such
-    // an element is held like any other with a finding.
+    // Judge all pairs against the same proposed writes so the order of setters cannot decide
+    // which element gets `lone_half`.
     Set<String> alone = leavingAHalfAlone(round);
     if (!alone.isEmpty()) {
       hold(alone, Cause.LONE_HALF, causes, held);
@@ -420,10 +383,9 @@ public final class CellPlanner {
     return writers.get(i);
   }
 
-  /// The finding of one cause an element that cannot be lowered has: `AE3510` for a read of a
-  /// required setting, which names the setting and its group the element's reason holds, `AE3005`
-  /// for solved data that is invalid, stale or absent, and `AE3003` for any other, with the
-  /// lowerer's message for a refusal.
+  /// Maps a lowering cause to its finding. `AE3510` identifies the missing setting and group,
+  /// `AE3005` covers invalid, stale or absent solved data, and `AE3003` preserves a lowerer's
+  /// refusal message or the dependency's propagation status when present.
   private static Finding unresolvedFinding(Cause cause, Lowered.Unresolved unresolved) {
     Site.Extension extension = unresolved.element();
     if (cause == Cause.MISSING_SETTING) {
@@ -442,9 +404,8 @@ public final class CellPlanner {
         : new Finding.Named(Code.LOWERING, cause, extension.place(), extension.name());
   }
 
-  /// Gives a finding of `AE3510` to each element a rule or a report contributor refused by a read
-  /// of a required setting, placed at the element, and removes its unchanged and skipped-fill
-  /// warnings. Neither warning describes the outcome of a refused element.
+  /// Reports the first missing required setting at each refused element. The setting failure
+  /// supersedes the element's unchanged and skipped-fill warnings.
   private static void refuseSettingElements(
       List<Finding> findings, Map<String, Place.Position> places, SettingRefusals refusals) {
     findings.removeIf(finding ->
@@ -486,7 +447,7 @@ public final class CellPlanner {
     for (Lowered.Composed element : composed) {
       String name = element.element().name();
       places.put(name, element.element().place());
-      // An element that reaches outside the bounds has no other cause.
+      // Bounds take precedence over per-cell placement checks. Conflicts are reported separately.
       List<Cause> found = element.outside() ? List.of(Cause.OUTSIDE_BOUNDS) : causes(element);
       causes.put(name, found);
 
@@ -561,8 +522,7 @@ public final class CellPlanner {
 
     for (Site.Element element : elements) {
       var found = new ArrayList<>(causes.get(element.name()));
-      // A `cells` element sets a structure part in each cell of its box, so it never loses one: it
-      // is the source of each, or contends in a conflict there and is held.
+      // The kernel's base role either supplies its cells or conflicts at structure standing.
       if (!held.contains(element.name())) {
         int written = cells.size();
         cellsOf(element, cells, confirms);
@@ -638,7 +598,7 @@ public final class CellPlanner {
     }
   }
 
-  /// Everything that keeps the element's cells from being planned.
+  /// Validates a box as a unit so a failed precondition cannot leave it partially placed.
   private List<Cause> causes(Site.Element element) {
     var causes = new ArrayList<Cause>();
     Registry.Family family = registry.blocks().get(element.block());
@@ -692,8 +652,7 @@ public final class CellPlanner {
         continue;
       }
 
-      // A block that takes the part's payload text, or none, adds no cause; otherwise the first
-      // cause that holds is the part's.
+      // Payload validation reports the first applicable cause for this block and text.
       if (partPayloads.plan(set.getValue()) instanceof PartPayloads.Plan.Refused refused) {
         causes.add(refused.cause());
       }
@@ -766,10 +725,11 @@ public final class CellPlanner {
     }
   }
 
-  /// Adds a write cell for each cell the extension element is the source of that does not already
-  /// hold its planned content, unless the element or the cell's co-owner is held, and returns
-  /// whether every cell the element sets is in place, which an element that sets none satisfies. A
-  /// cell it loses is in place when it holds its source's planned content, and a conflict never is.
+  /// Writes a changed cell only for its composed source, and only when the source and all co-owners
+  /// are eligible. For the unchanged warning, a lost cell is compared against the winner's
+  /// predicted content. A conflict prevents the element from counting as in place.
+  ///
+  /// @return whether every cell is in place, including when the element sets no cells
   private boolean planExtension(Lowered.Composed element, Set<String> held, List<WriteCell> cells) {
     String name = element.element().name();
     boolean allInPlace = true;
@@ -812,8 +772,8 @@ public final class CellPlanner {
     return allInPlace;
   }
 
-  /// Whether a cell holding `from` already holds `to`: the two are equal once the properties and
-  /// payload tags the game owns are left out, as the apply and the check compare them.
+  /// Uses the same comparison as apply and check. Family masks allow reciprocal block transitions
+  /// and omit the properties and payload fields managed by the game.
   private boolean inPlace(Content from, Content to) {
     return ContentEquality.equal(equality, from, to);
   }
@@ -841,8 +801,9 @@ public final class CellPlanner {
     return alone;
   }
 
-  /// Whether a write cell leaves a half alone: the half it sets has no other half in the cell next
-  /// to it, or the half beside it that has its `from` as the other half is left without one.
+  /// Checks the partner of any half the write places, then checks whether it strands an unchanged
+  /// snapshot half. For example, clearing one half of a door leaves the other half without a
+  /// partner when the plan leaves that cell untouched.
   private boolean leavesAHalfAlone(WriteCell cell, Map<Position, WriteCell> written) {
     Optional<Registry.Direction> sets = partnerOf(cell.to());
     if (sets.isPresent()) {
@@ -862,8 +823,7 @@ public final class CellPlanner {
     }
 
     Registry.Direction toward = took.get();
-    // The half beside the cell that stays, when it was the other half of the `from`; it has the
-    // cell as its partner, in the direction opposite to `toward`.
+    // A snapshot neighbor can be stranded only if it was the matching half before the write.
     return prediction
         .snapshotContent(CellPrediction.step(cell.at(), toward))
         .filter(stays -> isOtherHalf(cell.from(), toward, stays))
@@ -884,17 +844,14 @@ public final class CellPlanner {
         && partnerOf(other).filter(CellPrediction.opposite(direction)::equals).isPresent();
   }
 
-  /// The report files of the contributors the components registered: the plan calls each
-  /// contributor once for each lowered element of its kind that is not held out of the plan and
-  /// owns or co-owns a cell the plan writes, elements in code point order of their names and then
-  /// the element's contributors in code point order of their names, with those cells. A
-  /// contributor's file holds the report of each element whose call returned, by the element's
-  /// name. A call that ended, because it read a required setting the site wrote no block for, has
-  /// no member, and a contributor called at least once has a file even when no member is in it. A
-  /// contributor called for no element has no file. A contributor raises no finding of its own.
+  /// Calls contributors for eligible elements with at least one owned or co-owned write. Calls are
+  /// ordered by element name, then contributor name, in code point order. Each contributor that
+  /// runs gets a file, even if every call ends with a missing-setting exception. A successful call
+  /// adds a member keyed by the element's name.
   ///
   /// @return the bytes of each file, by its path in the plan
-  /// @throws RuntimeException what a contributor throws, unchanged
+  /// @throws RuntimeException a contributor's exception, propagated unchanged unless it is the
+  ///   missing-setting exception recorded for that call
   /// @throws NullPointerException when a contributor returns null
   /// @throws IllegalArgumentException when a report holds a value canonical JSON forbids or nests
   ///   too deep, or a file is too large
@@ -965,10 +922,9 @@ public final class CellPlanner {
     return files;
   }
 
-  /// What a contributor reports of an element, or nothing when it read a required setting the site
-  /// wrote no block for and let the exception of that read leave it. The read refused the element
-  /// in `refusals`, so the call ends, the element has no report from it and the compile goes on.
-  /// Any other exception ends the plan.
+  /// Omits the report when the exception that escapes is the one recorded by the refused setting
+  /// read. A contributor that catches it can still return a report. The recorded refusal produces a
+  /// finding either way.
   private static Optional<Report> contribution(
       Reports.Registered contributor,
       ElementBlock given,

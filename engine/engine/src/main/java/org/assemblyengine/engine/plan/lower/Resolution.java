@@ -10,12 +10,13 @@ import org.assemblyengine.engine.plan.lower.CellGeometry.SlotPoints;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.world.physics.GroundRead;
 
-/// One resolution of an element: its causes of `AE3003`, the position of each of its marks, the
-/// points of each of its slots, what it sets each of its set cells inside the bounds to, whether a
-/// set cell lies outside them, the reads of its `Anchor.GroundBelow` anchors, and the seam cells of
-/// its sweeps and terminals inside the bounds and whether one lies outside them. The read cells are
-/// what it would set were every role its own, which only a facet reads: the same map as the cells
-/// for an element that owns every role it emits.
+/// An element's resolved marks, slots, cell contributions and seams. The cell positions and seams
+/// are inside the site. Separate flags record contributions that extend beyond the bounds.
+///
+/// @param cells the winning contributions under the element's owned roles
+/// @param readCells the cells visible to ordinary facets. A second pass can include roles omitted
+///   by an `owns` block.
+/// @param reads ground scans retained for dependency discovery and rechecking
 record Resolution(
     SortedSet<Cause> causes,
     SortedMap<String, Position> marks,
@@ -27,9 +28,8 @@ record Resolution(
     SortedSet<Position> seams,
     boolean seamOutside,
     GuardedFill guardedFill) {
-  /// Whether the forms resolved: there is no cause, or only one a terminal gives. An element whose
-  /// forms resolved sets its cells for the elements beside it, whatever finding it gets afterward,
-  /// and a terminal's cause is such a finding.
+  /// Geometry is usable during settlement when there are no causes or the only causes are terminal
+  /// failures. An invalid terminal still withholds the element's final cells.
   boolean resolved() {
     return causes.stream()
         .allMatch(cause -> cause == Cause.TERMINAL_OUTSIDE || cause == Cause.TERMINAL_INWARD);

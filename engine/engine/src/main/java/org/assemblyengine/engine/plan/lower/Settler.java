@@ -32,16 +32,16 @@ import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.world.physics.GroundRead;
 import org.assemblyengine.world.physics.GroundScan;
 
-/// Resolves the lowered elements of a site in dependency order into the cells each sets, and fails
-/// the elements that cannot settle.
+/// Settles lowered forms in dependency order. Named anchors and part hosts determine the order of
+/// the first pass, which resolves candidates against the stored snapshot. The candidates expose
+/// ground reads and the elements whose cells could change where those reads stop.
 ///
-/// The steps run in this order, each reading what the ones before it made: the dependencies the
-/// anchors give, the candidate resolutions that read the stored snapshot alone, the dependencies
-/// that ground reads add, the resolution of each element in dependency order, and then the fixes
-/// that fail an element for what another one did.
+/// The second pass also orders elements by those ground dependencies and their declared reads. It
+/// resolves against the cells of settled dependencies, then rejects elements whose ground reads or
+/// composed facets are invalidated by other elements.
 final class Settler {
-  /// The elements of a graph of dependencies that are in a cycle, and the others in an order where
-  /// each comes after every element they depend on, in code point order where that leaves a choice.
+  /// Cyclic elements and the schedule for the rest. The first ready name in code point order goes
+  /// next.
   private record Schedule(SortedSet<String> cyclic, List<String> order) {
     private Schedule {
       cyclic = Collections.unmodifiableSortedSet(new TreeSet<>(cyclic));
@@ -49,11 +49,10 @@ final class Settler {
     }
   }
 
-  /// The candidate resolutions of the elements, made from the stored snapshot alone.
+  /// The results of resolving against the stored snapshot.
   ///
-  /// @param resolutions the candidates that have no cause but an invalid terminal's, by element
-  ///   name
-  /// @param reads the ground reads of every candidate made, whether or not it has a cause
+  /// @param resolutions candidates with usable geometry, including those with an invalid terminal
+  /// @param reads ground reads from every attempt, including scans that failed to find ground
   private record Candidates(
       SortedMap<String, Resolution> resolutions, SortedMap<String, List<GroundRead>> reads) {
     private Candidates {
@@ -65,8 +64,8 @@ final class Settler {
   /// An element that sets a cell, and what it sets the cell to.
   private record CellSetter(String element, SetCell cell) {}
 
-  /// What resolving the elements in dependency order has made so far. The collections are mutable:
-  /// `settleOne` fills them one element at a time.
+  /// Tracks usable resolutions separately from final lowering results. Invalid terminals keep their
+  /// resolutions available to other elements during settlement.
   private static final class Settling {
     private final SortedMap<String, Lowered> lowered = new TreeMap<>(CodePointOrder.INSTANCE);
     private final SortedMap<String, Resolution> resolutions =
@@ -89,7 +88,7 @@ final class Settler {
       return order;
     }
 
-    /// The elements that got a cause of their own after their dependencies settled.
+    /// The elements with a cause of their own that a later dependency failure can supersede.
     SortedSet<String> ownCause() {
       return ownCause;
     }
@@ -160,9 +159,8 @@ final class Settler {
     return List.copyOf(settling.lowered().values());
   }
 
-  /// The dependencies of each element through named anchors and hosts, an element's own name among
-  /// them when its anchors name it. An element whose lowerer the engine did not call, or that it
-  /// refused, names no anchor's element.
+  /// Collects named anchors from accepted forms and host references from part elements. A reference
+  /// to the element itself remains in the graph so it can be reported as a cycle.
   private SortedMap<String, SortedSet<String>> namedDependencies() {
     var named = new TreeMap<String, SortedSet<String>>(CodePointOrder.INSTANCE);
     elements
@@ -179,9 +177,9 @@ final class Settler {
     return named;
   }
 
-  /// Makes the candidate resolutions, which read the stored snapshot alone, in the order of the
-  /// named dependencies. An element whose lowerer gave no forms, or that names an element with no
-  /// candidate, has none.
+  /// Resolves candidates once their named dependencies have usable geometry. Even an unsuccessful
+  /// attempt can identify dependencies, since another element may supply the ground the snapshot
+  /// scan failed to find.
   private Candidates candidates(SortedMap<String, SortedSet<String>> named) {
     var resolutions = new TreeMap<String, Resolution>(CodePointOrder.INSTANCE);
     var reads = new TreeMap<String, List<GroundRead>>(CodePointOrder.INSTANCE);
@@ -204,9 +202,9 @@ final class Settler {
     return new Candidates(resolutions, reads);
   }
 
-  /// The dependencies of each element: the named ones, those through ground reads that another
-  /// element's candidate cells change, and those through the elements it reads. An element with an
-  /// unknown read has none through reads.
+  /// Adds ground dependencies and declared publishers to the named dependencies. A ground scan
+  /// depends on another element if its candidate would change the scan at any visited cell. An
+  /// element with an unknown read contributes no publisher edges.
   private SortedMap<String, SortedSet<String>> dependencies(
       SortedMap<String, SortedSet<String>> named, Candidates candidates) {
     SortedMap<Position, List<CellSetter>> setters = settersByCell(candidates.resolutions());
@@ -253,9 +251,8 @@ final class Settler {
     return setters;
   }
 
-  /// Whether a candidate's composed content of a cell a read read changes what the read finds
-  /// there: it is ground and the stored snapshot's is not, the reverse, or the stored snapshot
-  /// gives the cell no content.
+  /// A ground scan cares whether the block stops the scan. Any candidate at a cell with unknown
+  /// snapshot content can affect the scan.
   private boolean changes(GroundRead read, Position at, SetCell candidate) {
     Optional<String> stored = context.stored(at);
     return stored
@@ -282,8 +279,8 @@ final class Settler {
     return settling;
   }
 
-  /// Resolves one element against the elements that settled before it, or gives it the first cause
-  /// that applies.
+  /// For a scheduled element, an unknown read takes precedence over a failed prerequisite. Both
+  /// precede solved-data checks, the lowerer's own refusal and form resolution.
   private void settleOne(
       String name, SortedMap<String, SortedSet<String>> dependencies, Settling settling) {
     Site.Extension extension = elements.bound(name).extension();
@@ -292,8 +289,7 @@ final class Settler {
       return;
     }
 
-    // An element any of whose dependencies failed gets `dependency` and no other cause, even when
-    // its lowerer refused it.
+    // A missing prerequisite explains why the element cannot settle even if its lowerer refused.
     if (!settling.resolutions().keySet().containsAll(dependencies.get(name))) {
       settling.lowered().put(name, Unresolved.dependency(extension));
       return;
@@ -307,8 +303,6 @@ final class Settler {
 
     Optional<Cause> ownCause = unlowerableCause(name, settling.resolutions());
     if (ownCause.isPresent()) {
-      // Only a refusal keeps what its lowerer said, and a read of a required setting what it
-      // named: any other cause is the engine's own finding.
       settling.refuse(name, unresolved(extension, ownCause.get()));
       return;
     }
@@ -322,8 +316,7 @@ final class Settler {
     settling.resolutions().put(name, resolution);
     settling.order().add(name);
 
-    // An invalid terminal is a finding the element gets afterward, so the element is settled: it
-    // sets its cells for the elements that read them, and keeps no cell of its own.
+    // Keep the geometry for dependent resolutions and withhold the element's final cells.
     if (!resolution.causes().isEmpty()) {
       settling.refuse(name, new Unresolved(extension, resolution.causes()));
       return;
@@ -343,9 +336,8 @@ final class Settler {
                 elements.bound(name).registration().isDataOnly()));
   }
 
-  /// The element as it is left when its forms are withheld for the cause. Only a refusal keeps what
-  /// its lowerer said, and a read of a required setting what it named: any other cause is the
-  /// engine's own finding.
+  /// Preserves the lowerer's refusal message for `refused`, or the setting and group name for
+  /// `missing_setting`.
   private Unresolved unresolved(Site.Extension extension, Cause cause) {
     if (cause == Cause.REFUSED) {
       return Unresolved.refused(extension, elements.given(extension.name()).refusal());
@@ -357,17 +349,13 @@ final class Settler {
         : new Unresolved(extension, cause);
   }
 
-  /// The cause an element whose dependencies all settled gets without its forms being resolved: it
-  /// was refused, its lowerer's output broke the extension contract, it reads a facet that never
-  /// settles, or it reads the composed facet of an element in phase 2. None when its forms can be
-  /// resolved.
+  /// Finds a cause that prevents form resolution after the prerequisites have settled.
   private Optional<Cause> unlowerableCause(String name, SortedMap<String, Resolution> resolutions) {
     Given element = elements.given().get(name);
     if (element != null && element.forms().isEmpty()) {
-      // A read through a member the design left out refuses the element with `dependency`, and the
-      // read of a required setting the site wrote no block for with `missing_setting`; the first
-      // of them stands, unless a facet it read before that comes out unsettled, which is the first
-      // refusal.
+      // The first refused read gives missing_setting for a required setting or dependency for
+      // an omitted optional member. An earlier facet read that changed during settlement takes
+      // precedence.
       Cause withheld =
           element.setting().isPresent()
               ? Cause.MISSING_SETTING
@@ -390,8 +378,8 @@ final class Settler {
     return Optional.empty();
   }
 
-  /// Resolves the forms of an element that settled everything it depends on, against the cells of
-  /// the elements it depends on, the last resolved of them first.
+  /// Resolves forms with named anchors from settled geometry and ground from direct and transitive
+  /// dependencies.
   private Resolution resolve(
       String name, SortedMap<String, SortedSet<String>> dependencies, Settling settling) {
     List<Form> forms = elements.given(name).forms().orElseThrow();
@@ -418,10 +406,9 @@ final class Settler {
                     .anyMatch(publisher -> elements.bound(publisher).composes()));
   }
 
-  /// Whether a facet the element's lowerer was given differs from the cells its publisher's
-  /// resolution sets under the read's role, or from their composed contents. An element whose
-  /// lowerer read through a member the design left out is judged by the facets it read before that
-  /// read alone.
+  /// Compares each candidate facet with the publisher's settled cells for that role. A change in
+  /// content counts even when the positions match. After a read refusal, only facets actually read
+  /// before the refusal count.
   ///
   /// @param resolutions the resolutions so far, which hold each element the element depends on
   private boolean unsettled(String name, SortedMap<String, Resolution> resolutions) {
@@ -464,8 +451,8 @@ final class Settler {
     return reached;
   }
 
-  /// The block a read takes for a cell: that of the last resolved of the elements the read's
-  /// element depends on that sets the cell, or else the stored snapshot's.
+  /// The most recently resolved dependency that sets the cell supplies the ground scan's block. The
+  /// snapshot supplies it when no dependency sets the cell.
   ///
   /// @param latest the resolutions of the elements the read's element depends on, directly or
   ///   through others, the last resolved first
@@ -480,12 +467,10 @@ final class Settler {
     return context.stored(at);
   }
 
-  /// Fails the settled elements that see ground another element changes. The elements resolved so
-  /// far are the settled ones. One whose read reaches a cell that a `cells` element, or a settled
-  /// element it does not depend on, changes gets `unseen_ground`, and one that depends on an
-  /// element with a finding gets `dependency` and no other cause. A settled element with an invalid
-  /// terminal's cause keeps it, and its cells count for the others. The order puts each after its
-  /// dependencies.
+  /// Rejects a settled element with `unseen_ground` when a setter outside its dependencies changes
+  /// where its ground scan would stop. Traversing in settlement order lets a dependency's failure
+  /// take precedence. A terminal failure takes precedence over `unseen_ground`, and the terminal's
+  /// element still contributes geometry to these checks.
   ///
   /// @return the elements that failed
   private SortedSet<String> failUnseen(
@@ -497,8 +482,7 @@ final class Settler {
       if (dependsOnFailed(dependencies, name, failed)) {
         cause = Cause.DEPENDENCY;
       } else if (settling.lowered().get(name) instanceof Unresolved) {
-        // A terminal's cause is the element's own and no other joins it, but its dependents fail
-        // for it.
+        // Propagate the terminal failure to dependents before checking unseen ground.
         failed.add(name);
         continue;
       } else if (unseen(name, through(name, dependencies), settling.resolutions())) {
@@ -523,11 +507,10 @@ final class Settler {
     return failed;
   }
 
-  /// Whether a read of the settled element's ground anchors reads a cell inside the bounds that a
-  /// `cells` element, or another settled element the element does not depend on, sets to a block
-  /// that is ground for the read where the read took one that is not, or the reverse. A settled
-  /// element's read took ground at the last cell it read alone, since it stops at the first ground
-  /// cell and got no cause.
+  /// Checks whether a `cells` element or an unrelated settled setter changes the classification of
+  /// any visited cell inside the site. A successful scan passed every cell before the last, which
+  /// supplied the ground. Placing ground on a passed cell or clearing the cell that supplied ground
+  /// invalidates the anchor.
   ///
   /// @param through the elements the element depends on, directly or through others
   /// @param settled the resolutions of the settled elements, by name
@@ -567,15 +550,14 @@ final class Settler {
     return false;
   }
 
-  /// Fails each element whose lowerer was given a composed facet that differs from what the
-  /// composition of every element that sets cells awards the publisher under the role, with
-  /// `composed_unsettled`, and each element that depends on a failed one with `dependency`. Each
-  /// pass fails every element whose facet differs from that pass's composition, whatever the names,
-  /// and then an element that fails sets no cell, which can change what the composition awards, so
-  /// the composition is made again until no facet differs; the composition the last pass makes is
-  /// the cell planner's.
+  /// Checks the composed facets supplied to lowerers against the current composition. Each pass
+  /// finds all mismatches before withholding any cells, so a reader gets `composed_unsettled` even
+  /// if withholding another reader would restore its facet. A failed prerequisite takes precedence
+  /// and gives the reader `dependency`.
   ///
-  /// @param lowered what each element lowered to, which this replaces for the elements it fails
+  /// Repeat until there are no mismatches, since removing a reader's cells can change other facets.
+  ///
+  /// @param lowered the current results, updated in place for elements refused in each pass
   /// @param dependencies the dependencies of each element
   /// @param order the elements that resolved, each after its dependencies
   /// @param failed the elements that failed so far, to which this adds
@@ -624,9 +606,8 @@ final class Settler {
     }
   }
 
-  /// Whether a composed facet a reader's lowerer was given differs from what the composition awards
-  /// its publisher under the read's role. Every publisher of a reader that set cells did so too,
-  /// since an element that depends on one that failed has failed.
+  /// Compares the supplied facet with the cells the current composition awards to its publisher
+  /// under the requested role. A missing publisher is handled by dependency propagation.
   ///
   /// @param reader the name of the reader
   /// @param facets the composed facets the reader's lowerer was given
@@ -651,8 +632,7 @@ final class Settler {
     return false;
   }
 
-  /// Gives `dependency` to each element that got a cause of its own before a dependency of it
-  /// failed here.
+  /// Replaces a recorded element-specific cause when a direct prerequisite failed in a later check.
   private void failDependentsOfFailed(
       Settling settling,
       SortedMap<String, SortedSet<String>> dependencies,
@@ -683,8 +663,7 @@ final class Settler {
       }
     }
 
-    // Each element in no cycle waits on its dependencies that are in none, and one in a cycle is
-    // never scheduled.
+    // Schedule dependents of cycles so settlement can report their failed prerequisites.
     var waiting = new TreeMap<String, SortedSet<String>>(CodePointOrder.INSTANCE);
     var dependents = new TreeMap<String, List<String>>(CodePointOrder.INSTANCE);
     var ready = new TreeSet<String>(CodePointOrder.INSTANCE);

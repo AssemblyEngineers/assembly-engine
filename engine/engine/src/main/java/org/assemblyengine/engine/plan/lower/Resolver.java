@@ -49,19 +49,16 @@ import org.assemblyengine.extension.api.space.lines.Band;
 import org.assemblyengine.world.physics.GroundRead;
 import org.assemblyengine.world.physics.GroundScan;
 
-/// Resolves the forms a lowerer gave an element into the positions of its marks and slots, the
-/// cells it sets inside the bounds, each cell the highest of the contributions that reach it, and
-/// its seam cells. A terminal that stands outside the cells the forms set, or faces into them,
-/// makes the resolution a cause of `AE3003`.
+/// Resolves an element's anchors, marks and slots and records its winning cell contributions and
+/// seams inside the site. An out-of-bounds cell contribution is recorded separately so the planner
+/// can withhold the element even when it has usable geometry during settlement.
 final class Resolver {
-  /// What one form gives one cell: a part, or a clear when the part is empty, with the index of the
-  /// form in the list the lowerer returned.
+  /// A part or clear at one cell, with the form or stamp index used to break ties.
   private record Contribution(Optional<Part> part, int index) {}
 
-  /// The part a sweep whose profile varies gives a cell so far, and where it came in the sweep.
+  /// The highest-ranking contribution to a cell from one varying sweep.
   private record Won(Part part, VaryingSweep.Rank rank) {
-    /// Whether this part ranks above another: higher by class and tag, or later when those rank
-    /// neither.
+    /// Compares spatial class and tag first, then the sweep's contribution order.
     boolean outranks(Won other) {
       int rank = CellGeometry.PART_RANK.compare(part, other.part());
       return rank > 0
@@ -69,9 +66,8 @@ final class Resolver {
     }
   }
 
-  /// Lowest first: a clear below a part, then by the class of a part's role, then by its tag in
-  /// code point order, then by the form's index. No two contributions to one cell are equal, since
-  /// a form contributes to a cell at most once.
+  /// Any part beats a clear. Parts rank by spatial class, then by tag in code point order. The
+  /// later form or stamp wins a tie.
   private static final Comparator<Contribution> RANK =
       Comparator.comparing((Contribution c) -> c.part().isPresent())
           // A clear has no class, and the rule above has ranked it already.
@@ -94,9 +90,9 @@ final class Resolver {
     this.curved = new CurvedGeometry(context.bounds());
   }
 
-  /// One resolution of an element's forms, which sets the cells of the roles the element owns. An
-  /// element with an `owns` block is resolved again as if it owned every role, for the read cells
-  /// of a facet.
+  /// Resolves the element using its owned roles. For an element with an `owns` block and a
+  /// cause-free result, a second pass includes every role so ordinary facets can read geometry
+  /// filtered out of placement. Only the cell map from that second pass is retained.
   ///
   /// @param named the resolutions a named anchor may name, by element
   /// @param content the block a ground read takes for a cell, empty when it takes no content
@@ -128,8 +124,8 @@ final class Resolver {
         owned.guardedFill());
   }
 
-  /// What the highest contribution sets a cell to, who owns it, and how strongly the element holds
-  /// it. A clear sets air with no owner, and so does a part of the earth class that is air.
+  /// Carries the winning part's block, properties and payload into planning. A clear and an `EARTH`
+  /// part that sets air both have air standing and no owner.
   private static SetCell set(String element, Contribution contribution) {
     if (contribution.part().isEmpty()) {
       return new SetCell(AIR, Map.of(), Optional.empty(), Standing.AIR, Optional.empty());
@@ -170,8 +166,7 @@ final class Resolver {
     };
   }
 
-  /// One resolution of one element's forms: their anchors' positions, then their contributions to
-  /// the cells inside the bounds, each cell's highest so far.
+  /// Accumulates one resolution with a fixed role filter.
   private final class Pass {
     private final List<Form> forms;
     private final SortedMap<String, Resolution> named;
@@ -217,7 +212,7 @@ final class Resolver {
         slotted(resolved, forms.size());
       }
 
-      // Terminals are judged only once the other forms have resolved.
+      // A terminal can be checked only against successfully resolved forms.
       if (causes.isEmpty()) {
         terminals();
       }
@@ -240,8 +235,7 @@ final class Resolver {
           guardedFill);
     }
 
-    /// Adds the contributions of the form of the index, after the drop of the parts under a role
-    /// the element does not own.
+    /// Applies the role filter before adding the form's contributions.
     private void add(Form given, int index) {
       Optional<Form> kept = kept(given);
       if (kept.isEmpty()) {
@@ -264,13 +258,15 @@ final class Resolver {
         case Form.Sweep sweep -> sweep(sweep, (Form.Sweep) given, index);
         case Form.Columns columns -> columns(columns, index);
         case Form.Removal removal -> removal(removal, index);
-        // A feature is a value, which sets no cell and publishes no mark, and a terminal is judged
-        // and given its seam cell once every cell is known.
+        // Features are published during lowering. Terminals need the completed geometry.
         case Form.Feature _, Form.Terminal _ -> {}
       }
     }
 
-    /// Validates terminals against the pre-drop forms and emits seams only on retained cells.
+    /// Tests terminal membership against the original forms. Skip a terminal if membership is
+    /// unknown at its cell or its facing neighbor. For the first invalid terminal, an unset
+    /// terminal cell gives `terminal_outside` and takes precedence over `terminal_inward`. A valid
+    /// terminal produces a seam only when the pass retains the cell it stands on.
     private void terminals() {
       var formed = new FormedCells(forms, anchored, context);
       for (Form form : forms) {
@@ -301,8 +297,8 @@ final class Resolver {
       }
     }
 
-    /// Drops the parts under roles the element does not own; a single-part form with such a role
-    /// has nothing left.
+    /// Drops contributions from unowned roles. Sweep paths and slots remain available for part
+    /// elements.
     private Optional<Form> kept(Form form) {
       return switch (form) {
         case Form.Solid solid ->
@@ -364,8 +360,8 @@ final class Resolver {
       return position;
     }
 
-    /// The first ground cell below a cell, read down its column, noting the read and the cause when
-    /// there is none.
+    /// Keeps the scan even when it finds no ground so settlement can discover setters that would
+    /// change its result.
     private Optional<Position> groundBelow(Position start, List<String> passes) {
       GroundScan scan = GroundScan.below(start, passes, context.minY(), content);
       reads.add(scan.read());
@@ -379,7 +375,8 @@ final class Resolver {
       };
     }
 
-    /// Gives each part of a stamp, turned with its content.
+    /// Rotates each part's content and offset. An unrepresentable coordinate counts as outside the
+    /// site.
     private void stamp(Form.Stamp stamp, int index) {
       var parts = new TreeMap<Position, Part>(BOTTOM_UP);
       stamp.parts().forEach((at, part) -> parts.put(at, turned(part, stamp.turns())));
@@ -399,8 +396,8 @@ final class Resolver {
       });
     }
 
-    /// The part turned by quarter turns, noting the cause `undeclared_direction` when its block has
-    /// a directional property that cannot be.
+    /// Rotates directional state. A nonzero turn records `undeclared_direction` if directional
+    /// state cannot be rotated or the part has payload text.
     private Part turned(Part part, int turns) {
       BlockRotation.Turned rotated = BlockRotation.turned(part, turns, context.registry());
       if (rotated.undeclared()) {
@@ -410,8 +407,8 @@ final class Resolver {
       return rotated.part();
     }
 
-    /// Gives a part element's parts as a stamp at each point of its slot, turned the way the point
-    /// faces, the stamps' indices following the forms'.
+    /// Stamps the part at each host slot point using that point's facing. An unknown slot is a
+    /// lowering cause. A slot outside the bounds marks the element outside and emits no stamps.
     ///
     /// @param from the index of the first stamp
     private void slotted(Bound element, int from) {
@@ -439,10 +436,10 @@ final class Resolver {
       }
     }
 
-    /// Finds the points of a sweep's slots and lays its profile along its path.
+    /// Resolves the path before laying the sweep. Slot points can survive role filtering even when
+    /// no sections remain.
     ///
-    /// @param given the sweep as the lowerer returned it, whose profile the sweep's may be a part
-    ///   of
+    /// @param given the original sweep, used for path validation and hole filling
     private void sweep(Form.Sweep sweep, Form.Sweep given, int index) {
       var path = new ArrayList<Position>();
 
@@ -459,8 +456,8 @@ final class Resolver {
         return;
       }
 
-      // The band of a run of sections is laid from their offsets, so one past a band's bound
-      // refuses the sweep whatever its laying.
+      // Validate band offsets before choosing segmented or walked laying or using the filtered
+      // profile.
       if (given.profile().stream().anyMatch(section -> HoleFill.past(section.across()))) {
         causes.add(Cause.UNFIT_PATH);
         return;
@@ -503,11 +500,11 @@ final class Resolver {
       seamOutside |= found.outside();
     }
 
-    /// The cells of a fixed profile's lines with the holes its kept sections fill added, each cell
-    /// the section that ranks highest there, none when a hole lies outside the bounds.
+    /// Merges hole fills with the fixed profile's lines using the same section ranking. An
+    /// out-of-bounds hole prevents the sweep from emitting cells.
     ///
-    /// @param given the profile as the lowerer returned it, whose runs the holes are found by
-    /// @param profile the kept sections, whose indices the lines give
+    /// @param given the original profile, whose runs define the holes
+    /// @param profile the retained sections, indexed by the line and hole contributions
     private Optional<SortedMap<Position, Integer>> filled(
         Path path, List<Section> given, List<Section> profile, SortedMap<Position, Integer> lines) {
       Predicate<Section> kept = section -> owned.test(section.part().role());
@@ -524,10 +521,8 @@ final class Resolver {
           });
     }
 
-    /// Lays a sweep whose profile varies, whose sections run more than one cell high, whose slots
-    /// follow its sections or that holds braces. Its causes and whether its path fits are judged on
-    /// the sweep as the lowerer returned it, and a part under a role the element does not own sets
-    /// no cell. A sweep with a contribution outside the bounds sets none.
+    /// Checks the original sweep's geometry before filtering unowned contributions. An
+    /// out-of-bounds contribution from a retained part prevents the sweep from emitting cells.
     ///
     /// @param given the sweep as the lowerer returned it
     private void variedSweep(Form.Sweep given, List<Position> corners, int index) {
@@ -538,7 +533,8 @@ final class Resolver {
       }
     }
 
-    /// Finds the points of the slots of a laid sweep whose profile varies and gives its cells.
+    /// Resolves slots independently and publishes the sweep's cells and seams only after all
+    /// retained contributions fit.
     private void variedCells(
         Form.Sweep given, VaryingSweep sweep, List<Position> corners, int index) {
       for (Slot slot : given.slots()) {
@@ -553,7 +549,7 @@ final class Resolver {
                 && sweep.braceCells(taken)
                 && sweep.fillCells(taken, holes(sweep.path()));
       } catch (IllegalArgumentException tooFar) {
-        // A cell of a segmented path's line that a `long` cannot hold lies outside any bounds.
+        // A path coordinate that overflows long is outside the site.
         inside = false;
       }
 
@@ -567,8 +563,7 @@ final class Resolver {
       seamOutside |= taken.seamOutside;
     }
 
-    /// The holes beside a station of a sweep whose every section cell lies inside the bounds: each
-    /// run's band read near the bounds, once for the sweep.
+    /// Reuses each run's band across stations and limits its hole search to the area near the site.
     private VaryingSweep.Holes holes(Path path) {
       var bands = new LinkedHashMap<HoleFill.Run, Band>();
       return (run, x, z) ->
@@ -577,8 +572,7 @@ final class Resolver {
               .holes(x, z);
     }
 
-    /// The points of a slot of a sweep whose profile varies: those of a slot that follows a
-    /// section, or those a path gives a slot that follows none.
+    /// Locates a slot on its followed section, or on the path when the slot follows none.
     private SlotPoints points(
         Form.Sweep given, VaryingSweep sweep, List<Position> corners, Slot slot) {
       if (slot.follows().isEmpty()) {
@@ -594,9 +588,8 @@ final class Resolver {
       }
     }
 
-    /// Lays a walked sweep along the cells of its path, a path that cannot be laid giving the cause
-    /// `unfit_path` and no cell. Fitness is judged on the sweep's profile as the lowerer returned
-    /// it, before the drop of the sections under a role the element does not own.
+    /// A walked path that cannot carry the original profile gives `unfit_path` and contributes no
+    /// cells.
     ///
     /// @param given the profile as the lowerer returned it
     private void walkedSweep(
@@ -641,10 +634,9 @@ final class Resolver {
       seamOutside |= found.outside();
     }
 
-    /// What a sweep whose profile varies gives the cells inside the bounds, each cell the part that
-    /// ranks highest by class and tag, a tie to the later contribution, and its seams. It stops at
-    /// the first contribution outside the bounds. A part under a role the element does not own is
-    /// passed over, and a brace's part is turned the way its instance climbs.
+    /// Collects retained contributions and seams before publishing the sweep's cells. An
+    /// unrepresentable or out-of-bounds cell from a retained part stops collection. Seam bounds are
+    /// tracked independently.
     private final class Taken implements VaryingSweep.Contributions {
       private final SortedMap<Position, Won> cells = new TreeMap<>(BOTTOM_UP);
       private final SortedSet<Position> seams = new TreeSet<>(BOTTOM_UP);
@@ -652,7 +644,6 @@ final class Resolver {
       private final long[] end;
       private boolean seamOutside;
 
-      /// What a sweep along resolved corners gives.
       Taken(List<Position> corners) {
         int last = corners.size() - 1;
         this.start = CellGeometry.facing(corners.get(0), corners.get(1));
@@ -671,7 +662,7 @@ final class Resolver {
           return false;
         }
 
-        // The loop ends at the top itself, which can be the greatest y a `long` holds.
+        // Stop before incrementing past Long.MAX_VALUE.
         for (long y = heights.get()[0]; y <= heights.get()[1]; y++) {
           take(new Position(cell.x(), y, cell.z()), part, rank);
           if (y == heights.get()[1]) {
@@ -681,8 +672,7 @@ final class Resolver {
         return true;
       }
 
-      // A part the element owns with a cell at no coordinate lies outside any bounds, so the sweep
-      // stops; one under a role it does not own is passed over.
+      // Only retained parts can make an unrepresentable column fail the sweep.
       @Override
       public boolean past(Position cell, long bottom, long top, Part part, VaryingSweep.Rank rank) {
         return !owned.test(part.role());
@@ -729,7 +719,7 @@ final class Resolver {
         }
 
         Position seam = past.orElseThrow();
-        // The loop ends at the top itself, which can be the greatest y a `long` holds.
+        // Stop before incrementing past Long.MAX_VALUE.
         for (long y = heights[0]; y <= heights[1]; y++) {
           seams.add(new Position(seam.x(), y, seam.z()));
           if (y == heights[1]) {
@@ -738,8 +728,8 @@ final class Resolver {
         }
       }
 
-      /// The lowest and the highest cell of a column inside the bounds' heights, none when either
-      /// lies outside them or at a height a `long` cannot hold.
+      /// Computes the column's inclusive heights. If either endpoint overflows or falls outside the
+      /// site's vertical bounds, the column cannot fit.
       private Optional<long[]> heights(Position cell, long bottom, long top) {
         try {
           long low = Math.addExact(cell.y(), bottom);
@@ -773,7 +763,7 @@ final class Resolver {
       }
     }
 
-    /// Fills each column of a box down to the ground.
+    /// Requires the entire column box to fit before reading snapshot ground.
     private void columns(Form.Columns columns, int index) {
       Box box = columns.box();
       if (!Boxes.contains(context.bounds(), box)) {
@@ -796,7 +786,8 @@ final class Resolver {
       }
     }
 
-    /// Fills one column of a box from its top down to the ground.
+    /// Fills one column down to the first ground cell, which stays in place. Missing snapshot
+    /// content stops the column with `unknown_ground`.
     private void column(Form.Columns columns, Contribution contribution, long x, long z) {
       Box box = columns.box();
       for (long y = box.max().y(); y >= box.min().y(); y--) {
@@ -818,7 +809,8 @@ final class Resolver {
       }
     }
 
-    /// Clears what the stored snapshot holds of some blocks in a box.
+    /// Clears cells whose blocks match the removal list. It also contributes a clear for uncaptured
+    /// cells so the planner can report unknown content.
     private void removal(Form.Removal removal, int index) {
       Box box = removal.box();
       if (!Boxes.contains(context.bounds(), box)) {
@@ -862,7 +854,8 @@ final class Resolver {
           });
     }
 
-    /// Gives the contribution to every cell of the box inside the bounds.
+    /// Clips a solid or clear box to the site before enumerating cells. Even a box spanning the
+    /// coordinate range visits only its intersection, and the outside flag still reaches planning.
     private void box(Box box, Contribution contribution) {
       Box bounds = context.bounds();
       if (!Boxes.contains(bounds, box)) {

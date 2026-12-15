@@ -43,18 +43,13 @@ import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.world.snapshot.SnapshotTiles;
 import org.jspecify.annotations.Nullable;
 
-/// Lowers each extension element of a site through its kind's lowerer, finds the dependencies its
-/// anchors give it, and resolves the elements in dependency order into the cells each sets.
+/// Calls extension lowerers and settles their forms into the cells each element sets. The resulting
+/// [Lowered] values let the cell planner compose those cells without loading extension code.
 ///
-/// Only the cells inside the site's bounds are visited. A form that reaches past them marks the
-/// element as outside, which is all the plan needs of it, so a box as large as a
-/// [org.assemblyengine.extension.api.space.Box] can hold costs no more than the bounds. What it
-/// gives is [Lowered], which names no component code.
-///
-/// The work runs in two stages. `lowerReady` calls each element's lowerer once the elements it
-/// reads are ready, checking the forms with [LoweringChecks]. The [Settler] then turns the forms
-/// into cells in dependency order, through the [Resolver], and fails the elements that cannot
-/// settle.
+/// Lowerers run when their publishers can supply the declared reads. Ordinary facets use candidate
+/// geometry based on the stored snapshot. Composed facets use the composition of the `cells`
+/// elements and the settled elements that read no composed facets. After lowering, [Settler] checks
+/// whether the reads still agree with the final geometry and composition.
 public final class Lowering {
   /// The values supplied when lowering one site.
   ///
@@ -106,11 +101,10 @@ public final class Lowering {
     }
   }
 
-  /// The phase-1 elements, lowered and resolved, and how the cells they set compose, which a
-  /// composed facet read is given from.
+  /// The composition visible to lowerers that read composed facets.
   ///
   /// @param composition the composition of the `cells` elements and the settled phase-1 elements
-  /// @param settled the phase-1 elements that set cells, by name
+  /// @param settled the successful phase-1 results, including empty ones, by name
   private record PhaseOne(Composition composition, SortedMap<String, Composed> settled) {
     private PhaseOne {
       settled = Collections.unmodifiableSortedMap(new TreeMap<>(settled));
@@ -122,15 +116,13 @@ public final class Lowering {
   private final Resolver resolver;
   private final Settler settler;
 
-  /// The candidate resolution of each lowered element whose candidate is made and has no cause of
-  /// `AE3003`.
+  /// Successful candidate resolutions for ordinary facet reads.
   private final SortedMap<String, Resolution> candidateOf = new TreeMap<>(CodePointOrder.INSTANCE);
 
-  /// The elements whose candidate is made and is none: each has a cause of `AE3003`, or cannot be
-  /// made from the elements it names.
+  /// Completed candidate attempts that produced no usable resolution.
   private final SortedSet<String> candidateless = new TreeSet<>(CodePointOrder.INSTANCE);
 
-  /// The composition of the phase-1 elements once they are lowered and resolved, null before.
+  /// The composition used for phase 2, once phase 1 has settled.
   private @Nullable PhaseOne phaseOne;
 
   /// A lowering of a site against the stored snapshot and the registry dump the context holds.
@@ -141,19 +133,21 @@ public final class Lowering {
     this.settler = new Settler(context, elements, resolver);
   }
 
-  /// Lowers the extension elements of the site, one at a time, each the first ready element in code
-  /// point order of their names, through the lowerer of its kind among the registrations, then
-  /// resolves each against the stored snapshot and the registry dump. The inputs hold the site's
-  /// data files and the block pack data composed facet reads use.
+  /// Lowers and settles the site's extension elements. Within each phase, the engine calls one
+  /// lowerer at a time and selects the first ready element in code point order by name.
   ///
-  /// @return what each element lowered to, in code point order of their names
-  /// @throws RuntimeException what a lowerer throws unchecked, unchanged, unless it read through an
-  ///   optional element member the design left out or read a required setting the site wrote no
-  ///   block for, which refuses the element and ends nothing
-  /// @throws UndeclaredThrowableException around a checked exception a lowerer throws that is not a
-  ///   `LoweringRefusal`
-  /// @throws NullPointerException when a lowerer returns null or a list holding null, or a part
-  ///   lowerer returns null or a map holding a null key or value
+  /// A [LoweringRefusal] withholds only its element. A read through an omitted optional element
+  /// member or a read of a required setting with no settings block also withholds the element. Once
+  /// the engine records such a read, it discards the lowerer's return value or failure.
+  ///
+  /// @return the lowering result for each element, in code point order by name
+  /// @throws RuntimeException an unchecked exception from a lowerer, propagated unchanged when no
+  ///   read refused the element
+  /// @throws Error an error from a lowerer, propagated unchanged when no read refused the element
+  /// @throws UndeclaredThrowableException when a lowerer throws a checked exception other than
+  ///   [LoweringRefusal] and no read refused the element
+  /// @throws NullPointerException when a lowerer returns null, a form list contains null, or a part
+  ///   map contains a null key or value, and no read refused the element
   public static List<Lowered> lower(List<Registration> registrations, Inputs inputs) {
     return lower(registrations, inputs, Map.of());
   }
@@ -207,8 +201,7 @@ public final class Lowering {
 
     lowerPhase(unlowered, LoweringPhase.INITIAL);
 
-    // An element that reads a composed facet is in phase 2: it is lowered once every element that
-    // reads none has been, and the composition of those can be made.
+    // Freeze the first phase's composition before any composed facet readers run.
     if (elements.bound().values().stream().anyMatch(Bound::composes)) {
       phaseOne = settlePhaseOne();
       lowerPhase(unlowered, LoweringPhase.COMPOSING);
@@ -317,9 +310,9 @@ public final class Lowering {
     return false;
   }
 
-  /// Whether each feature the element reads is of publishers whose lowerers gave forms, each digest
-  /// of publishers too, each facet it reads of ones with a candidate resolution without a cause,
-  /// and each composed facet of phase-1 elements that set cells once phase 1 was resolved.
+  /// Checks readiness by read kind. Features and digests require accepted lowerer output. Ordinary
+  /// facets require a candidate without any causes. Composed facets require a settled phase-1
+  /// publisher in the composition.
   private boolean ready(Bound element) {
     for (Read read : element.reads()) {
       for (String publisher : element.publishers(read)) {
@@ -344,10 +337,9 @@ public final class Lowering {
     return true;
   }
 
-  /// Makes the candidate resolution of an element when it can be made and is not yet, and gives
-  /// whether it is made. A candidate reads the stored snapshot alone and takes a named anchor's
-  /// position from the candidate of the element it names, so it cannot be made while the element,
-  /// or one it names directly or through others, is not lowered or is in a cycle of named anchors.
+  /// Attempts a candidate resolution using the stored snapshot and the candidates of named
+  /// dependencies. Returns true once the attempt has a result, including a known failure. Pending
+  /// lowerers and cycles among named dependencies leave the attempt incomplete.
   ///
   /// @param visiting the elements whose candidates are being made, which this one waits on
   private boolean made(String name, SortedSet<String> visiting) {
@@ -387,8 +379,7 @@ public final class Lowering {
     }
   }
 
-  /// The candidate resolution of an element whose candidate is made: present when it has no cause
-  /// of `AE3003`, and empty when it has one or names an element whose candidate has one.
+  /// Returns the usable resolution from a completed candidate attempt, if any.
   private Optional<Resolution> candidate(String name) {
     if (candidateless.contains(name)) {
       return Optional.empty();
@@ -409,8 +400,8 @@ public final class Lowering {
     }
   }
 
-  /// The element as its lowerer sees it: the features and facets it reads of its publishers, which
-  /// are noted for the settling to check them against.
+  /// Saves both kinds of facet for settlement to compare later. Default and inherited values are
+  /// resolved when the lowerer calls the corresponding accessor. Explicit values take precedence.
   private ElementBlock readBlock(Bound element) {
     Registration registration = element.registration();
     var features = new LinkedHashMap<OfFeature, List<Value>>();
@@ -469,9 +460,8 @@ public final class Lowering {
         registration.presentation().members());
   }
 
-  /// Calls the part lowerer of a part element and checks the parts it gives. A part element's forms
-  /// are the stamps its slot's points give, which its resolution makes from its host's, so its
-  /// lowerer's forms are none of its own.
+  /// Saves validated parts for the resolver to stamp at the host's slot points. A present, empty
+  /// form list records success so the part element can participate in settlement.
   private void lowerParts(Bound element, ElementBlock block) {
     Registration registration = element.registration();
     String name = element.extension().name();
@@ -522,8 +512,7 @@ public final class Lowering {
                 block.reads().log().setting()));
   }
 
-  /// The cells the composition of the phase-1 elements awards a ready reader's publisher under the
-  /// role.
+  /// Returns the cells the phase-1 composition awards to the publisher under the requested role.
   private SortedMap<Position, SetCell> awarded(String publisher, String role) {
     PhaseOne first = phaseOne;
     if (first == null) {
@@ -538,8 +527,7 @@ public final class Lowering {
             role);
   }
 
-  /// The value of the feature of the name that a publisher's lowerer gave, which a ready reader's
-  /// publisher gave once.
+  /// Returns the feature value whose presence and uniqueness were checked before the read.
   private static Value published(Given publisher, String feature) {
     for (Form form : publisher.forms().orElseThrow()) {
       if (form instanceof Form.Feature published && published.name().text().equals(feature)) {
@@ -550,10 +538,10 @@ public final class Lowering {
     throw new EngineFault("read-feature-is-published", feature + " was not published");
   }
 
-  /// What a lowerer gave an element, or the message it refused the element with.
+  /// A lowerer's result before validation, or its refusal.
   ///
-  /// @param given what it gave, empty when it refused the element
-  /// @param refusal the refusal's message, empty when it gave something or refused with none
+  /// @param given the result, empty after a refusal
+  /// @param refusal the message of a [LoweringRefusal], empty after success or a silent refusal
   private record Attempt<T>(Optional<T> given, String refusal) {
     static <T> Attempt<T> gave(T value) {
       return new Attempt<>(Optional.of(value), "");
@@ -563,16 +551,14 @@ public final class Lowering {
       return new Attempt<>(Optional.empty(), Objects.toString(refusal.getMessage(), ""));
     }
 
-    /// An element refused for a read through a member the design left out or of a required setting
-    /// the site wrote no block for, which the settling gives its cause from the element's log of
-    /// reads.
+    /// The first refused read is already recorded. Settlement uses it to assign `missing_setting`
+    /// or `dependency`, subject to prerequisite and facet checks.
     static <T> Attempt<T> readRefused() {
       return new Attempt<>(Optional.empty(), "");
     }
 
-    /// The solved data the refusal says the element waits for: a declared stale-solution cause when
-    /// the element has a solved payload, and a declared missing-solution cause when it lacks one.
-    /// Any other refusal is an ordinary one.
+    /// Recognizes `stale_solution` as a solved-data cause only when the element has a solved
+    /// payload, and `missing_solution` only when it lacks one. Other refusals keep their message.
     Optional<Cause> solveCause(Bound element) {
       if (refusal.equals("stale_solution") && element.hasSolvedData()) {
         return Optional.of(Cause.STALE);
@@ -595,13 +581,10 @@ public final class Lowering {
     return attempt(element, () -> registration.parts(element));
   }
 
-  /// What a call of a lowerer gave the element. A lowerer that read through an optional element
-  /// member the design left out, or a required setting the site wrote no block for, has the element
-  /// refused, and what it did afterward changes nothing: it may have caught the failure, returned
-  /// forms or a null, refused the element or failed in any other way, and the plan goes on.
+  /// Gives a recorded read refusal precedence over every outcome of the lowerer call. Even if the
+  /// lowerer catches the read exception and returns forms, settlement still refuses the element.
   private static <T> Attempt<T> attempt(ElementBlock element, Callable<T> call) {
-    // The task keeps what the call gave or threw, whatever it was, so the failure is looked at as a
-    // value. It runs here and now, and `get` does not wait.
+    // Run on this thread and capture any throwable so the read log can be checked first.
     var task = new FutureTask<>(call);
     task.run();
 
@@ -620,9 +603,9 @@ public final class Lowering {
     }
   }
 
-  /// How a call that failed on its own ends the element. A refusal the lowerer made is the
-  /// element's, and any other failure ends the plan unchanged. A checked exception other than a
-  /// refusal arrives wrapped by the proxy that guards a component's lowerer, so none arrives bare.
+  /// Handles failures of calls with no recorded read refusal. [LoweringRefusal] affects only the
+  /// element. The component proxy wraps other checked exceptions, so an unwrapped checked exception
+  /// indicates an engine invariant failed.
   private static <T> Attempt<T> failure(Throwable thrown) {
     return switch (thrown) {
       case LoweringRefusal refusal -> Attempt.refused(refusal);

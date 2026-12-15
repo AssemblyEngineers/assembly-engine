@@ -14,13 +14,13 @@ import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Equality;
 
-/// Works out the design cells of a plan from the elements the planner composed: the cells every
-/// element sets, in place or not and held out of the plan or not, each cell once.
+/// Reconstructs the design from the planner's box and sparse cell contributions. Each cell belongs
+/// to its composed source or to a conflict. The design includes held cells and cells already in
+/// place so both remain visible without a corresponding write.
 ///
-/// A cell several elements set goes to the composition's outcome for it, so an element that loses
-/// the cell has no run there and contenders that conflict have one run between them. The content of
-/// a cell is the planned content, with the properties the connection and post rules of its family
-/// predict, whether or not the element is held, so a client sees what the element would have set.
+/// Runs group adjacent cells along X when they share a source, predicted block state and placement
+/// flags, or when they share a list of conflicting contenders. The completed runs are ordered by y,
+/// z and x.
 final class DesignRuns {
   private static final String AIR = "minecraft:air";
 
@@ -108,9 +108,7 @@ final class DesignRuns {
     return runs;
   }
 
-  /// What the composition leaves the element at a cell: its own content when no other element sets
-  /// the cell, the winner's content when it is the element, and nothing when it loses the cell or
-  /// the contenders conflict.
+  /// Emits an owned cell only for the composed source, so competing elements cannot duplicate it.
   private Optional<Content> kept(Position at, String element, Content own) {
     return switch (recipe.shared().get(at)) {
       case null -> Optional.of(own);
@@ -124,7 +122,7 @@ final class DesignRuns {
   private DesignCells.Owned owned(Position at, String owner, Content set) {
     Content planned = prediction.planned(at, set);
     boolean isHeld = held.contains(owner);
-    // A cell the snapshot gives no content is not in place, and a held element writes nothing.
+    // Mark a cell in place only when its source is eligible and captured content matches.
     boolean inPlace =
         !isHeld
             && prediction
