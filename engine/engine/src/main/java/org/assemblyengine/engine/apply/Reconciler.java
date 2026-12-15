@@ -36,11 +36,10 @@ import org.assemblyengine.sync.protocol.RefusalCode;
 import org.assemblyengine.sync.protocol.Route;
 import org.assemblyengine.sync.protocol.TransactionState;
 
-/// Settles each receipt that the store holds without `index`, in order of id, while the operation
-/// holds the index lock: step 3 of the apply pipeline, and the first decision of a rollback. A
-/// `prepared` receipt's transaction is looked up on the server the receipt names, never sent again,
-/// and a receipt that is `done` is merged into the index, or for a rollback the receipt it names is
-/// unmerged. The first refusal ends it, leaving the receipt it was on as it was.
+/// Resolves unfinished receipts in receipt order under the index lock, after pending index changes
+/// have been replayed. A `prepared` transaction is resolved by lookup on its original target. A
+/// `done` receipt without `index` still needs a merge or unmerge. A refusal stops recovery at that
+/// receipt and keeps any progress already recorded.
 final class Reconciler {
   private static final String TRANSACTIONS = "/v1/transactions/";
 
@@ -66,7 +65,7 @@ final class Reconciler {
   ///   version from
   record Settled(List<StoredReceipt> receipts, Map<String, Info> infos) {}
 
-  /// The transaction's end is known, after the expiry info `info`.
+  /// The resolved receipt status and the server info read before the lookup.
   record Ended(StoredReceipt.Status status, Info info) {}
 
   /// Settles the receipts to reconcile, one at a time in ascending order of id, given the receipts
@@ -80,8 +79,7 @@ final class Reconciler {
         continue;
       }
       if (receipt.status() instanceof StoredReceipt.Status.Prepared && receipt.indexOnly()) {
-        // It sent no transaction, so there is none to look up: what was left to do is the change
-        // to the index, and that is made from the receipt and the plan alone.
+        // An unsent apply or rollback can complete locally. Its index change follows below.
         receipt = store.complete(receipt, new StoredReceipt.Status.Done(Optional.empty()));
         current.set(i, receipt);
       } else if (receipt.status() instanceof StoredReceipt.Status.Prepared) {
@@ -114,8 +112,8 @@ final class Reconciler {
     return new Outcome.Done<>(new Settled(current, infos));
   }
 
-  /// Asks the receipt's server for its info and then for the receipt's transaction, each once, and
-  /// says what the receipt becomes.
+  /// An unknown transaction is final only if the server tick read before lookup is strictly past
+  /// the stored expiry. Otherwise the server could still accept the original request.
   private Outcome<Ended> lookUp(StoredReceipt receipt) throws EngineIoException {
     var place = new Place.WholeFile(ReceiptStore.RECEIPTS + "/" + receipt.id());
     Servers.Server server;
@@ -147,9 +145,9 @@ final class Reconciler {
     return refused(Answers.readRefusal(Route.GET_TRANSACTION, answer, place));
   }
 
-  /// What a 200 answer to the lookup makes of the receipt: the receipt's state ends it as its
-  /// `state` says or refuses while it is on its way, another request's state fails it with no
-  /// result, and any other body is refused.
+  /// Recovery needs a request fingerprint because different sites can use the same key. A checked
+  /// store can read legacy results without fingerprints. Such a lookup leaves the receipt prepared
+  /// because the key and cell count alone cannot identify the request.
   private static Outcome<Ended> state(StoredReceipt receipt, byte[] body, Info info, Place place) {
     if (!(TransactionState.read(body) instanceof Parsed.Accepted<TransactionState>(var state))
         || !state.key().equals(receipt.sentRequest().key())
@@ -182,8 +180,7 @@ final class Reconciler {
         && accepted.value().code() == RefusalCode.TRANSACTION_UNKNOWN;
   }
 
-  /// Merges a done apply receipt with the plan its `plan_id` names, and puts the receipt with its
-  /// `index` in the list.
+  /// Apply recovery needs the plan directory for the selected request's ownership and releases.
   private Optional<Finding> merge(List<StoredReceipt> current, StoredReceipt applied)
       throws EngineIoException {
     return switch (PlanReader.read(site, applied.planId())) {
@@ -215,10 +212,8 @@ final class Reconciler {
     };
   }
 
-  /// Unmerges the apply receipt that a done rollback receipt names, from the receipt store alone. A
-  /// named receipt still `done` is a rollback that a stop cut off before the receipt it names
-  /// moved, and it moves to `rolled_back` before the unmerge, once the partial read has accepted
-  /// the index, so a refusal changes no receipt.
+  /// Rollback recovery finds the affected chunks in the apply receipt. Once the index read
+  /// succeeds, mark the apply receipt `rolled_back` if needed, then commit the unmerge.
   private Optional<Finding> unmerge(
       List<StoredReceipt> current, StoredReceipt rollback, String rollsBack)
       throws EngineIoException {

@@ -23,15 +23,12 @@ import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Position;
 
-/// One change to the index, made in memory from what a reader accepted: the manifest it writes, and
-/// the records of each chunk it changes. A change is the step that follows an apply or a rollback
-/// and keeps the ownership index in step with the world: it is computed from the view the reader
-/// accepted and written by [IndexFiles]. Merge, unmerge and acceptance of drift are the three ways
-/// an index changes.
+/// A replacement manifest and the affected chunk files, computed from an accepted index view. A
+/// merge or unmerge records a receipt. Drift acceptance removes ownership evidence and keeps the
+/// manifest's receipt. [IndexFiles] commits the change under the index lock.
 ///
-/// @param manifest the manifest the change writes, whose `receipt` is the receipt the change is for
-/// @param chunks the records of each chunk file the change writes, by its path; a chunk left with
-///   no record has an empty list, and its file is removed
+/// @param manifest the resulting manifest with fingerprints for the resulting chunk files
+/// @param chunks replacement records by chunk path, with an empty list marking a file for removal
 public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRecord>> chunks) {
   /// Copies the chunks into code point order of their paths.
   public IndexChange {
@@ -43,12 +40,14 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
     chunks = Collections.unmodifiableSortedMap(copy);
   }
 
-  /// The merge of a `done` apply receipt and its selected request into a view that holds the write
-  /// and confirm chunks of that request and the receipt's `release_chunks`. Each live record of a
-  /// cell the plan writes or adopts is retired with the receipt's number, and each such cell with
-  /// an owner gains a live record of it, which every confirm cell has. Each live record that an
-  /// element the plan releases holds is retired too, at any cell of the chunks, and a record whose
-  /// owner stays keeps its share of the cell in a live record without the released co-owners.
+  /// Merges a done apply receipt into a view of the selected writes, confirmations and recorded
+  /// release chunks. A scoped write replaces only its own role. Other writes and confirmations
+  /// replace all live roles at the touched cell. A scoped claim leaves other shares live unless a
+  /// release also retires them.
+  ///
+  /// A release retires live records held by a released element in the affected chunks. When only
+  /// co-owners are released, the primary owner's share continues in a new record unless the request
+  /// also replaces it. Both changes use the apply receipt number for undo.
   public static IndexChange merge(
       IndexView view, StoredReceipt applied, PlanReading.Request request) {
     long number = applied.number();
@@ -97,7 +96,7 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
       int nextElement,
       int nextRole) {}
 
-  /// Reserve ids only for active owners and co-owners, in name order independently of write order.
+  /// Allocate ids for the request's owners and co-owners in name order, independent of write order.
   private static OwnershipIds allocateIds(IndexManifest before, PlanReading.Request request) {
     var elements = new TreeMap<>(before.elements());
     var roles = new TreeMap<>(before.roles());
@@ -296,8 +295,8 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
                 && record.since() > plan.releases().through());
   }
 
-  /// Whether the index holds, at a write cell of the plan that is a scoped claim, a live record of
-  /// a scoped role other than the claim's: a second active claim. The view holds the plan's chunks.
+  /// Whether a scoped write would leave a second active scoped role at its position. A claim whose
+  /// primary owner is being released cannot block the new claim.
   public static boolean touchesClaimed(IndexView view, PlanReading.Accepted plan) {
     return !view.claimedCells(plan.cells().claims(), plan.releases().names()).isEmpty();
   }
@@ -320,8 +319,7 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
     return chunks;
   }
 
-  /// The request's chunks and the receipt's `release_chunks`, in code point order of their paths:
-  /// the chunks a merge of the receipt reads.
+  /// The selected write and confirm chunks plus recorded release chunks, in code point path order.
   public static List<Chunk> chunks(PlanReading.Request request, StoredReceipt applied) {
     var chunks = chunks(request.dimension(), request.cells());
 
@@ -334,8 +332,7 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
     return List.copyOf(chunks.values());
   }
 
-  /// Passes each cell the plan writes or adopts to the action: its write cells in write order, then
-  /// its confirm cells. A plan holds up to 2,000,000 cells, so they are not gathered into a list.
+  /// Visits writes, then confirmations, without allocating a second collection of positions.
   private static void touched(PlanReading.Cells cells, Consumer<Position> action) {
     for (List<Cell> unit : cells.units()) {
       for (Cell cell : unit) {
@@ -348,9 +345,8 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
     }
   }
 
-  /// The unmerge of an apply receipt, by its rollback receipt, from a view that holds the chunks of
-  /// the apply receipt's request. Each record the apply merged is removed and each it retired is
-  /// live again; the tables and the counters are kept.
+  /// Reverses the apply's record changes in its write, confirm and release chunks. Tables and id
+  /// counters survive rollback. A later record change at an affected position prevents unmerge.
   public static IndexChange unmerge(
       IndexView view, StoredReceipt applied, StoredReceipt rollback, Collection<Chunk> chunks) {
     long number = applied.number();
@@ -384,10 +380,8 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
     return of(view.manifest(), changed).withReceipt(rollback.id());
   }
 
-  /// The acceptance of drift that retires the records given by the path of their chunk file, from a
-  /// view that holds those chunk files. Each record is removed from its chunk file, a chunk file
-  /// left with no record is removed with its member of `files`, and the tables, the counters and
-  /// the manifest's `receipt` are kept.
+  /// Removes the specified drifted records from their chunks. Acceptance keeps the tables, counters
+  /// and receipt pointer. It creates no ownership span for a rollback to reverse.
   public static IndexChange accept(IndexView view, SortedMap<String, List<IndexRecord>> retired) {
     var changed = new TreeMap<String, List<IndexRecord>>(CodePointOrder.INSTANCE);
     for (var entry : retired.entrySet()) {
@@ -405,9 +399,7 @@ public record IndexChange(IndexManifest manifest, SortedMap<String, List<IndexRe
     return of(view.manifest(), changed);
   }
 
-  /// The change that writes the manifest, with its `files` brought up to date with the chunks, and
-  /// the chunks: a merge, an unmerge and an acceptance are made this way, and so is an index a test
-  /// starts from.
+  /// Updates fingerprints for the replacement chunks and drops entries for emptied chunks.
   public static IndexChange of(
       IndexManifest manifest, SortedMap<String, List<IndexRecord>> chunks) {
     var files = new TreeMap<>(manifest.files());

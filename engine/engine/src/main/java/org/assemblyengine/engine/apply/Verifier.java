@@ -42,28 +42,13 @@ import org.assemblyengine.world.Coordinates;
 import org.assemblyengine.world.physics.FloatingComponents;
 import org.assemblyengine.world.snapshot.SnapshotTiles;
 
-/// Checks that a build landed: after an apply whose receipt is `done`, with a snapshot of the same
-/// box fetched afterward, every cell the applied plan writes holds what the plan writes there, and
-/// the site's designs are the ones the plan was made from. It never plans the site again, since
-/// planning runs the extensions that lower the designs and checking loads no extension code. The
-/// check compares the cells the receipt's transaction wrote and no others: all the cells the
-/// applied plan writes, or those of the receipt's stage when the plan is staged, so a stage that
-/// landed is not called different for the stages that follow it. A cell that was already in place
-/// when the site was planned is not in the plan, or is a `confirm` cell when its element adopts its
-/// cells, which apply re-read before it wrote. The check compares neither, so it does not see such
-/// a cell change afterward.
+/// Checks the writes of a completed apply receipt against a stored snapshot. The receipt selects
+/// the whole request or a single stage, and its masks govern comparisons. The content comparison
+/// skips confirmations and writes whose proven live share a later scoped claim covers.
 ///
-/// A build whose cells all hold is also held to the physical rules: the check runs the
-/// unsupported-component rule on the applied plan's cells and the snapshot, and a component that
-/// floats in the world after and did not before the plan fails it. The applied plan has no
-/// physical-rule finding, since a plan with one blocks and apply refuses it, so every finding the
-/// check raises is new.
-///
-/// The check reads the receipt store, the masks of the receipt's request, the applied plan, the
-/// ownership index, the stored snapshot and the design files. It compares the cells under those
-/// masks, so a property the game owns is never a difference. A cell that a later scoped claim
-/// retains is set aside, as `ae index diff` leaves the record unjudged. It contacts no server,
-/// since the caller fetches the snapshot, and it writes nothing.
+/// A landed verdict requires a matching model hash, sufficient snapshot coverage and no newly
+/// floating components around the selected writes. The check uses local files and loads no
+/// extension code.
 public final class Verifier {
   private final Path site;
 
@@ -72,13 +57,8 @@ public final class Verifier {
     this.site = site;
   }
 
-  /// Data from an apply receipt the check can use.
-  ///
-  /// @param receipt the receipt
-  /// @param planId the plan it applied
-  /// @param finishedTick the game time of the tick in which the transaction reached `done`, and
-  ///   none for an index-only receipt, which sent no transaction
-  /// @param store every receipt of the store, which the reader of the index reads against
+  /// A done apply receipt with the checked store needed to judge ownership. An index-only receipt
+  /// has no transaction finish tick.
   private record Usable(
       StoredReceipt receipt, String planId, OptionalLong finishedTick, List<StoredReceipt> store) {
     private Usable {
@@ -98,9 +78,9 @@ public final class Verifier {
   /// @param judged the count of cells that are not claimed
   private record Comparison(long differing, long unread, long claimed, long judged) {}
 
-  /// Checks the build the done apply receipt `receiptId` landed, against the stored snapshot the
-  /// prefix names. The snapshot must have been fetched after the apply, of the box the plan was
-  /// made from.
+  /// Checks the named apply receipt against the snapshot selected by its prefix. A landed verdict
+  /// requires coverage of the judged writes in the request's dimension. For a sent request the
+  /// snapshot tick must be at least the transaction's finish tick.
   public Verification verify(String receiptId, DigestPrefix snapshot) throws EngineIoException {
     return switch (new ReceiptStore(site).checked()) {
       case Outcome.Refused<List<StoredReceipt>> refused ->
@@ -115,8 +95,7 @@ public final class Verifier {
     };
   }
 
-  /// Finds the receipt, which must be an apply receipt that is `done`: a build that did not end, or
-  /// that was rolled back, cannot be said to have landed.
+  /// A done apply supplies the finish tick for a sent request. An index-only apply has none.
   private static Outcome<Usable> lookup(List<StoredReceipt> receipts, String receiptId) {
     return receipts.stream()
         .filter(receipt -> receipt.id().equals(receiptId))
@@ -147,7 +126,7 @@ public final class Verifier {
         .orElseGet(() -> refused(receiptId, Cause.UNKNOWN));
   }
 
-  /// Refuses a receipt at its directory with the check's existing finding.
+  /// Places a receipt eligibility finding at the selected receipt directory.
   private static Outcome<Usable> refused(String receiptId, Cause cause) {
     return new Outcome.Refused<>(
         List.of(
@@ -158,7 +137,7 @@ public final class Verifier {
                 receiptId)));
   }
 
-  /// Reads the stored snapshot, without which there is nothing to compare.
+  /// A snapshot must be readable before the check tries to match the receipt to the plan.
   private Verification snapshot(Usable applied, DigestPrefix prefix) throws EngineIoException {
     return switch (new SnapshotStore(site).loadSnapshot(prefix)) {
       case Outcome.Refused<SnapshotLoad> unusable ->
@@ -167,9 +146,7 @@ public final class Verifier {
     };
   }
 
-  /// Reads the applied plan, whose cells are what the check compares; a plan directory that is not
-  /// there or that the reader refuses cannot be checked. The receipt has to match the plan view
-  /// before the check can use its cells.
+  /// A readable plan directory still needs a matching request before its cells can be judged.
   private Verification plan(Usable applied, SnapshotTiles snapshot) throws EngineIoException {
     return switch (PlanReader.read(site, applied.planId())) {
       case Reading.Refused(var refused) ->
@@ -185,20 +162,16 @@ public final class Verifier {
     };
   }
 
-  /// Whether the designs are not those the plan was made from. Designs with no canonical form have
-  /// no model hash, so they are not the applied designs, and nor are designs whose data files,
-  /// which the plan's manifest lists, are gone or changed. Solved paths are inventoried so a first
-  /// solve cannot pass unnoticed; other unlisted files are not inputs.
+  /// The model hash covers the canonical designs, the plan's listed data files and discovered
+  /// solved paths. An unavailable hash cannot establish that the inputs still match.
   static boolean designsChanged(Path site, PlanReading.Request request) throws EngineIoException {
     return ModelHash.read(site, request.metadata().dataFiles())
         .filter(request.origin().model()::equals)
         .isEmpty();
   }
 
-  /// A difference fails the check whatever else could not be checked. Without one, designs that
-  /// changed or anything the snapshot left unknown means the world was not checked, and only a plan
-  /// whose cells all hold what it writes, from the same designs and a snapshot read after the apply
-  /// in its dimension, is a build that landed.
+  /// An observed difference takes precedence over incomplete evidence. Physics runs only once the
+  /// model, coverage, dimension and any finish tick have been checked.
   private Verification judge(Usable applied, ReceiptPlan matched, SnapshotTiles snapshot)
       throws EngineIoException {
     PlanReading.Request request = matched.request();
@@ -239,8 +212,9 @@ public final class Verifier {
     return new Verification.Landed(applied.planId(), List.of(), claims);
   }
 
-  /// A later scoped claim can cover the build's own live share even after a release advances it. A
-  /// refused index or a pending merge or unmerge leaves no reliable evidence of claims.
+  /// A later scoped claim excuses a write only if the current index still carries the build's
+  /// share. Follow recorded co-owner releases to establish continuity. If ownership evidence is
+  /// unavailable, compare the write normally.
   private Set<Position> claimed(Usable applied, PlanReading.Request request)
       throws EngineIoException {
     if (indexBehind(applied.store())
@@ -305,10 +279,8 @@ public final class Verifier {
     return candidates;
   }
 
-  /// The count of components of blocks that float in the world the snapshot shows and did not float
-  /// in the world before the apply. The world before is the snapshot with each cell the plan writes
-  /// at the content the plan expects there. The check reads the plan's cells instead of planning
-  /// the site again, which would load the extensions that lowered it.
+  /// Compares the snapshot with an overlay of the selected writes' expected contents. This holds
+  /// surrounding cells fixed and keeps claimed writes in the physics check.
   private static long floating(PlanReading.Request request, SnapshotTiles snapshot) {
     var view = WorldFaults.view(snapshot);
     var expected =

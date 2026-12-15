@@ -19,10 +19,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-/// A reference model of the ownership index of the ownership index contract, written from the
-/// contract alone with no code of the engine: the reader, whole and partial, the merge, the unmerge
-/// and the change an acceptance of drift makes. The fixture checks hold the engine's index files
-/// and findings to it.
+/// Independent model of ownership index files. It reads index bytes against supplied receipt
+/// records and computes the files a merge, unmerge or drift acceptance would leave.
 public final class OwnershipIndex {
   /// The directory of the index in a site.
   public static final String DIRECTORY = "index";
@@ -64,12 +62,12 @@ public final class OwnershipIndex {
   private static final int HEADER = 8;
   private static final int RECORD = 8 + 8 + 8 + 4 + 4 + 8 + 8 + 4;
   private static final ObjectMapper JSON = new ObjectMapper();
-  // The cause of AE5003 for each requirement a reader refuses an index for.
   private static final Map<String, String> CAUSES = causes();
 
   private OwnershipIndex() {}
 
-  /// One record of a chunk file.
+  /// A primary owner's share of a cell in one role. `since` names the apply receipt that opens the
+  /// span. `until` names the apply receipt that closes it, or is zero for a live share.
   public record Record(
       long x,
       long y,
@@ -97,7 +95,7 @@ public final class OwnershipIndex {
     }
   }
 
-  /// A role of the manifest's table: its id and what the plan that added it declared.
+  /// A stable role id with its declared spatial class and scope.
   public record Role(String spatialClass, int id, boolean scoped) {}
 
   /// The manifest of the index.
@@ -164,7 +162,7 @@ public final class OwnershipIndex {
     }
   }
 
-  /// A requirement an index breaks and the path the finding is placed at.
+  /// A violated index invariant and the path where the finding belongs.
   public record Break(String id, String path) implements Comparable<Break> {
     /// The cause of the `AE5003` finding for it.
     public String cause() {
@@ -177,8 +175,8 @@ public final class OwnershipIndex {
     }
   }
 
-  /// What a read finds: every requirement the index breaks, the index when the manifest could be
-  /// read, and each acceptance file that could be read by its path relative to `index/`.
+  /// Index diagnostics and any decoded data. A readable manifest can yield an index alongside
+  /// breaks, so callers must check the diagnostics before using the index as validated input.
   public record Reading(
       SortedSet<Break> breaks, Optional<Index> index, SortedMap<String, JsonNode> acceptances) {}
 
@@ -234,7 +232,8 @@ public final class OwnershipIndex {
   /// A cell no element owns.
   public record Ownerless() implements Claim {}
 
-  /// One written or `confirm` cell and the names of its co-owners.
+  /// One written or confirmed cell and its co-owners. This model takes replacement scope from the
+  /// role alone. It cannot represent a scoped confirmation that replaces all live roles.
   public record Cell(long x, long y, long z, Claim claim, List<String> coOwners) {
     /// Copies the co-owners.
     public Cell {
@@ -304,8 +303,8 @@ public final class OwnershipIndex {
     }
   }
 
-  /// Reads the whole index, or the manifest, the acceptance files and the part of it in a set of
-  /// chunk paths, against the receipts of an accepted store by id.
+  /// Checks the manifest and acceptances even for a partial read. A partial read verifies only the
+  /// selected chunk files against the manifest.
   ///
   /// @param files the files of `index/` by path relative to it
   /// @param pending whether `.ae/index/pending.json` exists
@@ -466,8 +465,8 @@ public final class OwnershipIndex {
     return Long.parseLong(id.substring(2));
   }
 
-  /// The manifest checked against the contract's manifest rules, or the empty manifest when there
-  /// is none, or empty when it cannot be read.
+  /// Checks table ids, counters and the manifest's fingerprint. The latest acceptance for the named
+  /// receipt supplies the fingerprint when present. Otherwise the receipt supplies it.
   private static ManifestReading manifest(
       byte[] bytes,
       SortedMap<String, JsonNode> receipts,
@@ -548,8 +547,8 @@ public final class OwnershipIndex {
     return new ManifestReading(Optional.of(manifest), breaks);
   }
 
-  /// The records of one chunk file checked against the contract's chunk file rules, or empty when
-  /// its records cannot be read.
+  /// Checks the chunk fingerprint and validates the decoded ownership spans against the manifest
+  /// tables and merged receipts.
   private static RecordReading records(
       String path, Chunk chunk, byte[] bytes, Manifest manifest, ChunkRecordRules rules) {
     var breaks = new TreeSet<Break>();
@@ -570,7 +569,7 @@ public final class OwnershipIndex {
     return new RecordReading(parsed, breaks);
   }
 
-  /// The records of a chunk file's bytes, or empty when they are not the contract's record layout.
+  /// Decodes a complete chunk file. Truncated records or trailing bytes invalidate the layout.
   static Optional<List<Record>> parse(byte[] bytes) {
     ByteBuffer in = ByteBuffer.wrap(bytes);
     if (in.remaining() < HEADER || in.getInt() != MAGIC) {
@@ -633,7 +632,8 @@ public final class OwnershipIndex {
     return out.array();
   }
 
-  /// The index a merge of an apply receipt leaves.
+  /// Computes a merge with a single receipt boundary for new and retired shares. Names receive ids
+  /// in code point order so that write order has no effect on id allocation.
   ///
   /// @param before the index before the merge
   /// @param dimension the plan's dimension
@@ -731,10 +731,8 @@ public final class OwnershipIndex {
     return new AllRoles();
   }
 
-  // The releases of a merge, applied before the plan's own cells: each live record
-  // of the chunk files the receipt names whose element or co-owner is released ends with the
-  // receipt's number, and a record whose owner stays, that the plan's own cell at its position does
-  // not retire, is added again without the released co-owners.
+  /// Retires released shares in the receipt's release chunks. When the primary owner stays, carry
+  /// its share forward only if the same merge will leave that role in place.
   private static void release(
       SortedMap<String, List<Record>> chunks,
       SortedMap<String, Integer> elements,
@@ -798,7 +796,8 @@ public final class OwnershipIndex {
     }
   }
 
-  /// The index an unmerge of an apply receipt leaves, made for its rollback receipt.
+  /// Drops spans opened by the apply and reopens spans it closed. The rollback advances the receipt
+  /// pointer while preserving the id tables and counters.
   public static Index unmerge(Index before, long number, String receipt) {
     var chunks = new TreeMap<String, List<Record>>(ReferenceJson::compareCodePoints);
     before
@@ -821,8 +820,7 @@ public final class OwnershipIndex {
     return changed(chunks, was.elements(), was.nextElement(), was.nextRole(), was.roles(), receipt);
   }
 
-  /// The index an acceptance of drift leaves: the records it retires removed, a chunk left with
-  /// none gone, and the tables, the counters and the manifest's `receipt` kept.
+  /// Removes drifted records without changing the receipt boundary or allocating ids.
   ///
   /// @param before the index before the acceptance
   /// @param retired the drifted records by the path of their chunk file

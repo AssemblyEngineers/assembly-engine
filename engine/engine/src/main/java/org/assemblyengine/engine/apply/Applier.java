@@ -58,40 +58,13 @@ import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.sync.protocol.Route;
 import org.assemblyengine.sync.protocol.TransactionRequest;
 
-/// Applies a plan to a server: the apply pipeline. Its steps run in this order, and the first
-/// refusal ends the run before anything later changes the server:
+/// Applies a validated plan to a sandbox or an inspected live server. One index lock covers
+/// recovery of earlier receipts, ownership checks for the whole plan and each new receipt's merge.
+/// A staged apply resumes after the target's contiguous prefix of completed stages. Each stage
+/// checks its own confirmations and earlier supports before submission.
 ///
-/// 1. `readPlan` reads and verifies the plan, and refuses a blocking plan and one that neither
-///    writes nor releases a cell. The site's block pack data is then read once, for the request
-///    masks, gravity supports and the families that step 7 samples.
-/// 2. `reach` finds the server. A sandbox is compared with its live servers by [LiveComparison],
-///    whose warnings are handed to the caller as soon as the comparison ends, before the rest of
-///    the run; a server not marked as a sandbox goes through the live gate, which needs an
-///    inspection record whose renders are unchanged. Either way the server's info is read.
-/// 3. `settled` takes the index lock, which the apply holds until it ends, reads the receipt store
-///    and settles each receipt left without `index`. `preflight` then finds, with `firstStage`,
-///    where a plan made with `--stage` stands.
-/// 4. `owned` refuses what would stop the merge into the ownership index, or what the merge would
-///    record over another element's cell. `protections` then refuses a cell inside a protected box.
-/// 5. `registry` asks the server for its registry and refuses a block whose family differs from the
-///    plan's.
-/// 6. `sendStages` rereads the current stage's `confirm` cells and any supports written by earlier
-///    stages, and refuses the stage when the world no longer holds the expected content. A dry run
-///    ends here.
-/// 7. `sendStages` samples each payload family that has no fidelity record.
-/// 8. `publish` publishes the site's protection list before the first transaction of the run.
-/// 9. `send` prepares the receipt and sends the transaction.
-/// 10. `send` also waits for the transaction to end, completes the receipt and merges a `done`
-///     receipt into the index under the same lock.
-///
-/// A dry run runs the steps before step 7 and stops there: it sends only reads and changes no file,
-/// so it takes no lock, settles no receipt (`unsettled`) and writes no inspection record.
-///
-/// A plan made with `--stage` is sent one stage to a transaction, from the first stage that is not
-/// applied, under one hold of the index lock. The checks that decide whether the plan may be
-/// applied at all run once, for the whole plan, before the first request of the run; what goes into
-/// a stage's request and receipt, its `confirm` reread and its fidelity sampling come from the
-/// stage's own cells. Its support reread also uses writes from earlier stages.
+/// A dry run uses the receipt store as it stands and checks through the first pending request's
+/// confirmations and supports. It sends only reads and writes no files.
 public final class Applier {
   private static final String PROTECTIONS_PATH = "/v1/protections";
 
@@ -102,9 +75,7 @@ public final class Applier {
     this.site = site;
   }
 
-  /// The inputs shared by the stages: the plan, the site's block pack families, the server and its
-  /// name, the apply mode, the live gate's record that the receipt keeps, and the progress
-  /// callback.
+  /// Inputs shared across requests, including the live inspection record carried by each receipt.
   private record Run(
       PlanReading.Accepted plan,
       List<Family> families,
@@ -114,12 +85,10 @@ public final class Applier {
       Optional<byte[]> review,
       BiConsumer<String, ApplyOutcome.Sent> finished) {}
 
-  /// What step 2 gives the run: the server applied to, the first info received from it, and the
-  /// record a live apply's gate read.
+  /// A target with server info and the inspection evidence required for a live apply.
   private record Reached(Servers.Server server, Info info, Optional<byte[]> review) {}
 
-  /// What the steps after step 3 hold: the index lock, which a dry run does not take, the store,
-  /// and its receipts as reconciliation left them, or as the last stage of the run left them.
+  /// The store and its current receipts, under the index lock during a writing apply.
   private record Held(
       Optional<IndexFiles.Lock> lock, ReceiptStore store, List<StoredReceipt> receipts) {
     /// The same lock and store with later receipts.
@@ -128,10 +97,7 @@ public final class Applier {
     }
   }
 
-  /// What steps 3 to 5 learned that the steps after them use: the stage the run starts at, empty
-  /// for an unstaged or index-only request; the chunks that hold the records the plan's releases
-  /// retire; the protections file of the site; and the registry the server answered with and the
-  /// identity it gives each block of the plan.
+  /// The whole-plan checks reused by each request. An absent first stage selects the whole plan.
   private record Preflight(
       OptionalInt firstStage,
       List<StoredReceipt.ConfirmChunk> releaseChunks,
@@ -146,18 +112,12 @@ public final class Applier {
       Registry registry,
       List<Position> supports) {}
 
-  /// The receipt whose transaction ended `done` and was merged, and the receipts of the store as
-  /// that left them.
+  /// The new receipt after its ownership merge and the receipt list the next stage sees.
   private record Landed(StoredReceipt receipt, List<StoredReceipt> receipts) {}
 
-  /// Applies the plan that the prefix of its id names to the server `targetName` of the
-  /// `servers.json` at the path `serversFile`, which is relative to the site. A target marked as a
-  /// sandbox is applied to after comparing its settings with those of its live servers in the same
-  /// file, and `warned` is called with the comparison's warnings, when it has any, as soon as the
-  /// comparison ends and before the apply goes on, so that they are seen whether the apply
-  /// finishes, is refused or fails. Any other target is applied to only through the live gate. A
-  /// prefix that more than one plan has is refused before anything else, as is one that no plan
-  /// has.
+  /// Applies the plan identified by a unique prefix to the named server. The server file is
+  /// relative to the site. Sandbox comparison warnings reach `warned` before apply continues, even
+  /// if a later check refuses the plan. A live target requires a valid inspection record.
   public ApplyOutcome apply(
       DigestPrefix prefix,
       String serversFile,
@@ -208,8 +168,7 @@ public final class Applier {
     };
   }
 
-  /// Step 1: finds the plan the prefix names, reads and verifies it, and refuses a blocking one and
-  /// one that holds no unit.
+  /// Resolves the prefix before reading any block packs or contacting a server.
   private Outcome<PlanReading.Accepted> readPlan(DigestPrefix prefix) throws EngineIoException {
     String typed = PlanReader.ID_PREFIX + prefix.digits();
     return switch (PlanReader.find(site, prefix)) {
@@ -219,14 +178,13 @@ public final class Applier {
     };
   }
 
-  /// Reads and verifies the plan with the id.
+  /// A validated plan is eligible here only if it has no blocking finding and writes cells or
+  /// releases ownership. Confirmations alone do not qualify.
   private Outcome<PlanReading.Accepted> verified(String planId) throws EngineIoException {
     return switch (PlanReader.read(site, planId)) {
       case Reading.Refused(var refused) -> refusal(PlanReader.unreadable(planId, refused.cause()));
       case Reading.Accepted(var plan) when plan.blocking() ->
           refusal(planFinding(planId, Cause.BLOCKING));
-      // A request holds at least one unit, so a plan with none and nothing to release has no
-      // receipt to write. One that releases is applied as an index-only receipt.
       case Reading.Accepted(var plan)
           when plan.cells().units().isEmpty() && plan.releases().names().isEmpty() ->
           refusal(planFinding(planId, Cause.EMPTY));
@@ -234,8 +192,7 @@ public final class Applier {
     };
   }
 
-  /// Step 2: a target marked as a sandbox is compared with its live servers, and any other target
-  /// goes through the live gate.
+  /// Uses the configured server role to select sandbox comparison or live inspection.
   private Outcome<Reached> reach(
       PlanReading.Accepted plan,
       String serversFile,
@@ -250,9 +207,7 @@ public final class Applier {
     };
   }
 
-  /// Step 2 for a sandbox: its settings are compared with those of its live servers, which only
-  /// warns, and the apply goes on with no inspection record. The warnings are handed over before
-  /// anything else happens, so that a refusal or a failure later cannot lose them.
+  /// Delivers comparison warnings before returning the sandbox outcome, even on refusal.
   private Outcome<Reached> compareWithLive(
       String targetName, ServersFile.Selected selected, Consumer<List<Finding>> warned)
       throws EngineIoException {
@@ -265,8 +220,8 @@ public final class Applier {
     return compared.sandbox().map(info -> new Reached(sandbox, info, Optional.empty()));
   }
 
-  /// Step 2 for a live target: the live gate, then the target's info, with no settings to compare,
-  /// and the inspection record the gate read.
+  /// Checks inspection evidence before requesting live server info. The receipt keeps the evidence
+  /// used for this apply.
   private Outcome<Reached> gate(PlanReading.Accepted plan, Servers.Server target)
       throws EngineIoException {
     return switch (LiveGate.run(site, plan)) {
@@ -276,10 +231,8 @@ public final class Applier {
     };
   }
 
-  /// Step 3: takes the index lock once step 2 has accepted the plan and holds it until the apply
-  /// ends, reads the receipt store, completes a pending change, and reconciles each receipt left
-  /// without `index` before anything else reads the index or the store. A process takes the lock
-  /// once: the merge after the transaction uses the lock taken here.
+  /// Replays any pending index commit before reconciling receipts. The same lock covers recovery,
+  /// the new apply's ownership checks and every merge it performs.
   private ApplyOutcome settled(Run run, String serversFile, Info info) throws EngineIoException {
     try (IndexFiles.Lock lock = IndexFiles.lock(site)) {
       var store = new ReceiptStore(site);
@@ -299,8 +252,7 @@ public final class Applier {
     }
   }
 
-  /// Step 3 of a dry run: the receipts as the store holds them, with no lock held. A dry run
-  /// changes no file, so it settles nothing: it reads the store as it is and goes on.
+  /// Validates the dry run's receipt view without taking the lock or replaying pending work.
   private ApplyOutcome unsettled(Run run, Info info) throws EngineIoException {
     var store = new ReceiptStore(site);
     Outcome<List<StoredReceipt>> read = store.checked();
@@ -311,7 +263,7 @@ public final class Applier {
     return stages(run, info, new Held(Optional.empty(), store, receipts));
   }
 
-  /// Steps 3 to 5 once, for the whole plan, then steps 6 to 10 for each stage of the plan.
+  /// Shares one whole-plan preflight across all selected requests in this run.
   private ApplyOutcome stages(Run run, Info info, Held held) throws EngineIoException {
     Outcome<Preflight> checked = preflight(run, held);
     if (!(checked instanceof Outcome.Done<Preflight>(var preflight))) {
@@ -321,9 +273,8 @@ public final class Applier {
     return sendStages(run, info, held, preflight);
   }
 
-  /// Steps 3 to 5 for the whole plan, before the first request that changes the server: where its
-  /// stages stand, what the ownership index and the protections file refuse, and what the server's
-  /// registry refuses. A refusal sends nothing, so it leaves the server and the store as they were.
+  /// Checks the whole plan before fidelity sampling, publication or submission for this apply.
+  /// Earlier receipt recovery can already have changed the local store and index.
   private Outcome<Preflight> preflight(Run run, Held held) throws EngineIoException {
     Outcome<OptionalInt> start = firstStage(run, held);
     if (!(start instanceof Outcome.Done<OptionalInt>(var stage))) {
@@ -348,14 +299,11 @@ public final class Applier {
     return new Outcome.Done<>(new Preflight(stage, releaseChunks, file, payload));
   }
 
-  /// For a plan made with `--stage`: finds where its stages stand in the receipts as reconciliation
-  /// left them, refuses a plan in which a stage after the first one that is not applied is applied
-  /// and one in which every stage is applied, and gives the first stage that is not applied. A plan
-  /// made without `--stage` has no stage.
+  /// Resumes at the first unapplied stage after validating the target's stage receipts. An applied
+  /// stage after a gap prevents resume. Zero stages select a whole-plan request, even when an empty
+  /// `stages.json` is present.
   private static Outcome<OptionalInt> firstStage(Run run, Held held) throws EngineIoException {
     PlanReading.Accepted plan = run.plan();
-    // A plan with no unit has no stage to send, staged or not: it is applied as an index-only
-    // receipt, not refused as having every stage applied.
     if (plan.staging().isEmpty() || plan.cells().units().isEmpty()) {
       return new Outcome.Done<>(OptionalInt.empty());
     }
@@ -379,23 +327,9 @@ public final class Applier {
     return new Outcome.Done<>(OptionalInt.of(progress.firstUnapplied()));
   }
 
-  /// Step 4, its ownership half: refuses what would stop the merge into the ownership index after
-  /// the world changed, or what the merge would record over another element's cell, and otherwise
-  /// gives the chunks that hold the records the plan's releases retire. The checks run in this
-  /// order:
-  ///
-  /// 1. a dimension that cannot be directories of the index;
-  /// 2. a part of the index that the reader refuses;
-  /// 3. a role the index holds with another class or scoped flag;
-  /// 4. a record the plan's releases retire since the plan was made;
-  /// 5. a cell the plan writes or adopts that the index holds for an element the plan neither names
-  ///    nor releases, unless a scoped claim of the plan retains the record;
-  /// 6. a scoped claim on a cell that holds the active claim of another scoped role.
-  ///
-  /// The index read is the one reconciliation left, under the lock step 3 took. A plan with
-  /// releases reads every chunk file of its dimension, and the chunks that hold the records it
-  /// releases go into the receipt. A live apply runs these checks after the gate and the target's
-  /// info, since the index merges a done live apply as it does a sandbox one.
+  /// Checks the whole plan against current ownership before any transaction can land. Releases can
+  /// reach beyond the written or adopted cells, so they require reading the index across the plan's
+  /// dimension. The receipt preserves those extra chunk locations.
   private Outcome<List<StoredReceipt.ConfirmChunk>> owned(
       PlanReading.Accepted plan, List<StoredReceipt> receipts) throws EngineIoException {
     if (!Chunk.directories(plan.dimension())) {
@@ -436,11 +370,7 @@ public final class Applier {
         .toList();
   }
 
-  /// Step 4, its protections half, after its ownership half in `owned`: reads the site's
-  /// `.ae/protections.json`, never the design, and refuses a file it cannot trust as `AE6012` and a
-  /// plan with a cell inside one of its boxes as `AE5002` `protected`, before anything is sent that
-  /// changes the server. It asks the server nothing, so it runs before the registry request of step
-  /// 5. Both a live apply and a sandbox apply run it after the checks of the ownership index.
+  /// Uses the site's stored protections for both the write check and the list sent to the server.
   private Outcome<ProtectionsFile.Content> protections(PlanReading.Accepted plan)
       throws EngineIoException {
     return switch (ProtectionsFile.read(site)) {
@@ -457,7 +387,7 @@ public final class Applier {
     };
   }
 
-  /// Whether a cell of the plan lies in one of the boxes.
+  /// Protection boxes constrain writes in the plan's dimension. Confirmations adopt in place.
   private static boolean writesInto(PlanReading.Accepted plan, List<Box> boxes) {
     return plan.cells().units().stream()
         .flatMap(List::stream)
@@ -465,10 +395,7 @@ public final class Applier {
             cell -> boxes.stream().anyMatch(box -> box.contains(plan.dimension(), cell.at())));
   }
 
-  /// Step 5: the server applied to must register each block of the plan as the plan's
-  /// `registry.json` does. It is asked after the infos, so a plan the settings refuse sends no
-  /// registry request, and before the protection list is published and the receipt is prepared, so
-  /// a refused plan changes nothing on the server and writes no receipt.
+  /// Checks registry compatibility for the whole plan before any request is prepared.
   private Outcome<Answers.RegistryPayload> registry(Run run) throws EngineIoException {
     PlanReading.Accepted plan = run.plan();
     SortedSet<String> blocks = plan.blocks();
@@ -481,10 +408,8 @@ public final class Applier {
     return changed.isEmpty() ? answered : new Outcome.Refused<>(changed);
   }
 
-  /// A finding for each block of the plan that the plan or the server gives no family, or whose two
-  /// families differ, in the code point order of the block ids. Nothing else of the two registries
-  /// is compared, so another game version or other mods do not refuse a plan whose blocks are
-  /// registered as the plan has them.
+  /// Compatibility depends on the registered families of the blocks used by the plan. Game versions
+  /// and unrelated registry entries can differ.
   private static List<Finding> changedFamilies(
       PlanReading.Accepted plan, SortedSet<String> blocks, Map<String, BlockFamily> server) {
     var findings = new ArrayList<Finding>();
@@ -502,24 +427,9 @@ public final class Applier {
     return List.copyOf(findings);
   }
 
-  /// Steps 6 to 10 for each request of the plan. An unstaged plan has one request without a stage
-  /// number. A stage that ended `done` and was merged is followed by the next stage of the plan
-  /// under the same lock, if there is one, and the run stops at the first stage that does not end
-  /// `done`. A dry run ends at step 6 of the first stage.
-  ///
-  /// Step 6: the server applied to must still hold each cell the stage adopts and each external
-  /// support written by an earlier stage. The reads come after registry validation and before
-  /// payload sampling, protection publication and receipt preparation for this stage. A dry run
-  /// ends here, so it sends no request that changes the server and writes no file.
-  ///
-  /// Step 7: samples each payload family of the stage that has no fidelity record, and refuses the
-  /// plan when one does not pass. When a sample ran, steps 8 and 9 use the info asked for after it,
-  /// so the protection version and the tick are the server's latest.
-  ///
-  /// Step 8: the first stage of a run publishes the site's protection list. A stage after the first
-  /// asks the server for its info again instead, since its request expires 600 ticks after the tick
-  /// of a later info than the last stage's. A plan with releases and no unit then ends with an
-  /// index-only receipt, since there is nothing to sample at step 7 and no transaction to send.
+  /// Checks each selected request against the live cells before sampling fidelity or preparing its
+  /// receipt. The first request publishes protections, including on resume. Later requests refresh
+  /// server info for expiry. The next stage starts only after the current stage merges.
   private ApplyOutcome sendStages(Run run, Info start, Held first, Preflight preflight)
       throws EngineIoException {
     PlanReading.Accepted plan = run.plan();
@@ -606,7 +516,8 @@ public final class Applier {
     }
   }
 
-  /// Step 7 for a stage: samples each payload family of the stage that has no fidelity record.
+  /// Samples fidelity for the selected request. If sampling ran, its server info refreshes the tick
+  /// and protection version used for the first request of the run.
   private Outcome<Optional<Info>> sample(Run run, PlanReading.Request request, Preflight preflight)
       throws EngineIoException {
     return Fidelity.run(
@@ -618,12 +529,9 @@ public final class Applier {
         run.families());
   }
 
-  /// Steps 9 and 10 for a plan with releases and no unit: it writes no cell, so there is nothing to
-  /// sample at step 7 and no transaction to send, but its site's protection list was published at
-  /// step 8 just before, since the plan can still change it. The receipt is prepared with no
-  /// request, made `done` at once and merged into the index under the lock step 3 took. The server
-  /// was asked for its info, its registry and the snapshots of the `confirm` re-read, and was sent
-  /// the list.
+  /// Records a release and any accompanying adoptions under the index lock after server checks and
+  /// protection publication. With no write units, the receipt can complete and merge without a
+  /// world transaction or a transaction result.
   private ApplyOutcome indexOnly(
       Run run,
       Held held,
@@ -655,11 +563,8 @@ public final class Applier {
     };
   }
 
-  /// Step 8: publishes the site's complete protection list, named by the `site` of the protections
-  /// file, with a version one greater than the one the last info of the server applied to reported,
-  /// and goes on only when the server answers 200 with the list it was sent. A refusal is the
-  /// site's list or the server's transactions having changed since its info was read, or the mod
-  /// not accepting the list, and no receipt is prepared.
+  /// Publishes the complete site list with the next protection version. Receipt preparation waits
+  /// for the server to echo the exact list.
   private Optional<Finding> publish(Servers.Server server, ProtectionsFile.Content file, Info info)
       throws EngineIoException {
     byte[] list =
@@ -675,12 +580,9 @@ public final class Applier {
     return Optional.empty();
   }
 
-  /// Writes the receipt of the stage, or of the whole plan, in the state `prepared`. It records the
-  /// name of the server applied to, the supports outside its request that a later rollback must not
-  /// remove, and the order in which a rollback sends the units of its request, which only the plan
-  /// can give. A live apply's receipt keeps the record the gate read, and a sandbox apply's keeps
-  /// none. Only the view of stage 0 names releases, so a later stage keeps no release chunks, and
-  /// neither does a run resumed after stage 0.
+  /// Persists the request before submission and records the chunk locations, external supports and
+  /// undo order that rollback needs without the plan directory. Only a request that carries
+  /// releases records release chunks.
   private StoredReceipt prepareReceipt(Run run, Info info, Held held, Transaction transaction)
       throws EngineIoException {
     ReceiptStore store = held.store();
@@ -733,11 +635,9 @@ public final class Applier {
     return List.copyOf(chunks);
   }
 
-  /// Steps 9 and 10: prepares the receipt, sends the transaction, waits for it to end and completes
-  /// the receipt, then merges a done receipt into the index. The receipt's id is allocated under
-  /// the lock step 3 took. A failure to reach the server after the receipt is prepared leaves it
-  /// `prepared`, since the key's fate is then unknown, for the next apply to reconcile. The plan is
-  /// the stage's view for a stage receipt, so only the cells of its units are merged.
+  /// Sends the durable request once. An indeterminate submission leaves its receipt `prepared` for
+  /// lookup. A completed transaction whose merge is interrupted leaves a `done` receipt to recover
+  /// without resubmitting the request.
   private Outcome<Landed> send(Run run, Info info, Held held, Transaction transaction)
       throws EngineIoException {
     StoredReceipt prepared = prepareReceipt(run, info, held, transaction);
@@ -782,7 +682,7 @@ public final class Applier {
         : new ApplyOutcome.Staged(plan.planId(), sent, findings);
   }
 
-  /// Merges the done receipt into the index under the lock step 3 took, using only its request.
+  /// Merges the receipt's selected ownership changes under the lock used for preflight.
   private Outcome<List<StoredReceipt>> merge(
       Held held, List<StoredReceipt> receipts, StoredReceipt applied, PlanReading.Request request)
       throws EngineIoException {

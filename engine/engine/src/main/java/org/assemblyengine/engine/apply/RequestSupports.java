@@ -30,8 +30,8 @@ import org.assemblyengine.world.Coordinates;
 import org.assemblyengine.world.physics.Physics;
 import org.assemblyengine.world.snapshot.SnapshotView;
 
-/// The supports of each apply request. A later rollback uses all the external support positions,
-/// while a stage can check the live contents of the ones already written by this plan.
+/// Support positions outside a selected request's writes. The receipt records all of them for
+/// rollback dependency checks. Apply rereads the subset written by earlier stages.
 final class RequestSupports {
   private static final Comparator<Position> BOTTOM_UP =
       Comparator.comparingLong(Position::y)
@@ -44,8 +44,8 @@ final class RequestSupports {
   /// The content an earlier stage wrote at an external support position.
   private record ExpectedSupport(Position at, Content content) {}
 
-  /// Earlier stages have a contiguous prefix of matching, done receipts at this point. The verified
-  /// plan's writes therefore give the expected contents without rereading the receipts.
+  /// The caller has checked a contiguous prefix of matching `done` receipts on the target. Their
+  /// matching plan units supply the expected support contents on resume.
   RequestSupports(List<Family> families, PlanReading.Accepted plan, OptionalInt start) {
     falling =
         families.stream()
@@ -61,8 +61,8 @@ final class RequestSupports {
     }
   }
 
-  /// The plan supplies registry-trait supports. Gravity is declared independently by the site's
-  /// verified block packs, so a falling block also depends on the position immediately below it.
+  /// Combines the selected plan's registry supports with gravity dependencies from the site's block
+  /// packs. A falling block adds the cell below it when that cell is outside the request.
   List<Position> external(PlanReading.Request request) {
     List<Position> declared = request.supports();
     if (falling.isEmpty()) {
@@ -87,8 +87,8 @@ final class RequestSupports {
     return List.copyOf(supports);
   }
 
-  /// Remembers the writes of a stage whose receipt is done. Each write position belongs to one
-  /// stage, so another stage cannot replace its expected content.
+  /// Records a completed stage's writes for later support checks. Each write position occurs in
+  /// only one stage.
   void landed(List<List<Cell>> units) {
     for (List<Cell> unit : units) {
       for (Cell cell : unit) {
@@ -97,8 +97,8 @@ final class RequestSupports {
     }
   }
 
-  /// A receipt proves what an earlier stage sent. The snapshot checks that the selected supports
-  /// still match those writes under the apply masks at the time of the read.
+  /// Checks that earlier writes still support this request at the time of the read. Apply masks
+  /// allow differences in content the game controls.
   List<Finding> checkEarlier(
       Servers.Server server,
       PlanReading.Request request,

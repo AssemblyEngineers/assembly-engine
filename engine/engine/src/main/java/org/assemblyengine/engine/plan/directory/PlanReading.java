@@ -19,11 +19,12 @@ import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Position;
 
-/// The values a reader makes from a plan directory.
+/// Validated plan directories and the requests selected from them.
 public final class PlanReading {
   private PlanReading() {}
 
-  /// A verified whole plan. Its stage offsets are relative to the complete list of write units.
+  /// The whole plan returned by [PlanReader] after directory validation. Apply eligibility still
+  /// depends on the plan's findings, the target and the site's ownership index.
   ///
   /// @param planId the plan id, which names the directory
   /// @param dimension the dimension every cell is in
@@ -31,10 +32,10 @@ public final class PlanReading {
   /// @param blocking whether the compile raised an error finding, so that apply refuses the plan
   /// @param cells the write, confirm and conflict cells and their owners
   /// @param declared the elements and roles declared by the manifest
-  /// @param supports the supports of the whole plan and each stage
-  /// @param staging what the plan's `stages.json` holds, empty for a plan made without `--stage`,
-  ///   which has none
-  /// @param releases the elements to retire from the index and the receipt they were released from
+  /// @param supports the registry support positions for the whole plan and each stage
+  /// @param staging the validated partition of the write units, absent without `stages.json`. A
+  ///   present partition can have zero stages when there are no write units
+  /// @param releases the elements to retire from the index and the receipt cutoff for their records
   /// @param metadata the immutable registry, input paths and views shared by all stages
   public record Accepted(
       String planId,
@@ -49,7 +50,6 @@ public final class PlanReading {
       PlanMetadata metadata) {
     private static final Releases NO_RELEASES = new Releases(List.of(), 0);
 
-    /// A stage carries the same registry and input set as its whole plan.
     public Accepted {
       Objects.requireNonNull(metadata);
     }
@@ -69,9 +69,9 @@ public final class PlanReading {
       return metadata.views();
     }
 
-    /// Selects the request for an apply or its receipt. An absent stage number selects all cells
-    /// only when the plan has no stages. This includes an index-only plan made with `--stage` whose
-    /// stage list is empty.
+    /// Selects a request for apply or receipt matching. An explicit stage number selects a
+    /// zero-based stage. An absent number selects the whole request when there are zero stages,
+    /// including when a release-only plan has an empty stage list.
     ///
     /// @return empty when the given stage number does not address a request of this plan
     /// @throws IllegalArgumentException when the stage number is negative
@@ -96,8 +96,9 @@ public final class PlanReading {
           : Optional.empty();
     }
 
-    /// Selects one stage's cells and external supports. Confirmations and releases travel with
-    /// stage 0 so they are merged once, even across a resumed apply.
+    /// Selects one stage's write units, their ownership and their external supports. Stage zero
+    /// also carries all confirmations and releases, so resuming at a later stage does not repeat
+    /// those ownership changes.
     ///
     /// @throws IllegalArgumentException when the plan has no such stage
     public Request stage(int index) {
@@ -115,8 +116,8 @@ public final class PlanReading {
           index == 0 ? releases : NO_RELEASES);
     }
 
-    /// The write units of a stage. Resume can match past requests and track earlier writes without
-    /// projecting their ownership again.
+    /// Returns the stage's contiguous slice of the whole plan's write units. These units suffice to
+    /// match a receipt or recover the expected contents of support cells on resume.
     ///
     /// @throws IllegalArgumentException when the plan has no such stage
     public List<List<Cell>> stageUnits(int index) {
@@ -159,10 +160,12 @@ public final class PlanReading {
     }
   }
 
-  /// The cells, supports and releases for one apply request and its index merge. Plan identity,
-  /// declarations and metadata are shared across requests. Only the whole plan can select a stage.
+  /// The selected write units, confirmations, ownership and releases for one apply receipt.
+  /// Requests share the whole plan's identity, declarations and metadata. The index merges only the
+  /// selected ownership changes.
   ///
-  /// @param stageNumber the zero-based stage number, or empty for an unstaged or index-only request
+  /// @param stageNumber the zero-based stage number, or empty for the whole request of a plan with
+  ///   zero stages
   public record Request(
       String planId,
       String dimension,
@@ -199,8 +202,8 @@ public final class PlanReading {
   /// @param confirms confirm cells in cell-file path order and then in each file's order
   /// @param conflicts conflict positions in cell-file path order and then in each file's order
   /// @param owners the owner of each cell that has one, by position
-  /// @param coOwners the names of the elements that co-own a cell beside its owner, by position; a
-  ///   cell with no co-owner has no entry
+  /// @param coOwners the names of the elements that co-own a cell beside its primary owner, by
+  ///   position. A cell with no co-owner has no entry
   public record Cells(
       List<List<Cell>> units,
       List<Confirm> confirms,
@@ -232,11 +235,11 @@ public final class PlanReading {
     }
   }
 
-  /// Supports of the whole request and of each stage's request, in stage order.
+  /// Registry supports outside each request's writes. A support outside one stage can be a write in
+  /// another stage. Apply also derives gravity supports from the site's block packs.
   ///
-  /// @param whole supports of write cells that are no write cell's position, once each, ascending
-  ///   by y, then z, then x
-  /// @param stages supports of each stage's request, empty for a plan without stages
+  /// @param whole support positions outside the whole plan's writes, once each in y, z, x order
+  /// @param stages support positions outside each stage's writes, in stage order
   public record Supports(List<Position> whole, List<List<Position>> stages) {
     /// Copies the supports, including each stage.
     public Supports {
@@ -265,7 +268,8 @@ public final class PlanReading {
     }
   }
 
-  /// Element names to retire, in code point order, and the receipt number they were released from.
+  /// Element names to release, in code point order, and the highest receipt number whose ownership
+  /// records the plan can release.
   public record Releases(List<String> names, long through) {
     /// Copies the element names.
     public Releases {
@@ -288,7 +292,7 @@ public final class PlanReading {
   /// @param max the greatest corner of its box
   public record View(String name, String look, Position min, Position max) {}
 
-  /// The stages a plan passes in turn.
+  /// The validation phase that refused a plan directory.
   public enum Stage {
     /// The site has no directory of this plan.
     UNKNOWN,

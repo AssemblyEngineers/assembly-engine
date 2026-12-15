@@ -13,10 +13,11 @@ import org.assemblyengine.sync.protocol.Equality;
 import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.TransactionRequest;
 
-/// The plan request an apply receipt matched and the equality it asked the server to use.
+/// A selected plan request that matches the durable apply request, with its comparison masks.
 record ReceiptPlan(PlanReading.Request request, Equality equality) {
-  /// A stage number only selects a candidate. The receipt store can validate its files on its own,
-  /// but only a match against the plan permits using the candidate's cells and owners.
+  /// The plan id and optional stage number select a candidate. Before using its ownership, compare
+  /// its write units with the receipt's stored request. Confirmations and releases come from the
+  /// selected plan. This match leaves the receipt's chunk lists unchecked against those changes.
   static Optional<ReceiptPlan> match(
       ReceiptStore store, StoredReceipt receipt, PlanReading.Accepted whole)
       throws EngineIoException {
@@ -34,9 +35,9 @@ record ReceiptPlan(PlanReading.Request request, Equality equality) {
         .map(masks -> new ReceiptPlan(request, new Equality(masks)));
   }
 
-  /// Returns the masks only when the dimension, unit boundaries and every cell in write order
-  /// match. Cell equality is exact here because the request must carry both contents the plan
-  /// supplied. The masks govern comparison with the world.
+  /// Matches the dimension, atomic unit boundaries and ordered cells, including both contents of
+  /// every cell. The masks govern later world comparisons. An unsent receipt can establish only
+  /// that the dimension matches and the selected request has no write units.
   static Optional<Map<String, Mask>> requestMasks(
       ReceiptStore store, StoredReceipt receipt, String dimension, List<List<Cell>> units)
       throws EngineIoException {
@@ -68,7 +69,7 @@ record ReceiptPlan(PlanReading.Request request, Equality equality) {
     return true;
   }
 
-  /// The request reader validates the full stream while retaining only the current sent cell.
+  /// Compares in one pass while the request reader continues to validate the full stream.
   private static final class OrderedCells {
     private final Iterator<Cell> expected;
     private boolean equal = true;
