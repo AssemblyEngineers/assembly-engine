@@ -11,8 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
-import org.assemblyengine.engine.core.ApplyMode;
-import org.assemblyengine.engine.core.DigestPrefix;
+import org.assemblyengine.engine.command.ApplyMode;
+import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.UsageCause;
 import org.junit.jupiter.api.Test;
 

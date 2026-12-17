@@ -12,7 +12,7 @@ import org.assemblyengine.authoring.Sessions;
 import org.assemblyengine.authoring.SiteSettings;
 import org.assemblyengine.authoring.api.Point;
 import org.assemblyengine.canonical.json.JsonInteger;
-import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.serve.Delivery;

@@ -12,20 +12,20 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.core.BoxQuery;
-import org.assemblyengine.engine.core.ComponentsAdded;
-import org.assemblyengine.engine.core.DiffOutcome;
+import org.assemblyengine.engine.command.BoxQuery;
+import org.assemblyengine.engine.command.ComponentsAdded;
+import org.assemblyengine.engine.command.DiffOutcome;
+import org.assemblyengine.engine.command.PruneRequest;
+import org.assemblyengine.engine.command.Pruned;
+import org.assemblyengine.engine.command.Queried;
+import org.assemblyengine.engine.command.Region;
+import org.assemblyengine.engine.command.RollbackOutcome;
+import org.assemblyengine.engine.command.ScenePruned;
+import org.assemblyengine.engine.command.ServerInfo;
+import org.assemblyengine.engine.command.Verification;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
-import org.assemblyengine.engine.core.PruneRequest;
-import org.assemblyengine.engine.core.Pruned;
-import org.assemblyengine.engine.core.Queried;
-import org.assemblyengine.engine.core.Region;
-import org.assemblyengine.engine.core.RollbackOutcome;
-import org.assemblyengine.engine.core.ScenePruned;
-import org.assemblyengine.engine.core.ServerInfo;
-import org.assemblyengine.engine.core.Verification;
 
 /// The JSON form of a command event. Its `event` member is `started`, `progress`, `warned`, `job`,
 /// `stage_finished`, `finished`, `refused` or `failed`. The JSON stream writes one object per line.

@@ -10,8 +10,8 @@ import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
-import org.assemblyengine.engine.core.MemberEdit;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.MemberEdit;
 import org.junit.jupiter.api.Test;
 
 /// Tool edits use the same initialization and position conversion as the editor.

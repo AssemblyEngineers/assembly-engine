@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.assemblyengine.engine.command.ApplyOutcome;
+import org.assemblyengine.engine.command.RenderOutcome;
+import org.assemblyengine.engine.command.RollbackOutcome;
 import org.junit.jupiter.api.Test;
 
 /// Pins nonempty findings for refused operations and permits empty partial-progress findings.

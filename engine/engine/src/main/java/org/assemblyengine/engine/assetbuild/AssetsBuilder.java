@@ -7,14 +7,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.zip.CRC32;
 import org.assemblyengine.canonical.json.CodePointOrder;
-import org.assemblyengine.engine.core.AssetsBuilt;
-import org.assemblyengine.engine.core.AssetsRequest;
+import org.assemblyengine.engine.command.AssetsBuilt;
+import org.assemblyengine.engine.command.AssetsRequest;
+import org.assemblyengine.engine.command.Progress;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
-import org.assemblyengine.engine.core.Progress;
 
 /// Builds the asset archive: merges the client jar, the mods of a folder with the jars nested in
 /// them, and the resource packs into one zip file. It reads only the files it is given, runs no

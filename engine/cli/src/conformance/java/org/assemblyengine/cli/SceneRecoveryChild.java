@@ -12,7 +12,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.EngineIoException;
-import org.assemblyengine.engine.core.SceneReply;
+import org.assemblyengine.engine.editor.SceneReply;
 import org.assemblyengine.engine.render.scene.DesignFacts;
 
 /// Runs a scene writer or server in a separate process with controlled filesystem operations.

@@ -16,7 +16,7 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.syntax.Numbers;
 
 /// Evidence of optional scalar fallback lookups. The base context still accounts for written

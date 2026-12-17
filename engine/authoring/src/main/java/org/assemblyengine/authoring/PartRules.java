@@ -10,8 +10,8 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
-import org.assemblyengine.engine.core.LockedComponent;
-import org.assemblyengine.engine.core.PartClasses;
+import org.assemblyengine.engine.solve.LockedComponent;
+import org.assemblyengine.engine.solve.PartClasses;
 
 /// The rules the worker judges each authoring part of a load by, before any class of any part
 /// loads. A part gets the cause of the first rule it breaks, in this order: it reads as a jar, its

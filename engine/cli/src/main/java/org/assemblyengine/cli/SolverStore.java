@@ -30,9 +30,9 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
-import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.extension.api.Name;
 
 /// The selected component's immutable store, separate from the solve's compile inputs.

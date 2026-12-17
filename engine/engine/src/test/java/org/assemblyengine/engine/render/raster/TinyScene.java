@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
-import org.assemblyengine.engine.core.ImageKind;
+import org.assemblyengine.engine.command.ImageKind;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.ChunkPos;

@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import org.assemblyengine.engine.apply.RollbackSite.Sandbox;
-import org.assemblyengine.engine.core.RollbackOutcome;
+import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.sync.protocol.Cell;

@@ -15,9 +15,9 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
-import org.assemblyengine.engine.core.CapturedWorld;
-import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.extension.api.space.Position;
 
 /// The bound elements and sparse cell selection used by the solver input fixtures.

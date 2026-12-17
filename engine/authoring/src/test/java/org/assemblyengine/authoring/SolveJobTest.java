@@ -16,7 +16,7 @@ import org.assemblyengine.authoring.api.Solver;
 import org.assemblyengine.authoring.api.SolverDeclaration;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.Stopped;
-import org.assemblyengine.engine.core.PartClasses;
+import org.assemblyengine.engine.solve.PartClasses;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;

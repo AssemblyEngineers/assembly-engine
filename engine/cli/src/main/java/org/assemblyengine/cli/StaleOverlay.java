@@ -7,7 +7,7 @@ import java.util.Optional;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.serve.ToolBinding;
 
 /// The solved files that earlier jobs of a run proposed, standing in place of the accepted files in

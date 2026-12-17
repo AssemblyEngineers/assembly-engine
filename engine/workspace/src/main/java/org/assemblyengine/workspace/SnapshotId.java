@@ -12,7 +12,7 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.core.EditorResult.Input;
+import org.assemblyengine.engine.editor.EditorResult.Input;
 
 /// Identifies a bound editor snapshot from its captured inputs and open document versions.
 final class SnapshotId {

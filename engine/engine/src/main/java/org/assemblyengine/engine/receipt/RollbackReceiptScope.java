@@ -14,7 +14,7 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Cause;
-import org.assemblyengine.engine.core.RestorationComparison.Receipt;
+import org.assemblyengine.engine.editor.RestorationComparison.Receipt;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.receipt.ReceiptFiles.State;
 import org.assemblyengine.engine.schema.Tree;

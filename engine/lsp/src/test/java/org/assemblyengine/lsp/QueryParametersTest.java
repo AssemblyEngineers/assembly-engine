@@ -9,7 +9,7 @@ import java.util.Optional;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
-import org.assemblyengine.engine.core.EditorQuery.Declaration;
+import org.assemblyengine.engine.editor.EditorQuery.Declaration;
 import org.assemblyengine.lsp.SourcePositions.Position;
 import org.junit.jupiter.api.Test;
 

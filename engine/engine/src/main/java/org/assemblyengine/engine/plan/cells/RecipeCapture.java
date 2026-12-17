@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeMap;
-import org.assemblyengine.engine.core.DesignRecipe;
+import org.assemblyengine.engine.editor.DesignRecipe;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.compose.Composition.Outcome;

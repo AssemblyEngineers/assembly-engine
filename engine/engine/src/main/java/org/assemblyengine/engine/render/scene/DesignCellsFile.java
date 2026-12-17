@@ -12,7 +12,7 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.core.DesignCells;
+import org.assemblyengine.engine.editor.DesignCells;
 
 /// The canonical JSON of design cells: the runs as the array a design tile's key is made from, and
 /// the file a design cells request writes, which holds the box that was asked for and the runs

@@ -3,7 +3,7 @@ package org.assemblyengine.cli;
 import java.nio.file.Path;
 import java.util.Optional;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.core.BoxQuery;
+import org.assemblyengine.engine.command.BoxQuery;
 import org.assemblyengine.engine.core.UsageCause;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;

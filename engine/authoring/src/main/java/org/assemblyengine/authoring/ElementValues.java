@@ -7,7 +7,7 @@ import java.util.Objects;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;

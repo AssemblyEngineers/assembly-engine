@@ -6,7 +6,7 @@ import java.util.Optional;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.editor.EditorResult;
 
 /// What the front hands a child process when the child takes its next input.
 public sealed interface Delivery

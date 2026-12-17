@@ -24,7 +24,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import org.assemblyengine.engine.core.DesignCells;
+import org.assemblyengine.engine.editor.DesignCells;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.plan.PlanData;
 import org.assemblyengine.engine.plan.compose.Lowered;

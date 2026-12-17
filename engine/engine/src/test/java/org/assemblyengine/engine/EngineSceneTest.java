@@ -13,10 +13,10 @@ import java.util.Optional;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
-import org.assemblyengine.engine.core.DigestPrefix;
-import org.assemblyengine.engine.core.EditorInputs;
-import org.assemblyengine.engine.core.RetainedCompile;
-import org.assemblyengine.engine.core.SceneReply;
+import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.editor.EditorInputs;
+import org.assemblyengine.engine.editor.RetainedCompile;
+import org.assemblyengine.engine.editor.SceneReply;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

@@ -15,8 +15,8 @@ public final class LspOperationControl {
   public static void main(String[] args) throws Exception {
     Path site = Path.of(args[0]);
     Class<?> engineType = Class.forName("org.assemblyengine.engine.Engine");
-    Class<?> digestType = Class.forName("org.assemblyengine.engine.core.DigestPrefix");
-    Class<?> modeType = Class.forName("org.assemblyengine.engine.core.ApplyMode");
+    Class<?> digestType = Class.forName("org.assemblyengine.engine.command.DigestPrefix");
+    Class<?> modeType = Class.forName("org.assemblyengine.engine.command.ApplyMode");
     Object engine = engineType.getConstructor(Path.class).newInstance(site);
     Object digest = digestType.getConstructor(String.class).newInstance("0");
     Object mode = modeType.getField("APPLY").get(null);
@@ -98,7 +98,7 @@ public final class LspOperationControl {
   private static void requireStopped(Method method, Object receiver, Object... arguments)
       throws Exception {
     Object result = method.invoke(receiver, arguments);
-    if (!Class.forName("org.assemblyengine.engine.core.RollbackOutcome$Stopped")
+    if (!Class.forName("org.assemblyengine.engine.command.RollbackOutcome$Stopped")
         .isInstance(result)) {
       throw new IllegalStateException("rollback did not stop: " + result);
     }
@@ -107,7 +107,7 @@ public final class LspOperationControl {
   private static void require(String expected, Method method, Object receiver, Object... arguments)
       throws Exception {
     Object result = method.invoke(receiver, arguments);
-    if (!result.getClass().getName().equals("org.assemblyengine.engine.core." + expected)) {
+    if (!result.getClass().getName().equals("org.assemblyengine.engine.command." + expected)) {
       throw new IllegalStateException("expected " + expected + ", got " + result);
     }
   }

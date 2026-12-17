@@ -26,7 +26,7 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
-import org.assemblyengine.engine.core.EditorInputs;
+import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.serve.Launcher;
 import org.assemblyengine.serve.ServeServer;
 import org.assemblyengine.serve.WorkerTestWire;

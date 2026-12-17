@@ -5,7 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
-import org.assemblyengine.engine.core.AssetsRequest;
+import org.assemblyengine.engine.command.AssetsRequest;
 
 /// The program of a process that builds one archive into a folder and then, as a second run writing
 /// into the same folder would, creates the scratch name the first run's writer used, and exits. The

@@ -18,7 +18,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
-import org.assemblyengine.engine.core.EditorInputs;
+import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.serve.Launcher;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;

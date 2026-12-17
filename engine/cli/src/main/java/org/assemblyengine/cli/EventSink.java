@@ -13,15 +13,15 @@ import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
-import org.assemblyengine.engine.core.ComponentsAdded;
-import org.assemblyengine.engine.core.DiffOutcome;
+import org.assemblyengine.engine.command.ComponentsAdded;
+import org.assemblyengine.engine.command.DiffOutcome;
+import org.assemblyengine.engine.command.Pruned;
+import org.assemblyengine.engine.command.Queried;
+import org.assemblyengine.engine.command.RollbackOutcome;
+import org.assemblyengine.engine.command.ScenePruned;
+import org.assemblyengine.engine.command.ServerInfo;
+import org.assemblyengine.engine.command.Verification;
 import org.assemblyengine.engine.core.Finding;
-import org.assemblyengine.engine.core.Pruned;
-import org.assemblyengine.engine.core.Queried;
-import org.assemblyengine.engine.core.RollbackOutcome;
-import org.assemblyengine.engine.core.ScenePruned;
-import org.assemblyengine.engine.core.ServerInfo;
-import org.assemblyengine.engine.core.Verification;
 
 /// Writes a command's events in the rendering the command line chose. With `--json`, standard
 /// output carries only canonical JSON event lines. Otherwise findings print as finding lines on

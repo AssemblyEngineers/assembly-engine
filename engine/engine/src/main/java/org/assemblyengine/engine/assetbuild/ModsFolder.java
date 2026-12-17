@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.assemblyengine.canonical.json.CodePointOrder;
-import org.assemblyengine.engine.core.AssetsRequest;
+import org.assemblyengine.engine.command.AssetsRequest;
 import org.assemblyengine.engine.core.EngineIoException;
 
 /// The mods the `--mods` folder gives: the files directly in it whose names end in `.jar` in

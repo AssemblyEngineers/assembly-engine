@@ -1,8 +1,8 @@
 package org.assemblyengine.cli;
 
 import java.util.Optional;
-import org.assemblyengine.engine.core.DigestPrefix;
-import org.assemblyengine.engine.core.EditorInputs;
+import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.editor.EditorInputs;
 import picocli.CommandLine.Option;
 
 /// The stored files an editor session starts with, as `ae lsp` and `ae serve` take them: each

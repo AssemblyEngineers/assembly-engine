@@ -6,7 +6,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.plan.PresentedSite;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

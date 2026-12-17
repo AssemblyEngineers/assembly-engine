@@ -17,13 +17,13 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.command.PruneRequest;
+import org.assemblyengine.engine.command.Pruned;
 import org.assemblyengine.engine.core.Cause;
-import org.assemblyengine.engine.core.DigestPrefix;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
-import org.assemblyengine.engine.core.PruneRequest;
-import org.assemblyengine.engine.core.Pruned;
 
 /// Removes the files of the snapshot store that nothing keeps. What prune keeps is what a root
 /// reaches. The roots are the snapshot or manifest each plan names, each `--keep` selector and,

@@ -12,7 +12,7 @@ import java.util.stream.Stream;
 import java.util.zip.ZipOutputStream;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.ReadResult;
-import org.assemblyengine.engine.core.DigestPrefix;
+import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.PlanReading;

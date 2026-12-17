@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.authoring.OfferedSolver;
-import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.serve.ToolBinding;
 

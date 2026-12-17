@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.core.AssetsRequest;
+import org.assemblyengine.engine.command.AssetsRequest;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 

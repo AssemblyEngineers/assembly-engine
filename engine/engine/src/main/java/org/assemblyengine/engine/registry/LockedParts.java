@@ -13,12 +13,12 @@ import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
-import org.assemblyengine.engine.core.LockedComponent;
 import org.assemblyengine.engine.core.Outcome;
-import org.assemblyengine.engine.core.PartClasses;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
 import org.assemblyengine.engine.registry.isolation.ComponentClassLoader;
+import org.assemblyengine.engine.solve.LockedComponent;
+import org.assemblyengine.engine.solve.PartClasses;
 
 /// The components of a load as the worker reads them. Each jar is read again by the fingerprint the
 /// load locked it by, so the worker reads the bytes the registry checked, and each engine part gets

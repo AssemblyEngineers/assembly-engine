@@ -13,13 +13,13 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.core.EditorResult;
-import org.assemblyengine.engine.core.EditorResult.Check;
-import org.assemblyengine.engine.core.EditorResult.CheckName;
-import org.assemblyengine.engine.core.EditorResult.CheckState;
-import org.assemblyengine.engine.core.EditorResult.Stored;
-import org.assemblyengine.engine.core.EditorResult.StoredName;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.EditorResult.Check;
+import org.assemblyengine.engine.editor.EditorResult.CheckName;
+import org.assemblyengine.engine.editor.EditorResult.CheckState;
+import org.assemblyengine.engine.editor.EditorResult.Stored;
+import org.assemblyengine.engine.editor.EditorResult.StoredName;
 
 /// Projects what one published compile used, did and found, so a client can show which checks ran,
 /// which found problems, which could not run and why, which editor features are missing, and how

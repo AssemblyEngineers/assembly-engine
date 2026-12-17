@@ -10,10 +10,10 @@ import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Code;
-import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Syntax;
 

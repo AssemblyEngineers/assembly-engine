@@ -10,7 +10,7 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.editor.EditorResult;
 
 /// The digest graph of a bound design: an edge from each extension element to each extension
 /// element that a member it reads a digest through names. It orders the solves of a run that solves

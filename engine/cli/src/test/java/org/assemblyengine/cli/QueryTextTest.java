@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
-import org.assemblyengine.engine.core.Queried;
+import org.assemblyengine.engine.command.Queried;
 import org.junit.jupiter.api.Test;
 
 /// Pins the text of an `ae query` answer where the names of a content's properties decide the

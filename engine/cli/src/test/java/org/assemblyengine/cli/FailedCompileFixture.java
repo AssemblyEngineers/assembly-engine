@@ -20,7 +20,7 @@ import java.util.concurrent.TimeoutException;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
-import org.assemblyengine.engine.core.EditorInputs;
+import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.lsp.CompileChannel;
 import org.assemblyengine.lsp.LspServer;
 

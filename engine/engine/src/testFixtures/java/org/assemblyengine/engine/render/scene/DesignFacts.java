@@ -10,9 +10,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
-import org.assemblyengine.engine.core.DesignCells;
-import org.assemblyengine.engine.core.LazyDesign;
-import org.assemblyengine.engine.core.RetainedCompile;
+import org.assemblyengine.engine.editor.DesignCells;
+import org.assemblyengine.engine.editor.LazyDesign;
+import org.assemblyengine.engine.editor.RetainedCompile;
 
 /// The retained compile of a scene tiles fixture case, read from the facts of its `design.txt`: the
 /// cells after composition with their owners, the elements held out of the plan, the masks of the

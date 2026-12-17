@@ -3,7 +3,7 @@ package org.assemblyengine.engine.assetbuild;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import org.assemblyengine.engine.core.AssetsRequest;
+import org.assemblyengine.engine.command.AssetsRequest;
 import org.assemblyengine.engine.core.EngineIoException;
 
 /// Decides whether writing the archive would replace or add an input, before any input is read. Two

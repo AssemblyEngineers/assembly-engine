@@ -15,8 +15,8 @@ import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.assemblyengine.canonical.json.Fingerprint;
-import org.assemblyengine.engine.core.DigestPrefix;
-import org.assemblyengine.engine.core.EditorInputs;
+import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.editor.EditorInputs;
 
 /// A site that locks the component `fixture.presentation`, whose kind `profile` declares every
 /// presentation fact and lowers each scalar through the fallback accessors. Its element `unset`

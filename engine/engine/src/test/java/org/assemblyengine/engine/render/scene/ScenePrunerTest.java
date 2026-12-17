@@ -11,11 +11,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
+import org.assemblyengine.engine.command.ScenePruneRequest;
+import org.assemblyengine.engine.command.ScenePruned;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
-import org.assemblyengine.engine.core.ScenePruneRequest;
-import org.assemblyengine.engine.core.ScenePruned;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

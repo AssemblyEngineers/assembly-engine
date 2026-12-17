@@ -5,10 +5,10 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.core.BoxQuery;
-import org.assemblyengine.engine.core.DigestPrefix;
-import org.assemblyengine.engine.core.ImageKind;
-import org.assemblyengine.engine.core.Region;
+import org.assemblyengine.engine.command.BoxQuery;
+import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.command.ImageKind;
+import org.assemblyengine.engine.command.Region;
 import picocli.CommandLine.ITypeConverter;
 import picocli.CommandLine.TypeConversionException;
 

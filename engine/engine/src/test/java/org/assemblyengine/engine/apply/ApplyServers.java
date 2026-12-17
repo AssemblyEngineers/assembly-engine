@@ -11,8 +11,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.util.List;
 import org.assemblyengine.engine.apply.ScriptedMod.Reply;
-import org.assemblyengine.engine.core.ApplyMode;
-import org.assemblyengine.engine.core.ApplyOutcome;
+import org.assemblyengine.engine.command.ApplyMode;
+import org.assemblyengine.engine.command.ApplyOutcome;
 import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.Registry;
 

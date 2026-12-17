@@ -5,8 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import org.assemblyengine.engine.core.EditorInputs;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.workspace.CheckpointCodec;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

@@ -27,7 +27,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
-import org.assemblyengine.engine.core.EditorInputs;
+import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.workspace.EditorContext;
 import org.assemblyengine.workspace.Workspace;
 import org.junit.jupiter.api.Test;

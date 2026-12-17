@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.workspace.BoundSnapshot;
 import org.assemblyengine.workspace.CheckpointCodec;
 

@@ -4,7 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.concurrent.Executors;
-import org.assemblyengine.engine.core.EditorInputs;
+import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.workspace.EditorContext;
 import org.assemblyengine.workspace.Workspace;
 

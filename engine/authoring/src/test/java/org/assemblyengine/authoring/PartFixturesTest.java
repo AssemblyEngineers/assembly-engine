@@ -25,11 +25,11 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.Finding;
-import org.assemblyengine.engine.core.LockedComponent;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.Loaded;
+import org.assemblyengine.engine.solve.LockedComponent;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 

@@ -18,12 +18,12 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Code;
-import org.assemblyengine.engine.core.EditorQuery;
-import org.assemblyengine.engine.core.EditorResult.Diagnostic;
-import org.assemblyengine.engine.core.Explanation;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorQuery;
+import org.assemblyengine.engine.editor.EditorResult.Diagnostic;
+import org.assemblyengine.engine.editor.Explanation;
 
 /// Groups a compile's findings, each with its explanation, into ordered LSP diagnostic
 /// notifications.

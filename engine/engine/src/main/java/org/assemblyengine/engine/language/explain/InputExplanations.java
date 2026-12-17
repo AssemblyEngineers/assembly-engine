@@ -2,9 +2,9 @@ package org.assemblyengine.engine.language.explain;
 
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
-import org.assemblyengine.engine.core.EditorResult;
-import org.assemblyengine.engine.core.Explanation.Category;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.Explanation.Category;
 
 /// Explains findings that no edit to a design file resolves: a stored snapshot or registry dump
 /// that cannot be used, a lock or jar that cannot be read, and a component that cannot register.

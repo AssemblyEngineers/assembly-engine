@@ -6,7 +6,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
-import org.assemblyengine.engine.core.DigestPrefix;
+import org.assemblyengine.engine.command.DigestPrefix;
 
 /// What looking in a directory for the entry a digest prefix names found: exactly one, none, or
 /// several. It is the one rule by which a command line names a stored file or a plan from a prefix

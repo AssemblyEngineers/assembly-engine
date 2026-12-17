@@ -5,9 +5,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
-import org.assemblyengine.engine.core.ApplyMode;
-import org.assemblyengine.engine.core.ApplyOutcome;
-import org.assemblyengine.engine.core.DigestPrefix;
+import org.assemblyengine.engine.command.ApplyMode;
+import org.assemblyengine.engine.command.ApplyOutcome;
+import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.Finding;
 
 /// Invokes an apply against the server configuration in a temporary site.

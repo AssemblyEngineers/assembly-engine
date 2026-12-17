@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
-import org.assemblyengine.engine.core.Region;
+import org.assemblyengine.engine.command.Region;
 import org.assemblyengine.sync.protocol.Snapshot;
 import org.junit.jupiter.api.Test;
 

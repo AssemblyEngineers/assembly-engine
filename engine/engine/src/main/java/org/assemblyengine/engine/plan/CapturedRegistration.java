@@ -2,10 +2,10 @@ package org.assemblyengine.engine.plan;
 
 import java.util.List;
 import java.util.Optional;
-import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.EngineIoException;
-import org.assemblyengine.engine.core.LockedComponent;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.registry.ComponentRegistry;
+import org.assemblyengine.engine.solve.LockedComponent;
 
 /// Reconstructs a registration and checks the declarations retained with its binding.
 public final class CapturedRegistration {

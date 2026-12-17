@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
 import java.util.Optional;
-import org.assemblyengine.engine.core.EditorResult.Cell;
-import org.assemblyengine.engine.core.EditorResult.Role;
+import org.assemblyengine.engine.editor.EditorResult.Cell;
+import org.assemblyengine.engine.editor.EditorResult.Role;
 import org.junit.jupiter.api.Test;
 
 /// Tests ordered maximal runs of precomposition cells.

@@ -9,9 +9,9 @@ import java.util.regex.Pattern;
 import org.assemblyengine.canonical.json.CanonicalStream;
 import org.assemblyengine.canonical.json.CanonicalStream.NotCanonical;
 import org.assemblyengine.canonical.json.CanonicalStream.Token;
-import org.assemblyengine.engine.core.CapturedWorld;
-import org.assemblyengine.engine.core.SolveInputs.Query;
-import org.assemblyengine.engine.core.SolveInputs.Read;
+import org.assemblyengine.engine.solve.CapturedWorld;
+import org.assemblyengine.engine.solve.SolveInputs.Query;
+import org.assemblyengine.engine.solve.SolveInputs.Read;
 import org.assemblyengine.sync.protocol.Content.Plain;
 import org.jspecify.annotations.Nullable;
 

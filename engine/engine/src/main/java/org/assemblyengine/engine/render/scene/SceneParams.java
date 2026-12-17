@@ -7,7 +7,7 @@ import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.core.DesignCells;
+import org.assemblyengine.engine.editor.DesignCells;
 
 /// The parts of their parameters the scene requests share: a box of whole numbers, which must lie
 /// inside the world's limits with its minimum not past its maximum, and the identity of a compile.

@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.assemblyengine.engine.core.EditorResult.Input;
+import org.assemblyengine.engine.editor.EditorResult.Input;
 import org.junit.jupiter.api.Test;
 
 /// Tests the identity of the captured inputs and open versions of an editor snapshot.

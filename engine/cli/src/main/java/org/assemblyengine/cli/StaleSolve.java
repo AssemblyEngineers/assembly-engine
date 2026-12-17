@@ -31,10 +31,10 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
-import org.assemblyengine.engine.core.EditorInputs;
-import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorInputs;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.lsp.StandaloneCapture;
 import org.assemblyengine.serve.JobLedger;
 

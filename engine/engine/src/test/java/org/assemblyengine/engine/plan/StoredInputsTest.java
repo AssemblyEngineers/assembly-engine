@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import org.assemblyengine.engine.core.DigestPrefix;
+import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.store.SnapshotStore;
 import org.junit.jupiter.api.Test;

@@ -12,8 +12,8 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.core.EditorQuery;
-import org.assemblyengine.engine.core.EditorResult.Source;
+import org.assemblyengine.engine.editor.EditorQuery;
+import org.assemblyengine.engine.editor.EditorResult.Source;
 import org.assemblyengine.lsp.SourcePositions.Encoding;
 import org.assemblyengine.lsp.SourcePositions.Position;
 

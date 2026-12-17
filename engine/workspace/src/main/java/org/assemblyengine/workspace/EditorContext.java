@@ -1,8 +1,8 @@
 package org.assemblyengine.workspace;
 
 import java.util.Optional;
-import org.assemblyengine.engine.core.DigestPrefix;
-import org.assemblyengine.engine.core.EditorInputs;
+import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.editor.EditorInputs;
 
 /// The stored snapshot and registry dump an editor session compiles against, where each choice came
 /// from, and a generation that every accepted change advances.

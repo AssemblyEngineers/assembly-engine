@@ -1,9 +1,9 @@
 package org.assemblyengine.engine.sync;
 
 import java.nio.file.Path;
+import org.assemblyengine.engine.command.ServerInfo;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
-import org.assemblyengine.engine.core.ServerInfo;
 import org.assemblyengine.sync.protocol.Info;
 
 /// Asks a server of `servers.json` for its info and gives what `ae info` prints of it. It reads

@@ -1,7 +1,7 @@
 package org.assemblyengine.engine.render.raster;
 
 import java.util.List;
-import org.assemblyengine.engine.core.ImageKind;
+import org.assemblyengine.engine.command.ImageKind;
 import org.assemblyengine.sync.protocol.Position;
 
 /// Draws a scene from a pose: each pixel shows what its ray meets first, found by walking the cells

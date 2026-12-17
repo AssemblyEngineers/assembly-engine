@@ -3,7 +3,7 @@ package org.assemblyengine.engine.render.scene;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import org.assemblyengine.engine.core.DesignCells;
+import org.assemblyengine.engine.editor.DesignCells;
 import org.assemblyengine.sync.protocol.Content;
 
 /// The design layer of a scene: the cells of the design cells of a compile. A cell that an element

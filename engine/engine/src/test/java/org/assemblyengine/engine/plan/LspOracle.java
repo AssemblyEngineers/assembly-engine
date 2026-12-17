@@ -4,7 +4,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.assemblyengine.engine.core.DigestPrefix;
+import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;

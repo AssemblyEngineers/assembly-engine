@@ -11,9 +11,9 @@ import java.util.Optional;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonString;
-import org.assemblyengine.engine.core.EditorResult;
-import org.assemblyengine.engine.core.MemberEdit;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.MemberEdit;
 import org.junit.jupiter.api.Test;
 
 /// Checks the engine facade's canonical member edits.

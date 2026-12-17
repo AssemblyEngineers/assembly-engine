@@ -9,7 +9,7 @@ import org.assemblyengine.authoring.kernel.KernelElement;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.core.MemberDefaultObservations.Slot;
+import org.assemblyengine.engine.solve.MemberDefaultObservations.Slot;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;

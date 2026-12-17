@@ -18,7 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.assemblyengine.engine.apply.RollbackSite.Sandbox;
-import org.assemblyengine.engine.core.RollbackOutcome;
+import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.index.IndexSites;
 import org.assemblyengine.sync.protocol.Failure;
 import org.assemblyengine.sync.protocol.FailureCode;

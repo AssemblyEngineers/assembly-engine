@@ -9,7 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.apply.ScriptedMod.Reply;
-import org.assemblyengine.engine.core.ApplyOutcome;
+import org.assemblyengine.engine.command.ApplyOutcome;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.sync.protocol.Info;
 import org.assemblyengine.sync.protocol.Progress;

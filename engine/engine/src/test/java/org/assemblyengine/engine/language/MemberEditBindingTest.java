@@ -11,10 +11,10 @@ import java.util.List;
 import java.util.Map;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.core.EditorResult;
-import org.assemblyengine.engine.core.MemberEdit;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.MemberEdit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

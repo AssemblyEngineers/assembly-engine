@@ -11,8 +11,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.canonical.json.JsonString;
-import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.plan.element.SolvedData;
 import org.junit.jupiter.api.Test;
 

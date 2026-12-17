@@ -12,10 +12,10 @@ import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
-import org.assemblyengine.engine.core.EditorResult;
-import org.assemblyengine.engine.core.EditorResult.Element;
-import org.assemblyengine.engine.core.EditorResult.Kind;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.EditorResult.Element;
+import org.assemblyengine.engine.editor.EditorResult.Kind;
 
 /// Admits a standalone solve without treating its stale result as a healthy plan.
 final class SolveAdmission {

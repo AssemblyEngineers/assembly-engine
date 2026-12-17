@@ -2,7 +2,7 @@ package org.assemblyengine.cli;
 
 import java.nio.file.Path;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.core.FormatMode;
+import org.assemblyengine.engine.command.FormatMode;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 

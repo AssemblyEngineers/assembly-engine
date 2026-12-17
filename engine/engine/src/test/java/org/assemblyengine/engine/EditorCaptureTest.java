@@ -17,11 +17,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
-import org.assemblyengine.engine.core.DigestPrefix;
-import org.assemblyengine.engine.core.EditorCapture;
-import org.assemblyengine.engine.core.EditorInputs;
-import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.editor.EditorCapture;
+import org.assemblyengine.engine.editor.EditorInputs;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

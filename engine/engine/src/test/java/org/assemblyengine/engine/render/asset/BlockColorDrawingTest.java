@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import org.assemblyengine.engine.core.ImageKind;
+import org.assemblyengine.engine.command.ImageKind;
 import org.assemblyengine.engine.render.raster.TinyScene;
 import org.assemblyengine.engine.render.raster.View;
 import org.assemblyengine.sync.protocol.Cell;

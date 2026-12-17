@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
-import org.assemblyengine.engine.core.LockedComponent;
+import org.assemblyengine.engine.solve.LockedComponent;
 
 /// The class loaders of the parts of a load that keeps every part rule. Each part gets its own,
 /// over its component's engine part, and sees the exports of the parts of the components in its

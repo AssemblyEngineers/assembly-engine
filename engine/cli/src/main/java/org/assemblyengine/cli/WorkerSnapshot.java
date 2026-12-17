@@ -7,10 +7,10 @@ import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.core.CapturedWorld;
-import org.assemblyengine.engine.core.SolveInputs;
-import org.assemblyengine.engine.core.SolveInputs.Query;
-import org.assemblyengine.engine.core.SolveInputs.Read;
+import org.assemblyengine.engine.solve.CapturedWorld;
+import org.assemblyengine.engine.solve.SolveInputs;
+import org.assemblyengine.engine.solve.SolveInputs.Query;
+import org.assemblyengine.engine.solve.SolveInputs.Read;
 import org.assemblyengine.extension.api.space.BlockState;
 
 /// Reads the retained world and records the exact projections used by a solver.

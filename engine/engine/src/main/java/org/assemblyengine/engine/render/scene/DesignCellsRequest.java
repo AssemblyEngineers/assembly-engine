@@ -11,10 +11,10 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Cause;
-import org.assemblyengine.engine.core.DesignCells;
 import org.assemblyengine.engine.core.EngineIoException;
-import org.assemblyengine.engine.core.RetainedCompile;
-import org.assemblyengine.engine.core.SceneReply;
+import org.assemblyengine.engine.editor.DesignCells;
+import org.assemblyengine.engine.editor.RetainedCompile;
+import org.assemblyengine.engine.editor.SceneReply;
 
 /// Answers `ae/scene/designCells`: the cells every element of the retained compile plans to set in
 /// a box, as runs along X, written to a file in the site's scene store.

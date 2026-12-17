@@ -2,7 +2,7 @@ package org.assemblyengine.lsp;
 
 import java.util.Optional;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.core.EditorQuery.Declaration;
+import org.assemblyengine.engine.editor.EditorQuery.Declaration;
 import org.assemblyengine.lsp.SourcePositions.Position;
 
 /// Standard document queries and whether they can use a tolerant parse after a compile stops.

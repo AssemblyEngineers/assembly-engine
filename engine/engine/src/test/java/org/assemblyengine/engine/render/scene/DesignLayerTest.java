@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.assemblyengine.engine.core.DesignCells;
+import org.assemblyengine.engine.editor.DesignCells;
 import org.assemblyengine.engine.render.asset.SceneDetail;
 import org.assemblyengine.engine.render.asset.SceneDrawings;
 import org.assemblyengine.sync.protocol.Content;

@@ -10,7 +10,7 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.core.EditorQuery.Declaration;
+import org.assemblyengine.engine.editor.EditorQuery.Declaration;
 import org.assemblyengine.lsp.SourcePositions.Position;
 
 /// Reads editor and custom request parameters before any request is dispatched.

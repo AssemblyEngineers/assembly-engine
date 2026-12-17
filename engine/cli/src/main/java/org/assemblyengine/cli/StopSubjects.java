@@ -4,7 +4,7 @@ import org.assemblyengine.authoring.JobEnd;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.serve.ToolBinding;
 
 /// Resolves each stop subject against the binding the worker used to start the solve.

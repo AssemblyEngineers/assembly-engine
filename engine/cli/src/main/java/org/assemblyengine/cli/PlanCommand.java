@@ -7,11 +7,11 @@ import java.util.OptionalInt;
 import java.util.function.Function;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.core.DigestPrefix;
+import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.command.Planned;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
-import org.assemblyengine.engine.core.Planned;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 

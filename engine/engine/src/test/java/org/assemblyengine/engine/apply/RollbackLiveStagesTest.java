@@ -17,7 +17,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.assemblyengine.engine.core.RollbackOutcome;
+import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.index.IndexSites;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;

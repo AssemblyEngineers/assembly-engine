@@ -3,8 +3,8 @@ package org.assemblyengine.cli;
 import java.nio.file.Path;
 import java.util.List;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.core.DigestPrefix;
-import org.assemblyengine.engine.core.PruneRequest;
+import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.command.PruneRequest;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 

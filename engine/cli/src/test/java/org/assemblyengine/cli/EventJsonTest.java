@@ -13,15 +13,15 @@ import java.util.OptionalInt;
 import java.util.OptionalLong;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonObject;
-import org.assemblyengine.engine.core.BoxQuery;
+import org.assemblyengine.engine.command.BoxQuery;
+import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.command.Queried;
+import org.assemblyengine.engine.command.ServerInfo;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
-import org.assemblyengine.engine.core.DigestPrefix;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
-import org.assemblyengine.engine.core.Queried;
-import org.assemblyengine.engine.core.ServerInfo;
 import org.junit.jupiter.api.Test;
 
 /// Pins the cells of a finding in an event and the finding line, which shows none.

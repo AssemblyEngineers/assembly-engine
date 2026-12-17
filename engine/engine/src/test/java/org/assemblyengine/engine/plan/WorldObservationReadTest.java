@@ -10,8 +10,8 @@ import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Optional;
-import org.assemblyengine.engine.core.CapturedWorld;
 import org.assemblyengine.engine.plan.element.SolvedData;
+import org.assemblyengine.engine.solve.CapturedWorld;
 import org.junit.jupiter.api.Test;
 
 /// Pins single-pass replay, the allocation budget per observation and invalid-before-stale refusal.

@@ -11,10 +11,10 @@ import org.assemblyengine.authoring.api.Authoring;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
-import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.Finding;
-import org.assemblyengine.engine.core.LockedComponent;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.solve.LockedComponent;
 
 /// Loads the authoring parts of a load that registered: every part is judged by the part rules
 /// before any class of any part loads, and only when none breaks one does each part get its class

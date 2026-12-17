@@ -9,7 +9,7 @@ import org.assemblyengine.authoring.api.SolverDeclaration;
 import org.assemblyengine.authoring.api.ToolDeclaration;
 import org.assemblyengine.authoring.kernel.KernelTool;
 import org.assemblyengine.canonical.json.CodePointOrder;
-import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.editor.EditorResult;
 
 /// The registry one part declares its tools and solvers to. A name is unique among a part's tools,
 /// and among its solvers, and the registry takes nothing once the part's `register` has returned.

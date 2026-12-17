@@ -5,7 +5,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.core.ComponentSource;
+import org.assemblyengine.engine.command.ComponentSource;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.IModelTransformer;
 import picocli.CommandLine.Model.CommandSpec;

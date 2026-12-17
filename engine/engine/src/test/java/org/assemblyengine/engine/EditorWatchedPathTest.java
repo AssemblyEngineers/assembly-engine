@@ -5,8 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
-import org.assemblyengine.engine.core.WatchedInput;
-import org.assemblyengine.engine.core.WatchedInput.Kind;
+import org.assemblyengine.engine.editor.WatchedInput;
+import org.assemblyengine.engine.editor.WatchedInput.Kind;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

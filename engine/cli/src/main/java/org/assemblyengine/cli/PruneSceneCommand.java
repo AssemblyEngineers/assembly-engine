@@ -3,7 +3,7 @@ package org.assemblyengine.cli;
 import java.nio.file.Path;
 import java.util.List;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.core.ScenePruneRequest;
+import org.assemblyengine.engine.command.ScenePruneRequest;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 

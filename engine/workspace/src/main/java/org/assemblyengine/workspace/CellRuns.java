@@ -4,8 +4,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
-import org.assemblyengine.engine.core.EditorResult.Cell;
-import org.assemblyengine.engine.core.EditorResult.Role;
+import org.assemblyengine.engine.editor.EditorResult.Cell;
+import org.assemblyengine.engine.editor.EditorResult.Role;
 
 /// Converts an element's precomposition cells into maximal runs along X.
 public final class CellRuns {

@@ -15,12 +15,12 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
-import org.assemblyengine.engine.core.EditorQuery;
-import org.assemblyengine.engine.core.EditorResult.Diagnostic;
-import org.assemblyengine.engine.core.Explanation;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorQuery;
+import org.assemblyengine.engine.editor.EditorResult.Diagnostic;
+import org.assemblyengine.engine.editor.Explanation;
 import org.junit.jupiter.api.Test;
 
 /// Tests diagnostic messages, evidence, related places, grouping, severity and clearing.

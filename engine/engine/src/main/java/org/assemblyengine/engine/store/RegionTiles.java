@@ -10,7 +10,7 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.core.Region;
+import org.assemblyengine.engine.command.Region;
 import org.assemblyengine.sync.protocol.Snapshot;
 
 /// Cuts the regions of a fetch into tiles on a grid of 32 by 32 chunks that is anchored at the

@@ -10,8 +10,8 @@ import java.util.Optional;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import org.assemblyengine.engine.core.Cause;
-import org.assemblyengine.engine.core.LockedComponent;
-import org.assemblyengine.engine.core.PartClasses;
+import org.assemblyengine.engine.solve.LockedComponent;
+import org.assemblyengine.engine.solve.PartClasses;
 import org.junit.jupiter.api.Test;
 
 /// Pins the part rules where the worker cases of the fixtures do not reach: a part whose only fault

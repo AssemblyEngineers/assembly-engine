@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.assemblyengine.engine.core.ImageKind;
+import org.assemblyengine.engine.command.ImageKind;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.store.SnapshotLoad;
 import org.assemblyengine.engine.store.StoreReader;

@@ -11,11 +11,11 @@ import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
-import org.assemblyengine.engine.core.EditorQuery;
-import org.assemblyengine.engine.core.EditorResult;
-import org.assemblyengine.engine.core.Explanation;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorQuery;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.Explanation;
 import org.junit.jupiter.api.Test;
 
 /// Pins the advice the editor gives for the causes of `AE3003` that are a defect of the component

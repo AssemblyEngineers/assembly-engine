@@ -12,9 +12,9 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.core.EditorResult.Kind;
-import org.assemblyengine.engine.core.EditorResult.MemberPresentation;
-import org.assemblyengine.engine.core.EditorResult.Presentation;
+import org.assemblyengine.engine.editor.EditorResult.Kind;
+import org.assemblyengine.engine.editor.EditorResult.MemberPresentation;
+import org.assemblyengine.engine.editor.EditorResult.Presentation;
 import org.assemblyengine.engine.language.syntax.Numbers;
 import org.jspecify.annotations.Nullable;
 

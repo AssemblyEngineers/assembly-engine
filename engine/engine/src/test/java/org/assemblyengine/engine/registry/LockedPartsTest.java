@@ -23,10 +23,10 @@ import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
-import org.assemblyengine.engine.core.LockedComponent;
 import org.assemblyengine.engine.core.Outcome;
-import org.assemblyengine.engine.core.PartClasses;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.solve.LockedComponent;
+import org.assemblyengine.engine.solve.PartClasses;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

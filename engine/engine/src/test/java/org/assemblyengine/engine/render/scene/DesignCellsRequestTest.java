@@ -19,10 +19,10 @@ import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
-import org.assemblyengine.engine.core.DesignCells;
-import org.assemblyengine.engine.core.LazyDesign;
-import org.assemblyengine.engine.core.RetainedCompile;
-import org.assemblyengine.engine.core.SceneReply;
+import org.assemblyengine.engine.editor.DesignCells;
+import org.assemblyengine.engine.editor.LazyDesign;
+import org.assemblyengine.engine.editor.RetainedCompile;
+import org.assemblyengine.engine.editor.SceneReply;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

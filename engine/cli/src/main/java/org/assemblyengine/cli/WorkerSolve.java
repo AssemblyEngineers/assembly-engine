@@ -7,9 +7,9 @@ import org.assemblyengine.authoring.Catalog;
 import org.assemblyengine.authoring.OfferedSolver;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.core.CapturedSolverInputs;
 import org.assemblyengine.engine.core.Cause;
-import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.solve.CapturedSolverInputs;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.serve.ToolBinding;
 

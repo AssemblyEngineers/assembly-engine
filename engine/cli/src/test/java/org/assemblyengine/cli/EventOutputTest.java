@@ -11,12 +11,12 @@ import java.util.Map;
 import java.util.Optional;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.engine.command.RollbackOutcome.LeftCause;
+import org.assemblyengine.engine.command.RollbackOutcome.LeftCell;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
-import org.assemblyengine.engine.core.RollbackOutcome.LeftCause;
-import org.assemblyengine.engine.core.RollbackOutcome.LeftCell;
 import org.junit.jupiter.api.Test;
 
 /// Pins the lifecycle and output order where the JSON stream and terminal render the same events.

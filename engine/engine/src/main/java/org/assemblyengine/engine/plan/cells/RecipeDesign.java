@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.assemblyengine.engine.core.DesignCells;
+import org.assemblyengine.engine.editor.DesignCells;
 import org.assemblyengine.engine.plan.core.WorldFaults;
 import org.assemblyengine.engine.space.Boxes;
 import org.assemblyengine.extension.api.space.Box;

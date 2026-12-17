@@ -4,7 +4,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
-import org.assemblyengine.engine.core.AssetsRequest;
+import org.assemblyengine.engine.command.AssetsRequest;
 
 /// The program of a process whose shutdown has begun, held open for a while by a slow hook of its
 /// own, and whose main thread, as that of an interrupted `ae`, goes on to build an archive. The

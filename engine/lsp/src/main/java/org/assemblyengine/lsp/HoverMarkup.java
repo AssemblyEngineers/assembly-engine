@@ -1,7 +1,7 @@
 package org.assemblyengine.lsp;
 
-import org.assemblyengine.engine.core.EditorQuery.HoverDoc;
-import org.assemblyengine.engine.core.EditorQuery.HoverSection;
+import org.assemblyengine.engine.editor.EditorQuery.HoverDoc;
+import org.assemblyengine.engine.editor.EditorQuery.HoverSection;
 
 /// Writes a hover's parts as Markdown or as plain text. The plain text carries the same content,
 /// without fences or backticks, so a client that cannot render Markdown loses no information.

@@ -5,21 +5,21 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonObject;
-import org.assemblyengine.engine.core.BoxQuery;
-import org.assemblyengine.engine.core.ComponentsAdded;
-import org.assemblyengine.engine.core.DiffOutcome;
-import org.assemblyengine.engine.core.DigestPrefix;
+import org.assemblyengine.engine.command.BoxQuery;
+import org.assemblyengine.engine.command.ComponentsAdded;
+import org.assemblyengine.engine.command.DiffOutcome;
+import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.command.FormatMode;
+import org.assemblyengine.engine.command.ImageKind;
+import org.assemblyengine.engine.command.PruneRequest;
+import org.assemblyengine.engine.command.Pruned;
+import org.assemblyengine.engine.command.Queried;
+import org.assemblyengine.engine.command.Region;
+import org.assemblyengine.engine.command.RollbackOutcome;
+import org.assemblyengine.engine.command.ScenePruned;
+import org.assemblyengine.engine.command.ServerInfo;
+import org.assemblyengine.engine.command.Verification;
 import org.assemblyengine.engine.core.Finding;
-import org.assemblyengine.engine.core.FormatMode;
-import org.assemblyengine.engine.core.ImageKind;
-import org.assemblyengine.engine.core.PruneRequest;
-import org.assemblyengine.engine.core.Pruned;
-import org.assemblyengine.engine.core.Queried;
-import org.assemblyengine.engine.core.Region;
-import org.assemblyengine.engine.core.RollbackOutcome;
-import org.assemblyengine.engine.core.ScenePruned;
-import org.assemblyengine.engine.core.ServerInfo;
-import org.assemblyengine.engine.core.Verification;
 
 /// One event of a command's stream: started, progress, then exactly one of finished, refused or
 /// failed; a sandbox apply's warnings come between the start and the rest. An event carries no

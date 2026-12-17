@@ -4,7 +4,7 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.Stack;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.core.RollbackOutcome;
+import org.assemblyengine.engine.command.RollbackOutcome;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.IParameterPreprocessor;
 import picocli.CommandLine.Model.ArgSpec;

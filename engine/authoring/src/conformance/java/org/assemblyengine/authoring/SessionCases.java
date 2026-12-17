@@ -19,8 +19,8 @@ import org.assemblyengine.authoring.api.Session;
 import org.assemblyengine.authoring.api.State;
 import org.assemblyengine.authoring.api.Tool;
 import org.assemblyengine.authoring.api.ToolDeclaration;
-import org.assemblyengine.engine.core.EditorResult;
-import org.assemblyengine.engine.core.PartClasses;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.solve.PartClasses;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 

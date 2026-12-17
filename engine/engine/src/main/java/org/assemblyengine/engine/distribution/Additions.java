@@ -9,7 +9,7 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
-import org.assemblyengine.engine.core.ComponentsAdded;
+import org.assemblyengine.engine.command.ComponentsAdded;
 
 /// What a run has decided so far: the lock it will write, the jars it will store, and each
 /// component it has met, in the order it met them.

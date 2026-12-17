@@ -16,9 +16,9 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorResult;
 
 /// The retained checkpoint value shared by compile processes and the front.
 public final class CheckpointCodec {

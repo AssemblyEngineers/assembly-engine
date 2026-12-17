@@ -7,8 +7,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.core.EngineIoException;
-import org.assemblyengine.engine.core.RollbackOutcome;
 import org.assemblyengine.engine.reader.Refusal;
 import org.assemblyengine.sync.protocol.CellSource;
 

@@ -6,7 +6,7 @@ import java.util.SortedSet;
 import java.util.TreeMap;
 import org.assemblyengine.authoring.api.Authoring;
 import org.assemblyengine.canonical.json.CodePointOrder;
-import org.assemblyengine.engine.core.PartClasses;
+import org.assemblyengine.engine.solve.PartClasses;
 
 /// The class loader of one authoring part. A name resolves by the first of these routes that finds
 /// it: the platform, whole, whatever the allow-list of an engine part says; either API, from the

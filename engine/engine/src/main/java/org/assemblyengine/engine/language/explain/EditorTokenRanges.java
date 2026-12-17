@@ -1,8 +1,8 @@
 package org.assemblyengine.engine.language.explain;
 
 import java.util.Optional;
-import org.assemblyengine.engine.core.EditorQuery;
-import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.editor.EditorQuery;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Document;
 import org.assemblyengine.engine.language.syntax.Tokens.Token;
 

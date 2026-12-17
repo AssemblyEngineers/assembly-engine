@@ -8,11 +8,11 @@ import java.util.Map;
 import java.util.Optional;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
-import org.assemblyengine.engine.core.EditorResult;
-import org.assemblyengine.engine.core.Explanation;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.Explanation;
 import org.junit.jupiter.api.Test;
 
 /// The advice for an unreadable lock, a refused class scan and a component's invalid descriptor.

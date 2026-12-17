@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 import javax.imageio.ImageIO;
-import org.assemblyengine.engine.core.ImageKind;
+import org.assemblyengine.engine.command.ImageKind;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.render.asset.BiomeColors;
 import org.assemblyengine.engine.render.asset.CellDrawings;

@@ -3,10 +3,10 @@ package org.assemblyengine.engine.language.explain;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import org.assemblyengine.engine.core.EditorQuery;
-import org.assemblyengine.engine.core.Explanation;
-import org.assemblyengine.engine.core.Explanation.Category;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.editor.EditorQuery;
+import org.assemblyengine.engine.editor.Explanation;
+import org.assemblyengine.engine.editor.Explanation.Category;
 
 /// One explanation as it is written: each handler adds what it knows, and [#done] freezes it.
 final class Draft {

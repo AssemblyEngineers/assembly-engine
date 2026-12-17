@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
 import java.util.Optional;
-import org.assemblyengine.engine.core.BoxQuery.Corner;
-import org.assemblyengine.engine.core.DigestPrefix;
+import org.assemblyengine.engine.command.BoxQuery.Corner;
+import org.assemblyengine.engine.command.DigestPrefix;
 import org.junit.jupiter.api.Test;
 
 /// Pins the two values `ae query` reads that no other command does: a corner of cells, and a

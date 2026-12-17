@@ -4,12 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
 import java.util.Map;
+import org.assemblyengine.engine.command.RollbackOutcome;
+import org.assemblyengine.engine.command.RollbackOutcome.Reason;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
-import org.assemblyengine.engine.core.RollbackOutcome;
-import org.assemblyengine.engine.core.RollbackOutcome.Reason;
 import org.junit.jupiter.api.Test;
 
 /// Pins the finding each reason a rollback is declined raises: its cause, its name and its place.

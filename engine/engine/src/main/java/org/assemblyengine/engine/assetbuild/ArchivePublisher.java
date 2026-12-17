@@ -13,7 +13,7 @@ import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.Objects;
 import org.assemblyengine.canonical.json.Fingerprint;
-import org.assemblyengine.engine.core.AssetsBuilt;
+import org.assemblyengine.engine.command.AssetsBuilt;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.language.SiteDirectory;
 

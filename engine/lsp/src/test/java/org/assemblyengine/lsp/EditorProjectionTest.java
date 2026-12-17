@@ -7,8 +7,8 @@ import java.util.List;
 import java.util.Map;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.core.EditorQuery;
-import org.assemblyengine.engine.core.EditorResult.Source;
+import org.assemblyengine.engine.editor.EditorQuery;
+import org.assemblyengine.engine.editor.EditorResult.Source;
 import org.assemblyengine.lsp.SourcePositions.Encoding;
 import org.junit.jupiter.api.Test;
 

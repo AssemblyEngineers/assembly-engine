@@ -21,10 +21,10 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.core.EditorCapture;
-import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.EngineIoException;
-import org.assemblyengine.engine.core.Explanation;
+import org.assemblyengine.engine.editor.EditorCapture;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.Explanation;
 import org.assemblyengine.workspace.CompileScheduler.CompileResult;
 import org.jspecify.annotations.Nullable;
 

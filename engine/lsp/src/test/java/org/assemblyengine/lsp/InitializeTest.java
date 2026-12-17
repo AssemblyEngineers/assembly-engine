@@ -14,7 +14,7 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
-import org.assemblyengine.engine.core.DigestPrefix;
+import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.lsp.SourcePositions.Encoding;
 import org.assemblyengine.workspace.EditorContext;
 import org.junit.jupiter.api.Test;

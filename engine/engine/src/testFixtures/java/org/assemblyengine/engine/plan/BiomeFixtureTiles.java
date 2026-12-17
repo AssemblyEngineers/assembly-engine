@@ -10,7 +10,7 @@ import java.util.Optional;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.core.CapturedWorld;
+import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.sync.protocol.Biomes;
 import org.assemblyengine.sync.protocol.ChunkPos;
 import org.assemblyengine.sync.protocol.ChunkStatus;

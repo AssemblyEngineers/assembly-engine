@@ -8,15 +8,15 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
-import org.assemblyengine.engine.core.CapturedWorld;
 import org.assemblyengine.engine.core.Cause;
-import org.assemblyengine.engine.core.EditorResult.SolveState;
-import org.assemblyengine.engine.core.EditorResult.SolvedBinding;
+import org.assemblyengine.engine.editor.EditorResult.SolveState;
+import org.assemblyengine.engine.editor.EditorResult.SolvedBinding;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.element.ElementData;
 import org.assemblyengine.engine.plan.element.SolvedData;
 import org.assemblyengine.engine.plan.element.SolvedData.Envelope;
+import org.assemblyengine.engine.solve.CapturedWorld;
 
 /// Reuses a file's framing and world replay within one capture. Each declaration still needs its
 /// own binding check before its element can lower.

@@ -1,6 +1,6 @@
 package org.assemblyengine.engine.render.raster;
 
-import org.assemblyengine.engine.core.ImageKind;
+import org.assemblyengine.engine.command.ImageKind;
 
 /// Accumulates the color of one ray. Each draw reuses the same tint storage for every pixel.
 final class RayColor {

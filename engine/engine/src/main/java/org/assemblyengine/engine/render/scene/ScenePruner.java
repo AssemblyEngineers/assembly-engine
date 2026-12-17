@@ -10,14 +10,14 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.command.ScenePruneRequest;
+import org.assemblyengine.engine.command.ScenePruned;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
-import org.assemblyengine.engine.core.ScenePruneRequest;
-import org.assemblyengine.engine.core.ScenePruned;
 
 /// Removes the files of a site's scene store that nothing keeps: every file under `.ae/scene/`,
 /// scratch files and files of any other name among them, except the tiles and design cells files

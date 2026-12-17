@@ -2,7 +2,7 @@ package org.assemblyengine.cli;
 
 import java.nio.file.Path;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.core.DigestPrefix;
+import org.assemblyengine.engine.command.DigestPrefix;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;

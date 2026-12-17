@@ -4,8 +4,8 @@ import java.util.List;
 import java.util.TreeMap;
 import org.assemblyengine.authoring.api.ToolDeclaration;
 import org.assemblyengine.canonical.json.CodePointOrder;
-import org.assemblyengine.engine.core.EditorResult;
-import org.assemblyengine.engine.core.PartClasses;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.solve.PartClasses;
 
 /// Registers an in-memory test tool through the real registrar and session call boundary.
 public final class ToolCatalogFixture {

@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.assemblyengine.canonical.json.Fingerprint;
-import org.assemblyengine.engine.core.RollbackOutcome;
+import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.TransactionState;
 

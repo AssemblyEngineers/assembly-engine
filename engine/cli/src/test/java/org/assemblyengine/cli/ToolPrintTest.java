@@ -12,9 +12,9 @@ import java.util.Set;
 import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.authoring.api.Proposal;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.core.EditorResult;
-import org.assemblyengine.engine.core.MemberEdit;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.MemberEdit;
 import org.assemblyengine.extension.api.Name;
 import org.junit.jupiter.api.Test;
 

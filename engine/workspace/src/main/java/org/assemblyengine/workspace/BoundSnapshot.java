@@ -8,15 +8,15 @@ import java.util.TreeSet;
 import java.util.stream.Collectors;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.core.DesignRecipe;
-import org.assemblyengine.engine.core.EditorResult;
-import org.assemblyengine.engine.core.EditorResult.Bound;
-import org.assemblyengine.engine.core.EditorResult.Element;
-import org.assemblyengine.engine.core.EditorResult.Input;
-import org.assemblyengine.engine.core.EditorResult.Metadata;
-import org.assemblyengine.engine.core.EditorResult.Setting;
-import org.assemblyengine.engine.core.EditorResult.Source;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.DesignRecipe;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.EditorResult.Bound;
+import org.assemblyengine.engine.editor.EditorResult.Element;
+import org.assemblyengine.engine.editor.EditorResult.Input;
+import org.assemblyengine.engine.editor.EditorResult.Metadata;
+import org.assemblyengine.engine.editor.EditorResult.Setting;
+import org.assemblyengine.engine.editor.EditorResult.Source;
 
 /// An immutable binding checkpoint and the versions of the buffers that produced it.
 public record BoundSnapshot(

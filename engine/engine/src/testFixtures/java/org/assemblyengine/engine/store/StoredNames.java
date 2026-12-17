@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
-import org.assemblyengine.engine.core.DigestPrefix;
+import org.assemblyengine.engine.command.DigestPrefix;
 
 /// Finds the stored files a test names in a directory of a site's store: only the files named by a
 /// digest and `.json`, the names a selector can name. A snapshot store also holds its lock files,

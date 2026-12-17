@@ -6,8 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
-import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;

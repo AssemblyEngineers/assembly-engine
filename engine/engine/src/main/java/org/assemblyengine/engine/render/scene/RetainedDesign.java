@@ -5,9 +5,9 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Cause;
-import org.assemblyengine.engine.core.LazyDesign;
-import org.assemblyengine.engine.core.RetainedCompile;
-import org.assemblyengine.engine.core.SceneReply;
+import org.assemblyengine.engine.editor.LazyDesign;
+import org.assemblyengine.engine.editor.RetainedCompile;
+import org.assemblyengine.engine.editor.SceneReply;
 
 /// The design cells of the retained compile a scene request asked for by its identity, or the
 /// refusal of a request that cannot read them.

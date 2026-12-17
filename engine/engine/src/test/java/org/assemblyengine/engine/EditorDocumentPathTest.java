@@ -18,7 +18,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.EngineIoException;
-import org.assemblyengine.engine.core.WatchedInput;
+import org.assemblyengine.engine.editor.WatchedInput;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.Registry;

@@ -3,8 +3,8 @@ package org.assemblyengine.engine.receipt;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.core.EngineFault;
-import org.assemblyengine.engine.core.RollbackOutcome;
 import org.assemblyengine.sync.protocol.TransactionRequest;
 import org.assemblyengine.sync.protocol.TransactionState;
 
