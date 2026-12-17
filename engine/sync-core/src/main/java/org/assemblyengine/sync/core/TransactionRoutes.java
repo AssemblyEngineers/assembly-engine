@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.sync.core.game.GameAccess;
 import org.assemblyengine.sync.protocol.Cleanup;
 import org.assemblyengine.sync.protocol.Parsed;
 import org.assemblyengine.sync.protocol.Place;

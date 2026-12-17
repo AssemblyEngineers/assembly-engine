@@ -1,4 +1,4 @@
-package org.assemblyengine.sync.core;
+package org.assemblyengine.sync.core.game;
 
 /// Whether a cell write lets the game drop items, which the setting `transaction_item_drops`
 /// decides for the writes of a transaction.

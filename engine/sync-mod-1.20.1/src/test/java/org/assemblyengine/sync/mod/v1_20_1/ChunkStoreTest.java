@@ -55,7 +55,7 @@ import net.minecraft.world.level.chunk.PalettedContainer;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.chunk.storage.RegionFile;
 import net.minecraft.world.level.storage.LevelResource;
-import org.assemblyengine.sync.core.ChunkRecord;
+import org.assemblyengine.sync.core.game.ChunkRecord;
 import org.assemblyengine.sync.mod.v1_20_1.mixin.ChunkMapAccessor;
 import org.assemblyengine.sync.protocol.Content;
 import org.junit.jupiter.api.Test;

@@ -1,6 +1,8 @@
 package org.assemblyengine.sync.core;
 
 import java.util.Map;
+import org.assemblyengine.sync.core.game.ChunkRecord;
+import org.assemblyengine.sync.core.game.GameAccess;
 import org.assemblyengine.sync.protocol.ChunkPos;
 
 /// The chunk rules that a snapshot and a transaction share: a chunk is safe to read and write when

@@ -3,6 +3,8 @@ package org.assemblyengine.sync.core;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.assemblyengine.sync.core.game.ChunkRecord;
+import org.assemblyengine.sync.core.game.GameAccess;
 import org.assemblyengine.sync.protocol.Biomes;
 import org.assemblyengine.sync.protocol.ChunkPos;
 import org.assemblyengine.sync.protocol.ChunkStatus;

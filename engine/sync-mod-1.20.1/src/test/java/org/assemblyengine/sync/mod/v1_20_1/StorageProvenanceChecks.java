@@ -34,7 +34,7 @@ import net.minecraft.world.level.chunk.storage.IOWorker;
 import net.minecraft.world.level.chunk.storage.RegionFile;
 import net.minecraft.world.level.chunk.storage.RegionFileStorage;
 import net.minecraft.world.level.chunk.storage.RegionFileVersion;
-import org.assemblyengine.sync.core.ChunkRecord;
+import org.assemblyengine.sync.core.game.ChunkRecord;
 
 /// Exercises storage after Fabric has applied the mod's actual mixin configuration.
 final class StorageProvenanceChecks {

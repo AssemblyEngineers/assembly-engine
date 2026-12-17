@@ -1,4 +1,4 @@
-package org.assemblyengine.sync.core;
+package org.assemblyengine.sync.core.game;
 
 /// What a chunk's saved record is, which is all the snapshot rules need to know about a neighbor
 /// and the first thing they need to know about a chunk itself.

@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.assemblyengine.sync.core.game.ChunkRecord;
+import org.assemblyengine.sync.core.game.GameAccess;
 import org.assemblyengine.sync.protocol.Box;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.ChunkPos;

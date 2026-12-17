@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
+import org.assemblyengine.sync.core.game.ItemDrops;
 import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.TransactionRequest;

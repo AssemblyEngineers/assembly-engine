@@ -17,7 +17,7 @@ import net.minecraft.util.thread.ProcessorMailbox;
 import net.minecraft.util.thread.StrictQueue;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.storage.IOWorker;
-import org.assemblyengine.sync.core.ChunkRecord;
+import org.assemblyengine.sync.core.game.ChunkRecord;
 
 /// Pins queued full and null records against both zero and corrupt nonzero complete entries.
 final class StorageOrderingChecks {

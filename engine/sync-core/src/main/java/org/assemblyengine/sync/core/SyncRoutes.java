@@ -14,6 +14,8 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.sync.core.game.GameAccess;
+import org.assemblyengine.sync.core.game.GameSettings;
 import org.assemblyengine.sync.protocol.ChunkPos;
 import org.assemblyengine.sync.protocol.Info;
 import org.assemblyengine.sync.protocol.Place;

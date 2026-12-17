@@ -1,4 +1,4 @@
-package org.assemblyengine.sync.core;
+package org.assemblyengine.sync.core.game;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -6,7 +6,8 @@ import java.util.List;
 import java.util.Map;
 import org.assemblyengine.sync.protocol.ChunkPos;
 
-/// The settings that the game owns: the other two settings the mod reports come from [SyncConfig].
+/// The settings that the game owns: the other two settings the mod reports come from
+/// [org.assemblyengine.sync.core.SyncConfig].
 ///
 /// @param randomTickSpeed the `randomTickSpeed` game rule
 /// @param tileDrops the `doTileDrops` game rule

@@ -6,7 +6,7 @@ import org.assemblyengine.sync.protocol.Position;
 
 /// A cell that changed. A batch's journal line holds one for each cell the batch's units changed
 /// and one for each of its collateral cells, the cells the game changed while it wrote a cell of
-/// the batch ([GameAccess#writeCell]).
+/// the batch ([org.assemblyengine.sync.core.game.GameAccess#writeCell]).
 ///
 /// @param at the cell
 /// @param before what the cell held before the change

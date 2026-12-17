@@ -27,7 +27,7 @@ final class DropHandoff {
 
   /// Why a handoff stopped short.
   enum Reason {
-    /// The game refused an item, which [HeldDropRefused] counts.
+    /// The game refused an item, which [org.assemblyengine.sync.core.game.HeldDropRefused] counts.
     GAME_REFUSED("the game refused one"),
     /// The game threw while adding a group and confirmed nothing of it.
     GAME_THREW("the game threw while adding them"),

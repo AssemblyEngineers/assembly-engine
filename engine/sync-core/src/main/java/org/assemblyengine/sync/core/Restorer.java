@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import org.assemblyengine.sync.core.JournalLines.BatchLine;
+import org.assemblyengine.sync.core.game.GameAccess;
+import org.assemblyengine.sync.core.game.ItemDrops;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.ChunkPos;
 import org.assemblyengine.sync.protocol.Equality;

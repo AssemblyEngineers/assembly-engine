@@ -1,4 +1,4 @@
-package org.assemblyengine.sync.core;
+package org.assemblyengine.sync.core.game;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -14,30 +14,31 @@ import org.junit.jupiter.api.Test;
 class GameSettingsTest {
   private static final ChunkPos ORIGIN = new ChunkPos(0, 0);
   private static final ChunkPos NEXT = new ChunkPos(1, 0);
+  private static final String OVERWORLD = "minecraft:overworld";
+  private static final String NETHER = "minecraft:the_nether";
 
   @Test
   void keepsTheDimensionsInTheOrderTheGameGaveThem() {
     var given = new LinkedHashMap<String, List<ChunkPos>>();
-    given.put(FakeGame.NETHER, List.of(ORIGIN));
-    given.put(FakeGame.OVERWORLD, List.of(NEXT));
+    given.put(NETHER, List.of(ORIGIN));
+    given.put(OVERWORLD, List.of(NEXT));
 
     var settings = new GameSettings(3, true, given, true);
 
-    assertEquals(
-        List.of(FakeGame.NETHER, FakeGame.OVERWORLD), List.copyOf(settings.forceloaded().keySet()));
+    assertEquals(List.of(NETHER, OVERWORLD), List.copyOf(settings.forceloaded().keySet()));
   }
 
   @Test
   void isNotChangedByTheGameChangingWhatItGave() {
     var chunks = new ArrayList<>(List.of(ORIGIN));
     var given = new LinkedHashMap<String, List<ChunkPos>>();
-    given.put(FakeGame.OVERWORLD, chunks);
+    given.put(OVERWORLD, chunks);
     var settings = new GameSettings(3, true, given, true);
 
     chunks.add(NEXT);
     given.clear();
 
-    assertEquals(List.of(ORIGIN), settings.forceloaded().get(FakeGame.OVERWORLD));
+    assertEquals(List.of(ORIGIN), settings.forceloaded().get(OVERWORLD));
   }
 
   @Test
@@ -46,6 +47,6 @@ class GameSettingsTest {
 
     assertThrows(
         UnsupportedOperationException.class,
-        () -> settings.forceloaded().put(FakeGame.OVERWORLD, List.of(ORIGIN)));
+        () -> settings.forceloaded().put(OVERWORLD, List.of(ORIGIN)));
   }
 }

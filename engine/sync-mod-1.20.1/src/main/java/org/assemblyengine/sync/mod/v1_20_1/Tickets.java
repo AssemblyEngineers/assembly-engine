@@ -5,7 +5,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.ChunkStatus;
-import org.assemblyengine.sync.core.ChunkRecord;
+import org.assemblyengine.sync.core.game.ChunkRecord;
 
 /// Keeps the chunks of a transaction loaded with the game's own chunk tickets.
 ///

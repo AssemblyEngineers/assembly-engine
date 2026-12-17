@@ -6,4 +6,5 @@ module org.assemblyengine.sync.core {
   requires static org.jspecify;
 
   exports org.assemblyengine.sync.core;
+  exports org.assemblyengine.sync.core.game;
 }

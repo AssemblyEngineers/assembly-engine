@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 import org.assemblyengine.sync.core.JournalLines.BatchLine;
+import org.assemblyengine.sync.core.game.GameAccess;
 import org.assemblyengine.sync.protocol.ChunkPos;
 import org.assemblyengine.sync.protocol.Cleanup;
 import org.assemblyengine.sync.protocol.Content;

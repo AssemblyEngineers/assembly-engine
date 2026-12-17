@@ -13,6 +13,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.UnaryOperator;
+import org.assemblyengine.sync.core.game.GameAccess;
 
 /// The sync mod's HTTP server: it listens on a loopback address only and answers with [SyncRoutes].
 /// Plain HTTP is deliberate, because nothing but a process on the same machine can reach it.

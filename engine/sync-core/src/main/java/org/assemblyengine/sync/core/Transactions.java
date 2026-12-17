@@ -14,6 +14,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.sync.core.game.GameAccess;
+import org.assemblyengine.sync.core.game.ItemDrops;
 import org.assemblyengine.sync.protocol.Cleanup;
 import org.assemblyengine.sync.protocol.Failure;
 import org.assemblyengine.sync.protocol.FailureCode;

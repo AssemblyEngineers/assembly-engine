@@ -34,7 +34,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.storage.ChunkStorage;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.storage.LevelResource;
-import org.assemblyengine.sync.core.ChunkRecord;
+import org.assemblyengine.sync.core.game.ChunkRecord;
 import org.assemblyengine.sync.mod.v1_20_1.mixin.ChunkMapAccessor;
 import org.assemblyengine.sync.protocol.Content;
 

@@ -1,4 +1,4 @@
-package org.assemblyengine.sync.core;
+package org.assemblyengine.sync.core.game;
 
 /// The game refused a held item entity that [GameAccess#releaseHeldDrops] gave it. The entities of
 /// the group before it were added, it was not, and none after it was given to the game, so the core
