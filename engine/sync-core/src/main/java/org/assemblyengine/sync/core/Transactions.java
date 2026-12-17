@@ -12,6 +12,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.sync.protocol.Cleanup;
 import org.assemblyengine.sync.protocol.Failure;
@@ -36,6 +37,9 @@ final class Transactions implements AutoCloseable {
   /// How long a durable update may stall before the transaction fails.
   static final Duration STALL = Duration.ofSeconds(30);
 
+  /// The name of the mod's server log.
+  static final String LOG_NAME = "assembly-sync";
+
   private static final long NOTHING_WRITTEN = 0;
   private static final long ONE_CELL = 1;
   private static final long NOT_LISTED = 0;
@@ -48,7 +52,13 @@ final class Transactions implements AutoCloseable {
   final ItemDrops drops;
   final Duration stall;
   final Protections protections;
+  // The server log, where the operator reads what became of held items.
+  final System.Logger log;
   private final Map<String, TransactionState> states = new ConcurrentHashMap<>();
+  // The handoff of the running transaction's held items, from its `done` line until it ends, so a
+  // stop can report the items it leaves behind.
+  private final AtomicReference<Optional<DropHandoff>> handoff =
+      new AtomicReference<>(Optional.empty());
   // The ids of the fidelity runs whose cleanup is `awaiting` or `restoring`, of which there is at
   // most one, since none is accepted while another is pending cleanup.
   private final Set<String> awaitingCleanup = ConcurrentHashMap.newKeySet();
@@ -61,10 +71,12 @@ final class Transactions implements AutoCloseable {
       Protections protections,
       SyncConfig config,
       SaveFence fence,
-      Duration stall) {
+      Duration stall,
+      System.Logger log) {
     this.game = game;
     this.journal = journal;
     this.protections = protections;
+    this.log = log;
     this.fence = fence;
     this.drops = config.transactionItemDrops() ? ItemDrops.HOLD : ItemDrops.SUPPRESS;
     this.stall = stall;
@@ -94,6 +106,14 @@ final class Transactions implements AutoCloseable {
   ///   replaces
   static Transactions open(GameAccess game, SyncConfig config, Duration stall, Journal.Flush flush)
       throws IOException {
+    return open(game, config, stall, flush, System.getLogger(LOG_NAME));
+  }
+
+  /// Opens the transactions of a world as [#open(GameAccess, SyncConfig, Duration, Journal.Flush)]
+  /// does, writing to a server log a test reads.
+  static Transactions open(
+      GameAccess game, SyncConfig config, Duration stall, Journal.Flush flush, System.Logger log)
+      throws IOException {
     Journal journal = Journal.open(game.journalDirectory(), flush);
     Protections protections;
     try {
@@ -102,7 +122,8 @@ final class Transactions implements AutoCloseable {
       journal.close();
       throw e;
     }
-    var transactions = new Transactions(game, journal, protections, config, new SaveFence(), stall);
+    var transactions =
+        new Transactions(game, journal, protections, config, new SaveFence(), stall, log);
     transactions.recover();
     return transactions;
   }
@@ -233,7 +254,21 @@ final class Transactions implements AutoCloseable {
 
   /// Marks the running transaction as over, so the next may be accepted.
   void ended() {
+    handoff.set(Optional.empty());
     busy = false;
+  }
+
+  /// Notes the handoff of the running transaction's held items, which a stop reports on.
+  void handingOff(DropHandoff items) {
+    handoff.set(Optional.of(items));
+  }
+
+  /// The server is stopping under control: the running transaction's handoff, if any, gives the
+  /// game nothing more and reports the items it leaves behind. May be called from any thread.
+  void stopping() {
+    handoff
+        .getAndSet(Optional.empty())
+        .ifPresent(open -> open.stopped(DropHandoff.Reason.SERVER_STOPPED));
   }
 
   /// The id a request's transaction has, which depends on the key alone, so any count of cells and

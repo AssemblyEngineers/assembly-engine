@@ -140,9 +140,12 @@ public final class SyncServer implements AutoCloseable {
   }
 
   /// Stops listening, ends the request threads and finishes the journal lines already queued. A
-  /// stream that is running is told the server is stopping and has a moment to say so.
+  /// stream that is running is told the server is stopping and has a moment to say so. The held
+  /// items of a running transaction that the game was not given are reported first, since the stop
+  /// loses them.
   @Override
   public void close() {
+    transactions.stopping();
     stopping.set(true);
     http.stop(activeStreams.get() > 0 ? STREAM_GRACE_SECONDS : 0);
     requests.shutdownNow();

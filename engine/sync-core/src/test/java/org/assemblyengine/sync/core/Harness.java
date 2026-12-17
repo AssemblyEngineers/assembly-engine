@@ -21,14 +21,16 @@ final class Harness implements AutoCloseable {
 
   final FakeGame game;
   final GatedFlush flush = new GatedFlush();
+  final OperatorLog log = new OperatorLog();
   final Transactions transactions;
+  private boolean killed;
   final SyncRoutes routes;
 
   private Harness(FakeGame game, boolean itemDrops, Guards guards, Duration stall) {
     this.game = game;
     var config = new SyncConfig(Fixtures.KEY, 0, Fixtures.SCHEDULE, itemDrops, guards.scratchBox());
     try {
-      this.transactions = Transactions.open(game, config, stall, flush);
+      this.transactions = Transactions.open(game, config, stall, flush, log);
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
@@ -117,6 +119,7 @@ final class Harness implements AutoCloseable {
   /// Kills the server: journal bytes no confirmed flush covered are gone, and so is everything that
   /// was only in the game's memory.
   void kill() throws IOException {
+    killed = true;
     flush.kill(0);
     game.crash();
     transactions.close();
@@ -124,16 +127,21 @@ final class Harness implements AutoCloseable {
 
   /// Kills the server as [#kill] does, but leaves the first bytes of what was being written.
   void killTearing(int bytes) throws IOException {
+    killed = true;
     flush.kill(bytes);
     game.crash();
     transactions.close();
   }
 
-  /// Lets a flush or a cut that a failed test left held go, so closing the journal cannot wait for
-  /// ever.
+  /// Stops the server as the game's controlled stop does, unless it was killed, which says nothing.
+  /// A flush or a cut that a failed test left held goes first, so closing the journal cannot wait
+  /// for ever.
   @Override
   public void close() {
     flush.releaseAll();
+    if (!killed) {
+      transactions.stopping();
+    }
     transactions.close();
   }
 }

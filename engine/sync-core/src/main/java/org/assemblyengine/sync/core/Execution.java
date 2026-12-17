@@ -38,7 +38,8 @@ import org.assemblyengine.sync.protocol.TransactionState;
 /// batch start. Failure handling restores the batch in memory first, then reads the confirmed
 /// batches from the journal and restores them newest first. With `transaction_item_drops` enabled,
 /// the journal's durable `done` record precedes release of held item drops, which precedes
-/// publication to lookups.
+/// publication to lookups. Each held item is given to the game at most once, and [DropHandoff]
+/// tells the operator of any the game did not confirm adding.
 ///
 /// Writing retains the unit's reach so entities in neighboring chunks are loaded before they might
 /// need to move. Retaining ahead and keeping chunks shared with the next batch gives their entities
@@ -90,6 +91,7 @@ final class Execution {
   private final Restorer restorer;
   private final SupportCheck supports;
   private final BatchWriter batch;
+  private final DropHandoff handoff;
   // Confirmed batch spans in write order. The writer keeps the unconfirmed batch in memory.
   private final List<Journal.Span> journaled = new ArrayList<>();
   private final Set<ChunkPos> verified = new LinkedHashSet<>();
@@ -122,6 +124,7 @@ final class Execution {
     this.restorer = new Restorer(game, request);
     this.supports = new SupportCheck(game, request, equality, requested);
     this.batch = new BatchWriter(owner, request, equality);
+    this.handoff = new DropHandoff(owner.log, request.key(), request.dimension());
     this.state = queued;
   }
 
@@ -509,10 +512,13 @@ final class Execution {
 
   /// Stages `done` after all batches are confirmed. Flush confirmation allows held drops to be
   /// released on the success path before publication. Use a retractable append so a timed-out
-  /// `done` record can be removed before recovery.
+  /// `done` record can be removed before recovery. The writes are over, so the items the game holds
+  /// now are all the handoff will owe once the line is durable.
   private void finish() {
     phase = Phase.FINISHING;
     stage(new Progress.Done(game.gameTime()));
+    handoff.staged(game.heldDropChunks(request.dimension()));
+    owner.handingOff(handoff);
     await(owner.journal.appendRetractable(Journal.REGISTRY, state.toBytes()));
   }
 
@@ -541,6 +547,7 @@ final class Execution {
     switch (phase) {
       case CONFIRMING -> batchConfirmed(offset);
       case FINISHING -> {
+        handoff.doneDurable();
         phase = Phase.DROPPING;
         dropping();
       }
@@ -623,13 +630,42 @@ final class Execution {
       return;
     }
 
-    game.releaseHeldDrops(request.dimension(), count);
+    if (!handOff(count)) {
+      // The server is stopping, and the handoff has reported what it leaves behind.
+      releaseAll();
+      phase = Phase.INACTIVE;
+      return;
+    }
     releaseAll();
     if (count < order.size()) {
       game.afterTick(this::step);
       return;
     }
     end();
+  }
+
+  /// Gives the game the next `count` held items, once, unless the server is stopping. A throw
+  /// reaches the handoff before [#guarded], so it is reported from what the game confirmed and the
+  /// group is never given again. Returns false when the group was not given.
+  private boolean handOff(int count) {
+    if (!handoff.begin(count)) {
+      return false;
+    }
+    boolean returned = false;
+    try {
+      game.releaseHeldDrops(request.dimension(), count);
+      returned = true;
+    } catch (HeldDropRefused refused) {
+      handoff.groupRefused(refused.added());
+      throw refused;
+    } finally {
+      // Whatever else the game threw confirms nothing of the group.
+      if (!returned) {
+        handoff.groupUnconfirmed();
+      }
+    }
+    handoff.groupAdded();
+    return true;
   }
 
   /// The transaction is over and durable: readers see its last state, and the next may begin.
@@ -644,12 +680,14 @@ final class Execution {
   ///
   /// A release that throws may have handed off part of its group. Stop advancing this run before
   /// asking the game to stop, so queued tasks cannot retry the handoff. An actual stop loses the
-  /// remaining drops, and startup reads the durable `done` without releasing any of them.
+  /// remaining drops, and startup reads the durable `done` without releasing any of them, so the
+  /// handoff reports them now, while the mod still knows which they are.
   private void stopServing() {
     if (phase == Phase.INACTIVE) {
       return;
     }
     phase = Phase.INACTIVE;
+    handoff.stopped(DropHandoff.Reason.FAULT);
     if (state.progress() instanceof Progress.Failed) {
       owner.publish(state);
     }
@@ -669,6 +707,7 @@ final class Execution {
     // The items the writes made the game drop are the cells' to give back, so none of them is ever
     // added.
     game.discardHeldDrops(request.dimension());
+    handoff.abandoned();
     publish(new Progress.Restoring(failure));
     phase = Phase.RESTORING;
 

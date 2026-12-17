@@ -136,6 +136,7 @@ final class FakeGame implements GameAccess {
   private Position stuck = new Position(Long.MIN_VALUE, 0, 0);
   private Path journal;
   private Runnable whenRetained = () -> {};
+  private Runnable whenAddingDrop = () -> {};
   private Runnable whenRead = () -> {};
   private int hookedRead;
   private int chunkReads;
@@ -208,6 +209,13 @@ final class FakeGame implements GameAccess {
   /// the core restores.
   FakeGame onRetain(Runnable hook) {
     whenRetained = hook;
+    return this;
+  }
+
+  /// Runs a hook as the game is about to add each held item, which a test uses to stop the server
+  /// while the game is adding a group.
+  FakeGame onAddHeldDrop(Runnable hook) {
+    whenAddingDrop = hook;
     return this;
   }
 
@@ -717,6 +725,7 @@ final class FakeGame implements GameAccess {
       if (!entitiesLoaded(dimension, Chunks.of(popped.at()))) {
         throw new IllegalStateException("added items to a chunk whose entities are not loaded");
       }
+      whenAddingDrop.run();
       maybeFail("addHeldDrop");
       addedDrops.add(popped);
     }
