@@ -86,7 +86,9 @@ import org.assemblyengine.world.snapshot.SnapshotTiles;
 /// A compile runs these steps in order: load the components and block packs, compile the site
 /// against their element kinds, lower the extension elements, plan the cells, read the ownership
 /// index for releases and conflicting claims, plan the cells again if claims must be held, evaluate
-/// rules and reports, order and stage the write cells, and build the plan files.
+/// rules and reports, order and stage the write cells, and apply the site's downgrades. That gives
+/// a [CompiledPlan], which holds every finding and no bytes. An editor compile stops there;
+/// publication goes on to serialize and hash the plan.
 public final class Planner {
   /// The mask of a block that names nothing the game owns.
   private static final Mask NO_MASK = new Mask(List.of(), List.of(), List.of());
@@ -170,29 +172,24 @@ public final class Planner {
     }
   }
 
-  /// Publishes a successful compile and forwards any refusal.
-  private Outcome<Planned> publish(Outcome<Built> builtOutcome, Runnable beforeWrite)
+  /// Produces the bytes of a successful compile and publishes them, and forwards any refusal. The
+  /// bytes are produced before `beforeWrite` runs, so a fault in producing them never runs it.
+  private Outcome<Planned> publish(Outcome<CompiledPlan> compiled, Runnable beforeWrite)
       throws EngineIoException {
-    return switch (builtOutcome) {
-      case Outcome.Refused<Built> refused -> refused.refusedAs();
-      case Outcome.Done<Built> done -> {
-        Built built = done.value();
-        byte[] protections = ProtectionsFile.of(built.site());
+    return switch (compiled) {
+      case Outcome.Refused<CompiledPlan> refused -> refused.refusedAs();
+      case Outcome.Done<CompiledPlan> done -> {
+        PlanFiles.Built files = done.value().files();
+        byte[] protections = ProtectionsFile.of(done.value().site());
         beforeWrite.run();
-        yield new Outcome.Done<>(new PlanPublisher(site).publish(built.plan(), protections));
+        yield new Outcome.Done<>(new PlanPublisher(site).publish(files, protections));
       }
     };
   }
 
-  /// The plan built before anything is written.
-  ///
-  /// @param site the compiled site, whose protections the plan is published with
-  /// @param plan the plan's files
-  record Built(Site site, PlanFiles.Built plan) {}
-
   /// The ordinary outcome and the source metadata retained once binding succeeds.
   record Compilation(
-      Outcome<Built> outcome,
+      Outcome<CompiledPlan> outcome,
       Optional<List<SiteCheck.BoundElement>> elements,
       Map<String, Map<String, SolveState>> solved,
       List<EditorResult.Setting> settings,
@@ -210,12 +207,14 @@ public final class Planner {
 
   /// Compiles the site as [#plan(DigestPrefix, DigestPrefix)] does, and writes nothing: no plan and
   /// no protections.
-  Outcome<Built> compile(DigestPrefix snapshot, DigestPrefix registry) throws EngineIoException {
+  Outcome<CompiledPlan> compile(DigestPrefix snapshot, DigestPrefix registry)
+      throws EngineIoException {
     return compile(snapshot, registry, Map.of());
   }
 
   /// Compiles against effective design bytes, without writing the buffers or the plan.
-  Outcome<Built> compile(DigestPrefix snapshot, DigestPrefix registry, Map<String, byte[]> buffers)
+  Outcome<CompiledPlan> compile(
+      DigestPrefix snapshot, DigestPrefix registry, Map<String, byte[]> buffers)
       throws EngineIoException {
     return compile(snapshot, registry, buffers, CompileMode.PLAN).outcome();
   }
@@ -468,7 +467,7 @@ public final class Planner {
   }
 
   /// Compiles with the maximum number of cells in a stage, without writing a plan.
-  Outcome<Built> compile(DigestPrefix snapshot, DigestPrefix registry, int stage)
+  Outcome<CompiledPlan> compile(DigestPrefix snapshot, DigestPrefix registry, int stage)
       throws EngineIoException {
     return switch (StoredInputs.load(new SnapshotStore(site), snapshot, registry)) {
       case Outcome.Refused<StoredInputs.Loaded> refused -> refused.refusedAs();
@@ -659,7 +658,7 @@ public final class Planner {
 
   /// The outcome and artifacts of planning, with solved facts even if source checks stop it.
   private record SiteCompilation(
-      Outcome<Built> outcome,
+      Outcome<CompiledPlan> outcome,
       Map<String, Map<String, SolveState>> solved,
       Optional<Site> site,
       Optional<List<Lowered>> lowered,
@@ -749,7 +748,7 @@ public final class Planner {
   /// The plan outcome and the extension cells produced by this compile's single lowering pass, and
   /// the means to work out the design cells of the pass that made the plan.
   private record CellsBuilt(
-      Outcome<Built> outcome,
+      Outcome<CompiledPlan> outcome,
       Optional<List<Lowered>> lowered,
       Supplier<DesignCells> design,
       Map<String, Map<String, SolveState>> solved) {}
@@ -831,13 +830,13 @@ public final class Planner {
 
     Placement placement = place(compiling, compiled, declared, checked);
     var solved = checked.factsAfterLowering(placement.lowered().orElseGet(List::of));
-    Outcome<Built> outcome = planOutcome(compiling, source, placement);
+    Outcome<CompiledPlan> outcome = planOutcome(compiling, source, placement);
     return new CellsBuilt(outcome, placement.lowered(), placement.design(), solved);
   }
 
   /// A pending solve takes precedence over placement or staging refusals for publication.
-  private Outcome<Built> planOutcome(
-      Compiling compiling, PlanFiles.Source source, Placement placement) throws EngineIoException {
+  private Outcome<CompiledPlan> planOutcome(
+      Compiling compiling, PlanFiles.Source source, Placement placement) {
     // Planning that has found a solve an element waits for publishes nothing, so it is refused with
     // the findings its plan would have had, even where a later step, the write order, the ownership
     // index or the stage split, would refuse the plan on its own.
@@ -1045,9 +1044,10 @@ public final class Planner {
         .collect(Collectors.toCollection(TreeSet::new));
   }
 
-  /// Stages the ordered units and builds the plan files.
-  private Outcome<Built> assemble(Compiling compiling, PlanFiles.Source source, Placed placed)
-      throws EngineIoException {
+  /// Stages the ordered units and applies the site's downgrades. This is where placement and
+  /// diagnosis end: the plan's bytes are produced later, and only for a caller that asks for them.
+  private Outcome<CompiledPlan> assemble(
+      Compiling compiling, PlanFiles.Source source, Placed placed) {
     List<List<WriteCell>> units = placed.units();
 
     Optional<Staging> staging = Optional.empty();
@@ -1065,9 +1065,7 @@ public final class Planner {
     var planning =
         new PlanFiles.Planning(
             units, staging, placed.planned(), placed.releases(), placed.ruleMargin());
-    PlanFiles.Built plan = PlanFiles.of(source, planning, engineBuild);
-
-    return new Outcome.Done<>(new Built(source.site(), plan));
+    return new Outcome.Done<>(CompiledPlan.of(source, planning, engineBuild));
   }
 
   /// The releases and scoped claims held by the ownership index.

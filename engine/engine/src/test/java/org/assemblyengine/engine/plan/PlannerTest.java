@@ -329,9 +329,8 @@ class PlannerTest {
     void assertInvalidData() throws Exception {
       write(SOLVED, new byte[] {1});
       var result = compileFromDisk();
-      var built = ((Outcome.Done<Planner.Built>) result.outcome()).value();
-      assertEquals(
-          List.of("AE3005 invalid route route.ae:1:7"), described(built.plan().findings()));
+      var built = ((Outcome.Done<CompiledPlan>) result.outcome()).value();
+      assertEquals(List.of("AE3005 invalid route route.ae:1:7"), described(built.findings()));
       assertEquals(List.of(), called);
       assertInstanceOf(Lowered.Unresolved.class, result.lowered().orElseThrow().getFirst());
       assertEquals(
@@ -342,11 +341,11 @@ class PlannerTest {
     void assertInvalidDataWithWrongDimension() throws Exception {
       write("site.ae", SOURCE.replace("minecraft:overworld", "minecraft:the_end"));
       var otherDimension = compileFromDisk();
-      var blocked = ((Outcome.Done<Planner.Built>) otherDimension.outcome()).value();
+      var blocked = ((Outcome.Done<CompiledPlan>) otherDimension.outcome()).value();
       assertTrue(
-          blocked.plan().findings().stream()
+          blocked.findings().stream()
               .anyMatch(f -> f.code() == Code.SOLVED_DATA && f.cause() == Cause.INVALID));
-      assertTrue(blocked.plan().findings().size() > 1);
+      assertTrue(blocked.findings().size() > 1);
       assertEquals(List.of(), called);
       assertTrue(otherDimension.lowered().isEmpty());
     }
@@ -386,9 +385,8 @@ class PlannerTest {
       var staleResult =
           new Planner(site, BUILD)
               .compile(compiling, designs, SiteDirectory.captureData(site, List.of()));
-      var staleBuilt = ((Outcome.Done<Planner.Built>) staleResult.outcome()).value();
-      assertEquals(
-          List.of("AE3005 stale route route.ae:1:7"), described(staleBuilt.plan().findings()));
+      var staleBuilt = ((Outcome.Done<CompiledPlan>) staleResult.outcome()).value();
+      assertEquals(List.of("AE3005 stale route route.ae:1:7"), described(staleBuilt.findings()));
       assertEquals(
           Map.of("solved", EditorResult.SolveState.STALE, "tail", EditorResult.SolveState.ABSENT),
           staleResult.solved().get("route"));
@@ -410,9 +408,9 @@ class PlannerTest {
               .noneMatch(input -> input.path().equals("data/solved/route.tail")));
       Files.delete(site.resolve("data/solved/route.tail"));
 
-      var accepted = ((Outcome.Done<Planner.Built>) validResult.outcome()).value();
+      var accepted = ((Outcome.Done<CompiledPlan>) validResult.outcome()).value();
       var manifest =
-          PlanFiles.withoutInfo(accepted.plan().files().get(PlanFiles.MANIFEST)).orElseThrow();
+          PlanFiles.withoutInfo(accepted.files().files().get(PlanFiles.MANIFEST)).orElseThrow();
       assertEquals(
           new JsonArray(List.of(new JsonString(SOLVED))), manifest.members().get("data_files"));
       var envelope = new Site.ModelFile(SOLVED, Fingerprint.of(valid).text());
@@ -426,13 +424,13 @@ class PlannerTest {
       // Neither compile may reopen the convention-bound file for lowering or the manifest.
       var planning = inputs(Planner.CompileMode.PLAN);
       var planned = new Planner(site, BUILD).compile(planning, designs, captured);
-      var plan = ((Outcome.Done<Planner.Built>) planned.outcome()).value().plan();
+      var plan = ((Outcome.Done<CompiledPlan>) planned.outcome()).value().files();
       assertEquals(List.of("route", "route"), called);
       assertEquals(
           List.of(ByteBuffer.wrap(new byte[] {7}), ByteBuffer.wrap(new byte[] {7})), payloads);
       assertEquals(List.of(ByteBuffer.wrap(valid), ByteBuffer.wrap(valid)), rawFiles);
       assertEquals(
-          PlanFiles.withoutInfo(accepted.plan().files().get(PlanFiles.MANIFEST)),
+          PlanFiles.withoutInfo(accepted.files().files().get(PlanFiles.MANIFEST)),
           PlanFiles.withoutInfo(plan.files().get(PlanFiles.MANIFEST)));
       write("route.ae", "route route {}\n");
     }
@@ -441,7 +439,7 @@ class PlannerTest {
       Files.createDirectory(site.resolve("data/solved/old"));
       Files.createSymbolicLink(site.resolve("data/solved/route.tail"), site.resolve("missing"));
       var invalidDirectory = compileFromDisk();
-      var refused = (Outcome.Refused<Planner.Built>) invalidDirectory.outcome();
+      var refused = (Outcome.Refused<CompiledPlan>) invalidDirectory.outcome();
       assertEquals(
           List.of("data/solved/old", "data/solved/route.tail"),
           refused.findings().stream()
@@ -477,15 +475,14 @@ class PlannerTest {
     String registry = storeRegistry();
     var planner = new Planner(site, BUILD);
 
-    Outcome<Planner.Built> result =
+    Outcome<CompiledPlan> result =
         planner.compile(new DigestPrefix(snapshot), new DigestPrefix(registry));
 
-    var built = ((Outcome.Done<Planner.Built>) result).value();
-    assertEquals(
-        List.of("AE5001 unlisted_block floor floor.ae:1:7"), described(built.plan().findings()));
+    var built = ((Outcome.Done<CompiledPlan>) result).value();
+    assertEquals(List.of("AE5001 unlisted_block floor floor.ae:1:7"), described(built.findings()));
     assertNoPlan();
     assertFalse(Files.exists(site.resolve(".ae/protections.json")));
-    assertEquals(built.plan().findings(), planned(plan(snapshot, registry)).findings());
+    assertEquals(built.findings(), planned(plan(snapshot, registry)).findings());
   }
 
   @Test
@@ -495,10 +492,10 @@ class PlannerTest {
     String snapshot = storeSnapshot("minecraft:overworld");
     String registry = storeRegistry();
 
-    Outcome<Planner.Built> result =
+    Outcome<CompiledPlan> result =
         new Planner(site, BUILD).compile(new DigestPrefix(snapshot), new DigestPrefix(registry));
 
-    var refused = (Outcome.Refused<Planner.Built>) result;
+    var refused = (Outcome.Refused<CompiledPlan>) result;
     assertFalse(refused.findings().isEmpty());
     assertNoPlan();
     assertFalse(Files.exists(site.resolve(".ae/protections.json")));
@@ -514,20 +511,20 @@ class PlannerTest {
     String registry = storeRegistry();
     var planner = new Planner(site, BUILD);
     var before =
-        ((Outcome.Done<Planner.Built>)
+        ((Outcome.Done<CompiledPlan>)
                 planner.compile(new DigestPrefix(snapshot), new DigestPrefix(registry)))
             .value();
 
     write("data/stores/fixture.test/floor", "private");
     var after =
-        ((Outcome.Done<Planner.Built>)
+        ((Outcome.Done<CompiledPlan>)
                 planner.compile(new DigestPrefix(snapshot), new DigestPrefix(registry)))
             .value();
     assertEquals(before.site().dataFiles(), after.site().dataFiles());
     assertTrue(after.site().dataFiles().isEmpty());
     assertArrayEquals(
-        before.plan().files().get(PlanFiles.MANIFEST),
-        after.plan().files().get(PlanFiles.MANIFEST));
+        before.files().files().get(PlanFiles.MANIFEST),
+        after.files().files().get(PlanFiles.MANIFEST));
 
     String orphan = "data/solved/floor.grade";
     write(orphan, "orphan");
@@ -558,12 +555,12 @@ class PlannerTest {
     var planner = new Planner(site, BUILD);
 
     var missing =
-        (Outcome.Refused<Planner.Built>)
+        (Outcome.Refused<CompiledPlan>)
             planner.compile(new DigestPrefix("0000"), new DigestPrefix(registry));
     assertEquals(List.of("AE8003 unknown 0000 -"), described(missing.findings()));
 
     var components =
-        (Outcome.Refused<Planner.Built>)
+        (Outcome.Refused<CompiledPlan>)
             planner.compile(new DigestPrefix(snapshot), new DigestPrefix(registry));
     var lock = (Outcome.Refused<Loaded>) ComponentRegistry.load(site);
     assertEquals(lock.findings(), components.findings());
@@ -571,7 +568,7 @@ class PlannerTest {
 
     Files.delete(site.resolve("ae.lock"));
     var language =
-        (Outcome.Refused<Planner.Built>)
+        (Outcome.Refused<CompiledPlan>)
             planner.compile(new DigestPrefix(snapshot), new DigestPrefix(registry));
     assertEquals("AE1001", language.findings().getFirst().code().text());
     assertNoPlan();
@@ -591,7 +588,7 @@ class PlannerTest {
 
     assertEquals(
         "AE3001",
-        ((Outcome.Refused<Planner.Built>) result.outcome()).findings().getFirst().code().text());
+        ((Outcome.Refused<CompiledPlan>) result.outcome()).findings().getFirst().code().text());
     assertEquals("floor", result.elements().orElseThrow().getFirst().name());
     write("data/unused.txt", "changed");
     assertEquals(
@@ -613,8 +610,34 @@ class PlannerTest {
 
     assertEquals(
         "AE1001",
-        ((Outcome.Refused<Planner.Built>) result.outcome()).findings().getFirst().code().text());
+        ((Outcome.Refused<CompiledPlan>) result.outcome()).findings().getFirst().code().text());
     assertTrue(result.elements().isEmpty());
+    assertNoPlan();
+  }
+
+  @Test
+  void editorCompileProducesNoPlanBytes() throws IOException {
+    write("site.ae", SITE);
+    write(
+        "floor.ae",
+        FLOOR.replace("minecraft:stone", "minecraft:glass")
+            + "downgrade floor {\n  code = \"AE4171\"\n  reason = \"Shored up by hand.\"\n}\n");
+    var snapshot = new DigestPrefix(storeSnapshot("minecraft:overworld"));
+    var registry = new DigestPrefix(storeRegistry());
+    // Only a plan's bytes record the engine build, and a lone surrogate cannot be written to them.
+    var unwritable = new Planner(site, "\uD800");
+
+    EditorResult edited = unwritable.editor(snapshot, registry, Map.of());
+
+    assertEquals(
+        List.of(
+            "AE5001 unlisted_block floor floor.ae:1:7", "AE5470 not_raised floor floor.ae:9:10"),
+        described(edited.findings().stream().map(EditorResult.Diagnostic::finding).toList()));
+    EditorResult reference = new Planner(site, BUILD).editor(snapshot, registry, Map.of());
+    assertEquals(reference.findings(), edited.findings());
+    assertEquals(reference.status(), edited.status());
+    assertNoPlan();
+    assertThrows(IllegalArgumentException.class, () -> unwritable.plan(snapshot, registry));
     assertNoPlan();
   }
 
@@ -994,7 +1017,7 @@ class PlannerTest {
             "new.ae", "cells broken {".getBytes(StandardCharsets.UTF_8));
 
     var result =
-        (Outcome.Refused<Planner.Built>)
+        (Outcome.Refused<CompiledPlan>)
             new Planner(site, BUILD)
                 .compile(new DigestPrefix(snapshot), new DigestPrefix(registry), overlays);
 
@@ -1013,7 +1036,7 @@ class PlannerTest {
     String registry = storeRegistry();
 
     var result =
-        (Outcome.Refused<Planner.Built>)
+        (Outcome.Refused<CompiledPlan>)
             new Planner(site, BUILD)
                 .compile(
                     new DigestPrefix(snapshot),
@@ -1037,7 +1060,7 @@ class PlannerTest {
     String added = overlay.replace("floor", "other");
 
     var editor =
-        (Outcome.Done<Planner.Built>)
+        (Outcome.Done<CompiledPlan>)
             new Planner(site, BUILD)
                 .compile(
                     new DigestPrefix(snapshot),
@@ -1049,8 +1072,8 @@ class PlannerTest {
     write("new.ae", added);
     Planned disk = planned(plan(snapshot, registry));
 
-    assertEquals(disk.findings(), editor.value().plan().findings());
-    assertEquals(disk.planId(), editor.value().plan().planId());
+    assertEquals(disk.findings(), editor.value().findings());
+    assertEquals(disk.planId(), editor.value().files().planId());
   }
 
   @Test
@@ -1063,14 +1086,14 @@ class PlannerTest {
     byte[] invalid = "cells broken {".getBytes(StandardCharsets.UTF_8);
 
     var result =
-        (Outcome.Done<Planner.Built>)
+        (Outcome.Done<CompiledPlan>)
             new Planner(site, BUILD)
                 .compile(
                     new DigestPrefix(snapshot),
                     new DigestPrefix(registry),
                     Map.of("../outside.ae", invalid, "linked/new.ae", invalid));
 
-    assertEquals(List.of(), result.value().plan().findings());
+    assertEquals(List.of(), result.value().findings());
     assertNoPlan();
   }
 
@@ -2389,8 +2412,8 @@ class PlannerTest {
             OptionalInt.empty());
 
     List<Finding> findings =
-        assertInstanceOf(Outcome.Done.class, outcome).value() instanceof Planner.Built built
-            ? built.plan().findings()
+        assertInstanceOf(Outcome.Done.class, outcome).value() instanceof CompiledPlan built
+            ? built.findings()
             : List.of();
     assertEquals(List.of("AE3003 refused route route.ae:1:7"), described(findings));
     assertFalse(findings.getFirst().pending());
@@ -2451,7 +2474,7 @@ class PlannerTest {
 
   /// Compiles the site for a plan with the components, as `ae plan` does, made with `--stage` when
   /// a stage is given.
-  private Outcome<Planner.Built> planCompile(
+  private Outcome<CompiledPlan> planCompile(
       String snapshot, String registry, Loaded components, OptionalInt stage) throws Exception {
     var snapshotName = new DigestPrefix(snapshot);
     var stored =
@@ -2470,9 +2493,9 @@ class PlannerTest {
 
   /// The findings of a plan refused because an element waits for a solve, one of them its pending
   /// root.
-  private static List<Finding> waitingForSolve(Outcome<Planner.Built> outcome) {
+  private static List<Finding> waitingForSolve(Outcome<CompiledPlan> outcome) {
     assertInstanceOf(Outcome.Refused.class, outcome);
-    List<Finding> findings = ((Outcome.Refused<Planner.Built>) outcome).findings();
+    List<Finding> findings = ((Outcome.Refused<CompiledPlan>) outcome).findings();
     assertTrue(findings.stream().anyMatch(Finding::pendingSolve), findings.toString());
     return findings;
   }

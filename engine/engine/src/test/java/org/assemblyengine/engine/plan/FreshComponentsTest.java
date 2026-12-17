@@ -165,7 +165,7 @@ class FreshComponentsTest {
 
     var element = (Lowered.Composed) result.lowered().orElseThrow().getFirst();
     assertEquals("minecraft:stone", element.cells().values().iterator().next().block());
-    var plan = ((Outcome.Done<Planner.Built>) result.outcome()).value().plan();
+    var plan = ((Outcome.Done<CompiledPlan>) result.outcome()).value().files();
     assertTrue(
         plan.files().entrySet().stream()
             .filter(file -> file.getKey().startsWith("cells/"))
@@ -180,11 +180,11 @@ class FreshComponentsTest {
     var registry = stored(first, ".ae/registry");
 
     var editor =
-        (Outcome.Done<Planner.Built>)
+        (Outcome.Done<CompiledPlan>)
             planner.compileForEditor(snapshot, registry, Map.of()).outcome();
-    var plan = (Outcome.Done<Planner.Built>) planner.compile(snapshot, registry);
-    var editorFiles = editor.value().plan().files();
-    var planFiles = plan.value().plan().files();
+    var plan = (Outcome.Done<CompiledPlan>) planner.compile(snapshot, registry);
+    var editorFiles = editor.value().files().files();
+    var planFiles = plan.value().files().files();
 
     assertEquals(planFiles.keySet(), editorFiles.keySet());
     planFiles.forEach((name, bytes) -> assertArrayEquals(bytes, editorFiles.get(name), name));
@@ -203,7 +203,7 @@ class FreshComponentsTest {
 
     assertEquals(
         "AE5003",
-        ((Outcome.Refused<Planner.Built>) result.outcome()).findings().getFirst().code().text());
+        ((Outcome.Refused<CompiledPlan>) result.outcome()).findings().getFirst().code().text());
     var element = (Lowered.Composed) result.lowered().orElseThrow().getFirst();
     assertEquals("minecraft:stone", element.cells().values().iterator().next().block());
   }

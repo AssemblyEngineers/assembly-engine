@@ -111,8 +111,8 @@ final class EditorStatus {
   /// The findings of a compile, whether it refused or planned.
   private static List<Finding> findings(Planner.Compilation compilation) {
     return switch (compilation.outcome()) {
-      case Outcome.Refused<Planner.Built> refused -> refused.findings();
-      case Outcome.Done<Planner.Built> done -> done.value().plan().findings();
+      case Outcome.Refused<CompiledPlan> refused -> refused.findings();
+      case Outcome.Done<CompiledPlan> done -> done.value().findings();
     };
   }
 

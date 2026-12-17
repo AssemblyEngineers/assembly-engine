@@ -274,9 +274,9 @@ class LspLifetimeConformanceTest {
     }
 
     private static void assertPlan(Planner.Compilation compilation, JsonObject event) {
-      var built = ((Outcome.Done<Planner.Built>) compilation.outcome()).value();
+      var compiled = ((Outcome.Done<CompiledPlan>) compilation.outcome()).value();
       assertTrue(
-          built.plan().files().entrySet().stream()
+          compiled.files().files().entrySet().stream()
               .filter(entry -> entry.getKey().startsWith("cells/"))
               .anyMatch(entry -> text(entry.getValue()).contains(string(event, "planBlock"))));
     }

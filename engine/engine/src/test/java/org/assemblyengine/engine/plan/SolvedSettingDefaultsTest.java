@@ -137,8 +137,8 @@ class SolvedSettingDefaultsTest {
     var planned = compile(Planner.CompileMode.PLAN, components);
     List<Finding> planFindings =
         switch (planned.outcome()) {
-          case Outcome.Done<Planner.Built>(var built) -> built.plan().findings();
-          case Outcome.Refused<Planner.Built>(var refused) -> refused;
+          case Outcome.Done<CompiledPlan>(var compiled) -> compiled.findings();
+          case Outcome.Refused<CompiledPlan>(var refused) -> refused;
         };
     var findings =
         planFindings.stream()
@@ -150,7 +150,7 @@ class SolvedSettingDefaultsTest {
         () ->
             assertEquals(
                 expected == SolveState.STALE,
-                planned.outcome() instanceof Outcome.Refused<Planner.Built>,
+                planned.outcome() instanceof Outcome.Refused<CompiledPlan>,
                 "planning refused"),
         () ->
             assertEquals(

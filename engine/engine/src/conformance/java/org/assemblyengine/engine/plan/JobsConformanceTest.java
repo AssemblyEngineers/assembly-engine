@@ -518,8 +518,8 @@ class JobsConformanceTest {
       var compilation = compile(site, data);
       List<Finding> findings =
           switch (compilation.outcome()) {
-            case Outcome.Refused<Planner.Built> refused -> refused.findings();
-            case Outcome.Done<Planner.Built> done -> done.value().plan().findings();
+            case Outcome.Refused<CompiledPlan> refused -> refused.findings();
+            case Outcome.Done<CompiledPlan> done -> done.value().findings();
           };
       Set<String> actual =
           findings.stream()
@@ -597,11 +597,9 @@ class JobsConformanceTest {
               site,
               Map.of("data/solved/target.route", hex("base/" + parts[2] + ".hex")),
               components);
-      var built = ((Outcome.Done<Planner.Built>) compilation.outcome()).value();
+      var compiled = ((Outcome.Done<CompiledPlan>) compilation.outcome()).value();
       List<String> actual =
-          built.plan().findings().stream()
-              .map(f -> f.code().text() + " " + f.cause().text())
-              .toList();
+          compiled.findings().stream().map(f -> f.code().text() + " " + f.cause().text()).toList();
       assertEquals(Files.readAllLines(FIXTURES.resolve(name + "/findings.txt")), actual, name);
     }
   }
