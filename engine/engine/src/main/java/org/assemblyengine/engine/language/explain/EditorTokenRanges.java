@@ -1,9 +1,9 @@
-package org.assemblyengine.engine.language;
+package org.assemblyengine.engine.language.explain;
 
 import java.util.Optional;
 import org.assemblyengine.engine.core.EditorQuery;
 import org.assemblyengine.engine.core.EditorResult;
-import org.assemblyengine.engine.language.EditorSyntax.Document;
+import org.assemblyengine.engine.language.explain.EditorSyntax.Document;
 import org.assemblyengine.engine.language.syntax.Tokens.Token;
 
 /// Finds lexical ranges in one captured editor source.

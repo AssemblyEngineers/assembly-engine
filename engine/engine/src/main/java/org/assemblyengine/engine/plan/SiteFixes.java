@@ -17,10 +17,10 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCatalog;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.language.CanonicalText;
-import org.assemblyengine.engine.language.Explainer;
 import org.assemblyengine.engine.language.Formatter;
 import org.assemblyengine.engine.language.Kinds;
 import org.assemblyengine.engine.language.SiteCheck;
+import org.assemblyengine.engine.language.explain.Explainer;
 
 /// Applies the fixes the finding catalog marks mechanical to a site's own design files, in passes,
 /// and gives each file in canonical form. It reads and writes no file and loads no component: the

@@ -1,4 +1,4 @@
-package org.assemblyengine.engine.language;
+package org.assemblyengine.engine.language.explain;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -15,9 +15,10 @@ import org.assemblyengine.engine.core.Explanation.Category;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCatalog;
 import org.assemblyengine.engine.core.Place;
-import org.assemblyengine.engine.language.EditorSyntax.Block;
-import org.assemblyengine.engine.language.EditorSyntax.Document;
-import org.assemblyengine.engine.language.EditorSyntax.Member;
+import org.assemblyengine.engine.language.Language;
+import org.assemblyengine.engine.language.explain.EditorSyntax.Block;
+import org.assemblyengine.engine.language.explain.EditorSyntax.Document;
+import org.assemblyengine.engine.language.explain.EditorSyntax.Member;
 import org.assemblyengine.engine.language.syntax.Tokens.Token;
 import org.jspecify.annotations.Nullable;
 

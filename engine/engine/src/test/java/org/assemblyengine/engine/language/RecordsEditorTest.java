@@ -16,6 +16,8 @@ import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.Explanation;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.language.explain.EditorQueries;
+import org.assemblyengine.engine.language.explain.Explainer;
 import org.junit.jupiter.api.Test;
 
 /// What the editor offers and says for a member that is a list of records: the fields in its hover,

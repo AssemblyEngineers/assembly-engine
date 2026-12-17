@@ -1,4 +1,4 @@
-package org.assemblyengine.engine.language;
+package org.assemblyengine.engine.language.explain;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -18,10 +18,12 @@ import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.Explanation;
 import org.assemblyengine.engine.core.Explanation.Category;
 import org.assemblyengine.engine.core.Finding;
-import org.assemblyengine.engine.language.EditorSyntax.Block;
-import org.assemblyengine.engine.language.EditorSyntax.Document;
-import org.assemblyengine.engine.language.EditorSyntax.Member;
-import org.assemblyengine.engine.language.Explainer.Located;
+import org.assemblyengine.engine.language.Binder;
+import org.assemblyengine.engine.language.Language;
+import org.assemblyengine.engine.language.explain.EditorSyntax.Block;
+import org.assemblyengine.engine.language.explain.EditorSyntax.Document;
+import org.assemblyengine.engine.language.explain.EditorSyntax.Member;
+import org.assemblyengine.engine.language.explain.Explainer.Located;
 import org.assemblyengine.engine.language.syntax.Parser;
 import org.assemblyengine.engine.language.syntax.Tokens;
 import org.assemblyengine.engine.language.syntax.Tokens.Token;

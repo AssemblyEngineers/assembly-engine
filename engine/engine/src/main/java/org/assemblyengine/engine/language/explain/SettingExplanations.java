@@ -1,11 +1,11 @@
-package org.assemblyengine.engine.language;
+package org.assemblyengine.engine.language.explain;
 
 import java.util.List;
 import java.util.stream.Collectors;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.Finding;
-import org.assemblyengine.engine.language.Explainer.Located;
+import org.assemblyengine.engine.language.explain.Explainer.Located;
 
 /// What the findings about settings mean for the author of a design: a `settings` block that no
 /// group fits, and an element that needs a setting the site did not write.

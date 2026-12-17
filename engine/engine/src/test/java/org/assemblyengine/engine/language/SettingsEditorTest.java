@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.assemblyengine.engine.core.EditorQuery;
 import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.language.explain.EditorQueries;
 import org.junit.jupiter.api.Test;
 
 /// What the editor does in and around a `settings` block: it offers the groups of the components

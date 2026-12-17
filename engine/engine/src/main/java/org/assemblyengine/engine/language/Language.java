@@ -8,8 +8,8 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 /// files are `site.ae` and every `.ae` file below it outside a hidden directory and outside the
 /// `data/` at its root, plus the same of each library the site locks. The block types are
 /// [BuiltIn]'s.
-final class Language {
-  static final String SITE_FILE = "site.ae";
+public final class Language {
+  public static final String SITE_FILE = "site.ae";
 
   /// The member of the site block that names the dimension.
   static final String DIMENSION = "dimension";
@@ -18,7 +18,7 @@ final class Language {
   static final String BOUNDS = "bounds";
 
   /// The optional member of the site block that names the components the site uses.
-  static final String USES = "uses";
+  public static final String USES = "uses";
 
   /// The member of a `cells`, `protection` or `view` block that gives its box.
   static final String BOX = "box";

@@ -25,6 +25,8 @@ import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.language.explain.EditorQueries;
+import org.assemblyengine.engine.language.explain.EditorTokenRanges;
 import org.assemblyengine.engine.language.syntax.Canonical;
 import org.assemblyengine.engine.language.syntax.Parser;
 import org.assemblyengine.engine.language.syntax.Utf8;

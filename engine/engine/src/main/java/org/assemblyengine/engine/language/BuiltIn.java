@@ -91,7 +91,7 @@ public enum BuiltIn {
   }
 
   /// The type of a block of this kind, as a design writes it.
-  String type() {
+  public String type() {
     return type;
   }
 

@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.engine.core.EditorQuery;
 import org.assemblyengine.engine.core.EditorResult;
+import org.assemblyengine.engine.language.explain.EditorQueries;
 import org.junit.jupiter.api.Test;
 
 /// What the editor offers and says for a member that names a list of elements: the names of the

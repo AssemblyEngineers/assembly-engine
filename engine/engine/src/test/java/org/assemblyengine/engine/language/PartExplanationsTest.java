@@ -11,6 +11,7 @@ import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.Explanation;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.language.explain.Explainer;
 import org.junit.jupiter.api.Test;
 
 /// The advice for `AE8021`, whose two causes point opposite ways: put a part in the jar, or declare

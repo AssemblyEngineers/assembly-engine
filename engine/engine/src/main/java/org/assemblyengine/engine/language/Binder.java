@@ -37,7 +37,7 @@ import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
 /// `downgrade` blocks that name an element. [MemberChecks] judges a single member's value. A
 /// library's design files bind against the components its `library.json` lists, not against the
 /// site's.
-final class Binder {
+public final class Binder {
   // The characters of the Unicode categories Zs, Zl and Zp, of which a blank reason holds only
   // these. Listed rather than taken from the JDK's tables, which change with its Unicode version.
   private static final Pattern BLANK =
@@ -45,20 +45,20 @@ final class Binder {
           "[\\x{20}\\x{A0}\\x{1680}\\x{2000}-\\x{200A}\\x{2028}\\x{2029}\\x{202F}\\x{205F}\\x{3000}]*");
 
   /// The kernel block types accepted in a file.
-  static List<String> editorKinds(String path) {
+  public static List<String> editorKinds(String path) {
     return BuiltIn.typesIn(path);
   }
 
   /// The declared kernel member types for a block in declaration order, or an empty map for an
   /// extension kind.
-  static Map<String, String> editorMembers(String kind) {
+  public static Map<String, String> editorMembers(String kind) {
     var members = new LinkedHashMap<String, String>();
     kernelFields(kind).forEach(field -> members.put(field.name(), field.kind().name()));
     return Collections.unmodifiableMap(members);
   }
 
   /// The declared type of one kernel member, including an unwritten optional member.
-  static Optional<String> editorMemberType(String kind, String member) {
+  public static Optional<String> editorMemberType(String kind, String member) {
     for (var field : kernelFields(kind)) {
       if (field.name().equals(member)) return Optional.of(field.kind().name());
     }
@@ -66,14 +66,14 @@ final class Binder {
   }
 
   /// The kernel members a block may leave out, such as a `cells` block's `adopt`.
-  static Set<String> editorOptionalMembers(String kind) {
+  public static Set<String> editorOptionalMembers(String kind) {
     var optional = new LinkedHashSet<String>();
     kernelFields(kind).stream().filter(Field::optional).forEach(f -> optional.add(f.name()));
     return Collections.unmodifiableSet(optional);
   }
 
   /// The members of a box, which every `box` and `bounds` value holds.
-  static Map<String, String> editorBoxMembers() {
+  public static Map<String, String> editorBoxMembers() {
     var members = new LinkedHashMap<String, String>();
     BOX_FIELDS.forEach(field -> members.put(field.name(), field.kind().name()));
     return Collections.unmodifiableMap(members);

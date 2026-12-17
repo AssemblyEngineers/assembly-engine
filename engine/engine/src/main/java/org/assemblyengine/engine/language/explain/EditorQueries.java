@@ -1,4 +1,4 @@
-package org.assemblyengine.engine.language;
+package org.assemblyengine.engine.language.explain;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -14,9 +14,14 @@ import org.assemblyengine.engine.core.EditorQuery;
 import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
-import org.assemblyengine.engine.language.EditorSyntax.Block;
-import org.assemblyengine.engine.language.EditorSyntax.Document;
-import org.assemblyengine.engine.language.EditorSyntax.Member;
+import org.assemblyengine.engine.language.Binder;
+import org.assemblyengine.engine.language.BuiltIn;
+import org.assemblyengine.engine.language.CanonicalText;
+import org.assemblyengine.engine.language.Formatter;
+import org.assemblyengine.engine.language.Language;
+import org.assemblyengine.engine.language.explain.EditorSyntax.Block;
+import org.assemblyengine.engine.language.explain.EditorSyntax.Document;
+import org.assemblyengine.engine.language.explain.EditorSyntax.Member;
 import org.assemblyengine.engine.language.syntax.Tokens;
 import org.assemblyengine.engine.language.syntax.Tokens.Token;
 import org.jspecify.annotations.Nullable;
