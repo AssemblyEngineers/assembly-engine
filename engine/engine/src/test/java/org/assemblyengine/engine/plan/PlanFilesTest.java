@@ -119,10 +119,16 @@ class PlanFilesTest {
   // A plan made without `--stage`, its units in the order the planner gives.
   private static PlanFiles.Built of(
       Site site, String snapshot, byte[] dump, CellPlanner.Planned planned, String build) {
-    return PlanFiles.of(
+    return files(
         new PlanFiles.Source(site, List.of(), snapshot, dump),
         planning(planned, Releases.NONE, OptionalInt.empty()),
         build);
+  }
+
+  // The bytes of the plan compiled from the source and planning, as publication produces them.
+  private static PlanFiles.Built files(
+      PlanFiles.Source source, PlanFiles.Planning planning, String build) {
+    return CompiledPlan.of(source, planning, build).files();
   }
 
   // What planning gave for the planned cells, its units in the order the planner gives.
@@ -153,7 +159,7 @@ class PlanFilesTest {
     var staging = new Staging(2, List.of(2, 2));
 
     PlanFiles.Built staged =
-        PlanFiles.of(
+        files(
             new PlanFiles.Source(SITE, List.of(), SNAPSHOT, REGISTRY),
             stagedPlanning(planned, staging, Releases.NONE, OptionalInt.empty()),
             BUILD);
@@ -555,9 +561,8 @@ class PlanFilesTest {
     var planned = withoutConflicts(CELLS, List.of(), List.of());
     var source = new PlanFiles.Source(SITE, List.of(), SNAPSHOT, REGISTRY);
     PlanFiles.Built none =
-        PlanFiles.of(source, planning(planned, Releases.NONE, OptionalInt.empty()), BUILD);
-    PlanFiles.Built one =
-        PlanFiles.of(source, planning(planned, Releases.NONE, OptionalInt.of(1)), BUILD);
+        files(source, planning(planned, Releases.NONE, OptionalInt.empty()), BUILD);
+    PlanFiles.Built one = files(source, planning(planned, Releases.NONE, OptionalInt.of(1)), BUILD);
 
     // The member is there only when a margin is, and the id names it.
     assertFalse(manifest(none).contains("rule_margin"));
@@ -571,13 +576,11 @@ class PlanFilesTest {
     var source = new PlanFiles.Source(SITE, List.of(), SNAPSHOT, REGISTRY);
     var gateAndWall = List.of("gate", "wall");
     PlanFiles.Built none =
-        PlanFiles.of(source, planning(planned, Releases.NONE, OptionalInt.empty()), BUILD);
+        files(source, planning(planned, Releases.NONE, OptionalInt.empty()), BUILD);
     PlanFiles.Built released =
-        PlanFiles.of(
-            source, planning(planned, new Releases(gateAndWall, 7), OptionalInt.empty()), BUILD);
+        files(source, planning(planned, new Releases(gateAndWall, 7), OptionalInt.empty()), BUILD);
     PlanFiles.Built later =
-        PlanFiles.of(
-            source, planning(planned, new Releases(gateAndWall, 8), OptionalInt.empty()), BUILD);
+        files(source, planning(planned, new Releases(gateAndWall, 8), OptionalInt.empty()), BUILD);
 
     // The members are there only when a name is, so a plan with none
     // keeps its id, and the id names both: the same names released through another

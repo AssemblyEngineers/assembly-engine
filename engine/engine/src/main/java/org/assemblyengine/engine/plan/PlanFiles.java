@@ -20,7 +20,6 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
-import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.plan.cells.CellPlanner;
@@ -138,20 +137,14 @@ final class PlanFiles {
       Releases releases,
       OptionalInt ruleMargin) {}
 
-  /// Builds the plan of what the source planned to, by the engine build `engineBuild`. The site's
-  /// downgrades apply to the findings, and the plan blocks when one that is not downgraded is an
-  /// error.
-  static Built of(Source source, Planning planning, String engineBuild) {
+  /// Builds the plan of what the source planned to, by the engine build `engineBuild`, with what
+  /// the site's downgrades made of its findings. The plan blocks when a finding that is not
+  /// downgraded is an error. Only [CompiledPlan#files] calls this.
+  static Built of(Source source, Planning planning, Downgrades downgrades, String engineBuild) {
     Site site = source.site();
     List<Site.ModelFile> data = source.data();
     CellPlanner.Planned planned = planning.planned();
     Releases releases = planning.releases();
-
-    var named = new ArrayList<String>(site.dataFiles());
-    if (!named.equals(data.stream().map(Site.ModelFile::path).toList())) {
-      throw new EngineFault(
-          "data-files-are-the-named-ones", "the data files read are not the ones the site names");
-    }
 
     // A position has at most one cell of the plan: its source's write or confirm cell, or its
     // conflict cell. So this order is strict.
@@ -170,7 +163,6 @@ final class PlanFiles {
     contents.putAll(planned.reports());
 
     // Listed like any other file, so the plan id covers each reason.
-    Downgrades downgrades = Downgrades.of(site, planned.findings());
     downgrades
         .file()
         .ifPresent(file -> contents.put(PlanPaths.DOWNGRADES, CanonicalJson.write(file)));

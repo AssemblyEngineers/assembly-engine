@@ -140,15 +140,15 @@ final class EditorProjection {
       StoredInputs.Selection selection) {
     List<EditorResult.Diagnostic> findings =
         switch (compilation.outcome()) {
-          case Outcome.Refused<Planner.Built> refused ->
+          case Outcome.Refused<CompiledPlan> refused ->
               refused.findings().stream()
                   .map(f -> new EditorResult.Diagnostic(f, Finding.Standing.of(f, Set.of())))
                   .toList();
-          case Outcome.Done<Planner.Built> done ->
-              done.value().plan().findings().stream()
+          case Outcome.Done<CompiledPlan> done ->
+              done.value().findings().stream()
                   .map(f ->
                       new EditorResult.Diagnostic(
-                          f, Finding.Standing.of(f, done.value().plan().downgraded())))
+                          f, Finding.Standing.of(f, done.value().downgraded())))
                   .toList();
         };
     Map<String, EditorResult.Source> sources =
