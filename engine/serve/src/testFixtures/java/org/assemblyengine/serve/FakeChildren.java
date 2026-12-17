@@ -17,6 +17,8 @@ import org.assemblyengine.canonical.json.JsonObject;
 /// memory, and the test speaks for the child through its end of the pipe.
 final class FakeChildren implements Launcher {
   private static final int EXIT_GATE_COUNT = 1;
+  // The process id every fake child gives, so a line of the front's standard error is exact.
+  static final long FAKE_PID = 4242;
 
   /// A child the front started, with the channel the test speaks for it on.
   static final class FakeChild extends Process {
@@ -194,6 +196,11 @@ final class FakeChildren implements Launcher {
     @Override
     public int exitValue() {
       return 0;
+    }
+
+    @Override
+    public long pid() {
+      return FAKE_PID;
     }
 
     // What the child wrote before it was ended can still reach the front's pump, as with a

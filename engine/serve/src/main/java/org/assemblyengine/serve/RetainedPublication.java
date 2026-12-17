@@ -75,6 +75,12 @@ final class RetainedPublication {
   // Every change visible in a worker projection advances this stamp.
   private long revision;
 
+  /// The highest compile number handed to the client or bound, which a later one must not pass
+  /// under.
+  int compile() {
+    return compile;
+  }
+
   /// A preparation or an encoding failure must name a compile whose number is still available.
   boolean canPrepare(int number) {
     return number > compile;

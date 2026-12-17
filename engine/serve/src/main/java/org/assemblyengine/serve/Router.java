@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.NavigableMap;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -686,11 +687,25 @@ final class Router implements Child.Listener {
     }
   }
 
+  /// Only the end of a child that still serves the session is told on standard error. The front
+  /// detaches a child before it ends one, so a shutdown, restart or cancel stays silent.
   @Override
   public synchronized void ended(Child child) {
-    if (phase != Phase.ENDED) {
-      current(child).ifPresent(destination -> stop(destination, Reason.EXITED));
-    }
+    if (phase == Phase.ENDED) return;
+    Optional<Destination> from = current(child);
+    if (from.isEmpty()) return;
+    Destination destination = from.orElseThrow();
+    error.println("ae serve: the " + child.name(destination.role) + " " + child.account());
+    stop(destination, Reason.EXITED);
+  }
+
+  /// Ends a child that broke a rule of the pipe, after naming it and the rule on standard error.
+  /// Only the current child reports, so the destination has one.
+  private void broke(Destination destination, String rule) {
+    Child child = Objects.requireNonNull(destination.child);
+    error.println(
+        "ae serve: ended the " + child.name(destination.role) + ", which broke a rule: " + rule);
+    stop(destination, Reason.EXITED);
   }
 
   /// The destination whose current child this is, or empty for a child the front has ended.
@@ -712,7 +727,7 @@ final class Router implements Child.Listener {
       return;
     }
     if (destination == worker && updatesCompileState(report)) {
-      stop(worker, Reason.EXITED);
+      broke(worker, "only a compile process reports " + report.getClass().getSimpleName());
       return;
     }
     switch (report) {
@@ -731,7 +746,7 @@ final class Router implements Child.Listener {
             && sameStarting(attempt, destination.handed)) {
           stopCompile(Reason.RESOURCE, null, attempt.versions());
         } else {
-          stop(destination, Reason.EXITED);
+          broke(destination, "an input it cannot represent is not the start it was handed");
         }
       }
       case Controls.Started started -> {
@@ -754,16 +769,8 @@ final class Router implements Child.Listener {
               candidate.snapshot(),
               candidate.retained(),
               CheckpointKind.PREPARED);
-      case Controls.ResourceFailed failed -> {
-        if (destination != compile || !publication.canPrepare(failed.compile())) {
-          stop(destination, Reason.EXITED);
-          return;
-        }
-        stopCompile(Reason.RESOURCE, null, failed.versions());
-      }
-      case Controls.Compiled done -> {
-        if (!publication.compiled(done.compile())) stop(compile, Reason.EXITED);
-      }
+      case Controls.ResourceFailed failed -> resourceFailed(destination, failed);
+      case Controls.Compiled done -> compiled(done.compile());
       case Controls.Published diagnostics -> publication.diagnostics(diagnostics);
       case Controls.Resynchronization resync ->
           publication.resynchronization(
@@ -806,6 +813,25 @@ final class Router implements Child.Listener {
     };
   }
 
+  /// A checkpoint encoding failure must name a compile whose number is still available.
+  private void resourceFailed(Destination destination, Controls.ResourceFailed failed) {
+    if (destination != compile) {
+      broke(destination, "only a compile process reports a resource failure");
+    } else if (!publication.canPrepare(failed.compile())) {
+      broke(
+          destination,
+          "resource failure of compile " + failed.compile() + " after " + publication.compile());
+    } else {
+      stopCompile(Reason.RESOURCE, null, failed.versions());
+    }
+  }
+
+  /// A compile handed to the client cannot come before one handed to it already.
+  private void compiled(int number) {
+    int last = publication.compile();
+    if (!publication.compiled(number)) broke(compile, "compiled " + number + " after " + last);
+  }
+
   /// Only a worker executing a tool request can report a tool failure.
   private void toolFailed(Destination destination) {
     if (destination == worker
@@ -814,7 +840,7 @@ final class Router implements Child.Listener {
         && request.method().startsWith("ae/tool/")) {
       stopWorker(Reason.TOOL_FAILURE);
     } else {
-      stop(destination, Reason.EXITED);
+      broke(destination, "a tool failure outside a tool request it took");
     }
   }
 
@@ -841,10 +867,15 @@ final class Router implements Child.Listener {
 
   /// Only the unreadable input currently handed to the compiler can consume a pending obligation.
   private void acknowledgeResynchronization(Controls.ResynchronizationTaken taken) {
-    if (!(compile.handed instanceof Unparsed)
-        || resynchronizationAcknowledged
-        || pendingResynchronizations <= 0) {
-      stop(compile, Reason.EXITED);
+    if (!(compile.handed instanceof Unparsed)) {
+      broke(compile, "a resynchronization taken while it was handed no unreadable input");
+      return;
+    }
+    if (resynchronizationAcknowledged || pendingResynchronizations <= 0) {
+      broke(
+          compile,
+          "a resynchronization taken "
+              + (resynchronizationAcknowledged ? "twice for one input" : "with none pending"));
       return;
     }
     pendingResynchronizations--;
@@ -951,7 +982,7 @@ final class Router implements Child.Listener {
         || destination.asked
         || !(destination.handed instanceof Relayed request)
         || request.request().filter(id -> requests.taken(child, id) != null).isEmpty()) {
-      stop(destination, Reason.EXITED);
+      broke(destination, "a tool session report outside a tool request it took");
       return;
     }
     if (state.session().isEmpty()) {
@@ -959,27 +990,30 @@ final class Router implements Child.Listener {
       return;
     }
     String id = state.session().orElseThrow();
-    if (!(request.method().equals("ae/tool/begin") || request.method().equals("ae/tool/scratch"))
-        || toolSession != null
-        || toolSessions == Long.MAX_VALUE
-        || !id.equals(Long.toString(toolSessions + 1))) {
-      stop(destination, Reason.EXITED);
-      return;
+    if (!(request.method().equals("ae/tool/begin") || request.method().equals("ae/tool/scratch"))) {
+      broke(destination, "a tool session opened by a request that does not open one");
+    } else if (toolSession != null) {
+      broke(destination, "a tool session opened while " + toolSession + " is open");
+    } else if (toolSessions == Long.MAX_VALUE || !id.equals(Long.toString(toolSessions + 1))) {
+      broke(destination, "a tool session opened out of order after " + toolSessions);
+    } else {
+      toolSessions++;
+      toolSession = id;
     }
-    toolSessions++;
-    toolSession = id;
   }
 
   /// A commit or cancel can release only the session named by its request.
   private void closeToolSession(Relayed request) {
     String session = toolSession;
-    if (session == null
-        || !(request.method().equals("ae/tool/commit") || request.method().equals("ae/tool/cancel"))
+    if (session == null) {
+      broke(worker, "a tool session closed while none is open");
+    } else if (!(request.method().equals("ae/tool/commit")
+            || request.method().equals("ae/tool/cancel"))
         || request.session().filter(session::equals).isEmpty()) {
-      stopWorker(Reason.EXITED);
-      return;
+      broke(worker, "tool session " + session + " closed by a request that does not close it");
+    } else {
+      toolSession = null;
     }
-    toolSession = null;
   }
 
   /// Completing a request can release the last barrier to retiring an idle worker.
@@ -996,7 +1030,7 @@ final class Router implements Child.Listener {
     Child child = destination.child;
     var request = destination == worker && child != null ? requests.beginToolCall(child, id) : null;
     if (request == null) {
-      stop(destination, Reason.EXITED);
+      broke(destination, "a tool call for a request it did not take");
       return;
     }
     timers.after(UNRESPONSIVE, () -> overdue(request, Reason.UNRESPONSIVE));
@@ -1012,7 +1046,7 @@ final class Router implements Child.Listener {
         || !request.method().equals("ae/job/start")
         || !jobs.register(
             new WorkerJobState.Registration(child, request, job), this::registrationSettled)) {
-      stop(destination, Reason.EXITED);
+      broke(destination, "a job registered outside a job start it took");
     }
   }
 
@@ -1030,7 +1064,7 @@ final class Router implements Child.Listener {
   /// A reused client id cannot authorize the job reserved for the previous occurrence.
   private void acknowledgeJob(WorkerJobState.Registration pending) {
     if (requests.taken(pending.child(), pending.request().id()) != pending.request()) {
-      stopWorker(Reason.EXITED);
+      broke(worker, "a job registered for a start that was answered before it was recorded");
       return;
     }
     jobs.started(pending.job());
@@ -1040,7 +1074,7 @@ final class Router implements Child.Listener {
   /// Releases the tool barrier when a registered solve has actually ended.
   private void endedJob(Destination destination, String job, JsonObject record) {
     if (destination != worker || !jobs.ended(job, record)) {
-      stop(destination, Reason.EXITED);
+      broke(destination, "the end of a job it does not run");
     }
   }
 
@@ -1048,14 +1082,16 @@ final class Router implements Child.Listener {
   private void beginDiscard(Destination destination, String job) {
     Child child = destination.child;
     if (destination != worker || child == null || !jobs.beginDiscard(job)) {
-      stop(destination, Reason.EXITED);
+      broke(destination, "a discard of a job it cannot discard");
       return;
     }
     child.send(List.of(new Outbound.Control(Controls.jobDiscardAck(job))), this);
   }
 
   private void discardedJob(Destination destination, String job) {
-    if (destination != worker || !jobs.finishDiscard(job)) stop(destination, Reason.EXITED);
+    if (destination != worker || !jobs.finishDiscard(job)) {
+      broke(destination, "a discarded job it was not discarding");
+    }
   }
 
   // Handing children their inputs.
