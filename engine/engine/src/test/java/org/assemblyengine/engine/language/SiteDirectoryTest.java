@@ -12,6 +12,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -19,6 +21,9 @@ import org.junit.jupiter.api.io.TempDir;
 /// Pins which files of a site directory the language reads, and that a failure to read carries the
 /// path.
 class SiteDirectoryTest {
+  // Enough that an inspection meets a file on its way out on every run seen without the handling.
+  private static final int INSPECTIONS = 2000;
+
   @TempDir Path site;
 
   private void file(String path) throws IOException {
@@ -216,6 +221,42 @@ class SiteDirectoryTest {
 
     assertEquals("gone.ae", failure.path());
     assertEquals("reading the file failed: NoSuchFileException", failure.getMessage());
+  }
+
+  /// An editor saves through a scratch file beside the target, so a site is often inspected while
+  /// one comes and goes. Each inspection must answer for the files that stay.
+  @Test
+  void filesThatComeAndGoDuringAnInspectionDoNotFailIt() throws Exception {
+    file("kept.ae");
+    file("data/kept.json");
+    var stop = new AtomicBoolean();
+    try (var editor = Executors.newSingleThreadExecutor()) {
+      var saves =
+          editor.submit(() -> {
+            while (!stop.get()) {
+              for (String path : List.of("save.tmp", "gone.ae", "data/save.tmp")) {
+                Path scratch = site.resolve(path);
+                Files.writeString(scratch, "x", StandardCharsets.UTF_8);
+                Files.delete(scratch);
+              }
+            }
+            return null;
+          });
+      try {
+        for (int i = 0; i < INSPECTIONS; i++) {
+          assertTrue(SiteDirectory.list(site).contains("kept.ae"));
+          assertTrue(
+              SiteDirectory.captureWithDisk(site, List.of(), Map.of())
+                  .effective()
+                  .containsKey("kept.ae"));
+          assertTrue(
+              SiteDirectory.captureData(site, List.of()).bytes().containsKey("data/kept.json"));
+        }
+      } finally {
+        stop.set(true);
+      }
+      saves.get();
+    }
   }
 
   @Test

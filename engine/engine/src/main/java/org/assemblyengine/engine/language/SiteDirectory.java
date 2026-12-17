@@ -5,6 +5,7 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
@@ -212,8 +213,10 @@ public final class SiteDirectory {
     var absent = new java.util.LinkedHashSet<String>();
 
     for (String path : Language.files(paths.stream().distinct().toList(), libraries)) {
-      if (diskPaths.contains(path)) {
-        byte[] bytes = read(site, path);
+      Optional<byte[]> listed =
+          diskPaths.contains(path) ? readListed(site, path) : Optional.empty();
+      if (listed.isPresent()) {
+        byte[] bytes = listed.orElseThrow();
         byte[] buffer = buffers.get(path);
         if (buffer != null) {
           diskBytes.put(path, bytes);
@@ -278,7 +281,7 @@ public final class SiteDirectory {
 
     var bytes = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
     for (String path : paths) {
-      bytes.put(path, read(site, path));
+      readListed(site, path).ifPresent(listed -> bytes.put(path, listed));
     }
     var solved = SolvedFiles.capture(site, libraries);
     bytes.putAll(solved.bytes());
@@ -314,7 +317,9 @@ public final class SiteDirectory {
             @Override
             public FileVisitResult visitFileFailed(Path file, IOException failure)
                 throws IOException {
-              if (reservedChild(data, file, prefix)) return FileVisitResult.CONTINUE;
+              if (reservedChild(data, file, prefix) || vanished(data, file, failure)) {
+                return FileVisitResult.CONTINUE;
+              }
               throw new EngineIoException(
                   prefix + Language.DATA_DIRECTORY + "/" + relative(data, file),
                   "listing the site",
@@ -355,11 +360,30 @@ public final class SiteDirectory {
           @Override
           public FileVisitResult visitFileFailed(Path file, IOException failure)
               throws IOException {
+            if (vanished(start, file, failure)) return FileVisitResult.CONTINUE;
             String relative = prefix + relative(start, file);
             String path = relative.isEmpty() ? ROOT : relative;
             throw new EngineIoException(path, "listing the site", failure);
           }
         });
+  }
+
+  /// Whether an entry left its directory after the walk of `start` named it, as the scratch file of
+  /// an editor's save does. The site no longer has it, so the inspection answers as if it had begun
+  /// a moment later. The directory walked must itself exist.
+  private static boolean vanished(Path start, Path entry, IOException failure) {
+    return failure instanceof NoSuchFileException && !entry.equals(start);
+  }
+
+  /// The bytes of a file an inspection listed, or empty when it has vanished since.
+  private static Optional<byte[]> readListed(Path site, String file) throws EngineIoException {
+    try {
+      return Optional.of(Files.readAllBytes(site.resolve(file)));
+    } catch (NoSuchFileException gone) {
+      return Optional.empty();
+    } catch (IOException e) {
+      throw new EngineIoException(file, "reading the file", e);
+    }
   }
 
   /// A site-relative path in the component store namespace, never a member's data file.
