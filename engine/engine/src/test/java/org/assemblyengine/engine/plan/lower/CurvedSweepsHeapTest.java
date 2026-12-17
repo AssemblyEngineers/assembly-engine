@@ -17,7 +17,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import org.assemblyengine.engine.core.Cause;
-import org.assemblyengine.engine.plan.core.Lowered;
+import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.Role;

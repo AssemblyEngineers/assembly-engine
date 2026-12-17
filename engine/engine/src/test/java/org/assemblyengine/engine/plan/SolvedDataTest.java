@@ -15,7 +15,7 @@ import java.util.List;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.plan.core.SolvedData;
+import org.assemblyengine.engine.plan.element.SolvedData;
 import org.junit.jupiter.api.Test;
 
 /// Checks framing, structural refusal and the independent authoring payload.

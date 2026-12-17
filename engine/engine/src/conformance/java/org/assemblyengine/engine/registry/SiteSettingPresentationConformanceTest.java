@@ -26,7 +26,7 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.plan.core.Conditions;
-import org.assemblyengine.engine.plan.core.GroupSettings;
+import org.assemblyengine.engine.plan.element.GroupSettings;
 import org.assemblyengine.engine.plan.lower.Lowering;
 import org.assemblyengine.engine.schema.Tree;
 import org.assemblyengine.extension.api.Element;

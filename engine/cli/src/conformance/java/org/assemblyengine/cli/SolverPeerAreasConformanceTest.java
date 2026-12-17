@@ -31,7 +31,7 @@ import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.core.SolveInputs;
-import org.assemblyengine.engine.plan.core.SolvedData;
+import org.assemblyengine.engine.plan.element.SolvedData;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;

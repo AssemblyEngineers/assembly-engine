@@ -9,7 +9,7 @@ import java.util.TreeSet;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
-import org.assemblyengine.engine.plan.core.PartPayloads;
+import org.assemblyengine.engine.plan.compose.PartPayloads;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.lowering.Form;

@@ -20,7 +20,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.Cause;
-import org.assemblyengine.engine.plan.core.PlanCell;
+import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.plan.directory.Staging;

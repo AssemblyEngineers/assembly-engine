@@ -32,7 +32,7 @@ import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.language.TestSites;
-import org.assemblyengine.engine.plan.core.Lowered;
+import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.lower.Lowering;
 import org.assemblyengine.engine.registry.MemberPresentationFixtures;
 import org.assemblyengine.engine.registry.MemberPresentationFixtures.Definition;

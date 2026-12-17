@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.assemblyengine.engine.plan.core.WriteCell;
+import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Registry;

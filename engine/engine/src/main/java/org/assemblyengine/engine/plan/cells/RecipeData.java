@@ -11,7 +11,7 @@ import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.DesignCells;
 import org.assemblyengine.engine.core.DesignRecipe;
-import org.assemblyengine.engine.plan.core.Composition;
+import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.core.Connection;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
 import org.assemblyengine.extension.api.space.Box;

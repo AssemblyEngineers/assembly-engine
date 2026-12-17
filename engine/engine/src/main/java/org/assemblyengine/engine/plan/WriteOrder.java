@@ -13,7 +13,7 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineFault;
-import org.assemblyengine.engine.plan.core.WriteCell;
+import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Registry;

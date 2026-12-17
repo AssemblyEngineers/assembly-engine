@@ -11,8 +11,8 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding.Propagation;
-import org.assemblyengine.engine.plan.core.Lowered;
-import org.assemblyengine.engine.plan.core.Lowered.Unresolved;
+import org.assemblyengine.engine.plan.compose.Lowered;
+import org.assemblyengine.engine.plan.compose.Lowered.Unresolved;
 
 /// Finds the propagated dependencies that wait for solves alone, so their findings are pending
 /// rather than errors. The failed prerequisites of a dependency are the element's dependencies that

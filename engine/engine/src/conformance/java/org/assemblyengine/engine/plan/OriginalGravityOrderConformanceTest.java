@@ -21,7 +21,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Outcome;
-import org.assemblyengine.engine.plan.core.WriteCell;
+import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.plan.directory.Staging;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;

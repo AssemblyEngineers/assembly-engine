@@ -32,7 +32,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.SiteDirectory;
-import org.assemblyengine.engine.plan.core.PlanCell;
+import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.core.Reports;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;

@@ -13,10 +13,10 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EditorResult.SolveState;
 import org.assemblyengine.engine.core.EditorResult.SolvedBinding;
 import org.assemblyengine.engine.language.Site;
-import org.assemblyengine.engine.plan.core.ElementData;
-import org.assemblyengine.engine.plan.core.Lowered;
-import org.assemblyengine.engine.plan.core.SolvedData;
-import org.assemblyengine.engine.plan.core.SolvedData.Envelope;
+import org.assemblyengine.engine.plan.compose.Lowered;
+import org.assemblyengine.engine.plan.element.ElementData;
+import org.assemblyengine.engine.plan.element.SolvedData;
+import org.assemblyengine.engine.plan.element.SolvedData.Envelope;
 
 /// Reuses a file's framing and world replay within one capture. Each declaration still needs its
 /// own binding check before its element can lower.

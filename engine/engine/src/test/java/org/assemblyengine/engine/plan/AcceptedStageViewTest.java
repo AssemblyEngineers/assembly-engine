@@ -13,7 +13,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import org.assemblyengine.engine.plan.core.PlanCell;
+import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.directory.BlockFamily;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.plan.directory.Staging;

@@ -28,7 +28,7 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.core.Planned;
 import org.assemblyengine.engine.language.Site;
-import org.assemblyengine.engine.plan.core.Lowered;
+import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.core.TestBlocks;
 import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.Loaded;

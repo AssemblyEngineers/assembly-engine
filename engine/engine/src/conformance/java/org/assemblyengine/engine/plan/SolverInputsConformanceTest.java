@@ -28,7 +28,7 @@ import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.EditorResult.SolveState;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.Site;
-import org.assemblyengine.engine.plan.core.SolvedData;
+import org.assemblyengine.engine.plan.element.SolvedData;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.DynamicTest;

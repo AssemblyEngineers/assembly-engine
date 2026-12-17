@@ -25,7 +25,7 @@ import java.util.stream.Stream;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.Site;
-import org.assemblyengine.engine.plan.core.Lowered;
+import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.lower.Lowering;
 import org.assemblyengine.engine.registry.Lowers;
 import org.assemblyengine.engine.registry.Registration;

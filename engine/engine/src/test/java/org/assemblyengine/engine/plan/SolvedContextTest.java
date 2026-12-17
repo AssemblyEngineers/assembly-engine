@@ -13,7 +13,7 @@ import java.util.Set;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.Place;
-import org.assemblyengine.engine.plan.core.SolvedData;
+import org.assemblyengine.engine.plan.element.SolvedData;
 import org.junit.jupiter.api.Test;
 
 /// Pins the canonical context of a captured binding.

@@ -13,7 +13,7 @@ import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
-import org.assemblyengine.engine.plan.core.WriteCell;
+import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.schema.Contents;
 import org.assemblyengine.engine.schema.PositionJson;
 

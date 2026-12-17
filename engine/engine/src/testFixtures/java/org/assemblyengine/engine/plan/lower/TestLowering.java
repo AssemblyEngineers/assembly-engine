@@ -3,7 +3,7 @@ package org.assemblyengine.engine.plan.lower;
 import java.util.List;
 import java.util.Map;
 import org.assemblyengine.engine.language.Site;
-import org.assemblyengine.engine.plan.core.Lowered;
+import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.registry.Registration;
 import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.world.snapshot.StoredSnapshot;

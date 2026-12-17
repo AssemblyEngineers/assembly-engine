@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.RandomAccess;
 import java.util.Set;
-import org.assemblyengine.engine.plan.core.PlanCell;
+import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Position;

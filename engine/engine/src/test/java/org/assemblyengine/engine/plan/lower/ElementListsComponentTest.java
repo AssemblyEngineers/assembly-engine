@@ -15,7 +15,7 @@ import org.assemblyengine.engine.language.Kinds;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.TestSites;
 import org.assemblyengine.engine.plan.PlanData;
-import org.assemblyengine.engine.plan.core.Lowered;
+import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.Loaded;
 import org.assemblyengine.sync.protocol.ChunkPos;

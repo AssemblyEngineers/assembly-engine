@@ -12,7 +12,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.core.EditorResult;
 import org.assemblyengine.engine.core.Place;
-import org.assemblyengine.engine.plan.core.SolvedData;
+import org.assemblyengine.engine.plan.element.SolvedData;
 import org.junit.jupiter.api.Test;
 
 /// Checks member fallback evidence independently of the worker and its solver.

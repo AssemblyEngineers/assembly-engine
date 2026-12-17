@@ -22,7 +22,7 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.DigestPrefix;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Planned;
-import org.assemblyengine.engine.plan.core.PlanCell;
+import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.plan.directory.Staging;

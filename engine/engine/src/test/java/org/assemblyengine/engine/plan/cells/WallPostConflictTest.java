@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
-import org.assemblyengine.engine.plan.core.ConflictCell;
+import org.assemblyengine.engine.plan.compose.ConflictCell;
 import org.assemblyengine.engine.plan.core.Connection;
 import org.assemblyengine.engine.plan.core.Post;
 import org.assemblyengine.engine.registry.Family;

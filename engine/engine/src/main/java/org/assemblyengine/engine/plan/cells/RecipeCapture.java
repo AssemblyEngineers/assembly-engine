@@ -8,10 +8,10 @@ import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.engine.core.DesignRecipe;
 import org.assemblyengine.engine.language.Site;
-import org.assemblyengine.engine.plan.core.Composition;
-import org.assemblyengine.engine.plan.core.Composition.Outcome;
+import org.assemblyengine.engine.plan.compose.Composition;
+import org.assemblyengine.engine.plan.compose.Composition.Outcome;
+import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
-import org.assemblyengine.engine.plan.core.Lowered;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
 

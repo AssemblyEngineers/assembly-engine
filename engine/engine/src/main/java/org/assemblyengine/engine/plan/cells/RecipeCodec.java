@@ -31,7 +31,7 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.DesignRecipe;
 import org.assemblyengine.engine.core.EngineFault;
-import org.assemblyengine.engine.plan.core.Composition;
+import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.schema.Tree;
 import org.assemblyengine.engine.space.Boxes;

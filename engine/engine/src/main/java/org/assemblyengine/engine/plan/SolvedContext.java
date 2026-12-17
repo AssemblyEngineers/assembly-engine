@@ -22,7 +22,7 @@ import org.assemblyengine.engine.core.EditorResult.Element;
 import org.assemblyengine.engine.core.EditorResult.SolvedBinding;
 import org.assemblyengine.engine.core.EditorResult.Value;
 import org.assemblyengine.engine.language.syntax.Numbers;
-import org.assemblyengine.engine.plan.core.SolvedData;
+import org.assemblyengine.engine.plan.element.SolvedData;
 import org.jspecify.annotations.Nullable;
 
 /// The settings and site constraints that a solve is allowed to depend on.

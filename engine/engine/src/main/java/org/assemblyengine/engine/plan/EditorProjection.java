@@ -21,7 +21,7 @@ import org.assemblyengine.engine.language.Kinds;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.language.SiteDirectory;
-import org.assemblyengine.engine.plan.core.Digests;
+import org.assemblyengine.engine.plan.element.Digests;
 import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.Loaded;
 import org.assemblyengine.engine.registry.LockedJars;

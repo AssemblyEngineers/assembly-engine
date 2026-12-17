@@ -14,7 +14,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.TreeSet;
 import org.assemblyengine.engine.core.Cause;
-import org.assemblyengine.engine.plan.core.Lowered;
+import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.RoleName;

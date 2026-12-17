@@ -3,6 +3,10 @@ package org.assemblyengine.engine.plan.core;
 import java.util.List;
 import java.util.Map;
 import org.assemblyengine.engine.language.Site;
+import org.assemblyengine.engine.plan.element.Digests;
+import org.assemblyengine.engine.plan.element.ElementBlock;
+import org.assemblyengine.engine.plan.element.ElementData;
+import org.assemblyengine.engine.plan.element.SettingReads;
 import org.assemblyengine.extension.api.Member;
 
 /// Elements for the tests of a lowerer, a rule or a contributor that read members alone.

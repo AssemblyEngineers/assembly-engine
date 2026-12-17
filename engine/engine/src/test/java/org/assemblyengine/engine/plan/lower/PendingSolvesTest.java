@@ -12,8 +12,8 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Finding.Propagation;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.Site;
-import org.assemblyengine.engine.plan.core.Lowered;
-import org.assemblyengine.engine.plan.core.Lowered.Unresolved;
+import org.assemblyengine.engine.plan.compose.Lowered;
+import org.assemblyengine.engine.plan.compose.Lowered.Unresolved;
 import org.junit.jupiter.api.Test;
 
 /// Pins which propagated dependencies wait for solves alone. The settling state is built by hand: a
