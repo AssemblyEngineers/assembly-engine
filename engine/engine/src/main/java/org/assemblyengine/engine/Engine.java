@@ -115,12 +115,12 @@ import org.assemblyengine.engine.store.BoxReader;
 import org.assemblyengine.engine.store.DecodedSnapshots;
 import org.assemblyengine.engine.store.PlanLayout;
 import org.assemblyengine.engine.store.RegionTiles;
-import org.assemblyengine.engine.store.ServerInfoReader;
 import org.assemblyengine.engine.store.SnapshotCache;
 import org.assemblyengine.engine.store.SnapshotLoad;
 import org.assemblyengine.engine.store.SnapshotPruner;
 import org.assemblyengine.engine.store.SnapshotStore;
 import org.assemblyengine.engine.store.StoredKind;
+import org.assemblyengine.engine.sync.ServerInfoReader;
 import org.assemblyengine.world.snapshot.SnapshotView;
 
 /// The engine, on one site directory: one method for each operation the command line runs.

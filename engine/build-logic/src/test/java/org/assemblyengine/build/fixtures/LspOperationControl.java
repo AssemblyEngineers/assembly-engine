@@ -76,12 +76,12 @@ public final class LspOperationControl {
     Thread.ofVirtual().start(check);
     check.get();
 
-    Class<?> serversType = Class.forName("org.assemblyengine.engine.store.Servers$Server");
+    Class<?> serversType = Class.forName("org.assemblyengine.engine.sync.Servers$Server");
     Object server =
         serversType
             .getConstructor(int.class, String.class, boolean.class, List.class)
             .newInstance(1, "\n", false, List.of());
-    Class<?> clientType = Class.forName("org.assemblyengine.engine.store.SyncClient");
+    Class<?> clientType = Class.forName("org.assemblyengine.engine.sync.SyncClient");
 
     try {
       clientType

@@ -1,4 +1,4 @@
-package org.assemblyengine.engine.store;
+package org.assemblyengine.engine.sync;
 
 import java.math.BigInteger;
 import java.net.HttpURLConnection;
@@ -24,7 +24,7 @@ import org.assemblyengine.sync.protocol.Route;
 /// /v1/info` with a valid info of its own version, so the version is read first and on its own:
 /// reading the whole info against this engine's version would call an old mod's info invalid, which
 /// does not tell its owner to update the mod. The mod's own version is not read, only its protocol.
-final class ModProtocol {
+public final class ModProtocol {
   private static final String INFO_PATH = "/v1/info";
   private static final Pattern VERSION =
       Pattern.compile("(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)");
@@ -35,7 +35,7 @@ final class ModProtocol {
   /// on. An answer that is not a 200 is mapped as the fetch maps the same answer to its other
   /// requests, and a protocol that is no version, or an info that does not match the one this
   /// engine reads, is an answer the engine does not accept.
-  static Optional<Finding> check(Servers.Server server) throws EngineIoException {
+  public static Optional<Finding> check(Servers.Server server) throws EngineIoException {
     return switch (info(server)) {
       case Outcome.Done<Info> _ -> Optional.empty();
       case Outcome.Refused<Info> refused -> Optional.of(refused.findings().getFirst());

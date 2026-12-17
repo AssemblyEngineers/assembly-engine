@@ -39,7 +39,7 @@ import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.registry.Family;
 import org.assemblyengine.engine.schema.Contents;
 import org.assemblyengine.engine.schema.Tree;
-import org.assemblyengine.engine.store.Servers;
+import org.assemblyengine.engine.sync.Servers;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Equality;

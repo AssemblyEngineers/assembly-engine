@@ -1,4 +1,4 @@
-package org.assemblyengine.engine.store;
+package org.assemblyengine.engine.sync;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;

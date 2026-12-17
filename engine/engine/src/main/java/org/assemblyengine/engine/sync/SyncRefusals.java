@@ -1,4 +1,4 @@
-package org.assemblyengine.engine.store;
+package org.assemblyengine.engine.sync;
 
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
@@ -14,11 +14,11 @@ import org.assemblyengine.sync.protocol.Route;
 /// that carries the status of its code, is the server's refusal under its own code, and any other
 /// answer, a refusal the route does not list, another status or a body that is no refusal, is an
 /// answer the engine does not accept.
-final class SyncRefusals {
+public final class SyncRefusals {
   private SyncRefusals() {}
 
   /// The finding for an answer to the route that is not a 200.
-  static Finding of(SyncAnswer answer, Route route) {
+  public static Finding of(SyncAnswer answer, Route route) {
     if (Refusal.read(answer.body(), route) instanceof Parsed.Accepted<Refusal> accepted
         && accepted.value().code().status() == answer.statusCode()) {
       return new Finding.Plain(Code.SYNC_REFUSED, cause(accepted.value().code()), Place.NONE);

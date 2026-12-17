@@ -1,4 +1,4 @@
-package org.assemblyengine.engine.store;
+package org.assemblyengine.engine.sync;
 
 import java.io.IOException;
 import java.nio.file.Files;

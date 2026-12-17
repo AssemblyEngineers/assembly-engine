@@ -21,7 +21,7 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.plan.directory.BlockFamily;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.registry.Family;
-import org.assemblyengine.engine.store.Servers;
+import org.assemblyengine.engine.sync.Servers;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Info;

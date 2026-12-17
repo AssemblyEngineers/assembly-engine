@@ -10,7 +10,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.plan.core.WorldFaults;
-import org.assemblyengine.engine.store.Servers;
+import org.assemblyengine.engine.sync.Servers;
 import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.Snapshot;
 import org.assemblyengine.world.Coordinates;

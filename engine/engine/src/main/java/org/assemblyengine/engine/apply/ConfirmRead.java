@@ -15,7 +15,7 @@ import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReading;
-import org.assemblyengine.engine.store.Servers;
+import org.assemblyengine.engine.sync.Servers;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Equality;

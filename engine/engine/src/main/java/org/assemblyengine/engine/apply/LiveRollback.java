@@ -15,7 +15,7 @@ import org.assemblyengine.engine.core.RollbackOutcome.LeftCause;
 import org.assemblyengine.engine.core.RollbackOutcome.LeftCell;
 import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.receipt.StoredReceipt;
-import org.assemblyengine.engine.store.Servers;
+import org.assemblyengine.engine.sync.Servers;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;

@@ -1,4 +1,4 @@
-package org.assemblyengine.engine.store;
+package org.assemblyengine.engine.sync;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -31,13 +31,13 @@ import org.jspecify.annotations.Nullable;
 ///
 /// The connection closes with the answer, which is how a reader that stops early cancels the
 /// stream.
-final class SyncStream implements AutoCloseable {
+public final class SyncStream implements AutoCloseable {
   /// What the wait for the next line gave.
-  sealed interface Next permits Line, End {}
+  public sealed interface Next permits Line, End {}
 
   /// A whole line, without its line feed. A class rather than a record, since the bytes are an
   /// array that a record should not hold.
-  static final class Line implements Next {
+  public static final class Line implements Next {
     private final byte[] bytes;
 
     /// Takes ownership of the bytes, which the caller must not change afterwards.
@@ -46,13 +46,13 @@ final class SyncStream implements AutoCloseable {
     }
 
     /// The bytes of the line, which no one may change.
-    byte[] bytes() {
+    public byte[] bytes() {
       return bytes;
     }
   }
 
   /// The body gave no further line.
-  enum End implements Next {
+  public enum End implements Next {
     /// The body ended after a line feed, or before any byte.
     CLOSED,
     /// The connection broke or was reset after a line feed.
@@ -67,7 +67,7 @@ final class SyncStream implements AutoCloseable {
   /// The time a stream may deliver no line, counted from the request and again from the arrival of
   /// each line, before the reader gives up on it. The mod bounds each write it waits for at 60
   /// seconds, and a frame can take it some time to read.
-  static final Duration IDLE = Duration.ofMinutes(10);
+  public static final Duration IDLE = Duration.ofMinutes(10);
 
   private final HttpClient client;
   private final Duration idle;
@@ -96,8 +96,8 @@ final class SyncStream implements AutoCloseable {
   /// Sends `POST` of a canonical JSON body to a route's path and waits for the status line, for at
   /// most `idle` from the request, or gives nothing when it has not come. A failure before that
   /// names the address.
-  static Optional<SyncStream> open(Servers.Server server, String path, byte[] body, Duration idle)
-      throws EngineIoException {
+  public static Optional<SyncStream> open(
+      Servers.Server server, String path, byte[] body, Duration idle) throws EngineIoException {
     String shown = SyncClient.LOOPBACK + server.port() + path;
     HttpRequest request =
         HttpRequest.newBuilder(URI.create(shown))
@@ -160,7 +160,7 @@ final class SyncStream implements AutoCloseable {
   }
 
   /// The HTTP status of the answer.
-  int statusCode() {
+  public int statusCode() {
     return answer().statusCode();
   }
 
@@ -175,7 +175,7 @@ final class SyncStream implements AutoCloseable {
 
   /// The whole body of an answer that is not a stream, which a refusal is, read for at most the
   /// time allowed for a line.
-  byte[] body() throws EngineIoException {
+  public byte[] body() throws EngineIoException {
     try {
       CompletableFuture<byte[]> whole = new CompletableFuture<>();
       Thread.ofVirtual()
@@ -213,7 +213,7 @@ final class SyncStream implements AutoCloseable {
   ///
   /// @throws InterruptedException when the calling thread is interrupted, which it leaves to the
   ///   caller to restore
-  Next next() throws InterruptedException {
+  public Next next() throws InterruptedException {
     if (pump == null) {
       pump = Thread.ofVirtual().start(this::pump);
     }

@@ -5,7 +5,7 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
-import org.assemblyengine.engine.store.Servers;
+import org.assemblyengine.engine.sync.Servers;
 
 /// What apply, rollback and fidelity sampling share about the servers they talk to: how long a
 /// request stays acceptable, and the refusal of a sandbox that is really a live server. It lives

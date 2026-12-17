@@ -16,7 +16,7 @@ record LspObservedOperation(String type, String method) {
           new LspObservedOperation("org.assemblyengine.engine.apply.Rollbacker", "rollBack"),
           new LspObservedOperation("org.assemblyengine.engine.apply.Rollbacker", "rollBackStages"),
           new LspObservedOperation("org.assemblyengine.engine.apply.Verifier", "verify"),
-          new LspObservedOperation("org.assemblyengine.engine.store.SyncClient", "send"));
+          new LspObservedOperation("org.assemblyengine.engine.sync.SyncClient", "send"));
   private static final List<String> TARGET_TYPES =
       TARGETS.stream().map(LspObservedOperation::type).distinct().toList();
 

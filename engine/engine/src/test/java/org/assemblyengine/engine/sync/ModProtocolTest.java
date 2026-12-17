@@ -1,4 +1,4 @@
-package org.assemblyengine.engine.store;
+package org.assemblyengine.engine.sync;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -16,6 +16,8 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.core.SnapshotBox;
+import org.assemblyengine.engine.store.SnapshotStore;
+import org.assemblyengine.engine.store.StreamingMod;
 import org.assemblyengine.sync.protocol.Info;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

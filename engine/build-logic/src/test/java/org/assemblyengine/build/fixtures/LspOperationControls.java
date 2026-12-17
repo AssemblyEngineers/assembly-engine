@@ -23,7 +23,7 @@ final class LspOperationControls {
           "org.assemblyengine.engine.apply.Rollbacker#rollBack",
           "org.assemblyengine.engine.apply.Rollbacker#rollBackStages",
           "org.assemblyengine.engine.apply.Verifier#verify",
-          "org.assemblyengine.engine.store.SyncClient#send",
+          "org.assemblyengine.engine.sync.SyncClient#send",
           "org.assemblyengine.engine.Engine#check@virtual");
 
   private LspOperationControls() {}

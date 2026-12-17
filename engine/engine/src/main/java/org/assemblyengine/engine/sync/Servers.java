@@ -1,4 +1,4 @@
-package org.assemblyengine.engine.store;
+package org.assemblyengine.engine.sync;
 
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
