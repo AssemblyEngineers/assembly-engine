@@ -130,6 +130,10 @@ final class DropHandoff {
     stage = Stage.BETWEEN_GROUPS;
     if (added == items.size()) {
       stage = Stage.OVER;
+      // A transaction that held nothing announced nothing, so it has nothing to close off.
+      if (items.isEmpty()) {
+        return;
+      }
       log.log(
           Level.INFO,
           "Transaction "

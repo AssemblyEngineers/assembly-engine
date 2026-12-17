@@ -17,6 +17,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import org.assemblyengine.sync.core.HeldDropRefused;
 import org.assemblyengine.sync.core.ItemDrops;
 import org.assemblyengine.sync.protocol.ChunkPos;
 import org.assemblyengine.sync.protocol.Content;
@@ -238,10 +239,10 @@ final class CellAccess {
       return;
     }
     List<ItemEntity> added = items.subList(0, count);
-    for (ItemEntity item : added) {
+    for (int i = 0; i < added.size(); i++) {
       // A duplicate UUID can belong to another entity, so a refusal cannot confirm this handoff.
-      if (!level.addFreshEntity(item)) {
-        throw new IllegalStateException("the game refused a held item entity");
+      if (!level.addFreshEntity(added.get(i))) {
+        throw new HeldDropRefused(i);
       }
     }
     added.clear();

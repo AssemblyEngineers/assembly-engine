@@ -37,6 +37,7 @@ import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.level.chunk.LevelChunk;
+import org.assemblyengine.sync.core.HeldDropRefused;
 import org.assemblyengine.sync.core.ItemDrops;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Position;
@@ -490,7 +491,8 @@ class CellAccessTest {
 
     write(cells, level, support, AIR, ItemDrops.HOLD);
 
-    assertThrows(IllegalStateException.class, () -> cells.releaseHeld(level, drops.size()));
+    var refused = assertThrows(HeldDropRefused.class, () -> cells.releaseHeld(level, drops.size()));
+    assertEquals(accepted, refused.added());
     assertEquals(drops.subList(0, accepted + 1), attempts);
     assertEquals(drops.subList(0, accepted), level.dropped);
     assertEquals(List.of(chunk(0, 0), chunk(0, 0), chunk(0, 0)), cells.heldChunks(level));

@@ -103,6 +103,20 @@ class HeldDropsReportTest {
     }
   }
 
+  /// Most transactions make the game drop nothing, so they must not fill the log.
+  @Test
+  void aTransactionThatHoldsNoItemLogsNothingAboutItems() {
+    TransactionRequest request = request();
+    FakeGame game = TxFixtures.stoneUnder(TxFixtures.game(), request);
+    try (var mod = Harness.droppingItems(game)) {
+      mod.post(request);
+      game.tickUntil(() -> ended(mod));
+
+      assertInstanceOf(Progress.Done.class, mod.state(KEY).progress());
+      assertEquals(List.of(), mod.log.lines());
+    }
+  }
+
   @Test
   void anItemTheGameRefusesIsCountedRefusedAndTheOnesAfterItNeverGiven() {
     TransactionRequest request = request();
