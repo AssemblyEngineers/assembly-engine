@@ -124,9 +124,11 @@ public interface GameAccess {
   /// have added them, and goes on holding the rest. Every chunk of the first `count` entries of
   /// [#heldDropChunks] MUST be retained, with its entities loaded.
   ///
-  /// A normal return confirms the entire group was added. If the game throws, some entities may
-  /// already have been handed off and may still appear in [#heldDropChunks]. The core cannot retry
-  /// this call after a throw.
+  /// A normal return confirms the entire group was added. When the game refuses an entity, the
+  /// adapter throws [HeldDropRefused] at once, counting the entities of the group the game added
+  /// before it. Any other throw confirms nothing: some entities may already have been handed off
+  /// and may still appear in [#heldDropChunks]. The core never calls this again after a throw, so
+  /// no entity is added twice.
   void releaseHeldDrops(String dimension, int count);
 
   /// Forgets the item entities held in a dimension, so none of them is ever added.

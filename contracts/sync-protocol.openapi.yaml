@@ -1321,6 +1321,26 @@ components:
           transaction ends `failed` it MUST add none of them, whichever batch the game would
           have added them in. A stop before the mod adds the held entities loses them.
           [R-SYNC-138]
+        - When `transaction_item_drops` is true, the mod MUST give the game each held entity at
+          most once. It MUST NOT give one again after the game threw or refused while adding
+          entities, after the server began to stop, or after a restart, so an entity is never
+          added twice, and one the game did not take is lost. [R-SYNC-305]
+        - When `transaction_item_drops` is true and the mod stops giving the game the held
+          entities of a transaction before the game has confirmed adding all of them, it MUST
+          write one warning to the server log that names the transaction's key and dimension,
+          counts the entities it held, the ones the game confirmed it added, the ones the game
+          refused, the ones the mod gave the game without the game confirming either, and the
+          ones the mod never gave the game, and names the chunks of the entities not confirmed
+          added, at most 64, ascending by cz and then by cx, with the count of the rest. An entity
+          whose outcome the game did not confirm MUST NOT be counted as added or as refused. When
+          the server stops before the mod has seen the `done` state confirmed durable, the
+          warning MUST say the entities are lost only if the transaction reads `done` after the
+          restart, since a transaction that reads `failed` was restored and owes none. A server
+          that ends without a controlled stop writes no warning, and the next start reads `done`
+          and cannot tell that entities were held. So once a transaction's last batch is
+          written, the mod MUST write a line to the server log that counts the entities it holds,
+          and once the game has added all of them, a line that says so: a log with the first and
+          not the second shows the loss. [R-SYNC-306]
         - When the game throws from inside the mod's write of a cell of a batch, the mod MUST
           use, in the definition above and in `R-SYNC-101`, the content a cell holds once the game
           has thrown in place of its content once the mod has written the batch's last cell. So
