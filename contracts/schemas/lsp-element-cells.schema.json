@@ -21,7 +21,8 @@
         "z": {"type": "integer"},
         "length": {"type": "integer", "minimum": 1},
         "role": {"enum": ["write", "clear", "adopt"]},
-        "block": {"type": "string", "minLength": 1}
+        "block": {"type": "string", "minLength": 1},
+        "takenBy": {"type": "string", "minLength": 1}
       },
       "allOf": [
         {"if": {"properties": {"role": {"const": "adopt"}}}, "then": {"not": {"required": ["block"]}}},

@@ -75,6 +75,50 @@ class CheckpointCodecTest {
     assertTrue(back.authoring().isEmpty());
   }
 
+  /// A checkpoint of one lowered element with no members, holding the runs.
+  private static BoundSnapshot withRuns(List<CellRuns.Run> runs) {
+    var at = new Place.Position("a.ae", 1, 1);
+    var element =
+        new EditorResult.Element(
+            "wall", "cells", "kernel", at, at, at, at, Optional.empty(), Optional.empty());
+    return new BoundSnapshot(
+        "snap",
+        Map.of("a.ae", 1),
+        Map.of("a.ae", new EditorResult.Source(new byte[] {1})),
+        List.of(new BoundSnapshot.Entry(element, Optional.of(runs))));
+  }
+
+  @Test
+  void aTakenRunKeepsItsTakingElementAndOtherRunsKeepTheirBytes() {
+    var stone = Optional.of("minecraft:stone");
+    var plain = new CellRuns.Run(0, 0, 0, 2, EditorResult.Role.WRITE, stone, Optional.empty());
+    var taken =
+        new CellRuns.Run(2, 0, 0, 2, EditorResult.Role.WRITE, stone, Optional.of("doorway"));
+    var snapshot = withRuns(List.of(plain, taken));
+
+    var encoded = CheckpointCodec.write(snapshot);
+    String bytes = new String(CanonicalJson.write(encoded), StandardCharsets.UTF_8);
+
+    assertEquals(1, bytes.split("takenBy", -1).length - 1);
+    assertTrue(bytes.contains("\"takenBy\":\"doorway\""));
+    var back = CheckpointCodec.read(encoded);
+    assertEquals(List.of(plain, taken), back.elements().getFirst().runs().orElseThrow());
+  }
+
+  @Test
+  void aRunWrittenBeforeTakenByExistedReadsWithNoTakingElement() {
+    var run = new CellRuns.Run(0, 0, 0, 2, EditorResult.Role.WRITE, Optional.of("minecraft:stone"));
+    var snapshot = withRuns(List.of(run));
+
+    var back = CheckpointCodec.read(CheckpointCodec.write(snapshot));
+
+    assertEquals(
+        Optional.empty(), back.elements().getFirst().runs().orElseThrow().getFirst().takenBy());
+    assertFalse(
+        new String(CanonicalJson.write(CheckpointCodec.write(snapshot)), StandardCharsets.UTF_8)
+            .contains("takenBy"));
+  }
+
   @Test
   void retainedKindsDistinguishKnownSolvedDeclarationsFromLegacyOmissions() {
     var known =

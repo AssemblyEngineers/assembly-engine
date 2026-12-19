@@ -128,6 +128,11 @@ public final class Composition {
   /// How each cell that two or more elements set composes.
   private final SortedMap<Position, Outcome> shared = new TreeMap<>(BOTTOM_UP);
 
+  /// For each element that loses a cell to an element written later in the same design file, the
+  /// cell and the winner's name, by the loser's name.
+  private final SortedMap<String, SortedMap<Position, String>> taken =
+      new TreeMap<>(CodePointOrder.INSTANCE);
+
   /// The block of each `cells` element, by the element's name.
   private final SortedMap<String, Block> blocks = new TreeMap<>(CodePointOrder.INSTANCE);
 
@@ -179,6 +184,13 @@ public final class Composition {
   /// than two elements set has no entry.
   public SortedMap<Position, Outcome> shared() {
     return shared;
+  }
+
+  /// For each element, the cells it sets that an element written later in the same design file
+  /// takes, with the name of that element. Only losses by source order are here, not a cell lost to
+  /// a setter of higher standing.
+  public SortedMap<String, SortedMap<Position, String>> taken() {
+    return Collections.unmodifiableSortedMap(taken);
   }
 
   /// The causes of `AE3004` of each element that contends in a conflict, by the element's name.
@@ -377,7 +389,7 @@ public final class Composition {
 
     setters.forEach((at, set) -> {
       if (set.size() > 1) {
-        shared.put(at, outcome(set));
+        shared.put(at, outcome(at, set));
       }
     });
   }
@@ -404,7 +416,7 @@ public final class Composition {
   }
 
   /// How a cell that the elements set composes, noting each contender of a conflict.
-  private Outcome outcome(List<Setter> setters) {
+  private Outcome outcome(Position at, List<Setter> setters) {
     Standing top =
         setters.stream().map(Setter::standing).max(Comparator.naturalOrder()).orElseThrow();
     List<Setter> contenders =
@@ -419,11 +431,11 @@ public final class Composition {
       case ENVELOPE, FIRM_EARTH ->
           contenders.stream().allMatch(s -> s.content().equals(first.content()))
               ? new Outcome.Won(first, List.of())
-              : latest(contenders).orElseGet(() -> conflict(contenders, top));
+              : latest(at, contenders).orElseGet(() -> conflict(contenders, top));
       case STRUCTURE ->
           merged(contenders)
               .or(() -> overlay(contenders))
-              .or(() -> latest(contenders))
+              .or(() -> latest(at, contenders))
               .orElseGet(() -> conflict(contenders, top));
     };
   }
@@ -432,8 +444,12 @@ public final class Composition {
   /// the one written last takes it alone and the others lose it without a finding. Empty when a
   /// contender has no known place or the places are in more than one file, which conflict.
   ///
+  /// Each contender that loses the cell is recorded as taken by the winner. The result, when
+  /// present, is the cell's outcome, so every loss recorded here is final.
+  ///
+  /// @param at the cell
   /// @param contenders the cell's contenders of the highest standing, by name
-  private Optional<Outcome> latest(List<Setter> contenders) {
+  private Optional<Outcome> latest(Position at, List<Setter> contenders) {
     var found = new ArrayList<Map.Entry<Setter, Place.Position>>();
     String path = null;
     for (Setter contender : contenders) {
@@ -452,7 +468,15 @@ public final class Composition {
     boolean unique =
         found.stream().filter(e -> SOURCE_ORDER.compare(e.getValue(), last.getValue()) == 0).count()
             == 1;
-    return unique ? Optional.of(new Outcome.Won(last.getKey(), List.of())) : Optional.empty();
+    if (!unique) return Optional.empty();
+
+    String winner = last.getKey().name();
+    for (Setter contender : contenders) {
+      if (!contender.name().equals(winner)) {
+        taken.computeIfAbsent(contender.name(), _ -> new TreeMap<>(BOTTOM_UP)).put(at, winner);
+      }
+    }
+    return Optional.of(new Outcome.Won(last.getKey(), List.of()));
   }
 
   /// The cell for overlays of several elements that merge: they are of one block whose family

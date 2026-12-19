@@ -516,7 +516,8 @@ final class EditorProjection {
                             EditorResult.Role.valueOf(cell.role().name()),
                             cell.role() == EditorCells.Role.ADOPT
                                 ? Optional.empty()
-                                : Optional.of(cell.block())))
+                                : Optional.of(cell.block()),
+                            cell.takenBy()))
                     .toList());
     return new EditorResult.Element(
         element.name(),

@@ -23,26 +23,40 @@ public final class CellRuns {
         Run previous = runs.removeLast();
         runs.add(previous.extend());
       } else {
-        runs.add(new Run(cell.x(), cell.y(), cell.z(), 1, cell.role(), cell.block()));
+        runs.add(
+            new Run(cell.x(), cell.y(), cell.z(), 1, cell.role(), cell.block(), cell.takenBy()));
       }
     }
     return List.copyOf(runs);
   }
 
-  /// A contiguous sequence of cells with one action and block.
-  public record Run(long x, long y, long z, long length, Role role, Optional<String> block) {
+  /// A contiguous sequence of cells with one action, block and taking element, if any.
+  public record Run(
+      long x,
+      long y,
+      long z,
+      long length,
+      Role role,
+      Optional<String> block,
+      Optional<String> takenBy) {
+    /// A run no later element takes.
+    public Run(long x, long y, long z, long length, Role role, Optional<String> block) {
+      this(x, y, z, length, role, block, Optional.empty());
+    }
+
     /// Checks adjacency without wrapping the coordinate at the edge of its range.
     private boolean continuesWith(Cell cell) {
       return y == cell.y()
           && z == cell.z()
           && role == cell.role()
           && block.equals(cell.block())
+          && takenBy.equals(cell.takenBy())
           && x <= Long.MAX_VALUE - length
           && x + length == cell.x();
     }
 
     private Run extend() {
-      return new Run(x, y, z, length + 1, role, block);
+      return new Run(x, y, z, length + 1, role, block, takenBy);
     }
   }
 }

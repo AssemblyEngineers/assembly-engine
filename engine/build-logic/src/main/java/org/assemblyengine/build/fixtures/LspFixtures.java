@@ -105,7 +105,8 @@ final class LspFixtures {
       }
       if (end == start
           && previous.path("role").equals(next.path("role"))
-          && previous.path("block").equals(next.path("block"))) {
+          && previous.path("block").equals(next.path("block"))
+          && previous.path("takenBy").equals(next.path("takenBy"))) {
         return MERGEABLE;
       }
       return VALID;

@@ -308,14 +308,17 @@ public final class CheckpointCodec {
 
   /// A run of cells: where it starts, its length, its action and its block or null.
   private static JsonValue run(CellRuns.Run run) {
-    return new JsonObject(
-        Map.of(
-            "block", run.block().<JsonValue>map(JsonString::new).orElse(JsonNull.NULL),
-            "length", new JsonInteger(run.length()),
-            "role", new JsonString(run.role().name().toLowerCase(Locale.ROOT)),
-            "x", new JsonInteger(run.x()),
-            "y", new JsonInteger(run.y()),
-            "z", new JsonInteger(run.z())));
+    var members = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
+    members.put("block", run.block().<JsonValue>map(JsonString::new).orElse(JsonNull.NULL));
+    members.put("length", new JsonInteger(run.length()));
+    members.put("role", new JsonString(run.role().name().toLowerCase(Locale.ROOT)));
+    members.put("x", new JsonInteger(run.x()));
+    members.put("y", new JsonInteger(run.y()));
+    members.put("z", new JsonInteger(run.z()));
+    // Written only when a later element takes the run, so checkpoints of other designs keep their
+    // bytes.
+    run.takenBy().ifPresent(by -> members.put("takenBy", new JsonString(by)));
+    return new JsonObject(members);
   }
 
   // Reading what the front hands back.
@@ -675,7 +678,8 @@ public final class CheckpointCodec {
         whole(run, "z"),
         whole(run, "length"),
         EditorResult.Role.valueOf(text(run, "role").toUpperCase(Locale.ROOT)),
-        nullable(run, "block").map(CheckpointCodec::string));
+        nullable(run, "block").map(CheckpointCodec::string),
+        Optional.ofNullable(run.members().get("takenBy")).map(CheckpointCodec::string));
   }
 
   /// A member the seed must have.

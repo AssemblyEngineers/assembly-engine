@@ -6,6 +6,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
+import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorQuery.HoverDoc;
@@ -502,6 +504,7 @@ final class HoverDocs {
             "Its cells are not known: lowering needs a stored snapshot and registry, and one or both are not selected or usable.");
       }
     }
+    cells += takenSentences(bound.flatMap(EditorResult.Element::cells).orElse(List.of()), path);
     var doc =
         new HoverDoc(
             block.kind().spelling() + " " + name,
@@ -511,6 +514,23 @@ final class HoverDocs {
             notes,
             List.of());
     return Optional.of(new EditorQuery.Hover(doc, range(path, token.start(), token.end())));
+  }
+
+  /// One sentence for each element written later in the same file that takes some of the element's
+  /// cells, in code point order of the taking element's name. Empty when no cell is taken.
+  private static String takenSentences(List<EditorResult.Cell> cells, String path) {
+    var counts = new TreeMap<String, Long>(CodePointOrder.INSTANCE);
+    cells.forEach(cell -> cell.takenBy().ifPresent(by -> counts.merge(by, 1L, Long::sum)));
+    var text = new StringBuilder();
+    counts.forEach((by, count) ->
+        text.append(" `")
+            .append(by)
+            .append("`, written later in `")
+            .append(path)
+            .append("`, takes ")
+            .append(count)
+            .append(" of its cells."));
+    return text.toString();
   }
 
   /// A component's registered kind of a name.

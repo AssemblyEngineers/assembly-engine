@@ -1,0 +1,6 @@
+{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-32"]}},"rootUri":"file:///site"}}
+{"jsonrpc":"2.0","method":"initialized","params":{}}
+{"id":2,"jsonrpc":"2.0","method":"ae/elements"}
+{"id":3,"jsonrpc":"2.0","method":"ae/elementCells","params":{"path":"wall.ae","snapshot":"282dc2071fd110bdf02348e7e91d009f091db6be1d47c77203169e0a296faad4","start":{"character":0,"line":0}}}
+{"id":4,"jsonrpc":"2.0","method":"ae/elementCells","params":{"path":"wall.ae","snapshot":"282dc2071fd110bdf02348e7e91d009f091db6be1d47c77203169e0a296faad4","start":{"character":0,"line":1}}}
+{"id":5,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":8,"line":0},"textDocument":{"uri":"file:///site/wall.ae"}}}

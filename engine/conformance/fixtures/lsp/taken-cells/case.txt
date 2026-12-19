@@ -1,0 +1,1 @@
+Two elements in one design file contend for two cells. The one written later takes them: the reply for the earlier element marks the runs it loses with the later element and sums them in the element list, and its hover says so, while the later element carries no mark. This case verifies `R-LSP-22`, `R-LSP-23`, `R-LSP-25` and `R-LSP-26`.

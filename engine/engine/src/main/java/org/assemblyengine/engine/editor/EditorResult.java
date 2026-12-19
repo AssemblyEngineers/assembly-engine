@@ -799,6 +799,13 @@ public record EditorResult(
     ADOPT
   }
 
-  /// A cell's coordinates, action and block id, absent for an adoption.
-  public record Cell(long x, long y, long z, Role role, Optional<String> block) {}
+  /// A cell's coordinates, action and block id, absent for an adoption, and the name of the element
+  /// written later in the same design file that takes the cell, when one does.
+  public record Cell(
+      long x, long y, long z, Role role, Optional<String> block, Optional<String> takenBy) {
+    /// A cell no later element takes.
+    public Cell(long x, long y, long z, Role role, Optional<String> block) {
+      this(x, y, z, role, block, Optional.empty());
+    }
+  }
 }

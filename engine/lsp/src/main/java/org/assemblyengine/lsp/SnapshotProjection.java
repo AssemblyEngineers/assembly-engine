@@ -381,6 +381,7 @@ final class SnapshotProjection {
     result.put("path", new JsonString(path));
     result.put("range", range);
     result.put("lowered", entry.runs().isPresent() ? JsonBoolean.TRUE : JsonBoolean.FALSE);
+    taken(entry).ifPresent(taken -> result.put("taken", taken));
     element.box().ifPresent(box -> result.put("box", box(box)));
     return new JsonObject(result);
   }
@@ -425,6 +426,25 @@ final class SnapshotProjection {
     result.put("length", new JsonInteger(run.length()));
     result.put("role", new JsonString(role));
     run.block().ifPresent(block -> result.put("block", new JsonString(block)));
+    run.takenBy().ifPresent(by -> result.put("takenBy", new JsonString(by)));
     return new JsonObject(result);
+  }
+
+  /// The elements that take this element's cells and how many each takes, in code point order of
+  /// name, or none when the element is not lowered or loses no cell.
+  private static Optional<JsonValue> taken(BoundSnapshot.Entry entry) {
+    var counts = new TreeMap<String, Long>(CodePointOrder.INSTANCE);
+    entry
+        .runs()
+        .ifPresent(runs ->
+            runs.forEach(
+                run -> run.takenBy().ifPresent(by -> counts.merge(by, run.length(), Long::sum))));
+    if (counts.isEmpty()) return Optional.empty();
+
+    var rows = new java.util.ArrayList<JsonValue>();
+    counts.forEach((by, cells) ->
+        rows.add(
+            new JsonObject(Map.of("by", new JsonString(by), "cells", new JsonInteger(cells)))));
+    return Optional.of(new JsonArray(rows));
   }
 }

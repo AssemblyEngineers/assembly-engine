@@ -27,7 +27,7 @@ public sealed interface Lowered permits Lowered.Unresolved, Lowered.Composed {
   Site.Extension element();
 
   /// The elements among those given that set cells, in the order given.
-  static List<Composed> composed(List<Lowered> lowered) {
+  public static List<Composed> composed(List<Lowered> lowered) {
     var composed = new ArrayList<Composed>();
     for (Lowered element : lowered) {
       if (element instanceof Composed set) {

@@ -2,6 +2,7 @@ package org.assemblyengine.lsp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -304,6 +305,69 @@ class SnapshotProjectionTest {
         (JsonObject) ((JsonArray) effectiveGroup.members().get("members")).elements().getFirst();
     assertEquals(new JsonInteger(3), written.members().get("effectiveValue"));
     assertEquals(new JsonString("written"), written.members().get("valueSource"));
+  }
+
+  @Test
+  void projectsWhichElementsTakeCellsAndOmitsTheKeysWhenNoneDo() {
+    var start = new Place.Position("site.ae", 1, 3);
+    var end = new Place.Position("site.ae", 1, 5);
+    var element =
+        new Element(
+            "wall",
+            "cells",
+            "kernel",
+            start,
+            end,
+            start,
+            end,
+            Optional.of(new Box(0, 0, 0, 5, 0, 0)),
+            Optional.empty());
+    var stone = Optional.of("minecraft:stone");
+    var runs =
+        List.of(
+            new CellRuns.Run(0, 0, 0, 1, Role.WRITE, stone, Optional.empty()),
+            new CellRuns.Run(1, 0, 0, 2, Role.WRITE, stone, Optional.of("gate")),
+            new CellRuns.Run(3, 0, 0, 1, Role.WRITE, stone, Optional.empty()),
+            new CellRuns.Run(4, 0, 0, 1, Role.WRITE, stone, Optional.of("arch")),
+            new CellRuns.Run(5, 0, 0, 1, Role.WRITE, stone, Optional.of("gate")));
+    var source = new Source("cells wall {}".getBytes(StandardCharsets.UTF_8));
+    BoundSnapshot withLosses =
+        new BoundSnapshot(
+            "retained",
+            Map.of("site.ae", 2),
+            Map.of("site.ae", source),
+            List.of(new BoundSnapshot.Entry(element, Optional.of(runs))));
+    BoundSnapshot withoutLosses =
+        new BoundSnapshot(
+            "retained",
+            Map.of("site.ae", 2),
+            Map.of("site.ae", source),
+            List.of(new BoundSnapshot.Entry(element, Optional.of(List.of(runs.getFirst())))));
+
+    String elements =
+        new String(
+            CanonicalJson.write(
+                SnapshotProjection.elements(withLosses, Encoding.UTF16, Freshness.CURRENT)),
+            StandardCharsets.UTF_8);
+    String plain =
+        new String(
+            CanonicalJson.write(
+                SnapshotProjection.elements(withoutLosses, Encoding.UTF16, Freshness.CURRENT)),
+            StandardCharsets.UTF_8);
+    String cells =
+        new String(
+            CanonicalJson.write(
+                SnapshotProjection.cells(
+                    withLosses, withLosses.elements().getFirst(), Freshness.CURRENT)),
+            StandardCharsets.UTF_8);
+
+    assertTrue(
+        elements.contains(
+            "\"taken\":[{\"by\":\"arch\",\"cells\":1},{\"by\":\"gate\",\"cells\":3}]"),
+        elements);
+    assertFalse(plain.contains("taken"), plain);
+    assertTrue(cells.contains("\"takenBy\":\"gate\""), cells);
+    assertEquals(2, cells.split("\"takenBy\":\"gate\"", -1).length - 1);
   }
 
   @Test

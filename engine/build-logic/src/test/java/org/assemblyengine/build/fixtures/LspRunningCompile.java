@@ -454,9 +454,12 @@ final class LspRunningCompile {
         """
         {"component":"kernel","kind":"cells","lowered":true,"name":"%s","path":"%s",
          "box":{"min":[%d,0,1],"max":[%d,0,1]},
-         "range":{"start":{"line":%d,"character":0},"end":{"line":%d,"character":1}}}
+         "range":{"start":{"line":%d,"character":0},"end":{"line":%d,"character":1}}%s}
         """;
-    return JSON.readTree(template.formatted(name, path, x, x, line, line + 3));
+    // The later of two elements that set the same cell in one file takes it from the earlier.
+    String taken =
+        name.equals("obsolete_b") ? ",\"taken\":[{\"by\":\"obsolete_conflict\",\"cells\":1}]" : "";
+    return JSON.readTree(template.formatted(name, path, x, x, line, line + 3, taken));
   }
 
   /// Establishes an independently identified disk baseline before opening any overlay.

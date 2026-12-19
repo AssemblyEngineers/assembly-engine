@@ -269,6 +269,61 @@ class EditorCellsTest {
     assertEquals(List.of(), cells.get("empty"));
   }
 
+  private static Site.Element row(String name, int line, String block, long from, long to) {
+    return new Site.Element(
+        name,
+        new Place.Position("wall.ae", line, 1),
+        new Box(new Position(from, 0, 4), new Position(to, 0, 4)),
+        block,
+        false);
+  }
+
+  @Test
+  void cellsALaterElementInTheSameFileTakesCarryItsName() {
+    var wall = row("wall", 1, "minecraft:stone", 2, 9);
+    var doorway = row("doorway", 8, "minecraft:air", 5, 6);
+
+    var cells =
+        EditorCells.of(
+            PlanData.site(wall, doorway),
+            List.of(),
+            PlanData.airChunk(),
+            PlanData.registry(),
+            FamilyDeclarations.NONE);
+
+    for (var cell : cells.get("wall")) {
+      boolean taken = cell.at().x() == 5 || cell.at().x() == 6;
+      assertEquals(taken ? Optional.of("doorway") : Optional.empty(), cell.takenBy());
+      assertEquals(EditorCells.Role.WRITE, cell.role());
+      assertEquals("minecraft:stone", cell.block());
+    }
+    assertEquals(8, cells.get("wall").size());
+    assertTrue(cells.get("doorway").stream().allMatch(cell -> cell.takenBy().isEmpty()));
+  }
+
+  @Test
+  void anElementWithAnInvalidStateThatAnotherTakesStillGivesCells() {
+    var tuft =
+        new Site.Element(
+            "tuft",
+            new Place.Position("wall.ae", 1, 1),
+            new Box(new Position(0, 0, 0), new Position(1, 0, 0)),
+            "minecraft:tall_grass",
+            false,
+            new TreeMap<>(Map.of("half", "x".repeat(65))));
+    var later = row("later", 5, "minecraft:stone", 1, 1);
+
+    var cells =
+        EditorCells.of(
+            PlanData.site(tuft, later),
+            List.of(),
+            PlanData.airChunk(),
+            PlanData.registry(),
+            FamilyDeclarations.NONE);
+
+    assertEquals(2, cells.get("tuft").size());
+  }
+
   @Test
   void anElementWithAStateTheSyncProtocolRefusesStillGivesCells() {
     // A property value of 65 characters is no state, and building content from it would throw.
