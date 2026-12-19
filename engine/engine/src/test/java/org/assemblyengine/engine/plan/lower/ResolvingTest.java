@@ -867,7 +867,7 @@ class ResolvingTest {
   @Test
   void aReadIsNotUnseenForTheCellsOfItsOwnElementOrOfOneItDependsOn() {
     // `s` sets stone on a cell its read passes. `e` depends on `p` and `q`, which set one cell to
-    // stone and to air, and its read takes the air of `q`, resolved last.
+    // air and to stone, and its read takes the stone of `q`, resolved last, which takes the cell.
     Map<String, Lowered> lowered =
         lower(
             Map.of(
@@ -875,6 +875,27 @@ class ResolvingTest {
                 List.of(
                     new Form.Stamp(
                         below(at(4, 9, 0)), 0, Map.of(new Position(0, 3, 0), STONE_PART))),
+                "p",
+                List.of(new Form.Clear(box(6, 5, 0, 6, 5, 0)), mark("m", at(6, 5, 0))),
+                "q",
+                List.of(new Form.Solid(box(6, 5, 0, 6, 5, 0), STONE_PART), mark("m", at(6, 5, 0))),
+                "e",
+                List.of(
+                    mark("top", below(at(6, 9, 0))),
+                    mark("p", named("p", "m")),
+                    mark("q", named("q", "m")))));
+
+    assertEquals(Map.of(new Position(4, 4, 0), "minecraft:stone"), blocks(lowered.get("s")));
+    assertEquals(Map.of(), blocks(lowered.get("e")));
+  }
+
+  @Test
+  void aReadThatTookTheAirOfADependencyIsUnseenWhenAnotherDependencyTakesTheCellWithStone() {
+    // The same, but `p` sets stone and `q` air: the read takes the air of `q`, resolved last, and
+    // the stone of `p` takes the cell, so the read stands on ground that is not there.
+    Map<String, Lowered> lowered =
+        lower(
+            Map.of(
                 "p",
                 List.of(new Form.Solid(box(6, 5, 0, 6, 5, 0), STONE_PART), mark("m", at(6, 5, 0))),
                 "q",
@@ -885,8 +906,7 @@ class ResolvingTest {
                     mark("p", named("p", "m")),
                     mark("q", named("q", "m")))));
 
-    assertEquals(Map.of(new Position(4, 4, 0), "minecraft:stone"), blocks(lowered.get("s")));
-    assertEquals(Map.of(), blocks(lowered.get("e")));
+    assertEquals(Set.of(Cause.UNSEEN_GROUND), causes(lowered.get("e")));
   }
 
   @Test

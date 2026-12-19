@@ -4,6 +4,7 @@ import static org.assemblyengine.world.Coordinates.BOTTOM_UP;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -435,17 +436,38 @@ final class Settler {
     return false;
   }
 
-  /// The elements that depend on an element, directly or through others.
-  private static SortedSet<String> dependents(
-      String element, SortedMap<String, SortedSet<String>> dependencies) {
-    var found = new TreeSet<String>(CodePointOrder.INSTANCE);
-    for (String name : dependencies.keySet()) {
-      if (through(name, dependencies).contains(element)) {
-        found.add(name);
-      }
+  /// What each element depends on, directly or through others, worked out the first time something
+  /// asks and kept for the rest of the plan, so an element no cell question reaches costs nothing.
+  static final class Reach {
+    private final SortedMap<String, SortedSet<String>> dependencies;
+    private final Map<String, SortedSet<String>> closures = new TreeMap<>();
+    private int built;
+
+    Reach(SortedMap<String, SortedSet<String>> dependencies) {
+      this.dependencies = dependencies;
     }
 
-    return found;
+    /// Whether `element` depends on `other`, directly or through others.
+    boolean dependsOn(String element, String other) {
+      // A `cells` element is no extension element and depends on nothing.
+      if (!dependencies.containsKey(element)) {
+        return false;
+      }
+
+      return closures
+          .computeIfAbsent(
+              element,
+              name -> {
+                built++;
+                return through(name, dependencies);
+              })
+          .contains(other);
+    }
+
+    /// How many closures were built, which a test of the cost of a plan counts.
+    int built() {
+      return built;
+    }
   }
 
   /// The elements an element depends on, directly or through others.
@@ -490,6 +512,7 @@ final class Settler {
       Settling settling, SortedMap<String, SortedSet<String>> dependencies) {
     var failed = new TreeSet<String>(CodePointOrder.INSTANCE);
     Composition composition = settledComposition(settling.resolutions());
+    var reach = new Reach(dependencies);
 
     for (String name : settling.order()) {
       Cause cause;
@@ -499,12 +522,7 @@ final class Settler {
         // Propagate the terminal failure to dependents before checking unseen ground.
         failed.add(name);
         continue;
-      } else if (unseen(
-          name,
-          through(name, dependencies),
-          dependents(name, dependencies),
-          settling.resolutions(),
-          composition)) {
+      } else if (unseen(name, reach, settling.resolutions(), composition)) {
         cause = Cause.UNSEEN_GROUND;
         // A dependency that fails afterward, in the composed recheck, replaces this cause.
         settling.ownCause().add(name);
@@ -531,14 +549,10 @@ final class Settler {
   /// supplied the ground. Placing ground on a passed cell or clearing the cell that supplied ground
   /// invalidates the anchor.
   ///
-  /// @param through the elements the element depends on, directly or through others
+  /// @param reach what each element depends on
   /// @param settled the resolutions of the settled elements, by name
   private boolean unseen(
-      String element,
-      SortedSet<String> through,
-      SortedSet<String> dependents,
-      SortedMap<String, Resolution> settled,
-      Composition composition) {
+      String element, Reach reach, SortedMap<String, Resolution> settled, Composition composition) {
     Resolution resolution =
         Objects.requireNonNull(settled.get(element), "a settled element has its resolution");
     for (GroundRead read : resolution.reads()) {
@@ -551,11 +565,8 @@ final class Settler {
         }
 
         boolean took = index == cells.size() - 1;
-        for (Map.Entry<String, String> setter :
-            takingCell(composition, at, settled, dependents).entrySet()) {
-          if (!setter.getKey().equals(element)
-              && !through.contains(setter.getKey())
-              && GroundScan.ground(read.passes(), setter.getValue()) != took) {
+        for (String block : takingCell(element, reach, composition, at, settled)) {
+          if (GroundScan.ground(read.passes(), block) != took) {
             return true;
           }
         }
@@ -569,17 +580,23 @@ final class Settler {
   /// each: the one the composition gives the cell to, or each contender when they conflict. A cell
   /// only one element sets is that element's.
   ///
-  /// A cell that an element depending on the reader takes keeps every setter: that element sets the
-  /// cell only if the read stands, so its block cannot be what the read is checked against.
+  /// The element that takes the cell is compared whether or not the reader depends on it: the read
+  /// sees the dependency that resolved last, which need not be the one that takes the cell. Other
+  /// setters are compared only when they are not the reader and it does not depend on them. A cell
+  /// that an element depending on the reader takes keeps every setter: that element sets the cell
+  /// only if the read stands, so its block cannot be what the read is checked against.
   ///
+  /// @param element the reader
+  /// @param reach what each element depends on, asked only for the elements a cell names
   /// @param composition the composition of the `cells` elements and the settled elements
   /// @param settled the resolutions of the settled elements, by name
-  /// @param dependents the elements that depend on the reader, directly or through others
-  private Map<String, String> takingCell(
+  /// @return the blocks the read has to agree with at the cell
+  private Collection<String> takingCell(
+      String element,
+      Reach reach,
       Composition composition,
       Position at,
-      SortedMap<String, Resolution> settled,
-      SortedSet<String> dependents) {
+      SortedMap<String, Resolution> settled) {
     var setting = new TreeMap<String, String>(CodePointOrder.INSTANCE);
     for (Site.Element cells : context.cellsElements()) {
       if (Boxes.contains(cells.box(), new Box(at, at))) {
@@ -594,20 +611,23 @@ final class Settler {
       }
     });
 
-    return switch (composition.shared().get(at)) {
-      case null -> setting;
+    switch (composition.shared().get(at)) {
+      case null -> {}
       case Composition.Outcome.Won won -> {
         String winner = won.source().name();
-        if (!dependents.contains(winner)) {
-          setting.keySet().removeIf(name -> !name.equals(winner));
+        if (winner.equals(element)) {
+          return List.of();
         }
-        yield setting;
+        if (!reach.dependsOn(winner, element)) {
+          return List.of(setting.get(winner));
+        }
       }
-      case Composition.Outcome.Conflict conflict -> {
-        setting.keySet().removeIf(name -> !conflict.contenders().contains(name));
-        yield setting;
-      }
-    };
+      case Composition.Outcome.Conflict conflict ->
+          setting.keySet().removeIf(name -> !conflict.contenders().contains(name));
+    }
+
+    setting.keySet().removeIf(name -> name.equals(element) || reach.dependsOn(element, name));
+    return setting.values();
   }
 
   /// The composition of the `cells` elements and every settled element, which says which of the

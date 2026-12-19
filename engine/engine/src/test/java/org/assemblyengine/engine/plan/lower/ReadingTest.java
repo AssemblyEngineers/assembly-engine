@@ -903,6 +903,29 @@ class ReadingTest {
   }
 
   @Test
+  void aGroundReadIsUnseenWhenALaterElementTakesTheCellFromTheOneItStoodOnAndACellsElementIsHere() {
+    // The read stood on the stone of `beta`, which `alpha`, written last, replaces with dirt.
+    Map<String, Lowered> lowered =
+        groundReadPastDirtAcross(
+            List.of(cellAt("cap", "minecraft:dirt", "site.ae", 2)),
+            Map.of("alpha", DIRT, "beta", STONE),
+            List.of(placed("beta", "site.ae", 3), placed("alpha", "site.ae", 5)));
+
+    assertEquals(Set.of(Cause.UNSEEN_GROUND), causes(lowered.get("c")));
+  }
+
+  @Test
+  void aGroundReadIsUnseenWhenALaterElementTakesTheCellFromTheOneItStoodOnWithNoCellsElement() {
+    Map<String, Lowered> lowered =
+        groundReadPastDirtAcross(
+            List.of(),
+            Map.of("alpha", DIRT, "beta", STONE),
+            List.of(placed("beta", "site.ae", 3), placed("alpha", "site.ae", 5)));
+
+    assertEquals(Set.of(Cause.UNSEEN_GROUND), causes(lowered.get("c")));
+  }
+
+  @Test
   void aGroundReadIsNotUnseenWhenTheExtensionElementItStoodOnTakesTheCell() {
     Map<String, Lowered> lowered =
         groundReadPastDirtAcross(
