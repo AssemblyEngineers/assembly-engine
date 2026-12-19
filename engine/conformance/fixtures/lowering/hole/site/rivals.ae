@@ -1,0 +1,7 @@
+lamp zeta {
+  at = {
+    min = [12, 5, 12]
+    max = [12, 5, 12]
+  }
+  pass = "minecraft:dirt"
+}

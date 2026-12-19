@@ -254,6 +254,15 @@ snapshot's air, which `stamped`, `swept`, `read`, `unseen` and `unsettled` do to
 forms lower to, has those findings in its `findings.txt` beside the findings the case is about,
 and keeps every cell (`R-PLAN-123`).
 
+## Conflicts and design files
+
+Elements of one design file that set a cell in common do not conflict: the one written later,
+by the line and then the column of its name, takes the cell alone and the others lose it without a
+finding (`R-PLAN-395`). Elements of more than one file still conflict (`R-LOWER-433`). So in each
+case below that shows an `AE3004` conflict, the contenders of a pair sit in two files: the
+later element of each pair is in `rivals.ae`, written unchanged, and the others stay in the file
+the case names.
+
 ## Cases
 
 | Case | Shows | Requirements |

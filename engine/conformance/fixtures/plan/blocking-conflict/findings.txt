@@ -1,2 +1,2 @@
+AE3004 structure ceiling.ae 1:7
 AE3004 structure floor.ae 1:7
-AE3004 structure floor.ae 9:7

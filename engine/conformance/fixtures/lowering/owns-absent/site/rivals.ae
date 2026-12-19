@@ -1,0 +1,17 @@
+piece beta {
+  at = {
+    min = [2, -1, 2]
+    max = [2, -1, 2]
+  }
+  block = "minecraft:dirt"
+  role = 0
+}
+
+piece post {
+  at = {
+    min = [1, -1, 4]
+    max = [2, -1, 4]
+  }
+  block = "minecraft:dirt"
+  role = 0
+}

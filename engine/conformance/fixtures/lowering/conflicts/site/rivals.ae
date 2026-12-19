@@ -1,0 +1,104 @@
+piece right {
+  at = {
+    min = [2, -1, 2]
+    max = [3, -1, 2]
+  }
+  block = "minecraft:dirt"
+  role = 0
+}
+
+piece tube {
+  at = {
+    min = [6, -1, 2]
+    max = [7, -1, 2]
+  }
+  block = "minecraft:dirt"
+  role = 3
+}
+
+piece knoll {
+  at = {
+    min = [10, -1, 2]
+    max = [11, -1, 2]
+  }
+  block = "minecraft:grass_block"
+  role = 4
+}
+
+piece gap {
+  at = {
+    min = [2, -1, 5]
+    max = [2, -1, 5]
+  }
+  block = "minecraft:air"
+  role = 2
+}
+
+piece arrow {
+  at = {
+    min = [6, -1, 5]
+    max = [6, -1, 5]
+  }
+  block = "minecraft:dirt"
+  role = 2
+}
+
+piece zebra {
+  at = {
+    min = [6, -1, 5]
+    max = [6, -1, 5]
+  }
+  block = "minecraft:bedrock"
+  role = 2
+}
+
+piece mark {
+  at = {
+    min = [9, -1, 5]
+    max = [9, -1, 5]
+  }
+  block = "minecraft:dirt"
+  role = 2
+}
+
+piece kerb {
+  at = {
+    min = [3, -1, 8]
+    max = [3, -1, 8]
+  }
+  block = "minecraft:stone"
+  role = 0
+}
+
+cells bravo {
+  box = {
+    min = [2, -1, 11]
+    max = [3, -1, 11]
+  }
+  block = "minecraft:dirt"
+}
+
+cells charlie {
+  box = {
+    min = [2, -1, 11]
+    max = [2, -1, 12]
+  }
+  block = "minecraft:dirt"
+}
+
+cells echo {
+  box = {
+    min = [6, -1, 11]
+    max = [7, -1, 11]
+  }
+  block = "minecraft:dirt"
+}
+
+piece pit {
+  at = {
+    min = [6, -1, 11]
+    max = [6, -1, 11]
+  }
+  block = "minecraft:dirt"
+  role = 0
+}

@@ -1,1 +1,1 @@
-Two elements whose boxes meet conflict in each cell they share, so each gets AE3004 and no cells, and the plan is written with a conflict cell for each shared cell and blocks.
+Two elements of two design files whose boxes meet conflict in each cell they share, so each gets AE3004 and no cells, and the plan is written with a conflict cell for each shared cell and blocks. Elements of one design file that meet do not conflict: the one written later takes the cells.

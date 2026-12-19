@@ -1,4 +1,4 @@
-AE3004 structure huge.ae 1:6 everything
-AE5001 outside_bounds huge.ae 1:6 everything
-AE3004 structure huge.ae 3:7 floor
-AE3004 structure huge.ae 11:8 post
+AE3004 structure huge.ae 1:7 floor
+AE3004 structure huge.ae 9:8 post
+AE3004 structure rivals.ae 1:6 everything
+AE5001 outside_bounds rivals.ae 1:6 everything

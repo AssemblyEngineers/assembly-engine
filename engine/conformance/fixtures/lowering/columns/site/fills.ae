@@ -33,12 +33,3 @@ fill gamma {
   block = "minecraft:dirt"
   pass = "minecraft:dirt"
 }
-
-fill zeta {
-  at = {
-    min = [6, -2, 6]
-    max = [6, 3, 6]
-  }
-  block = "minecraft:dirt"
-  pass = "minecraft:dirt"
-}

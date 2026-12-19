@@ -1,2 +1,2 @@
 AE3004 structure hole.ae 1:8 alpha
-AE3004 structure hole.ae 12:6 zeta
+AE3004 structure rivals.ae 1:6 zeta

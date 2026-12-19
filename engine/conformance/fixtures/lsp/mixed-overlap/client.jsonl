@@ -1,5 +1,5 @@
 {"id":1,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-32"]}},"rootUri":"file:///site"}}
 {"jsonrpc":"2.0","method":"initialized","params":{}}
 {"id":2,"jsonrpc":"2.0","method":"ae/elements"}
-{"id":3,"jsonrpc":"2.0","method":"ae/elementCells","params":{"path":"mixed.ae","snapshot":"9e546c74b062081c8d7b8799ba930d39ee67dd2a4aeb57ff04ace0df228d7293","start":{"character":0,"line":0}}}
-{"id":4,"jsonrpc":"2.0","method":"ae/elementCells","params":{"path":"mixed.ae","snapshot":"9e546c74b062081c8d7b8799ba930d39ee67dd2a4aeb57ff04ace0df228d7293","start":{"character":0,"line":1}}}
+{"id":3,"jsonrpc":"2.0","method":"ae/elementCells","params":{"path":"mixed.ae","snapshot":"f10f8d5e5540f3e76eb1fec8af0d706478ccbaa9c479d74cb60bed7907dfb365","start":{"character":0,"line":0}}}
+{"id":4,"jsonrpc":"2.0","method":"ae/elementCells","params":{"path":"second.ae","snapshot":"f10f8d5e5540f3e76eb1fec8af0d706478ccbaa9c479d74cb60bed7907dfb365","start":{"character":0,"line":0}}}

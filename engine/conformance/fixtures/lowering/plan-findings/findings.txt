@@ -6,7 +6,7 @@ AE5001 invalid_state cases.ae 28:8 odd_property
 AE5001 invalid_state cases.ae 36:8 odd_value
 AE5001 outside_bounds cases.ae 44:8 outside
 AE3004 structure cases.ae 53:8 overlap
-AE3004 structure cases.ae 62:7 slab
-AE5001 protected cases.ae 70:8 shielded
-AE5001 unknown_content cases.ae 79:8 unknown
-AE5001 unlisted_block cases.ae 88:8 unlisted
+AE5001 protected cases.ae 62:8 shielded
+AE5001 unknown_content cases.ae 71:8 unknown
+AE5001 unlisted_block cases.ae 80:8 unlisted
+AE3004 structure rivals.ae 1:7 slab

@@ -1,5 +1,3 @@
-huge everything {}
-
 cells floor {
   box = {
     min = [1, 0, 1]
