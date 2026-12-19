@@ -1,0 +1,2 @@
+AE5001 invalid_state at door.ae:1:7: The cells of door cannot be planned: invalid_state.
+planned: .ae/plans/p-39a23e86e709e4a7

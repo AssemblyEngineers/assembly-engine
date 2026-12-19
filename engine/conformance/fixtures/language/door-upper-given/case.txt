@@ -1,0 +1,5 @@
+valid
+The site of `door-facing`, except that the `properties` member also names `half = upper`. The
+plan sets the same two cells as `door-facing` does, since each pair gets its lower half in the
+lower cell whichever half the member names. Verifies `R-LANG-12`, `R-LANG-22`, `R-LANG-24`,
+`R-LANG-131`.

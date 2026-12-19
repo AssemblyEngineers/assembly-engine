@@ -42,7 +42,8 @@ which uses their `chest-payload` site, `planned-released-extension`, `planned-da
 `planned-data-file-changed`, `planned-data-file-unnamed`, `planned-claim`,
 `planned-released-claim`, `planned-released-claimed`, `blocking-claimed` and `blocking-claimed-merge`, which use the base site of the lowering fixtures,
 `blocking-lone-half` and `blocking-lone-half-shifted`, which use their
-`tall-grass-stacked` site, `blocking-lone-half-removed`, which uses their `door-removed` site, and
+`tall-grass-stacked` site, `blocking-cells-invalid-state` and `blocking-lone-half-properties`, which
+use their `tall-grass-to-door` site, `blocking-lone-half-removed`, which uses their `door-removed` site, and
 `blocking-floating-cut`, the three `blocking-support-` cases and `planned-staged-units`, which use
 their `door-and-floor-removed` site, `refused-stage-unit-cells`, which uses their `door-removed`
 site, and `sand-over-pit`, `sand-over-water`, `sand-over-grass`,
@@ -182,6 +183,8 @@ Cases with blocking findings include:
 | `blocking-support-replaced` | The site of `blocking-support-removed` with an element that sets dirt in the stone instead of air: replacing the support of a block the plan does not write is `AE5004` `unwritten_dependent` as removing it is (`R-PLAN-72`); the plan is written and blocks |
 | `blocking-support-removed-adopted` | The site of `blocking-support-removed` with an element that adopts the door in place: a `confirm` cell is not written, so the element under it is still `AE5004` `unwritten_dependent` (`R-PLAN-72`); the door floats, and the element that adopts it owns it, so that element is `AE4090` `newly_floating` (`R-PLAN-122`); the plan is written and blocks |
 | `blocking-lone-half-removed` | Air in the upper cell of the snapshot's oak door and not in its lower cell would leave the lower half beside air, so the element is `AE5001` `lone_half` (`R-PLAN-70`, `R-PLAN-71`); the plan is written without cells and blocks |
+| `blocking-cells-invalid-state` | A cells element whose `properties` member names a property its block lacks, `colour` on an oak door, is `AE5001` `invalid_state` (`R-PLAN-394`); the plan is written without cells and blocks |
+| `blocking-lone-half-properties` | An oak door given `properties` in a box three cells tall is still `AE5001` `lone_half` (`R-PLAN-63`, `R-PLAN-394`); the plan is written without cells and blocks |
 | `blocking-lone-half-shifted` | Tall grass over the upper half of the snapshot's tall grass and the air above it would put a lower half above the old lower half, which stays, so the element is `AE5001` `lone_half` (`R-PLAN-70`, `R-PLAN-71`); the plan is written without cells and blocks |
 | `planned-adopted-unchanged` | The element of `warning-nothing-written` with `adopt = "in_place"` adopts every one of its cells and gets no finding (`R-PLAN-54`); the plan is written and does not block |
 | `blocking-unknown-content` | An element in a chunk the snapshot did not read is `AE5001` `unknown_content`; the plan is written without cells and blocks |

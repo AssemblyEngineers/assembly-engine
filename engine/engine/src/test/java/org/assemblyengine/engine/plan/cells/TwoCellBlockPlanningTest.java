@@ -16,9 +16,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.plan.PlanData;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.compose.WriteCell;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.ChunkPos;
 import org.assemblyengine.sync.protocol.Content;
@@ -341,5 +345,90 @@ class TwoCellBlockPlanningTest {
     assertEquals(
         List.of(write(new Position(0, 1, 0), tallGrass("lower"), tallGrass("upper"), "tuft")),
         cells(plan(PlanData.supported(), Map.of(), snapshot, tuft)));
+  }
+
+  // A registry whose block `TALL` turns on `facing` and `half`, facing south and lower by default.
+  private static Registry facingTall() {
+    var states =
+        new Registry.States(
+            Map.of("facing", List.of("north", "south"), "half", List.of("upper", "lower")),
+            Map.of("facing", "south", "half", "lower"));
+    var traits =
+        new Registry.Traits(
+            false,
+            List.of(),
+            List.of(
+                partner(Registry.Direction.DOWN, "upper"), partner(Registry.Direction.UP, "lower")),
+            List.of(),
+            false,
+            false);
+
+    return withTall(states, traits);
+  }
+
+  // A cells element of `TALL` with the properties given.
+  private static Site.Element door(int top, Map<String, String> properties) {
+    var sorted = new TreeMap<>(properties);
+    return new Site.Element(
+        "door",
+        new Place.Position("door.ae", 1, 7),
+        new Box(new Position(0, 0, 0), new Position(0, top, 0)),
+        TALL,
+        false,
+        sorted);
+  }
+
+  @Test
+  void anElementsPropertiesGoOverTheDefaultStateInBothHalves() {
+    List<WriteCell> cells =
+        cells(plan(facingTall(), Map.of(), AIR_ONLY, door(1, Map.of("facing", "north"))));
+
+    assertEquals(
+        List.of(
+            new Content.Plain(TALL, Map.of("facing", "north", "half", "lower")),
+            new Content.Plain(TALL, Map.of("facing", "north", "half", "upper"))),
+        cells.stream().map(WriteCell::to).toList());
+  }
+
+  @Test
+  void aGivenHalfSetsTheSameTwoCellsWhicheverHalfItNames() {
+    var plain = cells(plan(facingTall(), Map.of(), AIR_ONLY, door(1, Map.of("facing", "north"))));
+    var lower =
+        cells(
+            plan(
+                facingTall(),
+                Map.of(),
+                AIR_ONLY,
+                door(1, Map.of("facing", "north", "half", "lower"))));
+    var upper =
+        cells(
+            plan(
+                facingTall(),
+                Map.of(),
+                AIR_ONLY,
+                door(1, Map.of("facing", "north", "half", "upper"))));
+
+    assertEquals(plain, lower);
+    assertEquals(plain, upper);
+  }
+
+  @Test
+  void aPropertyTheBlockLacksOrAValueItDoesNotTakeIsAnInvalidStateAndNoLoneHalf() {
+    // The box is three cells tall, which would be a lone half if the state were real.
+    for (Map<String, String> properties :
+        List.of(Map.of("colour", "red"), Map.of("facing", "up"))) {
+      CellPlanner.Planned planned = plan(facingTall(), Map.of(), AIR_ONLY, door(2, properties));
+
+      assertEquals(List.of("AE5001 invalid_state door"), described(planned));
+      assertEquals(List.of(), planned.cells());
+    }
+  }
+
+  @Test
+  void aBoxAnOddNumberOfCellsTallIsStillALoneHalfWithProperties() {
+    CellPlanner.Planned planned =
+        plan(facingTall(), Map.of(), AIR_ONLY, door(2, Map.of("facing", "north")));
+
+    assertEquals(List.of("AE5001 lone_half door"), described(planned));
   }
 }

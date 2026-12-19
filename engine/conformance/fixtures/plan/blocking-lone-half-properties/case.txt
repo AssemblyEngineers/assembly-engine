@@ -1,0 +1,1 @@
+An oak door given `properties` in a box three cells tall still leaves its top cell a lone half, so the element is `AE5001` `lone_half` (`R-PLAN-63`); the plan is written without cells and blocks.

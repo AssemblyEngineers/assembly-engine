@@ -1,0 +1,10 @@
+cells negative {
+  box = {
+    min = [0, 1, 0]
+    max = [0, 1, 0]
+  }
+  block = "minecraft:stone"
+  properties = {
+    age = -1
+  }
+}

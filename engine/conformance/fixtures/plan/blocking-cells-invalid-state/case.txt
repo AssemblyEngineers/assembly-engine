@@ -1,0 +1,1 @@
+A cells element whose `properties` member names a property its block does not have, `colour` on an oak door, is `AE5001` `invalid_state`, so it gets no cells and the plan is written and blocks.

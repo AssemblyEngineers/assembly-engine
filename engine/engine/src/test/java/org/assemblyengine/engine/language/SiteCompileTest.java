@@ -323,6 +323,49 @@ class SiteCompileTest {
   }
 
   @Test
+  void aCellsElementKeepsItsPropertiesAsTextInCodePointOrder() {
+    String design =
+        """
+        cells door {
+          box = { min = [0, 0, 0] max = [0, 1, 0] }
+          block = "minecraft:oak_door"
+          properties = { hinge = right age = 3 facing = east }
+        }
+        cells bare {
+          box = { min = [2, 0, 0] max = [2, 0, 0] }
+          block = "minecraft:stone"
+          properties = {}
+        }
+        """;
+
+    Site site = compiled(files("site.ae", SITE, "design.ae", design));
+
+    assertEquals(
+        Map.of("age", "3", "facing", "east", "hinge", "right"),
+        site.elements().stream()
+            .filter(element -> element.name().equals("door"))
+            .findFirst()
+            .orElseThrow()
+            .properties());
+    assertEquals(
+        List.of("age", "facing", "hinge"),
+        List.copyOf(
+            site.elements().stream()
+                .filter(element -> element.name().equals("door"))
+                .findFirst()
+                .orElseThrow()
+                .properties()
+                .keySet()));
+    assertEquals(
+        Map.of(),
+        site.elements().stream()
+            .filter(element -> element.name().equals("bare"))
+            .findFirst()
+            .orElseThrow()
+            .properties());
+  }
+
+  @Test
   void protectionsRetainNamesInCodePointOrderAlongsidePositionOrder() {
     String design =
         """

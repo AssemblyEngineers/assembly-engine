@@ -1,0 +1,4 @@
+valid
+A site of one element that sets an oak door with a `properties` member that names its facing and
+its hinge. Each value is a bare word. Every file is already in canonical form, so formatting
+leaves it unchanged. Verifies `R-LANG-12`, `R-LANG-22`, `R-LANG-24`, `R-LANG-131`.

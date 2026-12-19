@@ -590,7 +590,9 @@ class EditorQueriesTest {
         List.of(
             new EditorQuery.Completion("adopt", EditorQuery.CompletionKind.MEMBER, "ADOPTION"),
             new EditorQuery.Completion("block", EditorQuery.CompletionKind.MEMBER, "RESOURCE_ID"),
-            new EditorQuery.Completion("box", EditorQuery.CompletionKind.MEMBER, "BOX")),
+            new EditorQuery.Completion("box", EditorQuery.CompletionKind.MEMBER, "BOX"),
+            new EditorQuery.Completion(
+                "properties", EditorQuery.CompletionKind.MEMBER, "PROPERTIES")),
         queries(Map.of("site.ae", SITE, "a.ae", cells)).completion("a.ae", cells.length()));
   }
 
