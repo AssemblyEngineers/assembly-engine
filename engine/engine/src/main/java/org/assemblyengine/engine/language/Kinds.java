@@ -81,7 +81,10 @@ public record Kinds(
     /// A list of strings, each an element's name.
     ELEMENTS,
     /// A list of integers.
-    INTEGERS
+    INTEGERS,
+    /// A record of block properties, each a word or a whole number. Only the kernel `cells` kind
+    /// declares it.
+    PROPERTIES
   }
 
   /// A member an element kind declares, as binding and the editor see it.

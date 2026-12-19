@@ -303,6 +303,7 @@ public record BoundSnapshot(
     members.put("box", "BOX");
     members.put("block", "RESOURCE_ID");
     members.put("adopt", "CHOICE");
+    members.put("properties", "PROPERTIES");
     var cells =
         new EditorResult.Kind(
             "kernel",
@@ -311,7 +312,7 @@ public record BoundSnapshot(
             List.of(),
             List.of(),
             Optional.empty(),
-            Set.of("adopt"),
+            Set.of("adopt", "properties"),
             Map.of("adopt", List.of("in_place")),
             Map.of(),
             Optional.empty(),
@@ -319,7 +320,12 @@ public record BoundSnapshot(
             EditorResult.Presentation.CELLS);
     var kinds = new java.util.ArrayList<>(metadata.kinds());
     kinds.add(cells);
-    return new Metadata(kinds, metadata.libraries(), metadata.blockIds(), metadata.groups());
+    return new Metadata(
+        kinds,
+        metadata.libraries(),
+        metadata.blockIds(),
+        metadata.groups(),
+        metadata.blockStates());
   }
 
   /// Captures a binding without declaration metadata.

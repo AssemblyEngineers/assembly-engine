@@ -229,7 +229,8 @@ final class RestartMetadata {
     RECORDS,
     NUMBER,
     ELEMENTS,
-    INTEGERS
+    INTEGERS,
+    PROPERTIES
   }
 
   /// Rejects type names no captured declaration can have.

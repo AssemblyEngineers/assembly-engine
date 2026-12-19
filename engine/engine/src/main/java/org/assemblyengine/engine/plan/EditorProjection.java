@@ -128,6 +128,18 @@ final class EditorProjection {
     return registry.blocks().keySet().stream().sorted(CodePointOrder.INSTANCE).toList();
   }
 
+  /// The properties of each block of a registry dump that has any, which hover and completion read.
+  /// The lists are the registry's own, in dump order.
+  static EditorResult.BlockStates blockStates(Registry registry) {
+    var states = new LinkedHashMap<String, Map<String, List<String>>>();
+    registry
+        .blocks()
+        .forEach((id, block) -> {
+          if (!block.states().properties().isEmpty()) states.put(id, block.states().properties());
+        });
+    return new EditorResult.BlockStates(states);
+  }
+
   /// A stored file's digest: its name without `.json`.
   private static String digest(String fileName) {
     return fileName.substring(0, fileName.length() - ".json".length());
@@ -259,6 +271,12 @@ final class EditorProjection {
   /// Copies only immutable registration and registry data from this compile, so nothing the editor
   /// keeps holds component code. Without a registry dump the block ids are empty.
   static EditorResult.Metadata metadata(Loaded components, List<String> blockIds) {
+    return metadata(components, blockIds, EditorResult.BlockStates.NONE);
+  }
+
+  /// As [#metadata(Loaded, List)], with the properties of the registry dump's blocks.
+  static EditorResult.Metadata metadata(
+      Loaded components, List<String> blockIds, EditorResult.BlockStates blockStates) {
     var byName = new LinkedHashMap<String, Registration>();
     components
         .registrations()
@@ -289,7 +307,7 @@ final class EditorProjection {
                     EditorPresentation.settings(
                         java.util.Objects.requireNonNull(components.settings().get(component))
                             .presentation()))));
-    return new EditorResult.Metadata(registered, kinds.libraries(), blockIds, groups);
+    return new EditorResult.Metadata(registered, kinds.libraries(), blockIds, groups, blockStates);
   }
 
   /// The kinds and groups of settings the editor sees for kinds declared with no registration

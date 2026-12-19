@@ -150,7 +150,7 @@ public final class EditorQueries {
         return offset < end || (offset == end && end == block.end());
       }
       return offset <= member.value().getLast().end()
-          || ("RECORDS".equals(type) && unclosed(member));
+          || (("RECORDS".equals(type) || "PROPERTIES".equals(type)) && unclosed(member));
     }
   }
 
@@ -237,7 +237,71 @@ public final class EditorQueries {
           offset,
           recordFields(path, block).getOrDefault(member.name().spelling(), List.of()),
           items);
+    } else if ("PROPERTIES".equals(type)) {
+      propertiesCompletion(document, block, member, offset, items);
     }
+  }
+
+  /// The id a `cells` block's `block` member names, when its value is one complete string.
+  static Optional<String> blockId(Block block) {
+    return block.members().stream()
+        .filter(member -> member.name().spelling().equals("block"))
+        .findFirst()
+        .flatMap(
+            member -> member.value().stream().filter(EditorQueries::completeString).findFirst())
+        .map(EditorQueries::string);
+  }
+
+  /// Offers, inside the braces of a `properties` member, the properties the named block has and the
+  /// member does not hold yet, or the values of the property the cursor is assigning. A cursor
+  /// outside the braces or inside something nested offers nothing, as does a block the registry
+  /// dump gives no properties or no block id.
+  private void propertiesCompletion(
+      Document document,
+      Block block,
+      Member member,
+      int offset,
+      Map<String, EditorQuery.Completion> items) {
+    Optional<Map<String, List<String>>> states =
+        blockId(block)
+            .flatMap(id -> result.metadata().flatMap(metadata -> metadata.blockStates().of(id)));
+    if (states.isEmpty()) return;
+
+    List<Token> before = member.value().stream().filter(token -> token.start() < offset).toList();
+    int start = openProperties(before);
+    if (start < 0) return;
+    Optional<String> active = activeField(before, start, offset);
+    if (active.isPresent()) {
+      states
+          .get()
+          .getOrDefault(active.get(), List.of())
+          .forEach(value ->
+              add(items, "", value, EditorQuery.CompletionKind.CHOICE, active.orElseThrow()));
+      return;
+    }
+
+    String prefix = prefix(document, offset, Tokens.Kind.NAME);
+    Set<String> held = assignedFields(before, start);
+    states
+        .get()
+        .forEach((name, values) -> {
+          if (!held.contains(name)) {
+            add(items, prefix, name, EditorQuery.CompletionKind.MEMBER, String.join(", ", values));
+          }
+        });
+  }
+
+  /// Returns the one open brace of a `properties` value, or -1 when the cursor is outside it or in
+  /// something nested.
+  private static int openProperties(List<Token> before) {
+    var open = new ArrayList<Integer>();
+    for (int i = 0; i < before.size(); i++) {
+      String text = before.get(i).spelling();
+      if (text.equals("{") || text.equals("[")) open.add(i);
+      if ((text.equals("}") || text.equals("]")) && !open.isEmpty()) open.removeLast();
+    }
+    if (open.size() != 1 || !before.get(open.getLast()).spelling().equals("{")) return -1;
+    return open.getLast();
   }
 
   /// Whether the cursor is inside a string of the member's value, after its opening quote and not

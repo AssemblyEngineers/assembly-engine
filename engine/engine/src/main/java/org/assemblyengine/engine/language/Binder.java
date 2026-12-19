@@ -397,6 +397,7 @@ public final class Binder {
       case NUMBER -> Kind.NUMBER;
       case ELEMENTS -> Kind.ELEMENTS;
       case INTEGERS -> Kind.INTEGERS;
+      case PROPERTIES -> Kind.PROPERTIES;
     };
   }
 

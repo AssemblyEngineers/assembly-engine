@@ -22,6 +22,9 @@ final class PrintValues {
   // The grammar's `Name`, which a word holds.
   private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9_]*");
 
+  // A whole number as a property value: no sign and no leading zero.
+  private static final Pattern WHOLE = Pattern.compile("0|[1-9][0-9]*");
+
   private PrintValues() {}
 
   /// Checks a value against captured data paths in the target file's context.
@@ -95,6 +98,7 @@ final class PrintValues {
       case ELEMENTS -> array(value, PrintValues::word);
       case POSITIONS -> array(value, PrintValues::position);
       case INTEGERS -> array(value, PrintValues::integer);
+      case PROPERTIES -> properties(value);
       case BOX -> box(value);
       case RECORDS -> array(value, item -> record(item, fields, path, kinds, isDataFile));
     };
@@ -120,6 +124,46 @@ final class PrintValues {
     return value instanceof JsonInteger integer
         ? Optional.of(Long.toString(integer.value()))
         : Optional.empty();
+  }
+
+  /// Builds block properties from a JSON object of strings, in the object's key order. An empty
+  /// object is refused: a `properties` member with nothing in it is written by removing the member.
+  /// A value is written bare, so it must be a word or a whole number without a sign or leading
+  /// zero.
+  private static Optional<String> properties(JsonValue value) {
+    if (!(value instanceof JsonObject object) || object.members().isEmpty()) {
+      return Optional.empty();
+    }
+    var parts = new java.util.ArrayList<String>();
+    for (var property : object.members().entrySet()) {
+      String name = property.getKey();
+      if (!NAME.matcher(name).matches() || name.length() > MemberChecks.MAX_PROPERTY_TEXT) {
+        return Optional.empty();
+      }
+      if (!(property.getValue() instanceof JsonString text)
+          || text.value().length() > MemberChecks.MAX_PROPERTY_TEXT
+          || !(NAME.matcher(text.value()).matches() || WHOLE.matcher(text.value()).matches())) {
+        return Optional.empty();
+      }
+      parts.add(name + " = " + text.value());
+    }
+    return Optional.of("{ " + String.join(" ", parts) + " }");
+  }
+
+  /// Checks that a parsed properties value holds each name once with a word or whole number.
+  private static boolean propertiesAccepted(Parsed file, Member member) {
+    if (!(member.value() instanceof RecordValue record)) {
+      return false;
+    }
+    var names = new java.util.TreeSet<String>();
+    var findings = new java.util.ArrayList<org.assemblyengine.engine.core.Finding>();
+    for (Member property : Shapes.members(record)) {
+      if (!names.add(property.name().text())) {
+        return false;
+      }
+      MemberChecks.propertyValue(file.source(), property, findings);
+    }
+    return findings.isEmpty();
   }
 
   /// Builds the two corners of a box.
@@ -209,6 +253,7 @@ final class PrintValues {
       case CHOICE -> MemberChecks.choice(source, member, choices) instanceof Outcome.Done<?>;
       case ELEMENTS -> MemberChecks.elements(source, member) instanceof Outcome.Done<?>;
       case INTEGERS -> MemberChecks.integers(source, member) instanceof Outcome.Done<?>;
+      case PROPERTIES -> propertiesAccepted(file, member);
       case BOX ->
           member.value() instanceof RecordValue box
               && Shapes.members(box).size() == 2

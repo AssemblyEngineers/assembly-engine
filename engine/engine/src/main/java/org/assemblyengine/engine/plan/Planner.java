@@ -367,8 +367,13 @@ public final class Planner {
           registry.map(dump -> ComponentRegistry.checkMerges(components.families(), dump));
       merges.ifPresent(findings::addAll);
       List<String> blockIds = registry.map(EditorProjection::blockIds).orElse(List.of());
+      var blockStates =
+          registry.map(EditorProjection::blockStates).orElse(EditorResult.BlockStates.NONE);
       return bind(
-          selection, components, buffers, new Before(registryInputs, findings, merges, blockIds));
+          selection,
+          components,
+          buffers,
+          new Before(registryInputs, findings, merges, blockIds, blockStates));
     }
   }
 
@@ -378,11 +383,13 @@ public final class Planner {
   /// @param findings the findings so far, to which binding and the reads add
   /// @param merges the merge findings, when a registry dump was read
   /// @param blockIds the registry dump's block ids, empty without one
+  /// @param blockStates the registry dump's block properties, none without one
   private record Before(
       List<EditorResult.Input> registryInputs,
       List<Finding> findings,
       Optional<List<Finding>> merges,
-      List<String> blockIds) {
+      List<String> blockIds,
+      EditorResult.BlockStates blockStates) {
     /// Copies the lists so binding adds to its own.
     private Before {
       registryInputs = List.copyOf(registryInputs);
@@ -437,7 +444,7 @@ public final class Planner {
       }
     }
 
-    var metadata = EditorProjection.metadata(components, before.blockIds());
+    var metadata = EditorProjection.metadata(components, before.blockIds(), before.blockStates());
     var world = CapturedPhysics.planningWorld(selection, components);
     var captured =
         new Captured(
@@ -652,7 +659,9 @@ public final class Planner {
             : Optional.empty();
     var metadata =
         EditorProjection.metadata(
-            compiling.components(), EditorProjection.blockIds(compiling.stored().registry()));
+            compiling.components(),
+            EditorProjection.blockIds(compiling.stored().registry()),
+            EditorProjection.blockStates(compiling.stored().registry()));
     return new InspectedSources(inspection, inputs, metadata);
   }
 

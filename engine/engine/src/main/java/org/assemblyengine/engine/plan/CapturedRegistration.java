@@ -22,7 +22,9 @@ public final class CapturedRegistration {
       EditorResult.RegisteredLoad load, EditorResult.Metadata metadata) throws EngineIoException {
     var generation = ComponentRegistry.capturedGeneration(load, metadata.libraries());
     if (generation.isEmpty()) return Optional.empty();
-    var actual = EditorProjection.metadata(generation.orElseThrow().loaded(), metadata.blockIds());
+    var actual =
+        EditorProjection.metadata(
+            generation.orElseThrow().loaded(), metadata.blockIds(), metadata.blockStates());
     var retainedKinds =
         metadata.kinds().stream().filter(kind -> !kind.component().equals("kernel")).toList();
     if (!retainedKinds.equals(actual.kinds()) || !metadata.groups().equals(actual.groups())) {

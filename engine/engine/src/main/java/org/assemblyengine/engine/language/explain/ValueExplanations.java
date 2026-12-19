@@ -2,8 +2,10 @@ package org.assemblyengine.engine.language.explain;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
@@ -523,7 +525,198 @@ final class ValueExplanations {
 
   /// `AE5001`: cells that cannot be planned.
   static void planCells(Explainer explainer, Draft draft, Located at) {
-    if (draft.finding().cause() != Cause.UNLISTED_BLOCK || at.block().isEmpty()) return;
+    if (at.block().isEmpty()) return;
+    if (draft.finding().cause() == Cause.UNLISTED_BLOCK) unlistedBlock(explainer, draft, at);
+    if (draft.finding().cause() == Cause.INVALID_STATE) invalidState(explainer, draft, at);
+  }
+
+  /// A property written in a `properties` member and the token of its value.
+  private record Pair(Token name, Token value) {}
+
+  /// The properties a `cells` block sets, when the registry dump lists its block and says which
+  /// properties the dump's blocks have. The catalog explanation stands when any of this is missing.
+  private static void invalidState(Explainer explainer, Draft draft, Located at) {
+    Block block = at.block().orElseThrow();
+    if (!block.kind().spelling().equals("cells")) return;
+    Optional<String> id = EditorQueries.blockId(block);
+    Optional<Member> properties =
+        block.members().stream().filter(m -> m.name().spelling().equals("properties")).findFirst();
+    Optional<EditorResult.Metadata> metadata = explainer.result().metadata();
+    if (id.isEmpty() || properties.isEmpty() || metadata.isEmpty()) return;
+    if (!metadata.get().blockIds().contains(id.get())) return;
+    if (metadata.get().blockStates().properties().isEmpty()) return;
+
+    Map<String, List<String>> states = metadata.get().blockStates().of(id.get()).orElse(Map.of());
+    List<Pair> offending =
+        pairs(properties.get()).stream().filter(pair -> !accepted(states, pair)).toList();
+    if (offending.isEmpty()) return;
+
+    Pair first = offending.getFirst();
+    draft
+        .category(Category.SOURCE)
+        .fact("block", id.get())
+        .fact("property", first.name().spelling());
+    if (states.isEmpty()) {
+      stateless(draft, at, Explainer.label(block), id.get(), first);
+    } else if (!states.containsKey(first.name().spelling())) {
+      unknownProperty(draft, at, Explainer.label(block), id.get(), states, first);
+    } else {
+      unacceptedValue(draft, at, Explainer.label(block), id.get(), states, first);
+    }
+    if (offending.size() > 1) {
+      int more = offending.size() - 1;
+      draft.summary(
+          draft.summaryText()
+              + (more == 1
+                  ? " It sets 1 more property the block does not accept."
+                  : " It sets " + more + " more properties the block does not accept."));
+    }
+  }
+
+  /// Whether the block takes the pair: it has the property and lists the value for it.
+  private static boolean accepted(Map<String, List<String>> states, Pair pair) {
+    List<String> values = states.get(pair.name().spelling());
+    return values != null && values.contains(pair.value().spelling());
+  }
+
+  /// The `name = value` pairs at the top level of a `properties` value, in source order. A pair
+  /// whose value is not a word or a whole number is left out, since binding reports it.
+  private static List<Pair> pairs(Member properties) {
+    var pairs = new ArrayList<Pair>();
+    List<Token> tokens = properties.value();
+    int depth = 0;
+    for (int i = 0; i < tokens.size(); i++) {
+      String text = tokens.get(i).spelling();
+      if (text.equals("{") || text.equals("[")) depth++;
+      if (text.equals("}") || text.equals("]")) depth--;
+      if (depth == 1
+          && tokens.get(i).kind() == Tokens.Kind.NAME
+          && i + 2 < tokens.size()
+          && tokens.get(i + 1).spelling().equals("=")
+          && (tokens.get(i + 2).kind() == Tokens.Kind.NAME
+              || tokens.get(i + 2).kind() == Tokens.Kind.INTEGER)) {
+        pairs.add(new Pair(tokens.get(i), tokens.get(i + 2)));
+      }
+    }
+    return pairs;
+  }
+
+  private static String quoted(List<String> items) {
+    return items.stream().map(item -> "`" + item + "`").collect(Collectors.joining(", "));
+  }
+
+  /// The block has no properties at all.
+  private static void stateless(Draft draft, Located at, String label, String block, Pair pair) {
+    String name = pair.name().spelling();
+    draft
+        .summary(
+            label + " sets the property `" + name + "`, but `" + block + "` has no properties.")
+        .related(
+            Explainer.range(at.path(), pair.name().start(), pair.name().end()),
+            "The property the block does not have.")
+        .step("Remove the `properties` member, since the block takes no state.");
+  }
+
+  /// The block has properties, and the pair names one it does not.
+  private static void unknownProperty(
+      Draft draft,
+      Located at,
+      String label,
+      String block,
+      Map<String, List<String>> states,
+      Pair pair) {
+    String name = pair.name().spelling();
+    List<String> names = List.copyOf(states.keySet());
+    String has =
+        names.size() == 1
+            ? " It has the property " + quoted(names) + "."
+            : " It has the properties " + quoted(names) + ".";
+    draft
+        .summary(
+            label + " sets the property `" + name + "`, which `" + block + "` does not have." + has)
+        .related(
+            Explainer.range(at.path(), pair.name().start(), pair.name().end()),
+            "The property the block does not have.");
+    Optional<String> near = Near.single(name, names);
+    if (near.isEmpty()) {
+      draft.step(
+          "Set only properties the block has, or leave a property out to keep the block's"
+              + " default.");
+      return;
+    }
+    draft
+        .summary(draft.summaryText() + " Did you mean `" + near.get() + "`?")
+        .fix(
+            replacement(
+                at,
+                pair.name(),
+                near.get(),
+                "The element sets `" + near.get() + "`, which `" + block + "` has."));
+  }
+
+  /// The block has the property, and the pair gives it a value the dump does not list.
+  private static void unacceptedValue(
+      Draft draft,
+      Located at,
+      String label,
+      String block,
+      Map<String, List<String>> states,
+      Pair pair) {
+    String name = pair.name().spelling();
+    String value = pair.value().spelling();
+    List<String> values = states.getOrDefault(name, List.of());
+    draft
+        .fact("value", value)
+        .summary(
+            label
+                + " sets `"
+                + name
+                + "` to `"
+                + value
+                + "`, which `"
+                + block
+                + "` does not accept for it. It accepts one of "
+                + quoted(values)
+                + ".")
+        .related(
+            Explainer.range(at.path(), pair.value().start(), pair.value().end()),
+            "The value the block does not accept for `" + name + "`.");
+    Optional<String> near = Near.single(value, values);
+    if (near.isEmpty()) {
+      draft.step(
+          "Set `"
+              + name
+              + "` to one of the values the registry dump lists for it, or leave it out to keep"
+              + " the block's default.");
+      return;
+    }
+    draft
+        .summary(draft.summaryText() + " Did you mean `" + near.get() + "`?")
+        .fix(
+            replacement(
+                at,
+                pair.value(),
+                near.get(),
+                "The element sets `"
+                    + name
+                    + "` to `"
+                    + near.get()
+                    + "`, which `"
+                    + block
+                    + "` accepts."));
+  }
+
+  /// The preferred fix that writes a word over one token.
+  private static Explanation.Fix replacement(Located at, Token token, String word, String effect) {
+    return new Explanation.Fix(
+        "Use `" + word + "`",
+        effect,
+        List.of(new Explanation.Edit(Explainer.range(at.path(), token.start(), token.end()), word)),
+        true);
+  }
+
+  /// `AE5001` for a block id the selected registry does not list.
+  private static void unlistedBlock(Explainer explainer, Draft draft, Located at) {
     Block block = at.block().orElseThrow();
     Optional<Member> member =
         block.members().stream().filter(m -> m.name().spelling().equals("block")).findFirst();

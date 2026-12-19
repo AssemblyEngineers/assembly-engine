@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonObject;
@@ -123,9 +124,11 @@ public record EditorResult(
       List<Kind> kinds,
       Map<String, List<String>> libraries,
       List<String> blockIds,
-      List<Group> groups) {
+      List<Group> groups,
+      BlockStates blockStates) {
     /// Copies the captured metadata, including each library's uses.
     public Metadata {
+      Objects.requireNonNull(blockStates, "blockStates");
       kinds = List.copyOf(kinds);
       var copy = new java.util.LinkedHashMap<String, List<String>>();
       libraries.forEach((path, uses) -> copy.put(path, List.copyOf(uses)));
@@ -137,6 +140,34 @@ public record EditorResult(
     /// Metadata of components that declared no group of settings.
     public Metadata(List<Kind> kinds, Map<String, List<String>> libraries, List<String> blockIds) {
       this(kinds, libraries, blockIds, List.of());
+    }
+
+    /// Metadata that carries no block states.
+    public Metadata(
+        List<Kind> kinds,
+        Map<String, List<String>> libraries,
+        List<String> blockIds,
+        List<Group> groups) {
+      this(kinds, libraries, blockIds, groups, BlockStates.NONE);
+    }
+  }
+
+  /// The properties each block of the selected registry dump takes, with the values each accepts,
+  /// both in the dump's order. Blocks with no property are left out. Built from one compile's
+  /// registry and never written to a checkpoint or a reply.
+  public record BlockStates(Map<String, Map<String, List<String>>> properties) {
+    public static final BlockStates NONE = new BlockStates(Map.of());
+
+    /// Copies only the outer map, in order of block id (resource ids are ASCII, so this is code
+    /// point order). The inner maps and lists come from the registry, which holds them immutable
+    /// and in dump order; copying them would lose that order.
+    public BlockStates {
+      properties = Collections.unmodifiableMap(new TreeMap<>(properties));
+    }
+
+    /// The properties of a block, empty when the dump lists none or the block is not listed.
+    public Optional<Map<String, List<String>>> of(String block) {
+      return Optional.ofNullable(properties.get(block));
     }
   }
 
@@ -319,7 +350,12 @@ public record EditorResult(
                 "block",
                 MemberPresentation.plain("Block", "Block that fills the volume."),
                 "adopt",
-                adoption()),
+                adoption(),
+                "properties",
+                MemberPresentation.plain(
+                    "Properties",
+                    "Block state, such as which way a door faces. A property left out keeps the"
+                        + " block's default.")),
             List.of());
 
     /// Describes the single design word without changing the semantics of an absent adoption.
