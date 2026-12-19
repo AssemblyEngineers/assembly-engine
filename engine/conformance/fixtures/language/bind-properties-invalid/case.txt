@@ -1,6 +1,5 @@
 invalid
 Values of a `properties` member that binding refuses. A value that is no record gets `wrong_type`
 at the value. A property written twice gets `duplicate` at each name, and neither is kept. A
-string that would be a bare word gets `quoted_word` at its opening quote, and any other string, a
-list and a negative integer get `wrong_type` at the value. Verifies `R-LANG-15`, `R-LANG-16`,
-`R-LANG-32`, `R-LANG-37`, `R-LANG-131`.
+string that is no bare word, a list and a negative integer get `wrong_type` at the value.
+Verifies `R-LANG-15`, `R-LANG-16`, `R-LANG-32`, `R-LANG-37`, `R-LANG-131`.

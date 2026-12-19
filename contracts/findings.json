@@ -73,7 +73,7 @@
     "causes": ["duplicate", "missing", "unknown"],
     "message": "The member {member} is {cause}.",
     "remedy": "Give each block and box exactly the members its type lists in the language reference, each once.",
-    "explanation": "Each block type and each box has a fixed set of members, and every one of them is required. An unknown member is refused because a misspelled name would otherwise be ignored, and a repeated member is refused because the design would not say which value it means, as is a property repeated in a cells element's properties member.",
+    "explanation": "Each block type and each box has a fixed set of members, and every one of them is required. An unknown member is refused because a misspelled name would otherwise be ignored, and a repeated member is refused because the design would not say which value it means.",
     "example": "cells floor {\n  box = {\n    min = [0, 64, 0]\n    max = [15, 64, 15]\n  }\n  blok = \"minecraft:stone\"\n}\n"
   },
   "AE2004": {

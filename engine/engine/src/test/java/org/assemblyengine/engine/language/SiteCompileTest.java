@@ -366,6 +366,23 @@ class SiteCompileTest {
   }
 
   @Test
+  void aQuotedWordAsAPropertyValueIsAQuotedWordAndNoOtherValueIsKept() {
+    String design =
+        """
+        cells door {
+          box = { min = [0, 0, 0] max = [0, 1, 0] }
+          block = "minecraft:oak_door"
+          properties = { facing = "east" }
+        }
+        """;
+
+    var findings = TestSites.check(files("site.ae", SITE, "design.ae", design));
+
+    assertEquals(List.of(Code.VALUE), findings.stream().map(Finding::code).toList());
+    assertEquals(List.of(Cause.QUOTED_WORD), findings.stream().map(Finding::cause).toList());
+  }
+
+  @Test
   void protectionsRetainNamesInCodePointOrderAlongsidePositionOrder() {
     String design =
         """

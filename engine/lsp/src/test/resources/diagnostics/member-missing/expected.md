@@ -37,7 +37,7 @@ Facts:
 
 - member = block
 - block = cells floor
-- declared_members = `box` (BOX), `block` (RESOURCE_ID), `adopt` (ADOPTION)
+- declared_members = `box` (BOX), `block` (RESOURCE_ID), `adopt` (ADOPTION), `properties` (PROPERTIES)
 - expected_type = RESOURCE_ID
 
 Next steps:
