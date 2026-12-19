@@ -36,7 +36,9 @@ final class ValueExplanations {
     // An inverted box is placed at its member's name, so the token there is not its value.
     if (cause != Cause.INVERTED_BOX) draft.fact("actual", value.actual());
 
-    if (cause == Cause.WRONG_TYPE) {
+    if (cause == Cause.WRONG_TYPE && inProperties(at)) {
+      propertyValue(draft, value);
+    } else if (cause == Cause.WRONG_TYPE) {
       wrongType(draft, at, value);
     } else if (cause == Cause.QUOTED_WORD) {
       quotedWord(draft, at, value);
@@ -89,6 +91,38 @@ final class ValueExplanations {
     String type =
         field.map(EditorResult.Field::type).orElseGet(() -> expectedType(explainer, at, name));
     return new ValueContext(name, owner, type, actual(at), field);
+  }
+
+  /// Whether the position is inside the braces of the `properties` member of a `cells` block, where
+  /// each entry is a block property rather than a member of the block.
+  static boolean inProperties(Located at) {
+    if (at.block().isEmpty() || at.member().isEmpty()) return false;
+    var member = at.member().orElseThrow();
+    return at.block().orElseThrow().kind().spelling().equals("cells")
+        && member.name().spelling().equals("properties")
+        && !member.value().isEmpty()
+        && member.value().getFirst().spelling().equals("{")
+        && at.offset() > member.value().getFirst().start();
+  }
+
+  /// A property of a `properties` member holds a word, or for its value a whole number, of at most
+  /// 64 characters, which is what a block state can carry.
+  private static void propertyValue(Draft draft, ValueContext value) {
+    draft
+        .summary(
+            "`"
+                + value.name()
+                + "` in the `properties` of "
+                + value.owner()
+                + " must be a word, or a whole number for its value, of at most 64 characters, but"
+                + " it is "
+                + value.actual()
+                + ".")
+        .step(
+            "Write `"
+                + value.name()
+                + " = north` with the word or the number the block property takes, without quotes"
+                + " or brackets.");
   }
 
   /// Examples with placeholders require a choice before they can be used as a replacement.

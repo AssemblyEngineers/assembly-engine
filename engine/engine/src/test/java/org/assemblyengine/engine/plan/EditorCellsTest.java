@@ -18,6 +18,7 @@ import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.TestSites;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.ChunkPos;
 import org.assemblyengine.sync.protocol.Content;
@@ -266,5 +267,29 @@ class EditorCellsTest {
         cells.get("extension"));
     assertFalse(cells.containsKey("refused"));
     assertEquals(List.of(), cells.get("empty"));
+  }
+
+  @Test
+  void anElementWithAStateTheSyncProtocolRefusesStillGivesCells() {
+    // A property value of 65 characters is no state, and building content from it would throw.
+    var at = new Position(0, 0, 0);
+    var tuft =
+        new Site.Element(
+            "tuft",
+            new Place.Position("tuft.ae", 1, 7),
+            new Box(at, at),
+            "minecraft:tall_grass",
+            false,
+            new TreeMap<>(Map.of("half", "x".repeat(65))));
+
+    var cells =
+        EditorCells.of(
+            PlanData.site(tuft),
+            List.of(),
+            PlanData.airChunk(),
+            PlanData.registry(),
+            FamilyDeclarations.NONE);
+
+    assertTrue(cells.containsKey("tuft"));
   }
 }

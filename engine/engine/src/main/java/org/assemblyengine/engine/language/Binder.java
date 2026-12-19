@@ -610,6 +610,11 @@ public final class Binder {
         member(source, Cause.DUPLICATE, property.name().offset(), name);
         continue;
       }
+      if (name.length() > MemberChecks.MAX_PROPERTY_TEXT) {
+        refused.add(
+            MemberChecks.value(source, property, property.name().offset(), Cause.WRONG_TYPE));
+        continue;
+      }
 
       MemberChecks.propertyValue(source, property, refused)
           .ifPresent(value -> values.put(name, value));

@@ -1,0 +1,3 @@
+A property of a properties member given twice.
+base: one-box
+inputs: none

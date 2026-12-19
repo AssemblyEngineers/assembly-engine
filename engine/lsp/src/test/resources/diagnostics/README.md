@@ -37,6 +37,9 @@ remaining gaps.
 | `member-typo` | yes | yes | yes, one rename clears both findings | yes | yes, the missing member points at the misspelling as its root |
 | `member-missing` | yes | yes | yes, example with a marked placeholder | yes, declared members listed | yes |
 | `member-duplicate` | yes, both places | yes | yes, the decision is named | yes, both values shown | partly |
+| `property-wrong-type` | yes | yes | yes, says what a property takes | yes | yes |
+| `property-too-long` | yes | yes | yes, says the 64 character limit | yes | yes |
+| `property-duplicate` | yes, both places | yes | yes, the decision is named | yes, both lines shown | partly |
 | `value-wrong-type` | yes | yes | yes | yes | yes |
 | `resource-id-namespace-checked` | yes | yes | yes, fix checked against the registry | yes | yes |
 | `resource-id-namespace-unchecked` | yes | yes | yes, says why no edit is offered | yes | yes |

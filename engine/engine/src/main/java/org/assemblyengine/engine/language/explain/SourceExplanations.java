@@ -489,6 +489,11 @@ final class SourceExplanations {
       return;
     }
 
+    if (ValueExplanations.inProperties(at) && kind == Cause.DUPLICATE) {
+      duplicateProperty(explainer, draft, at, block, name);
+      return;
+    }
+
     // A finding inside a member's value, where that value is a record, is about the box's own
     // `min` and `max`, not about the block's members.
     boolean inBox =
@@ -677,6 +682,57 @@ final class SourceExplanations {
                 && named.name().equals(written))
         .findFirst()
         .ifPresent(draft::root);
+  }
+
+  /// A property written more than once in the `properties` member of a `cells` block. The
+  /// occurrences are the names at the depth of the member's own braces that an equals sign follows.
+  private static void duplicateProperty(
+      Explainer explainer, Draft draft, Located at, Block block, String name) {
+    List<Token> tokens =
+        at.member().orElseThrow().value().stream()
+            .filter(token -> token.kind() != Tokens.Kind.COMMENT)
+            .toList();
+    var names = new ArrayList<Token>();
+    int depth = 0;
+    for (int i = 0; i < tokens.size(); i++) {
+      String spelling = tokens.get(i).spelling();
+      if (tokens.get(i).kind() == Tokens.Kind.PUNCTUATION) {
+        if (spelling.equals("{") || spelling.equals("[")) depth++;
+        if (spelling.equals("}") || spelling.equals("]")) depth--;
+      } else if (depth == 1
+          && spelling.equals(name)
+          && i + 1 < tokens.size()
+          && tokens.get(i + 1).spelling().equals("=")) {
+        names.add(tokens.get(i));
+      }
+    }
+
+    var lines = new ArrayList<String>();
+    for (Token occurrence : names) {
+      lines.add("line " + explainer.line(at.path(), occurrence.start()));
+      if (occurrence.start() != at.offset()) {
+        draft.related(
+            Explainer.range(at.path(), occurrence.start(), occurrence.end()),
+            "`" + name + "` is also given here.");
+      }
+    }
+    draft
+        .fact("block", Explainer.label(block).replace("`", ""))
+        .fact("occurrences", String.valueOf(names.size()))
+        .summary(
+            "The `properties` of "
+                + Explainer.label(block)
+                + " give `"
+                + name
+                + "` "
+                + names.size()
+                + " times ("
+                + String.join(", ", lines)
+                + "), so the design does not say which value applies.")
+        .step(
+            "Keep the `"
+                + name
+                + "` you mean and delete the others. This is your choice, so no edit is offered.");
   }
 
   /// A member written more than once.

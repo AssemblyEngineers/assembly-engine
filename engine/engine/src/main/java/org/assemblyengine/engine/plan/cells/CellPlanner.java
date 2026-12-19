@@ -612,7 +612,7 @@ public final class CellPlanner {
       causes.add(Cause.NO_BLOCK_ENTITY);
     }
 
-    if (family != null && !valid(element.properties(), family.states())) {
+    if (family != null && !Composition.valid(element.properties(), family.states())) {
       causes.add(Cause.INVALID_STATE);
     } else if (family != null
         && leavesALoneHalf(family, composition.block(element).state(), element.box())) {
@@ -660,24 +660,12 @@ public final class CellPlanner {
         causes.add(refused.cause());
       }
 
-      if (!valid(set.getValue().properties(), family.states())) {
+      if (!Composition.valid(set.getValue().properties(), family.states())) {
         causes.add(Cause.INVALID_STATE);
       }
     }
 
     return List.copyOf(causes);
-  }
-
-  /// Whether every property names one of the block's properties and holds one of its values.
-  private static boolean valid(Map<String, String> properties, Registry.States states) {
-    for (Map.Entry<String, String> property : properties.entrySet()) {
-      List<String> values = states.properties().get(property.getKey());
-      if (values == null || !values.contains(property.getValue())) {
-        return false;
-      }
-    }
-
-    return true;
   }
 
   /// Whether an element of a block in a box would leave a half of it alone: the block is two cells

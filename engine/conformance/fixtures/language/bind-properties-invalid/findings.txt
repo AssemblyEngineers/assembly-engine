@@ -1,4 +1,6 @@
 AE2004 wrong_type listed.ae 8:14
+AE2004 wrong_type longname.ae 8:5
+AE2004 wrong_type longvalue.ae 8:14
 AE2004 wrong_type negative.ae 8:11
 AE2004 wrong_type notrecord.ae 7:16
 AE2004 wrong_type text.ae 8:14

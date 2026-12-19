@@ -41,6 +41,9 @@ final class MemberChecks {
       Pattern.compile("[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?(/[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?)*");
   // A bare word, which the grammar calls a `Name`.
   private static final Pattern WORD_SYNTAX = Pattern.compile("[a-z][a-z0-9_]*");
+  // The most characters a block state property name or value holds in a plan, which the sync
+  // protocol checks, so binding refuses longer ones rather than leaving them to fail there.
+  static final int MAX_PROPERTY_TEXT = 64;
   private static final String SUPPORTED_LANGUAGE = "1";
   private static final String IN_PLACE = "in_place";
 
@@ -242,10 +245,12 @@ final class MemberChecks {
   static Optional<String> propertyValue(
       SourceText source, Member property, List<Finding> findings) {
     Value value = property.value();
-    if (value instanceof WordValue word) {
+    if (value instanceof WordValue word && word.text().length() <= MAX_PROPERTY_TEXT) {
       return Optional.of(word.text());
     }
-    if (value instanceof IntegerValue integer && !integer.text().startsWith("-")) {
+    if (value instanceof IntegerValue integer
+        && !integer.text().startsWith("-")
+        && integer.text().length() <= MAX_PROPERTY_TEXT) {
       return Optional.of(integer.text());
     }
 

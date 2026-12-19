@@ -1,5 +1,7 @@
 invalid
 Values of a `properties` member that binding refuses. A value that is no record gets `wrong_type`
 at the value. A property written twice gets `duplicate` at each name, and neither is kept. A
-string that is no bare word, a list and a negative integer get `wrong_type` at the value.
+string that is no bare word, a list and a negative integer get `wrong_type` at the value. A
+property name or value of more than 64 characters, the most a plan's block state carries, gets
+`wrong_type` at the name or the value, while one of exactly 64 characters is accepted.
 Verifies `R-LANG-15`, `R-LANG-16`, `R-LANG-32`, `R-LANG-37`, `R-LANG-131`.

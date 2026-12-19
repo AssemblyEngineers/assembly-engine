@@ -243,7 +243,9 @@ public final class Composition {
   /// The block of a `cells` element. Its state is the block with the properties `registry.json`
   /// gives as its default and the element's properties over them, and a block with a block entity
   /// has its family's default payload. A block the registry dump does not list has no default
-  /// property.
+  /// property. Properties the block does not take are left out, as the element has the finding
+  /// `invalid_state` and is never written, and a state that is no state must not be built into
+  /// content, which the sync protocol refuses by throwing.
   public Block block(Site.Element element) {
     return blocks.computeIfAbsent(
         element.name(),
@@ -252,12 +254,14 @@ public final class Composition {
           Optional<String> payload = Optional.ofNullable(payloads.get(element.block()));
           if (family == null) {
             return new Block(
-                element.block(), payload, element.properties(), Optional.empty(), Optional.empty());
+                element.block(), payload, Map.of(), Optional.empty(), Optional.empty());
           }
 
           var state = new TreeMap<String, String>(CodePointOrder.INSTANCE);
           state.putAll(family.states().defaults());
-          state.putAll(element.properties());
+          if (valid(element.properties(), family.states())) {
+            state.putAll(element.properties());
+          }
           Optional<Registry.Direction> partner = family.traits().partnerOf(state);
           return new Block(
               element.block(),
@@ -266,6 +270,18 @@ public final class Composition {
               partner,
               partner.flatMap(direction -> partnerState(family, state, direction)));
         });
+  }
+
+  /// Whether every property names one of the block's properties and holds one of its values.
+  public static boolean valid(Map<String, String> properties, Registry.States states) {
+    for (Map.Entry<String, String> property : properties.entrySet()) {
+      List<String> values = states.properties().get(property.getKey());
+      if (values == null || !values.contains(property.getValue())) {
+        return false;
+      }
+    }
+
+    return true;
   }
 
   /// The block's partner state: the one state that differs from `state` in exactly one property and

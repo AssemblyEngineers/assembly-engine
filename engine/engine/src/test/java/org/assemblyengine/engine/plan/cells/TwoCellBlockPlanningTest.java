@@ -431,4 +431,18 @@ class TwoCellBlockPlanningTest {
 
     assertEquals(List.of("AE5001 lone_half door"), described(planned));
   }
+
+  @Test
+  void aStateTheSyncProtocolRefusesIsAFindingEvenWhereAnotherElementSharesItsCell() {
+    // A value of 65 characters cannot be content, so composing the shared cell must not build it.
+    var shared = element("shared", "minecraft:stone", new Position(0, 0, 0), new Position(0, 1, 0));
+    var long65 = "x".repeat(65);
+
+    CellPlanner.Planned planned =
+        plan(facingTall(), Map.of(), AIR_ONLY, door(1, Map.of("facing", long65)), shared);
+
+    assertEquals(
+        List.of("AE3004 structure door", "AE5001 invalid_state door", "AE3004 structure shared"),
+        described(planned));
+  }
 }
