@@ -5,7 +5,6 @@ import static org.assemblyengine.world.Coordinates.BOTTOM_UP;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -436,6 +435,19 @@ final class Settler {
     return false;
   }
 
+  /// The elements that depend on an element, directly or through others.
+  private static SortedSet<String> dependents(
+      String element, SortedMap<String, SortedSet<String>> dependencies) {
+    var found = new TreeSet<String>(CodePointOrder.INSTANCE);
+    for (String name : dependencies.keySet()) {
+      if (through(name, dependencies).contains(element)) {
+        found.add(name);
+      }
+    }
+
+    return found;
+  }
+
   /// The elements an element depends on, directly or through others.
   private static SortedSet<String> through(
       String element, SortedMap<String, SortedSet<String>> dependencies) {
@@ -477,6 +489,7 @@ final class Settler {
   private SortedSet<String> failUnseen(
       Settling settling, SortedMap<String, SortedSet<String>> dependencies) {
     var failed = new TreeSet<String>(CodePointOrder.INSTANCE);
+    Composition composition = settledComposition(settling.resolutions());
 
     for (String name : settling.order()) {
       Cause cause;
@@ -486,7 +499,12 @@ final class Settler {
         // Propagate the terminal failure to dependents before checking unseen ground.
         failed.add(name);
         continue;
-      } else if (unseen(name, through(name, dependencies), settling.resolutions())) {
+      } else if (unseen(
+          name,
+          through(name, dependencies),
+          dependents(name, dependencies),
+          settling.resolutions(),
+          composition)) {
         cause = Cause.UNSEEN_GROUND;
         // A dependency that fails afterward, in the composed recheck, replaces this cause.
         settling.ownCause().add(name);
@@ -516,7 +534,11 @@ final class Settler {
   /// @param through the elements the element depends on, directly or through others
   /// @param settled the resolutions of the settled elements, by name
   private boolean unseen(
-      String element, SortedSet<String> through, SortedMap<String, Resolution> settled) {
+      String element,
+      SortedSet<String> through,
+      SortedSet<String> dependents,
+      SortedMap<String, Resolution> settled,
+      Composition composition) {
     Resolution resolution =
         Objects.requireNonNull(settled.get(element), "a settled element has its resolution");
     for (GroundRead read : resolution.reads()) {
@@ -529,18 +551,11 @@ final class Settler {
         }
 
         boolean took = index == cells.size() - 1;
-        for (Site.Element other : takingCell(cell)) {
-          if (GroundScan.ground(read.passes(), other.block()) != took) {
-            return true;
-          }
-        }
-
-        for (Map.Entry<String, Resolution> other : settled.entrySet()) {
-          SetCell set = other.getValue().cells().get(at);
-          if (set != null
-              && !other.getKey().equals(element)
-              && !through.contains(other.getKey())
-              && GroundScan.ground(read.passes(), set.block()) != took) {
+        for (Map.Entry<String, String> setter :
+            takingCell(composition, at, settled, dependents).entrySet()) {
+          if (!setter.getKey().equals(element)
+              && !through.contains(setter.getKey())
+              && GroundScan.ground(read.passes(), setter.getValue()) != took) {
             return true;
           }
         }
@@ -550,21 +565,72 @@ final class Settler {
     return false;
   }
 
-  /// The `cells` elements whose block a ground read has to agree with at a cell: every one whose
-  /// box holds it, but when they are all written in one design file, only the one written last,
-  /// which is the one that takes the cell. Elements in more than one file conflict, so each counts.
-  private List<Site.Element> takingCell(Box cell) {
-    List<Site.Element> holding =
-        context.cellsElements().stream().filter(e -> Boxes.contains(e.box(), cell)).toList();
-    boolean oneFile = holding.stream().map(e -> e.place().path()).distinct().count() <= 1;
-    if (holding.size() < 2 || !oneFile) {
-      return holding;
+  /// The blocks a ground read has to agree with at a cell, by the name of the element that sets
+  /// each: the one the composition gives the cell to, or each contender when they conflict. A cell
+  /// only one element sets is that element's.
+  ///
+  /// A cell that an element depending on the reader takes keeps every setter: that element sets the
+  /// cell only if the read stands, so its block cannot be what the read is checked against.
+  ///
+  /// @param composition the composition of the `cells` elements and the settled elements
+  /// @param settled the resolutions of the settled elements, by name
+  /// @param dependents the elements that depend on the reader, directly or through others
+  private Map<String, String> takingCell(
+      Composition composition,
+      Position at,
+      SortedMap<String, Resolution> settled,
+      SortedSet<String> dependents) {
+    var setting = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+    for (Site.Element cells : context.cellsElements()) {
+      if (Boxes.contains(cells.box(), new Box(at, at))) {
+        setting.put(cells.name(), cells.block());
+      }
     }
 
-    return List.of(
-        holding.stream()
-            .max(Comparator.comparing(Site.Element::place, Composition.SOURCE_ORDER))
-            .orElseThrow());
+    settled.forEach((name, resolution) -> {
+      SetCell set = resolution.cells().get(at);
+      if (set != null) {
+        setting.put(name, set.block());
+      }
+    });
+
+    return switch (composition.shared().get(at)) {
+      case null -> setting;
+      case Composition.Outcome.Won won -> {
+        String winner = won.source().name();
+        if (!dependents.contains(winner)) {
+          setting.keySet().removeIf(name -> !name.equals(winner));
+        }
+        yield setting;
+      }
+      case Composition.Outcome.Conflict conflict -> {
+        setting.keySet().removeIf(name -> !conflict.contenders().contains(name));
+        yield setting;
+      }
+    };
+  }
+
+  /// The composition of the `cells` elements and every settled element, which says which of the
+  /// elements that set a cell takes it.
+  private Composition settledComposition(SortedMap<String, Resolution> settled) {
+    var composed = new ArrayList<Composed>();
+    settled.forEach((name, resolution) ->
+        composed.add(
+            new Composed(
+                elements.given(name).extension(),
+                resolution.cells(),
+                resolution.outside(),
+                resolution.seams(),
+                resolution.seamOutside(),
+                resolution.guardedFill(),
+                elements.bound(name).registration().isDataOnly())));
+    return Composition.of(
+        context.registry(),
+        context.payloads(),
+        context.merges(),
+        context.cellsElements(),
+        List.copyOf(composed),
+        context.partPayloads());
   }
 
   /// Checks the composed facets supplied to lowerers against the current composition. Each pass

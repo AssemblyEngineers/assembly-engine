@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -812,6 +813,104 @@ class ReadingTest {
     Map<String, Lowered> lowered = groundReadAcrossStoneWithAirAt("other.ae", 9);
 
     assertEquals(Set.of(Cause.UNSEEN_GROUND), causes(lowered.get("c")));
+  }
+
+  // An extension element of the kind at `path`, line `line`.
+  private static Site.Extension placed(String name, String path, int line) {
+    return new Site.Extension(
+        name, new Place.Position(path, line, 7), COMPONENT, "slab", Map.of(), Map.of());
+  }
+
+  // A `cells` element of one block at (0, 5, 0), written at `path`, line `line`.
+  private static Site.Element cellAt(String name, String block, String path, int line) {
+    return new Site.Element(
+        name,
+        new Place.Position(path, line, 7),
+        new Box(new Position(0, 5, 0), new Position(0, 5, 0)),
+        block,
+        false);
+  }
+
+  // `c` reads down (0, 9, 0) past dirt, as ground, and stands a stone cell on it. Each element of
+  // `setters` sets the one cell at (0, 5, 0) to its block, which the snapshot holds as air. The
+  // `cells` elements are beside them.
+  private Map<String, Lowered> groundReadPastDirtAcross(
+      List<Site.Element> cells, Map<String, BlockState> setters, List<Site.Extension> placed) {
+    var forms = new TreeMap<String, List<Form>>();
+    forms.put(
+        "c",
+        List.of(
+            new Form.Stamp(
+                new Anchor.GroundBelow(
+                    new Anchor.At(new Position(0, 9, 0)), List.of("minecraft:dirt")),
+                0,
+                Map.of(new Position(0, 1, 0), STONE_PART))));
+    setters.forEach(
+        (name, block) -> forms.put(name, List.of(solid(0, 5, 0, Part.of(BODY, "a", block)))));
+    var extensions = new ArrayList<Site.Extension>(placed);
+    extensions.add(element("c", "slab"));
+    extensions.sort(Comparator.comparing(e -> e.name()));
+
+    return lower(cells, extensions, slab(forms));
+  }
+
+  @Test
+  void aGroundReadIsNotUnseenForACellsElementThatALaterExtensionElementOfOneFileTakes() {
+    // The dirt of `piece` is written after the stone of `cap`, so it takes the cell: the read
+    // passes dirt.
+    Map<String, Lowered> lowered =
+        groundReadPastDirtAcross(
+            List.of(cellAt("cap", "minecraft:stone", "site.ae", 2)),
+            Map.of("piece", DIRT),
+            List.of(placed("piece", "site.ae", 5)));
+
+    assertInstanceOf(Lowered.Composed.class, lowered.get("c"));
+  }
+
+  @Test
+  void aGroundReadIsUnseenForACellsElementThatTakesTheCellFromAnEarlierExtensionElement() {
+    Map<String, Lowered> lowered =
+        groundReadPastDirtAcross(
+            List.of(cellAt("cap", "minecraft:stone", "site.ae", 5)),
+            Map.of("piece", DIRT),
+            List.of(placed("piece", "site.ae", 2)));
+
+    assertEquals(Set.of(Cause.UNSEEN_GROUND), causes(lowered.get("c")));
+  }
+
+  @Test
+  void aGroundReadIsUnseenForACellsElementAndAnExtensionElementOfTwoFilesThatConflict() {
+    Map<String, Lowered> lowered =
+        groundReadPastDirtAcross(
+            List.of(cellAt("cap", "minecraft:stone", "other.ae", 2)),
+            Map.of("piece", DIRT),
+            List.of(placed("piece", "site.ae", 5)));
+
+    assertEquals(Set.of(Cause.UNSEEN_GROUND), causes(lowered.get("c")));
+  }
+
+  @Test
+  void aGroundReadIsUnseenWhenALaterExtensionElementTakesTheStoneItStoodOn() {
+    // The read depends on `alpha`, whose stone it stood on, but `beta` is written later and takes
+    // the cell with dirt, so the read would not have stopped there.
+    Map<String, Lowered> lowered =
+        groundReadPastDirtAcross(
+            List.of(),
+            Map.of("alpha", STONE, "beta", DIRT),
+            List.of(placed("alpha", "site.ae", 2), placed("beta", "site.ae", 5)));
+
+    assertEquals(Set.of(Cause.UNSEEN_GROUND), causes(lowered.get("c")));
+  }
+
+  @Test
+  void aGroundReadIsNotUnseenWhenTheExtensionElementItStoodOnTakesTheCell() {
+    Map<String, Lowered> lowered =
+        groundReadPastDirtAcross(
+            List.of(),
+            Map.of("alpha", DIRT, "beta", STONE),
+            List.of(placed("alpha", "site.ae", 2), placed("beta", "site.ae", 5)));
+
+    assertInstanceOf(Lowered.Composed.class, lowered.get("c"));
   }
 
   @Test
