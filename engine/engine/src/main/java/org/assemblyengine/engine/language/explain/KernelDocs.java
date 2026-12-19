@@ -86,7 +86,9 @@ final class KernelDocs {
   private static final Block CELLS =
       new Block(
           "Fills a box of cells with one block. It is the kernel's own element: other elements"
-              + " cannot read it, since it publishes no facets or features.",
+              + " cannot read it, since it publishes no facets or features. Where this element shares"
+              + " cells with an element written earlier in the same design file, this element's"
+              + " block is the one written; with an element in another file, the two conflict.",
           "design files",
           members(
               "box", "A box: the cells the element fills.",

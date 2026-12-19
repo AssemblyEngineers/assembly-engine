@@ -440,7 +440,7 @@ class LspFixturesTest {
             """
             {"findings":[
               {"cause":"structure","code":"AE3004","column":7,"line":1,"message":"The element first and another element set one cell, and they conflict: structure.","name":"first","path":"mixed.ae"},
-              {"cause":"structure","code":"AE3004","column":7,"line":2,"message":"The element second and another element set one cell, and they conflict: structure.","name":"second","path":"mixed.ae"}],
+              {"cause":"structure","code":"AE3004","column":7,"line":1,"message":"The element second and another element set one cell, and they conflict: structure.","name":"second","path":"second.ae"}],
              "lowered":{"_bound":true,
                "first":{"lowered":true,"cells":[{"at":[0,-1,1],"role":"adopt"},{"at":[0,0,1],"role":"write","block":"minecraft:stone"}]},
                "second":{"lowered":true,"cells":[{"at":[0,0,1],"role":"write","block":"minecraft:stone"}]}}}

@@ -15,6 +15,7 @@ import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineFault;
+import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.plan.compose.Lowered.Standing;
 import org.assemblyengine.engine.space.Boxes;
@@ -26,7 +27,9 @@ import org.assemblyengine.sync.protocol.Registry;
 /// How the cells that two or more elements set compose: the elements of the highest standing at a
 /// cell are its contenders, the first by name takes it, an overlay on another element's surface is
 /// co-owned by the surface's element, the overlays of a mergeable family merge, and any other
-/// contenders conflict.
+/// contenders conflict, unless all of them are written in one design file, where the one written
+/// last takes the cell alone. Which is last depends only on the position of an element's name
+/// (line, then column), never on names, hashing or the order the elements are given in.
 ///
 /// Only the cells two elements set are composed, found from the extension elements' set cells and
 /// the shared boxes of `cells` elements, so the rest of a large box is visited once, when it is
@@ -38,6 +41,11 @@ public final class Composition {
 
   private static final Comparator<Setter> BY_NAME =
       Comparator.comparing(Setter::name, CodePointOrder.INSTANCE);
+
+  /// Orders positions of one file by where they are written: by line, then by column. It says
+  /// nothing about positions in different files.
+  public static final Comparator<Place.Position> SOURCE_ORDER =
+      Comparator.comparingInt(Place.Position::line).thenComparingInt(Place.Position::column);
 
   /// What one element sets one cell to.
   ///
@@ -122,6 +130,10 @@ public final class Composition {
 
   /// The block of each `cells` element, by the element's name.
   private final SortedMap<String, Block> blocks = new TreeMap<>(CodePointOrder.INSTANCE);
+
+  /// Where each element's name is written, by the element's name. Element names are unique across
+  /// the site, so a name finds one place.
+  private final SortedMap<String, Place.Position> places = new TreeMap<>(CodePointOrder.INSTANCE);
 
   /// The causes of `AE3004` of each element that contends in a conflict.
   private final SortedMap<String, SortedSet<Cause>> conflicting =
@@ -322,6 +334,9 @@ public final class Composition {
   /// Works out how each cell that two or more of the elements set composes.
   private void compose(List<Site.Element> elements, List<Lowered.Composed> composed) {
     var setters = new TreeMap<Position, List<Setter>>(BOTTOM_UP);
+    elements.forEach(element -> places.put(element.name(), element.place()));
+    composed.forEach(
+        extension -> places.put(extension.element().name(), extension.element().place()));
     for (Lowered.Composed extension : composed) {
       String name = extension.element().name();
       extension
@@ -404,12 +419,40 @@ public final class Composition {
       case ENVELOPE, FIRM_EARTH ->
           contenders.stream().allMatch(s -> s.content().equals(first.content()))
               ? new Outcome.Won(first, List.of())
-              : conflict(contenders, top);
+              : latest(contenders).orElseGet(() -> conflict(contenders, top));
       case STRUCTURE ->
           merged(contenders)
               .or(() -> overlay(contenders))
+              .or(() -> latest(contenders))
               .orElseGet(() -> conflict(contenders, top));
     };
+  }
+
+  /// The cell for contenders that would conflict when all of them are written in one design file:
+  /// the one written last takes it alone and the others lose it without a finding. Empty when a
+  /// contender has no known place or the places are in more than one file, which conflict.
+  ///
+  /// @param contenders the cell's contenders of the highest standing, by name
+  private Optional<Outcome> latest(List<Setter> contenders) {
+    var found = new ArrayList<Map.Entry<Setter, Place.Position>>();
+    String path = null;
+    for (Setter contender : contenders) {
+      Place.Position place = places.get(contender.name());
+      if (place == null || (path != null && !place.path().equals(path))) {
+        return Optional.empty();
+      }
+      path = place.path();
+      found.add(Map.entry(contender, place));
+    }
+
+    // Two names in a design never share a position. Contenders that do have no order between
+    // them, so the last one is unknown and they conflict.
+    Map.Entry<Setter, Place.Position> last =
+        found.stream().max(Map.Entry.comparingByValue(SOURCE_ORDER)).orElseThrow();
+    boolean unique =
+        found.stream().filter(e -> SOURCE_ORDER.compare(e.getValue(), last.getValue()) == 0).count()
+            == 1;
+    return unique ? Optional.of(new Outcome.Won(last.getKey(), List.of())) : Optional.empty();
   }
 
   /// The cell for overlays of several elements that merge: they are of one block whose family

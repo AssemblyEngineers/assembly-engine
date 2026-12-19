@@ -840,10 +840,17 @@ class PlannerTest {
         ".ae/snapshots/bda553f67f242b910b86c6b2b82363ecbf609b26942769601719cf945125a3a7.json";
     String registry =
         ".ae/registry/9e134178abf5e090afd0c2c90c098a7ca2ed5307df56df6b69ba9364ffee5e15.json";
-    List<String> kinds = List.of("design", "design", "jar", "lock", "registry", "snapshot");
+    List<String> kinds =
+        List.of("design", "design", "design", "jar", "lock", "registry", "snapshot");
     List<String> paths =
         List.of(
-            "mixed.ae", "site.ae", ".ae/components/" + SHAPES_JAR, "ae.lock", registry, snapshot);
+            "mixed.ae",
+            "second.ae",
+            "site.ae",
+            ".ae/components/" + SHAPES_JAR,
+            "ae.lock",
+            registry,
+            snapshot);
     var expected = new java.util.ArrayList<EditorResult.Input>();
     var records = new java.util.ArrayList<String>();
     for (int i = 0; i < paths.size(); i++) {
@@ -862,7 +869,7 @@ class PlannerTest {
     assertEquals(expected, bound.inputs());
     String identity = "{\"inputs\":[" + String.join(",", records) + "],\"versions\":{}}";
     assertEquals(
-        "9e546c74b062081c8d7b8799ba930d39ee67dd2a4aeb57ff04ace0df228d7293",
+        "f10f8d5e5540f3e76eb1fec8af0d706478ccbaa9c479d74cb60bed7907dfb365",
         fingerprint(identity).substring(7));
     assertNoPlan();
   }

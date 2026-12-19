@@ -20,7 +20,9 @@ final class LspRunningCompile {
   private static final String DOCUMENT = "running.ae";
   private static final String A = cells("baseline_a", 2, "stone");
   private static final String B =
-      cells("obsolete_b", 4, "stone") + cells("obsolete_conflict", 4, "dirt");
+      cells("obsolete_b", 4, "stone")
+          + cells("obsolete_conflict", 4, "dirt")
+          + "protection guard {\n  box = { min = [4, 0, 1] max = [4, 0, 1] }\n}\n";
   private static final String C = cells("current_c", 3, "stone");
   private static final String CURRENT_FILE = "current.ae";
   private static final String MARKER_FILE = "data/marker.txt";
@@ -91,17 +93,17 @@ final class LspRunningCompile {
         throw new IOException("B diagnostic identity is incorrect: " + publication);
       }
       for (JsonNode finding : publication.path("diagnostics")) {
-        if (!finding.path("code").asString().equals("AE3004")
+        if (!finding.path("code").asString().equals("AE5001")
             || !finding.path("message").asString().contains("obsolete_")) {
           throw new IOException(
-              "B did not produce the intended bound planning conflict: " + finding);
+              "B did not produce the intended bound planning finding: " + finding);
         }
       }
       stop(process);
     }
     requireEqual(intended, LspRuntimeCases.contents(site));
     System.out.println(
-        "B independently bound with exact version 2 snapshot and two obsolete AE3004 findings");
+        "B independently bound with exact version 2 snapshot and two obsolete AE5001 findings");
 
     verifySuccessfulCurrent(command, runningCase, expectedC);
     verifyRefusedCurrent(command, runningCase);
@@ -412,20 +414,22 @@ final class LspRunningCompile {
         element("obsolete_b", DOCUMENT, 4, 0), element("obsolete_conflict", DOCUMENT, 4, 4));
   }
 
-  /// Pins the complete obsolete conflict publication independently of a live server response.
+  /// Pins the complete obsolete planning publication independently of a live server response. The
+  /// two overlapping elements of one file no longer conflict, so a protection over their cell is
+  /// the finding that both get.
   private static JsonNode conflictDiagnostic(Path site) throws IOException {
     String expected =
         """
         {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{
           "uri":"%s","version":2,"diagnostics":[
-            {"code":"AE3004",
-             "data":{"cause":"structure","column":7,"line":1,"member":null,"name":"obsolete_b",
-               "catalogMessage":"The element obsolete_b and another element set one cell, and they conflict: structure."},
+            {"code":"AE5001",
+             "data":{"cause":"protected","column":7,"line":1,"member":null,"name":"obsolete_b",
+               "catalogMessage":"The cells of obsolete_b cannot be planned: protected."},
              "range":{"start":{"line":0,"character":6},"end":{"line":0,"character":16}},
              "severity":1,"source":"ae"},
-            {"code":"AE3004",
-             "data":{"cause":"structure","column":7,"line":5,"member":null,"name":"obsolete_conflict",
-               "catalogMessage":"The element obsolete_conflict and another element set one cell, and they conflict: structure."},
+            {"code":"AE5001",
+             "data":{"cause":"protected","column":7,"line":5,"member":null,"name":"obsolete_conflict",
+               "catalogMessage":"The cells of obsolete_conflict cannot be planned: protected."},
              "range":{"start":{"line":4,"character":6},"end":{"line":4,"character":23}},
              "severity":1,"source":"ae"}]}}
         """

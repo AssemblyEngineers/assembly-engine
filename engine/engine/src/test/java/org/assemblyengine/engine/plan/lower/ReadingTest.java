@@ -761,6 +761,59 @@ class ReadingTest {
     assertEquals(Set.of(Cause.DEPENDENCY), causes(lowered.get("r")));
   }
 
+  // `c` stands a stone cell on the ground below (0, 9, 0), which is the snapshot's stone at y 1, so
+  // its read passes the cell at y 5. A stone `cells` element is at that cell, and another `cells`
+  // element at the cell at `path`, line `line`, sets it to air.
+  private Map<String, Lowered> groundReadAcrossStoneWithAirAt(String path, int line) {
+    var stone =
+        new Site.Element(
+            "ash",
+            new Place.Position("site.ae", 2, 7),
+            new Box(new Position(0, 5, 0), new Position(0, 5, 0)),
+            "minecraft:stone",
+            false);
+    var air =
+        new Site.Element(
+            "gap",
+            new Place.Position(path, line, 7),
+            new Box(new Position(0, 5, 0), new Position(0, 5, 0)),
+            "minecraft:air",
+            false);
+    var forms =
+        Map.of(
+            "c",
+            List.<Form>of(
+                new Form.Stamp(
+                    new Anchor.GroundBelow(new Anchor.At(new Position(0, 9, 0)), List.of()),
+                    0,
+                    Map.of(new Position(0, 1, 0), STONE_PART))));
+
+    return lower(List.of(stone, air), List.of(element("c", "slab")), slab(forms));
+  }
+
+  @Test
+  void aGroundReadAcrossAWallWithALaterAirOpeningInOneFileIsNotUnseen() {
+    // The air is written after the stone in their one file, so it takes the cell, which is the
+    // air the read passed.
+    Map<String, Lowered> lowered = groundReadAcrossStoneWithAirAt("site.ae", 9);
+
+    assertInstanceOf(Lowered.Composed.class, lowered.get("c"));
+  }
+
+  @Test
+  void aGroundReadAcrossAnEarlierAirOpeningInOneFileIsUnseenBecauseTheStoneTakesTheCell() {
+    Map<String, Lowered> lowered = groundReadAcrossStoneWithAirAt("site.ae", 1);
+
+    assertEquals(Set.of(Cause.UNSEEN_GROUND), causes(lowered.get("c")));
+  }
+
+  @Test
+  void aGroundReadAcrossStoneAndAirOfTwoFilesIsUnseenBecauseTheyConflict() {
+    Map<String, Lowered> lowered = groundReadAcrossStoneWithAirAt("other.ae", 9);
+
+    assertEquals(Set.of(Cause.UNSEEN_GROUND), causes(lowered.get("c")));
+  }
+
   @Test
   void aRefusedReaderOfAPublisherThatGetsAnAnchorFindingGetsDependency() {
     var plinth =

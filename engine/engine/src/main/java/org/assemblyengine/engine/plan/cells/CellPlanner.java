@@ -522,13 +522,14 @@ public final class CellPlanner {
 
     for (Site.Element element : elements) {
       var found = new ArrayList<>(causes.get(element.name()));
-      // The kernel's base role either supplies its cells or conflicts at structure standing.
+      // The kernel's base role supplies its cells, conflicts at structure standing, or loses cells
+      // to an element written after it in the same design file.
       if (!held.contains(element.name())) {
-        int written = cells.size();
-        cellsOf(element, cells, confirms);
-        // An element that adopts has a cell in the plan for each cell it sets, so only one that
-        // does not can be left with none.
-        if (!element.adopts() && cells.size() == written) {
+        int confirmed = confirms.size();
+        boolean allInPlace = cellsOf(element, cells, confirms);
+        // An element that adopts has a confirm cell for each cell it takes that is in place, so
+        // only one that takes none can be left with nothing in the plan.
+        if (allInPlace && (!element.adopts() || confirms.size() == confirmed)) {
           findings.add(nothingWritten(Cause.NOTHING_WRITTEN, element.place(), element.name()));
         }
       }
@@ -683,8 +684,12 @@ public final class CellPlanner {
   }
 
   /// Adds a write cell for each cell of the element that does not already hold its planned content,
-  /// and a confirm cell for each that does when the element adopts.
-  private void cellsOf(Site.Element element, List<WriteCell> cells, List<ConfirmCell> confirms) {
+  /// and a confirm cell for each that does when the element adopts. A cell that an element written
+  /// after this one in the same design file takes is neither written nor confirmed here.
+  ///
+  /// @return whether every cell of the element is in place, a cell it loses being in place when the
+  ///   winner's planned content is
+  private boolean cellsOf(Site.Element element, List<WriteCell> cells, List<ConfirmCell> confirms) {
     if (!registry.blocks().containsKey(element.block())) {
       throw new EngineFault("listed-block-has-a-family", element.block() + " was checked listed");
     }
@@ -699,22 +704,50 @@ public final class CellPlanner {
     // A `cells` element owns each cell it sets, under the kernel's role.
     var owner = new PlanCell.Owner(element.name(), PlanCell.Role.BASE);
 
+    boolean allInPlace = true;
     for (long y = box.min().y(); y <= box.max().y(); y++) {
       Content set = block.at(box.min().y(), y);
       for (long z = box.min().z(); z <= box.max().z(); z++) {
         for (long x = box.min().x(); x <= box.max().x(); x++) {
           var at = new Position(x, y, z);
-          Content from = prediction.known(at);
-          Content to = prediction.planned(at, set);
-
-          if (!inPlace(from, to)) {
-            cells.add(new WriteCell(at, from, to, Optional.of(owner), List.of()));
-          } else if (element.adopts()) {
-            confirms.add(new ConfirmCell(at, from, owner));
-          }
+          allInPlace &= cellOf(element, owner, at, set, cells, confirms);
         }
       }
     }
+
+    return allInPlace;
+  }
+
+  /// Plans one cell of a `cells` element: written when the element takes it and it is not in place,
+  /// confirmed when it is and the element adopts, and left to the element that takes it otherwise.
+  ///
+  /// @return whether the cell is in place, as the winner's planned content when another takes it
+  private boolean cellOf(
+      Site.Element element,
+      PlanCell.Owner owner,
+      Position at,
+      Content set,
+      List<WriteCell> cells,
+      List<ConfirmCell> confirms) {
+    Content from = prediction.known(at);
+    Outcome outcome = composition.shared().get(at);
+    if (outcome instanceof Outcome.Won won && !won.source().name().equals(element.name())) {
+      return inPlace(from, prediction.planned(at, won.source().content()));
+    }
+    if (outcome instanceof Outcome.Conflict) {
+      // An element that conflicts is held, so it is never planned here.
+      throw new EngineFault("planned-cells-element-has-no-conflict", element.name());
+    }
+
+    Content to = prediction.planned(at, set);
+    if (!inPlace(from, to)) {
+      cells.add(new WriteCell(at, from, to, Optional.of(owner), List.of()));
+      return false;
+    }
+    if (element.adopts()) {
+      confirms.add(new ConfirmCell(at, from, owner));
+    }
+    return true;
   }
 
   /// Writes a changed cell only for its composed source, and only when the source and all co-owners

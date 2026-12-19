@@ -37,7 +37,7 @@ class LspRuntimeInitialSnapshotTest {
     Path fixture = FIXTURES.resolve("lsp/mixed-overlap");
     Path site = temporary.resolve("mixed");
     LspRuntimeCases.materialize(FIXTURES, fixture, site);
-    String response = LspRuntimeCases.lines(fixture.resolve("server.jsonl"), site).get(2);
+    String response = LspRuntimeCases.lines(fixture.resolve("server.jsonl"), site).get(3);
     String expected =
         new ObjectMapper().readTree(response).path("result").path("snapshot").asString();
     assertEquals(expected, LspRuntimeInitialSnapshot.of(ENGINE.getParent(), site));

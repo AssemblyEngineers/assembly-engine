@@ -5,6 +5,7 @@ import static org.assemblyengine.world.Coordinates.BOTTOM_UP;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -528,9 +529,8 @@ final class Settler {
         }
 
         boolean took = index == cells.size() - 1;
-        for (Site.Element other : context.cellsElements()) {
-          if (Boxes.contains(other.box(), cell)
-              && GroundScan.ground(read.passes(), other.block()) != took) {
+        for (Site.Element other : takingCell(cell)) {
+          if (GroundScan.ground(read.passes(), other.block()) != took) {
             return true;
           }
         }
@@ -548,6 +548,23 @@ final class Settler {
     }
 
     return false;
+  }
+
+  /// The `cells` elements whose block a ground read has to agree with at a cell: every one whose
+  /// box holds it, but when they are all written in one design file, only the one written last,
+  /// which is the one that takes the cell. Elements in more than one file conflict, so each counts.
+  private List<Site.Element> takingCell(Box cell) {
+    List<Site.Element> holding =
+        context.cellsElements().stream().filter(e -> Boxes.contains(e.box(), cell)).toList();
+    boolean oneFile = holding.stream().map(e -> e.place().path()).distinct().count() <= 1;
+    if (holding.size() < 2 || !oneFile) {
+      return holding;
+    }
+
+    return List.of(
+        holding.stream()
+            .max(Comparator.comparing(Site.Element::place, Composition.SOURCE_ORDER))
+            .orElseThrow());
   }
 
   /// Checks the composed facets supplied to lowerers against the current composition. Each pass
