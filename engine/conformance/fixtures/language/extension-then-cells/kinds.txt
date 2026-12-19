@@ -1,0 +1,1 @@
+fixture.shapes piece at:box block:resource_id role:integer

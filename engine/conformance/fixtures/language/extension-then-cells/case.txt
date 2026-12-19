@@ -1,0 +1,2 @@
+valid
+A site of one file in which a `piece` element of dirt is followed by a `cells` element of grass over one of its cells, and a `cells` element of grass is followed by a `piece` element of dirt over one of its cells. Neither pair gives a finding at the language stage: which element takes the shared cell is for planning, and the one written later does. Every file is already in canonical form, so formatting leaves it unchanged. Verifies `R-LANG-12`, `R-LANG-22`.

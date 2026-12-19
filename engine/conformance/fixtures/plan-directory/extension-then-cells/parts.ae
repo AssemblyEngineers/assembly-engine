@@ -1,0 +1,33 @@
+piece alpha {
+  at = {
+    min = [4, -1, 2]
+    max = [5, -1, 2]
+  }
+  block = "minecraft:dirt"
+  role = 0
+}
+
+cells over {
+  box = {
+    min = [5, -1, 2]
+    max = [6, -1, 2]
+  }
+  block = "minecraft:grass_block"
+}
+
+cells under {
+  box = {
+    min = [4, -1, 6]
+    max = [5, -1, 6]
+  }
+  block = "minecraft:grass_block"
+}
+
+piece beam {
+  at = {
+    min = [5, -1, 6]
+    max = [6, -1, 6]
+  }
+  block = "minecraft:dirt"
+  role = 0
+}

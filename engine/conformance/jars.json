@@ -30257,6 +30257,12 @@
       "sha256": "762b97669624aa73da5323ff7c489f6a9824c19ab6e5c53b8fa0f00891ad3bef"
     },
     {
+      "path": "plan-directory/extension-then-cells/.ae/components/762b97669624aa73da5323ff7c489f6a9824c19ab6e5c53b8fa0f00891ad3bef.jar",
+      "case": "plan-directory/extension-then-cells",
+      "archive": "lowering/base/fixture.shapes/762b97669624",
+      "sha256": "762b97669624aa73da5323ff7c489f6a9824c19ab6e5c53b8fa0f00891ad3bef"
+    },
+    {
       "path": "plan-directory/chest-payload/.ae/components/044cb64e3ef1878015fa89fa7e42ad426824b96c87a1ae76c87f40e00ede34f4.jar",
       "case": "plan-directory/chest-payload",
       "archive": "plan-directory/chest-payload/fixture.chests/044cb64e3ef1",

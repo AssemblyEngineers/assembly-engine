@@ -2648,6 +2648,12 @@
       "reason": "Copy of the lowering base fixture.shapes source archive for the co-owner-only release case"
     },
     {
+      "path": "engine/conformance/fixtures/plan-directory/extension-then-cells/.ae/components/762b97669624aa73da5323ff7c489f6a9824c19ab6e5c53b8fa0f00891ad3bef.jar",
+      "classification": "generated",
+      "sha256": "762b97669624aa73da5323ff7c489f6a9824c19ab6e5c53b8fa0f00891ad3bef",
+      "reason": "Copy of the lowering base fixture.shapes source archive for the extension-then-cells case"
+    },
+    {
       "path": "engine/conformance/fixtures/plan-directory/chest-payload/.ae/components/044cb64e3ef1878015fa89fa7e42ad426824b96c87a1ae76c87f40e00ede34f4.jar",
       "classification": "generated",
       "sha256": "044cb64e3ef1878015fa89fa7e42ad426824b96c87a1ae76c87f40e00ede34f4",

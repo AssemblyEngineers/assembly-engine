@@ -40,7 +40,7 @@ a plan takes creates no file there.
 Every case that plans uses the `one-box` site of the plan directory fixtures, but `planned-payload`,
 which uses their `chest-payload` site, `planned-released-extension`, `planned-data-file`,
 `planned-data-file-changed`, `planned-data-file-unnamed`, `planned-claim`,
-`planned-released-claim`, `planned-released-claimed`, `blocking-claimed` and `blocking-claimed-merge`, which use the base site of the lowering fixtures,
+`planned-released-claim`, `planned-released-claimed`, `blocking-claimed`, `blocking-claimed-merge` and `doorway-ground-read`, which use the base site of the lowering fixtures,
 `blocking-lone-half` and `blocking-lone-half-shifted`, which use their
 `tall-grass-stacked` site, `blocking-cells-invalid-state`, `blocking-lone-half-properties` and `door-half-cut`, which
 use their `tall-grass-to-door` site, `blocking-lone-half-removed`, which uses their `door-removed` site, and
@@ -139,6 +139,8 @@ Cases with blocking findings include:
 | `blocking-no-block-entity` | A block with no block entity whose family in a locked block pack gives a `default_payload` is `AE5001` `no_block_entity`; the plan is written without cells and blocks |
 | `blocking-conflict` | Two elements of two design files, `ceiling.ae` and `floor.ae`, whose boxes meet conflict in each cell they share, so each gets `AE3004` `structure` (`R-LOWER-104`, `R-LOWER-433`); the plan is written with a `conflict` cell for each shared cell and no other cell, and blocks |
 | `door-half-cut` | An oak door of two cells, then in the same file an element of air in its upper cell only: the later element takes that cell, so the door would leave its lower half alone and gets `AE5001` `lone_half` (`R-PLAN-70`, `R-PLAN-395`); the plan is written and blocks |
+| `adopt-lost-cells` | The element `floor` adopts a floor of stone in place, and `pad`, written after it in the same file, sets four of its cells to grass: `pad` takes them, so `floor` confirms only the 252 cells it keeps and `pad` writes the four (`R-PLAN-33`, `R-PLAN-395`); neither has a finding and the plan does not block |
+| `doorway-ground-read` | The `cells` element `cap` sets a cell to stone and the `piece` `alpha`, written after it in the same file, sets it to dirt, which takes it. The `lamp` `delta` reads down that column past dirt: the cell it passed is still passed, so `delta` gets no `AE3003` `unseen_ground` and the plan has no finding (`R-LOWER-87`, `R-PLAN-395`) |
 | `warning-nothing-written` | An element each of whose cells already holds in the snapshot what it sets is `AE5007` `nothing_written` (`R-PLAN-32`, `R-PLAN-33`, `R-BUILT-3`); the plan is written without cells and does not block |
 | `blocking-protected` | An element whose box shares a cell with a `protection` is `AE5001` `protected` (`R-PLAN-47`); the plan is written without cells and blocks, and `.ae/protections.json` lists the protection (`R-PLAN-43`) |
 | `blocking-lone-half` | Tall grass, a block two cells tall, in a box three cells tall leaves its top cell a lone half, so the element is `AE5001` `lone_half` (`R-PLAN-63`); the plan is written without cells and blocks |

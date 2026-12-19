@@ -1,0 +1,1 @@
+The element floor adopts its stone in place and, in the same design file, pad sets four of its cells to grass after it. Pad takes those four cells, so floor confirms only the 252 cells it keeps, which already hold stone, and has no confirm cell for the four it loses; pad writes them. Neither gets a finding and the plan does not block. Verifies R-PLAN-33 and R-PLAN-395.
