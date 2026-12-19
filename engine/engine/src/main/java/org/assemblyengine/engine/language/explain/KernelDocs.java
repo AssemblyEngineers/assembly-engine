@@ -95,7 +95,14 @@ final class KernelDocs {
                       + " `\"minecraft:stone\"`. With a registry selected, the plan checks it exists.",
               "adopt",
                   "Optional. The word `in_place` adopts the cells that already hold the block,"
-                      + " so the plan confirms them instead of writing them."),
+                      + " so the plan confirms them instead of writing them.",
+              "properties",
+                  "Optional. The block's state: each member names a property of the block and gives"
+                      + " its value, as a word or a whole number, such as `facing = north`. A"
+                      + " property left out keeps the value the registry dump gives as its default."
+                      + " For a block two cells tall, such as a door, the plan writes both halves,"
+                      + " and the `half` property need not be given. Properties the block pack's"
+                      + " connection rules predict, such as a fence's sides, are set by the plan."),
           "cells floor {\n  box = { min = [0, 0, 0] max = [15, 0, 15] }\n"
               + "  block = \"minecraft:stone\"\n}");
 

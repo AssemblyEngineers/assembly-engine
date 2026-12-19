@@ -1,8 +1,10 @@
 package org.assemblyengine.engine.language;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.SortedMap;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.extension.api.space.Box;
@@ -32,6 +34,10 @@ record BoundFile(Parsed parsed, List<Classified> blocks) {
     List<String> texts() {
       return ((Site.MemberValue.TextsValue) value).texts();
     }
+
+    SortedMap<String, String> properties() {
+      return ((Site.MemberValue.PropertiesValue) value).properties();
+    }
   }
 
   /// The members of a block that binding accepted.
@@ -44,6 +50,13 @@ record BoundFile(Parsed parsed, List<Classified> blocks) {
     /// optional.
     Accepted get(String name) {
       return Objects.requireNonNull(byName.get(name), name);
+    }
+
+    /// The properties the `properties` member sets, none when the block lacks the member.
+    SortedMap<String, String> properties() {
+      return has(Language.PROPERTIES)
+          ? get(Language.PROPERTIES).properties()
+          : Collections.emptySortedMap();
     }
 
     boolean has(String name) {

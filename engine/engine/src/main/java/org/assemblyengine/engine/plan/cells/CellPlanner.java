@@ -612,7 +612,10 @@ public final class CellPlanner {
       causes.add(Cause.NO_BLOCK_ENTITY);
     }
 
-    if (family != null && leavesALoneHalf(family, element.box())) {
+    if (family != null && !valid(element.properties(), family.states())) {
+      causes.add(Cause.INVALID_STATE);
+    } else if (family != null
+        && leavesALoneHalf(family, composition.block(element).state(), element.box())) {
       causes.add(Cause.LONE_HALF);
     }
 
@@ -678,14 +681,15 @@ public final class CellPlanner {
   }
 
   /// Whether an element of a block in a box would leave a half of it alone: the block is two cells
-  /// tall, and the box is an odd number of cells tall or the block has no partner state.
-  private static boolean leavesALoneHalf(Registry.Family family, Box box) {
-    Optional<Registry.Direction> partner = family.traits().partnerOf(family.states().defaults());
+  /// tall, and the box is an odd number of cells tall or the element's state has no partner state.
+  private static boolean leavesALoneHalf(
+      Registry.Family family, Map<String, String> state, Box box) {
+    Optional<Registry.Direction> partner = family.traits().partnerOf(state);
 
     return partner
         .map(direction -> {
           boolean oddHeight = (box.max().y() - box.min().y() + 1) % 2 != 0;
-          return oddHeight || Composition.partnerState(family, direction).isEmpty();
+          return oddHeight || Composition.partnerState(family, state, direction).isEmpty();
         })
         .orElse(false);
   }

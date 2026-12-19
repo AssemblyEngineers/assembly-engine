@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -333,6 +334,18 @@ public record Site(
     ///
     /// @param texts the strings, in order
     record TextsValue(List<String> texts) implements MemberValue {}
+
+    /// The block properties of a `cells` element, each a bare word or a whole number.
+    ///
+    /// @param properties the property values by name in code point order
+    record PropertiesValue(SortedMap<String, String> properties) implements MemberValue {
+      /// Copies the properties in code point order of their names.
+      public PropertiesValue {
+        var sorted = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+        sorted.putAll(properties);
+        properties = Collections.unmodifiableSortedMap(sorted);
+      }
+    }
   }
 
   /// The data files that the members of the site's extension elements name: the path of each
@@ -358,7 +371,27 @@ public record Site(
   /// @param box the cells the element fills
   /// @param block the resource id of the block that fills them
   /// @param adopts whether the element has `adopt = "in_place"`, the one value that binds
-  public record Element(String name, Place.Position place, Box box, String block, boolean adopts) {}
+  /// @param properties the block properties its `properties` member sets, by name in code point
+  ///   order, none when the member is absent
+  public record Element(
+      String name,
+      Place.Position place,
+      Box box,
+      String block,
+      boolean adopts,
+      SortedMap<String, String> properties) {
+    /// Copies the properties in code point order of their names.
+    public Element {
+      var sorted = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+      sorted.putAll(properties);
+      properties = Collections.unmodifiableSortedMap(sorted);
+    }
+
+    /// An element whose block is in the state the registry gives as its default.
+    public Element(String name, Place.Position place, Box box, String block, boolean adopts) {
+      this(name, place, box, block, adopts, Collections.emptySortedMap());
+    }
+  }
 
   /// A `downgrade` block, which makes the plan's finding of its code for its element a warning.
   ///

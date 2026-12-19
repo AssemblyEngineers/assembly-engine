@@ -110,7 +110,7 @@ public final class RecipeCodec {
             "payload",
             block.payload().<JsonValue>map(RecipeJson::string).orElse(JsonNull.NULL),
             "defaults",
-            strings(block.defaults()),
+            strings(block.state()),
             "partner",
             block.partner().<JsonValue>map(value -> string(value.name())).orElse(JsonNull.NULL),
             "other",

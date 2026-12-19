@@ -74,40 +74,41 @@ public final class Composition {
     record Conflict(List<String> contenders) implements Outcome {}
   }
 
-  /// How a `cells` element sets the cells of its block: the default state, and the partner state of
-  /// a block two cells tall, with the family's default payload when it declares one.
+  /// How a `cells` element sets the cells of its block: its state, and the partner state of a block
+  /// two cells tall, with the family's default payload when it declares one.
   ///
   /// @param id the block
   /// @param payload the `default_payload` of the block's family, empty when it declares none
-  /// @param defaults the block's default properties, none for a block the registry dump does not
-  ///   list
-  /// @param partner the direction of the default state's partner, empty for a block that is not two
-  ///   cells tall
+  /// @param state the state the element gives its block: the registry default with the element's
+  ///   properties over it, which for a block the registry dump does not list is the properties
+  ///   alone
+  /// @param partner the direction of the state's partner, empty for a block that is not two cells
+  ///   tall
   /// @param other the partner state, empty when the block is not two cells tall or has none
   public record Block(
       String id,
       Optional<String> payload,
-      Map<String, String> defaults,
+      Map<String, String> state,
       Optional<Registry.Direction> partner,
       Optional<Map<String, String>> other) {
     public Block {
-      defaults = Map.copyOf(defaults);
+      state = Map.copyOf(state);
     }
 
     /// What the cell at height `y` of a box whose lowest cell is at `lowest` is set to. A column
     /// pairs up from its lowest cell, so a cell at an even offset from it is the lower cell of its
-    /// pair. The default state goes in the cell from which its partner is the other cell of the
-    /// pair, and the partner state in the other.
+    /// pair. The state goes in the cell from which its partner is the other cell of the pair, and
+    /// the partner state in the other.
     public Content at(long lowest, long y) {
       long pairedWith = (y - lowest) % 2 == 0 ? y + 1 : y - 1;
-      boolean holdsDefault = partner.map(d -> y + d.dy() == pairedWith).orElse(true);
+      boolean holdsState = partner.map(d -> y + d.dy() == pairedWith).orElse(true);
 
       // An element whose block has no partner state has a finding and is never written, so the
-      // default state stands in only for comparing the cells it contends for.
-      Map<String, String> state = holdsDefault ? defaults : other.orElse(defaults);
+      // state stands in only for comparing the cells it contends for.
+      Map<String, String> held = holdsState ? state : other.orElse(state);
       return payload
-          .<Content>map(data -> new Content.WithPayload(id, state, data))
-          .orElseGet(() -> new Content.Plain(id, state));
+          .<Content>map(data -> new Content.WithPayload(id, held, data))
+          .orElseGet(() -> new Content.Plain(id, held));
     }
   }
 
@@ -239,9 +240,10 @@ public final class Composition {
         .orElseGet(() -> new Content.Plain(cell.block(), properties));
   }
 
-  /// The block of a `cells` element. The default state is the block with the properties
-  /// `registry.json` gives as its default, and a block with a block entity has its family's default
-  /// payload. A block the registry dump does not list has no default property.
+  /// The block of a `cells` element. Its state is the block with the properties `registry.json`
+  /// gives as its default and the element's properties over them, and a block with a block entity
+  /// has its family's default payload. A block the registry dump does not list has no default
+  /// property.
   public Block block(Site.Element element) {
     return blocks.computeIfAbsent(
         element.name(),
@@ -250,39 +252,40 @@ public final class Composition {
           Optional<String> payload = Optional.ofNullable(payloads.get(element.block()));
           if (family == null) {
             return new Block(
-                element.block(), payload, Map.of(), Optional.empty(), Optional.empty());
+                element.block(), payload, element.properties(), Optional.empty(), Optional.empty());
           }
 
-          Map<String, String> defaults = family.states().defaults();
-          Optional<Registry.Direction> partner = family.traits().partnerOf(defaults);
+          var state = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+          state.putAll(family.states().defaults());
+          state.putAll(element.properties());
+          Optional<Registry.Direction> partner = family.traits().partnerOf(state);
           return new Block(
               element.block(),
               payload,
-              defaults,
+              state,
               partner,
-              partner.flatMap(direction -> partnerState(family, direction)));
+              partner.flatMap(direction -> partnerState(family, state, direction)));
         });
   }
 
-  /// The block's partner state: the one state that differs from the default state in exactly one
-  /// property and whose partner lies in the direction opposite to `partner`, the default state's
-  /// partner. Empty when no state or more than one does.
+  /// The block's partner state: the one state that differs from `state` in exactly one property and
+  /// whose partner lies in the direction opposite to `partner`, the state's partner. Empty when no
+  /// state or more than one does.
   public static Optional<Map<String, String>> partnerState(
-      Registry.Family family, Registry.Direction partner) {
-    Map<String, String> defaults = family.states().defaults();
+      Registry.Family family, Map<String, String> state, Registry.Direction partner) {
     var found = new ArrayList<Map<String, String>>();
 
     for (Map.Entry<String, List<String>> property : family.states().properties().entrySet()) {
       for (String value : property.getValue()) {
-        if (value.equals(defaults.get(property.getKey()))) {
+        if (value.equals(state.get(property.getKey()))) {
           continue;
         }
 
-        var state = new TreeMap<>(defaults);
-        state.put(property.getKey(), value);
-        Optional<Registry.Direction> back = family.traits().partnerOf(state);
+        var changed = new TreeMap<>(state);
+        changed.put(property.getKey(), value);
+        Optional<Registry.Direction> back = family.traits().partnerOf(changed);
         if (back.filter(direction -> direction.dy() == -partner.dy()).isPresent()) {
-          found.add(Map.copyOf(state));
+          found.add(Map.copyOf(changed));
         }
       }
     }

@@ -8,8 +8,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineFault;
@@ -493,6 +495,7 @@ public final class Binder {
       case INTEGER -> taken(MemberChecks.integer(source, member));
       case NUMBER -> taken(MemberChecks.number(source, member));
       case BOX -> checkBox(source, member);
+      case PROPERTIES -> checkProperties(source, member);
       case POINT -> {
         MemberChecks.point(source, member).ifPresent(findings::add);
         yield Optional.empty();
@@ -584,6 +587,38 @@ public final class Binder {
 
     // A site with a finding is refused, so this box is read only when it raised none.
     return Shapes.box(box).map(Site.MemberValue.BoxValue::new);
+  }
+
+  /// Checks that a value is a record whose members are block properties, each given once with a
+  /// word or a whole number. Which properties the block has is a plan's check, as binding does not
+  /// know the registry. Gives the properties when no finding was raised.
+  private Optional<Site.MemberValue> checkProperties(SourceText source, Member member) {
+    if (!(member.value() instanceof RecordValue record)) {
+      findings.add(MemberChecks.wrongType(source, member));
+      return Optional.empty();
+    }
+
+    List<Member> properties = Shapes.members(record);
+    var counts = new LinkedHashMap<String, Long>();
+    properties.forEach(property -> counts.merge(property.name().text(), 1L, Long::sum));
+
+    var values = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+    var refused = new ArrayList<Finding>();
+    for (Member property : properties) {
+      String name = property.name().text();
+      if (counts.getOrDefault(name, 0L) > 1) {
+        member(source, Cause.DUPLICATE, property.name().offset(), name);
+        continue;
+      }
+
+      MemberChecks.propertyValue(source, property, refused)
+          .ifPresent(value -> values.put(name, value));
+    }
+
+    findings.addAll(refused);
+    return refused.isEmpty() && values.size() == properties.size()
+        ? Optional.of(new Site.MemberValue.PropertiesValue(values))
+        : Optional.empty();
   }
 
   /// Reports every block of a design file whose name another block of the design files also has.

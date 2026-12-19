@@ -109,9 +109,16 @@ final class BindingProjection {
           Site.MemberValue.SlotValue _,
           Site.MemberValue.TextValue _ ->
           new JsonString(text(syntax));
+      case Site.MemberValue.PropertiesValue properties -> propertiesObject(properties);
       case Site.MemberValue.TextsValue texts ->
           new JsonArray(texts.texts().stream().<JsonValue>map(JsonString::new).toList());
     };
+  }
+
+  private static JsonValue propertiesObject(Site.MemberValue.PropertiesValue properties) {
+    var members = new LinkedHashMap<String, JsonValue>();
+    properties.properties().forEach((name, value) -> members.put(name, new JsonString(value)));
+    return new JsonObject(members);
   }
 
   /// The characters of a string or a word, which JSON holds the same way.

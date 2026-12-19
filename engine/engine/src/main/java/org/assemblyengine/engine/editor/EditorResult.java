@@ -319,7 +319,10 @@ public record EditorResult(
                 "block",
                 MemberPresentation.plain("Block", "Block that fills the volume."),
                 "adopt",
-                adoption()),
+                adoption(),
+                "properties",
+                MemberPresentation.plain(
+                    "Properties", "Block state properties, such as facing or hinge.")),
             List.of());
 
     /// Describes the single design word without changing the semantics of an absent adoption.

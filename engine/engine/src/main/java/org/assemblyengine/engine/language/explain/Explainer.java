@@ -393,6 +393,7 @@ public final class Explainer {
       case "STRING" -> "a string in quotes";
       case "SLOT" -> "the name of a slot, written as a word such as `left`";
       case "ADOPTION" -> "the word `in_place`";
+      case "PROPERTIES" -> "a record of block properties, such as `{ facing = north }`";
       case "LOOK" -> "the word `top` or `iso`";
       case "USES" -> "a list of component ids in quotes, such as `[\"example.roads\"]`";
       case "ROLES" -> "a list of role names in quotes, such as `[\"core:base\"]`";
@@ -413,6 +414,7 @@ public final class Explainer {
       case "POSITIONS" -> "[[0, 0, 0]]";
       case "LANGUAGE_VERSION" -> "1";
       case "ADOPTION" -> "in_place";
+      case "PROPERTIES" -> "{ facing = north }";
       case "LOOK" -> "top";
       case "CHOICE", "SLOT" -> "<word>";
       case "USES", "ROLES", "RECORDS", "ELEMENTS", "INTEGERS" -> "[]";

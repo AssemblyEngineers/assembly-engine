@@ -271,6 +271,7 @@ final class MemberHelp {
       case "POSITIONS" -> "Write a list of [x, y, z] positions in brackets.";
       case "INTEGERS" -> "Write a list of integers in brackets.";
       case "CHOICE" -> "Write a word without quotes.";
+      case "PROPERTIES" -> "Write { name = value } with a word or whole number for each value.";
       case "RECORDS" -> "Write a list of records in brackets, each enclosed in braces.";
       default -> "Write a value of type " + type + ".";
     };

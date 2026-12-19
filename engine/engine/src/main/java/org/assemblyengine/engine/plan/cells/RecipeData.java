@@ -85,13 +85,13 @@ record RecipeData(
 
   /// A box stays compact until design cells are requested.
   record BoxElement(String name, Box box, Composition.Block block) {
-    /// Copies the partner state as well as the default state.
+    /// Copies the partner state as well as the state.
     BoxElement {
       block =
           new Composition.Block(
               block.id(),
               block.payload(),
-              block.defaults(),
+              block.state(),
               block.partner(),
               block.other().map(Map::copyOf));
     }

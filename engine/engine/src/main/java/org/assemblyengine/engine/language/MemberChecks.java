@@ -20,6 +20,7 @@ import org.assemblyengine.engine.language.syntax.Syntax.NumberValue;
 import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Scalar;
 import org.assemblyengine.engine.language.syntax.Syntax.StringValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Value;
 import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.space.Position;
@@ -38,6 +39,8 @@ final class MemberChecks {
   // `.` and an extension, so no segment is `.` or `..` and none is hidden.
   private static final Pattern DATA_PATH_SYNTAX =
       Pattern.compile("[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?(/[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?)*");
+  // A bare word, which the grammar calls a `Name`.
+  private static final Pattern WORD_SYNTAX = Pattern.compile("[a-z][a-z0-9_]*");
   private static final String SUPPORTED_LANGUAGE = "1";
   private static final String IN_PLACE = "in_place";
 
@@ -231,6 +234,27 @@ final class MemberChecks {
       return refused(value(source, member, word.offset(), Cause.UNSUPPORTED_ADOPTION));
     }
     return accepted(new MemberValue.TextValue(word.text()));
+  }
+
+  /// Checks that a value of a property of a `properties` member is a bare word or a whole number
+  /// without a sign, and gives its text. A string that would be a bare word is a quoted word, and
+  /// any other string, a negative number or a value of another type is of the wrong type.
+  static Optional<String> propertyValue(
+      SourceText source, Member property, List<Finding> findings) {
+    Value value = property.value();
+    if (value instanceof WordValue word) {
+      return Optional.of(word.text());
+    }
+    if (value instanceof IntegerValue integer && !integer.text().startsWith("-")) {
+      return Optional.of(integer.text());
+    }
+
+    if (value instanceof StringValue string && WORD_SYNTAX.matcher(string.text()).matches()) {
+      findings.add(quotedWord(source, property, string));
+    } else {
+      findings.add(wrongType(source, property));
+    }
+    return Optional.empty();
   }
 
   /// Checks that a `look` value is the word `top` or `iso`, the looks `ae render` draws.

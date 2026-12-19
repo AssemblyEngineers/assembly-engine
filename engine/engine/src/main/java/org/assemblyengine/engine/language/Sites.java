@@ -73,7 +73,8 @@ final class Sites {
                           place,
                           members.get(Language.BOX).box(),
                           members.get(Language.BLOCK).resourceId(),
-                          members.has(Language.ADOPT)));
+                          members.has(Language.ADOPT),
+                          members.properties()));
 
               case OWNS -> roles.put(name, sorted(members.get(Language.ROLES).texts()));
 

@@ -29,6 +29,9 @@ public final class Language {
   /// The optional member of a `cells` block that says which of its cells the element adopts.
   static final String ADOPT = "adopt";
 
+  /// The optional member of a `cells` block that sets properties of its block's state.
+  static final String PROPERTIES = "properties";
+
   /// The member of an `owns` block that lists the roles.
   static final String ROLES = "roles";
 

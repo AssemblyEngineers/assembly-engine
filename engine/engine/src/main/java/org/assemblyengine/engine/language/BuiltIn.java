@@ -7,6 +7,7 @@ import static org.assemblyengine.engine.language.Language.BOX;
 import static org.assemblyengine.engine.language.Language.CODE;
 import static org.assemblyengine.engine.language.Language.DIMENSION;
 import static org.assemblyengine.engine.language.Language.LOOK;
+import static org.assemblyengine.engine.language.Language.PROPERTIES;
 import static org.assemblyengine.engine.language.Language.REASON;
 import static org.assemblyengine.engine.language.Language.ROLES;
 import static org.assemblyengine.engine.language.Language.USES;
@@ -53,6 +54,7 @@ public enum BuiltIn {
     ELEMENTS,
     INTEGERS,
     ADOPTION,
+    PROPERTIES,
     LOOK,
     USES,
     ROLES,
@@ -111,7 +113,8 @@ public enum BuiltIn {
           List.of(
               new Field(BOX, Kind.BOX),
               new Field(BLOCK, Kind.RESOURCE_ID),
-              Field.optional(ADOPT, Kind.ADOPTION));
+              Field.optional(ADOPT, Kind.ADOPTION),
+              Field.optional(PROPERTIES, Kind.PROPERTIES));
       case PROTECTION -> List.of(new Field(BOX, Kind.BOX));
       case OWNS -> List.of(new Field(ROLES, Kind.ROLES));
       case DOWNGRADE -> List.of(new Field(CODE, Kind.STRING), new Field(REASON, Kind.STRING));
