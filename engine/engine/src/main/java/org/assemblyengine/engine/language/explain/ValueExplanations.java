@@ -23,6 +23,8 @@ import org.assemblyengine.engine.language.syntax.Tokens.Token;
 /// Explains findings about the values members hold and the boxes elements cover.
 final class ValueExplanations {
   private static final List<String> AXES = List.of("x", "y", "z");
+  // The most characters a block state property name or value carries.
+  private static final int MAX_PROPERTY_TEXT = 64;
   // The grammar's `Name`, which a word is.
   private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9_]*");
 
@@ -108,6 +110,23 @@ final class ValueExplanations {
   /// A property of a `properties` member holds a word, or for its value a whole number, of at most
   /// 64 characters, which is what a block state can carry.
   private static void propertyValue(Draft draft, ValueContext value) {
+    if (value.name().length() > MAX_PROPERTY_TEXT) {
+      // The finding is at the name, so the advice is about the name and does not repeat it.
+      draft
+          .summary(
+              "A property name in the `properties` of "
+                  + value.owner()
+                  + " is "
+                  + value.name().length()
+                  + " characters long, but a block state carries at most "
+                  + MAX_PROPERTY_TEXT
+                  + ".")
+          .step(
+              "Use the name the block's property has, which is at most "
+                  + MAX_PROPERTY_TEXT
+                  + " characters.");
+      return;
+    }
     draft
         .summary(
             "`"

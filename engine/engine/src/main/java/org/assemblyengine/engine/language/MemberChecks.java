@@ -254,7 +254,10 @@ final class MemberChecks {
       return Optional.of(integer.text());
     }
 
-    if (value instanceof StringValue string && WORD_SYNTAX.matcher(string.text()).matches()) {
+    // Removing the quotes of a string longer than the limit would only lead to wrong_type.
+    if (value instanceof StringValue string
+        && WORD_SYNTAX.matcher(string.text()).matches()
+        && string.text().length() <= MAX_PROPERTY_TEXT) {
       findings.add(quotedWord(source, property, string));
     } else {
       findings.add(wrongType(source, property));

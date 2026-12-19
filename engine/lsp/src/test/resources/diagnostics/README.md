@@ -39,6 +39,8 @@ remaining gaps.
 | `member-duplicate` | yes, both places | yes | yes, the decision is named | yes, both values shown | partly |
 | `property-wrong-type` | yes | yes | yes, says what a property takes | yes | yes |
 | `property-too-long` | yes | yes | yes, says the 64 character limit | yes | yes |
+| `property-name-too-long` | yes | yes | yes, asks for a shorter name | yes | yes |
+| `property-quoted-too-long` | yes | yes | yes | yes | yes, offers no unquote fix |
 | `property-duplicate` | yes, both places | yes | yes, the decision is named | yes, both lines shown | partly |
 | `value-wrong-type` | yes | yes | yes | yes | yes |
 | `resource-id-namespace-checked` | yes | yes | yes, fix checked against the registry | yes | yes |
