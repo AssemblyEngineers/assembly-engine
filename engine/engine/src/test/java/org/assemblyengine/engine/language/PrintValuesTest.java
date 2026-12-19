@@ -78,6 +78,32 @@ class PrintValuesTest {
   }
 
   @Test
+  void blockPropertiesPrintAsABraceRecordOfBareWordsAndWholeNumbers() {
+    assertEquals(
+        Optional.of("{ facing = east hinge = right }"),
+        print(Kinds.Type.PROPERTIES, properties("hinge", "right", "facing", "east")));
+    assertEquals(Optional.of("{ age = 3 }"), print(Kinds.Type.PROPERTIES, properties("age", "3")));
+    assertEquals(Optional.of("{ age = 0 }"), print(Kinds.Type.PROPERTIES, properties("age", "0")));
+    assertTrue(print(Kinds.Type.PROPERTIES, properties("age", "03")).isEmpty());
+    assertTrue(print(Kinds.Type.PROPERTIES, properties("age", "-1")).isEmpty());
+    assertTrue(print(Kinds.Type.PROPERTIES, properties("facing", "North")).isEmpty());
+    assertTrue(print(Kinds.Type.PROPERTIES, properties("facing", "")).isEmpty());
+    assertTrue(print(Kinds.Type.PROPERTIES, properties("Facing", "north")).isEmpty());
+    assertTrue(print(Kinds.Type.PROPERTIES, properties("facing", "a".repeat(65))).isEmpty());
+    assertTrue(
+        print(Kinds.Type.PROPERTIES, new JsonObject(Map.of("age", new JsonInteger(3)))).isEmpty());
+    assertTrue(print(Kinds.Type.PROPERTIES, new JsonObject(Map.of())).isEmpty());
+    assertTrue(print(Kinds.Type.PROPERTIES, new JsonString("facing = east")).isEmpty());
+  }
+
+  private static JsonObject properties(String... pairs) {
+    var members =
+        new java.util.LinkedHashMap<String, org.assemblyengine.canonical.json.JsonValue>();
+    for (int i = 0; i < pairs.length; i += 2) members.put(pairs[i], new JsonString(pairs[i + 1]));
+    return new JsonObject(members);
+  }
+
+  @Test
   void checksBoxAndRecordShapes() {
     var low = new JsonArray(List.of(new JsonInteger(0), new JsonInteger(1), new JsonInteger(2)));
     var high = new JsonArray(List.of(new JsonInteger(3), new JsonInteger(4), new JsonInteger(5)));

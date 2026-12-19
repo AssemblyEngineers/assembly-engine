@@ -40,4 +40,5 @@ cells marker {
     max = [0, 0, 0]
   }
   block = "minecraft:stone"
+  properties = { snowy = true }
 }

@@ -14,6 +14,7 @@ import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.DesignCells;
 import org.assemblyengine.engine.editor.DesignRecipe;
+import org.assemblyengine.engine.editor.EditorResult.BlockStates;
 import org.assemblyengine.engine.editor.EditorResult.Bound;
 import org.assemblyengine.engine.editor.EditorResult.Cell;
 import org.assemblyengine.engine.editor.EditorResult.Element;
@@ -60,6 +61,25 @@ class BoundSnapshotTest {
     assertEquals(
         new BoundSnapshot.Unknown(),
         new BoundSnapshot("id", Map.of(), Map.of(), List.of()).availability());
+  }
+
+  @Test
+  void theCellsKindHasFourMembersAndTheStatesSurviveCapture() {
+    var states =
+        new BlockStates(Map.of("minecraft:grass_block", Map.of("snowy", List.of("true", "false"))));
+    var metadata = new Metadata(List.of(), Map.of(), List.of(), List.of(), states);
+
+    var captured =
+        BoundSnapshot.capture(new Bound(List.of(), List.of()), Map.of(), Map.of(), metadata)
+            .metadata()
+            .orElseThrow();
+
+    var cells = captured.kinds().getLast();
+    assertEquals(
+        List.of("box", "block", "adopt", "properties"), List.copyOf(cells.members().keySet()));
+    assertEquals("PROPERTIES", cells.members().get("properties"));
+    assertEquals(java.util.Set.of("adopt", "properties"), cells.optional());
+    assertEquals(states, captured.blockStates());
   }
 
   @Test

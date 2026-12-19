@@ -376,7 +376,7 @@ class EditorWorkspaceTest {
       EditorOperations operations, JsonObject members) throws Exception {
     var declared = ((JsonArray) members.members().get("members")).elements();
     assertEquals(
-        List.of("box", "block", "adopt"),
+        List.of("box", "block", "adopt", "properties"),
         declared.stream()
             .map(value -> ((JsonString) ((JsonObject) value).members().get("name")).value())
             .toList());

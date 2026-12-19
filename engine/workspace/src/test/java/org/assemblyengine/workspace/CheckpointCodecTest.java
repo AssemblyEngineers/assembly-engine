@@ -339,6 +339,53 @@ class CheckpointCodecTest {
   }
 
   @Test
+  void aRetainedPropertiesMemberRoundTripsAndNoStatesAreRestored() {
+    var kind =
+        new EditorResult.Kind(
+            "kernel",
+            "cells",
+            new java.util.LinkedHashMap<>(
+                Map.of("block", "RESOURCE_ID", "properties", "PROPERTIES")),
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            Set.of("properties"),
+            Map.of(),
+            Map.of());
+    var states =
+        new EditorResult.BlockStates(
+            Map.of("minecraft:grass_block", Map.of("snowy", List.of("true", "false"))));
+    var metadata = new EditorResult.Metadata(List.of(kind), Map.of(), List.of(), List.of(), states);
+
+    var retained = RestartMetadata.read(RestartMetadata.write(metadata));
+
+    assertEquals("PROPERTIES", retained.kinds().getFirst().members().get("properties"));
+    assertEquals(EditorResult.BlockStates.NONE, retained.blockStates());
+    assertEquals(new EditorResult.Metadata(List.of(kind), Map.of(), List.of()), retained);
+  }
+
+  @Test
+  void aRecordFieldOfTypePropertiesIsRefused() {
+    var kind =
+        new EditorResult.Kind(
+            "fixture",
+            "route",
+            Map.of("segments", "RECORDS"),
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            Set.of(),
+            Map.of(),
+            Map.of(
+                "segments",
+                List.of(new EditorResult.Field("extra", "PROPERTIES", false, List.of()))));
+    var metadata = new EditorResult.Metadata(List.of(kind), Map.of(), List.of());
+
+    org.junit.jupiter.api.Assertions.assertThrows(
+        RuntimeException.class, () -> RestartMetadata.read(RestartMetadata.write(metadata)));
+  }
+
+  @Test
   void capturedPeerAreaRolesRetainTheirBoxDeclarations() {
     var kind =
         new EditorResult.Kind(

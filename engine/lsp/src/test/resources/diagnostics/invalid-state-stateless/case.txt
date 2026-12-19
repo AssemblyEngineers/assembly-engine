@@ -1,0 +1,3 @@
+A property on a block that has no properties.
+base: one-box
+inputs: both

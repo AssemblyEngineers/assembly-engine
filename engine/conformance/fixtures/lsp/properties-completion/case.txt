@@ -1,0 +1,1 @@
+Completion inside the properties member of a cells element offers the properties of the block the element names, then the values of the property being assigned. The base registry gives minecraft:grass_block its one property, snowy. This case verifies `R-LSP-93` and `R-LSP-173`.

@@ -78,7 +78,8 @@ final class ServeKinds {
           List.of(
               new Member("box", "BOX", true, List.of(), List.of()),
               new Member("block", "RESOURCE_ID", true, List.of(), List.of()),
-              new Member("adopt", "CHOICE", false, List.of("in_place"), List.of())));
+              new Member("adopt", "CHOICE", false, List.of("in_place"), List.of()),
+              new Member("properties", "PROPERTIES", false, List.of(), List.of())));
 
   /// The presentation the kernel supplies for a member of `cells` or for a part's `on` and `slot`,
   /// empty for a member an extension declares.
@@ -87,6 +88,11 @@ final class ServeKinds {
       return switch (member) {
         case "box" -> plain("Box", "Inclusive corners of the volume to fill.");
         case "block" -> plain("Block", "Block that fills the volume.");
+        case "properties" ->
+            plain(
+                "Properties",
+                "Block state, such as which way a door faces. A property left out keeps the"
+                    + " block's default.");
         case "adopt" ->
             Optional.of(
                 new Presentation(

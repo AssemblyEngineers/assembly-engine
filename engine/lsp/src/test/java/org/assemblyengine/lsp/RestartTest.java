@@ -678,7 +678,13 @@ class RestartTest {
     assertEquals(retained.id(), restored.id());
     assertInstanceOf(BoundSnapshot.Ready.class, restored.availability());
     assertEquals(retained.versions(), restored.versions());
-    assertEquals(retained.metadata(), restored.metadata());
+    // The block states live in memory only, so a restored checkpoint has none.
+    assertEquals(
+        retained
+            .metadata()
+            .map(
+                m -> new EditorResult.Metadata(m.kinds(), m.libraries(), m.blockIds(), m.groups())),
+        restored.metadata());
     assertEquals(retained.inputs(), restored.inputs());
     assertEquals(retained.elements().getFirst().runs(), restored.elements().getFirst().runs());
     byte[] source = restored.sources().get("floor.ae").bytes();

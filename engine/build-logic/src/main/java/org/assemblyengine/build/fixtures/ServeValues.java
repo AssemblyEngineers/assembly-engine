@@ -66,6 +66,8 @@ final class ServeValues {
               : Optional.empty();
       case "BOX" -> value.name().equals("record") ? box(value, text) : Optional.empty();
       case "POSITIONS" -> value.name().equals("list") ? positions(value, text) : Optional.empty();
+      case "PROPERTIES" ->
+          value.name().equals("record") ? properties(value, text) : Optional.empty();
       case "ELEMENTS" ->
           value.name().equals("list") ? strings(value, text, "Word") : Optional.empty();
       // A list of strings, such as `uses` and `roles`, which are strings and not names.
@@ -110,6 +112,30 @@ final class ServeValues {
       box.set(corner, point.get());
     }
     return Optional.of(box);
+  }
+
+  // Block properties: each name once, with a word or a whole number of at most 64 characters as its
+  // value, which the JSON holds as a string.
+  private static Optional<JsonNode> properties(Ebnf.Symbol record, int[] text) {
+    ObjectNode properties = JSON.createObjectNode();
+    Set<String> seen = new java.util.TreeSet<>();
+    Map<String, String> sorted = new TreeMap<>();
+    for (Ebnf.Symbol member : ShapeSyntax.members(record)) {
+      String name = Language.spelling(text, member.first("Name"));
+      Ebnf.Symbol value = ShapeSyntax.value(member);
+      String spelling = Language.spelling(text, value);
+      boolean accepted =
+          (value.name().equals("Word") || value.name().equals("Integer"))
+              && !spelling.startsWith("-")
+              && spelling.length() <= 64
+              && name.length() <= 64;
+      if (!accepted || !seen.add(name)) {
+        return Optional.empty();
+      }
+      sorted.put(name, spelling);
+    }
+    sorted.forEach(properties::put);
+    return Optional.of(properties);
   }
 
   // A list of exactly three integers, at a member's level.

@@ -30,6 +30,13 @@ final class LspEditorFixtures {
   private static final Pattern HEADER =
       Pattern.compile("([a-z][a-z0-9_]*)\\s+([a-z][a-z0-9_]*)\\s*\\{");
   private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9_]*");
+  // The one open brace of a `properties` member, with the text after it.
+  private static final Pattern PROPERTIES_OPEN =
+      Pattern.compile("\\bproperties\\s*=\\s*\\{([^{}\\[\\]]*)$");
+  private static final Pattern BLOCK_ID = Pattern.compile("\\bblock\\s*=\\s*\"([^\"]*)\"");
+  // A property whose value is being written at the end of the braces' text.
+  private static final Pattern PROPERTY_VALUE =
+      Pattern.compile("([a-z][a-z0-9_]*)\\s*=\\s*[a-z0-9_]*$");
   private static final Pattern MEMBER_PREFIX = Pattern.compile("[a-z][a-z0-9_]*$");
   private static final String ASSIGNMENT = "([a-z][a-z0-9_]*)\\s*=\\s*";
   private static final Pattern VALUE_PREFIX = Pattern.compile(ASSIGNMENT + "(\"?)([^\"\\s]*)$");
@@ -233,6 +240,11 @@ final class LspEditorFixtures {
 
   private void completeBlock(Kind kind, String before, Map<String, JsonNode> values)
       throws IOException {
+    // `cells` is the one kernel kind with a `block` member.
+    boolean cells = "kernel".equals(kind.component()) && kind.members().containsKey("block");
+    if (cells && completeProperties(before, values)) {
+      return;
+    }
     var value = VALUE_PREFIX.matcher(before);
     if (value.find()) {
       String type = kind.members().get(value.group(1));
@@ -244,6 +256,55 @@ final class LspEditorFixtures {
       }
     }
     completeMembers(kind, before, values);
+  }
+
+  /// Inside the one open brace of a `properties` member, offers the properties the registry gives
+  /// the block the element names, or the values of the property being assigned. Gives whether the
+  /// cursor is in such a brace, whatever was offered.
+  private boolean completeProperties(String before, Map<String, JsonNode> values)
+      throws IOException {
+    var open = PROPERTIES_OPEN.matcher(before);
+    var block = BLOCK_ID.matcher(before);
+    if (!open.find()) {
+      return false;
+    }
+    String id = null;
+    while (block.find()) {
+      id = block.group(1);
+    }
+    if (id == null) {
+      return true;
+    }
+    Path registry;
+    try (Stream<Path> files = Files.list(site.resolve(".ae/registry"))) {
+      registry = files.findFirst().orElseThrow();
+    }
+    JsonNode states =
+        JSON.readTree(Files.readAllBytes(registry))
+            .path("blocks")
+            .path(id)
+            .path("states")
+            .path("properties");
+    String inner = open.group(1);
+    var assigning = PROPERTY_VALUE.matcher(inner);
+    if (assigning.find()) {
+      for (JsonNode value : states.path(assigning.group(1))) {
+        values.put(value.asString(), item(value.asString(), 20, assigning.group(1)));
+      }
+      return true;
+    }
+    var prefix = MEMBER_PREFIX.matcher(inner);
+    String typed = prefix.find() ? prefix.group() : "";
+    for (var property : states.properties()) {
+      String name = property.getKey();
+      if (name.startsWith(typed)
+          && !Pattern.compile("\\b" + name + "\\s*=").matcher(inner).find()) {
+        var names = new ArrayList<String>();
+        property.getValue().forEach(value -> names.add(value.asString()));
+        values.put(name, item(name, 10, String.join(", ", names)));
+      }
+    }
+    return true;
   }
 
   private void completeValue(String type, String prefix, Map<String, JsonNode> values)

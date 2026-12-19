@@ -421,8 +421,9 @@ class WorkspaceTest {
               .toList();
       assertEquals(1, kernel.size());
       assertEquals(
-          List.of("box", "block", "adopt"), List.copyOf(kernel.getFirst().members().keySet()));
-      assertEquals(Set.of("adopt"), kernel.getFirst().optional());
+          List.of("box", "block", "adopt", "properties"),
+          List.copyOf(kernel.getFirst().members().keySet()));
+      assertEquals(Set.of("adopt", "properties"), kernel.getFirst().optional());
       assertEquals(List.of("in_place"), kernel.getFirst().choices().get("adopt"));
     }
     var context =

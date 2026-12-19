@@ -1,0 +1,6 @@
+{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-32"]}},"rootUri":"file:///site"}}
+{"jsonrpc":"2.0","method":"initialized","params":{}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"languageId":"ae","text":"cells floor { block = \"minecraft:grass_block\" properties = { ","uri":"file:///site/edit.ae","version":1}}}
+{"id":2,"jsonrpc":"2.0","method":"textDocument/completion","params":{"position":{"character":61,"line":0},"textDocument":{"uri":"file:///site/edit.ae"}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"contentChanges":[{"text":"cells floor { block = \"minecraft:grass_block\" properties = { snowy = "}],"textDocument":{"uri":"file:///site/edit.ae","version":2}}}
+{"id":3,"jsonrpc":"2.0","method":"textDocument/completion","params":{"position":{"character":69,"line":0},"textDocument":{"uri":"file:///site/edit.ae"}}}

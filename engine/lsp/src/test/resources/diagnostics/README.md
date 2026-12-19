@@ -58,6 +58,9 @@ remaining gaps.
 | `unknown-snapshot` | partly | yes | yes | yes | yes, source checks still run |
 | `data-file-typo` | yes | yes | yes, preferred fix to the existing file | yes | yes |
 | `owns-unknown-element` | yes | yes | yes, preferred fix | yes | yes |
+| `invalid-state-property` | yes | yes | yes, preferred fix to the near property | yes, lists the properties | yes |
+| `invalid-state-value` | yes | yes | yes, preferred fix to the near value | yes, lists the values | yes |
+| `invalid-state-stateless` | yes | yes | yes, a step and no fix | yes | yes |
 | `clean-without-world` | not a finding: the status says which checks did not run | | | | |
 
 ## Before and after
@@ -111,8 +114,8 @@ These do not yet meet the standard, and each says why:
   should show it.
 - `AE3003` `refused`: the lowerer's refusal text is not part of the finding, so the explanation
   lists the element's members but cannot say which value the component rejected.
-- `AE3004`, the physical codes `AE4090` to `AE4171`, `AE5001` causes other than `unlisted_block`,
-  `AE5380` and the component load and registration codes are explained from the catalog's message,
+- `AE3004`, the physical codes `AE4090` to `AE4171`, `AE5001` causes other than `unlisted_block` and
+  `invalid_state`, `AE5380` and the component load and registration codes are explained from the catalog's message,
   remedy and background with the right category, but name no further evidence. They have no case
   here, since most need purpose-built component jars.
 - A component whose lowerer throws, and a defect of the engine itself, end the compile with an
