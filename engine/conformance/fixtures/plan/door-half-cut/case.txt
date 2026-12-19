@@ -1,0 +1,1 @@
+An oak door of two cells, and after it in the same file an element of air in its upper cell only. The later element takes the upper cell, so the door loses that half and would leave its lower half a lone half: the door gets AE5001 lone_half, and the plan is written and blocks (`R-PLAN-70`, `R-PLAN-395`).

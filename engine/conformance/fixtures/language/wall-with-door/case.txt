@@ -1,0 +1,2 @@
+valid
+A site of one file with a stone wall three cells tall, then a `cells` element of an oak door, a block two cells tall, in the two upper cells of one column of the wall, facing south with its hinge on the left. The two share those cells and no finding is given at the language stage. Planning gives them to the door, the element written later. Every file is already in canonical form, so formatting leaves it unchanged. Verifies `R-LANG-12`, `R-LANG-22`, `R-LANG-131`.

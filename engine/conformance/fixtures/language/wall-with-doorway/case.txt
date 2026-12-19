@@ -1,0 +1,2 @@
+valid
+A site of one file with a stone wall of `cells`, then a `cells` element of air through the middle of it. The two share the cells of the opening and no finding is given at the language stage. Which of them takes those cells is for planning, and the element written later does. Every file is already in canonical form, so formatting leaves it unchanged. Verifies `R-LANG-12`, `R-LANG-22`.
