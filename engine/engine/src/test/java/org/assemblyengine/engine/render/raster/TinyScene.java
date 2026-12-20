@@ -101,7 +101,13 @@ public final class TinyScene {
   /// A cell drawn as a fallback: the six faces of a unit cube in the color `FF00FF`, in the order
   /// of the sides.
   public static Drawing fallbackCube() {
-    Texture texture = Texture.solid(FALLBACK_COLOR);
+    return solidCube(FALLBACK_COLOR);
+  }
+
+  /// A cell drawn as the six faces of a unit cube of one color, as `0xRRGGBB`, in the order of the
+  /// sides.
+  public static Drawing solidCube(int color) {
+    Texture texture = Texture.solid(color);
     Drawing.Affine none = new Drawing.Affine(0, 0, 0, 0);
     var quads = new ArrayList<Drawing.Quad>();
 

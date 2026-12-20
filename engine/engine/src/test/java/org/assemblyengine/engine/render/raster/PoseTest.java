@@ -1,7 +1,10 @@
 package org.assemblyengine.engine.render.raster;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.assemblyengine.engine.command.RenderCamera;
 import org.assemblyengine.sync.protocol.Position;
 import org.junit.jupiter.api.Test;
 
@@ -80,5 +83,95 @@ class PoseTest {
   @Test
   void topPoseOfALargerFrameKeepsItsBits() {
     assertArrayEquals(TOP_LARGE, bits(Pose.of(View.TOP, LARGE)));
+  }
+
+  @Test
+  void theDefaultCameraGivesTheViewsOwnBits() {
+    assertArrayEquals(ISO_ONE_BOX, bits(Pose.of(View.ISO, ONE_BOX, RenderCamera.DEFAULT)));
+    assertArrayEquals(TOP_ONE_BOX, bits(Pose.of(View.TOP, ONE_BOX, RenderCamera.DEFAULT)));
+    assertArrayEquals(ISO_LARGE, bits(Pose.of(View.ISO, LARGE, RenderCamera.DEFAULT)));
+    assertArrayEquals(TOP_LARGE, bits(Pose.of(View.TOP, LARGE, RenderCamera.DEFAULT)));
+  }
+
+  private static Pose.Vec target(Frame frame) {
+    return new Pose.Vec(
+        (frame.min().x() + frame.max().x() + 1) / 2.0,
+        (frame.min().y() + frame.max().y() + 1) / 2.0,
+        (frame.min().z() + frame.max().z() + 1) / 2.0);
+  }
+
+  private static double length(Pose.Vec vector) {
+    return StrictMath.sqrt(vector.dot(vector));
+  }
+
+  private static RenderCamera orbit(int degrees) {
+    return new RenderCamera(degrees, 0, 100, 0, 0, 0);
+  }
+
+  @Test
+  void anOrbitOfHalfATurnPutsTheEyeOnTheOtherSide() {
+    Pose own = Pose.of(View.ISO, LARGE);
+    Pose turned = Pose.of(View.ISO, LARGE, orbit(180));
+    Pose.Vec center = target(LARGE);
+
+    assertTrue(own.eye().x() > center.x() && own.eye().z() > center.z());
+    assertTrue(turned.eye().x() < center.x() && turned.eye().z() < center.z());
+    assertEquals(length(own.eye().minus(center)), length(turned.eye().minus(center)), 1e-9);
+    assertEquals(own.eye().y(), turned.eye().y(), 1e-9);
+  }
+
+  @Test
+  void aTiltOfNinetyOnIsoLooksStraightDownWithNorthWestAtTheTop() {
+    Pose pose = Pose.of(View.ISO, LARGE, new RenderCamera(0, 90, 100, 0, 0, 0));
+
+    assertEquals(0, pose.forward().x(), 1e-12);
+    assertEquals(-1, pose.forward().y(), 1e-12);
+    assertEquals(0, pose.forward().z(), 1e-12);
+    assertTrue(pose.up().x() < 0 && pose.up().z() < 0);
+    assertEquals(0, pose.up().y(), 1e-12);
+  }
+
+  @Test
+  void aTiltPastTheZenithOfTopIsTop() {
+    Pose own = Pose.of(View.TOP, LARGE, new RenderCamera(0, 30, 100, 0, 0, 0));
+    Pose unmoved = Pose.of(View.TOP, LARGE);
+
+    assertEquals(unmoved.forward().y(), own.forward().y(), 1e-12);
+    assertEquals(unmoved.up().z(), own.up().z(), 1e-12);
+    assertEquals(unmoved.eye().y(), own.eye().y(), 1e-9);
+  }
+
+  @Test
+  void aDistanceOfFiftyHalvesTheDistanceFromTheTarget() {
+    Pose own = Pose.of(View.ISO, LARGE);
+    Pose half = Pose.of(View.ISO, LARGE, new RenderCamera(0, 0, 50, 0, 0, 0));
+    Pose.Vec center = target(LARGE);
+
+    assertEquals(length(own.eye().minus(center)) / 2, length(half.eye().minus(center)), 1e-9);
+  }
+
+  @Test
+  void aShiftMovesTheEyeByExactlyTheShift() {
+    Pose own = Pose.of(View.ISO, LARGE, orbit(90));
+    Pose shifted = Pose.of(View.ISO, LARGE, new RenderCamera(90, 0, 100, 1, 0, -2));
+
+    assertEquals(own.eye().x() + 1, shifted.eye().x(), 1e-12);
+    assertEquals(own.eye().y(), shifted.eye().y(), 1e-12);
+    assertEquals(own.eye().z() - 2, shifted.eye().z(), 1e-12);
+  }
+
+  @Test
+  void theRightDirectionStaysAUnitVectorAcrossFromForwardAndUp() {
+    for (View view : View.values()) {
+      for (int tilt : new int[] {-90, 0, 90}) {
+        for (int orbit = 0; orbit < 360; orbit++) {
+          Pose pose = Pose.of(view, LARGE, new RenderCamera(orbit, tilt, 100, 0, 0, 0));
+
+          assertEquals(1, length(pose.right()), 1e-12);
+          assertEquals(0, pose.right().dot(pose.forward()), 1e-12);
+          assertEquals(0, pose.right().dot(pose.up()), 1e-12);
+        }
+      }
+    }
   }
 }
