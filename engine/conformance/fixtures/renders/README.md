@@ -180,7 +180,15 @@ tinting and overlays. Use these checks to verify the recorded expectations from 
 - `findings.txt` lists the findings of the failed entries;
 - a comparison case's Matches and Distance agree with `R-RNDR-39`, the difference hash of each side
   being computed from the pixels of its image, and each side follows the rules above that need no
-  plan, but for `R-RNDR-31`, since `dimensions-differ` has an image of 800 by 450;
+  plan, but for `R-RNDR-31`, since `dimensions-differ` has an image of 800 by 450. Two entries
+  match only if their cameras are equal, an entry with no `camera` member being equal to another
+  with none (`R-RNDR-82`);
+- an entry's `camera`, when it has one, has an `orbit` from 0 to 359, a `tilt` from -90 to 90, a
+  `distance` from 1 to 400 and a `shift` of three integers from -30000000 to 30000000, and is not
+  the default camera `orbit` 0, `tilt` 0, `distance` 100, `shift` `[0, 0, 0]`, which an entry
+  records with no `camera` member (`R-RNDR-76`, `R-RNDR-77`). The image of an entry with a
+  `camera` is `<view>.<image>.camera.png`, and the entries are listed in code point order of the
+  view, then of the image, then the entry with no `camera` before the one with it (`R-RNDR-79`);
 - stone has assets in an archive case's archive exactly when the case breaks
   `none`. To isolate the named rule, check that fixing only that problem gives stone assets;
 - a bounds case's archive is a zip file of one entry, and breaks `R-RNDR-52` exactly when a run
@@ -256,6 +264,11 @@ The biome-specific color comparisons run with
 | `failed-with-cells` | `R-RNDR-36` | `plan-directory/one-box` | `R-RNDR-5`, `R-RNDR-73`, `R-RNDR-36` | A failed view of a plan that has cells |
 | `rendered-without-cells` | `R-RNDR-36` | `renders/inputs/unchanged` | `R-RNDR-5`, `R-RNDR-73`, `R-RNDR-36` | A rendered entry of a plan without cells, framed by the box its design asked for |
 | `wrong-finding` | `R-RNDR-37` | `renders/inputs/unchanged` | `R-RNDR-5`, `R-RNDR-73`, `R-RNDR-37` | The failed entry of `top` names the view `iso` |
+| `default-camera` | `R-RNDR-13` | `plan-directory/one-box` | `R-RNDR-5`, `R-RNDR-73`, `R-RNDR-13`, `R-RNDR-77`, `R-RNDR-79` | A camera entry whose `camera` is the default camera, which an entry in the default slot has no member for, so one camera has one representation |
+| `camera-out-of-range` | `R-RNDR-13` | `plan-directory/one-box` | `R-RNDR-5`, `R-RNDR-73`, `R-RNDR-13`, `R-RNDR-76`, `R-RNDR-79` | A camera entry whose `orbit` is 360, one past the range |
+| `camera-before-default` | `R-RNDR-15` | `plan-directory/one-box` | `R-RNDR-5`, `R-RNDR-73`, `R-RNDR-15`, `R-RNDR-79` | The camera entry of `iso` `after` listed before the default entry of the same view and image |
+| `duplicate-camera-entry` | `R-RNDR-15` | `plan-directory/one-box` | `R-RNDR-5`, `R-RNDR-73`, `R-RNDR-15`, `R-RNDR-79` | Two camera entries of one view and image, as a run would leave them if it appended its entry instead of replacing the one in the camera slot |
+| `camera-missing-image` | `R-RNDR-11` | `plan-directory/one-box` | `R-RNDR-5`, `R-RNDR-73`, `R-RNDR-11`, `R-RNDR-79` | A camera entry whose `iso.after.camera.png` is gone |
 
 ## Comparisons
 
@@ -269,6 +282,7 @@ The biome-specific color comparisons run with
 | `frame-differs` | no | 0 | `R-RNDR-39` | Equal hashes of one view framing two boxes |
 | `fallbacks-differ` | no | 0 | `R-RNDR-39` | Equal hashes, but one platform drew a cell as a fallback that the other drew from assets |
 | `dimensions-differ` | no | 0 | `R-RNDR-39` | Equal hashes of a 1600 by 900 and an 800 by 450 image |
+| `camera-differs` | no | 0 | `R-RNDR-39`, `R-RNDR-82` | Equal hashes of the default pose and of a moved camera of one view, which are other poses |
 
 ## Archives
 

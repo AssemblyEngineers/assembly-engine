@@ -14,6 +14,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.command.ImageKind;
+import org.assemblyengine.engine.command.RenderCamera;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
@@ -36,6 +37,7 @@ final class RendersFile {
   private static final Pattern CAUSE = Pattern.compile("[a-z][a-z0-9_]*");
   private static final Pattern CODE = Pattern.compile("AE[1-8][0-9]{3}");
   private static final Pattern VIEW = Pattern.compile("[a-z][a-z0-9_]*");
+  private static final int SHIFT_AXES = 3;
 
   private RendersFile() {}
 
@@ -47,21 +49,36 @@ final class RendersFile {
     /// The entry's image kind.
     ImageKind image();
 
-    /// The file name of the entry's image, `<view>.<image>.png`.
+    /// The moved camera the entry was drawn from, or nothing for the view's own pose. A moved
+    /// camera has its own slot beside the view's default image, so it never replaces it.
+    Optional<RenderCamera> camera();
+
+    /// The file name of the entry's image, `<view>.<image>.png`, or `<view>.<image>.camera.png` in
+    /// the slot of a moved camera.
     default String imageName() {
-      return view() + "." + image().text() + ".png";
+      return view() + "." + image().text() + (camera().isPresent() ? ".camera" : "") + ".png";
+    }
+
+    /// Whether another entry is in the same slot: of the same view, image kind and camera slot,
+    /// which a record holds one entry of.
+    default boolean sameSlot(Entry other) {
+      return view().equals(other.view())
+          && image() == other.image()
+          && camera().isPresent() == other.camera().isPresent();
     }
 
     /// The entries in the order the record lists them: code point order of the view, then of the
-    /// image.
+    /// image, then the default pose before the moved camera.
     Comparator<Entry> ORDER =
         Comparator.comparing(Entry::view, CodePointOrder.INSTANCE)
-            .thenComparing(entry -> entry.image().text(), CodePointOrder.INSTANCE);
+            .thenComparing(entry -> entry.image().text(), CodePointOrder.INSTANCE)
+            .thenComparing(entry -> entry.camera().isPresent());
 
     /// A view whose image file was written.
     ///
     /// @param view the name of the view
     /// @param image the image kind
+    /// @param camera the moved camera the image was drawn from, if it was not the view's own pose
     /// @param assets the fingerprint of the asset archive the run read
     /// @param frame the frame of the view
     /// @param counts the counts of the scene's cells
@@ -69,6 +86,7 @@ final class RendersFile {
     record Rendered(
         String view,
         ImageKind image,
+        Optional<RenderCamera> camera,
         String assets,
         Frame frame,
         Scene.Counts counts,
@@ -79,8 +97,10 @@ final class RendersFile {
     ///
     /// @param view the name of the view
     /// @param image the image kind
+    /// @param camera the moved camera of the run that failed, if it was not the view's own pose
     /// @param failed the finding of the failure, whole as the compile reported it
-    record Failed(String view, ImageKind image, JsonValue failed) implements Entry {}
+    record Failed(String view, ImageKind image, Optional<RenderCamera> camera, JsonValue failed)
+        implements Entry {}
   }
 
   /// The record: the plan it belongs to and its entries.
@@ -133,8 +153,8 @@ final class RendersFile {
                     "unknown",
                     "unknown_margin",
                     "view"),
-                List.of());
-        case FAILED -> entry.object(List.of("failed", "image", "view"), List.of());
+                List.of("camera"));
+        case FAILED -> entry.object(List.of("failed", "image", "view"), List.of("camera"));
       }
     }
   }
@@ -160,6 +180,7 @@ final class RendersFile {
 
     String view = view(node);
     ImageKind image = image(node);
+    Optional<RenderCamera> camera = camera(node);
     String assets = node.member("assets").string(FINGERPRINT, "must be a fingerprint");
 
     Position min = frame.member("min").position();
@@ -167,7 +188,37 @@ final class RendersFile {
 
     String sha256 = node.member("sha256").string(FINGERPRINT, "must be a fingerprint");
 
-    return new Entry.Rendered(view, image, assets, new Frame(min, max), counts, sha256);
+    return new Entry.Rendered(view, image, camera, assets, new Frame(min, max), counts, sha256);
+  }
+
+  /// The moved camera of an entry, against the schema's `Camera`: every member in its range, and
+  /// not the default camera, which an entry in the default slot has no member for.
+  private static Optional<RenderCamera> camera(Tree node) {
+    return node.optional("camera").map(RendersFile::movedCamera);
+  }
+
+  /// The camera an object holds, with its members read in alphabetical order, as the schema lists
+  /// them.
+  private static RenderCamera movedCamera(Tree tree) {
+    tree.object(List.of("distance", "orbit", "shift", "tilt"), List.of());
+    int distance = (int) tree.member("distance").integerBetween(1, 400);
+    int orbit = (int) tree.member("orbit").integerBetween(0, 359);
+
+    List<Tree> shift = tree.member("shift").array();
+    if (shift.size() != SHIFT_AXES) {
+      throw tree.member("shift").mismatch("must be a shift of three integers");
+    }
+    int x = (int) shift.get(0).integerBetween(-RenderCamera.SHIFT_LIMIT, RenderCamera.SHIFT_LIMIT);
+    int y = (int) shift.get(1).integerBetween(-RenderCamera.SHIFT_LIMIT, RenderCamera.SHIFT_LIMIT);
+    int z = (int) shift.get(2).integerBetween(-RenderCamera.SHIFT_LIMIT, RenderCamera.SHIFT_LIMIT);
+
+    int tilt = (int) tree.member("tilt").integerBetween(-90, 90);
+
+    var camera = new RenderCamera(orbit, tilt, distance, x, y, z);
+    if (camera.isDefault()) {
+      throw tree.mismatch("must not be the default camera");
+    }
+    return camera;
   }
 
   /// The counts of a rendered entry's scene, read in the order unknown, unknown margin, fallbacks
@@ -190,7 +241,7 @@ final class RendersFile {
     String view = view(node);
     ImageKind image = image(node);
 
-    return new Entry.Failed(view, image, finding.value());
+    return new Entry.Failed(view, image, camera(node), finding.value());
   }
 
   /// Refuses a finding that does not match the schema's `Finding`.
@@ -247,6 +298,7 @@ final class RendersFile {
     var members = new LinkedHashMap<String, JsonValue>();
     members.put("view", new JsonString(entry.view()));
     members.put("image", new JsonString(entry.image().text()));
+    entry.camera().ifPresent(camera -> members.put("camera", camera(camera)));
 
     switch (entry) {
       case Entry.Failed failed -> members.put("failed", failed.failed());
@@ -269,6 +321,22 @@ final class RendersFile {
       }
     }
 
+    return new JsonObject(members);
+  }
+
+  /// A moved camera as the object an entry records.
+  private static JsonValue camera(RenderCamera camera) {
+    var members = new LinkedHashMap<String, JsonValue>();
+    members.put("distance", new JsonInteger(camera.distance()));
+    members.put("orbit", new JsonInteger(camera.orbit()));
+    members.put(
+        "shift",
+        new JsonArray(
+            List.of(
+                new JsonInteger(camera.shiftX()),
+                new JsonInteger(camera.shiftY()),
+                new JsonInteger(camera.shiftZ()))));
+    members.put("tilt", new JsonInteger(camera.tilt()));
     return new JsonObject(members);
   }
 

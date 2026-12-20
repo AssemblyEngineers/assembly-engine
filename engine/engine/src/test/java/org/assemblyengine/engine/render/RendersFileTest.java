@@ -11,6 +11,7 @@ import java.util.function.UnaryOperator;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.command.ImageKind;
+import org.assemblyengine.engine.command.RenderCamera;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.render.raster.Frame;
@@ -192,6 +193,7 @@ class RendersFileTest {
         new RendersFile.Entry.Rendered(
             "top",
             ImageKind.AFTER,
+            Optional.empty(),
             ASSETS,
             new Frame(new Position(4, 5, 6), new Position(1, 2, 3)),
             new Scene.Counts(5, 6, 3, 4),
@@ -220,6 +222,67 @@ class RendersFileTest {
     String wholeFile = FAILED.replace(",\"column\":2,\"line\":1", "");
 
     assertEquals(1, read(record(wholeFile)).entries().size());
+  }
+
+  private static final String CAMERA =
+      "\"camera\":{\"distance\":60,\"orbit\":90,\"shift\":[1,0,-2],\"tilt\":15},";
+
+  private static String withCamera(String entry, String camera) {
+    return entry
+        .replace("\"fallbacks\"", camera + "\"fallbacks\"")
+        .replace("\"failed\"", camera + "\"failed\"");
+  }
+
+  @Test
+  void readsAndWritesAMovedCameraOfARenderedEntryAndAFailedOne() {
+    String rendered = withCamera(RENDERED, CAMERA);
+    String failed = withCamera(FAILED.replace("\"view\":\"top\"", "\"view\":\"iso\""), CAMERA);
+    String json = record(rendered, failed.replace("\"image\":\"after\"", "\"image\":\"before\""));
+
+    var manifest = read(json);
+
+    var camera = new RenderCamera(90, 15, 60, 1, 0, -2);
+    assertEquals(Optional.of(camera), manifest.entries().get(0).camera());
+    assertEquals("top.after.camera.png", manifest.entries().get(0).imageName());
+    assertEquals(Optional.of(camera), manifest.entries().get(1).camera());
+    assertArrayEquals(json.getBytes(StandardCharsets.UTF_8), RendersFile.write(manifest));
+  }
+
+  @Test
+  void refusesACameraThatIsTheDefault() {
+    String camera = "\"camera\":{\"distance\":100,\"orbit\":0,\"shift\":[0,0,0],\"tilt\":0},";
+
+    assertEquals(
+        "/images/0/camera must not be the default camera",
+        refusal(record(withCamera(RENDERED, camera))));
+  }
+
+  @Test
+  void refusesACameraOutOfRange() {
+    String camera = CAMERA.replace("\"orbit\":90", "\"orbit\":360");
+
+    assertEquals(
+        "/images/0/camera/orbit must be from 0 to 359",
+        refusal(record(withCamera(RENDERED, camera))));
+  }
+
+  @Test
+  void refusesAnUnknownMemberOfACamera() {
+    String camera = CAMERA.replace("{\"distance\"", "{\"a0\":1,\"distance\"");
+
+    assertEquals(
+        "/images/0/camera/a0 is not a member of its object",
+        refusal(record(withCamera(RENDERED, camera))));
+  }
+
+  @Test
+  void ordersTheDefaultPoseBeforeTheMovedCameraOfAViewAndImage() {
+    var plain = read(record(RENDERED)).entries().getFirst();
+    var moved = read(record(withCamera(RENDERED, CAMERA))).entries().getFirst();
+
+    assertEquals(-1, Integer.signum(RendersFile.Entry.ORDER.compare(plain, moved)));
+    assertEquals(1, Integer.signum(RendersFile.Entry.ORDER.compare(moved, plain)));
+    assertEquals(false, plain.sameSlot(moved));
   }
 
   @Test

@@ -495,8 +495,8 @@ class RendererTest {
       assertEquals(Optional.empty(), brokenRule(scratch, plan), directory.name());
       run++;
     }
-    // 25 cases break a rule: every one of them is run, however it was drawn.
-    assertEquals(25, run);
+    // 30 cases break a rule: every one of them is run, however it was drawn.
+    assertEquals(30, run);
   }
 
   @Test

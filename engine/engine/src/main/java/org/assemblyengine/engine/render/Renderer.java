@@ -219,7 +219,9 @@ public final class Renderer {
     Optional<Frame> frame = inputs.frame(view);
 
     if (frame.isEmpty()) {
-      var failed = new RendersFile.Entry.Failed(view, image, RenderInputs.noCellsEntry(view));
+      var failed =
+          new RendersFile.Entry.Failed(
+              view, image, Optional.empty(), RenderInputs.noCellsEntry(view));
       storeFailed(manifest(request, existing.entries(), failed), renders, existing);
       return new RenderOutcome.ViewFailed(RenderInputs.noCells(view));
     }
@@ -271,6 +273,7 @@ public final class Renderer {
           new RendersFile.Entry.Rendered(
               drawing.view(),
               drawing.image(),
+              Optional.empty(),
               drawing.inputs().assets(),
               drawing.frame(),
               scene.counts(),
@@ -286,12 +289,12 @@ public final class Renderer {
   /// The inputs that give one drawing its scene and pose.
   record Drawing(RenderInputs inputs, Frame frame, String view, View look, ImageKind image) {}
 
-  /// The record with the entry added, or replacing the entry of its view and image, and every other
-  /// entry kept.
+  /// The record with the entry added, or replacing the entry of its view, image and camera slot,
+  /// and every other entry kept. A moved camera's entry so never replaces the default pose's.
   private static byte[] manifest(
       RenderRequest request, List<RendersFile.Entry> existing, RendersFile.Entry entry) {
     var entries = new ArrayList<>(existing);
-    entries.removeIf(other -> other.view().equals(entry.view()) && other.image() == entry.image());
+    entries.removeIf(entry::sameSlot);
     entries.add(entry);
 
     entries.sort(RendersFile.Entry.ORDER);

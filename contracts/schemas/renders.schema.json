@@ -12,7 +12,7 @@
       "pattern": "^p-[0-9a-f]{16}$"
     },
     "images": {
-      "description": "One entry for each view and image a run rendered or failed.",
+      "description": "One entry for each view, image kind and camera slot a run rendered or failed.",
       "type": "array",
       "minItems": 1,
       "items": {
@@ -38,6 +38,7 @@
       "properties": {
         "view": { "$ref": "#/$defs/View" },
         "image": { "$ref": "#/$defs/Image" },
+        "camera": { "$ref": "#/$defs/Camera" },
         "assets": {
           "description": "The fingerprint of the asset archive.",
           "$ref": "#/$defs/Fingerprint"
@@ -80,8 +81,43 @@
       "properties": {
         "view": { "$ref": "#/$defs/View" },
         "image": { "$ref": "#/$defs/Image" },
+        "camera": { "$ref": "#/$defs/Camera" },
         "failed": { "$ref": "#/$defs/Finding" }
       }
+    },
+    "Camera": {
+      "description": "A moved camera of `ae render`, relative to the view's own pose. The image is the view's `.camera.png` slot. The default camera is never written, so each camera has one representation.",
+      "type": "object",
+      "required": ["distance", "orbit", "shift", "tilt"],
+      "additionalProperties": false,
+      "properties": {
+        "orbit": {
+          "description": "Degrees clockwise seen from above, from the view's own bearing.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 359
+        },
+        "tilt": {
+          "description": "Degrees the eye is raised from the view's own elevation, or lowered when negative. The elevation stops at straight up and straight down.",
+          "type": "integer",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "distance": {
+          "description": "The percent of the view's own distance from its target.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 400
+        },
+        "shift": {
+          "description": "The cells the target moves from the frame's center, `[x, y, z]`.",
+          "type": "array",
+          "items": { "type": "integer", "minimum": -30000000, "maximum": 30000000 },
+          "minItems": 3,
+          "maxItems": 3
+        }
+      },
+      "not": { "const": { "distance": 100, "orbit": 0, "shift": [0, 0, 0], "tilt": 0 } }
     },
     "Finding": {
       "description": "A finding, with the members a finding has in an event.",

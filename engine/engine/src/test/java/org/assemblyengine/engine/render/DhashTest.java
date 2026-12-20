@@ -101,10 +101,11 @@ class DhashTest {
     return new Side(entry, width, height, Dhash.of(rowsOf(file), width, height));
   }
 
-  /// Whether two renders match: equal view and frame, equal widths and heights, equal `fallbacks`,
-  /// and hashes that differ in at most 4 bits.
+  /// Whether two renders match: equal view, camera and frame, equal widths and heights, equal
+  /// `fallbacks`, and hashes that differ in at most 4 bits.
   private static boolean matches(Side a, Side b) {
     return a.entry().view().equals(b.entry().view())
+        && a.entry().camera().equals(b.entry().camera())
         && a.entry().frame().equals(b.entry().frame())
         && a.width() == b.width()
         && a.height() == b.height()
@@ -126,7 +127,7 @@ class DhashTest {
           rows.get(i).distance(), Dhash.distance(a.hash(), b.hash()), cases.get(i).toString());
     }
 
-    assertEquals(8, cases.size());
+    assertEquals(9, cases.size());
   }
 
   @Test
