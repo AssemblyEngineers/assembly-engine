@@ -1,0 +1,1 @@
+Camera options that spell the default camera are the same run as none: the image is iso.after.png, not a camera image, and the entry has no camera member (R-RNDR-77).

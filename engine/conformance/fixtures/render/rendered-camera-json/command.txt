@@ -1,0 +1,17 @@
+--json
+render
+p-fa33de085ac59a25
+--shift
+1,0,-2
+--distance
+60
+--tilt
+15
+--orbit
+90
+--image
+after
+--view
+iso
+--assets
+assets.zip

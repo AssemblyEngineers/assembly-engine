@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.assemblyengine.engine.command.ImageKind;
+import org.assemblyengine.engine.command.RenderCamera;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.reader.Reading;
@@ -88,7 +89,8 @@ class RenderMemoryTest {
 
       try {
         Renderer.drawn(
-            new Renderer.Drawing(inputs, frame, View.TOP.text(), View.TOP, ImageKind.AFTER));
+            new Renderer.Drawing(
+                inputs, frame, View.TOP.text(), View.TOP, ImageKind.AFTER, RenderCamera.DEFAULT));
         System.out.println(DRAWN);
       } catch (EngineFault fault) {
         System.out.println(fault.invariant());
@@ -121,7 +123,12 @@ class RenderMemoryTest {
         Renderer.Drawn drawn =
             Renderer.drawn(
                 new Renderer.Drawing(
-                    inputs, inputs.frame(view.text()).orElseThrow(), view.text(), view, image));
+                    inputs,
+                    inputs.frame(view.text()).orElseThrow(),
+                    view.text(),
+                    view,
+                    image,
+                    RenderCamera.DEFAULT));
 
         var entries = new ArrayList<>(checked.value().entries());
         entries.removeIf(other -> other.view().equals(view.text()) && other.image() == image);

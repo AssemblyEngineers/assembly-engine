@@ -17,6 +17,7 @@ import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.ImageKind;
+import org.assemblyengine.engine.command.RenderCamera;
 import org.assemblyengine.engine.command.RenderOutcome;
 import org.assemblyengine.engine.command.RenderRequest;
 import org.assemblyengine.engine.core.Cause;
@@ -57,7 +58,8 @@ import org.assemblyengine.world.snapshot.SnapshotTiles;
 /// 3. Open the asset archive (`assets`).
 /// 4. Check `renders/` against the rules files at rest allow (`directory`). One that breaks a rule
 ///    is replaced by this run's entry and image alone, and the files it held when the run listed it
-///    are what the run removes.
+///    are what the run removes, unless the run moves the camera: it is then refused with
+///    `renders_broken` before anything is written.
 /// 5. Draw the view: build the scene, rasterize it and encode the PNG (`draw`).
 /// 6. Write the image and the record under scratch names and move them into place, the image first,
 ///    then remove what a replaced `renders/` still holds (`storeRendered`, `moveAll`, `clear`).
@@ -167,6 +169,15 @@ public final class Renderer {
     List<Path> held = held(site.resolve(renders), renders);
     afterStep.run();
     return switch (checked(site.resolve(renders), renders, inputs)) {
+      // A moved camera never renders over what a default run would have repaired, since that would
+      // remove the images of the view's own pose, which a review record may cite.
+      case Reading.Refused<RendersFile.Manifest> _ when !request.camera().isDefault() ->
+          refuse(
+              new Finding.Named(
+                  Code.RENDER_PLAN,
+                  Cause.RENDERS_BROKEN,
+                  new Place.WholeFile(renders),
+                  request.planId()));
       case Reading.Refused<RendersFile.Manifest> _ ->
           draw(inputs, request, new Existing(List.of(), held), renders);
       case Reading.Accepted<RendersFile.Manifest> kept ->
@@ -217,16 +228,18 @@ public final class Renderer {
     String view = request.view();
     ImageKind image = request.image();
     Optional<Frame> frame = inputs.frame(view);
+    Optional<RenderCamera> moved =
+        request.camera().isDefault() ? Optional.empty() : Optional.of(request.camera());
 
     if (frame.isEmpty()) {
       var failed =
-          new RendersFile.Entry.Failed(
-              view, image, Optional.empty(), RenderInputs.noCellsEntry(view));
+          new RendersFile.Entry.Failed(view, image, moved, RenderInputs.noCellsEntry(view));
       storeFailed(manifest(request, existing.entries(), failed), renders, existing);
       return new RenderOutcome.ViewFailed(RenderInputs.noCells(view));
     }
 
-    Drawn drawn = drawn(new Drawing(inputs, frame.get(), view, inputs.look(view), image));
+    Drawn drawn =
+        drawn(new Drawing(inputs, frame.get(), view, inputs.look(view), image, request.camera()));
     RendersFile.Entry.Rendered rendered = drawn.entry();
 
     byte[] manifest = manifest(request, existing.entries(), rendered);
@@ -265,7 +278,8 @@ public final class Renderer {
     try {
       Scene scene = drawing.inputs().scene(drawing.frame(), drawing.image());
       byte[] rows =
-          Rasterizer.draw(scene, Pose.of(drawing.look(), drawing.frame()), drawing.image());
+          Rasterizer.draw(
+              scene, Pose.of(drawing.look(), drawing.frame(), drawing.camera()), drawing.image());
 
       byte[] png = Png.encode(rows);
 
@@ -273,7 +287,7 @@ public final class Renderer {
           new RendersFile.Entry.Rendered(
               drawing.view(),
               drawing.image(),
-              Optional.empty(),
+              drawing.camera().isDefault() ? Optional.empty() : Optional.of(drawing.camera()),
               drawing.inputs().assets(),
               drawing.frame(),
               scene.counts(),
@@ -287,7 +301,13 @@ public final class Renderer {
   }
 
   /// The inputs that give one drawing its scene and pose.
-  record Drawing(RenderInputs inputs, Frame frame, String view, View look, ImageKind image) {}
+  record Drawing(
+      RenderInputs inputs,
+      Frame frame,
+      String view,
+      View look,
+      ImageKind image,
+      RenderCamera camera) {}
 
   /// The record with the entry added, or replacing the entry of its view, image and camera slot,
   /// and every other entry kept. A moved camera's entry so never replaces the default pose's.

@@ -264,6 +264,7 @@ The biome-specific color comparisons run with
 | `failed-with-cells` | `R-RNDR-36` | `plan-directory/one-box` | `R-RNDR-5`, `R-RNDR-73`, `R-RNDR-36` | A failed view of a plan that has cells |
 | `rendered-without-cells` | `R-RNDR-36` | `renders/inputs/unchanged` | `R-RNDR-5`, `R-RNDR-73`, `R-RNDR-36` | A rendered entry of a plan without cells, framed by the box its design asked for |
 | `wrong-finding` | `R-RNDR-37` | `renders/inputs/unchanged` | `R-RNDR-5`, `R-RNDR-73`, `R-RNDR-37` | The failed entry of `top` names the view `iso` |
+| `camera-view` | none | `plan-directory/one-box` | `R-RNDR-11`, `R-RNDR-13`, `R-RNDR-15`, `R-RNDR-76`, `R-RNDR-77`, `R-RNDR-79`, `R-RNDR-80` | The default image of `iso` `after` and the image of a moved camera of the same view and image, each in its own slot, with the camera entry listed after the default one |
 | `default-camera` | `R-RNDR-13` | `plan-directory/one-box` | `R-RNDR-5`, `R-RNDR-73`, `R-RNDR-13`, `R-RNDR-77`, `R-RNDR-79` | A camera entry whose `camera` is the default camera, which an entry in the default slot has no member for, so one camera has one representation |
 | `camera-out-of-range` | `R-RNDR-13` | `plan-directory/one-box` | `R-RNDR-5`, `R-RNDR-73`, `R-RNDR-13`, `R-RNDR-76`, `R-RNDR-79` | A camera entry whose `orbit` is 360, one past the range |
 | `camera-before-default` | `R-RNDR-15` | `plan-directory/one-box` | `R-RNDR-5`, `R-RNDR-73`, `R-RNDR-15`, `R-RNDR-79` | The camera entry of `iso` `after` listed before the default entry of the same view and image |

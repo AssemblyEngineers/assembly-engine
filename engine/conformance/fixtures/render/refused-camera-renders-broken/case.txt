@@ -1,0 +1,1 @@
+A run with a moved camera never renders over a renders folder that breaks a rule, here one made with another asset archive: it is refused with AE7002 renders_broken, placed at the plan's renders folder, and every file is left as it was. A run with the default camera would have rendered over the folder (R-RNDR-81).

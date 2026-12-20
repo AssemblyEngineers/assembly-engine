@@ -160,4 +160,114 @@ class RenderCommandTest {
     assertArrayEquals(image, Files.readAllBytes(site.resolve(PLAN + "/renders/iso.before.png")));
     assertArrayEquals(record, Files.readAllBytes(site.resolve(PLAN + "/renders/renders.json")));
   }
+
+  @Test
+  void aMovedCameraWritesTheCameraSlotAndTakesNegativeValues() throws IOException {
+    layOneBox();
+
+    Result moved =
+        render(
+            "--assets",
+            "assets.zip",
+            "--view",
+            "iso",
+            "--image",
+            "after",
+            "--tilt",
+            "-45",
+            "--shift",
+            "-1,-2,-3",
+            "--orbit",
+            "359",
+            "--distance",
+            "400");
+
+    assertEquals(0, moved.status(), moved.err());
+    assertEquals("rendered: " + PLAN + "/renders/iso.after.camera.png\n", moved.out());
+    assertEquals(
+        List.of("iso.after.camera.png", "renders.json"), names(site.resolve(PLAN + "/renders")));
+    String record =
+        Files.readString(site.resolve(PLAN + "/renders/renders.json"), StandardCharsets.UTF_8);
+    assertEquals(
+        true,
+        record.contains(
+            "\"camera\":{\"distance\":400,\"orbit\":359,\"shift\":[-1,-2,-3],\"tilt\":-45}"),
+        record);
+  }
+
+  @Test
+  void theEdgesOfEachRangeAreAcceptedAndOnePastThemIsAUsageError() throws IOException {
+    layOneBox();
+    String[][] accepted = {
+      {"--orbit", "0"},
+      {"--orbit", "359"},
+      {"--tilt", "-90"},
+      {"--tilt", "90"},
+      {"--distance", "1"},
+      {"--distance", "400"},
+      {"--shift", "-30000000,0,30000000"},
+    };
+    String[][] refused = {
+      {"--orbit", "-1"},
+      {"--orbit", "360"},
+      {"--tilt", "-91"},
+      {"--tilt", "91"},
+      {"--distance", "0"},
+      {"--distance", "401"},
+      {"--distance", "99999999999999999999"},
+      {"--shift", "30000001,0,0"},
+      {"--shift", "1,2"},
+      {"--shift", "1,2,3,4"},
+      {"--orbit", "1.5"},
+      {"--orbit", "+5"},
+    };
+    var base = List.of("--assets", "assets.zip", "--view", "top", "--image", "change");
+
+    for (String[] option : accepted) {
+      assertEquals(0, render(withOption(base, option)).status(), String.join(" ", option));
+    }
+    for (String[] option : refused) {
+      Result result = render(withOption(base, option));
+      assertEquals(2, result.status(), String.join(" ", option));
+      assertEquals(
+          "AE1003 invalid_value: The command line is not accepted: invalid_value.\n",
+          result.err(),
+          String.join(" ", option));
+    }
+  }
+
+  private static String[] withOption(List<String> base, String[] option) {
+    var arguments = new ArrayList<>(base);
+    arguments.addAll(List.of(option));
+    return arguments.toArray(String[]::new);
+  }
+
+  @Test
+  void aCameraThatSpellsTheDefaultLeavesTheDefaultSlotAndItsBytes() throws IOException {
+    layOneBox();
+    Result plain = render("--assets", "assets.zip", "--view", "iso", "--image", "after");
+    byte[] image = Files.readAllBytes(site.resolve(PLAN + "/renders/iso.after.png"));
+    byte[] record = Files.readAllBytes(site.resolve(PLAN + "/renders/renders.json"));
+
+    Result spelled =
+        render(
+            "--assets",
+            "assets.zip",
+            "--view",
+            "iso",
+            "--image",
+            "after",
+            "--orbit",
+            "0",
+            "--tilt",
+            "0",
+            "--distance",
+            "100",
+            "--shift",
+            "0,0,0");
+
+    assertEquals(plain, spelled);
+    assertArrayEquals(image, Files.readAllBytes(site.resolve(PLAN + "/renders/iso.after.png")));
+    assertArrayEquals(record, Files.readAllBytes(site.resolve(PLAN + "/renders/renders.json")));
+  }
 }

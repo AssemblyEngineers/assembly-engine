@@ -25,6 +25,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.CRC32;
 import java.util.zip.DataFormatException;
@@ -336,13 +337,41 @@ class RendersConformanceTest {
 
   private static CaseFiles.Run render(
       Path work, String plan, String view, String image, boolean json) {
+    return render(work, plan, view, image, json, List.of());
+  }
+
+  private static CaseFiles.Run render(
+      Path work, String plan, String view, String image, boolean json, List<String> camera) {
     var arguments = new ArrayList<String>();
     if (json) {
       arguments.add("--json");
     }
     arguments.addAll(List.of("render", plan, "--assets", "assets.zip"));
     arguments.addAll(List.of("--view", view, "--image", image));
+    arguments.addAll(camera);
     return CaseFiles.run(arguments, work);
+  }
+
+  // The options that give an entry's camera, none for an entry in the default slot.
+  private static List<String> cameraOptions(JsonObject entry) {
+    if (!entry.members().containsKey("camera")) {
+      return List.of();
+    }
+
+    var camera = (JsonObject) entry.members().get("camera");
+    var shift = (JsonArray) camera.members().get("shift");
+    return List.of(
+        "--orbit", number(camera.members().get("orbit")),
+        "--tilt", number(camera.members().get("tilt")),
+        "--distance", number(camera.members().get("distance")),
+        "--shift",
+            shift.elements().stream()
+                .map(RendersConformanceTest::number)
+                .collect(Collectors.joining(",")));
+  }
+
+  private static String number(JsonValue value) {
+    return Long.toString(((JsonInteger) value).value());
   }
 
   // Renders one entry of a record that breaks nothing, as a stream and as text, and checks them.
@@ -352,10 +381,12 @@ class RendersConformanceTest {
       String plan = directory.plan();
       String view = text(entry, "view");
       String image = text(entry, "image");
-      String path = ".ae/plans/" + plan + "/renders/" + view + "." + image + ".png";
+      String slot = entry.members().containsKey("camera") ? ".camera" : "";
+      String path = ".ae/plans/" + plan + "/renders/" + view + "." + image + slot + ".png";
       boolean failed = entry.members().containsKey("failed");
+      List<String> camera = cameraOptions(entry);
 
-      CaseFiles.Run json = render(work, plan, view, image, true);
+      CaseFiles.Run json = render(work, plan, view, image, true, camera);
 
       assertEquals("", json.err(), "stderr");
       assertEquals(0, json.status(), json.out());
@@ -386,7 +417,7 @@ class RendersConformanceTest {
       }
 
       // A second run reads the record and image the first left, and prints for text.
-      CaseFiles.Run text = render(work, plan, view, image, false);
+      CaseFiles.Run text = render(work, plan, view, image, false, camera);
       assertEquals("", text.err(), "stderr");
       assertEquals(0, text.status(), text.out());
       if (failed) {

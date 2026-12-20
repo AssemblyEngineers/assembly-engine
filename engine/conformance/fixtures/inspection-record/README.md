@@ -63,6 +63,7 @@ for each finding, and a failure one fault line on standard error.
 | `usage-render-twice` | `R-REVIEW-11`, `R-REVIEW-12` | The same `--render` value twice is `unexpected_argument` |
 | `usage-invalid-name` | `R-REVIEW-10`, `R-REVIEW-12` | `--by Maintainer` is not a name, so `invalid_value` |
 | `usage-render-of-other-plan` | `R-REVIEW-10`, `R-REVIEW-12` | A render of another plan than the command line names is `invalid_value` |
+| `usage-camera-render` | `R-REVIEW-10`, `R-REVIEW-12`, `R-RNDR-83` | The image of a moved camera, `iso.after.camera.png`, is not a render the note takes, so it is `invalid_value` |
 | `noted-rollback` | `R-REVIEW-9`, `R-REVIEW-10`, `R-REVIEW-21`, `R-REVIEW-28`, `R-REVIEW-29`, `R-REVIEW-30` | The rollback of the plan noted with its two `before` images: the record goes to `.ae/reviews/p-fa33de085ac59a25.rollback.json`, and a record of the plan for an apply stays as it was |
 | `usage-rollback-other-image` | `R-REVIEW-10`, `R-REVIEW-12` | With `--rollback`, a render whose image is not `before` is `invalid_value` |
 | `usage-rollback-twice` | `R-REVIEW-11`, `R-REVIEW-12` | `--rollback` given a second time is `unexpected_argument` |

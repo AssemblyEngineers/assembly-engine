@@ -1,0 +1,16 @@
+render
+p-fa33de085ac59a25
+--assets
+assets.zip
+--view
+iso
+--image
+after
+--orbit
+90
+--tilt
+15
+--distance
+60
+--shift
+1,0,-2

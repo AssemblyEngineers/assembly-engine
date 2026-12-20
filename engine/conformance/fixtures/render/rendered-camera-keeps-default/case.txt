@@ -1,0 +1,1 @@
+The site starts with the complete renders of the one-box plan. A render with a moved camera adds the camera entry and its image, and leaves every default image and the record's other entries as they were (R-RNDR-80). Only renders.json is listed as created because it gains the entry, and the images the run did not write are checked as the starting files.

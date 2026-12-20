@@ -1,0 +1,1 @@
+A camera option written twice is a usage error, even when the second has another value (R-RNDR-76).

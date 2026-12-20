@@ -1,0 +1,1 @@
+A shift is three whole numbers, x,y,z, so two are a usage error (R-RNDR-76).

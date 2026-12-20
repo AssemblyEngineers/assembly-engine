@@ -9,6 +9,7 @@ import org.assemblyengine.engine.command.BoxQuery;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.ImageKind;
 import org.assemblyengine.engine.command.Region;
+import org.assemblyengine.engine.command.RenderCamera;
 import picocli.CommandLine.ITypeConverter;
 import picocli.CommandLine.TypeConversionException;
 
@@ -240,6 +241,84 @@ interface Form<T> extends ITypeConverter<T> {
     @Override
     public Optional<String> read(String text) {
       return text.isEmpty() ? Optional.empty() : Optional.of(text);
+    }
+  }
+
+  /// A decimal integer in ASCII, with a sign only when negatives are allowed, read as a number of
+  /// any size so one past an `int` is refused, not wrapped.
+  private static Optional<Integer> bounded(String text, Pattern form, int least, int greatest) {
+    if (!form.matcher(text).matches()) {
+      return Optional.empty();
+    }
+
+    BigInteger number = new BigInteger(text);
+    if (number.compareTo(BigInteger.valueOf(least)) < 0
+        || number.compareTo(BigInteger.valueOf(greatest)) > 0) {
+      return Optional.empty();
+    }
+    return Optional.of(number.intValueExact());
+  }
+
+  /// The value of `ae render --orbit`: whole degrees from 0 to 359.
+  final class Orbit implements Form<Integer> {
+    private static final Pattern FORM = Pattern.compile("[0-9]+");
+
+    @Override
+    public Optional<Integer> read(String text) {
+      return bounded(text, FORM, 0, 359);
+    }
+  }
+
+  /// The value of `ae render --tilt`: whole degrees from -90 to 90.
+  final class Tilt implements Form<Integer> {
+    private static final Pattern FORM = Pattern.compile("-?[0-9]+");
+
+    @Override
+    public Optional<Integer> read(String text) {
+      return bounded(text, FORM, -90, 90);
+    }
+  }
+
+  /// The value of `ae render --distance`: a whole percent from 1 to 400.
+  final class Distance implements Form<Integer> {
+    private static final Pattern FORM = Pattern.compile("[0-9]+");
+
+    @Override
+    public Optional<Integer> read(String text) {
+      return bounded(text, FORM, 1, 400);
+    }
+  }
+
+  /// The value of `ae render --shift`: `x,y,z`, whole cells, each within the world's limit.
+  final class Shift implements Form<Shift.Cells> {
+    private static final Pattern AXIS = Pattern.compile("-?[0-9]+");
+    private static final Pattern FORM = Pattern.compile("(-?[0-9]+),(-?[0-9]+),(-?[0-9]+)");
+
+    /// The cells the target moves along each axis.
+    ///
+    /// @param x east
+    /// @param y up
+    /// @param z south
+    record Cells(int x, int y, int z) {}
+
+    @Override
+    public Optional<Cells> read(String text) {
+      Matcher matched = FORM.matcher(text);
+      if (!matched.matches()) {
+        return Optional.empty();
+      }
+
+      Optional<Integer> x = axis(matched.group(1));
+      Optional<Integer> y = axis(matched.group(2));
+      Optional<Integer> z = axis(matched.group(3));
+      if (x.isEmpty() || y.isEmpty() || z.isEmpty()) {
+        return Optional.empty();
+      }
+      return Optional.of(new Cells(x.get(), y.get(), z.get()));
+    }
+
+    private static Optional<Integer> axis(String text) {
+      return bounded(text, AXIS, -RenderCamera.SHIFT_LIMIT, RenderCamera.SHIFT_LIMIT);
     }
   }
 

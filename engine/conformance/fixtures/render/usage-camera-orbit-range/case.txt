@@ -1,0 +1,1 @@
+An orbit is whole degrees from 0 to 359, so 360 is a usage error (R-RNDR-76).

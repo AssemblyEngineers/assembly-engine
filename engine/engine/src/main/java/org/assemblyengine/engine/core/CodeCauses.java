@@ -399,7 +399,7 @@ final class CodeCauses {
   /// The renderer and scene store use the plan, view and assets to produce an inspection.
   private static void rendering(Map<Code, List<Cause>> definitions) {
     define(definitions, Code.RENDER_VIEW, Cause.NO_CELLS);
-    define(definitions, Code.RENDER_PLAN, Cause.UNKNOWN_VIEW);
+    define(definitions, Code.RENDER_PLAN, Cause.RENDERS_BROKEN, Cause.UNKNOWN_VIEW);
     define(
         definitions,
         Code.RENDER_ASSETS,

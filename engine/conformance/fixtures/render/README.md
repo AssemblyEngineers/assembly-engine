@@ -72,3 +72,40 @@ finding line and writes no image; it is no refusal, so it exits 0.
 | `usage-invalid-image` | An image that is not `change`, `before` or `after` |
 | `usage-plan-prefix` | A plan id that is not written in full |
 | `usage-unknown-option` | An option the command does not take |
+| `rendered-camera` | The `iso` view as the `after` image with `--orbit 90 --tilt 15 --distance 60 --shift 1,0,-2`: `renders.json` and `iso.after.camera.png` are created and the camera image's path is printed (`R-RNDR-76`, `R-RNDR-79`) |
+| `rendered-camera-json` | The same as a JSON event stream, with the camera options in another order and the `started` event unchanged |
+| `rendered-camera-default` | `--orbit 0 --distance 100` spell the default camera, so the run is the one with no camera options: `iso.after.png` and an entry with no `camera` member (`R-RNDR-77`) |
+| `rendered-camera-keeps-default` | A site with every default render of the one-box plan: a camera run adds the camera entry and `iso.after.camera.png`, and every default image stays as it was (`R-RNDR-80`) |
+| `failed-no-cells-camera` | A plan without cells, `top` run with `--orbit 45`: exit status 0, the `AE7001` finding, no image, and a failed entry with the `camera` member in the camera slot (`R-RNDR-79`) |
+| `refused-camera-renders-broken` | A moved camera on a renders folder made with another asset archive is `AE7002` `renders_broken` at the plan's renders folder, and every file is left as it was (`R-RNDR-81`) |
+| `usage-camera-orbit-range` | `--orbit 360` is `invalid_value` (`R-RNDR-76`) |
+| `usage-camera-tilt-range` | `--tilt -91` is `invalid_value` (`R-RNDR-76`) |
+| `usage-camera-distance-range` | `--distance 0` is `invalid_value` (`R-RNDR-76`) |
+| `usage-camera-shift-form` | `--shift 1,2` is `invalid_value` (`R-RNDR-76`) |
+| `usage-camera-repeated` | `--orbit` twice is `unexpected_argument` (`R-RNDR-76`) |
+
+## Camera requirements
+
+These continue the numbering of the renders fixtures' `R-RNDR` rules.
+
+- `R-RNDR-76`: `ae render` takes four optional options that move the eye from the view's own pose,
+  each a whole number and each a usage error `invalid_value` outside its form: `--orbit` from 0 to
+  359 degrees, `--tilt` from -90 to 90 degrees, `--distance` from 1 to 400 percent, and `--shift`
+  as `x,y,z` cells, each from -30000000 to 30000000.
+- `R-RNDR-77`: The camera that equals orbit 0, tilt 0, distance 100 and shift `0,0,0` is the
+  default camera. A run with it, whether the options are absent or spell it, is the same run as
+  one without options: the same entry, image name and bytes.
+- `R-RNDR-78`: A moved camera looks at the frame's center moved by the shift. The eye lies on the
+  bearing of the view's own pose turned clockwise by the orbit, at the view's own elevation raised
+  by the tilt and held between straight down and straight up, at the distance of the view's own
+  pose scaled by the distance. The arithmetic is in `StrictMath` so the pose is the same on every
+  platform.
+- `R-RNDR-79`: A moved camera's entry has a `camera` member holding the four values, and its
+  image is `<view>.<image>.camera.png`. A view that fails for want of cells records its failed
+  entry in the camera slot too. A run replaces only the entry in its own slot.
+- `R-RNDR-80`: A run with a moved camera changes no default image and no entry of another slot.
+- `R-RNDR-81`: A run with a moved camera does not render over a `renders/` that breaks a rule. It
+  is refused with `AE7002` `renders_broken`, and no file changes.
+- `R-RNDR-82`: Two renders match only if their cameras are equal, with no `camera` member equal to
+  no `camera` member.
+- `R-RNDR-83`: An inspection record cannot name the image of a moved camera.

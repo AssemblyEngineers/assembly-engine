@@ -724,10 +724,10 @@
     "owner": "kernel",
     "severity": "error",
     "downgradable": false,
-    "causes": ["unknown_view"],
+    "causes": ["renders_broken", "unknown_view"],
     "message": "The plan {name} cannot be rendered: {cause}.",
-    "remedy": "Give --view top, iso or the name of a view block of the site the plan was made from.",
-    "explanation": "ae render reads the plan directory with the plan reader before it reads anything else, loading no extension code, and a plan it cannot read is refused with AE5006. unknown_view is a --view that is neither top, iso nor a view the plan's views.json holds. A plan that blocks is rendered like any other, so blocking is no cause here. The finding names the plan by its id and is placed at the plan directory.",
+    "remedy": "Give --view top, iso or the name of a view block of the site the plan was made from. For renders_broken, render the view with the default camera first, which renders over a renders/ folder that breaks a rule, then move the camera.",
+    "explanation": "ae render reads the plan directory with the plan reader before it reads anything else, loading no extension code, and a plan it cannot read is refused with AE5006. unknown_view is a --view that is neither top, iso nor a view the plan's views.json holds. renders_broken is a run that moves the camera, with --orbit, --tilt, --distance or --shift, on a renders/ folder that breaks a rule a renders/ folder keeps, such as one rendered with another asset archive. A run with the default camera renders over such a folder, but a run that moves the camera refuses instead, since rendering over it would remove the images of the default camera, which an inspection record may cite. A plan that blocks is rendered like any other, so blocking is no cause here. The finding names the plan by its id. It is placed at the plan directory for unknown_view and at the plan's renders folder for renders_broken.",
     "example": "ae render p-fa33de085ac59a25 --assets assets.zip --view nowhere --image change\n"
   },
   "AE7003": {

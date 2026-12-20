@@ -1,0 +1,1 @@
+A view that fails for want of cells, run with a moved camera, records its failed entry in the camera slot with the same camera member, so the slot has no exception: exit status 0, the AE7001 finding, no image (R-RNDR-79).

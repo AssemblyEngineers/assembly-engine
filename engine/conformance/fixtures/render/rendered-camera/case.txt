@@ -1,0 +1,1 @@
+A render with a moved camera draws the view from the camera and writes the image beside the view's default one, as iso.after.camera.png, with a camera member in its renders.json entry. The options are whole numbers relative to the view's own pose, and the bytes of the image are not stated (R-RNDR-76, R-RNDR-79).

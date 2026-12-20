@@ -1,0 +1,12 @@
+render
+p-fa33de085ac59a25
+--assets
+assets.zip
+--view
+iso
+--image
+after
+--orbit
+0
+--distance
+100
