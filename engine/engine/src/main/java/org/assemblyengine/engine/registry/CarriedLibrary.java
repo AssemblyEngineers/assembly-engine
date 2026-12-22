@@ -20,9 +20,7 @@ import org.assemblyengine.engine.reader.Reading;
 /// library's directory.
 public final class CarriedLibrary {
   private static final String PREFIX = "META-INF/assembly/library/";
-  // Below the 255 bytes common file systems allow one name, so that no name in a path is too long
-  // to
-  // store.
+  // Below the 255 bytes common file systems allow one name, so no name in a path is too long.
   private static final int PATH_LIMIT = 200;
   private static final Pattern SEPARATOR = Pattern.compile("[./]");
   private static final Pattern RUN = Pattern.compile("[a-z0-9_-]+");
