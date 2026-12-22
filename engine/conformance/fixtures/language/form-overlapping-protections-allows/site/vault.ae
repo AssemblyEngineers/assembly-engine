@@ -1,0 +1,23 @@
+protection vault {
+  box = {
+    min = [0, 0, 0]
+    max = [3, 4, 3]
+  }
+  allows = [floor]
+}
+
+protection annex {
+  box = {
+    min = [0, 0, 0]
+    max = [1, 1, 1]
+  }
+  allows = [floor]
+}
+
+cells floor {
+  box = {
+    min = [0, 0, 0]
+    max = [15, 0, 15]
+  }
+  block = "minecraft:stone"
+}

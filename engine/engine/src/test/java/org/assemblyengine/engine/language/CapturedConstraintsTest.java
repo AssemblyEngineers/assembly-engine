@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.junit.jupiter.api.Test;
 
@@ -55,6 +57,49 @@ class CapturedConstraintsTest {
         CapturedConstraints.match(
             sources,
             new EditorResult.SiteConstraints(bounds, Map.of("alpha", beta, "beta", alpha))));
+  }
+
+  @Test
+  void aCaptureIsOfTheSourcesOnlyWithTheNamesTheirProtectionsAllow() {
+    var sources =
+        Map.of(
+            "site.ae", source("site town { bounds = { min = [0, 0, 0] max = [9, 9, 9] } }"),
+            "a.ae",
+                source(
+                    "protection alpha { box = { min = [1, 1, 1] max = [2, 2, 2] } allows = [shaft]"
+                        + " }"));
+    var bounds =
+        new EditorResult.Box(
+            WORLD_MINIMUM,
+            WORLD_MINIMUM,
+            WORLD_MINIMUM,
+            WORLD_MAXIMUM,
+            WORLD_MAXIMUM,
+            WORLD_MAXIMUM);
+    var alpha =
+        new EditorResult.Box(
+            ALPHA_MINIMUM,
+            ALPHA_MINIMUM,
+            ALPHA_MINIMUM,
+            ALPHA_MAXIMUM,
+            ALPHA_MAXIMUM,
+            ALPHA_MAXIMUM);
+
+    assertTrue(CapturedConstraints.match(sources, allowing(bounds, alpha, "shaft")));
+    assertFalse(CapturedConstraints.match(sources, allowing(bounds, alpha, "floor")));
+    assertFalse(
+        CapturedConstraints.match(
+            sources, new EditorResult.SiteConstraints(bounds, Map.of("alpha", alpha))));
+  }
+
+  private static EditorResult.SiteConstraints allowing(
+      EditorResult.Box bounds, EditorResult.Box alpha, String element) {
+    return new EditorResult.SiteConstraints(
+        bounds,
+        Map.of("alpha", alpha),
+        Optional.empty(),
+        Optional.empty(),
+        Map.of("alpha", Set.of(element)));
   }
 
   private static EditorResult.Source source(String text) {

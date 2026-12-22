@@ -1,0 +1,5 @@
+valid
+Two protections that let elements through and share cells, and one that lets none through.
+`shaft` names an extension element and a `cells` element, and keeps the order they are written
+in. Its `allows` is written without spaces and on one line with its box, which formatting
+changes. Verifies `R-ALLOW-1`, `R-ALLOW-2`, `R-ALLOW-5`, `R-ALLOW-7`.

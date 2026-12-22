@@ -64,4 +64,37 @@ through, and never the reverse. [R-ALLOW-13]
 
 ## Cases
 
-The case files and the tests that read them are listed here when they are added.
+`LanguageConformanceTest` runs the cases under `language/`, and `PlanConformanceTest` runs the
+case under `plan/`.
+
+| Case | Rules | What it shows |
+|---|---|---|
+| [`protections-allows`](../language/protections-allows/) | `R-ALLOW-1`, `R-ALLOW-2`, `R-ALLOW-5`, `R-ALLOW-7` | A `cells` element and an extension element named, two such boxes sharing cells, and `allows` formatted |
+| [`bind-protection-allows`](../language/bind-protection-allows/) | `R-ALLOW-1`, `R-ALLOW-2` | Each cause of `AE2490` and where it is placed |
+| [`form-overlapping-protections-allows`](../language/form-overlapping-protections-allows/) | `R-ALLOW-5` | A box without `allows` shares cells with one that has it. [`form-overlapping-protections`](../language/form-overlapping-protections/) is the pair without |
+| [`protection-allows`](../plan/protection-allows/) | `R-ALLOW-3` to `R-ALLOW-6` | One element let through a box that stops another, one element named by only one of the two boxes that hold it, and the protections file |
+
+`ProtectionExceptionsConformanceTest` reads [`cases.jsonl`](cases.jsonl). Each row gives the
+protections of a site as `[name, [min, max], allows]`, with `null` for a block without the member,
+and judges a solved file of the element `current` against the `after` protections. A row with
+`asked` also pins the context that a solve of the `before` protections writes. A row without it
+holds the context of a file written when every context had `protections`.
+
+| Row | Rules | Outcome |
+|---|---|---|
+| `not-asked-protection-added` | `R-ALLOW-9`, `R-ALLOW-10` | Current |
+| `asked-and-allowed` | `R-ALLOW-8`, `R-ALLOW-9`, `R-ALLOW-10` | Current |
+| `asked-and-stopped` | `R-ALLOW-8`, `R-ALLOW-9`, `R-ALLOW-10` | Stale |
+| `asked-allowance-leaves-the-others` | `R-ALLOW-8`, `R-ALLOW-10` | Current, and the context lists the other box alone |
+| `old-file-unchanged` | `R-ALLOW-10`, `R-ALLOW-11` | Current |
+| `old-file-protection-added-that-allows` | `R-ALLOW-8`, `R-ALLOW-10`, `R-ALLOW-11` | Current |
+| `old-file-protection-now-allows` | `R-ALLOW-8`, `R-ALLOW-10`, `R-ALLOW-11` | Stale |
+
+The rest is pinned by module tests, since it needs a running editor, solver or scripted server.
+
+| Test | Rules |
+|---|---|
+| `ElementsEditorTest`, `ProtectionExplanationsTest` | `R-ALLOW-7` |
+| `WorkerProblemTest` | `R-ALLOW-8`, `R-ALLOW-9`, `R-ALLOW-12` |
+| `ApplyAllowedElementTest` | `R-ALLOW-6` |
+| `SettingsProtectionsConformanceTest` | `R-ALLOW-10`, `R-ALLOW-13` |

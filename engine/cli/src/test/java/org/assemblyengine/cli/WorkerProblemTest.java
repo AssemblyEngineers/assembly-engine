@@ -1,6 +1,7 @@
 package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -197,6 +198,59 @@ class WorkerProblemTest {
     }
   }
 
+  @Test
+  void onlyAProtectionThatStopsTheTargetReachesTheSolverAndOnlyAnAskIsRecorded() {
+    var at = new Place.Position("road.ae", SOURCE_LINE, SOURCE_COLUMN);
+    var target = element("target", "fixture.road", at, Map.of());
+    var constraints =
+        new EditorResult.SiteConstraints(
+            capturedBox(WORLD_MIN, WORLD_MAX),
+            Map.of(
+                "alpha",
+                capturedBox(ALPHA_MIN, ALPHA_MAX),
+                "beta",
+                capturedBox(BETA_MIN, BETA_MAX)),
+            Optional.empty(),
+            Optional.empty(),
+            Map.of("alpha", Set.of("target"), "beta", Set.of("named")));
+    var world = Engine.capturedWorld(new EditorResult.WorldSelection.Absent()).orElseThrow();
+    var problem =
+        WorkerProblem.create(
+                binding(roadMetadata(), capturedFacts(target, at, constraints), true),
+                target,
+                world,
+                (removed, _) -> List.copyOf(removed))
+            .orElseThrow();
+    var member = new Name("answer");
+
+    assertFalse(context(problem, member).contains("protections"));
+    assertEquals(List.of(box(BETA_MIN, BETA_MAX)), problem.protections());
+    assertTrue(context(problem, member).contains("\"protections\":[[\"beta\",[[1,1,1],[2,2,2]]]]"));
+  }
+
+  @Test
+  void anAskWhoseEmptyAnswerIsIgnoredIsRecorded() {
+    var at = new Place.Position("road.ae", SOURCE_LINE, SOURCE_COLUMN);
+    var target = element("target", "fixture.road", at, Map.of());
+    var constraints = new EditorResult.SiteConstraints(capturedBox(WORLD_MIN, WORLD_MAX), Map.of());
+    var world = Engine.capturedWorld(new EditorResult.WorldSelection.Absent()).orElseThrow();
+    var problem =
+        WorkerProblem.create(
+                binding(roadMetadata(), capturedFacts(target, at, constraints), true),
+                target,
+                world,
+                (removed, _) -> List.copyOf(removed))
+            .orElseThrow();
+
+    problem.protections();
+
+    assertTrue(context(problem, new Name("answer")).contains("\"protections\":[]"));
+  }
+
+  private static String context(WorkerProblem problem, Name member) {
+    return new String(problem.context(member), StandardCharsets.UTF_8);
+  }
+
   private static EditorResult.Metadata roadMetadata() {
     var kind =
         new EditorResult.Kind(
@@ -216,12 +270,6 @@ class WorkerProblemTest {
   }
 
   private static ToolBinding.Facts capturedFacts(EditorResult.Element target, Place.Position at) {
-    var named =
-        element("named", "fixture.road", at, Map.of("width", value(new JsonInteger(WIDTH), at)));
-    var unrelated = element("unrelated", "fixture.road", at, Map.of());
-    var cells = element("cells", "kernel", at, Map.of());
-    var source = new EditorResult.Source(new byte[32]);
-    var digests = Map.of("target", source, "named", source, "unrelated", source);
     var constraints =
         new EditorResult.SiteConstraints(
             capturedBox(WORLD_MIN, WORLD_MAX),
@@ -230,6 +278,17 @@ class WorkerProblemTest {
                 capturedBox(BETA_MIN, BETA_MAX),
                 "alpha",
                 capturedBox(ALPHA_MIN, ALPHA_MAX)));
+    return capturedFacts(target, at, constraints);
+  }
+
+  private static ToolBinding.Facts capturedFacts(
+      EditorResult.Element target, Place.Position at, EditorResult.SiteConstraints constraints) {
+    var named =
+        element("named", "fixture.road", at, Map.of("width", value(new JsonInteger(WIDTH), at)));
+    var unrelated = element("unrelated", "fixture.road", at, Map.of());
+    var cells = element("cells", "kernel", at, Map.of());
+    var source = new EditorResult.Source(new byte[32]);
+    var digests = Map.of("target", source, "named", source, "unrelated", source);
     var capture =
         new EditorResult.AuthoringCapture(
             Map.of(),

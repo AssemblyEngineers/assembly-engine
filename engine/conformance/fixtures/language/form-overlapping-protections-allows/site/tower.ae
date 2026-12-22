@@ -1,0 +1,6 @@
+protection tower {
+  box = {
+    min = [2, 2, 2]
+    max = [5, 9, 5]
+  }
+}

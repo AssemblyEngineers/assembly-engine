@@ -175,6 +175,40 @@ class ElementsEditorTest {
   }
 
   @Test
+  void theNamesAProtectionAllowsAreOfferedFoundAndExplainedAsAListMemberIs() {
+    String design =
+        """
+        protection bore {
+          box = { min = [0, 0, 0] max = [1, 1, 1] }
+          allows = [north, ea]
+        }
+
+        road north {}
+
+        road east {}
+        """;
+    int allowed = design.indexOf("north, ea");
+    EditorQueries queries = queries(design);
+
+    assertEquals(List.of("east"), labels(queries.completion("a.ae", design.indexOf("ea]") + 2)));
+    assertEquals(
+        design.indexOf("road north"), queries.definition("a.ae", allowed + 2).getFirst().start());
+    assertEquals(
+        List.of(allowed),
+        queries
+            .references("a.ae", design.indexOf("north {}"), EditorQuery.Declaration.OMIT)
+            .stream()
+            .map(EditorQuery.Range::start)
+            .toList());
+    var doc = queries.hover("a.ae", design.indexOf("allows")).orElseThrow().doc();
+    assertEquals("allows: ELEMENTS (optional)", doc.title());
+    assertTrue(doc.summary().contains("may write in the box"), doc.summary());
+    String members = "protection bore {\n  ";
+    assertEquals(
+        List.of("allows", "box"), labels(queries(members).completion("a.ae", members.length())));
+  }
+
+  @Test
   void theMembersOfTheKindAreOfferedWithTheNameOfTheirType() {
     String design = "junction hub {\n  ";
 

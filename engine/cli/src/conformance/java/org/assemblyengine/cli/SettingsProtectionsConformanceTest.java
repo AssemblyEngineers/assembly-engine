@@ -52,4 +52,28 @@ class SettingsProtectionsConformanceTest {
       session.shutdown();
     }
   }
+
+  @Test
+  void aProtectionThatAllowsAnElementIsListedByItsBoxAloneAndLeavesItsSolveCurrent()
+      throws Exception {
+    var route =
+        new PendingSolveSite.Route("route", "mode = 0 x = 12", PendingSolveSite.Solved.CURRENT);
+    var site = PendingSolveSite.install(temporary.resolve("site"), List.of(route));
+    var optIn = JSON.createObjectNode().put("protections", true);
+    try (var session = PendingSolveSession.start(site, temporary.resolve("stderr"))) {
+      session.published();
+
+      Files.writeString(
+          site.root().resolve("protection.ae"),
+          "protection reserve { box = { min = [0, 65, 0] max = [1, 66, 1] } allows = [route] }\n");
+      session.changed(site, "protection.ae");
+      var after = session.request(SETTINGS, optIn);
+      var published = session.published();
+
+      assertEquals(0, published.status().path("counts").path("pendingSolves").asInt());
+      assertEquals(
+          JSON.readTree("[{\"min\":[0,65,0],\"max\":[1,66,1]}]"), after.path("protections"));
+      session.shutdown();
+    }
+  }
 }

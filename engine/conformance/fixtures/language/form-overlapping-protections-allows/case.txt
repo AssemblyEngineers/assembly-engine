@@ -1,0 +1,4 @@
+invalid
+Three protections. `vault` and `annex` both have `allows` and share cells, which is permitted.
+`tower` has none and shares cells with `vault` alone, so `vault` and `tower` each get a finding
+at their `box` member's name and `annex` gets none. Verifies `R-ALLOW-5`.
