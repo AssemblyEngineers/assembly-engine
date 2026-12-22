@@ -431,6 +431,61 @@ class VanillaPackTest {
   }
 
   @Test
+  void eachSideOfAWallIsCoveredAsTallAndNoOtherRuleHasACoveredValue() {
+    JsonNode families = families(SOURCE);
+
+    families
+        .propertyNames()
+        .forEach(id -> {
+          JsonNode connections = families.path(id).path("connections");
+          connections
+              .propertyNames()
+              .forEach(side ->
+                  assertEquals(
+                      id.equals("minecraft:cobblestone_wall") ? "tall" : "",
+                      connections.path(side).path("covered").asString(""),
+                      id + " " + side));
+        });
+    assertEquals(
+        List.of("connected", "covered", "direction", "neighbors", "unconnected"),
+        names(families.path("minecraft:cobblestone_wall").path("connections").path("east")));
+  }
+
+  @Test
+  void aStairDeclaresItsCornerAndMasksItsShapeAndConnectsToNothing() {
+    JsonNode families = families("stairs minecraft:oak_stairs\nwall minecraft:cobblestone_wall\n");
+    JsonNode stair = families.path("minecraft:oak_stairs");
+
+    assertEquals(List.of("corner", "mask"), names(stair));
+    assertEquals(
+        JSON.readTree(
+            "{\"facing\":\"facing\",\"half\":\"half\",\"inner_left\":\"inner_left\","
+                + "\"inner_right\":\"inner_right\",\"outer_left\":\"outer_left\","
+                + "\"outer_right\":\"outer_right\",\"property\":\"shape\","
+                + "\"straight\":\"straight\"}"),
+        stair.path("corner"));
+    assertEquals(List.of("shape"), names(stair.path("mask").path("properties")));
+    assertFalse(families.path("minecraft:cobblestone_wall").has("corner"));
+    assertFalse(
+        blocks(families.path("minecraft:cobblestone_wall").path("connections").path("east"))
+            .contains("minecraft:oak_stairs"));
+  }
+
+  @Test
+  void aBlockOfTheDumpWithTheShapeOfAStairThatTheSourceLeavesOutIsReported() throws IOException {
+    String source = read(VanillaPack.SOURCE).replace("stairs minecraft:oak_stairs\n", "");
+    Path site = repository(source, read(VanillaPack.REGISTRY));
+
+    assertEquals(
+        List.of(
+            VanillaPack.SOURCE
+                + ":0: minecraft:oak_stairs has the properties and values of a stairs in "
+                + VanillaPack.REGISTRY
+                + " and is not listed"),
+        VanillaPack.check(site).stream().map(Finding::toString).toList());
+  }
+
+  @Test
   void aSourceThatIsNotCanonicalOrBreaksItsFormatIsReported() {
     var source =
         VanillaPack.parse(
