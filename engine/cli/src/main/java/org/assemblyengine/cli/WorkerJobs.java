@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.assemblyengine.authoring.Catalog;
 import org.assemblyengine.authoring.JobEnd;
 import org.assemblyengine.authoring.OfferedSolver;
@@ -37,10 +38,10 @@ import org.assemblyengine.serve.Worker;
 
 /// Runs registered solvers on the worker's serialized authoring executor.
 final class WorkerJobs implements Worker.Jobs {
-  private static final int INVALID_PARAMS = -32602;
+  static final int INVALID_PARAMS = -32602;
   private static final int METHOD_NOT_FOUND = -32601;
-  private static final int CONTENT_MODIFIED = -32801;
-  private static final int BLOCKED_REQUEST = -32803;
+  static final int CONTENT_MODIFIED = -32801;
+  static final int BLOCKED_REQUEST = -32803;
   private static final JobEnd.Failed INVALID_STORE =
       new JobEnd.Failed(
           IllegalArgumentException.class.getName() + ": " + WorkerResult.INVALID_STORE);
@@ -49,6 +50,10 @@ final class WorkerJobs implements Worker.Jobs {
   private final WorkerTools tools;
   private final ExecutorService authoring;
   private final WorkerLog log;
+  // Listing the pending solves decodes the captured snapshot, too slow for the reader, and takes
+  // nothing a job holds, so it does not wait behind one on the authoring executor.
+  private final ExecutorService listings =
+      Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("ae-pending").factory());
   // The reader and the authoring executor access job state under this worker's monitor.
   private final Map<String, Running> running = new LinkedHashMap<>();
   private final Map<String, JsonObject> completed = new LinkedHashMap<>();
@@ -120,6 +125,8 @@ final class WorkerJobs implements Worker.Jobs {
     String method = ((JsonString) Objects.requireNonNull(message.members().get("method"))).value();
     if (method.equals("ae/job/start")) {
       queueStart(channel, message, retained);
+    } else if (method.equals("ae/job/pending")) {
+      listings.execute(() -> listUnchecked(channel, message, retained));
     } else {
       handleExisting(channel, message, retained, method);
     }
@@ -221,13 +228,27 @@ final class WorkerJobs implements Worker.Jobs {
         for (JsonObject request : waiting) handle(channel, request, retained);
       }
     } catch (IOException failure) {
-      try {
-        channel.close();
-      } catch (IOException closeFailure) {
-        failure.addSuppressed(closeFailure);
-      }
-      throw new UncheckedIOException(failure);
+      throw ended(channel, failure);
     }
+  }
+
+  /// Lets an asynchronous listing failure end the worker.
+  private void listUnchecked(ChildChannel channel, JsonObject message, Delivery.Retained retained) {
+    try {
+      WorkerPending.answer(site, channel, message, retained);
+    } catch (IOException failure) {
+      throw ended(channel, failure);
+    }
+  }
+
+  /// Closes the channel to the front, which ends the worker, and gives what to throw for it.
+  private static UncheckedIOException ended(ChildChannel channel, IOException failure) {
+    try {
+      channel.close();
+    } catch (IOException closeFailure) {
+      failure.addSuppressed(closeFailure);
+    }
+    return new UncheckedIOException(failure);
   }
 
   /// Only a request for the currently usable checkpoint may join a running or preparing start.
@@ -601,8 +622,7 @@ final class WorkerJobs implements Worker.Jobs {
   }
 
   /// Sends a successful response to a request.
-  private static void result(ChildChannel channel, JsonObject request, JsonValue value)
-      throws IOException {
+  static void result(ChildChannel channel, JsonObject request, JsonValue value) throws IOException {
     channel.send(
         new JsonObject(
             Map.of(
@@ -615,7 +635,7 @@ final class WorkerJobs implements Worker.Jobs {
   }
 
   /// Answers a request with its refusal.
-  private static void error(
+  static void error(
       ChildChannel channel,
       JsonObject request,
       int code,

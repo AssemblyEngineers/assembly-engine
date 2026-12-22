@@ -58,6 +58,7 @@ tasks.named<Test>("conformance") {
     inputs.files(rootProject.file("../bin/ae"), rootProject.file("../bin/ae-java"))
     inputs.files(layout.projectDirectory.file("src/conformance/resources/solve-offer-fields.txt"),
         rootProject.file("../contracts/schemas/serve-job.schema.json"),
+        rootProject.file("../contracts/schemas/serve-pending-solves.schema.json"),
         rootProject.file("../contracts/schemas/solve-events.schema.json"))
         .withPropertyName("offerContracts")
 }

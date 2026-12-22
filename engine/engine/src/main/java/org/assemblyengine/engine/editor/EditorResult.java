@@ -64,6 +64,36 @@ public record EditorResult(
     return Optional.ofNullable(sources.get(path)).or(() -> Optional.ofNullable(kits.get(path)));
   }
 
+  /// What a compile found that stands between its site and a settled plan, which is where a run of
+  /// every pending solve starts.
+  ///
+  /// @param lowered whether the compile lowered the bound site, without which it cannot say what
+  ///   waits for a solve
+  /// @param findings the findings that are errors or wait for a solve, in the compile's order
+  public record Blocking(boolean lowered, List<Finding> findings) {
+    /// Copies the findings.
+    public Blocking {
+      findings = List.copyOf(findings);
+    }
+  }
+
+  /// The findings of this compile that are not warnings, and whether it lowered the site. Lowering
+  /// is part of the world check, so a check that was unavailable or blocked means nothing was
+  /// lowered.
+  public Blocking blocking() {
+    boolean lowered =
+        status.checks().stream()
+            .filter(check -> check.name() == CheckName.WORLD)
+            .anyMatch(check ->
+                check.state() == CheckState.PASSED || check.state() == CheckState.PROBLEMS);
+    return new Blocking(
+        lowered,
+        findings.stream()
+            .filter(diagnostic -> diagnostic.standing() != Finding.Standing.WARNING)
+            .map(Diagnostic::finding)
+            .toList());
+  }
+
   /// The captured settings and constraints used to construct solve contexts.
   public record SolvedBinding(
       Metadata metadata,

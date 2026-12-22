@@ -10,13 +10,18 @@ import java.util.Optional;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineFault;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 
@@ -98,7 +103,44 @@ public final class CheckpointCodec {
     }
     snapshot.registeredLoad().ifPresent(load -> result.put("registeredLoad", registeredLoad(load)));
     snapshot.authoring().ifPresent(capture -> result.put("authoring", authoring(capture)));
+    snapshot.blocking().ifPresent(found -> result.put("blocking", blocking(found)));
     return new JsonObject(result);
+  }
+
+  /// What the compile found. A finding's cells are left out, since nothing that reads a finding of
+  /// a checkpoint shows them, and they can outnumber the rest of the finding.
+  private static JsonValue blocking(EditorResult.Blocking blocking) {
+    return new JsonObject(
+        Map.of(
+            "lowered",
+            blocking.lowered() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
+            "findings",
+            new JsonArray(blocking.findings().stream().map(CheckpointCodec::finding).toList())));
+  }
+
+  /// A finding's parts, from which its message and standing follow.
+  private static JsonValue finding(Finding finding) {
+    var members = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
+    members.put("code", new JsonString(finding.code().name()));
+    members.put("cause", new JsonString(finding.cause().name()));
+    switch (finding.place()) {
+      case Place.None _ -> {}
+      case Place.WholeFile file -> members.put("path", new JsonString(file.path()));
+      case Place.Position at -> {
+        members.put("path", new JsonString(at.path()));
+        members.put("line", new JsonInteger(at.line()));
+        members.put("column", new JsonInteger(at.column()));
+      }
+    }
+    switch (finding) {
+      case Finding.Plain plain -> members.put("expectation", new JsonString(plain.expectation()));
+      case Finding.Named named -> {
+        members.put("name", new JsonString(named.name()));
+        members.put("reason", new JsonString(named.reason()));
+        members.put("propagation", new JsonString(named.propagation().name()));
+      }
+    }
+    return new JsonObject(members);
   }
 
   /// The files and digests held for authoring calls.
@@ -349,6 +391,7 @@ public final class CheckpointCodec {
     JsonValue inputs = snapshot.members().getOrDefault("inputs", JsonNull.NULL);
     JsonValue registeredLoad = snapshot.members().get("registeredLoad");
     JsonValue authoring = snapshot.members().get("authoring");
+    JsonValue blocking = snapshot.members().get("blocking");
     return new BoundSnapshot(
         text(snapshot, "id"),
         versions,
@@ -362,7 +405,44 @@ public final class CheckpointCodec {
             : Optional.of(elements(inputs).stream().map(CheckpointCodec::readInput).toList()),
         readAvailability(snapshot),
         registeredLoad == null ? Optional.empty() : Optional.of(readRegisteredLoad(registeredLoad)),
-        authoring == null ? Optional.empty() : Optional.of(readAuthoring(authoring)));
+        authoring == null ? Optional.empty() : Optional.of(readAuthoring(authoring)),
+        blocking == null ? Optional.empty() : Optional.of(readBlocking(blocking)));
+  }
+
+  /// Restores what the compile found.
+  private static EditorResult.Blocking readBlocking(JsonValue value) {
+    JsonObject blocking = object(value);
+    if (!(member(blocking, "lowered") instanceof JsonBoolean lowered)) {
+      throw refused("holds something other than a boolean at `lowered`");
+    }
+    return new EditorResult.Blocking(
+        lowered == JsonBoolean.TRUE,
+        array(blocking, "findings").stream().map(held -> readFinding(object(held))).toList());
+  }
+
+  /// A finding [#finding] wrote, without cells.
+  private static Finding readFinding(JsonObject finding) {
+    Code code = Code.valueOf(text(finding, "code"));
+    Cause cause = Cause.valueOf(text(finding, "cause"));
+    Place place = readPlace(finding);
+    if (!finding.members().containsKey("name")) {
+      return new Finding.Plain(code, cause, place, text(finding, "expectation"));
+    }
+    return new Finding.Named(
+        code,
+        cause,
+        place,
+        text(finding, "name"),
+        FindingCells.NONE,
+        text(finding, "reason"),
+        Finding.Propagation.valueOf(text(finding, "propagation")));
+  }
+
+  /// Nowhere, a whole file, or a line and column in one.
+  private static Place readPlace(JsonObject finding) {
+    if (!finding.members().containsKey("path")) return Place.NONE;
+    if (!finding.members().containsKey("line")) return new Place.WholeFile(text(finding, "path"));
+    return readPosition(finding);
   }
 
   /// Missing facts may belong to an older checkpoint, but a supplied fact needs a declaration.

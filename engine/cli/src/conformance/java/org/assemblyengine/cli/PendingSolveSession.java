@@ -56,6 +56,11 @@ final class PendingSolveSession implements AutoCloseable {
   /// Starts the packaged server on the site with its stored files, as a client that asks for status
   /// notifications, and waits for the first compile that read both stored files.
   static PendingSolveSession start(PendingSolveSite site, Path error) throws Exception {
+    return start(site.root(), site.stored(), error);
+  }
+
+  /// Starts the packaged server on a site with the options that select its stored files, if any.
+  static PendingSolveSession start(Path root, List<String> stored, Path error) throws Exception {
     String modules =
         Stream.concat(
                 MODULES.stream().map(name -> ENGINE.resolve(name + "/build/libs/" + name + ".jar")),
@@ -69,18 +74,15 @@ final class PendingSolveSession implements AutoCloseable {
                 Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 modules,
                 "serve"));
-    command.addAll(site.stored());
+    command.addAll(stored);
     Process process =
-        new ProcessBuilder(command)
-            .directory(site.root().toFile())
-            .redirectError(error.toFile())
-            .start();
+        new ProcessBuilder(command).directory(root.toFile()).redirectError(error.toFile()).start();
 
     var session = new PendingSolveSession(process, error);
     session.request(
         "initialize",
         JSON.createObjectNode()
-            .put("rootUri", site.root().toUri().toString())
+            .put("rootUri", root.toUri().toString())
             .set("capabilities", JSON.readTree("{\"experimental\":{\"ae\":{\"status\":true}}}")));
     session.notify("initialized", JSON.createObjectNode());
     return session;
@@ -107,6 +109,11 @@ final class PendingSolveSession implements AutoCloseable {
     }
   }
 
+  /// Reads until the next status notification of any compile.
+  JsonNode status() throws Exception {
+    return await(message -> message.path("method").asString().equals("ae/status")).path("params");
+  }
+
   /// Tells the server the design and a solved file changed on disk.
   void changed(PendingSolveSite site, String... paths) throws IOException {
     var changes = JSON.createArrayNode();
@@ -129,11 +136,26 @@ final class PendingSolveSession implements AutoCloseable {
 
   /// Sends one request and returns the whole reply, a result or an error.
   JsonNode reply(String method, JsonNode params) throws Exception {
+    return reply(send(method, params));
+  }
+
+  /// Sends one request without waiting for its reply, and returns its id.
+  int send(String method, JsonNode params) throws IOException {
     int id = nextId++;
     var request = JSON.createObjectNode().put("jsonrpc", "2.0").put("id", id).put("method", method);
     if (!params.isMissingNode()) request.set("params", params);
     LspProtocol.write(process.getOutputStream(), JSON.writeValueAsBytes(request));
+    return id;
+  }
+
+  /// Waits for the reply to a request already sent.
+  JsonNode reply(int id) throws Exception {
     return await(message -> message.path("id").asInt() == id);
+  }
+
+  /// Whether the reply to a sent request came before a message awaited since.
+  boolean replied(int id) {
+    return unread.stream().anyMatch(message -> message.path("id").asInt() == id);
   }
 
   /// Ends the session through the protocol, and requires a clean exit.
@@ -144,7 +166,8 @@ final class PendingSolveSession implements AutoCloseable {
     assertEquals(0, process.exitValue(), Files.readString(error, StandardCharsets.UTF_8));
   }
 
-  private void notify(String method, JsonNode params) throws IOException {
+  /// Sends one notification, with its parameters if it has any.
+  void notify(String method, JsonNode params) throws IOException {
     var message = JSON.createObjectNode().put("jsonrpc", "2.0").put("method", method);
     if (!params.isMissingNode()) message.set("params", params);
     LspProtocol.write(process.getOutputStream(), JSON.writeValueAsBytes(message));

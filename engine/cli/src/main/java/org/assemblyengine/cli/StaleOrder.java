@@ -24,9 +24,9 @@ final class StaleOrder {
 
   /// The graph of the extension elements of a bound design. A name that is no extension element
   /// adds no edge, and neither does a member the block leaves out.
-  static StaleOrder of(EditorResult.Bound bound, EditorResult.Metadata metadata) {
+  static StaleOrder of(List<EditorResult.Element> bound, EditorResult.Metadata metadata) {
     var elements = new TreeMap<String, EditorResult.Element>(CodePointOrder.INSTANCE);
-    for (var element : bound.elements()) {
+    for (var element : bound) {
       if (!element.component().equals("kernel")) elements.put(element.name(), element);
     }
 
