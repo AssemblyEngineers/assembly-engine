@@ -153,7 +153,8 @@ public final class CellTree {
 
   /// How many cells are taken.
   public int taken() {
-    return root == null ? 0 : root.taken;
+    Node top = root;
+    return top == null ? 0 : top.taken;
   }
 
   /// The first cells of the list that are taken.
@@ -162,8 +163,9 @@ public final class CellTree {
   public List<Position> firstTaken(int limit) {
     var found = new ArrayList<Position>();
     var waiting = new PriorityQueue<Waiting>(Comparator.comparingInt(Waiting::first));
-    if (root != null && root.taken > 0) {
-      waiting.add(new Waiting(root.first, root, false));
+    Node top = root;
+    if (top != null && top.taken > 0) {
+      waiting.add(new Waiting(top.first, top, false));
     }
 
     while (found.size() < limit && !waiting.isEmpty()) {
@@ -182,7 +184,9 @@ public final class CellTree {
   /// what lies under a node taken whole is taken, whatever its own counts say.
   private void open(Waiting from, Node node, PriorityQueue<Waiting> waiting) {
     boolean whole = from.whole() || node.full();
-    if (node.low == null || node.high == null) {
+    Node low = node.low;
+    Node high = node.high;
+    if (low == null || high == null) {
       for (int i = node.from; i < node.to; i++) {
         if (whole || taken[order[i]]) {
           waiting.add(new Waiting(order[i], null, true));
@@ -190,10 +194,11 @@ public final class CellTree {
       }
       return;
     }
-    for (Node child : List.of(node.low, node.high)) {
-      if (whole || child.taken > 0) {
-        waiting.add(new Waiting(child.first, child, whole));
-      }
+    if (whole || low.taken > 0) {
+      waiting.add(new Waiting(low.first, low, whole));
+    }
+    if (whole || high.taken > 0) {
+      waiting.add(new Waiting(high.first, high, whole));
     }
   }
 

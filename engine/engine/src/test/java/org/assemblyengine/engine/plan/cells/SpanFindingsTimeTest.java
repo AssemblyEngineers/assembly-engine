@@ -81,12 +81,16 @@ class SpanFindingsTimeTest {
       pier.add(new Form.Carrier(new Name("deck"), box(x, 1, z, x, 1, z)));
     }
 
-    List<Finding> findings = assertTimeoutPreemptively(LIMIT, () -> judge(deck, pier));
+    List<Finding> findings = judgeInTime(deck, pier);
 
     assertEquals(BOXES, findings.size());
     assertEquals(
         List.of(LENGTH - 1),
         findings.stream().map(finding -> finding.cells().listed().size()).distinct().toList());
+  }
+
+  private static List<Finding> judgeInTime(List<Form> deck, List<Form> pier) {
+    return assertTimeoutPreemptively(LIMIT, () -> judge(deck, pier));
   }
 
   // Lowers the two elements and judges their spans as the cell planner does.
