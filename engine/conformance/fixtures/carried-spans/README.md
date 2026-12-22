@@ -36,14 +36,19 @@ known.
 
 `R-CARRY-5`. The cells of a span are the cells inside its box that the element has in the plan. The
 element has a cell that its forms set, once its `owns` block has dropped the roles it does not list,
-when it owns the cell in the plan, alone or with another element. It also has a cell that a guarded
-solid of it leaves as it stands, when the solid's block is not air and no other form or element sets
-the cell to another block. Once a plan is applied, a guarded solid skips the cells it filled, and
-they hang there as they did before. A cell whose block is another element's, such as a lane laid over
-a deck, still stands on what the deck stands on. A cell with no owner is not one of them. A cell in
-conflict belongs to nobody, so a guarded solid that leaves it does not make it the element's. A span
-with no cells left asks for nothing. The cells of columns that were built are not known to a later
-plan, so a span over columns alone is judged only while they are not there.
+when it owns the cell in the plan, alone or with another element. A guarded solid that leaves a cell
+as it stands gives it to the element when the solid's block is not air, no form or element sets the
+cell to another block, and no element of a higher standing than the solid's part sets it: structure
+parts stand highest, then envelope parts, then firm earth, then air, then yielding earth. Once a plan
+is applied, a guarded solid skips the cells it filled, and they hang there as they did before. A cell
+whose block is another element's, such as a lane laid over a deck, still stands on what the deck
+stands on. A cell with no owner is not one of them. A cell in conflict belongs to nobody, so a guarded
+solid that leaves it does not make it the element's. A span with no cells left asks for nothing. The
+cells of columns that were built are not known to a later plan, so a span over columns alone is judged
+only while they are not there. The answers before and after a plan is applied can still differ for a
+cell where another form or element meets a removal, or meets a guarded solid at the solid's standing
+or a lower one, such as a lane laid over a guarded deck, since applying the plan can change what the
+removal or the solid does there.
 
 `R-CARRY-6`. A cell of a span is carried when it lies in the box of a carrier that names the element
 and counts. A carrier counts when the element that returned it is another element, is in the plan and

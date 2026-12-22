@@ -326,9 +326,10 @@ public sealed interface Form {
   /// In the plan, each cell of the box that the element has must lie in the box of a [Carrier] that
   /// names the element. It has the cells its forms set and it owns, alone or with another element,
   /// and those a [GuardedSolid] of it leaves as they stand, when the solid's block is not air, no
-  /// other form or element sets the cell to another block and no elements conflict over it. The
-  /// plan reports the cells that no carrier holds, once for each label, so boxes with one label are
-  /// one stretch and their order changes nothing.
+  /// other form or element sets the cell to another block, no element of a higher standing than the
+  /// solid's part sets it and no elements conflict over it. The plan reports the cells that no
+  /// carrier holds, once for each label, so boxes with one label are one stretch and their order
+  /// changes nothing.
   ///
   /// Decide where the element needs carrying from its solved data or its members, never from what
   /// stands in the world. Deleting an element from a design releases its cells and leaves their
