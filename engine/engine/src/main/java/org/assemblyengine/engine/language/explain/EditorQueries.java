@@ -84,7 +84,7 @@ public final class EditorQueries {
 
   /// Offers names appropriate to the cursor's recovered header, member or value.
   public List<EditorQuery.Completion> completion(String path, int offset) {
-    if (result.kits().containsKey(path)) return new KitQueries(result, path).completion(offset);
+    if (result.kits().containsKey(path)) return new KitQueries(this, path).completion(offset);
     Document document = documents.get(path);
     if (document == null || offset < 0 || offset > document.source().length()) return List.of();
     var cursor = new Cursor(document, offset, tokenAt(document, offset));
@@ -711,6 +711,7 @@ public final class EditorQueries {
   /// Returns a finding's explanation, or what the block type, member, value or element at a
   /// code-point offset is.
   public Optional<EditorQuery.Hover> hover(String path, int offset) {
+    if (result.kits().containsKey(path)) return new KitQueries(this, path).hover(offset);
     return new HoverDocs(this).at(path, offset);
   }
 

@@ -127,6 +127,10 @@ final class LspEditorFixtures {
       var kit = new KitEditorFixtures(site, text);
       return switch (method) {
         case "textDocument/completion" -> kit.completion(cursor);
+        case "textDocument/hover" ->
+            kit.hover(cursor)
+                .map(said -> titled(text, said.head(), said.start(), said.end()))
+                .orElseGet(JSON::nullNode);
         default -> throw new IOException("unsupported kit fixture method " + method);
       };
     }

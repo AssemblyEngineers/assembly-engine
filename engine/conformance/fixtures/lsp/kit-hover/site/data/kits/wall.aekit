@@ -1,0 +1,17 @@
+kit wall {
+  version = 1
+  roles = {
+    deck = "minecraft:stone"
+  }
+  legend = {
+    d = deck
+  }
+}
+
+section deck {
+  bay = 1
+  at = [0, 0]
+  rows = [
+    "dd"
+  ]
+}

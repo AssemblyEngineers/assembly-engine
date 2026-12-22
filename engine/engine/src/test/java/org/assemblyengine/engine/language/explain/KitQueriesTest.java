@@ -3,6 +3,7 @@ package org.assemblyengine.engine.language.explain;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -97,6 +98,56 @@ class KitQueriesTest {
     var result = result(cursor.text(), null);
 
     assertEquals(List.of(), new EditorQueries(result).completion(PATH, cursor.offset()));
+  }
+
+  @Test
+  void hoverOverARoleABraceOrALetterSaysWhatItPaints() {
+    assertEquals(
+        List.of("role rail", "Block `minecraft:lantern[hanging=true]`"),
+        hover(KIT.replace("role = rail", "role = ra|il")));
+    assertEquals(
+        List.of("role deck", "Block `minecraft:stone`", "Letters `d`"),
+        hover(KIT.replace("d = deck", "d = de|ck")));
+    assertEquals(
+        List.of("brace web", "Blocks flat `minecraft:stone`", "Letters `w`"),
+        hover(KIT.replace("brace web", "brace we|b")));
+    assertEquals(
+        List.of("d = deck", "Block `minecraft:stone`"),
+        hover(KIT.replace("d = deck", "|d = deck")));
+    assertEquals(
+        List.of("w = web", "Blocks flat `minecraft:stone`"),
+        hover(KIT + "section s { rows = [ \".|wd\" ] }"));
+    // A name the kit does not declare is none of its names.
+    assertEquals(List.of(), hover(KIT.replace("role = rail", "role = no|ne")));
+    assertEquals(List.of(), hover(KIT + "section s { rows = [ \"x|\" ] }"));
+    assertEquals(List.of(), hover(KIT.replace("else = post", "else = po|st")));
+  }
+
+  @Test
+  void hoverOverAnEntryTypeOrAKeySaysWhatItHolds() {
+    assertEquals("kit <name> { ... }", hover(KIT.replace("kit wall", "k|it wall")).getFirst());
+    assertEquals("flat = block string", hover(KIT.replace("flat =", "fl|at =")).getFirst());
+    assertEquals("else = word, optional", hover(KIT.replace("else =", "els|e =")).getFirst());
+    // A role's key is the author's, and so is an entry of another type.
+    assertEquals(List.of(), hover("thing a { fl|at = 1 }"));
+    assertEquals(List.of(), hover("brace a { wi|de = 1 }"));
+  }
+
+  /// The title of the hover at the cursor, and then each item of its sections after its heading.
+  /// The keys an entry lists are left out.
+  private static List<String> hover(String marked) {
+    var cursor = new Marked(marked);
+    var result = result(cursor.text(), metadata());
+    Optional<EditorQuery.Hover> hover = new EditorQueries(result).hover(PATH, cursor.offset());
+    var said = new ArrayList<String>();
+    hover.ifPresent(found -> {
+      said.add(found.doc().title());
+      found.doc().sections().stream()
+          .filter(section -> !section.heading().equals("Keys"))
+          .forEach(
+              section -> section.items().forEach(item -> said.add(section.heading() + " " + item)));
+    });
+    return said;
   }
 
   private static List<String> labels(String marked) {

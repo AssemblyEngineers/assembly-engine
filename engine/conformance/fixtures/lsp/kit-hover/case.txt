@@ -1,0 +1,8 @@
+This case verifies `R-LSP-180` and `R-LSP-185`.
+
+Hover over an entry type or a key of an entry says what it holds. Over a role, where `roles` declares
+it or `legend` and a cell use it, it gives the block string and the letters. Over a brace it gives the
+four blocks and the letters, and over a letter, at its key in `legend` or in a row, what the letter
+paints and that one's block or blocks. A letter that names nothing says so, and a finding's token
+answers with the finding, as in a design file. A part's name, a block string without a finding and an
+empty cell of a row have no hover.

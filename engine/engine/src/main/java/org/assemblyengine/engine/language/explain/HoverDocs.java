@@ -65,7 +65,7 @@ final class HoverDocs {
   }
 
   /// A finding's explanation, when the offset is on the token a finding is placed at.
-  private Optional<EditorQuery.Hover> finding(Document document, String path, int offset) {
+  Optional<EditorQuery.Hover> finding(Document document, String path, int offset) {
     for (EditorResult.Diagnostic diagnostic : result.diagnostics()) {
       if (!(diagnostic.finding().place() instanceof Place.Position position)
           || !position.path().equals(path)) continue;

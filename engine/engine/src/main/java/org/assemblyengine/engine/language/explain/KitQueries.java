@@ -16,6 +16,7 @@ import org.assemblyengine.engine.kit.KitForm;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Block;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Member;
 import org.assemblyengine.engine.language.explain.KitOutline.Braced;
+import org.assemblyengine.engine.language.explain.KitOutline.Occurrence;
 import org.assemblyengine.engine.language.syntax.Tokens;
 import org.assemblyengine.engine.language.syntax.Tokens.Token;
 import org.jspecify.annotations.Nullable;
@@ -23,13 +24,157 @@ import org.jspecify.annotations.Nullable;
 /// Answers editor requests on the open text of a kit, from the captured bytes of one compile and
 /// the registry it was judged against.
 final class KitQueries {
+  private final EditorQueries queries;
   private final EditorResult result;
+  private final String path;
   private final KitOutline outline;
 
-  KitQueries(EditorResult result, String path) {
-    this.result = result;
+  /// Reads the open text of a kit that the compile holds.
+  KitQueries(EditorQueries queries, String path) {
+    this.queries = queries;
+    this.result = queries.result();
+    this.path = path;
     EditorResult.Source source = Objects.requireNonNull(result.kits().get(path), path);
     this.outline = new KitOutline(EditorSyntax.read(path, source.bytes()));
+  }
+
+  /// A finding's explanation, or what the entry type, key, role, brace or letter at an offset is.
+  Optional<EditorQuery.Hover> hover(int offset) {
+    Optional<EditorQuery.Hover> finding =
+        new HoverDocs(queries).finding(outline.document(), path, offset);
+    if (finding.isPresent()) return finding;
+
+    for (Block block : outline.document().blocks()) {
+      String entry = block.kind().spelling();
+      if (!KitForm.entries().contains(entry)) continue;
+      if (on(block.kind(), offset)) return Optional.of(hover(KitDocs.entry(entry), block.kind()));
+      for (Member member : block.members()) {
+        String key = member.name().spelling();
+        if (on(member.name(), offset) && KitForm.keys(entry).contains(key)) {
+          return Optional.of(hover(KitDocs.key(entry, key), member.name()));
+        }
+      }
+    }
+    return outline.occurrences().stream()
+        .filter(occurrence -> occurrence.start() <= offset && offset < occurrence.end())
+        .findFirst()
+        .flatMap(this::nameHover);
+  }
+
+  private static boolean on(Token token, int offset) {
+    return token.start() <= offset && offset < token.end();
+  }
+
+  private EditorQuery.Hover hover(EditorQuery.HoverDoc doc, Token token) {
+    return new EditorQuery.Hover(doc, new EditorQuery.Range(path, token.start(), token.end()));
+  }
+
+  /// What a role, a brace or a letter is. A part has no hover.
+  private Optional<EditorQuery.Hover> nameHover(Occurrence occurrence) {
+    String name = occurrence.name().name();
+    Optional<EditorQuery.HoverDoc> doc =
+        switch (occurrence.name().sort()) {
+          case ROLE -> Optional.of(role(name));
+          case BRACE -> Optional.of(brace(name));
+          case LETTER -> letter(name);
+          case PART -> Optional.empty();
+        };
+    var range = new EditorQuery.Range(path, occurrence.start(), occurrence.end());
+    return doc.map(found -> new EditorQuery.Hover(found, range));
+  }
+
+  /// A role's block string and the letters that paint it.
+  private EditorQuery.HoverDoc role(String name) {
+    var sections = new ArrayList<EditorQuery.HoverSection>();
+    addSection(sections, "Block", roleBlock(name));
+    addSection(sections, "Letters", letters(name));
+    return doc(
+        "role " + name,
+        "A role: the kit's name for a block, which a letter of the legend and a cell of a part"
+            + " paint with.",
+        sections);
+  }
+
+  /// A brace's four blocks and the letters that paint it.
+  private EditorQuery.HoverDoc brace(String name) {
+    var sections = new ArrayList<EditorQuery.HoverSection>();
+    addSection(sections, "Blocks", braceBlocks(name));
+    addSection(sections, "Letters", letters(name));
+    return doc(
+        "brace " + name,
+        "A brace: a block for each slope band, which a letter of the legend paints with.",
+        sections);
+  }
+
+  /// What a letter of the legend paints, with that role's block or that brace's blocks.
+  private Optional<EditorQuery.HoverDoc> letter(String letter) {
+    Optional<Token> paint =
+        Optional.ofNullable(outline.letters().get(letter))
+            .flatMap(member -> KitOutline.word(member.value()));
+    if (paint.isEmpty()) return Optional.empty();
+
+    String name = paint.get().spelling();
+    var sections = new ArrayList<EditorQuery.HoverSection>();
+    String painted;
+    if (outline.roles().containsKey(name)) {
+      painted = "paints the role `" + name + "`.";
+      addSection(sections, "Block", roleBlock(name));
+    } else if (outline.named("brace").containsKey(name)) {
+      painted = "paints the brace `" + name + "`.";
+      addSection(sections, "Blocks", braceBlocks(name));
+    } else {
+      painted = "names `" + name + "`, which is no role and no brace of the kit.";
+    }
+    return Optional.of(
+        doc(letter + " = " + name, "The letter `" + letter + "` " + painted, sections));
+  }
+
+  private static EditorQuery.HoverDoc doc(
+      String title, String summary, List<EditorQuery.HoverSection> sections) {
+    return new EditorQuery.HoverDoc(
+        title, summary, sections, Optional.empty(), List.of(), List.of());
+  }
+
+  private static void addSection(
+      List<EditorQuery.HoverSection> sections, String heading, List<String> items) {
+    if (!items.isEmpty()) sections.add(new EditorQuery.HoverSection(heading, items));
+  }
+
+  /// The block string a role is given, when it is one complete string.
+  private List<String> roleBlock(String role) {
+    return Optional.ofNullable(outline.roles().get(role)).stream()
+        .flatMap(member -> written(member.value()).stream())
+        .map(block -> "`" + block + "`")
+        .toList();
+  }
+
+  /// The block string of each band a brace writes, in the order of the bands.
+  private List<String> braceBlocks(String brace) {
+    Block block = outline.named("brace").get(brace);
+    if (block == null) return List.of();
+    return KitForm.keys("brace").stream()
+        .flatMap(band ->
+            KitOutline.member(block.members(), band).stream()
+                .flatMap(member -> written(member.value()).stream())
+                .map(string -> band + " `" + string + "`"))
+        .toList();
+  }
+
+  private static Optional<String> written(List<Token> value) {
+    return value.size() == 1 && EditorQueries.completeString(value.getFirst())
+        ? Optional.of(EditorQueries.string(value.getFirst()))
+        : Optional.empty();
+  }
+
+  /// The letters of the legend that name a role or a brace, in the order of the legend.
+  private List<String> letters(String paint) {
+    return outline.letters().entrySet().stream()
+        .filter(letter ->
+            KitOutline.word(letter.getValue().value())
+                .filter(word -> word.spelling().equals(paint))
+                .isPresent())
+        .map(letter -> "`" + letter.getKey() + "`")
+        .toList();
   }
 
   /// What can stand at an offset: an entry type, a key that is not written, a name of the kit, or a

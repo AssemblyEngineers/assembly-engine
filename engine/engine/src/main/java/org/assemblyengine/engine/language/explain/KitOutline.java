@@ -1,10 +1,12 @@
 package org.assemblyengine.engine.language.explain;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Block;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Document;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Member;
@@ -24,10 +26,110 @@ final class KitOutline {
     }
   }
 
+  /// What a name of a kit is a name of.
+  enum Sort {
+    ROLE,
+    BRACE,
+    PART,
+    LETTER
+  }
+
+  /// A name and what it is a name of.
+  record Name(Sort sort, String name) {}
+
+  /// Where a name is written, as its declaration or as a use of it, at code point offsets.
+  record Occurrence(Name name, int start, int end, boolean declaration) {
+    static Occurrence declared(Sort sort, Token token) {
+      return new Occurrence(new Name(sort, token.spelling()), token.start(), token.end(), true);
+    }
+
+    static Occurrence used(Sort sort, Token token) {
+      return new Occurrence(new Name(sort, token.spelling()), token.start(), token.end(), false);
+    }
+  }
+
   private final Document document;
 
   KitOutline(Document document) {
     this.document = document;
+  }
+
+  /// Every declaration and use of a role, a brace, a part and a letter, in the order of the file. A
+  /// word that names nothing the kit declares is none.
+  List<Occurrence> occurrences() {
+    var found = new ArrayList<Occurrence>();
+    roles().values().forEach(role -> found.add(Occurrence.declared(Sort.ROLE, role.name())));
+    named("brace")
+        .values()
+        .forEach(brace -> found.add(Occurrence.declared(Sort.BRACE, brace.name())));
+    named("part").values().forEach(part -> found.add(Occurrence.declared(Sort.PART, part.name())));
+    letters().values().forEach(key -> found.add(Occurrence.declared(Sort.LETTER, key.name())));
+    paints(found);
+    partUses(found);
+    rowLetters(found);
+
+    found.sort(Comparator.comparingInt(Occurrence::start));
+    return List.copyOf(found);
+  }
+
+  /// The roles and braces that the legend's letters name.
+  private void paints(List<Occurrence> found) {
+    Set<String> roles = roles().keySet();
+    Set<String> braces = named("brace").keySet();
+    for (Member letter : kitRecord("legend").map(Braced::members).orElse(List.of())) {
+      if (letter.name().spelling().length() != 1) continue;
+      word(letter.value())
+          .ifPresent(paint -> {
+            if (roles.contains(paint.spelling())) {
+              found.add(Occurrence.used(Sort.ROLE, paint));
+            } else if (braces.contains(paint.spelling())) {
+              found.add(Occurrence.used(Sort.BRACE, paint));
+            }
+          });
+    }
+  }
+
+  /// The roles that cells name and the parts that `else` words name.
+  private void partUses(List<Occurrence> found) {
+    Set<String> roles = roles().keySet();
+    Set<String> parts = named("part").keySet();
+    for (Block part : entries("part")) {
+      for (Member member : part.members()) {
+        if (member.name().spelling().equals("cells")) {
+          records(member.value()).stream()
+              .flatMap(cell -> cell.members().stream())
+              .filter(field -> field.name().spelling().equals("role"))
+              .flatMap(field -> word(field.value()).stream())
+              .filter(role -> roles.contains(role.spelling()))
+              .forEach(role -> found.add(Occurrence.used(Sort.ROLE, role)));
+        }
+        if (member.name().spelling().equals("else")) {
+          word(member.value())
+              .filter(other -> parts.contains(other.spelling()))
+              .ifPresent(other -> found.add(Occurrence.used(Sort.PART, other)));
+        }
+      }
+    }
+  }
+
+  /// The letters of the legend where the rows of sections draw them.
+  private void rowLetters(List<Occurrence> found) {
+    Set<String> letters = letters().keySet();
+    entries("section").stream()
+        .flatMap(section -> section.members().stream())
+        .filter(member -> member.name().spelling().equals("rows"))
+        .flatMap(member -> member.value().stream())
+        .filter(token -> token.kind() == Tokens.Kind.STRING)
+        .forEach(row -> {
+          int[] glyphs = row.spelling().codePoints().toArray();
+          for (int i = 1; i < glyphs.length; i++) {
+            String glyph = Character.toString(glyphs[i]);
+            if (letters.contains(glyph)) {
+              int start = row.start() + i;
+              found.add(new Occurrence(new Name(Sort.LETTER, glyph), start, start + 1, false));
+            }
+          }
+        });
   }
 
   Document document() {

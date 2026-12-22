@@ -6,10 +6,13 @@ import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
@@ -62,8 +65,19 @@ final class KitEditorFixtures {
     }
   }
 
-  /// An entry, by its type, its name and the token that opens it.
-  private record Entry(String type, String name, int open) {}
+  /// An entry, by the tokens of its type and its name.
+  private record Entry(Token kind, Token label) {
+    String type() {
+      return kind.text();
+    }
+
+    String name() {
+      return label.text();
+    }
+  }
+
+  /// The words a hover's title can start with, over a range of characters.
+  record Said(String head, int start, int end) {}
 
   /// An open brace or bracket and the key whose value it opens.
   private record Frame(int open, String key) {}
@@ -131,9 +145,7 @@ final class KitEditorFixtures {
           && size > 2
           && walk.loose.get(size - 2).shape() == Shape.WORD
           && walk.loose.get(size - 3).shape() == Shape.WORD) {
-        walk.entry =
-            new Entry(
-                walk.loose.get(size - 3).text(), walk.loose.get(size - 2).text(), token.start());
+        walk.entry = new Entry(walk.loose.get(size - 3), walk.loose.get(size - 2));
         walk.frames.push(new Frame(token.start(), ""));
         walk.loose.clear();
         if (entries.stream().noneMatch(walk.entry::equals)) entries.add(walk.entry);
@@ -158,6 +170,137 @@ final class KitEditorFixtures {
       spots.add(new Spot(token, walk.entry, walk.frames.peek().open(), chain, isKey));
       walk.pending = isKey ? token.text() : null;
     }
+  }
+
+  /// What a hover at a character offset is about: an entry type, a key of an entry, a role, a brace
+  /// or a letter.
+  Optional<Said> hover(int cursor) {
+    for (Entry entry : entries) {
+      if (!KEYS.containsKey(entry.type()) || entry.type().equals("cell")) continue;
+      if (on(entry.kind(), cursor)) return said(entry.type(), entry.kind());
+    }
+    for (Spot spot : spots) {
+      if (on(spot.token(), cursor)
+          && spot.isKey()
+          && spot.chain().size() == 1
+          && KEYS.getOrDefault(spot.entry().type(), Map.of()).containsKey(spot.token().text())) {
+        return said(spot.token().text(), spot.token());
+      }
+    }
+    return uses().stream()
+        .filter(use -> use.start() <= cursor && cursor < use.end())
+        .findFirst()
+        .map(use ->
+            new Said(
+                use.name().sort() == Sort.LETTER
+                    ? use.name().name()
+                    : use.name().sort().name().toLowerCase(Locale.ROOT),
+                use.start(),
+                use.end()))
+        .filter(said -> !said.head().equals("part"));
+  }
+
+  private static boolean on(Token token, int cursor) {
+    return token.start() <= cursor && cursor < token.end();
+  }
+
+  private static Optional<Said> said(String head, Token token) {
+    return Optional.of(new Said(head, token.start(), token.end()));
+  }
+
+  /// The kinds of name a kit declares.
+  private enum Sort {
+    ROLE,
+    BRACE,
+    PART,
+    LETTER
+  }
+
+  private record Name(Sort sort, String name) {}
+
+  /// Where a name is written, as its declaration or a use of it, at character offsets.
+  private record Use(Name name, int start, int end, boolean declares) {
+    static Use declared(Sort sort, Token token) {
+      return new Use(new Name(sort, token.text()), token.start(), token.end(), true);
+    }
+
+    static Use used(Sort sort, Token token) {
+      return new Use(new Name(sort, token.text()), token.start(), token.end(), false);
+    }
+  }
+
+  /// Every declaration and use of a name, in the order of the file.
+  private List<Use> uses() {
+    var uses = new ArrayList<Use>();
+    Map<String, Token> roles = keysOfKit("roles");
+    Map<String, Token> letters = keysOfKit("legend");
+    letters.keySet().removeIf(letter -> letter.length() != 1);
+    var braces = new LinkedHashMap<String, Token>();
+    var parts = new LinkedHashMap<String, Token>();
+    for (Entry entry : entries) {
+      if (entry.type().equals("brace")) braces.putIfAbsent(entry.name(), entry.label());
+      if (entry.type().equals("part")) parts.putIfAbsent(entry.name(), entry.label());
+    }
+    roles.values().forEach(token -> uses.add(Use.declared(Sort.ROLE, token)));
+    letters.values().forEach(token -> uses.add(Use.declared(Sort.LETTER, token)));
+    braces.values().forEach(token -> uses.add(Use.declared(Sort.BRACE, token)));
+    parts.values().forEach(token -> uses.add(Use.declared(Sort.PART, token)));
+
+    int legend = legendFrame();
+    for (Spot spot : spots) {
+      if (spot.isKey()) continue;
+      String word = spot.token().text();
+      String path = spot.entry().type() + "." + String.join(".", spot.chain());
+      if (spot.frame() == legend && spot.chain().getLast().length() == 1) {
+        if (roles.containsKey(word)) uses.add(Use.used(Sort.ROLE, spot.token()));
+        else if (braces.containsKey(word)) uses.add(Use.used(Sort.BRACE, spot.token()));
+      } else if (path.equals("part.cells.role") && roles.containsKey(word)) {
+        uses.add(Use.used(Sort.ROLE, spot.token()));
+      } else if (path.equals("part.else") && parts.containsKey(word)) {
+        uses.add(Use.used(Sort.PART, spot.token()));
+      } else if (path.equals("section.rows") && spot.token().shape() == Shape.STRING) {
+        for (int i = spot.token().start() + 1; i < spot.token().end(); i++) {
+          String letter = text.substring(i, i + 1);
+          if (letters.containsKey(letter)) {
+            uses.add(new Use(new Name(Sort.LETTER, letter), i, i + 1, false));
+          }
+        }
+      }
+    }
+    uses.sort(Comparator.comparingInt(Use::start));
+    return uses;
+  }
+
+  /// The frame of the first `legend` of the first `kit` entry, or -1.
+  private int legendFrame() {
+    Entry kit = kit();
+    return spots.stream()
+        .filter(spot -> spot.entry().equals(kit) && spot.chain().size() == 2)
+        .filter(spot -> spot.chain().getFirst().equals("legend"))
+        .mapToInt(Spot::frame)
+        .findFirst()
+        .orElse(-1);
+  }
+
+  private Entry kit() {
+    return entries.stream().filter(entry -> entry.type().equals("kit")).findFirst().orElse(null);
+  }
+
+  /// The keys of a record of the first `kit` entry, each by the first token that writes it.
+  private Map<String, Token> keysOfKit(String record) {
+    var keys = new LinkedHashMap<String, Token>();
+    Entry kit = kit();
+    int frame = -1;
+    for (Spot spot : spots) {
+      if (spot.entry().equals(kit)
+          && spot.isKey()
+          && spot.chain().size() == 2
+          && spot.chain().getFirst().equals(record)) {
+        if (frame < 0) frame = spot.frame();
+        if (frame == spot.frame()) keys.putIfAbsent(spot.token().text(), spot.token());
+      }
+    }
+    return keys;
   }
 
   /// The completions at a character offset.
@@ -260,10 +403,10 @@ final class KitEditorFixtures {
 
     var names = new LinkedHashMap<String, String>();
     if (path.startsWith("kit.legend.") && walk.frames.size() == 2) {
-      roles().forEach(name -> names.put(name, "role"));
+      keysOfKit("roles").keySet().forEach(name -> names.put(name, "role"));
       named("brace").forEach(name -> names.putIfAbsent(name, "brace"));
     } else if (path.equals("part.cells.role")) {
-      roles().forEach(name -> names.put(name, "role"));
+      keysOfKit("roles").keySet().forEach(name -> names.put(name, "role"));
     } else if (path.equals("part.else")) {
       named("part").stream()
           .filter(name -> !name.equals(walk.entry.name()))
@@ -274,24 +417,6 @@ final class KitEditorFixtures {
         items.put(name.getKey(), item(name.getKey(), 6, name.getValue()));
       }
     }
-  }
-
-  /// The keys of the first `roles` of the first `kit` entry.
-  private Set<String> roles() {
-    var roles = new LinkedHashSet<String>();
-    Entry kit =
-        entries.stream().filter(entry -> entry.type().equals("kit")).findFirst().orElse(null);
-    int frame = -1;
-    for (Spot spot : spots) {
-      if (spot.entry().equals(kit)
-          && spot.chain().size() == 2
-          && spot.isKey()
-          && spot.chain().getFirst().equals("roles")) {
-        if (frame < 0) frame = spot.frame();
-        if (frame == spot.frame()) roles.add(spot.token().text());
-      }
-    }
-    return roles;
   }
 
   private Set<String> named(String type) {

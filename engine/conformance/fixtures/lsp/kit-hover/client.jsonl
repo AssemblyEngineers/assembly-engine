@@ -1,0 +1,27 @@
+{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-32"]}},"rootUri":"file:///site"}}
+{"jsonrpc":"2.0","method":"initialized","params":{}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"languageId":"aekit","text":"kit wall {\n  version = 1\n  roles = {\n    deck = \"minecraft:stone\"\n    pad = \"minecraft:grass_block[snowy=true]\"\n  }\n  legend = {\n    d = deck\n    p = pad\n    w = web\n    x = gone\n  }\n}\n\nbrace web {\n  flat = \"minecraft:dirt\"\n  gentle = \"minecraft:stone\"\n  diagonal = \"minecraft:stone\"\n  steep = \"minecraft:stonex\"\n}\n\nsection walk {\n  bay = 1\n  at = [0, 0]\n  rows = [\n    \"dpw.\"\n  ]\n}\n\npart post {\n  cells = [\n    { at = [0, 0, 0] role = pad }\n  ]\n}\n","uri":"file:///site/data/kits/wall.aekit","version":1}}}
+{"id":2,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":0,"line":0},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
+{"id":3,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":2,"line":1},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
+{"id":4,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":2,"line":2},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
+{"id":5,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":4,"line":3},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
+{"id":6,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":11,"line":3},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
+{"id":7,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":4,"line":7},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
+{"id":8,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":8,"line":8},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
+{"id":9,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":8,"line":9},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
+{"id":10,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":4,"line":10},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
+{"id":11,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":8,"line":10},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
+{"id":12,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":0,"line":14},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
+{"id":13,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":6,"line":14},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
+{"id":14,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":2,"line":15},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
+{"id":15,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":10,"line":18},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
+{"id":16,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":0,"line":21},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
+{"id":17,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":2,"line":24},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
+{"id":18,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":5,"line":25},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
+{"id":19,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":7,"line":25},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
+{"id":20,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":8,"line":25},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
+{"id":21,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":0,"line":29},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
+{"id":22,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":5,"line":29},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
+{"id":23,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":2,"line":30},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
+{"id":24,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":6,"line":31},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
+{"id":25,"jsonrpc":"2.0","method":"textDocument/hover","params":{"position":{"character":28,"line":31},"textDocument":{"uri":"file:///site/data/kits/wall.aekit"}}}
