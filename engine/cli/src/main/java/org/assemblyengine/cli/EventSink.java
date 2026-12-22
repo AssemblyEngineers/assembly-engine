@@ -158,7 +158,7 @@ final class EventSink {
       case Event.ViewFailed failed -> finding(failed.finding());
       case Event.SolveFinished finished -> result(finished.result());
       case Event.SolveRefused refused -> solveRefused(refused);
-      case Event.StaleSolveFinished finished -> reviewed(finished.review());
+      case Event.StaleSolveFinished finished -> reviewed(finished);
       case Event.StaleSolveRefused refused -> findings(refused.findings());
       case Event.Refused refused -> findings(refused.findings());
       case Event.WaitingForSolve waiting -> waitingForSolve(waiting);
@@ -222,8 +222,9 @@ final class EventSink {
 
   /// Draws the review set of a run that solves every pending element: a line for each job in solve
   /// order, then the line that says the proposals stand or fall together, or that nothing was
-  /// pending.
-  private void reviewed(List<Event.StaleSolveFinished.Reviewed> review) {
+  /// pending, and a line for the elements that accepting the set leaves to solve.
+  private void reviewed(Event.StaleSolveFinished finished) {
+    var review = finished.review();
     if (review.isEmpty()) {
       out.print("nothing to solve\n");
       return;
@@ -233,6 +234,12 @@ final class EventSink {
       out.print("solved: " + job.element() + ", proposal in .ae/jobs/" + id + "/result.json\n");
     }
     out.print("review set: accept or refuse these proposals together in a client\n");
+    if (!finished.pending().isEmpty()) {
+      out.print(
+          "pending: "
+              + String.join(", ", finished.pending())
+              + "; run `ae solve --stale` again once the set is accepted\n");
+    }
   }
 
   private void result(JsonObject result) {

@@ -1,0 +1,10 @@
+stale
+job trunk
+job bridge
+change trunk solvedFile
+change trunk designFile design.ae edit
+change bridge solvedFile
+change bridge designFile design.ae edit
+accept
+plan
+stale

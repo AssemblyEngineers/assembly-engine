@@ -12,6 +12,7 @@ import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.workspace.BoundSnapshot;
 import org.assemblyengine.workspace.CheckpointCodec;
 import org.assemblyengine.workspace.EditorContext;
+import org.assemblyengine.workspace.OpenBuffers;
 import org.assemblyengine.workspace.Workspace;
 
 /// Captures one saved-site compile and its binding from the same workspace publication.
@@ -31,11 +32,21 @@ public final class StandaloneCapture {
   /// Compiles the saved site once with the given selections and retains that publication.
   public static Captured compile(Path site, EditorInputs inputs)
       throws InterruptedException, ExecutionException {
+    return compile(site, inputs, Map.of());
+  }
+
+  /// Compiles the site with these design texts standing in place of its files, as an editor that
+  /// has them open would, and retains that publication.
+  ///
+  /// @param designs the text of each replaced or added design file, by its path under the site
+  public static Captured compile(Path site, EditorInputs inputs, Map<String, String> designs)
+      throws InterruptedException, ExecutionException {
     var timer = Executors.newSingleThreadScheduledExecutor();
     var workers = Executors.newSingleThreadExecutor();
     try (var workspace =
         new Workspace(
             site, EditorContext.start(inputs), new Workspace.Threads(timer, workers), _ -> {})) {
+      designs.forEach((path, text) -> workspace.open(path, new OpenBuffers.Buffer(1, text)));
       workspace.start();
       var view = workspace.currentView().get();
       var ready = (Workspace.Ready) view.stage();

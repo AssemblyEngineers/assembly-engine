@@ -1,0 +1,1 @@
+The second job of a run proposes a `post` without its required member. The run ends as for any failed job and offers nothing. Verifies `R-SOLVEEDIT-11`.

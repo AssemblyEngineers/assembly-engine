@@ -582,6 +582,18 @@ public final class Engine {
         .editor(inputs, buffers);
   }
 
+  /// Compiles as [#compileForEditor(EditorInputs, Map)] does, with proposed solved files standing
+  /// in place of those on disk, so that a run can say what its proposals would leave to solve.
+  ///
+  /// @param solved the bytes of each proposed solved file, by its path under the site
+  public EditorResult compileForEditor(
+      EditorInputs inputs, Map<String, byte[]> buffers, Map<String, byte[]> solved)
+      throws EngineIoException {
+    return new Planner(site, EngineBuild.current(), editorComponents, editorSnapshots)
+        .proposing(solved)
+        .editor(inputs, buffers);
+  }
+
   /// Reads what [#compileForEditor(EditorInputs, Map)] would read for the same buffers and stored
   /// files, from files alone: it loads no component, so no component's code runs, and writes
   /// nothing. It gives the identity records of those inputs and their effective design sources, so

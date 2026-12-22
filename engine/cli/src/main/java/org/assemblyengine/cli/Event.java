@@ -297,10 +297,14 @@ sealed interface Event {
 
   /// A run that solves every pending element ended with its review set, empty when nothing was
   /// pending.
-  record StaleSolveFinished(List<Reviewed> review) implements Event {
-    /// Copies the review set.
+  ///
+  /// @param pending the elements that the set's design edits leave to solve once it is accepted, in
+  ///   code point order
+  record StaleSolveFinished(List<Reviewed> review, List<String> pending) implements Event {
+    /// Copies the lists.
     public StaleSolveFinished {
       review = List.copyOf(review);
+      pending = List.copyOf(pending);
     }
 
     /// The saved result of the job of one element of the set.

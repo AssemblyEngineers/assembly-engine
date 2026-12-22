@@ -1,0 +1,4 @@
+trunk guard wall 0,70,0 3,72,3
+trunk new test.chain post spur height=2
+bridge protections
+bridge guard deck 4,70,4 5,71,5

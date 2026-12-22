@@ -26,6 +26,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.serve.Delivery;
 
@@ -41,7 +42,7 @@ final class StandaloneWorker {
     Path site = Path.of(".").toAbsolutePath().normalize();
     if (request.members().containsKey("list")) return list(output, checkpoint);
     boolean stale = request.members().containsKey("stale");
-    Map<String, byte[]> staged = staged(site, request);
+    var earlier = new Earlier(staged(site, request), designs(request));
     String component = text(request, "component");
     String element = text(request, "element");
     var selection =
@@ -64,25 +65,39 @@ final class StandaloneWorker {
 
     var solve = new SolveJob(selected.catalog(), (done, total) -> progress(output, done, total));
     Thread.ofPlatform().daemon().start(() -> cancel(reader, solve));
-    var end = solve(site, directory, log, selected, element, staged, solve);
+    var end = solve(site, directory, log, selected, element, earlier.store(), solve);
     if (end instanceof JobEnd.Ended) {
       send(output, Map.of("cancelled", JsonNull.NULL));
       return 0;
     }
-    JsonObject result;
+    Reported reported;
     try {
-      result = result(site, job, checkpoint, selected, element, end, staged);
+      reported = result(site, job, checkpoint, selected, element, end, earlier);
     } catch (IllegalArgumentException invalid) {
       String summary = invalid.getClass().getName() + ": " + invalid.getMessage();
-      result = result(site, job, checkpoint, selected, element, new JobEnd.Failed(summary), staged);
+      var failed = new JobEnd.Failed(summary);
+      reported = result(site, job, checkpoint, selected, element, failed, earlier);
     }
+    var result = reported.result();
     // A run that solves every pending element saves its successful results together at the end.
     if (!stale || !new JsonString("done").equals(result.members().get("outcome"))) {
       retain(directory, result);
     }
-    send(output, Map.of("result", result));
+    var message = new LinkedHashMap<String, JsonValue>();
+    message.put("result", result);
+    // The jobs that follow in the run capture the design with this job's edits applied.
+    if (stale && !reported.edited().isEmpty()) {
+      message.put("design", new JsonObject(reported.edited()));
+    }
+    send(output, message);
     return 0;
   }
+
+  /// What the earlier jobs of a run stand in place of: store files and design texts.
+  private record Earlier(Map<String, byte[]> store, Map<String, ToolText.Current> designs) {}
+
+  /// A job's result with the text of each design file its offer edits.
+  private record Reported(JsonObject result, Map<String, JsonValue> edited) {}
 
   /// Runs the selected solver with its declared outputs and the registered job's log.
   private static JobEnd solve(
@@ -138,14 +153,14 @@ final class StandaloneWorker {
   }
 
   /// Constructs the retained result and projects the proposed edit against the saved file.
-  private static JsonObject result(
+  private static Reported result(
       Path site,
       String job,
       JsonObject checkpoint,
       WorkerSolve selected,
       String element,
       JobEnd end,
-      Map<String, byte[]> staged)
+      Earlier earlier)
       throws IOException {
     String outcome =
         end instanceof JobEnd.Done ? "done" : end instanceof JobEnd.Stopped ? "stopped" : "failed";
@@ -155,6 +170,7 @@ final class StandaloneWorker {
     members.put("report", JobReport.wire(end));
     members.put("edit", JsonNull.NULL);
     members.put("refused", JsonNull.NULL);
+    var edited = new LinkedHashMap<String, JsonValue>();
     if (end instanceof JobEnd.Done done) {
       var offered =
           WorkerResult.done(
@@ -191,14 +207,42 @@ final class StandaloneWorker {
       base.put("acceptance", offered.acceptance());
       var projected =
           WorkerResult.response(
-              site, new JsonObject(base), retained, selected.binding(), staged, Map.of());
+              site,
+              new JsonObject(base),
+              retained,
+              selected.binding(),
+              earlier.store(),
+              earlier.designs());
       members.put("edit", projected.members().get("edit"));
       if (projected.members().get("refused") instanceof JsonObject refusal) {
         members.put("refused", refusal.members().get("reason"));
+      } else {
+        offered
+            .designs()
+            .forEach(file ->
+                edited.put(
+                    file.path(),
+                    new JsonString(new String(file.text().bytes(), StandardCharsets.UTF_8))));
       }
     }
     members.put("files", WorkerResult.files(site, job, WorkerResult.Retention.SAVED));
-    return new JsonObject(members);
+    return new Reported(new JsonObject(members), edited);
+  }
+
+  /// The design texts that earlier jobs of a run leave, which this job's offer applies to.
+  private static Map<String, ToolText.Current> designs(JsonObject request) {
+    var designs = new LinkedHashMap<String, ToolText.Current>();
+    if (request.members().get("design") instanceof JsonObject held) {
+      held.members()
+          .forEach((path, text) ->
+              designs.put(
+                  path,
+                  new ToolText.Current(
+                      new EditorResult.Source(
+                          ((JsonString) text).value().getBytes(StandardCharsets.UTF_8)),
+                      JsonNull.NULL)));
+    }
+    return designs;
   }
 
   /// Answers a request for the solvers of the captured generation, which a run that solves every

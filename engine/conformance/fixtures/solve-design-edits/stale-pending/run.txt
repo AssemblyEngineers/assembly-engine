@@ -1,0 +1,18 @@
+stale
+job alley
+job trunk
+change alley solvedFile
+change trunk solvedFile
+change trunk designFile design.ae edit
+pending alley spur
+accept
+plan
+AE3005 absent spur pending
+AE3005 stale alley pending
+stale
+job alley
+job spur
+change alley solvedFile
+change spur solvedFile
+accept
+plan
