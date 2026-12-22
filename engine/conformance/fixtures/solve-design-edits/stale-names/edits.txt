@@ -1,0 +1,2 @@
+trunk new test.chain post one height=1 file=yard.ae
+bridge new test.chain post two height=2 file=Yard.ae

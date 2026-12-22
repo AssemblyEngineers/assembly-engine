@@ -1,0 +1,1 @@
+The second job of a run names a new file that differs only in letter case from one an earlier offer creates. That job fails and the run offers nothing. Verifies `R-SOLVEEDIT-19`.
