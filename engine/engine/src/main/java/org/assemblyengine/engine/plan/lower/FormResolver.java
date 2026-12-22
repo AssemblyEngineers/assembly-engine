@@ -834,7 +834,8 @@ final class FormResolver {
         return;
       }
 
-      guards.add(new Guard(box, solid.part().content().block()));
+      Part part = solid.part();
+      guards.add(new Guard(box, part.content().block(), Resolver.standing(part)));
       var fill = new Contribution(Optional.of(solid.part()), index);
       eachCell(
           box.min(),

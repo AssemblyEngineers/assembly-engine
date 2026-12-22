@@ -351,7 +351,7 @@ public final class Composition {
 
   /// What a `cells` element sets the cell at `at` of its box to: a structure part of class `body`
   /// under `core:base`.
-  Setter setter(Site.Element element, Position at) {
+  public Setter setter(Site.Element element, Position at) {
     return new Setter(
         element.name(),
         block(element).at(element.box().min().y(), at.y()),
