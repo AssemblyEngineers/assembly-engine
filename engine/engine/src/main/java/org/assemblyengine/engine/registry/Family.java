@@ -7,6 +7,7 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.plan.core.Connection;
+import org.assemblyengine.engine.plan.core.Corner;
 import org.assemblyengine.engine.plan.core.Post;
 import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.world.physics.Physics;
@@ -63,16 +64,27 @@ public record Family(
   /// @param physics its `physics`, the block's role in the gravity and leaf rules, when it has one
   /// @param post its `post`, the property the post rule predicts, when it has one
   /// @param raisesPost whether it declares `raises_post`
+  /// @param corner its `corner`, the property the corner rule predicts, when it has one
   public record Behavior(
       SortedMap<String, Connection> connections,
       Optional<Physics> physics,
       Optional<Post> post,
-      boolean raisesPost) {
+      boolean raisesPost,
+      Optional<Corner> corner) {
     /// Copies the connections.
     public Behavior {
       var copy = new TreeMap<String, Connection>(CodePointOrder.INSTANCE);
       copy.putAll(connections);
       connections = Collections.unmodifiableSortedMap(copy);
+    }
+
+    /// The behavior of a family with no `corner`.
+    public Behavior(
+        SortedMap<String, Connection> connections,
+        Optional<Physics> physics,
+        Optional<Post> post,
+        boolean raisesPost) {
+      this(connections, physics, post, raisesPost, Optional.empty());
     }
   }
 
@@ -121,5 +133,10 @@ public record Family(
   /// Whether the family declares `raises_post`.
   public boolean raisesPost() {
     return behavior.raisesPost();
+  }
+
+  /// The `corner` of the family, the property the corner rule predicts, when it has one.
+  public Optional<Corner> corner() {
+    return behavior.corner();
   }
 }

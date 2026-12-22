@@ -1,0 +1,27 @@
+{
+  "minecraft:birch_stairs": {
+    "mask": {"properties": ["east", "north", "shape", "south", "west"], "fields": [], "transition": []},
+    "connections": {
+      "east": {"direction": "east", "connected": "true", "unconnected": "false", "neighbors": [{"sturdy": "west"}]},
+      "north": {"direction": "north", "connected": "true", "unconnected": "false", "neighbors": [{"sturdy": "south"}]},
+      "south": {"direction": "south", "connected": "true", "unconnected": "false", "neighbors": [{"sturdy": "north"}]},
+      "west": {"direction": "west", "connected": "true", "unconnected": "false", "neighbors": [{"sturdy": "east"}]}
+    },
+    "post": {"property": "shape", "raised": "straight", "lowered": "inner_left"},
+    "corner": {"property": "shape", "facing": "facing", "half": "half", "straight": "straight", "inner_left": "inner_left", "inner_right": "inner_right", "outer_left": "outer_left", "outer_right": "outer_right"}
+  },
+  "minecraft:oak_stairs": {
+    "mask": {"properties": ["shape"], "fields": [], "transition": []},
+    "connections": {
+      "shape": {"direction": "north", "connected": "inner_left", "unconnected": "straight", "neighbors": [{"sturdy": "south"}]}
+    },
+    "corner": {"property": "shape", "facing": "facing", "half": "half", "straight": "straight", "inner_left": "inner_left", "inner_right": "inner_right", "outer_left": "outer_left", "outer_right": "outer_right"}
+  },
+  "minecraft:spruce_stairs": {
+    "mask": {"properties": ["shape", "waterlogged"], "fields": [], "transition": []},
+    "connections": {
+      "waterlogged": {"direction": "up", "connected": "true", "unconnected": "false", "neighbors": [{"sturdy": "down"}]}
+    },
+    "corner": {"property": "shape", "facing": "facing", "half": "half", "straight": "straight", "inner_left": "inner_left", "inner_right": "inner_right", "outer_left": "outer_left", "outer_right": "outer_right"}
+  }
+}

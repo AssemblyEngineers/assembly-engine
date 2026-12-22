@@ -17,6 +17,7 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.plan.core.Connection;
+import org.assemblyengine.engine.plan.core.Corner;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
 import org.assemblyengine.engine.plan.core.Post;
 import org.assemblyengine.engine.schema.Tree;
@@ -43,18 +44,23 @@ final class RecipeFamilies {
     }
   }
 
-  /// Writes the copied declarations in canonical member order.
+  /// Writes the copied declarations in canonical member order. A declaration that no family of the
+  /// recipe makes has no member, so such a recipe keeps the bytes it had before the member existed.
   static JsonValue write(FamilyDeclarations families) {
-    return new JsonObject(
-        Map.of(
-            "connections", object(families.connections(), RecipeFamilies::connections),
-            "physics", object(families.physics(), RecipeFamilies::physics),
-            "posts", object(families.posts(), RecipeFamilies::post),
-            "raisers",
-                array(
-                    families.raisers().stream().sorted(CodePointOrder.INSTANCE).toList(),
-                    RecipeJson::string),
-            "masks", object(families.masks(), RecipeFamilies::mask)));
+    var members = new LinkedHashMap<String, JsonValue>();
+    members.put("connections", object(families.connections(), RecipeFamilies::connections));
+    members.put("physics", object(families.physics(), RecipeFamilies::physics));
+    members.put("posts", object(families.posts(), RecipeFamilies::post));
+    members.put(
+        "raisers",
+        array(
+            families.raisers().stream().sorted(CodePointOrder.INSTANCE).toList(),
+            RecipeJson::string));
+    members.put("masks", object(families.masks(), RecipeFamilies::mask));
+    if (!families.corners().isEmpty()) {
+      members.put("corners", object(families.corners(), RecipeFamilies::corner));
+    }
+    return new JsonObject(members);
   }
 
   private static <T> JsonValue object(Map<String, T> values, Function<T, JsonValue> write) {
@@ -69,12 +75,27 @@ final class RecipeFamilies {
 
   /// Preserves a rule and its ordered neighbors.
   private static JsonValue connection(Connection rule) {
-    return new JsonObject(
-        Map.of(
-            "direction", string(rule.direction().name()),
-            "connected", string(rule.connected()),
-            "unconnected", string(rule.unconnected()),
-            "neighbors", array(rule.neighbors(), RecipeFamilies::neighbor)));
+    var members = new LinkedHashMap<String, JsonValue>();
+    members.put("direction", string(rule.direction().name()));
+    members.put("connected", string(rule.connected()));
+    members.put("unconnected", string(rule.unconnected()));
+    members.put("neighbors", array(rule.neighbors(), RecipeFamilies::neighbor));
+    rule.covered().ifPresent(covered -> members.put("covered", string(covered)));
+    return new JsonObject(members);
+  }
+
+  /// Writes a corner's properties and values.
+  private static JsonValue corner(Corner corner) {
+    var members = new LinkedHashMap<String, JsonValue>();
+    members.put("property", string(corner.property()));
+    members.put("facing", string(corner.facing()));
+    members.put("half", string(corner.half()));
+    members.put("straight", string(corner.straight()));
+    members.put("innerLeft", string(corner.innerLeft()));
+    members.put("innerRight", string(corner.innerRight()));
+    members.put("outerLeft", string(corner.outerLeft()));
+    members.put("outerRight", string(corner.outerRight()));
+    return new JsonObject(members);
   }
 
   /// Writes the selected neighbor kind.
@@ -125,7 +146,7 @@ final class RecipeFamilies {
 
   /// Reconstructs declarations needed by prediction and equality.
   static FamilyDeclarations read(Tree node) {
-    node.object(List.of("connections", "physics", "posts", "raisers", "masks"), List.of());
+    node.object(List.of("connections", "physics", "posts", "raisers", "masks"), List.of("corners"));
     var connections = new LinkedHashMap<String, SortedMap<String, Connection>>();
     node.member("connections")
         .resourceIdEntries()
@@ -148,13 +169,51 @@ final class RecipeFamilies {
     node.member("masks")
         .resourceIdEntries()
         .forEach((block, value) -> masks.put(block, readMask(value)));
+    var corners = new LinkedHashMap<String, Corner>();
+    node.optional("corners")
+        .ifPresent(declared ->
+            declared
+                .resourceIdEntries()
+                .forEach((block, value) -> corners.put(block, readCorner(value))));
     return new FamilyDeclarations(
-        Map.of(), connections, physics, posts, Set.copyOf(raisers), Map.of(), masks);
+        Map.of(),
+        connections,
+        physics,
+        posts,
+        Set.copyOf(raisers),
+        Map.of(),
+        masks,
+        Map.of(),
+        corners);
+  }
+
+  /// Reads a corner's properties and values.
+  private static Corner readCorner(Tree node) {
+    node.object(
+        List.of(
+            "property",
+            "facing",
+            "half",
+            "straight",
+            "innerLeft",
+            "innerRight",
+            "outerLeft",
+            "outerRight"),
+        List.of());
+    return new Corner(
+        node.member("property").name(),
+        node.member("facing").name(),
+        node.member("half").name(),
+        node.member("straight").name(),
+        node.member("innerLeft").name(),
+        node.member("innerRight").name(),
+        node.member("outerLeft").name(),
+        node.member("outerRight").name());
   }
 
   /// Refuses empty or repeated neighbor rules.
   private static Connection readConnection(Tree node) {
-    node.object(List.of("direction", "connected", "unconnected", "neighbors"), List.of());
+    node.object(List.of("direction", "connected", "unconnected", "neighbors"), List.of("covered"));
     Registry.Direction direction =
         node.build(() -> Registry.Direction.valueOf(node.member("direction").string()));
     var neighbors =
@@ -162,7 +221,11 @@ final class RecipeFamilies {
     if (neighbors.isEmpty() || Set.copyOf(neighbors).size() != neighbors.size())
       throw node.mismatch("needs distinct neighbors");
     return new Connection(
-        direction, node.member("connected").name(), node.member("unconnected").name(), neighbors);
+        direction,
+        node.member("connected").name(),
+        node.member("unconnected").name(),
+        neighbors,
+        node.optional("covered").map(Tree::name));
   }
 
   /// Selects exactly one neighbor kind.

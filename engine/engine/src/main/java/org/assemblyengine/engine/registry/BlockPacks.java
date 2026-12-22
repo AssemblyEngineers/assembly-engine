@@ -26,6 +26,7 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.plan.core.Connection;
+import org.assemblyengine.engine.plan.core.Corner;
 import org.assemblyengine.engine.plan.core.Post;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
@@ -45,6 +46,7 @@ final class BlockPacks {
   private static final List<String> FAMILY_OPTIONAL =
       List.of(
           "connections",
+          "corner",
           "default_payload",
           "design_set",
           "merge",
@@ -57,6 +59,16 @@ final class BlockPacks {
   private static final List<String> CONNECTION =
       List.of("connected", "direction", "neighbors", "unconnected");
   private static final List<String> POST = List.of("lowered", "property", "raised");
+  private static final List<String> CORNER =
+      List.of(
+          "facing",
+          "half",
+          "inner_left",
+          "inner_right",
+          "outer_left",
+          "outer_right",
+          "property",
+          "straight");
   private static final String DIRECTION_RULE = "must be a direction";
   private static final String ROLE_RULE = "must be a role";
   private static final String PROPERTIES_RULE = "must have at least one member";
@@ -80,7 +92,7 @@ final class BlockPacks {
   /// @param value the value of the block id's member of `families.json`
   /// @param mask its `mask`
   /// @param defaultPayload its `default_payload`, when it has one
-  /// @param behavior the rules of its connections, physics and post
+  /// @param behavior the rules of its connections, physics, post and corner
   /// @param merge its `merge` in the order it lists it, when it declares one, even an empty one
   /// @param designSet its `design_set` in the order it lists it, when it declares one, even an
   ///   empty one
@@ -187,8 +199,8 @@ final class BlockPacks {
         .toList();
   }
 
-  /// A finding for each rule a family breaks: its transition, its connections, its post and its
-  /// merge.
+  /// A finding for each rule a family breaks: its transition, its connections and corner, its post
+  /// and its merge.
   private static List<Finding> familyRules(List<Pack> packs) {
     // Each block now has at most one declaration, so a transition is checked against it alone,
     // and a family's connections and post with it.
@@ -210,13 +222,14 @@ final class BlockPacks {
     return findings;
   }
 
-  /// The rules a family breaks, in the order of the checks: transition, connections, post, merge,
-  /// design set.
+  /// The rules a family breaks, in the order of the checks: transition, connections, corner, post,
+  /// merge, design set.
   private static List<Cause> brokenRules(
       String block, Declaration declaration, Map<String, Declaration> declarations) {
     return Stream.of(
             transitionRules(block, declaration, declarations),
             connectionRules(declaration),
+            cornerRules(declaration.behavior()),
             postRules(declaration.behavior()),
             mergeRules(declaration),
             designRules(declaration))
@@ -313,11 +326,28 @@ final class BlockPacks {
         : List.of(Cause.ASYMMETRIC_TRANSITION);
   }
 
-  /// A connection rule predicts a property the family's mask does not own.
+  /// A connection rule or the corner predicts a property the family's mask does not own.
   private static List<Cause> connectionRules(Declaration declaration) {
-    boolean masked =
-        declaration.mask().properties().containsAll(declaration.behavior().connections().keySet());
+    Behavior behavior = declaration.behavior();
+    var predicted = new ArrayList<>(behavior.connections().keySet());
+    behavior.corner().ifPresent(corner -> predicted.add(corner.property()));
+
+    boolean masked = declaration.mask().properties().containsAll(predicted);
     return masked ? List.of() : List.of(Cause.UNMASKED_CONNECTION);
+  }
+
+  /// The family's corner predicts a property that a connection rule or its post also predicts, so
+  /// the two would overwrite each other.
+  private static List<Cause> cornerRules(Behavior behavior) {
+    boolean repeated =
+        behavior
+            .corner()
+            .map(Corner::property)
+            .filter(property ->
+                behavior.connections().containsKey(property)
+                    || behavior.post().map(Post::property).equals(Optional.of(property)))
+            .isPresent();
+    return repeated ? List.of(Cause.PREDICTED_CORNER) : List.of();
   }
 
   /// The family's post predicts a property a connection rule predicts, or has no rule for each of
@@ -445,7 +475,7 @@ final class BlockPacks {
   }
 
   /// One family, whose members are read in a fixed order: the mask, the default payload, the
-  /// connections, the physics, the post, `raises_post` and the merge.
+  /// connections, the physics, the post, `raises_post`, the corner and the merge.
   private static Declaration declaration(String block, Tree node) {
     Tree family = node.object(List.of("mask"), FAMILY_OPTIONAL);
 
@@ -466,6 +496,7 @@ final class BlockPacks {
         throw member.mismatch("must be true");
       }
     });
+    Optional<Corner> corner = family.optional("corner").map(BlockPacks::corner);
 
     // The schema lets a `merge` be empty or repeat a name, which `brokenRules` refuses.
     Optional<List<String>> merge = family.optional("merge").map(BlockPacks::names);
@@ -476,7 +507,7 @@ final class BlockPacks {
       throw family.member("design_set").mismatch("needs a default_payload");
     }
 
-    Behavior behavior = new Behavior(connections, physics, post, raises.isPresent());
+    Behavior behavior = new Behavior(connections, physics, post, raises.isPresent(), corner);
     return new Declaration(family.value(), mask, payload, behavior, merge, designSet);
   }
 
@@ -541,15 +572,39 @@ final class BlockPacks {
     return new Post(property, raised, lowered);
   }
 
-  /// A connection rule, checked by the schema's `Connection`.
+  /// A connection rule, checked by the schema's `Connection`: only a rule for a side has `covered`.
   private static Connection connection(Tree node) {
-    node.object(CONNECTION, List.of());
+    node.object(CONNECTION, List.of("covered"));
     Registry.Direction direction = kind(node.member("direction"), DIRECTIONS, DIRECTION_RULE);
     String connected = node.member("connected").name();
     String unconnected = node.member("unconnected").name();
     List<Connection.Neighbor> neighbors = neighbors(node.member("neighbors"));
+    Optional<String> covered = node.optional("covered").map(member -> covered(member, direction));
 
-    return new Connection(direction, connected, unconnected, neighbors);
+    return new Connection(direction, connected, unconnected, neighbors, covered);
+  }
+
+  /// The value of a side that the block above covers.
+  private static String covered(Tree member, Registry.Direction direction) {
+    if (!SIDES.contains(direction)) {
+      throw member.mismatch("must go only with a side");
+    }
+    return member.name();
+  }
+
+  /// A family's `corner`, checked by the schema's `Corner`.
+  private static Corner corner(Tree node) {
+    node.object(CORNER, List.of());
+
+    return new Corner(
+        node.member("property").name(),
+        node.member("facing").name(),
+        node.member("half").name(),
+        node.member("straight").name(),
+        node.member("inner_left").name(),
+        node.member("inner_right").name(),
+        node.member("outer_left").name(),
+        node.member("outer_right").name());
   }
 
   /// The neighbors of a connection rule: at least one, none repeated. Each is checked as it is

@@ -1,0 +1,1 @@
+minecraft:cobblestone_wall fixture.walls sha256:2809611252b09f4bd32870600ac4d7d5294db29d250a9875b73a48f5610c860e

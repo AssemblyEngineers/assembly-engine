@@ -1,0 +1,1 @@
+minecraft:oak_stairs fixture.stairs sha256:b2f30b804678ef34b6f6f8caba7db5d7756960623c77fe5b1fce4e363353aa3e

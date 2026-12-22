@@ -45,6 +45,7 @@ import org.assemblyengine.engine.plan.cells.CellPlanner;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.plan.core.Connection;
+import org.assemblyengine.engine.plan.core.Corner;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
 import org.assemblyengine.engine.plan.core.Post;
 import org.assemblyengine.engine.plan.core.Reports;
@@ -1056,6 +1057,7 @@ public final class Planner {
     var merges = new LinkedHashMap<String, List<String>>();
     var masks = new LinkedHashMap<String, Mask>();
     var designSets = new LinkedHashMap<String, List<List<String>>>();
+    var corners = new LinkedHashMap<String, Corner>();
 
     for (Family family : families) {
       family.defaultPayload().ifPresent(payload -> payloads.put(family.block(), payload));
@@ -1076,10 +1078,11 @@ public final class Planner {
       if (!family.mask().equals(NO_MASK)) {
         masks.put(family.block(), family.mask());
       }
+      family.corner().ifPresent(declared -> corners.put(family.block(), declared));
     }
 
     return new FamilyDeclarations(
-        payloads, connections, physics, posts, raisers, merges, masks, designSets);
+        payloads, connections, physics, posts, raisers, merges, masks, designSets, corners);
   }
 
   /// The blocks the gravity rule reads as falling, from the same family declarations. A leaf and a

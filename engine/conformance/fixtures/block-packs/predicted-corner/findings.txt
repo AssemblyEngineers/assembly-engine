@@ -1,0 +1,2 @@
+AE8011 predicted_corner .ae/components/d0fabafed8d1cc299331f760f8b42ea56822605cc621bd41adae5140035f40c2.jar minecraft:birch_stairs
+AE8011 predicted_corner .ae/components/d0fabafed8d1cc299331f760f8b42ea56822605cc621bd41adae5140035f40c2.jar minecraft:oak_stairs

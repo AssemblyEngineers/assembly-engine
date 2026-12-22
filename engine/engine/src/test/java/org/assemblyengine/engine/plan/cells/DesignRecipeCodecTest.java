@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.management.ThreadMXBean;
 import java.lang.management.ManagementFactory;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -41,6 +42,7 @@ import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.core.Connection;
+import org.assemblyengine.engine.plan.core.Corner;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
 import org.assemblyengine.engine.plan.core.Post;
 import org.assemblyengine.engine.reader.Reading;
@@ -362,6 +364,86 @@ class DesignRecipeCodecTest {
             PlanData.supported(),
             families);
     assertEquals(recipe, roundTrip(recipe));
+  }
+
+  // The families member as it was before a rule could have `covered` and a family a `corner`, so
+  // a recipe of packs that declare neither must still read and write it.
+  private static final String FAMILIES_OF_NO_NEW_MEMBER =
+      "{\"connections\":{\"minecraft:stone\":{\"east\":{\"connected\":\"low\",\"direction\":\"EAST\","
+          + "\"neighbors\":[{\"face\":\"WEST\",\"kind\":\"sturdy\"}],\"unconnected\":\"none\"}}},"
+          + "\"masks\":{},\"physics\":{},\"posts\":{\"minecraft:stone\":{\"lowered\":\"false\","
+          + "\"property\":\"up\",\"raised\":\"true\"}},\"raisers\":[\"minecraft:stone\"]}";
+
+  @Test
+  void writesNoMemberForWhatNoFamilyDeclares() {
+    var east =
+        new Connection(
+            Registry.Direction.EAST,
+            "low",
+            "none",
+            List.of(new Connection.Neighbor.Sturdy(Registry.Direction.WEST)));
+    var recipe = familyRecipe(east, Map.of());
+
+    assertEquals(FAMILIES_OF_NO_NEW_MEMBER, familiesText(recipe));
+    assertEquals(recipe, roundTrip(recipe));
+  }
+
+  @Test
+  void preservesCoveredSidesAndCorners() {
+    var corner =
+        new Corner(
+            "shape",
+            "facing",
+            "half",
+            "straight",
+            "inner_left",
+            "inner_right",
+            "outer_left",
+            "outer_right");
+    var east =
+        new Connection(
+            Registry.Direction.EAST,
+            "low",
+            "none",
+            List.of(new Connection.Neighbor.Sturdy(Registry.Direction.WEST)),
+            Optional.of("tall"));
+    var recipe = familyRecipe(east, Map.of("minecraft:stone", corner));
+
+    assertNotEquals(FAMILIES_OF_NO_NEW_MEMBER, familiesText(recipe));
+    assertEquals(recipe, roundTrip(recipe));
+  }
+
+  private static RecipeData familyRecipe(Connection east, Map<String, Corner> corners) {
+    var rules = new TreeMap<String, Connection>();
+    rules.put("east", east);
+    var families =
+        new FamilyDeclarations(
+            Map.of(),
+            Map.of("minecraft:stone", rules),
+            Map.of(),
+            Map.of("minecraft:stone", new Post("up", "true", "false")),
+            Set.of("minecraft:stone"),
+            Map.of(),
+            Map.of(),
+            Map.of(),
+            corners);
+    return new RecipeData(
+        List.of(),
+        List.of(),
+        new TreeMap<>(),
+        List.of(),
+        List.of(),
+        Set.of(),
+        PlanData.airChunk(),
+        PlanData.supported(),
+        families);
+  }
+
+  private static String familiesText(RecipeData recipe) {
+    var root =
+        (JsonObject)
+            ((ReadResult.Accepted) CanonicalJson.read(Engine.encodeDesignRecipe(recipe))).value();
+    return new String(CanonicalJson.write(root.members().get("families")), StandardCharsets.UTF_8);
   }
 
   @Test

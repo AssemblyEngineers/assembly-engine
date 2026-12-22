@@ -1,0 +1,12 @@
+{
+  "minecraft:cobblestone_wall": {
+    "mask": {"properties": ["east", "north", "south", "west"], "fields": [], "transition": []},
+    "connections": {
+      "east": {"direction": "east", "connected": "low", "covered": "tall", "unconnected": "none", "neighbors": [{"block": "minecraft:cobblestone_wall"}, {"sturdy": "west"}]},
+      "north": {"direction": "north", "connected": "low", "covered": "tall", "unconnected": "none", "neighbors": [{"block": "minecraft:cobblestone_wall"}, {"sturdy": "south"}]},
+      "south": {"direction": "south", "connected": "low", "covered": "tall", "unconnected": "none", "neighbors": [{"block": "minecraft:cobblestone_wall"}, {"sturdy": "north"}]},
+      "west": {"direction": "west", "connected": "low", "covered": "tall", "unconnected": "none", "neighbors": [{"block": "minecraft:cobblestone_wall"}, {"sturdy": "east"}]}
+    },
+    "post": {"property": "up", "raised": "true", "lowered": "false"}
+  }
+}

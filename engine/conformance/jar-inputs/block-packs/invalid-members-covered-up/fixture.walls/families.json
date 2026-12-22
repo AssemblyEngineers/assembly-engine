@@ -1,0 +1,8 @@
+{
+  "minecraft:vine": {
+    "mask": {"properties": ["up"], "fields": [], "transition": []},
+    "connections": {
+      "up": {"direction": "up", "connected": "true", "covered": "true", "unconnected": "false", "neighbors": [{"sturdy": "down"}]}
+    }
+  }
+}

@@ -26,6 +26,7 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.plan.core.Connection;
+import org.assemblyengine.engine.plan.core.Corner;
 import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.world.physics.Physics;
@@ -35,11 +36,11 @@ import org.junit.jupiter.api.TestFactory;
 /// Runs every case under `engine/conformance/fixtures/block-packs` through the component registry.
 /// Each case is a site directory. A read of it is expected to give the findings of `findings.txt`
 /// or the families of `families.txt`, and a load of a case with findings the same findings. Each
-/// family a read gives carries the default payload, the mask, the connection rules and the physics
-/// of its declaration, which planning and apply use. Every entry class of a case's jars has a major
-/// version the Java Virtual Machine refuses, so a read or load that defined one, even without
-/// initializing it, would throw instead of giving the outcome. The cases are found by listing the
-/// directory, so a new case runs without a change here and an empty directory fails.
+/// family a read gives carries the default payload, the mask, the connection rules, the physics and
+/// the corner of its declaration, which planning and apply use. Every entry class of a case's jars
+/// has a major version the Java Virtual Machine refuses, so a read or load that defined one, even
+/// without initializing it, would throw instead of giving the outcome. The cases are found by
+/// listing the directory, so a new case runs without a change here and an empty directory fails.
 class BlockPacksConformanceTest {
   private static final Path FIXTURES =
       Path.of(System.getProperty("assembly.fixtureRoot"), "block-packs");
@@ -87,7 +88,27 @@ class BlockPacksConformanceTest {
           family.connections(),
           "the connection rules of " + family.block());
       assertEquals(physics(declaration), family.physics(), "the physics of " + family.block());
+      assertEquals(corner(declaration), family.corner(), "the corner of " + family.block());
     }
+  }
+
+  /// The `corner` member of a declaration, when it has one.
+  private static Optional<Corner> corner(JsonValue declaration) {
+    Map<String, JsonValue> family = members(declaration);
+    if (!family.containsKey("corner")) {
+      return Optional.empty();
+    }
+    Map<String, JsonValue> corner = members(member(family, "corner"));
+    return Optional.of(
+        new Corner(
+            text(member(corner, "property")),
+            text(member(corner, "facing")),
+            text(member(corner, "half")),
+            text(member(corner, "straight")),
+            text(member(corner, "inner_left")),
+            text(member(corner, "inner_right")),
+            text(member(corner, "outer_left")),
+            text(member(corner, "outer_right"))));
   }
 
   /// The `physics` member of a declaration, when it has one.
@@ -148,7 +169,8 @@ class BlockPacksConformanceTest {
                       text(member(rule, "direction")).toUpperCase(Locale.ROOT)),
                   text(member(rule, "connected")),
                   text(member(rule, "unconnected")),
-                  neighbors));
+                  neighbors,
+                  Optional.ofNullable(rule.get("covered")).map(BlockPacksConformanceTest::text)));
         });
     return rules;
   }
