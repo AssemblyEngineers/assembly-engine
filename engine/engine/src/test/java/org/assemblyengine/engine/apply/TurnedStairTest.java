@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import org.assemblyengine.engine.apply.fidelity.Fidelity;
 import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.core.Outcome;
@@ -145,6 +146,29 @@ class TurnedStairTest {
         game.world());
 
     assertEquals(Optional.empty(), game.run(rollback(2)));
+    assertEquals(Map.of(), game.world());
+  }
+
+  // The receipt of an apply whose mask did not list the shape though it wrote no stair over itself,
+  // as one made before the pack masked it: the rollback on a sandbox adds it.
+  @Test
+  void addsTheShapeToAnApplyMaskThatLacksIt() throws IOException {
+    var masks = new TreeMap<>(Fidelity.masks(families().families()));
+    masks.put(OAK, new Mask(List.of(), List.of(), List.of()));
+    List<Cell> cells = cornerOnAir("oak");
+    StoredReceipt applied =
+        receiptFiles.appliedReceipt(
+            id ->
+                new TransactionRequest(
+                    PLAN + ":" + id, "minecraft:overworld", 1728600, masks, units(cells)),
+            "stairs");
+    var game = new StairGame(Map.of());
+    assertEquals(Optional.empty(), game.run(request(applied)));
+
+    TransactionRequest rollback = rollback(2);
+
+    assertEquals(List.of("shape"), rollback.masks().get(OAK).properties());
+    assertEquals(Optional.empty(), game.run(rollback));
     assertEquals(Map.of(), game.world());
   }
 
