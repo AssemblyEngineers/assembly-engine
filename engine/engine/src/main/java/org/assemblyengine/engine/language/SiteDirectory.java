@@ -30,6 +30,9 @@ import org.assemblyengine.engine.language.syntax.Utf8;
 public final class SiteDirectory {
   private static final String ROOT = ".";
 
+  /// Where the directories of a site's locked libraries are, relative to the site.
+  static final String LIBRARIES = ".ae/libraries/";
+
   private SiteDirectory() {}
 
   /// The files the language reads in a site directory, as paths relative to it with `/` separators,
@@ -410,18 +413,16 @@ public final class SiteDirectory {
   /// Whether a path relative to the site, with `/` separators, is a regular file of the site that
   /// no symbolic link leads to or is. A path in a library's directory, which `libraries` lists as
   /// [#list(Path, List)] takes it, is counted from that directory, which is followed when it is a
-  /// link: only a link below it refuses the path. It reads no byte of the file.
+  /// link: only a link below it refuses the path. A path under `.ae/libraries/` that is in none of
+  /// the listed directories names no file of the site, whatever is there, since the directory of a
+  /// library stays on disk after the lock stops naming it. It reads no byte of the file.
   public static boolean isDataFile(Path site, List<String> libraries, String path) {
     if (privateStore(path)) return false;
-    Path current = site;
-    String below = path;
-    for (String library : libraries) {
-      if (path.startsWith(library + "/")) {
-        current = site.resolve(library);
-        below = path.substring(library.length() + 1);
-        break;
-      }
-    }
+    Optional<String> owner =
+        libraries.stream().filter(library -> path.startsWith(library + "/")).findFirst();
+    if (owner.isEmpty() && path.startsWith(LIBRARIES)) return false;
+    Path current = owner.map(site::resolve).orElse(site);
+    String below = owner.map(library -> path.substring(library.length() + 1)).orElse(path);
     if (!ReservedPaths.correction(below, current, site).isEmpty()) return false;
     if (below.equals("data") || below.startsWith("data/")) {
       boolean listed;

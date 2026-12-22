@@ -1,0 +1,7 @@
+reader tablet {
+  at = {
+    min = [2, 0, 2]
+    max = [3, 0, 2]
+  }
+  data = "fixture.tablets:tablet.txt"
+}

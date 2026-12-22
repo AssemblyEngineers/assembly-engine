@@ -14,8 +14,8 @@ case. A case is a directory holding:
 |---|---|
 | `case.txt` | What the case shows |
 | `command.txt` | The arguments after `ae`, one per line |
-| `base.txt` | The site of the plan directory fixtures to start from, as `plan-directory/<case>`; absent for the `one-box` site |
-| `receipts.base` | The receipt fixture case whose `receipts/` the site starts with; absent for a usage error |
+| `base.txt` | The fixture site to start from: a site of the plan directory fixtures, as `plan-directory/<case>`, or another site by its path under `fixtures/`; absent for the `one-box` site |
+| `receipts.base` | The receipt fixture case whose `receipts/` the site starts with; absent for a usage error and for a case whose `site/` holds its own receipt |
 | `site/` | Files laid over the starting site, each replacing the file at its path, the files of an ownership index in `index/` among them; absent when the case changes none |
 | `stdout.txt` | Standard output, byte for byte; absent when empty |
 | `stderr.txt` | Standard error, byte for byte; absent when empty |
@@ -25,8 +25,8 @@ case. A case is a directory holding:
 A conformance test runs every case in a copy of a site with these starting files, in this order,
 each later one replacing a file at the same path:
 
-- the site of the plan directory fixtures the case's `base.txt` names, or else the `one-box`
-  site, with its `.ae/`: for `one-box`, the designs, the applied plan `p-fa33de085ac59a25`, the
+- the site the case's `base.txt` names, or else the `one-box` site of the plan directory
+  fixtures, with its `.ae/`: for `one-box`, the designs, the applied plan `p-fa33de085ac59a25`, the
   stored snapshot `bda5` that plan was made from and the stored registry dump `0fd2`, which the
   check does not read;
 - the files of `snapshots/`, in `.ae/snapshots/`;
@@ -57,6 +57,11 @@ and `[3, 1, 1]`, and second stage the floor cell `[3, -1, 1]`, each of which wri
 In `staged-failed` the second stage's transaction failed, so only `r-000000000001` is `done`. The
 case `staged-without-stage` holds the first receipt without its `stage`, which a receipt reader
 accepts.
+
+The case `not-checked-library-upgraded` starts from the lowering fixtures' `base` site and holds in
+`site/` the done receipt `r-000000000001` of the plan `p-d82e4f1624665378`, which writes stone at
+`[2, 0, 2]` and `[3, 0, 2]` for an element that reads a data file of a locked library, with the
+transaction finished at tick 1728003.
 
 ## Stored snapshots
 
@@ -167,6 +172,7 @@ a file the plan leaves unlisted.
 | `not-checked-lock-refused` | `R-CHECK-402`, `R-CHECK-33` | An `ae.lock` of a lone brace, which the registry refuses, with every design as applied: the check counts the designs as changed, so `AE6010` `designs_changed` |
 | `not-checked-library-missing` | `R-CHECK-402`, `R-CHECK-33` | A valid `ae.lock` that locks a library whose directory `.ae/libraries/<digest>/` the site lacks, with every design as applied: `AE6010` `designs_changed` |
 | `not-checked-library-design-changed` | `R-CHECK-402`, `R-CHECK-33` | A locked library whose design file `walls.ae` the applied plan's model hash does not hold, with every other design as applied: a library's design files are among the files the site reads, so `AE6010` `designs_changed` |
+| `not-checked-library-upgraded` | `R-CHECK-402`, `R-CHECK-33`, `R-LIBFILE-4` | The applied plan lists a data file of a locked library that has no design file, and `ae.lock` now locks another version, whose file holds other bytes, while the directory of the version planned against is still there: that directory is in none the lock names, so `AE6010` `designs_changed` |
 | `landed-layout-change` | `R-CHECK-402`, `R-CHECK-14` | The floor file laid out again with the same canonical form is no change: landed |
 | `landed-data-file-unnamed` | `R-CHECK-402`, `R-CHECK-14` | A file added under `data/` that the applied plan does not list in `data_files` is no change: landed |
 | `not-checked-unreadable-plan` | `R-CHECK-29` | The applied plan's manifest is `{}`, which the plan reader refuses at its schema: `AE5006` `invalid_members`, named by the plan and placed at its directory |

@@ -127,6 +127,23 @@ class SiteDirectoryTest {
         data.get(".ae/libraries/locked/data/stores/component/ground.bin"));
   }
 
+  // The directory of a library stays on disk after the lock stops naming it.
+  @Test
+  void aFileUnderTheLibrariesDirectoryIsADataFileOnlyOfAListedLibrary() throws IOException {
+    String listed = ".ae/libraries/listed";
+    String left = ".ae/libraries/left/data/hall.txt";
+    file(listed + "/data/hall.txt");
+    file(left);
+    file("data/hall.txt");
+
+    assertTrue(SiteDirectory.isDataFile(site, List.of(listed), listed + "/data/hall.txt"));
+    assertTrue(SiteDirectory.isDataFile(site, List.of(listed), "data/hall.txt"));
+    assertTrue(SiteDirectory.isDataFile(site, List.of(".ae/libraries/left"), left));
+    assertFalse(SiteDirectory.isDataFile(site, List.of(listed), left));
+    assertFalse(SiteDirectory.isDataFile(site, List.of(), left));
+    assertFalse(SiteDirectory.isDataFile(site, List.of(), listed + "/data/hall.txt"));
+  }
+
   @Test
   void aPrivateDesignSuffixUnderAnAliasedDataRootIsNotADesign() throws IOException {
     String alias = "Data/Stores/component/private.ae";
