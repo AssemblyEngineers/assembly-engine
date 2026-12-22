@@ -255,8 +255,8 @@ public sealed interface Form {
   /// leaves as it is.
   ///
   /// Columns that stand are ground to a later plan and set no cell then. So a [Span] over columns
-  /// alone asks for nothing once they stand, while columns of a block other than air that set no
-  /// cell still let their element count as [Carrier] says.
+  /// alone asks for nothing once they stand. Columns of a block other than air let their element
+  /// carry whatever cells they set, as [Carrier] says.
   ///
   /// @param box the cells
   /// @param part what it gives each of them above the ground
@@ -333,8 +333,8 @@ public sealed interface Form {
   /// other form or element sets the cell to another block, no element of a higher standing than the
   /// solid's part sets it and no elements conflict over it. The plan reports the cells that no
   /// carrier holds, once for each label, so boxes with one label are one stretch and their order
-  /// changes nothing. Cells that [Columns] built are not known to a later plan, so a box over
-  /// columns alone asks for nothing once they stand.
+  /// changes nothing. Which cells the element has can differ from one plan to the next, which does
+  /// not matter where the box of a carrier that counts holds the whole of this box.
   ///
   /// Decide where the element needs carrying from its solved data or its members, never from what
   /// stands in the world. Deleting an element from a design releases its cells and leaves their
@@ -368,13 +368,13 @@ public sealed interface Form {
   /// another form, and the named element reads nothing from it.
   ///
   /// The cells of the named element's spans that lie in the box are carried, as long as this
-  /// element is in the plan and has a block of its own there: a cell it has, as [Span] says, that
-  /// holds a block other than air, or [Columns] of a block other than air, under a role its `owns`
-  /// block keeps, that set no cell, as columns that stand do. Columns that do set cells count only
-  /// by those. So an element that only clears cells, by a [GuardedSolid] of air too, one whose
-  /// `owns` block drops every part it builds and one whose every block another element replaces
-  /// carry nothing, apart from columns that stop on the replacing blocks once those stand. An
-  /// element does not carry itself, and a name that no element of the site has carries nothing.
+  /// element is in the plan and either has a block of its own there, a cell it has, as [Span] says,
+  /// that holds a block other than air, or returns [Columns] of a block other than air under a role
+  /// its `owns` block keeps. Such columns count whatever cells they set, since that depends on the
+  /// ground. Without them, an element that only clears cells, by a [GuardedSolid] of air too, one
+  /// whose `owns` block drops every part it builds and one whose every block another element
+  /// replaces carry nothing. An element does not carry itself, and a name that no element of the
+  /// site has carries nothing.
   ///
   /// Decide what the element carries from its solved data or its members, never from what stands in
   /// the world, which can still hold the blocks of an element that the design no longer has.
