@@ -254,6 +254,19 @@ class GuardedTest {
     final EngineRecord record = new EngineRecord();
     final EngineSetting setting = new EngineSetting();
     final List<String> calls = new ArrayList<>();
+    final List<String> kitCalls = new ArrayList<>();
+    // A kit that answers its name, which is all the guard's test asks of it.
+    final Kit kit =
+        (Kit)
+            Proxy.newProxyInstance(
+                Kit.class.getClassLoader(),
+                new Class<?>[] {Kit.class},
+                (proxy, method, arguments) -> {
+                  // A failing assertion prints the stub.
+                  if (method.getName().equals("toString")) return "the engine's kit";
+                  kitCalls.add(method.getName());
+                  return new Name("walls");
+                });
 
     @Override
     public long integerOrDefault(Member member) {
@@ -375,7 +388,8 @@ class GuardedTest {
 
     @Override
     public Kit kit(Name member) {
-      throw new AssertionError("kit");
+      calls.add("kit " + member.text());
+      return kit;
     }
 
     @Override
@@ -616,6 +630,30 @@ class GuardedTest {
 
     assertEquals(List.of("number size"), engine.calls);
     assertEquals(new Rational(5, 2), read.get());
+  }
+
+  @Test
+  void aKitTheEngineGivesCrossesAsAProxyWhoseCallsReachTheEnginesKit() {
+    var engine = new EngineElement();
+    var held = new AtomicReference<Kit>();
+    Rule rule =
+        (element, view) -> {
+          Kit kit = element.kit(MEMBER);
+          held.set(kit);
+          assertEquals(new Name("walls"), kit.name());
+          return List.of();
+        };
+
+    Guarded.over(Rule.class, rule, "rule").check(engine, (x, y, z) -> "");
+
+    Kit kit = held.get();
+    assertNotSame(engine.kit, kit);
+    assertEquals(true, Proxy.isProxyClass(kit.getClass()));
+    assertEquals("kit", kit.toString());
+    assertEquals(0, kit.hashCode());
+    assertEquals(false, kit.equals(engine.kit));
+    assertEquals(List.of("kit size"), engine.calls);
+    assertEquals(List.of("name"), engine.kitCalls);
   }
 
   @Test
