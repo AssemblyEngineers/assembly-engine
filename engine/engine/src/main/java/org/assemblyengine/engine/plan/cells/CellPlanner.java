@@ -592,7 +592,7 @@ public final class CellPlanner {
           }
         }
         case Lowered.Composed set -> {
-          if (set.guardedFill().skipped()) {
+          if (!set.guardedFill().skipped().isEmpty()) {
             findings.add(
                 new Finding.Named(
                     Code.PLAN_FILL_SKIPPED,

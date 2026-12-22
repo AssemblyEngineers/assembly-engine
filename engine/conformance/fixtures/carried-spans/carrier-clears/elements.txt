@@ -1,0 +1,4 @@
+east|-|-|east.ae:1:6
+pier|east|-|pier.ae:1:8
+west|-|-|west.ae:1:6
+wrecker|west|-|wrecker.ae:1:8

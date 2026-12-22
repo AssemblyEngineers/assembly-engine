@@ -24,6 +24,8 @@ import org.assemblyengine.sync.protocol.Content;
 /// elements set goes to the composition's outcome for it; any other cell goes to the first setting
 /// element that holds it.
 final class SettingElements {
+  private static final String AIR = "minecraft:air";
+
   private final Composition composition;
 
   /// The `cells` elements that set cells.
@@ -92,16 +94,46 @@ final class SettingElements {
   }
 
   /// Whether an extension element that is in the plan owns a cell it sets once the elements are
-  /// composed, as [#ownerAfter] tells it. Only a cell that several elements set asks who else sets
-  /// it, so judging each cell of a large element does not search every element for it.
+  /// composed, alone or with another element: as the cell's source, as a co-owner, or as one that
+  /// set what the source did and lost the cell to its name alone, so that no name decides the
+  /// answer. Only a cell that several elements set asks who else sets it, so judging each cell of a
+  /// large element does not search every element for it.
   boolean owns(Lowered.Composed element, Position at, Set<String> held) {
-    if (composition.shared().containsKey(at)) {
-      String name = element.element().name();
-      return ownerAfter(at, held).filter(owner -> owner.element().equals(name)).isPresent();
+    Lowered.SetCell set = element.cells().get(at);
+    if (set == null || set.owner().isEmpty()) {
+      return false;
     }
 
-    Lowered.SetCell set = element.cells().get(at);
-    return set != null && set.owner().isPresent();
+    String name = element.element().name();
+    return switch (composition.shared().get(at)) {
+      case null -> true;
+      case Outcome.Won won ->
+          composition.alike(at, name)
+              || ((won.source().name().equals(name) || won.coOwners().contains(name))
+                  && !held.contains(won.source().name())
+                  && won.coOwners().stream().noneMatch(held::contains));
+      case Outcome.Conflict _ -> false;
+    };
+  }
+
+  /// Whether an extension element that is in the plan has a block of its own there: a cell it owns
+  /// that holds a block it sets, other than air, or a cell that a guard of it leaves as it stands
+  /// and no other element sets.
+  boolean builds(Lowered.Composed element, Set<String> held) {
+    return element.cells().entrySet().stream()
+            .anyMatch(set -> holds(element, set.getKey(), set.getValue().block(), held))
+        || element.guardedFill().skipped().stream()
+            .anyMatch(at -> !element.cells().containsKey(at) && contentAt(at).isEmpty());
+  }
+
+  /// Whether the cell holds, once the elements are composed, the block the element sets it to,
+  /// which is not air, and the element owns it.
+  private boolean holds(Lowered.Composed element, Position at, String block, Set<String> held) {
+
+    return !block.equals(AIR)
+        && owns(element, at, held)
+        && (!(composition.shared().get(at) instanceof Outcome.Won won)
+            || won.source().content().block().equals(block));
   }
 
   /// The element and role that own a cell once the elements are composed, empty when no element

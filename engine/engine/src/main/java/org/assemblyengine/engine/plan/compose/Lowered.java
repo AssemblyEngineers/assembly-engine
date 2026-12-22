@@ -97,10 +97,16 @@ public sealed interface Lowered permits Lowered.Unresolved, Lowered.Composed {
     }
   }
 
-  /// Whether retained guarded fills saw uncaptured content or skipped a known block.
-  record GuardedFill(boolean unknown, boolean skipped) {
+  /// Whether retained guarded fills saw uncaptured content, and the cells where they left a known
+  /// block as it stands, from the bottom up.
+  record GuardedFill(boolean unknown, SortedSet<Position> skipped) {
     /// No guarded fill found unknown content or a known block it could not replace.
-    public static final GuardedFill NONE = new GuardedFill(false, false);
+    public static final GuardedFill NONE = new GuardedFill(false, Collections.emptySortedSet());
+
+    /// Copies the cells in their order.
+    public GuardedFill {
+      skipped = Collections.unmodifiableSortedSet(new TreeSet<>(skipped));
+    }
   }
 
   /// The spans and carriers among an element's forms, which set no cell and which the plan judges
