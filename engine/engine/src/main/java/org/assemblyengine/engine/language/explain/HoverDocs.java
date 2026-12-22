@@ -487,10 +487,11 @@ final class HoverDocs {
     String summary =
         named
             .map(this::libraryFile)
-            .orElseGet(() -> {
-              String owner = queries.library(design).map(directory -> directory + "/").orElse("");
-              return "The file `data/" + written + "`" + presence(owner + "data/" + written);
-            });
+            .orElseGet(() ->
+                "The file `data/"
+                    + written
+                    + "`"
+                    + presence(queries.namedFile(design, written).orElse("")));
     return new HoverDoc(
         "\"" + written + "\"", summary, List.of(), Optional.empty(), List.of(), List.of());
   }
@@ -506,11 +507,7 @@ final class HoverDocs {
 
   /// Ends the sentence about a file with what the compile captured at its path.
   private String presence(String file) {
-    boolean present =
-        result.inputs().orElse(List.of()).stream()
-            .anyMatch(
-                i -> i.kind().equals("data") && i.digest().isPresent() && i.path().equals(file));
-    return present ? ", which the lowerer reads." : ", which does not exist.";
+    return queries.captured(file) ? ", which the lowerer reads." : ", which does not exist.";
   }
 
   /// An element's name in its header: its kind, and its cells when they are known.

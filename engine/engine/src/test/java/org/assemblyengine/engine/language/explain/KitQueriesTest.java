@@ -133,6 +133,65 @@ class KitQueriesTest {
     assertEquals(List.of(), hover("brace a { wi|de = 1 }"));
   }
 
+  @Test
+  void definitionLeadsFromAUseToTheFirstDeclarationAndNowhereFromADeclaration() {
+    String kit = KIT + "section s { rows = [ \"d.d\" ] }";
+    assertEquals(List.of("deck"), definition(kit.replace("d = deck", "d = de|ck")));
+    assertEquals(List.of("rail"), definition(kit.replace("role = rail", "role = ra|il")));
+    assertEquals(List.of("web"), definition(kit.replace("w = web", "w = we|b")));
+    assertEquals(List.of("post"), definition(kit.replace("else = post", "else = po|st")));
+    assertEquals(List.of("d"), definition(kit.replace("\"d.d\"", "\"d.|d\"")));
+    assertEquals(List.of(), definition(kit.replace("\"d.d\"", "\"d|.d\"")));
+    assertEquals(List.of(), definition(kit.replace("brace web", "brace we|b")));
+    assertEquals(List.of(), definition(kit.replace("role = rail", "role = no|ne")));
+    // A repeated name leads to the first.
+    assertEquals(
+        List.of(kit.indexOf("post")),
+        starts(kit.replace("else = post", "else = po|st") + "\npart post { cells = [] }"));
+  }
+
+  @Test
+  void referencesAreTheUsesInTheOrderOfTheFile() {
+    String kit = KIT + "section s { rows = [ \"d.d\" ] }";
+    int row = kit.indexOf("\"d.d\"");
+    int key = kit.indexOf("d = deck");
+    for (String marked :
+        List.of(kit.replace("d = deck", "|d = deck"), kit.replace("\"d.d\"", "\"d.|d\""))) {
+      assertEquals(
+          List.of(key, row + 1, row + 3), references(marked, EditorQuery.Declaration.INCLUDE));
+      assertEquals(List.of(row + 1, row + 3), references(marked, EditorQuery.Declaration.OMIT));
+    }
+    assertEquals(
+        List.of(kit.indexOf("rail ="), kit.indexOf("rail }")),
+        references(kit.replace("role = rail", "role = ra|il"), EditorQuery.Declaration.INCLUDE));
+    assertEquals(
+        List.of(), references(kit.replace("version", "vers|ion"), EditorQuery.Declaration.INCLUDE));
+  }
+
+  /// The words a definition at the cursor leads to.
+  private static List<String> definition(String marked) {
+    var cursor = new Marked(marked);
+    var result = result(cursor.text(), metadata());
+    return new EditorQueries(result)
+        .definition(PATH, cursor.offset()).stream()
+            .map(range -> cursor.text().substring(range.start(), range.end()))
+            .toList();
+  }
+
+  private static List<Integer> starts(String marked) {
+    var cursor = new Marked(marked);
+    var result = result(cursor.text(), metadata());
+    return new EditorQueries(result)
+        .definition(PATH, cursor.offset()).stream().map(EditorQuery.Range::start).toList();
+  }
+
+  private static List<Integer> references(String marked, EditorQuery.Declaration include) {
+    var cursor = new Marked(marked);
+    var result = result(cursor.text(), metadata());
+    return new EditorQueries(result)
+        .references(PATH, cursor.offset(), include).stream().map(EditorQuery.Range::start).toList();
+  }
+
   /// The title of the hover at the cursor, and then each item of its sections after its heading.
   /// The keys an entry lists are left out.
   private static List<String> hover(String marked) {

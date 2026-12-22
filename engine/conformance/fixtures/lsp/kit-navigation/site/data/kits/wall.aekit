@@ -1,0 +1,42 @@
+kit wall {
+  version = 1
+  roles = {
+    deck = "minecraft:stone"
+    rail = "minecraft:oak_fence"
+  }
+  legend = {
+    d = deck
+    r = rail
+    w = web
+  }
+}
+
+brace web {
+  flat = "minecraft:stone"
+  gentle = "minecraft:stone"
+  diagonal = "minecraft:stone"
+  steep = "minecraft:stone"
+}
+
+section walk {
+  bay = 1
+  at = [0, 0]
+  rows = [
+    "r.dr",
+    "dwwd"
+  ]
+}
+
+part post {
+  cells = [
+    { at = [0, 0, 0] role = rail },
+    { at = [0, 1, 0] role = rail }
+  ]
+}
+
+part arm {
+  cells = [
+    { at = [0, 0, 0] role = deck }
+  ]
+  else = post
+}

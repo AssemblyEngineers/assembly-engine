@@ -144,6 +144,12 @@ final class EditorProjection {
 
   /// Converts code-point offsets through the retained text to LSP positions.
   JsonObject range(EditorQuery.Range range) {
+    // The start of a file is the same position in any text, and the compile need not hold that of a
+    // file a location leads to.
+    if (range.end() == 0) {
+      JsonObject start = position(new Position(0, 0));
+      return new JsonObject(Map.of("start", start, "end", start));
+    }
     String source = source(range.path());
     var positions = new SourcePositions(source, encoding);
     int start = source.offsetByCodePoints(0, range.start());

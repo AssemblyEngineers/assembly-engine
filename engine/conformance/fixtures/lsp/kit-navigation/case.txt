@@ -1,0 +1,11 @@
+This case verifies `R-LSP-186`, `R-LSP-187` and `R-LSP-188`.
+
+Definition from the string of a raw data member that names a kit leads to the start of that file, in
+the site and in a locked library. A member whose kit is not there, and one whose data file is no kit,
+lead nowhere.
+
+In the open kit, definition leads from a role or a brace in `legend` and from the `role` of a cell to
+the key or the entry's name that declares it, from an `else` to the part, and from a letter in a row
+to its key in `legend`. It leads nowhere from a declaration, an empty cell or a key of an entry.
+References are the uses in the order of the file, with the declaration when it is asked for, and are
+the same from the declaration and from a use. A section has a name that nothing refers to.

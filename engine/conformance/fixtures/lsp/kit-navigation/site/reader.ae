@@ -1,0 +1,31 @@
+reader tablet {
+  at = {
+    min = [2, 0, 2]
+    max = [3, 0, 2]
+  }
+  data = "kits/wall.aekit"
+}
+
+reader slate {
+  at = {
+    min = [6, 0, 2]
+    max = [7, 0, 2]
+  }
+  data = "fixture.halls:kits/deck.aekit"
+}
+
+reader scroll {
+  at = {
+    min = [10, 0, 2]
+    max = [11, 0, 2]
+  }
+  data = "kits/absent.aekit"
+}
+
+reader ledger {
+  at = {
+    min = [14, 0, 2]
+    max = [15, 0, 2]
+  }
+  data = "heights.json"
+}

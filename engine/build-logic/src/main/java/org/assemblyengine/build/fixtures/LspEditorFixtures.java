@@ -9,6 +9,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
@@ -131,15 +132,76 @@ final class LspEditorFixtures {
             kit.hover(cursor)
                 .map(said -> titled(text, said.head(), said.start(), said.end()))
                 .orElseGet(JSON::nullNode);
+        case "textDocument/definition" -> places(path, text, kit.definition(cursor));
+        case "textDocument/references" ->
+            places(
+                path,
+                text,
+                kit.references(
+                    cursor, params.path("context").path("includeDeclaration").asBoolean()));
         default -> throw new IOException("unsupported kit fixture method " + method);
       };
     }
     return switch (method) {
       case "textDocument/completion" -> completion(text, cursor);
       case "textDocument/hover" -> hover(text, cursor);
-      case "textDocument/definition", "textDocument/references" -> navigate(request, path, cursor);
+      case "textDocument/definition" -> {
+        Optional<JsonNode> kit = namedKit(path, cursor);
+        yield kit.isPresent() ? kit.get() : navigate(request, path, cursor);
+      }
+      case "textDocument/references" -> navigate(request, path, cursor);
       default -> throw new IOException("unsupported editor fixture method " + method);
     };
+  }
+
+  private JsonNode places(String path, String text, List<KitEditorFixtures.Place> places) {
+    var locations = JSON.createArrayNode();
+    for (KitEditorFixtures.Place place : places) {
+      var location = locations.addObject().put("uri", URI + path);
+      location.set("range", span(text, place.start(), place.end()));
+    }
+    return locations;
+  }
+
+  /// The start of the kit that the string of the data member at the cursor names, when the file is
+  /// there: a locked library's by its id, and otherwise one under the `data/` of the design's
+  /// owner.
+  private Optional<JsonNode> namedKit(String path, int cursor) throws IOException {
+    for (Block block : blocks()) {
+      Kind kind = kinds.get(block.kind());
+      if (kind == null || !block.path().equals(path)) continue;
+      int[] text = block.text().codePoints().toArray();
+      for (Ebnf.Symbol member : Language.all(block.node(), "member")) {
+        String name = Language.spelling(text, Language.all(member, "Name").getFirst());
+        List<Ebnf.Symbol> strings = Language.all(member, "String");
+        if (!"DATA_FILE".equals(kind.members().get(name))
+            || strings.size() != 1
+            || !contains(block, strings.getFirst(), cursor)) continue;
+        String written = JSON.readTree(Language.spelling(text, strings.getFirst())).asString();
+        if (!LspFixtures.isKit(written)) continue;
+        Optional<String> file = named(path, written);
+        if (file.isPresent() && Files.isRegularFile(site.resolve(file.get()))) {
+          var locations = JSON.createArrayNode();
+          var location = locations.addObject().put("uri", URI + file.get());
+          location.set("range", span("", 0, 0));
+          return Optional.of(locations);
+        }
+        return Optional.of(JSON.createArrayNode());
+      }
+    }
+    return Optional.empty();
+  }
+
+  private Optional<String> named(String path, String written) throws IOException {
+    int colon = written.indexOf(':');
+    if (colon < 0) return Optional.of(dataPath(path, written));
+    JsonNode digest =
+        JSON.readTree(Files.readAllBytes(site.resolve("ae.lock")))
+            .path("libraries")
+            .path(written.substring(0, colon));
+    if (digest.isMissingNode()) return Optional.empty();
+    String digits = digest.asString().substring("sha256:".length());
+    return Optional.of(LIBRARIES + digits + "/data/" + written.substring(colon + 1));
   }
 
   /// Names data inputs through registered data-file members, including files absent from disk.

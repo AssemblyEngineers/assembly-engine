@@ -200,6 +200,39 @@ final class KitEditorFixtures {
         .filter(said -> !said.head().equals("part"));
   }
 
+  /// A range of characters.
+  record Place(int start, int end) {}
+
+  /// The declaration of the name used at a character offset.
+  List<Place> definition(int cursor) {
+    List<Use> uses = uses();
+    return nameAt(uses, cursor)
+        .filter(use -> !use.declares())
+        .map(use ->
+            uses.stream()
+                .filter(other -> other.declares() && other.name().equals(use.name()))
+                .map(other -> new Place(other.start(), other.end()))
+                .toList())
+        .orElse(List.of());
+  }
+
+  /// The uses of the name at a character offset, with its declaration when asked.
+  List<Place> references(int cursor, boolean declaration) {
+    List<Use> uses = uses();
+    return nameAt(uses, cursor)
+        .map(found ->
+            uses.stream()
+                .filter(other -> other.name().equals(found.name()))
+                .filter(other -> declaration || !other.declares())
+                .map(other -> new Place(other.start(), other.end()))
+                .toList())
+        .orElse(List.of());
+  }
+
+  private static Optional<Use> nameAt(List<Use> uses, int cursor) {
+    return uses.stream().filter(use -> use.start() <= cursor && cursor < use.end()).findFirst();
+  }
+
   private static boolean on(Token token, int cursor) {
     return token.start() <= cursor && cursor < token.end();
   }

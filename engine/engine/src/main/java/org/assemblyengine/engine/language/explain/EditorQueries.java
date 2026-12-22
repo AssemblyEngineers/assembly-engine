@@ -19,6 +19,7 @@ import org.assemblyengine.engine.language.BuiltIn;
 import org.assemblyengine.engine.language.CanonicalText;
 import org.assemblyengine.engine.language.Formatter;
 import org.assemblyengine.engine.language.Language;
+import org.assemblyengine.engine.language.LibraryPath;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Block;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Document;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Member;
@@ -612,19 +613,69 @@ public final class EditorQueries {
   /// Returns the unique declaration for a typed element reference, or the definition of a local
   /// name.
   public List<EditorQuery.Range> definition(String path, int offset) {
+    if (result.kits().containsKey(path)) return new KitQueries(this, path).definition(offset);
     Optional<LocalNameQueries.Selected> local = LocalNameQueries.selected(this, path, offset);
     if (local.isPresent()) return LocalNameQueries.definition(local.orElseThrow());
     Optional<Declaration> declaration = selected(path, offset, EditorQuery.Declaration.OMIT);
     return declaration
         .map(value ->
             List.of(range(value.path(), value.block().kind().start(), value.block().end())))
-        .orElse(List.of());
+        .orElseGet(() -> namedKit(path, offset));
+  }
+
+  /// The start of the kit that the string of a raw data member at an offset names, when the compile
+  /// read a file there.
+  private List<EditorQuery.Range> namedKit(String path, int offset) {
+    Document document = documents.get(path);
+    if (document == null) return List.of();
+    return document.blocks().stream()
+        .flatMap(block -> {
+          Map<String, String> fields = members(path, block);
+          return block.members().stream()
+              .filter(member -> "DATA_FILE".equals(fields.get(member.name().spelling())))
+              .filter(member -> member.value().size() == 1)
+              .map(member -> member.value().getFirst());
+        })
+        .filter(token -> token.start() <= offset && offset < token.end())
+        .filter(EditorQueries::completeString)
+        .map(EditorQueries::string)
+        .filter(Formatter::isKit)
+        .flatMap(written -> namedFile(path, written).stream())
+        .filter(this::captured)
+        .map(file -> range(file, 0, 0))
+        .toList();
+  }
+
+  /// The file that the string of a data member names, relative to the site: a locked library's by
+  /// the library's id, and otherwise one under the `data/` of the site or library whose design file
+  /// holds the member. Empty for an id the lock does not name.
+  Optional<String> namedFile(String design, String written) {
+    Optional<LibraryPath> named = LibraryPath.read(written);
+    if (named.isPresent()) {
+      LibraryPath library = named.orElseThrow();
+      return result
+          .metadata()
+          .map(metadata -> metadata.libraryIds().get(library.library()))
+          .flatMap(library::file);
+    }
+    String owner = library(design).map(directory -> directory + "/").orElse("");
+    return Optional.of(owner + "data/" + written);
+  }
+
+  /// Whether the compile captured a data file at a path.
+  boolean captured(String file) {
+    return result.inputs().orElse(List.of()).stream()
+        .anyMatch(input ->
+            input.kind().equals("data") && input.digest().isPresent() && input.path().equals(file));
   }
 
   /// Returns all typed references to the selected unambiguous declaration, or every value of the
   /// selected local name within its element.
   public List<EditorQuery.Range> references(
       String path, int offset, EditorQuery.Declaration include) {
+    if (result.kits().containsKey(path)) {
+      return new KitQueries(this, path).references(offset, include);
+    }
     Optional<LocalNameQueries.Selected> local = LocalNameQueries.selected(this, path, offset);
     if (local.isPresent()) return LocalNameQueries.references(local.orElseThrow(), include);
     Optional<Declaration> selected = selected(path, offset, EditorQuery.Declaration.INCLUDE);

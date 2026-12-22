@@ -55,10 +55,45 @@ final class KitQueries {
         }
       }
     }
+    return nameAt(offset).flatMap(this::nameHover);
+  }
+
+  /// The declaration of the role, brace, part or letter used at an offset.
+  List<EditorQuery.Range> definition(int offset) {
+    Optional<Occurrence> use = nameAt(offset).filter(found -> !found.declaration());
+    return use.map(found ->
+            occurrences(found, EditorQuery.Declaration.INCLUDE).stream()
+                .filter(Occurrence::declaration)
+                .map(this::range)
+                .toList())
+        .orElse(List.of());
+  }
+
+  /// The uses of the name at an offset in the order of the file, with its declaration when asked.
+  /// The answer is the same from the declaration and from a use.
+  List<EditorQuery.Range> references(int offset, EditorQuery.Declaration include) {
+    return nameAt(offset)
+        .map(found -> occurrences(found, include).stream().map(this::range).toList())
+        .orElse(List.of());
+  }
+
+  private Optional<Occurrence> nameAt(int offset) {
     return outline.occurrences().stream()
         .filter(occurrence -> occurrence.start() <= offset && offset < occurrence.end())
-        .findFirst()
-        .flatMap(this::nameHover);
+        .findFirst();
+  }
+
+  /// Where the name of an occurrence is written, with its declaration or without.
+  private List<Occurrence> occurrences(Occurrence of, EditorQuery.Declaration include) {
+    return outline.occurrences().stream()
+        .filter(occurrence -> occurrence.name().equals(of.name()))
+        .filter(
+            occurrence -> include == EditorQuery.Declaration.INCLUDE || !occurrence.declaration())
+        .toList();
+  }
+
+  private EditorQuery.Range range(Occurrence occurrence) {
+    return new EditorQuery.Range(path, occurrence.start(), occurrence.end());
   }
 
   private static boolean on(Token token, int offset) {
