@@ -926,6 +926,19 @@ class CheckpointCodecTest {
     assertEquals(plain, CheckpointCodec.read(before));
   }
 
+  @Test
+  void allowedNamesOfNoProtectionAndAnEmptyListAreRefused() {
+    var box = new EditorResult.Box(SITE_ORIGIN, SITE_ORIGIN, SITE_ORIGIN, UNIT, UNIT, UNIT);
+
+    for (var allows : List.of(Map.of("shell", Set.of("shaft")), Map.of("bore", Set.<String>of()))) {
+      var encoded = CheckpointCodec.write(constraintsSnapshot(box, allows));
+
+      var refused =
+          assertThrows(IllegalArgumentException.class, () -> CheckpointCodec.read(encoded));
+      assertEquals("invalid allowed names", refused.getMessage());
+    }
+  }
+
   private static BoundSnapshot constraintsSnapshot(
       EditorResult.Box box, Map<String, Set<String>> allows) {
     var constraints =

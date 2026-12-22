@@ -76,6 +76,35 @@ class JobsPinnedConformanceTest {
     }
   }
 
+  /// The solver takes the first box it is given, which would be the allowing protection's if the
+  /// compile's `allows` did not reach the job.
+  @Test
+  void aSolverOfAnAllowedElementIsNotGivenTheProtectionThatAllowsIt() throws Exception {
+    var generation = generation("a");
+    generation.put("bounds", value("[[0,0,0],[3,1,1]]"));
+    var transport = TransportJobSite.install(site, WorkerListFixtures.Variant.GENERATION);
+    installRegistry();
+    // By name, "bore" comes before the "guard" that the generation writes.
+    Files.writeString(
+        site.resolve("bore.ae"),
+        "protection bore { box = { min = [2, 0, 0] max = [3, 1, 1] } allows = [rail] }\n");
+    JsonObject checkpoint = TransportJobSite.transfer(capture(generation));
+
+    String prior = System.setProperty(MODE_PROPERTY, "pinned");
+    try (var job = transport.worker(transport.retained(checkpoint), "inspect", "rail")) {
+      job.start(START);
+      job.awaitIdle();
+      checkPinnedResult(job, RESULT, checkpoint, expected(generation));
+    } finally {
+      if (prior == null) System.clearProperty(MODE_PROPERTY);
+      else System.setProperty(MODE_PROPERTY, prior);
+    }
+
+    var recorded =
+        (JsonObject) ((ReadResult.Accepted) CanonicalJson.readValue(context(checkpoint))).value();
+    assertEquals(generation.get("protections"), recorded.members().get("protections"));
+  }
+
   /// Both solves must report the original generation even after the replacement is bound.
   private record PinnedCase(
       Map<String, JsonValue> original, Map<String, JsonValue> replacement, String summary) {}
@@ -167,14 +196,14 @@ class JobsPinnedConformanceTest {
     for (String line :
         Files.readAllLines(TransportJobSite.FIXTURES.resolve("base/" + name + ".generation"))) {
       int split = line.indexOf('=');
-      values.put(
-          line.substring(VALUE_START, split),
-          ((ReadResult.Accepted)
-                  CanonicalJson.readValue(
-                      line.substring(split + 1).getBytes(StandardCharsets.UTF_8)))
-              .value());
+      values.put(line.substring(VALUE_START, split), value(line.substring(split + 1)));
     }
     return values;
+  }
+
+  private static JsonValue value(String json) {
+    return ((ReadResult.Accepted) CanonicalJson.readValue(json.getBytes(StandardCharsets.UTF_8)))
+        .value();
   }
 
   private EditorInputs install(Map<String, JsonValue> generation, String registry)

@@ -1,5 +1,5 @@
 `well` lets `post` and `stake` through, and `annex`, which shares cells with it, lets only `post`
 through. `post` is planned inside `well`. `floor`, which neither names, gets no cells, and so
-does `stake`, one of whose protections does not name it. The protections file lists `shed`
-alone, the one protection without `allows`. Verifies `R-ALLOW-3`, `R-ALLOW-4`, `R-ALLOW-5`,
-`R-ALLOW-6`.
+does `stake`, one of whose protections does not name it. The protections file lists `shed` and
+`attic`, the two protections without `allows`, by their corners and not their names. Verifies
+`R-ALLOW-3`, `R-ALLOW-4`, `R-ALLOW-5`, `R-ALLOW-6`.
