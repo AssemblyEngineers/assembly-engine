@@ -236,6 +236,12 @@ model hash, at its path relative to the site inside the library's directory. The
 bytes and neither the id nor the path, so a new version of a library that keeps the bytes of a file
 leaves the elements that name it current, and one that changes them makes those elements stale.
 
+An applied plan is out of date once the lock no longer names the library directory that a file of its
+`data_files` lies in, whether or not that directory is still on disk: `ae check` answers `AE6010`
+`designs_changed`, as it does when a site's own data file changes. The plan holds paths and not ids,
+so a lock that only exchanges the ids of two libraries it still names is not noticed until the site
+is planned again.
+
 `R-LIBFILE-5`. A kit named in this form is read and judged as any other, and its findings are placed
 in the library's file.
 
