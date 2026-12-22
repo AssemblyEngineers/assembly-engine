@@ -138,15 +138,17 @@ text included, without starting a job or writing a file. It accepts omitted para
 with an optional string `snapshot`, and any other params give `Invalid params`. Its guards are
 those of `ae/job/start`, in the same order: a compile stopped at its time limit gives
 `Compile stopped`, and a snapshot other than the retained one, no retained snapshot, or a
-capture that lacks what a solver reads gives `Content modified`. It does not wait for a running
-job.
+capture that lacks what a solver reads gives `Content modified`, the last only when no finding of
+the compile stops a run. A file that cannot be read gives `Listing failed`. It does not wait for a
+running job.
 
 The result holds the `snapshot` it is of, `pending` and `refused`. `pending` has the elements in
 the order a run solves them, each with its kind, the first finding that makes it pending and,
 when exactly one solver lists its kind, that solver and its component. `refused` has the
 findings a run would refuse with before its first job, and is empty when the run would start.
-A finding has no cells. `pending` is null when the compile lowered nothing, as when the session
-has no stored files selected, so that what is pending is not known. See the
+A finding has no cells. `pending` is null when what is pending is not known, as when the compile
+lowered nothing because the session has no stored files selected, the snapshot is of another
+dimension or an error stops the compile. See the
 [result schema](../../../../contracts/schemas/serve-pending-solves.schema.json) and the
 [rules for listing a run](../solve-stale/README.md#listing-a-run-before-it-starts).
 
