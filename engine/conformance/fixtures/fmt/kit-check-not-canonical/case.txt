@@ -1,0 +1,2 @@
+`ae fmt --check` refuses a kit that is not in canonical form with its `AE1002`, placed at the whole
+file, and writes nothing (R-FMT-3).

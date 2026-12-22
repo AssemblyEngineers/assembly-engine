@@ -1,1 +1,2 @@
-`fmt` works on the current directory and takes no path, so a path is a usage error with exit status 2.
+`fmt` takes files and its one flag, `--check`, once, so the flag a second time is a usage error with
+exit status 2.

@@ -1,0 +1,2 @@
+`ae fmt --help` prints the help of `ae fmt`, which names the files it takes (R-HELP-1, R-HELP-2,
+R-FMT-4).

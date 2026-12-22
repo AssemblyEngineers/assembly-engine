@@ -40,6 +40,38 @@ prints a fault line on standard error, and a command that finishes prints
 A finding line is `code kind [at place]: message`, where the kind is the cause and the place is
 `path:line:column`, or the path alone for a whole file.
 
+## Files and forms
+
+`R-FMT-1`. A run of `ae fmt` with no file argument formats `site.ae`, the design files of the site
+and each regular file under the site's `data/` directory whose name ends in `.aekit`, `data/solved/`
+and `data/stores/` included, whether or not a member of an element names it. A link is not followed,
+so a kit that is a link, or that lies behind one, is left alone. Nothing under `.ae/` is read or
+written, since a locked library's files are fixed by its digest.
+
+`R-FMT-2`. A design file is written in the canonical form of a design file, and a kit in that of a
+kit (`R-KIT-21` of the [kit fixtures](../kits/README.md)). The run reads no registry, extension or
+lock. A design file with a syntax finding, and a kit that is not UTF-8 or does not match the
+grammar, has no canonical form. One such file refuses the run with its findings, and nothing is
+written. A kit with any other finding, a number outside its range among them, is formatted.
+
+`R-FMT-3`. Files are read in ascending code point order of their paths relative to the site, design
+files and kits together. `total` and `files` count both, `rewritten` lists the paths written, and
+`--check` gives each file that is not in canonical form its `AE1002`.
+
+`R-FMT-4`. `ae fmt [--check] [<file>...]` with one or more files reads and formats only those, each
+once, in the order of `R-FMT-3`. `--check` can stand before, between or after them. A file is named
+by the path the run with no file argument lists it by: relative to the site, with `/` between
+segments and no `.` or `..` segment. An argument that is no such path is the usage error
+`AE1003 invalid_value`, found before any event, and nothing is written.
+
+`R-FMT-5`. The language server formats a document whose URI's path ends in `.aekit` in the canonical
+form of a kit, from the text the client holds open. It does so for a kit that is a data file of the
+site or of a locked library. A kit that is not open, or does not have a canonical form, gets no
+edit: the first is `-32602` and the second an empty list. An open kit is no source of a compile. A
+change to it starts none, and the findings of the kit are of its saved file and are published with
+no version. Every other request for a kit is answered as for a document the server does not read.
+After a parse error the text of an open kit is asked for again, as that of any open document is.
+
 ## Help
 
 The `help-` cases pin help, which every command shares (`R-HELP-1` to

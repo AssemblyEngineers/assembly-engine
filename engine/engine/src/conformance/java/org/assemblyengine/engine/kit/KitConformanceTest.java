@@ -26,6 +26,8 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.language.CanonicalText;
+import org.assemblyengine.engine.language.Formatter;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.sync.protocol.Parsed;
 import org.assemblyengine.sync.protocol.Registry;
@@ -35,11 +37,13 @@ import org.junit.jupiter.api.TestFactory;
 
 /// Runs every case under `engine/conformance/fixtures/kits` through the kit reader: its findings,
 /// or the kit as `kit.json` shows it, and the same answer from a second reading under another
-/// default locale. The cases are found by listing the directory. A case's `canonical.aekit` is not
-/// checked here, because the reader writes no canonical form.
+/// default locale. The cases are found by listing the directory. Each case's kit also formats to
+/// its `canonical.aekit`, or to its own bytes without one.
 class KitConformanceTest {
   private static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"), "kits");
   private static final String KIT = "kit.aekit";
+  // The one case whose kit does not match the grammar, so that it has no canonical form.
+  private static final String UNMATCHED = "syntax";
 
   @TestFactory
   Stream<DynamicTest> everyCase() throws IOException {
@@ -73,6 +77,23 @@ class KitConformanceTest {
     }
 
     assertEquals(read, underOtherLocale(() -> KitReader.read(KIT, bytes, registry)));
+    assertCanonicalForm(directory, bytes);
+  }
+
+  private static void assertCanonicalForm(Path directory, byte[] bytes) throws IOException {
+    Outcome<CanonicalText> formatted = Formatter.format(KIT, bytes);
+    if (directory.getFileName().toString().equals(UNMATCHED)) {
+      assertInstanceOf(Outcome.Refused.class, formatted, "a kit that matches no grammar");
+      return;
+    }
+
+    Path canonical = directory.resolve("canonical.aekit");
+    Path expected = Files.exists(canonical) ? canonical : directory.resolve(KIT);
+    var done = assertInstanceOf(Outcome.Done.class, formatted, "the kit has a canonical form");
+    assertEquals(
+        Files.readString(expected, StandardCharsets.UTF_8),
+        ((CanonicalText) done.value()).text(),
+        "the canonical form");
   }
 
   /// A kit's answer must not depend on how the machine writes letters and digits.

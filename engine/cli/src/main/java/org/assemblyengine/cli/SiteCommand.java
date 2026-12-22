@@ -42,6 +42,12 @@ sealed interface SiteCommand
     return Optional.empty();
   }
 
+  /// The cause of a usage error that only the files of the site show, once the line has parsed and
+  /// before any event, or empty when there is none.
+  default Optional<UsageCause> siteUsage(Path site) {
+    return Optional.empty();
+  }
+
   /// The part of a command that calls the engine, after the command's started event.
   @FunctionalInterface
   interface Attempt {

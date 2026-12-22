@@ -236,6 +236,41 @@ class FormatterTest {
   }
 
   @Test
+  void aSectionKeepsOneRowToALineInAKit() {
+    String source = "section deck { rows = [\"ab\", \"cd\"] other = [\"ab\"] }";
+
+    assertEquals(
+        "section deck {\n  rows = [\n    \"ab\",\n    \"cd\"\n  ]\n  other = [\"ab\"]\n}\n",
+        formatted("data/deck.aekit", source));
+    assertEquals(
+        "section deck {\n  rows = [\"ab\", \"cd\"]\n  other = [\"ab\"]\n}\n",
+        formatted("deck.ae", source));
+  }
+
+  @Test
+  void onlyTheRowsMemberOfASectionKeepsOneRowToALine() {
+    assertEquals(
+        "kit k {\n  rows = [\"ab\"]\n}\n", formatted("k.aekit", "kit k { rows = [\"ab\"] }"));
+    assertEquals(
+        "section s {\n  deep = { rows = [\"ab\"] }\n}\n",
+        formatted("k.aekit", "section s { deep = { rows = [\"ab\"] } }"));
+    assertEquals("section s {\n  rows = []\n}\n", formatted("k.aekit", "section s { rows = [] }"));
+  }
+
+  @Test
+  void aKitWithANumberOutOfRangeHasACanonicalFormAndADesignFileHasNone() {
+    String source = "a b {m=9223372036854775808}";
+
+    assertEquals("a b {\n  m = 9223372036854775808\n}\n", formatted("k.aekit", source));
+    assertEquals("integer_out_of_range 1:8", refused(source));
+  }
+
+  private static String formatted(String path, String source) {
+    var outcome = Formatter.format(path, source.getBytes(StandardCharsets.UTF_8));
+    return ((CanonicalText) assertInstanceOf(Outcome.Done.class, outcome).value()).text();
+  }
+
+  @Test
   void formattingTwiceChangesNothing() {
     String once = canonical("a b {m={n=[1,2]}\n# c\n o = \"x\"}\n\n\nc d {}");
 

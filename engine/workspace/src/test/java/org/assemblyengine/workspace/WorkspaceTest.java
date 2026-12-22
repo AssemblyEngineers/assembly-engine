@@ -356,6 +356,61 @@ class WorkspaceTest {
     }
   }
 
+  @Test
+  void anOpenKitIsNoSourceOfACompile() throws Exception {
+    String kit = "data/wall.aekit";
+    try (var workspace = new Workspace(site, NOTHING_STORED, threads(), ready -> {})) {
+      workspace.open("floor.ae", floor(4));
+      workspace.start();
+      Workspace.Stage first = workspace.currentView().get(10, TimeUnit.SECONDS).stage();
+
+      workspace.open(kit, new OpenBuffers.Buffer(1, "section a {}"));
+      workspace.change(kit, new OpenBuffers.Buffer(2, "section b {}"));
+      workspace.save(kit);
+
+      assertEquals("section b {}", workspace.buffer(kit).orElseThrow().text());
+      assertEquals(first, workspace.view().stage());
+
+      workspace.close(kit);
+
+      assertEquals(Optional.empty(), workspace.buffer(kit));
+      assertEquals(first, workspace.view().stage());
+
+      // The next compile has no version of the kit that is open when it starts.
+      workspace.open(kit, new OpenBuffers.Buffer(1, "section a {}"));
+      workspace.save("floor.ae");
+
+      assertEquals(Map.of("floor.ae", 4), workspace.current().get(10, TimeUnit.SECONDS).versions());
+    }
+  }
+
+  @Test
+  void aKitsTextCanBeTheLastAResynchronizationWaitsFor() throws Exception {
+    String kit = "data/wall.aekit";
+    try (var workspace = new Workspace(site, NOTHING_STORED, threads(), ready -> {})) {
+      workspace.open(kit, new OpenBuffers.Buffer(1, "section a {}"));
+      workspace.start();
+      workspace.current().get(10, TimeUnit.SECONDS);
+
+      workspace.resynchronize();
+      assertTrue(workspace.resynchronizing());
+      workspace.change(kit, new OpenBuffers.Buffer(2, "section b {}"));
+      assertFalse(workspace.resynchronizing());
+      assertEquals(2, compile(workspace));
+
+      workspace.resynchronize();
+      workspace.close(kit);
+      assertFalse(workspace.resynchronizing());
+      assertEquals(3, compile(workspace));
+    }
+  }
+
+  /// The number of the compile the workspace answers from next.
+  private static int compile(Workspace workspace) throws Exception {
+    var view = workspace.currentView().get(10, TimeUnit.SECONDS);
+    return ((Workspace.Ready) view.stage()).compile();
+  }
+
   // Restarts and the blocked identity.
 
   /// A publisher that records each start with its identity, each compile handed on, and an unblock,

@@ -1,6 +1,8 @@
 package org.assemblyengine.engine.language.syntax;
 
 import java.util.List;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.engine.language.syntax.Syntax.Comment;
@@ -66,6 +68,19 @@ public final class Canonical {
 
   /// The canonical text of a file, which is empty for a file with no blocks and no comments.
   public static String of(Syntax.FileTree tree) {
+    return file(tree, _ -> Set.of());
+  }
+
+  /// The canonical text of a kit file, which is that of a design file except for the `rows` list of
+  /// a `section` entry: its rows are a picture, so a list that holds any takes a line for each,
+  /// whatever its width.
+  public static String ofKit(Syntax.FileTree tree) {
+    return file(tree, block -> block.type().text().equals("section") ? Set.of("rows") : Set.of());
+  }
+
+  /// The text of a file, where `pictures` names the members of each block whose lists take a line
+  /// for each item.
+  private static String file(Syntax.FileTree tree, Function<Block, Set<String>> pictures) {
     var out = new StringBuilder();
     var canonical = new Canonical(LongLists.BREAK);
     List<FileItem> items = tree.items();
@@ -74,7 +89,7 @@ public final class Canonical {
         case Comment comment -> out.append(comment.text()).append('\n');
         case Block block -> {
           out.append(block.type().text()).append(' ').append(block.name().text()).append(' ');
-          canonical.record(block.body(), 0, out);
+          canonical.record(block.body(), 0, pictures.apply(block), out);
           // A blank line separates a top-level block from whatever follows it.
           if (i < items.size() - 1) {
             out.append('\n');
@@ -130,8 +145,9 @@ public final class Canonical {
   }
 
   /// Writes a record's braces and entries on several lines, after the text that owns it has been
-  /// written on the same line, and the line feed that ends it.
-  private void record(RecordValue record, int depth, StringBuilder out) {
+  /// written on the same line, and the line feed that ends it. A member that `pictures` names, when
+  /// its value is a list that holds an item, takes a line for each one.
+  private void record(RecordValue record, int depth, Set<String> pictures, StringBuilder out) {
     if (record.entries().isEmpty()) {
       out.append("{}\n");
       return;
@@ -145,8 +161,15 @@ public final class Canonical {
         case Member member -> {
           String name = member.name().text();
           out.append(name).append(" = ");
-          // The name and the equals sign stand before a value on its line.
-          value(member.value(), new Place(depth + 1, codePoints(name) + 3, false), out);
+          if (pictures.contains(name)
+              && member.value() instanceof ListValue list
+              && !list.items().isEmpty()) {
+            lines(list, depth + 1, out);
+            out.append('\n');
+          } else {
+            // The name and the equals sign stand before a value on its line.
+            value(member.value(), new Place(depth + 1, codePoints(name) + 3, false), out);
+          }
         }
       }
     }
@@ -177,7 +200,7 @@ public final class Canonical {
     }
 
     var text = new StringBuilder();
-    record(record, place.depth(), text);
+    record(record, place.depth(), Set.of(), text);
     return text.substring(0, text.length() - 1);
   }
 

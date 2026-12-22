@@ -4,18 +4,17 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.editor.Explanation.Category;
+import org.assemblyengine.engine.language.Formatter;
 
 /// What the findings inside a kit mean for its author. A kit is no design file, so no handler that
 /// reads a design's blocks applies to one, and these say what a finding means from its cause and
 /// the name it gives. A kit that cannot be read as the grammar is explained as any file is.
 final class KitExplanations {
-  private static final String SUFFIX = ".aekit";
-
   private KitExplanations() {}
 
   /// Whether a finding is one of a kit's own that is explained here.
   static boolean explains(Finding finding, String path) {
-    return finding.code() != Code.SYNTAX && path.endsWith(SUFFIX);
+    return finding.code() != Code.SYNTAX && Formatter.isKit(path);
   }
 
   /// Explains a finding placed in a kit (`AE1004`, `AE2003`, `AE2004` and `AE2600` to `AE2604`).

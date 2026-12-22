@@ -1,0 +1,3 @@
+fmt
+data/kits/wall.aekit
+--check

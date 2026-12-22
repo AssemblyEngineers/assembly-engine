@@ -6,7 +6,10 @@ import java.io.PrintStream;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.UsageCause;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Help.Ansi;
@@ -113,15 +116,16 @@ final class Ae {
       Output output,
       Duration componentReadTimeout) {
     return switch (Invocation.parse(arguments)) {
-      case Invocation.Usage usage -> {
-        output.err().print(Lines.finding(usage.finding()) + "\n");
-        yield ExitCode.USAGE.status();
-      }
+      case Invocation.Usage usage -> refuse(output, usage.finding());
       case Invocation.Help help -> {
         output.out().print(help.text(output.help()));
         yield ExitCode.FINISHED.status();
       }
       case Invocation.Run run -> {
+        Optional<UsageCause> refused = run.command().siteUsage(site);
+        if (refused.isPresent()) {
+          yield refuse(output, refused.orElseThrow().finding());
+        }
         if (run.command() instanceof ComponentAddCommand add) {
           add.readTimeout(componentReadTimeout);
         }
@@ -130,6 +134,12 @@ final class Ae {
         yield run.command().run(site, events).status();
       }
     };
+  }
+
+  /// Writes the one line of a usage error and gives its exit status.
+  private static int refuse(Output output, Finding finding) {
+    output.err().print(Lines.finding(finding) + "\n");
+    return ExitCode.USAGE.status();
   }
 
   /// The rendering `--json` selects.

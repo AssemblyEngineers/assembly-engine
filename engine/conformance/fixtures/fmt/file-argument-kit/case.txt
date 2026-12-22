@@ -1,0 +1,2 @@
+`ae fmt` with a kit for an argument formats that kit alone: the other kit and `floor.ae` would
+change, and they stay as they were (R-FMT-4).

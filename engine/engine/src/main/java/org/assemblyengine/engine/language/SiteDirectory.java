@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.language.syntax.Utf8;
@@ -61,6 +62,20 @@ public final class SiteDirectory {
     }
 
     return Language.files(found, libraries);
+  }
+
+  /// The files a run of `ae fmt` with no file argument formats, in code point order: those
+  /// [#list(Path)] gives and every kit under the site's `data/`, the reserved directories included,
+  /// whether or not a member names it. A locked library's files are under `.ae/`, which neither
+  /// reaches.
+  public static List<String> formattable(Path site) throws EngineIoException {
+    var data = new ArrayList<String>();
+    collectData(site, "", Reserved.READ, data);
+
+    var files = new ArrayList<>(list(site));
+    data.stream().filter(Formatter::isKit).forEach(files::add);
+    files.sort(CodePointOrder.INSTANCE);
+    return List.copyOf(files);
   }
 
   /// Resolves an absolute editor document path to the identity used by capture, or refuses it.
@@ -277,9 +292,9 @@ public final class SiteDirectory {
   /// without following links below either root. A library directory itself may be a link.
   public static Data captureData(Path site, List<String> libraries) throws EngineIoException {
     var paths = new ArrayList<String>();
-    collectData(site, "", paths);
+    collectData(site, "", Reserved.SKIPPED, paths);
     for (String library : libraries) {
-      collectData(site.resolve(library), library + "/", paths);
+      collectData(site.resolve(library), library + "/", Reserved.SKIPPED, paths);
     }
 
     var bytes = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
@@ -291,10 +306,18 @@ public final class SiteDirectory {
     return new Data(bytes, solved.solved());
   }
 
+  /// Whether a walk of `data/` reads the directories reserved for solved files and private stores.
+  private enum Reserved {
+    SKIPPED,
+    READ
+  }
+
   /// Adds paths of regular files below one root's data directory.
-  private static void collectData(Path root, String prefix, List<String> paths)
+  private static void collectData(Path root, String prefix, Reserved reserved, List<String> paths)
       throws EngineIoException {
     Path data = root.resolve(Language.DATA_DIRECTORY);
+    Predicate<Path> skipped =
+        entry -> reserved == Reserved.SKIPPED && reservedChild(data, entry, prefix);
     try {
       if (!ReservedPaths.listed(root, "data")
           || !Files.isDirectory(data, LinkOption.NOFOLLOW_LINKS)) return;
@@ -304,14 +327,14 @@ public final class SiteDirectory {
             @Override
             public FileVisitResult preVisitDirectory(
                 Path directory, BasicFileAttributes attributes) {
-              return reservedChild(data, directory, prefix)
+              return skipped.test(directory)
                   ? FileVisitResult.SKIP_SUBTREE
                   : FileVisitResult.CONTINUE;
             }
 
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
-              if (attributes.isRegularFile() && !reservedChild(data, file, prefix)) {
+              if (attributes.isRegularFile() && !skipped.test(file)) {
                 paths.add(prefix + Language.DATA_DIRECTORY + "/" + relative(data, file));
               }
               return FileVisitResult.CONTINUE;
@@ -320,7 +343,7 @@ public final class SiteDirectory {
             @Override
             public FileVisitResult visitFileFailed(Path file, IOException failure)
                 throws IOException {
-              if (reservedChild(data, file, prefix) || vanished(data, file, failure)) {
+              if (skipped.test(file) || vanished(data, file, failure)) {
                 return FileVisitResult.CONTINUE;
               }
               throw new EngineIoException(

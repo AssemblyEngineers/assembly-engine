@@ -7,16 +7,30 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.syntax.Canonical;
 
-/// Writes one file in canonical form, the entry for formatting a design file. Canonical form reads
-/// no schema, so formatting loads no extension and needs no lock, and it reports no finding about
-/// what the blocks mean. Only a file with a syntax finding is refused, so a file with a problem of
-/// meaning still has a canonical form.
+/// Writes one file in canonical form, the entry for formatting a design file or a kit. Canonical
+/// form reads no schema, so formatting loads no extension and needs no lock, and it reports no
+/// finding about what the blocks mean, so a file with a problem of meaning still has a canonical
+/// form.
 public final class Formatter {
+  private static final String KIT_SUFFIX = ".aekit";
+
   private Formatter() {}
 
-  /// Formats the bytes of the file at a path relative to the site. A file that has any syntax
-  /// finding, an integer out of range included, has no canonical form.
+  /// Whether a path names a kit, which has a canonical form of its own.
+  public static boolean isKit(String path) {
+    return path.endsWith(KIT_SUFFIX);
+  }
+
+  /// Formats the bytes of the file at a path relative to the site, in the form of a kit when the
+  /// path names one. A design file that has any syntax finding, an integer out of range included,
+  /// has no canonical form. A kit needs only the grammar, so one with a number out of range has
+  /// one.
   public static Outcome<CanonicalText> format(String path, byte[] bytes) {
+    if (isKit(path)) {
+      return SourceReader.match(path, bytes)
+          .map(parsed -> new CanonicalText(Canonical.ofKit(parsed.tree())));
+    }
+
     return SourceReader.read(path, bytes)
         .map(parsed -> new CanonicalText(Canonical.of(parsed.tree())));
   }

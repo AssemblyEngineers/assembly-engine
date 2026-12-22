@@ -1,0 +1,3 @@
+`ae fmt` writes a kit whose `section` has its `rows` on one line with one row to a line, though the
+list would fit, and leaves a design file that already is canonical alone (R-FMT-1, R-FMT-2,
+R-KIT-21).

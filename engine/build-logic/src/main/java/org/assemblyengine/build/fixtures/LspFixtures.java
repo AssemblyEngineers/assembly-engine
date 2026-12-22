@@ -469,19 +469,20 @@ final class LspFixtures {
         }
         case "textDocument/didOpen" -> {
           JsonNode doc = params.path("textDocument");
-          buffers.put(
-              path(doc.path("uri").asString()),
-              new Buffer(doc.path("text").asString(), doc.path("version").asInt()));
-          stale = true;
+          String path = path(doc.path("uri").asString());
+          buffers.put(path, new Buffer(doc.path("text").asString(), doc.path("version").asInt()));
+          stale |= !isKit(path);
         }
         case "textDocument/didChange" -> change(params);
         case "textDocument/didClose" -> {
           String path = path(params.path("textDocument").path("uri").asString());
           buffers.remove(path);
           resync.remove(path);
-          stale = true;
+          stale |= !isKit(path);
         }
-        case "textDocument/didSave", "workspace/didChangeWatchedFiles" -> stale = true;
+        case "textDocument/didSave" ->
+            stale |= !isKit(path(params.path("textDocument").path("uri").asString()));
+        case "workspace/didChangeWatchedFiles" -> stale = true;
         default -> {}
       }
     }
@@ -531,7 +532,7 @@ final class LspFixtures {
       }
       buffers.put(path, new Buffer(changes.get(0).path("text").asString(), version));
       resync.remove(path);
-      stale = true;
+      stale |= !isKit(path);
     }
 
     /// Plans exactly the disk exception and accepted overlay bytes of the current version set.
@@ -544,6 +545,8 @@ final class LspFixtures {
       remove(effective);
       copy(disk, effective, CopyMode.ALL);
       for (var entry : buffers.entrySet()) {
+        // A compile reads a kit from disk, whatever an editor holds open.
+        if (isKit(entry.getKey())) continue;
         Path target = inside(effective, entry.getKey());
         if (!Files.exists(target) || validUtf8(Files.readAllBytes(target))) {
           Files.createDirectories(target.getParent());
@@ -986,6 +989,11 @@ final class LspFixtures {
       if (!uri.startsWith(URI)) {
         return error(-32602, "Invalid params");
       }
+      if (isKit(path(uri))) {
+        boolean formats =
+            method.equals("textDocument/formatting") && buffers.containsKey(path(uri));
+        return formats ? null : error(-32602, "Invalid params");
+      }
       Path document = inside(effective == null ? disk : effective, path(uri));
       if (!Files.isRegularFile(document)) {
         return error(-32602, "Invalid params");
@@ -1256,14 +1264,25 @@ final class LspFixtures {
     /// Computes canonical formatting with the grammar reader rather than a server formatter.
     private void formatting(JsonNode params, JsonNode result) throws IOException {
       String path = path(params.path("textDocument").path("uri").asString());
-      byte[] bytes = Files.readAllBytes(inside(effective == null ? disk : effective, path));
+      byte[] bytes =
+          isKit(path)
+              ? buffers.get(path).text().getBytes(StandardCharsets.UTF_8)
+              : Files.readAllBytes(inside(effective == null ? disk : effective, path));
       var parsed = contracts.language().read(path, bytes);
+      // A kit has a canonical form whenever it matches the grammar, a design file only without a
+      // finding.
+      boolean formats =
+          isKit(path) ? parsed.source().tree().isPresent() : parsed.findings().isEmpty();
       ArrayNode expected = JSON.createArrayNode();
-      if (parsed.findings().isEmpty()) {
+      if (formats) {
         String text = new String(bytes, StandardCharsets.UTF_8);
         ObjectNode edit = expected.addObject();
         edit.set("range", span(text, 0, text.length()));
-        edit.put("newText", TunedCanonical.canonical(parsed.source()).text());
+        edit.put(
+            "newText",
+            isKit(path)
+                ? TunedCanonical.kit(parsed.source())
+                : TunedCanonical.canonical(parsed.source()).text());
       }
       equal(expected, result, "canonical formatting");
     }
@@ -1518,7 +1537,7 @@ final class LspFixtures {
       }
       List<String> libraries = recordLockedInputs(records);
       recordDesignInputs(records, files, libraries);
-      for (String path : buffers.keySet()) {
+      for (String path : versions().propertyNames()) {
         input(records, "disk", path, disk);
       }
       input(records, "lock", "ae.lock", disk);
@@ -1587,7 +1606,9 @@ final class LspFixtures {
 
     private ObjectNode versions() {
       ObjectNode versions = JSON.createObjectNode();
-      buffers.forEach((path, buffer) -> versions.put(path, buffer.version()));
+      buffers.forEach((path, buffer) -> {
+        if (!isKit(path)) versions.put(path, buffer.version());
+      });
       return versions;
     }
 
@@ -1698,6 +1719,10 @@ final class LspFixtures {
 
   private static String path(String uri) {
     return uri.startsWith(URI) ? uri.substring(URI.length()) : "unsupported-uri";
+  }
+
+  private static boolean isKit(String path) {
+    return path.endsWith(".aekit");
   }
 
   private static String relative(Path root, Path file) {

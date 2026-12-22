@@ -1,0 +1,8 @@
+# The cross-section reads as one line.
+kit footway {
+  version = 1
+  roles = { deck = "minecraft:smooth_stone" parapet = "minecraft:stone_brick_wall" }
+  legend = { p = parapet d = deck }
+}
+
+section footway { bay = 1 at = [2, 1] rows = ["p...p", "ddddd"] }

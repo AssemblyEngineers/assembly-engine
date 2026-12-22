@@ -1,0 +1,6 @@
+section wall {
+  rows = [
+    "ss",
+    "ss"
+  ]
+}

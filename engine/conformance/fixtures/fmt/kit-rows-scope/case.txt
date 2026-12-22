@@ -1,0 +1,4 @@
+Only the `rows` list of a `section` entry of a kit takes a line for each item, and only when it
+holds one. An empty one, a `rows` list in another entry or inside a record, and one in a design
+file follow the ordinary rule. The kit has a number out of range, a fraction over 0 and unknown
+keys, and is formatted all the same (R-FMT-2, R-KIT-21).

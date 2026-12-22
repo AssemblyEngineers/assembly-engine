@@ -1,23 +1,51 @@
 package org.assemblyengine.cli;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.command.FormatMode;
+import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.UsageCause;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
+import picocli.CommandLine.Parameters;
 
-/// `ae fmt`: writes every file the language reads in canonical form, or with `--check` refuses when
-/// a file is not. It formats nothing when any file has a syntax finding, and it loads no extension
-/// and needs no lock. `fmt --check` refuses on a negative answer.
+/// `ae fmt`: writes the design files and kits of the site, or those named, in canonical form, or
+/// with `--check` refuses when one is not. It formats nothing when any of them has no canonical
+/// form, and it loads no extension and needs no lock. `fmt --check` refuses on a negative answer.
 @Command(
     name = "fmt",
     description = "Writes every file of the site in canonical form.",
-    preprocessor = ArgumentOrder.Arguments.class)
+    preprocessor = ArgumentOrder.FmtArguments.class)
 final class FmtCommand implements SiteCommand {
+  @Parameters(
+      arity = "0..*",
+      paramLabel = "<file>",
+      description = "A design file or kit to format alone, by its path in the site.")
+  List<String> files = new ArrayList<>();
+
   @Option(
       names = "--check",
       description = "Refuse when a file is not in canonical form, and write nothing.")
   boolean check;
+
+  /// A file that a run with no file argument would not format is a value the command does not take.
+  @Override
+  public Optional<UsageCause> siteUsage(Path site) {
+    if (files.isEmpty()) {
+      return Optional.empty();
+    }
+    try {
+      return new Engine(site).formats(files)
+          ? Optional.empty()
+          : Optional.of(UsageCause.INVALID_VALUE);
+    } catch (EngineIoException _) {
+      // The run lists the site again, reports the failure, and reads nothing the listing lacks.
+      return Optional.empty();
+    }
+  }
 
   /// Runs the command and returns how it ended, after emitting the event that says so. Progress
   /// goes out as each file is read, and nothing is written until every file has formatted, so a
@@ -32,7 +60,8 @@ final class FmtCommand implements SiteCommand {
             SiteCommand.finish(
                 events,
                 new Engine(site)
-                    .format(mode, (done, total) -> events.emit(new Event.Progress(done, total))),
+                    .format(
+                        mode, files, (done, total) -> events.emit(new Event.Progress(done, total))),
                 formatted -> new Event.Finished(formatted.files(), formatted.rewritten())));
   }
 }
