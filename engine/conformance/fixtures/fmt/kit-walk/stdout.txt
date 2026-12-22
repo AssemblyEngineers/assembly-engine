@@ -1,7 +1,5 @@
 {"command":"fmt","event":"started","mode":"rewrite"}
-{"done":1,"event":"progress","total":5}
-{"done":2,"event":"progress","total":5}
-{"done":3,"event":"progress","total":5}
-{"done":4,"event":"progress","total":5}
-{"done":5,"event":"progress","total":5}
-{"event":"finished","files":5,"rewritten":["arch.ae","data/loose.aekit","data/solved/kept.aekit","data/stores/held.aekit"]}
+{"done":1,"event":"progress","total":3}
+{"done":2,"event":"progress","total":3}
+{"done":3,"event":"progress","total":3}
+{"event":"finished","files":3,"rewritten":["arch.ae","data/loose.aekit"]}

@@ -403,9 +403,10 @@ public final class Engine {
   }
 
   /// Applies the fixes the finding catalog marks mechanical across the site's own files, in passes
-  /// until one applies none, then writes each file whose canonical form differs from its bytes. It
-  /// refuses, writing nothing, on a syntax finding of any file and on a finding of loading the lock
-  /// and its components. A locked library's files are left as they are.
+  /// until one applies none, then writes each design file whose canonical form differs from its
+  /// bytes. It refuses, writing nothing, on a syntax finding of any file and on a finding of
+  /// loading the lock and its components. A locked library's files are left as they are, and so are
+  /// kits, which [#format] writes.
   public Outcome<Fixed> fix(Progress progress) throws EngineIoException {
     return new SiteFixer(site).fix(progress);
   }
