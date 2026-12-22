@@ -120,8 +120,84 @@ class DefaultExplanationsTest {
   }
 
   private static Explanation explain(String design, Code code, Cause cause, String named) {
+    return explain(result(design), design, code, cause, named);
+  }
+
+  private static Explanation explain(
+      EditorResult result, String design, Code code, Cause cause, String named) {
     var at = new Place.Position("a.ae", 1, design.indexOf(" a ") + 2);
-    return new Explainer(result(design)).explain(new Finding.Named(code, cause, at, named));
+    return new Explainer(result).explain(new Finding.Named(code, cause, at, named));
+  }
+
+  /// The design's result with these findings of lowering and these libraries locked.
+  private static EditorResult result(
+      String design, List<EditorResult.Diagnostic> findings, Map<String, String> libraries) {
+    var plain = result(design);
+    var metadata =
+        new EditorResult.Metadata(
+            List.of(post()),
+            Map.of(),
+            List.of(),
+            List.of(),
+            EditorResult.BlockStates.NONE,
+            libraries);
+    return new EditorResult(
+        findings,
+        plain.sources(),
+        plain.registryInputs(),
+        plain.inputs(),
+        Optional.of(metadata),
+        plain.bound(),
+        plain.status());
+  }
+
+  @Test
+  void aLockedLibraryThatLacksTheElementIsToBeLockedAtAnotherVersion() {
+    String design = "post a { }";
+    var locked = result(design, List.of(), Map.of("fixture.posts", ".ae/libraries/posts"));
+
+    var explanation =
+        explain(locked, design, Code.MEMBER_DEFAULT, Cause.UNKNOWN_ELEMENT, "plain_style");
+
+    assertEquals(
+        "Lock a version of `fixture.posts` whose library declares `plain_style`, or write `left`"
+            + " and `right` on the element.",
+        explanation.steps().getFirst().text());
+  }
+
+  @Test
+  void aDependencyThroughADefaultNamesTheDefaultElement() {
+    String design = "post a { }\npost plain_style { }\n";
+    var refused =
+        new Finding.Named(
+            Code.LOWERING, Cause.REFUSED, new Place.Position("a.ae", 2, 6), "plain_style");
+    var failed =
+        result(
+            design,
+            List.of(new EditorResult.Diagnostic(refused, Finding.Standing.ERROR)),
+            Map.of());
+
+    var explanation = explain(failed, design, Code.LOWERING, Cause.DEPENDENCY, "a");
+
+    assertTrue(
+        explanation
+            .summary()
+            .startsWith("`a` cannot be lowered because it reads `plain_style`, which"),
+        explanation.summary());
+  }
+
+  @Test
+  void aCycleThroughADefaultNamesTheLoop() {
+    var explanation =
+        explain("post a { }\npost plain_style { left = a }\n", Code.LOWERING, Cause.CYCLE, "a");
+
+    assertTrue(
+        explanation
+            .summary()
+            .startsWith(
+                "`a` is in a loop of elements that read each other: `a` reads `plain_style` reads"
+                    + " `a`."),
+        explanation.summary());
   }
 
   @Test
