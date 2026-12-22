@@ -55,4 +55,4 @@ Code actions:
 
 Details:
 
-- A raw data member names a file whose bytes the lowerer reads and the model hash covers. malformed_path means the path is not made of Name segments with optional extensions. missing means the path does not identify a regular data file under the owning site or library's data directory. A directory, a link in the path, and the site's private data/stores namespace are not raw inputs. The finding names the path as written and is placed at the opening quote of the member's string.
+- A raw data member names a file whose bytes the lowerer reads and the model hash covers. malformed_path means the path is not made of Name segments with optional extensions. missing means the path does not identify a regular data file under the owning site or library's data directory. A directory, a link in the path, and the site's private data/stores namespace are not raw inputs. unreadable_kit means the file is a kit, a file whose name ends in .aekit, and has findings of its own, which are reported in the kit. The finding names the path as written and is placed at the opening quote of the member's string.
