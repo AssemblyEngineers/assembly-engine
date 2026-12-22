@@ -1,1 +1,1 @@
-A kit of version 2 has that one finding, whatever else version 1 would refuse in it. Verifies `R-KIT-8`.
+A kit that says it is of version 2 and of version 3 has a finding for each and no other, whatever else version 1 would refuse in it, the repeated key included. Verifies `R-KIT-8`.

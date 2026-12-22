@@ -2,7 +2,7 @@ kit k {
   version = 1
   version = 1
   roles = { deck = "minecraft:stone" deck = "minecraft:dirt" }
-  legend = { d = deck d = deck dd = deck }
+  legend = { d = deck d = deck dd = ghost }
   color = 4
 }
 

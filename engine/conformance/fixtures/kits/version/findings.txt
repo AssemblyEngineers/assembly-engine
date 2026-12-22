@@ -1,1 +1,2 @@
 AE2600 unsupported_version kit.aekit 2:13 later
+AE2600 unsupported_version kit.aekit 3:13 later

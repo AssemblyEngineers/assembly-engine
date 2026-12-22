@@ -36,4 +36,15 @@ part post {
     { at = [0, 0] role = "deck" },
     { at = 3 role = [deck] }
   ]
+  else = 3
+}
+
+section floor {
+  bay = 1
+  at = [9, 9]
+  rows = [
+    dd,
+    "z",
+    d
+  ]
 }

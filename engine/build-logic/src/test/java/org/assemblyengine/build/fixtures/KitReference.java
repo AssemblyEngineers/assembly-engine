@@ -249,7 +249,10 @@ final class KitReference {
     }
 
     for (Ebnf.Symbol rows : values(section.record(), "rows")) {
-      if (listed(rows, "rows", "String")) {
+      List<Ebnf.Symbol> words = unquoted(rows);
+      if (!words.isEmpty()) {
+        words.forEach(word -> fault(word.start(), "AE2004", "wrong_type", "rows"));
+      } else if (listed(rows, "rows", "String")) {
         grid(section, scalars(rows), rows.start());
       }
     }
@@ -271,6 +274,19 @@ final class KitReference {
         }
       }
     }
+  }
+
+  // The words of a list that holds nothing but strings and words, none for any other value.
+  private List<Ebnf.Symbol> unquoted(Ebnf.Symbol rows) {
+    if (!rows.name().equals("list")
+        || !ShapeSyntax.items(rows).stream().allMatch(item -> !item.all("scalar").isEmpty())) {
+      return List.of();
+    }
+
+    List<Ebnf.Symbol> items = scalars(rows);
+    return items.stream().allMatch(item -> Set.of("String", "Word").contains(item.name()))
+        ? items.stream().filter(item -> item.name().equals("Word")).toList()
+        : List.of();
   }
 
   private boolean blank(List<Ebnf.Symbol> rows) {

@@ -1,0 +1,16 @@
+kit k {}
+
+section deck {
+  bay = 1
+  at = [0, 0]
+  rows = [
+    "z"
+  ]
+}
+
+part lamp {
+  cells = [
+    { at = [0, 0, 0] },
+    { at = [0, 1, 0] role = ghost }
+  ]
+}

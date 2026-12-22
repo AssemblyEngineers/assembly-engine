@@ -19,3 +19,6 @@ AE2004 wrong_type kit.aekit 36:12 at
 AE2004 quoted_word kit.aekit 36:26 role
 AE2004 wrong_type kit.aekit 37:12 at
 AE2004 wrong_type kit.aekit 37:21 role
+AE2004 wrong_type kit.aekit 39:10 else
+AE2004 wrong_type kit.aekit 46:5 rows
+AE2004 wrong_type kit.aekit 48:5 rows

@@ -1,1 +1,1 @@
-A value of the wrong type for every key, a list with one item of the wrong type, positions with too many and too few numbers, and strings where words belong. Each has one finding and is judged no further. Verifies `R-KIT-6`.
+A value of the wrong type for every key, a list with one item of the wrong type, positions with too many and too few numbers, and strings where words belong. Each has one finding and is judged no further. Rows written without quotes have a finding at each such row, and neither the other rows nor `at` are judged. Verifies `R-KIT-6`.

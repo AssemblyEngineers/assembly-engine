@@ -1,0 +1,52 @@
+kit k {
+  version = 1
+  roles = { deck = "minecraft:stone" }
+  roles = { post = "minecraft:Stone" }
+  legend = { d = deck }
+  legend = { p = post }
+}
+
+brace deck {
+  flat = "minecraft:stone"
+  gentle = "minecraft:stone"
+  diagonal = "minecraft:stone"
+  steep = "minecraft:stone"
+}
+
+brace deck {
+  flat = "minecraft:stone"
+  gentle = "minecraft:stone"
+  diagonal = "minecraft:stone"
+  steep = "minecraft:stone"
+}
+
+section walk {
+  bay = 1
+  at = [1, 0]
+  at = [2, 0]
+  rows = [
+    "dp"
+  ]
+  rows = [
+    "ddd"
+  ]
+}
+
+part lamp {
+  cells = [
+    { at = [0, 0, 0] role = deck },
+    { at = [1, 0, 0] at = [0, 0, 0] role = deck },
+    { at = [1, 0, 0] role = deck }
+  ]
+  else = arm
+  else = lamp
+}
+
+part arm {
+  cells = []
+}
+
+part arm {
+  cells = []
+  else = arm
+}

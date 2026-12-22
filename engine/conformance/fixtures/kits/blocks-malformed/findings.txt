@@ -10,3 +10,5 @@ AE2601 malformed_block kit.aekit 12:13 minecraft:oak_log[axis=y,axis=x]
 AE2601 malformed_block kit.aekit 13:16 minecraft:oak_log[axis=y,]
 AE2601 malformed_block kit.aekit 14:15 minecraft:chest{Lock:1}
 AE2601 malformed_block kit.aekit 15:18 minecraft:oak_log[axis=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]
+AE2601 malformed_block kit.aekit 16:15 minecraft:abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefg
+AE2601 malformed_block kit.aekit 17:21 minecraft:oak_log[abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcde=y]

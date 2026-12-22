@@ -31,3 +31,18 @@ part outside {
   cells = []
   else = left
 }
+
+part first {
+  cells = []
+  else = second
+}
+
+part second {
+  cells = []
+  else = third
+}
+
+part third {
+  cells = []
+  else = first
+}

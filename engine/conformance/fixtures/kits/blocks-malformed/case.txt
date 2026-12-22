@@ -1,1 +1,1 @@
-Strings that are not block strings, block entity data and a property value of 65 characters among them. A role whose string is refused is still a role, and a block no registry is there to judge has no finding. Verifies `R-KIT-10` and `R-KIT-12`.
+Strings that are not block strings, block entity data, a property name and a value of 65 characters and an id of 257 among them. A role whose string is refused is still a role, and a block no registry is there to judge has no finding. Verifies `R-KIT-10` and `R-KIT-12`.
