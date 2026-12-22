@@ -216,7 +216,8 @@ public interface Element {
   /// @return a read-only buffer over the captured bytes for this member
   /// @throws NullPointerException when the name is null
   /// @throws IllegalArgumentException when the kind declares no member of that name and type
-  /// @throws IllegalStateException when the design left the member out
+  /// @throws IllegalStateException when the design left the member out, or when a solver or tool
+  ///   holds a solved file that is not valid
   ByteBuffer dataFile(Name member);
 
   /// The SHA-256 digest of exactly the bytes that [#dataFile(Name)] gives for the member: the whole
@@ -237,7 +238,7 @@ public interface Element {
   /// @return the digest
   /// @throws NullPointerException when the name is null
   /// @throws IllegalArgumentException when the kind declares no member of that name and type
-  /// @throws IllegalStateException when the design left the member out
+  /// @throws IllegalStateException when [#dataFile(Name)] throws it for the member
   ByteBuffer dataFileDigest(Name member);
 
   /// The digest of this element's own members: a SHA-256 digest of the text the design gives each

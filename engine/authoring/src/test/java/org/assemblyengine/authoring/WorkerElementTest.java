@@ -377,7 +377,32 @@ class WorkerElementTest {
       IllegalStateException failure =
           assertThrows(IllegalStateException.class, () -> element.dataFile(new Name("answer")));
       assertEquals("invalid solved data: answer", failure.getMessage());
+      IllegalStateException digestFailure =
+          assertThrows(
+              IllegalStateException.class, () -> element.dataFileDigest(new Name("answer")));
+      assertEquals("invalid solved data: answer", digestFailure.getMessage());
     }
+  }
+
+  @Test
+  void theDigestOfADataFileThrowsWhatAReadOfItsBytesThrows() {
+    byte[] file = {1, 2, 3};
+    Element absent =
+        dataFileElement(
+            member("answer", Member.Type.DATA_FILE, OPTIONAL), file, AnswerFilePresence.ABSENT);
+    assertEquals(
+        "route3 leaves out answer",
+        assertThrows(IllegalStateException.class, () -> absent.dataFileDigest(new Name("answer")))
+            .getMessage());
+    assertThrows(
+        IllegalArgumentException.class, () -> absent.dataFileDigest(new Name("undeclared")));
+    assertThrows(NullPointerException.class, () -> absent.dataFileDigest(null));
+
+    Element wrongType =
+        dataFileElement(
+            member("answer", Member.Type.INTEGER, OPTIONAL), file, AnswerFilePresence.ABSENT);
+    assertThrows(
+        IllegalArgumentException.class, () -> wrongType.dataFileDigest(new Name("answer")));
   }
 
   @Test
