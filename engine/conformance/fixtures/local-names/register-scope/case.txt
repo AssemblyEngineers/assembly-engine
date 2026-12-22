@@ -1,1 +1,1 @@
-A kind that refers to a scope it never defines could never bind. A kind that also breaks an earlier rule gets that finding. Verifies R-NAMES-4.
+A kind that refers to a scope it never defines could never bind, and an `open` member of the scope defines nothing. A kind that also breaks an earlier rule gets that finding. Verifies R-NAMES-4.

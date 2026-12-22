@@ -7,3 +7,6 @@ field rows follows NAME required refers guide
 kind c
 member main NAME required refers guide
 member mode CHOICE required
+kind d
+member main NAME required refers guide
+member other NAME optional open guide

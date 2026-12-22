@@ -53,6 +53,7 @@ import org.assemblyengine.engine.registry.Registration;
 import org.assemblyengine.engine.registry.TestGuards;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.RecordValue;
 import org.junit.jupiter.api.DynamicTest;
@@ -123,6 +124,40 @@ class LocalNamesConformanceTest {
     assertEquals("guide rib at design.ae:7:14", editor.valueHover("7:14"));
     // An open value is never looked up, so it has no place of definition.
     assertEquals("role hanger", editor.valueHover("4:43"));
+
+    // A tie's `like` is open and has none even where the scope defines its word.
+    var topLevel =
+        new Editor(
+            design(FIXTURES.resolve("editor-top-level")),
+            EditorProjection.metadata(load(), List.of()));
+    assertEquals("mast boom at design.ae:2:11", topLevel.valueHover("5:18"));
+    assertEquals("mast boom", topLevel.valueHover("5:30"));
+  }
+
+  // A string is not a name: it stays as written, and the element does not hold it as a name.
+  @Test
+  void renameLeavesAValueWrittenAsAStringAlone() throws IOException {
+    String design =
+        """
+        structure_type arch {
+          guides = [{ name = rib rise = -9 part = rib }]
+          braces = [
+            { from = "rib" to = rib part = hanger },
+            { from = "keel" to = rib part = hanger }
+          ]
+        }
+        """;
+    var editor = new Editor(design, EditorProjection.metadata(load(), List.of()));
+
+    // `keel` is free for the new name, since only a string spells it.
+    assertEquals("2:22 4:25 5:26", editor.ask("rename 2:22 keel"));
+    assertEquals("2:22 4:25 5:26", editor.ask("rename 4:25 keel"));
+    assertEquals("-", editor.ask("prepare 4:15"));
+    assertEquals(
+        List.of("AE2004 quoted_word from 4:14", "AE2004 quoted_word from 5:14"),
+        TestSites.check(files(design), load().kinds()).stream()
+            .map(LocalNamesConformanceTest::entry)
+            .toList());
   }
 
   // Only rename needs every value of a name, so only rename is withheld from a broken file.
@@ -153,14 +188,9 @@ class LocalNamesConformanceTest {
           ties = [{ at = 6 like = 7 }]
         }
         """;
-    var metadata = EditorProjection.metadata(load(), List.of());
-    var explainer = new Explainer(captured(design, metadata));
-    var editor = new Editor(design, metadata);
+    var editor = new Editor(design, EditorProjection.metadata(load(), List.of()));
 
-    List<String> messages =
-        TestSites.check(files(design), load().kinds()).stream()
-            .map(finding -> explainer.explain(finding).summary())
-            .toList();
+    List<String> messages = messages(design, load());
     assertEquals(4, messages.size(), messages.toString());
     assertAsks("a name of this element", messages.get(0));
     assertAsks("a name", messages.get(1));
@@ -172,6 +202,56 @@ class LocalNamesConformanceTest {
     assertAsks("a name", editor.memberHover("3:3"));
     assertAsks("a name of this element", editor.memberHover("4:13"));
     assertAsks("a name", editor.memberHover("4:20"));
+
+    // The hover on the kind lists each member with what it takes.
+    List<String> listed = editor.listedMembers("1:1");
+    assertAsks("a name of this element", about(listed, "`title`"));
+    assertAsks("a name", about(listed, "`finish`"));
+  }
+
+  // A kind with presentation words its help another way, and a missing or misspelled member is
+  // named with what it takes.
+  @Test
+  void asksOnlyForANameOfAnOpenMemberOfAPresentedKind() throws IOException {
+    var role = Member.openName(new Name("role"), new Name("paint"));
+    var coat = Member.openName(new Name("coat"), new Name("paint"));
+    var label = MemberPresentation.builder().label("Role").build();
+    var sign =
+        new Registration(
+            "sign",
+            COMPONENT,
+            List.of(role, Member.optional(Member.records(new Name("layers"), coat))),
+            List.of(),
+            List.of(),
+            new Lowers.Forms(_ -> List.of()),
+            new TreeMap<>(),
+            new MemberPresentation.Kind(List.of(role.withPresentation(label)), List.of()));
+    Loaded load = loaded(List.of(sign));
+
+    String whole = "sign one {\n  role = deck\n  layers = [{}]\n}\n";
+    var editor = new Editor(whole, EditorProjection.metadata(load, List.of()));
+    assertAsks("a name", editor.memberHover("2:3"));
+    assertAsks("a name", editor.hoverDoc("1:1").presentation().orElseThrow());
+
+    assertAsks("a name", about(messages(whole, load), "is missing `coat`"));
+    assertAsks("a name", about(messages("sign one {\n}\n", load), "is missing `role`"));
+    assertAsks(
+        "a name", about(messages("sign one {\n  rolf = deck\n}\n", load), "Did you mean `role`"));
+  }
+
+  /// The one text that speaks of the subject.
+  private static String about(List<String> texts, String subject) {
+    var found = texts.stream().filter(text -> text.contains(subject)).toList();
+    assertEquals(1, found.size(), texts.toString());
+    return found.getFirst();
+  }
+
+  /// The summary of each explanation of what a design is refused for.
+  private static List<String> messages(String design, Loaded load) {
+    var explainer = new Explainer(captured(design, EditorProjection.metadata(load, List.of())));
+    return TestSites.check(files(design), load.kinds()).stream()
+        .map(finding -> explainer.explain(finding).summary())
+        .toList();
   }
 
   /// Requires a text to ask for the thing in so many words: `a name` is followed at once by how to
@@ -295,6 +375,10 @@ class LocalNamesConformanceTest {
                     new TreeMap<>()))
             .toList();
 
+    return loaded(registrations);
+  }
+
+  private static Loaded loaded(List<Registration> registrations) {
     return new Loaded(
         registrations,
         List.of(COMPONENT),
@@ -505,9 +589,21 @@ class LocalNamesConformanceTest {
       this.queries = new EditorQueries(captured(design, metadata));
     }
 
+    EditorQuery.HoverDoc hoverDoc(String place) {
+      return queries.hover("design.ae", offset(place)).orElseThrow().doc();
+    }
+
     /// The summary of the hover at a member or a field name.
     String memberHover(String place) {
-      return queries.hover("design.ae", offset(place)).orElseThrow().doc().summary();
+      return hoverDoc(place).summary();
+    }
+
+    /// The members the hover on a kind lists.
+    List<String> listedMembers(String place) {
+      return hoverDoc(place).sections().stream()
+          .filter(section -> section.heading().equals("Members"))
+          .flatMap(section -> section.items().stream())
+          .toList();
     }
 
     String ask(String query) {

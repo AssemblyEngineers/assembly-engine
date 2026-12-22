@@ -50,6 +50,26 @@ class LocalNamesRegistrationConformanceTest {
   }
 
   @Test
+  void aPartKindThatRefersToAScopeNothingDefinesIsRefused() {
+    var scope = new Name("guide");
+    var recorder = new Recorder("fixture");
+
+    recorder.partKind(
+        new PartKind(
+            new Name("fitting"),
+            List.of(
+                Member.refersToName(new Name("main"), scope),
+                Member.openName(new Name("other"), scope)),
+            _ -> Map.of()));
+
+    assertEquals(
+        List.of("undefined_scope fitting"),
+        recorder.refused().stream()
+            .map(refusal -> refusal.cause().text() + " " + refusal.kind())
+            .toList());
+  }
+
+  @Test
   void anUndefinedScopeIsRefusedBeforeADefaultIsChecked() {
     var count = new Member(new Name("count"), Member.Type.INTEGER);
     var main = Member.refersToName(new Name("main"), new Name("guide"));
