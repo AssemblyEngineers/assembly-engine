@@ -1,0 +1,9 @@
+AE2603 row_length kit.aekit 12:5 ragged
+AE2603 row_length kit.aekit 13:5 ragged
+AE2603 empty_grid kit.aekit 21:10 none
+AE2603 empty_grid kit.aekit 27:10 blank
+AE2603 outside_grid kit.aekit 35:8 right
+AE2603 outside_grid kit.aekit 43:8 below
+AE2603 outside_grid kit.aekit 51:8 left
+AE2603 invalid_bay kit.aekit 58:9 above
+AE2603 outside_grid kit.aekit 59:8 above

@@ -1,0 +1,1 @@
+A kit with no role, no letter and no other entry is a kit. Verifies `R-KIT-5` and `R-KIT-20`.

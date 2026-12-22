@@ -1,0 +1,10 @@
+kit   squeezed { version=1
+  roles = {
+    deck = "minecraft:stone"
+  }
+  legend = {
+    d = deck
+  } }
+section deck { bay = 1 at = [ 1,0 ] rows = ["ddd", "d.d"] }
+section thin { bay = 1 at = [0, 0] rows = ["d"] }
+part block { cells = [{ at = [0,0,0] role = deck }] }

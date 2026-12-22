@@ -1,0 +1,12 @@
+AE2601 malformed_block kit.aekit 4:12 stone
+AE2601 malformed_block kit.aekit 5:15 minecraft:Stone
+AE2601 malformed_block kit.aekit 6:14 minecraft:oak_log[axis=y, waterlogged=true]
+AE2601 malformed_block kit.aekit 7:18 minecraft:stone[]
+AE2601 malformed_block kit.aekit 8:16 minecraft:oak_log[axis=y
+AE2601 malformed_block kit.aekit 9:13 minecraft:oak_log[axis=y]x
+AE2601 malformed_block kit.aekit 10:16 minecraft:oak_log[axis=]
+AE2601 malformed_block kit.aekit 11:17 minecraft:oak_log[axis]
+AE2601 malformed_block kit.aekit 12:13 minecraft:oak_log[axis=y,axis=x]
+AE2601 malformed_block kit.aekit 13:16 minecraft:oak_log[axis=y,]
+AE2601 malformed_block kit.aekit 14:15 minecraft:chest{Lock:1}
+AE2601 malformed_block kit.aekit 15:18 minecraft:oak_log[axis=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]

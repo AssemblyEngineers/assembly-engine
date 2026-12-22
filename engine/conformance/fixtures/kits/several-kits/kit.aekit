@@ -1,0 +1,14 @@
+kit first {
+  version = 1
+  roles = {}
+  legend = {}
+}
+
+kit second {
+  version = 2
+  color = 3
+}
+
+kit first {
+  roles = 4
+}

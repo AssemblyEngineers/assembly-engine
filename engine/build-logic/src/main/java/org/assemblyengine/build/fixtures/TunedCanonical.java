@@ -31,16 +31,29 @@ final class TunedCanonical {
   private final Set<String> facts = new TreeSet<>();
   // How many record values written one member to a line enclose the value being written.
   private int expanded;
+  // Whether the file is a kit, and whether the block being written is one of its sections.
+  private final boolean kit;
+  private boolean section;
 
-  private TunedCanonical(int[] text) {
+  private TunedCanonical(int[] text, boolean kit) {
     this.text = text;
+    this.kit = kit;
   }
 
   /// The canonical form of a file that matches the tuned syntax grammar.
   static Written canonical(Language.Source source) {
-    var writer = new TunedCanonical(source.text());
+    var writer = new TunedCanonical(source.text(), false);
     writer.file(source.tree().orElseThrow());
     return new Written(writer.out.toString(), Set.copyOf(writer.facts));
+  }
+
+  /// The canonical form of a kit file, which is that of a design file but for the rows of a
+  /// section: they are a picture, so each has a line of its own whether or not they would fit on
+  /// one.
+  static String kit(Language.Source source) {
+    var writer = new TunedCanonical(source.text(), true);
+    writer.file(source.tree().orElseThrow());
+    return writer.out.toString();
   }
 
   /// Whether a record value may be written on one line when its line fits: it holds no list that
@@ -52,7 +65,7 @@ final class TunedCanonical {
 
   /// The one-line form of a record value, `{`, its members separated by spaces and `}`.
   static String oneLine(int[] text, Ebnf.Symbol record) {
-    return new TunedCanonical(text).oneLineRecord(record);
+    return new TunedCanonical(text, false).oneLineRecord(record);
   }
 
   /// The length of a text in code points.
@@ -80,6 +93,7 @@ final class TunedCanonical {
         facts.add("block-short");
       }
 
+      section = kit && spelling(names.get(0)).equals("section");
       out.append(head);
       lines(record, 0);
       out.append('\n');
@@ -118,7 +132,13 @@ final class TunedCanonical {
     Place place = new Place(2 * depth, codePoints(name) + 3, false);
     switch (value.name()) {
       case "record" -> recordValue(value, place);
-      case "list" -> list(value, place);
+      case "list" -> {
+        if (section && depth == 1 && name.equals("rows") && !ShapeSyntax.items(value).isEmpty()) {
+          wrapped(value, place);
+        } else {
+          list(value, place);
+        }
+      }
       default -> out.append(token(value));
     }
     out.append('\n');

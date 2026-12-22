@@ -21,6 +21,7 @@ final class CodeCauses {
     var definitions = new EnumMap<Code, List<Cause>>(Code.class);
     reading(definitions);
     binding(definitions);
+    kits(definitions);
     lowering(definitions);
     physicalRules(definitions);
     planning(definitions);
@@ -120,6 +121,38 @@ final class CodeCauses {
         Cause.IN_LIBRARY,
         Cause.SEVERAL,
         Cause.UNKNOWN_GROUP);
+  }
+
+  /// Reading a kit file checks its entries, blocks, names and grids.
+  private static void kits(Map<Code, List<Cause>> definitions) {
+    define(
+        definitions,
+        Code.KIT_ENTRY,
+        Cause.DUPLICATE_NAME,
+        Cause.NO_KIT,
+        Cause.SEVERAL,
+        Cause.UNKNOWN_ENTRY,
+        Cause.UNSUPPORTED_VERSION);
+    define(
+        definitions,
+        Code.KIT_BLOCK,
+        Cause.INVALID_STATE,
+        Cause.MALFORMED_BLOCK,
+        Cause.UNLISTED_BLOCK);
+    define(
+        definitions,
+        Code.KIT_NAME,
+        Cause.UNDECLARED_LETTER,
+        Cause.UNDECLARED_PART,
+        Cause.UNDECLARED_ROLE);
+    define(
+        definitions,
+        Code.KIT_SECTION,
+        Cause.EMPTY_GRID,
+        Cause.INVALID_BAY,
+        Cause.OUTSIDE_GRID,
+        Cause.ROW_LENGTH);
+    define(definitions, Code.KIT_PART, Cause.DUPLICATE_CELL, Cause.ELSE_LOOP);
   }
 
   /// Lowering and composition check the resolved form, reads and intersections of elements.

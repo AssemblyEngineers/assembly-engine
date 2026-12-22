@@ -212,6 +212,61 @@
     "explanation": "A settings block holds the site-wide settings of one extension, and its name is the group the extension declares. unknown_group is a block named for a group that no component in the site block's uses registers, which includes a component that is locked and left out of uses. ambiguous_group is a block named for a group that two or more components in uses register, so no one component's group can be chosen. several is a second block for one group, in the same design file or another, which would leave the site two answers, and the finding is placed at the name of every block of that group. in_library is a block in a locked library's design file: a library and a site could together break the rule of one block, with no change the site could make, so a library's elements read the site's settings instead. The finding names the group, and is placed at the block's name, or at its type for in_library. Nothing inside a block that gets unknown_group, ambiguous_group or in_library is checked.",
     "example": "settings transport {\n  max_grade_percent = 6\n}\n\nsettings transport {\n  min_radius = 48\n}\n"
   },
+  "AE2600": {
+    "name": "bind.kit_entry",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["duplicate_name", "no_kit", "several", "unknown_entry", "unsupported_version"],
+    "message": "The kit entry {name} cannot be used: {cause}.",
+    "remedy": "Give the kit file one kit entry of version 1, and beside it only brace, section and part entries, each with a name no other entry of its type has. Give a brace a name no role has.",
+    "explanation": "A kit file holds a structure's look as entries: one kit with its roles and legend, and any number of braces, sections and parts. unknown_entry is a block of another type, placed at the type. no_kit is a file with no kit entry, placed at its start, and several is a kit entry after the first, placed at its type. duplicate_name is an entry that shares its name with another of its type, placed at the name of each, or a brace that has the name of a role, because a letter of the legend can name either. A section and a part can share a name. unsupported_version is a kit whose version is not 1, and a file that has it gets no other finding, because the rules of that version are not known. Nothing inside an unknown entry or a second kit is checked.",
+    "example": "kit plain {\n  version = 1\n  roles = { deck = \"minecraft:stone\" }\n  legend = { d = deck }\n}\n\npart lamp {\n  cells = []\n}\n\npart lamp {\n  cells = []\n}\n"
+  },
+  "AE2601": {
+    "name": "bind.kit_block",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["invalid_state", "malformed_block", "unlisted_block"],
+    "message": "The block {name} cannot be used in a kit: {cause}.",
+    "remedy": "Write a block id the registry dump lists, and after it any properties in brackets with no spaces, such as minecraft:lantern[hanging=true]. Leave a property out to take the block's default.",
+    "explanation": "A role and each slope band of a brace give a block as a string: the block's id, then an optional list of properties in brackets, separated by commas. malformed_block is a string of another form, such as an id with no namespace, an empty pair of brackets, a space, a property given twice or block entity data. unlisted_block is a block the registry dump does not list. invalid_state is a property the block does not have, or a value the property does not take. The last two need a registry dump, so a kit read without one does not get them. The finding is placed at the string's opening quote.",
+    "example": "kit plain {\n  version = 1\n  roles = { lamp = \"minecraft:lantern[hanging]\" }\n  legend = {}\n}\n"
+  },
+  "AE2602": {
+    "name": "bind.kit_name",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["undeclared_letter", "undeclared_part", "undeclared_role"],
+    "message": "The kit does not declare {name}: {cause}.",
+    "remedy": "Add the role to the kit's roles, the letter to its legend or the part to the file, or correct the name. In a row, write a dot for an empty cell.",
+    "explanation": "Everything a kit refers to is declared in the same file. undeclared_role is a word in the legend that names neither a role nor a brace, or the role of a part's cell that names no role. undeclared_letter is a character of a row that is neither a dot nor a letter of the legend, raised once for each such character of a section, at the first place it stands. undeclared_part is an else that names no part. A kit whose roles or legend cannot be read gets no finding for the names that would be looked up there.",
+    "example": "kit plain {\n  version = 1\n  roles = { deck = \"minecraft:stone\" }\n  legend = { d = dekc }\n}\n"
+  },
+  "AE2603": {
+    "name": "bind.kit_section",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["empty_grid", "invalid_bay", "outside_grid", "row_length"],
+    "message": "The section {name} cannot be used: {cause}.",
+    "remedy": "Give the section at least one row, make every row as long as the first, using dots for empty cells, point at to a cell of the grid, counted from 0 at the top left as column and row, and give bay a value of 1 or more.",
+    "explanation": "A section is a cross-section drawn as a grid, one character to a cell. empty_grid is a section with no row or with an empty first row, placed at the list. row_length is a row that is longer or shorter than the first, which sets the width, placed at the row. outside_grid is an at that names no cell of the grid, so the section would have no place on its path, placed at the position. invalid_bay is a bay below 1, placed at the number.",
+    "example": "section footway {\n  bay = 1\n  at = [2, 1]\n  rows = [\n    \"p...p\",\n    \"dddd\"\n  ]\n}\n"
+  },
+  "AE2604": {
+    "name": "bind.kit_part",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["duplicate_cell", "else_loop"],
+    "message": "The part {name} of the kit cannot be used: {cause}.",
+    "remedy": "For duplicate_cell, keep one cell at each place. For else_loop, end the chain in a part with no else.",
+    "explanation": "A part is a small stamp of cells, and its else names the part to use where it does not fit. duplicate_cell is a second cell at one place, which would leave two answers for the block there, and the finding is placed at the later cell's position. else_loop is a part whose else leads back to itself, directly or through other parts, so the search for a part that fits might never end. Each part on the loop gets one, placed at its else. A part that only leads into the loop gets none.",
+    "example": "part lamp_double {\n  cells = []\n  else = lamp_single\n}\n\npart lamp_single {\n  cells = []\n  else = lamp_double\n}\n"
+  },
   "AE3001": {
     "name": "form.outside_bounds",
     "owner": "kernel",

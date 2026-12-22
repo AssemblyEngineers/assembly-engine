@@ -1,0 +1,8 @@
+AE2602 undeclared_role kit.aekit 4:27 ghost
+AE2602 undeclared_letter kit.aekit 18:7 x
+AE2602 undeclared_letter kit.aekit 19:7 D
+AE2602 undeclared_letter kit.aekit 20:7 "
+AE2602 undeclared_letter kit.aekit 20:10 -
+AE2602 undeclared_role kit.aekit 26:29 web
+AE2602 undeclared_role kit.aekit 27:29 ghost
+AE2602 undeclared_part kit.aekit 29:10 lantern

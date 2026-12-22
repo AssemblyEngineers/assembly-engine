@@ -38,6 +38,11 @@ public enum Code {
   VIEW("AE2480", "The view {name} cannot be declared: {cause}."),
   CHOICE("AE2500", "The value of {member} is not one of its choices: {cause}."),
   SETTINGS_BLOCK("AE2510", "The settings block {name} cannot be used: {cause}."),
+  KIT_ENTRY("AE2600", "The kit entry {name} cannot be used: {cause}."),
+  KIT_BLOCK("AE2601", "The block {name} cannot be used in a kit: {cause}."),
+  KIT_NAME("AE2602", "The kit does not declare {name}: {cause}."),
+  KIT_SECTION("AE2603", "The section {name} cannot be used: {cause}."),
+  KIT_PART("AE2604", "The part {name} of the kit cannot be used: {cause}."),
 
   // The form of the design, and lowering and composing it (AE3xxx).
   OUTSIDE_BOUNDS("AE3001", "The element's box reaches outside the site's bounds."),

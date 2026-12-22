@@ -1,0 +1,63 @@
+kit k {
+  version = 1
+  roles = { deck = "minecraft:stone" }
+  legend = { d = deck }
+}
+
+section ragged {
+  bay = 1
+  at = [1, 0]
+  rows = [
+    "dd",
+    "ddd",
+    "d",
+    "dd"
+  ]
+}
+
+section none {
+  bay = 1
+  at = [4, 4]
+  rows = []
+}
+
+section blank {
+  bay = 1
+  at = [0, 0]
+  rows = [
+    "",
+    "x"
+  ]
+}
+
+section right {
+  bay = 1
+  at = [2, 0]
+  rows = [
+    "dd"
+  ]
+}
+
+section below {
+  bay = 1
+  at = [0, 1]
+  rows = [
+    "dd"
+  ]
+}
+
+section left {
+  bay = 1
+  at = [-1, 0]
+  rows = [
+    "dd"
+  ]
+}
+
+section above {
+  bay = 0
+  at = [0, -1]
+  rows = [
+    "dd"
+  ]
+}

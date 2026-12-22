@@ -1,0 +1,1 @@
+Canonical form gives every row of a section a line of its own, one row included, though the list would fit on one line. Every other list and record is written as in a design file. Verifies `R-KIT-20` and `R-KIT-21`.

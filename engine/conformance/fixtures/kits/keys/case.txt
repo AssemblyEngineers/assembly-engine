@@ -1,0 +1,1 @@
+Unknown, repeated and missing keys of a kit, its roles and its legend, a brace, a section, a part and a cell, with several findings at one place in order of their names. Verifies `R-KIT-5`, `R-KIT-7`, `R-KIT-15` and `R-KIT-19`.

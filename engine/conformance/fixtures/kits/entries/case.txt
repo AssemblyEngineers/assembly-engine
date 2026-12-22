@@ -1,0 +1,1 @@
+An entry of an unknown type is not looked into, each section and part of a repeated name has a finding and is still judged, and a brace cannot have a role's name. Verifies `R-KIT-3`, `R-KIT-7` and `R-KIT-9`.

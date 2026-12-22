@@ -1,0 +1,2 @@
+AE2600 no_kit kit.aekit 1:1 kit
+AE2602 undeclared_part kit.aekit 13:10 none

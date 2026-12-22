@@ -1,0 +1,39 @@
+kit k {
+  version = "1"
+  roles = { deck = stone lamp = 3 }
+  legend = { d = "deck" e = 1 }
+}
+
+brace web {
+  flat = minecraft
+  gentle = 1
+  diagonal = ["minecraft:stone"]
+  steep = { block = 1 }
+}
+
+section deck {
+  bay = 1.5
+  at = [0, 0, 0]
+  rows = "d"
+}
+
+section wall {
+  bay = "1"
+  at = [0, "0"]
+  rows = [
+    "d",
+    1
+  ]
+}
+
+part lamp {
+  cells = [1, 2]
+  else = "lamp"
+}
+
+part post {
+  cells = [
+    { at = [0, 0] role = "deck" },
+    { at = 3 role = [deck] }
+  ]
+}

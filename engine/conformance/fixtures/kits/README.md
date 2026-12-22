@@ -1,0 +1,212 @@
+# Kit fixtures
+
+These conformance fixtures cover kits. A kit is a text file that holds a structure's look: the
+blocks it is built from, the cross-sections drawn as grids and the small stamps. A case is a kit
+file and either the kit it reads as or its findings. Every file here is exact bytes, so
+`.gitattributes` turns off line-ending conversion for the directory.
+
+## Layout
+
+Every directory is a case. A case is a directory holding:
+
+| Entry | Holds |
+|---|---|
+| `case.txt` | What the case shows, citing the requirements it verifies |
+| `kit.aekit` | The kit file |
+| `registry.json` | Optional. The registry dump the kit's blocks are judged against. Without it the kit is read with no registry |
+| `kit.json` | The kit the file reads as, valid against `contracts/schemas/kit.schema.json`, for a case with no finding |
+| `findings.txt` | The findings, for a case that has any |
+| `canonical.aekit` | Optional. The canonical form of `kit.aekit`. Without it, a kit that matches the grammar is its own canonical form |
+
+A case holds exactly one of `kit.json` and `findings.txt`.
+
+A line of `findings.txt` is `code cause path line:column name`, with lines and columns counted from
+1 in code points. The name is what fills `{member}` or `{name}` in the message, and a syntax
+finding has none. The lines are in the order of `R-KIT-19`.
+
+From `engine/`, run `./gradlew -p build-logic test --tests '*KitFixturesTest'`. That test reads every
+case with a reader of its own, written from the rules below and the language grammar, and compares
+the findings, the kit and the canonical form with the files here.
+
+## The file
+
+`R-KIT-1`. A kit is a file whose name ends in `.aekit`. It has the encoding, the grammar and the
+syntax findings of a design file, and a kit with a syntax finding has no other finding.
+
+`R-KIT-2`. A kit is not a design file. Its blocks are entries and not elements, so no element kind
+is looked up for them, their names never meet an element's name, and no lowerer sees them. A reader
+of its own reads them, because a legend and a grid have no member type an element kind could
+declare.
+
+`R-KIT-3`. An entry is a `kit`, a `brace`, a `section` or a `part`. Any other block is `AE2600`
+`unknown_entry`, placed at the block's type and naming the type. Nothing inside it is judged.
+
+`R-KIT-4`. A file holds exactly one `kit` entry, in any place among the others. Its name is the
+kit's name and does not have to match the file's. A file with none is `AE2600` `no_kit`, placed at
+1:1 and naming `kit`. Each one after the first is `AE2600` `several`, placed at its type and naming
+it, and nothing inside it is judged.
+
+`R-KIT-5`. The keys of each entry are the ones below, and every key is required unless the table
+says otherwise. A key the entry does not have is `AE2003` `unknown`, placed at the key. A key
+written more than once is `AE2003` `duplicate` at each place it is written. A key left out is
+`AE2003` `missing`, placed at the entry's type, or at the opening brace of a cell. The keys of
+`roles` and `legend` are the author's, and a repeated one is `duplicate` too.
+
+| Entry | Key | Value |
+|---|---|---|
+| `kit` | `version` | The integer `1` |
+| `kit` | `roles` | A record that gives each role a block string. It can be empty |
+| `kit` | `legend` | A record that gives each letter a word. It can be empty |
+| `brace` | `flat`, `gentle`, `diagonal`, `steep` | A block string for each slope band |
+| `section` | `bay` | An integer, at least 1 |
+| `section` | `at` | A list of two integers, across and down |
+| `section` | `rows` | A list of strings |
+| `part` | `cells` | A list of records. It can be empty |
+| `part` | `else` | Optional. A word |
+| cell of a part | `at` | A list of three integers, forward, up and right |
+| cell of a part | `role` | A word |
+
+`R-KIT-6`. A value of another type is `AE2004` `wrong_type`, and a string where a word belongs is
+`AE2004` `quoted_word`. Both are placed at the value and name the key. A list with an item of the
+wrong type is placed at the list. Such a value is judged no further, and nothing that needs it is
+judged: with no `roles` record to read, no role is undeclared, and with no `legend` record no
+letter is.
+
+`R-KIT-7`. Each value of a repeated key, and each entry of a repeated name, is judged as if it were
+the only one. Where one of them has to stand for the name, the first does.
+
+`R-KIT-8`. `version` is the version of this format. An integer other than 1 is `AE2600`
+`unsupported_version`, placed at the integer and naming the kit. A file that has that finding has
+no other, because the rules of another version are not known.
+
+`R-KIT-9`. Two braces, two sections or two parts of one name are `AE2600` `duplicate_name`, placed
+at the name of each. A brace that has the name of a role is `duplicate_name` as well, placed at the
+brace's name, because a legend can name either. A section and a part can share a name, and either
+can share one with a role or a brace.
+
+## Blocks
+
+`R-KIT-10`. A block string is a block id, and after it an optional list of properties in brackets,
+as in `minecraft:stone_brick_stairs[facing=east,half=top]`:
+
+```ebnf
+blockString ::= id ( '[' property ( ',' property )* ']' )?
+id          ::= [a-z0-9_.-]+ ':' [a-z0-9_./-]+
+property    ::= word '=' word
+word        ::= [a-z0-9_]+
+```
+
+It holds no spaces. An id has at most 256 characters, a word has at most 64, and no property is
+given twice. The properties can come in any order. Any other string is `AE2601` `malformed_block`, placed at the
+string's opening quote and naming the string.
+
+`R-KIT-11`. A property the string leaves out takes the value of the block's default state. The sides
+of a block that connects to its neighbors, such as a wall, come from the finished run instead, as
+they do for any planned cell.
+
+`R-KIT-12`. A kit read with a registry has its blocks judged against it. A block the registry does
+not list is `AE2601` `unlisted_block`. A property the block does not have, or a value the property
+does not take, is `AE2601` `invalid_state`. Both are placed at the string's opening quote and name
+the string. A kit read with no registry, as a formatter reads one, gets neither.
+
+`R-KIT-13`. A kit holds no block entity data in version 1. A block that has a block entity gets its
+default payload.
+
+## Roles and paints
+
+`R-KIT-14`. A kit's role is a name for a block, and the Engine gives the name no meaning. It is not
+an ownership role, which is the `Role` a component registers with a spatial class. A kit states no
+ownership role, spatial class or firmness. The component that uses the kit gives each cell its
+ownership role when it lowers.
+
+`R-KIT-15`. A legend gives a letter from `a` to `z` to a role or to a brace. Any other key is
+`AE2003` `unknown`. A word that names neither a role nor a brace is `AE2602` `undeclared_role`,
+placed at the word and naming it, and the letter still counts as declared. A role or a brace can
+have no letter, and it can have more than one. A cell painted with a brace takes the block of the
+slope band the path has at that station.
+
+## Sections
+
+`R-KIT-16`. A section is one cross-section of a path, drawn as it is seen looking along the path.
+The first row is the top, and each row runs from left to right. Each character is one cell: a dot is
+an empty cell, and a letter is a cell of the paint the legend gives it.
+
+- `rows` with no row, or with an empty first row, is `AE2603` `empty_grid`, placed at the list's
+  opening bracket. Nothing else about the section's rows or its `at` is judged.
+- The first row gives the width. Each other row of another length is `AE2603` `row_length`, placed
+  at the row's opening quote.
+- A character that is neither a dot nor a letter of the legend is `AE2602` `undeclared_letter`,
+  naming the character. It is raised once for each such character of a section, at the first place
+  it stands, reading the rows in order.
+- `at` is the cell that lies on the path, as its column and its row, counted from 0 at the top left.
+  A cell that is not in the grid is `AE2603` `outside_grid`, placed at the list.
+- `bay` is how many blocks a preview repeats the section over. It changes nothing that is built. A
+  `bay` below 1 is `AE2603` `invalid_bay`, placed at the integer.
+
+An `AE2603` finding names the section.
+
+## Parts
+
+`R-KIT-17`. A part is a small stamp. A cell's `at` is how many blocks forward, up and to the right of
+the placing point it lies, any of them negative for the other way, and its `role` is one of the
+kit's roles.
+
+- A `role` that names no role, a brace's name among them, is `AE2602` `undeclared_role`, placed at
+  the word and naming it.
+- A cell at a place an earlier cell of the part has is `AE2604` `duplicate_cell`, placed at the
+  later cell's `at` list and naming the part.
+- `else` names the part to use where this one does not fit. A word that names no part is `AE2602`
+  `undeclared_part`, placed at the word and naming it.
+- Parts whose `else` leads back to themselves, over any number of steps, are `AE2604` `else_loop`,
+  one for each part on the loop, placed at its `else` word and naming the part. A part that leads
+  into a loop it is not on has no finding.
+
+`R-KIT-18`. Every block in a kit is written for a path that runs east: a stair with `facing=east`
+climbs along the path. The Engine turns the block when it is used on a path that runs another way.
+
+## Results
+
+`R-KIT-19`. Findings are in ascending order of line and then of column, and at one place in code
+point order of code, then cause, then name.
+
+`R-KIT-20`. A kit with a finding gives no kit. One with none reads as `kit.json` shows: roles,
+letters, entries and cells in the order of the file, block properties in code point order of their
+names and only those the file gives, each section's cells as rows of role and brace names with
+`null` for an empty cell, and `else` only for a part that has one. The same bytes and the same
+registry give the same kit and the same findings.
+
+`R-KIT-21`. The canonical form of a kit is the canonical form of a design file, except that the
+`rows` of a `section` entry, when the list is not empty, always has one item to a line. A formatter
+needs only the grammar, so a kit with findings has a canonical form when it has no syntax finding.
+
+## Where a kit lives
+
+A kit can be any data file: it lies anywhere under the `data/` directory of a site or of a library,
+under the path rules of `AE2340`, and `data/kits/` is only the usual place. A library ships a kit in
+its own `data/` directory. A component can ship one as a resource of its jar and read it from the
+bytes. The reader gives the same result for the same bytes wherever they came from.
+
+## Cases
+
+`R-KIT-2`, `R-KIT-11`, `R-KIT-13`, `R-KIT-14` and `R-KIT-18` say how a kit is used once it is read,
+so no case here shows them.
+
+| Case | Requirements | What it shows |
+|---|---|---|
+| `sample` | `R-KIT-3`, `R-KIT-4`, `R-KIT-5`, `R-KIT-10`, `R-KIT-12`, `R-KIT-16`, `R-KIT-17`, `R-KIT-20`, `R-KIT-21` | A kit with a brace, a section and a part, judged against a registry, and already in canonical form |
+| `paints` | `R-KIT-4`, `R-KIT-9`, `R-KIT-10`, `R-KIT-15`, `R-KIT-16`, `R-KIT-17`, `R-KIT-20` | A brace with a letter, two letters for one role, empty cells, an `else` chain, negative offsets, comments and names shared between entries of different types |
+| `minimal` | `R-KIT-5`, `R-KIT-20` | A kit with no role, no letter and no other entry |
+| `layout` | `R-KIT-20`, `R-KIT-21` | Rows written on one line get a line each, a single row does too, and short records are joined |
+| `syntax` | `R-KIT-1` | A kit the grammar refuses has its syntax finding and no other |
+| `no-kit` | `R-KIT-4`, `R-KIT-6` | A file with no `kit` entry, whose section raises nothing about its letters |
+| `several-kits` | `R-KIT-4` | A second and a third `kit` entry, with nothing inside them judged |
+| `entries` | `R-KIT-3`, `R-KIT-7`, `R-KIT-9` | An unknown entry, repeated names and a brace with a role's name |
+| `version` | `R-KIT-8` | Another version is the file's only finding |
+| `keys` | `R-KIT-5`, `R-KIT-7`, `R-KIT-15`, `R-KIT-19` | Unknown, repeated and missing keys of every entry, a cell, the roles and the legend |
+| `values` | `R-KIT-6` | A value of the wrong type for each key, and quoted words |
+| `unread-names` | `R-KIT-6` | `roles` and `legend` that are not records leave roles and letters unjudged |
+| `blocks-malformed` | `R-KIT-10`, `R-KIT-12` | Strings that are not block strings, and an unlisted block that no registry judges |
+| `blocks-refused` | `R-KIT-12` | A block the registry does not list, a property a block does not have and a value a property does not take |
+| `names` | `R-KIT-15`, `R-KIT-16`, `R-KIT-17` | Undeclared roles, letters and parts, with one finding for each letter of a section |
+| `grids` | `R-KIT-16` | Rows of the wrong length, empty grids, an `at` outside the grid on each side and a `bay` of 0 |
+| `parts` | `R-KIT-17` | A repeated cell, a part that is its own `else`, a loop of two and a part that leads into it |

@@ -1,0 +1,7 @@
+AE2600 unknown_entry kit.aekit 7:1 stamp
+AE2600 duplicate_name kit.aekit 11:7 post
+AE2600 duplicate_name kit.aekit 18:9 deck
+AE2600 duplicate_name kit.aekit 26:9 deck
+AE2603 invalid_bay kit.aekit 27:9 deck
+AE2600 duplicate_name kit.aekit 34:6 post
+AE2600 duplicate_name kit.aekit 38:6 post

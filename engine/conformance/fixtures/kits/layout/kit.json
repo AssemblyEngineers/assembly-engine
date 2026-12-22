@@ -1,0 +1,42 @@
+{
+  "name": "squeezed",
+  "version": 1,
+  "roles": [
+    {"name": "deck", "block": {"id": "minecraft:stone", "properties": {}}}
+  ],
+  "legend": [
+    {"letter": "d", "paint": "deck"}
+  ],
+  "braces": [],
+  "sections": [
+    {
+      "name": "deck",
+      "bay": 1,
+      "at": [1, 0],
+      "width": 3,
+      "height": 2,
+      "cells": [
+        ["deck", "deck", "deck"],
+        ["deck", null, "deck"]
+      ]
+    },
+    {
+      "name": "thin",
+      "bay": 1,
+      "at": [0, 0],
+      "width": 1,
+      "height": 1,
+      "cells": [
+        ["deck"]
+      ]
+    }
+  ],
+  "parts": [
+    {
+      "name": "block",
+      "cells": [
+        {"at": [0, 0, 0], "role": "deck"}
+      ]
+    }
+  ]
+}

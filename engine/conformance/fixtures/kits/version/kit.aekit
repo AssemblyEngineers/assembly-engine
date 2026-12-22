@@ -1,0 +1,7 @@
+kit later {
+  version = 2
+  roles = { deck = "nonsense" }
+  colors = {}
+}
+
+panel wall {}

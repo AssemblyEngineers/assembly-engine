@@ -1,0 +1,70 @@
+{
+  "name": "mixed",
+  "version": 1,
+  "roles": [
+    {"name": "post", "block": {"id": "minecraft:oak_log", "properties": {}}},
+    {"name": "lamp", "block": {"id": "minecraft:lantern", "properties": {}}},
+    {"name": "curb", "block": {"id": "example.mod:trim/curb-low", "properties": {}}}
+  ],
+  "legend": [
+    {"letter": "r", "paint": "rail"},
+    {"letter": "c", "paint": "curb"},
+    {"letter": "k", "paint": "curb"}
+  ],
+  "braces": [
+    {
+      "name": "rail",
+      "flat": {"id": "minecraft:oak_fence", "properties": {}},
+      "gentle": {"id": "minecraft:oak_slab", "properties": {"type": "bottom", "waterlogged": "false"}},
+      "diagonal": {"id": "minecraft:oak_stairs", "properties": {"facing": "east", "half": "bottom"}},
+      "steep": {"id": "minecraft:oak_log", "properties": {"axis": "y"}}
+    }
+  ],
+  "sections": [
+    {
+      "name": "walk",
+      "bay": 4,
+      "at": [0, 1],
+      "width": 4,
+      "height": 3,
+      "cells": [
+        ["rail", null, null, null],
+        ["curb", "curb", "curb", "curb"],
+        [null, null, null, null]
+      ]
+    },
+    {
+      "name": "post",
+      "bay": 1,
+      "at": [0, 0],
+      "width": 1,
+      "height": 1,
+      "cells": [
+        ["curb"]
+      ]
+    }
+  ],
+  "parts": [
+    {
+      "name": "arm",
+      "cells": [
+        {"at": [0, 0, 0], "role": "post"},
+        {"at": [0, 3, -1], "role": "lamp"},
+        {"at": [0, 3, 1], "role": "lamp"},
+        {"at": [-1, 0, 0], "role": "curb"}
+      ],
+      "else": "post"
+    },
+    {
+      "name": "post",
+      "cells": [
+        {"at": [0, 0, 0], "role": "post"}
+      ],
+      "else": "nothing"
+    },
+    {
+      "name": "nothing",
+      "cells": []
+    }
+  ]
+}

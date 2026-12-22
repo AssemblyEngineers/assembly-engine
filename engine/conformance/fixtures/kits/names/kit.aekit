@@ -1,0 +1,30 @@
+kit k {
+  version = 1
+  roles = { deck = "minecraft:stone" }
+  legend = { d = deck g = ghost w = web }
+}
+
+brace web {
+  flat = "minecraft:stone"
+  gentle = "minecraft:stone"
+  diagonal = "minecraft:stone"
+  steep = "minecraft:stone"
+}
+
+section deck {
+  bay = 1
+  at = [0, 0]
+  rows = [
+    "dxgx",
+    "wDx.",
+    "d\"D-"
+  ]
+}
+
+part lamp {
+  cells = [
+    { at = [0, 0, 0] role = web },
+    { at = [0, 1, 0] role = ghost }
+  ]
+  else = lantern
+}
