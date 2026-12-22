@@ -1,0 +1,22 @@
+[
+  {
+    "name": "second",
+    "cells": [
+      [
+        "gone"
+      ],
+      [
+        "ghost"
+      ]
+    ]
+  },
+  {
+    "name": "first",
+    "cells": [
+      [
+        "ghost",
+        "ghost"
+      ]
+    ]
+  }
+]

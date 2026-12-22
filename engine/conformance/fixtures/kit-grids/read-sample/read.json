@@ -1,0 +1,131 @@
+{
+  "kit": {
+    "name": "plateau_stone",
+    "version": 1,
+    "roles": [
+      {
+        "name": "deck",
+        "block": {
+          "id": "minecraft:smooth_stone",
+          "properties": {}
+        }
+      },
+      {
+        "name": "parapet",
+        "block": {
+          "id": "minecraft:stone_brick_wall",
+          "properties": {}
+        }
+      },
+      {
+        "name": "lamp_post",
+        "block": {
+          "id": "minecraft:stone_brick_wall",
+          "properties": {}
+        }
+      },
+      {
+        "name": "lamp_light",
+        "block": {
+          "id": "minecraft:lantern",
+          "properties": {
+            "hanging": "false"
+          }
+        }
+      }
+    ],
+    "legend": [
+      {
+        "letter": "p",
+        "paint": "parapet"
+      },
+      {
+        "letter": "d",
+        "paint": "deck"
+      }
+    ],
+    "braces": [
+      {
+        "name": "web",
+        "flat": {
+          "id": "minecraft:stone_bricks",
+          "properties": {}
+        },
+        "gentle": {
+          "id": "minecraft:stone_brick_slab",
+          "properties": {}
+        },
+        "diagonal": {
+          "id": "minecraft:stone_brick_stairs",
+          "properties": {
+            "facing": "east"
+          }
+        },
+        "steep": {
+          "id": "minecraft:stone_brick_wall",
+          "properties": {}
+        }
+      }
+    ],
+    "sections": [
+      {
+        "name": "footway",
+        "bay": 1,
+        "at": [
+          2,
+          1
+        ],
+        "width": 5,
+        "height": 2,
+        "cells": [
+          [
+            "parapet",
+            null,
+            null,
+            null,
+            "parapet"
+          ],
+          [
+            "deck",
+            "deck",
+            "deck",
+            "deck",
+            "deck"
+          ]
+        ]
+      }
+    ],
+    "parts": [
+      {
+        "name": "lamp_single",
+        "cells": [
+          {
+            "at": [
+              0,
+              0,
+              0
+            ],
+            "role": "lamp_post"
+          },
+          {
+            "at": [
+              0,
+              1,
+              0
+            ],
+            "role": "lamp_post"
+          },
+          {
+            "at": [
+              0,
+              2,
+              0
+            ],
+            "role": "lamp_light"
+          }
+        ]
+      }
+    ]
+  },
+  "findings": []
+}

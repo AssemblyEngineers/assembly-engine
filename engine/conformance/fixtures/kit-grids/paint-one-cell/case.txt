@@ -1,0 +1,1 @@
+One cell of one section is painted, so one row has one edit, and the other row, the other section and every other byte are kept. Verifies `R-GRID-9` and `R-GRID-11`.

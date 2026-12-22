@@ -1,0 +1,1 @@
+Characters outside the basic plane stand before the legend and the row that change, and the edits are placed in UTF-16. Positions are in UTF-16. Verifies `R-GRID-11`.

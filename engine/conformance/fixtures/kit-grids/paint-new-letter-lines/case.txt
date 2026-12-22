@@ -1,0 +1,1 @@
+Each new letter gets a line of its own after the comment of the last letter's line, indented as that line is. Verifies `R-GRID-12`.

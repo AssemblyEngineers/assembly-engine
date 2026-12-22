@@ -1,0 +1,21 @@
+{
+  "kit": null,
+  "findings": [
+    {
+      "code": "AE2601",
+      "cause": "malformed_block",
+      "name": "🌿 stone",
+      "message": "`🌿 stone` is not written as a block of a kit.\nWrite the block's id, then any properties in brackets with no spaces, such as `minecraft:lantern[hanging=true]`.",
+      "range": {
+        "start": {
+          "line": 2,
+          "character": 19
+        },
+        "end": {
+          "line": 2,
+          "character": 29
+        }
+      }
+    }
+  ]
+}

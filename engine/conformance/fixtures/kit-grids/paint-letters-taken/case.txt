@@ -1,0 +1,1 @@
+Both letters of `ab` are taken, one by a letter no cell uses, so it gets the first free letter of the alphabet. `x_1_y` passes over its taken `x`, its underscores and its digit for `y`. Verifies `R-GRID-10`.

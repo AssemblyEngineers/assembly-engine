@@ -1,0 +1,1 @@
+The line of a new letter ends as the last letter's line does, here with a line feed alone in a file whose other lines have a carriage return too. Verifies `R-GRID-11` and `R-GRID-12`.

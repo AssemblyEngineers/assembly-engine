@@ -1,0 +1,1 @@
+A request that lists no section asks for no change and has no edit. Verifies `R-GRID-7` and `R-GRID-11`.

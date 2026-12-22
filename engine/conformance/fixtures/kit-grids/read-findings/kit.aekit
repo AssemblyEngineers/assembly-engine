@@ -1,0 +1,14 @@
+kit k {
+  version = 1
+  roles = {
+    deck = "minecraft:smooth_stone"
+    post = "nostone"
+  }
+  legend = { d = deck q = missing }
+}
+
+section s {
+  bay = 0
+  at = [0, 0]
+  rows = ["dz"]
+}

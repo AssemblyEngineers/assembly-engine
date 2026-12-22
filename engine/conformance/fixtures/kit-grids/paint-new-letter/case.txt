@@ -1,0 +1,1 @@
+A role and a brace with no letter are each given the first letter of their names, written after the last letter of a legend on one line, and the painted text reads as the painted kit. Verifies `R-GRID-10`, `R-GRID-12` and `R-GRID-13`.

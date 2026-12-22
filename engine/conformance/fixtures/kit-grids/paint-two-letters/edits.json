@@ -1,0 +1,28 @@
+[
+  {
+    "range": {
+      "start": {
+        "line": 13,
+        "character": 5
+      },
+      "end": {
+        "line": 13,
+        "character": 8
+      }
+    },
+    "newText": "aac"
+  },
+  {
+    "range": {
+      "start": {
+        "line": 14,
+        "character": 5
+      },
+      "end": {
+        "line": 14,
+        "character": 8
+      }
+    },
+    "newText": "e.c"
+  }
+]

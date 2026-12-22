@@ -225,6 +225,10 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
                   QueryParameters::print,
                   (view, query) -> SnapshotRequests.print(workspace, view, query)));
       case "textDocument/codeAction" -> Optional.of(codeAction(workspace, call));
+      case "ae/workspace/kit" ->
+          Optional.of(CompletableFuture.completedFuture(KitRequests.read(call, workspace)));
+      case "ae/workspace/paint" ->
+          Optional.of(CompletableFuture.completedFuture(KitRequests.paint(call, workspace)));
       default -> documentRequest(call, active);
     };
   }

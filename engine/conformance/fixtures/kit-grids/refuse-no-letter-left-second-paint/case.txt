@@ -1,0 +1,1 @@
+With one letter free, the first paint in the order of the file takes it, and the second is named, though the request lists its section first. Verifies `R-GRID-14`.

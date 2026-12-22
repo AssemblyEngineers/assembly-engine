@@ -1,0 +1,19 @@
+# The look of a low wall.
+kit wall {
+	version = 1
+	roles = { stone = "minecraft:stone" moss = "minecraft:moss_block" }
+	legend = {
+		# the body
+		s = stone # grey
+		m = moss
+	}
+}
+
+section low {
+	bay = 1
+	at = [0, 1]	# the path
+	rows = [ "sms", # top
+		# a comment between rows
+		"sms", "m.m" # two on a line
+	]
+}

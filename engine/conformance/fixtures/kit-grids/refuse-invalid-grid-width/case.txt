@@ -1,0 +1,1 @@
+A row of another width than the section's is refused. Verifies `R-GRID-14`.

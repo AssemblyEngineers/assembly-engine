@@ -1,0 +1,1 @@
+A grid with one row more than its section is refused, as is the next of the request, which is not named. Verifies `R-GRID-14`.

@@ -1,0 +1,1 @@
+A legend on one line whose closing brace stands on the next is not one whose last letter ends on the brace's line, so the new letter gets a line of its own. Verifies `R-GRID-12`.

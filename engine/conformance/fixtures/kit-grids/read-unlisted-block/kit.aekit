@@ -1,0 +1,5 @@
+kit k {
+  version = 1
+  roles = { deck = "fixture:no_such_block[axis=w]" }
+  legend = { d = deck }
+}

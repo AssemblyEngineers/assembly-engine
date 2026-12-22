@@ -1,0 +1,1 @@
+A string holding a character outside the basic plane is no block, and the range of the finding ends one UTF-16 unit further on than in code points. Positions are in UTF-16. Verifies `R-GRID-5` and `R-GRID-6`.

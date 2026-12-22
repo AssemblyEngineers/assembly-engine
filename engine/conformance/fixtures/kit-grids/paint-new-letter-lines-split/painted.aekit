@@ -1,0 +1,24 @@
+kit k {
+  version = 1
+  roles = {
+    deck = "minecraft:smooth_stone"
+    parapet = "minecraft:stone_brick_wall"
+    rail = "minecraft:iron_bars"
+    lamp = "minecraft:lantern"
+  }
+  legend = {
+    d = deck # walked on
+    p =
+        parapet
+    r = rail
+  }
+}
+
+section s {
+  bay = 1
+  at = [1, 1]
+  rows = [
+    "prp",
+    "ddd"
+  ]
+}

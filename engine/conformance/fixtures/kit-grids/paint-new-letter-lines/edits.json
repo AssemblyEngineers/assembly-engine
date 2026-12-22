@@ -1,0 +1,41 @@
+[
+  {
+    "range": {
+      "start": {
+        "line": 11,
+        "character": 0
+      },
+      "end": {
+        "line": 11,
+        "character": 0
+      }
+    },
+    "newText": "    r = rail\n    l = lamp\n"
+  },
+  {
+    "range": {
+      "start": {
+        "line": 18,
+        "character": 5
+      },
+      "end": {
+        "line": 18,
+        "character": 8
+      }
+    },
+    "newText": "prp"
+  },
+  {
+    "range": {
+      "start": {
+        "line": 19,
+        "character": 5
+      },
+      "end": {
+        "line": 19,
+        "character": 8
+      }
+    },
+    "newText": "dld"
+  }
+]

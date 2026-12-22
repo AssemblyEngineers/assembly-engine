@@ -1,0 +1,17 @@
+[
+  {
+    "name": "s",
+    "cells": [
+      [
+        "parapet",
+        "rail",
+        "parapet"
+      ],
+      [
+        "deck",
+        "lamp",
+        "deck"
+      ]
+    ]
+  }
+]

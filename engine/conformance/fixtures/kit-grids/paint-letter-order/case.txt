@@ -1,0 +1,1 @@
+Three paints want `r`. They are served in the order of the file's sections and then by rows from the top and from left to right, though the request lists the second section first. Verifies `R-GRID-10`.

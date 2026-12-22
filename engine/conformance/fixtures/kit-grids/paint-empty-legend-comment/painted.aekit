@@ -1,0 +1,16 @@
+kit k {
+  version = 1
+  roles = {
+    deck = "minecraft:stone"
+    lamp = "minecraft:lantern"
+  }
+  legend = { d = deck l = lamp
+    # none yet
+  }
+}
+
+section s {
+  bay = 1
+  at = [0, 0]
+  rows = ["dl"]
+}

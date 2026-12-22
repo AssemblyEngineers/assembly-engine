@@ -1,0 +1,21 @@
+kit k {
+  version = 1
+  roles = {
+    deck = "minecraft:stone"
+    rail = "minecraft:iron_bars"
+    rope = "minecraft:chain"
+  }
+  legend = { a = deck b = deck c = deck d = deck e = deck f = deck g = deck h = deck i = deck j = deck k = deck l = deck m = deck n = deck o = deck p = deck q = deck r = deck s = deck t = deck u = deck v = deck w = deck x = deck y = deck }
+}
+
+section first {
+  bay = 1
+  at = [0, 0]
+  rows = ["d."]
+}
+
+section second {
+  bay = 1
+  at = [0, 0]
+  rows = ["d", "."]
+}

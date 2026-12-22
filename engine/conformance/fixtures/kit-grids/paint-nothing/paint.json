@@ -1,0 +1,29 @@
+[
+  {
+    "name": "footway",
+    "cells": [
+      [
+        "parapet",
+        null,
+        null,
+        null,
+        "parapet"
+      ],
+      [
+        "deck",
+        "deck",
+        "deck",
+        "deck",
+        "deck"
+      ]
+    ]
+  },
+  {
+    "name": "edge",
+    "cells": [
+      [
+        "parapet"
+      ]
+    ]
+  }
+]

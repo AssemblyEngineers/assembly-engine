@@ -1,0 +1,1 @@
+The sample kit of the kit fixtures, with a role that has no letter, a brace, a section and a part, reads as the kit fixtures say, with no finding. Verifies `R-GRID-5`.

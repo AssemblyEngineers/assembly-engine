@@ -1,0 +1,1 @@
+An unknown paint is named before a paint that no letter is left for. Verifies `R-GRID-14`.

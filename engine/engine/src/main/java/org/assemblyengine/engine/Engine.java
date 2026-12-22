@@ -70,12 +70,15 @@ import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.Explanation;
+import org.assemblyengine.engine.editor.KitPaint;
+import org.assemblyengine.engine.editor.KitRead;
 import org.assemblyengine.engine.editor.MemberEdit;
 import org.assemblyengine.engine.editor.RestorationComparison;
 import org.assemblyengine.engine.editor.RetainedCompile;
 import org.assemblyengine.engine.editor.SceneReply;
 import org.assemblyengine.engine.editor.StoredResolution;
 import org.assemblyengine.engine.editor.WatchedInput;
+import org.assemblyengine.engine.kit.KitGrids;
 import org.assemblyengine.engine.language.CanonicalText;
 import org.assemblyengine.engine.language.CapturedConstraints;
 import org.assemblyengine.engine.language.Formatter;
@@ -679,6 +682,17 @@ public final class Engine {
       case Outcome.Done<CanonicalText>(var canonical) -> Optional.of(canonical.text());
       case Outcome.Refused<CanonicalText> _ -> Optional.empty();
     };
+  }
+
+  /// Gives the kit a text reads as, or its findings. It reads nothing from disk.
+  public static KitRead readKit(String text) {
+    return KitGrids.read(text);
+  }
+
+  /// Gives the edits of a kit's text that paint the grids of its sections, no two of one name, or
+  /// why it cannot be painted. It reads and writes nothing on disk.
+  public static KitPaint paintKit(String text, List<KitPaint.Section> sections) {
+    return KitGrids.paint(text, sections);
   }
 
   /// Compiles the plan as [#plan] does, split into stages of at most `cells` cells.

@@ -256,7 +256,7 @@ final class EditorWorkspace implements AutoCloseable {
   }
 
   /// Converts a finding's place and the shared lexer's token end into a protocol range.
-  private JsonObject diagnosticRange(EditorResult result, Place.Position place) {
+  JsonObject diagnosticRange(EditorResult result, Place.Position place) {
     EditorResult.Source captured =
         result
             .placed(place.path())
@@ -274,7 +274,7 @@ final class EditorWorkspace implements AutoCloseable {
   }
 
   /// Projects a zero-based line and character pair.
-  private static JsonValue position(Position position) {
+  static JsonValue position(Position position) {
     return new JsonObject(
         Map.of(
             "line",

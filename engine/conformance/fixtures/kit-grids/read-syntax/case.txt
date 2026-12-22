@@ -1,0 +1,1 @@
+A kit whose string is never closed has the one finding of the grammar, which names nothing. Verifies `R-GRID-6`.

@@ -1,0 +1,1 @@
+A role has the letters `c` and `a`. Its unchanged cells keep `a`, and painted cells get `c`, which the legend gives it first. Verifies `R-GRID-9`.
