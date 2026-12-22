@@ -1,0 +1,8 @@
+post upper {
+  height = 1
+}
+
+# kept comment
+post lower {
+  height = 1
+}

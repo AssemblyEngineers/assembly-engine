@@ -1,0 +1,1 @@
+The solver removes guards and moves one. Removed blocks stand alone, side by side at the start, the middle and the end of a file, on both sides of a comment, directly before a block that is rewritten, and as the whole of a file. Each file is left as `ae fmt` keeps it, with its comments. Verifies `R-SOLVEEDIT-4` and `R-SOLVEEDIT-12`.

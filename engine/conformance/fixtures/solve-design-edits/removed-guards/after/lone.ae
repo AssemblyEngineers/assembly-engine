@@ -1,0 +1,7 @@
+post left {
+  height = 1
+}
+
+post right {
+  height = 1
+}

@@ -1,0 +1,12 @@
+post left {
+  height = 1
+}
+
+protection alone {
+  box = { min = [13, 70, 0] max = [13, 70, 0] }
+  allows = [trunk]
+}
+
+post right {
+  height = 1
+}

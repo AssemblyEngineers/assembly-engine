@@ -1,0 +1,9 @@
+protection gone1 {
+  box = { min = [9, 70, 0] max = [9, 70, 0] }
+  allows = [trunk]
+}
+
+protection gone2 {
+  box = { min = [10, 70, 0] max = [10, 70, 0] }
+  allows = [trunk]
+}

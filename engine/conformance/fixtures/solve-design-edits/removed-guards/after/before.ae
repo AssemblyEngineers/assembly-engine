@@ -1,0 +1,12 @@
+post ahead {
+  height = 1
+}
+
+protection keep {
+  box = { min = [15, 70, 0] max = [15, 70, 0] }
+  allows = [trunk]
+}
+
+post behind {
+  height = 1
+}

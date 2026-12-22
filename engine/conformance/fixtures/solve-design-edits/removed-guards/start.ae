@@ -1,0 +1,13 @@
+protection first {
+  box = { min = [3, 70, 0] max = [3, 70, 0] }
+  allows = [trunk]
+}
+
+protection second {
+  box = { min = [4, 70, 0] max = [4, 70, 0] }
+  allows = [trunk]
+}
+
+post after_start {
+  height = 1
+}
