@@ -20,7 +20,8 @@ import org.assemblyengine.extension.api.space.BlockState;
 
 /// Registers the kinds of the kit solver fixtures. The lowerer of a `wall` sweeps what its kit
 /// gives and lets the kit's refusal pass. A `probe` has the members of a `wall` and stands one
-/// block, so that its solver runs where the kit would refuse the wall.
+/// block, so that its solver runs where the kit would refuse the wall and reads no kit but through
+/// its solver. A `pair` has no kit of its own and names the element whose kit its solver reads.
 public final class Entry implements Component {
   @Override
   public void register(Registry registry) {
@@ -35,9 +36,16 @@ public final class Entry implements Component {
         new ElementKind(new Name("wall"), members, List.of(), List.of(), new Wall()));
     registry.elementKind(
         new ElementKind(new Name("probe"), members, List.of(), List.of(), new Probe()));
+    var pair =
+        List.of(
+            new Member(new Name("beside"), Member.Type.ELEMENT),
+            new Member(new Name("from"), Member.Type.BOX),
+            Member.solvedDataFile(new Name("answer")));
+    registry.elementKind(
+        new ElementKind(new Name("pair"), pair, List.of(), List.of(), new Probe()));
   }
 
-  /// Stands stone at a `probe`'s `from`.
+  /// Stands stone at the element's `from`.
   private static final class Probe implements Lowerer {
     @Override
     public List<Form> lower(Element element) {

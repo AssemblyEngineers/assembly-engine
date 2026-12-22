@@ -14,6 +14,7 @@ import org.assemblyengine.authoring.api.LoweringRefused;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.SolverDeclaration;
+import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.space.Position;
@@ -21,6 +22,10 @@ import org.assemblyengine.extension.api.space.Position;
 /// Solves a `wall` by building the forms its lowerer builds, from the same kit, and writes the
 /// cells the Engine lowers them to: one line for each, as the position and the content. A kit that
 /// cannot be turned to the way the wall runs is answered with the message of its refusal.
+///
+/// The solvers `turns` and `beside` build the forms and lower none of them, so that a solve depends
+/// on the registry only by what its kit turns: `turns` reads the kit of its `probe`, and `beside`
+/// that of the element its `pair` names.
 public final class Entry implements Authoring {
   @Override
   public void register(AuthoringRegistry registry) {
@@ -28,12 +33,35 @@ public final class Entry implements Authoring {
         new SolverDeclaration(
             new Name("cells"),
             List.of(new Name("wall"), new Name("probe")),
+            (problem, _) -> solution(answer(problem))));
+    registry.solver(
+        new SolverDeclaration(
+            new Name("turns"),
+            List.of(new Name("probe")),
+            (problem, _) -> solution(turned(problem.element()))));
+    registry.solver(
+        new SolverDeclaration(
+            new Name("beside"),
+            List.of(new Name("pair")),
             (problem, _) ->
-                new Solution(
-                    new Name("answer"),
-                    ByteBuffer.wrap(answer(problem).getBytes(StandardCharsets.UTF_8)),
-                    "Built",
-                    List.of())));
+                solution(turned(problem.named(problem.element().element(new Name("beside")))))));
+  }
+
+  private static Solution solution(String answer) {
+    return new Solution(
+        new Name("answer"),
+        ByteBuffer.wrap(answer.getBytes(StandardCharsets.UTF_8)),
+        "Built",
+        List.of());
+  }
+
+  private static String turned(Element element) {
+    try {
+      Walls.forms(element);
+      return "turned\n";
+    } catch (LoweringRefusal refusal) {
+      return "refusal " + refusal.getMessage() + "\n";
+    }
   }
 
   private static String answer(Problem problem) {

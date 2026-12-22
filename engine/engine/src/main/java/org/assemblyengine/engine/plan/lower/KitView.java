@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import org.assemblyengine.engine.kit.Kit;
 import org.assemblyengine.extension.api.Name;
@@ -30,14 +31,18 @@ public final class KitView implements org.assemblyengine.extension.api.kit.Kit {
 
   private final Kit kit;
   private final @Nullable Registry registry;
+  private final Consumer<String> turning;
 
   /// A view of a kit.
   ///
   /// @param registry the dump the site is compiled with, which says how a block turns, or null for
   ///   a site with none, where only a block that stays as written can be given
-  public KitView(Kit kit, @Nullable Registry registry) {
+  /// @param turning is told the id of each block before the view turns it, and before it refuses
+  ///   to, so that a solve can record what its result depends on
+  public KitView(Kit kit, @Nullable Registry registry, Consumer<String> turning) {
     this.kit = Objects.requireNonNull(kit, "a view needs its kit");
     this.registry = registry;
+    this.turning = Objects.requireNonNull(turning, "a view tells what it turns");
   }
 
   @Override
@@ -197,6 +202,7 @@ public final class KitView implements org.assemblyengine.extension.api.kit.Kit {
     if (turns == 0) {
       return block;
     }
+    turning.accept(block.block());
     if (registry == null) {
       throw new IllegalStateException("No stored block registry");
     }

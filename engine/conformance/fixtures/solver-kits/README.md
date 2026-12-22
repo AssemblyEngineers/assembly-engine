@@ -1,13 +1,13 @@
 # Kit solver fixtures
 
-These conformance fixtures cover a kit read by a solver. A case is a site whose `wall` elements
-are solved in the worker. The rules are `R-KIT-26`, `R-KIT-28` and `R-KIT-33` of the
+These conformance fixtures cover a kit read by a solver. A case is a site whose elements are
+solved in the worker. The rules are `R-KIT-26`, `R-KIT-28`, `R-KIT-33` and `R-KIT-35` of the
 [kit fixtures](../kits/README.md). Every file here is exact bytes.
 
 From `engine/`, run `./gradlew :cli:conformance --tests '*SolverKitConformanceTest'`. The test
 builds the component `fixture.kitsolve` from `cli/src/conformance/java/fixture/kitsolve/`, lays the
 stored snapshot and registry dump of the lowering cases beside the case's files, and solves each
-`wall` with the solver `cells`.
+`wall` with the solver `cells` unless a case says otherwise.
 
 A `wall` sweeps the first section of its kit along a straight leg from `from.min` to `to.min`,
 turned and painted for the way the leg runs and climbs, and leaves out the paint `spare`. Its
@@ -17,6 +17,10 @@ writes the cells it is told, one to a line, as the position, the block and each 
 stands one block, and its solver builds what a `wall` would, so that it runs where the kit would
 refuse the wall before any solver starts. A solve refuses blocks that nothing holds up, so `cells`
 elements stand stone legs under the walls that climb.
+
+Two solvers lower nothing, so a solve with one records only what its kits turned. `turns` builds a
+`probe`'s walls and saves `turned`, or the message of the kit's refusal. `beside`, the solver of a
+`pair`, does the same for the element its `beside` member names.
 
 A case holds `site.ae`, `walls.ae`, its kits under `data/kits/`, `kinds.txt`, which names the
 members the designs write, and what the run gives:
@@ -29,5 +33,6 @@ members the designs write, and what the run gives:
 | Case | Shows | Requirements |
 |---|---|---|
 | `kit-solve-walls` | Walls that run and climb different ways, the walls of the lowering cases `kit-headings` and `kit-slopes`: the solver is told the cells a plan of the site gives the same elements | `R-KIT-26`, `R-KIT-28`, `R-KIT-33` |
-| `kit-solve-unturnable` | A wall that runs south with a block that cannot be turned: the solver catches the kit's refusal and saves its message | `R-KIT-33` |
+| `kit-solve-unturnable` | A wall that runs south with a block that cannot be turned: the solver catches the kit's refusal and saves its message. The solved file goes stale when the dump changes so that the block turns | `R-KIT-33`, `R-KIT-35` |
+| `kit-solve-record` | A `probe` solved with `turns` and a `pair` solved with `beside`, which reads the kit of a `wall` it names: both solved files go stale when the dump changes a turned block, and stay current when it changes a block no kit names | `R-KIT-35` |
 | `kit-solve-broken` | A kit with a finding: the run reports the kit's findings and no solver starts | `R-KIT-26` |

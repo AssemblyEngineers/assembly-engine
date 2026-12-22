@@ -78,6 +78,7 @@ final class WorkerProblem implements Problem {
       SiteSettings settings,
       MemberDefaultObservations memberDefaults,
       CapturedWorld world,
+      WorkerLowering lowering,
       Box bounds,
       List<Box> protections,
       PhysicalCheck physicalCheck,
@@ -89,7 +90,7 @@ final class WorkerProblem implements Problem {
     this.memberDefaults = memberDefaults;
     this.world = new WorkerSnapshot(world);
     this.blockDefaults = new BlockDefaultObservations(world);
-    this.lowering = new WorkerLowering(world, target.component(), target.kind(), bounds);
+    this.lowering = lowering;
     this.bounds = bounds;
     this.protections = List.copyOf(protections);
     this.physicalCheck = physicalCheck;
@@ -118,7 +119,12 @@ final class WorkerProblem implements Problem {
                 candidate.component().equals(target.component())
                     && candidate.name().equals(target.kind()))
             .findFirst();
-    var targetValues = WorkerBinding.values(binding, target);
+    var constraints = authoring.constraints().orElseThrow();
+    var bounds = box(constraints.bounds());
+    // The kits of the target and of the elements it names record what they turn with the blocks
+    // the solver lowers.
+    var lowering = new WorkerLowering(world, target.component(), target.kind(), bounds);
+    var targetValues = WorkerBinding.values(binding, target, lowering::turned);
     if (kind.isEmpty() || targetValues.isEmpty()) return Optional.empty();
 
     var memberDefaults = new MemberDefaultObservations();
@@ -134,12 +140,11 @@ final class WorkerProblem implements Problem {
                   candidate.name().equals(name) && !candidate.component().equals("kernel"))
               .findFirst();
       if (found.isPresent()) {
-        var value = WorkerBinding.values(binding, found.orElseThrow());
+        var value = WorkerBinding.values(binding, found.orElseThrow(), lowering::turned);
         if (value.isEmpty()) return Optional.empty();
         named.put(name, value.orElseThrow().element(settings));
       }
     }
-    var constraints = authoring.constraints().orElseThrow();
     var protections = new TreeMap<String, EditorResult.Box>(CodePointOrder.INSTANCE);
     protections.putAll(constraints.protections());
     return Optional.of(
@@ -149,7 +154,8 @@ final class WorkerProblem implements Problem {
             settings,
             memberDefaults,
             world,
-            box(constraints.bounds()),
+            lowering,
+            bounds,
             protections.values().stream().map(WorkerProblem::box).toList(),
             physicalCheck,
             new EditorResult.SolvedBinding(

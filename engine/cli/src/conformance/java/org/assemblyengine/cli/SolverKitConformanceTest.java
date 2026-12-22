@@ -2,9 +2,11 @@ package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,8 +16,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
+import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.Outcome;
@@ -23,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /// Solves the walls of the `solver-kits` cases in the worker, whose solver builds each wall from
 /// its kit as the lowerer does, and compares what the solver was told with the case's files and
@@ -69,10 +76,48 @@ class SolverKitConformanceTest {
   }
 
   @Test
+  void aSolveGoesStaleWithTheRegistryOfABlockItsKitTurned() throws Exception {
+    lay("kit-solve-record");
+    accept("own", "turns");
+    accept("near", "beside");
+    assertEquals(List.of(), stale(digits("registry")));
+
+    // No kit of the site names this block, so no solve read it.
+    String unrelated =
+        revised("fixture:vane", states -> states.putObject("default").put("facing", "south"));
+    assertEquals(List.of(), stale(unrelated));
+
+    String turned =
+        revised(
+            "minecraft:oak_stairs",
+            states -> ((ObjectNode) states.path("default")).put("waterlogged", "true"));
+    assertEquals(List.of("near", "own"), stale(turned));
+  }
+
+  @Test
+  void aSolveRecordsTheBlockOfARefusalItsSolverCaught() throws Exception {
+    lay("kit-solve-unturnable");
+    accept("vaned", "cells");
+    assertEquals(List.of(), stale(digits("registry")));
+
+    // The dump can now turn the block the kit refused to.
+    String turnable =
+        revised(
+            "fixture:vane",
+            states -> {
+              var facing = ((ObjectNode) states.path("properties")).putArray("facing");
+              for (String side : List.of("north", "east", "south", "west")) {
+                facing.add(side);
+              }
+            });
+    assertEquals(List.of("vaned"), stale(turnable));
+  }
+
+  @Test
   void noSolverStartsOverAKitWithAFinding() throws Exception {
     lay("kit-solve-broken");
 
-    var run = CaseFiles.run(arguments("eastward"), site);
+    var run = CaseFiles.run(arguments("eastward", "cells"), site);
 
     assertNotEquals(0, run.status(), run::printed);
     assertEquals(
@@ -82,14 +127,14 @@ class SolverKitConformanceTest {
     assertFalse(Files.exists(site.resolve(".ae/jobs")), "no job was made");
   }
 
-  private static List<String> arguments(String element) throws IOException {
+  private static List<String> arguments(String element, String solver) throws IOException {
     return List.of(
         "solve",
         element,
         "--component",
         COMPONENT,
         "--solver",
-        "cells",
+        solver,
         "--snapshot",
         digits("snapshots"),
         "--registry",
@@ -108,17 +153,61 @@ class SolverKitConformanceTest {
     return Files.readString(CASES.resolve(name).resolve(file));
   }
 
-  /// The payload the solver gave for one element.
+  /// The payload the solver `cells` gave for one element.
   private String solved(String element) throws Exception {
+    Path job = site.resolve(".ae/jobs").resolve(done(element, "cells").path("job").asString());
+    byte[] solution = Files.readAllBytes(job.resolve("solution"));
+    return StandardCharsets.UTF_8.decode(Engine.solvedPayload(solution, "answer")).toString();
+  }
+
+  /// The result of a solve of one element that ran to its end.
+  private JsonNode done(String element, String solver) throws Exception {
     var args = new ArrayList<>(List.of("--json"));
-    args.addAll(arguments(element));
+    args.addAll(arguments(element, solver));
     var run = CaseFiles.run(args, site);
     assertEquals(0, run.status(), run::printed);
     JsonNode result = JSON.readTree(run.out().lines().toList().getLast()).path("result");
     assertEquals("done", result.path("outcome").asString(), run::printed);
-    Path job = site.resolve(".ae/jobs").resolve(result.path("job").asString());
-    byte[] solution = Files.readAllBytes(job.resolve("solution"));
-    return StandardCharsets.UTF_8.decode(Engine.solvedPayload(solution, "answer")).toString();
+    return result;
+  }
+
+  /// Solves one element and puts the solved file in the design, as a review does.
+  private void accept(String element, String solver) throws Exception {
+    JsonNode file = done(element, solver).path("edit").path("documentChanges").get(0);
+    Path source = Path.of(URI.create(file.path("oldUri").asString()));
+    Path destination = Path.of(URI.create(file.path("newUri").asString()));
+    Files.createDirectories(Objects.requireNonNull(destination.getParent()));
+    Files.move(source, destination);
+  }
+
+  /// The elements a plan under a registry dump finds with a stale solved file, by name.
+  private List<String> stale(String registry) throws Exception {
+    var run =
+        CaseFiles.run(
+            List.of("--json", "plan", "--snapshot", digits("snapshots"), "--registry", registry),
+            site);
+    JsonNode last = JSON.readTree(run.out().lines().toList().getLast());
+    var names = new TreeSet<String>();
+    for (JsonNode finding : last.path("findings")) {
+      if (finding.path("cause").asString().equals("stale")) {
+        names.add(finding.path("name").asString());
+      }
+    }
+    return List.copyOf(names);
+  }
+
+  /// Stores the registry dump with the states of one block changed, and gives its digits.
+  private String revised(String block, Consumer<ObjectNode> change) throws IOException {
+    Path stored = site.resolve(".ae/registry");
+    JsonNode dump = JSON.readTree(Files.readAllBytes(stored.resolve(digits("registry") + ".json")));
+    change.accept((ObjectNode) dump.path("blocks").path(block).path("states"));
+    var read =
+        assertInstanceOf(
+            ReadResult.Accepted.class, CanonicalJson.readValue(JSON.writeValueAsBytes(dump)));
+    byte[] bytes = CanonicalJson.write(read.value());
+    String digits = Fingerprint.of(bytes).digits();
+    Files.write(stored.resolve(digits + ".json"), bytes);
+    return digits;
   }
 
   /// The cells a plan of the site gives each element, written as the solver writes them.
