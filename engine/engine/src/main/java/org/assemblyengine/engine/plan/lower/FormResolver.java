@@ -1,6 +1,5 @@
 package org.assemblyengine.engine.plan.lower;
 
-import static org.assemblyengine.engine.plan.lower.CellGeometry.AIR;
 import static org.assemblyengine.world.Coordinates.BOTTOM_UP;
 import static org.assemblyengine.world.physics.GroundScan.ground;
 
@@ -119,8 +118,6 @@ final class FormResolver {
     private boolean unknownFill;
     private boolean skippedFill;
     private final List<Guard> guards = new ArrayList<>();
-    // The retained columns of a block other than air that set no cell.
-    private final List<Form.Columns> standingColumns = new ArrayList<>();
     // The cells of given positions that lie outside the site, and whether a sweep that leaves the
     // site gave the pass none of its cells. Only spans ask.
     private final SortedSet<Position> beyond = new TreeSet<>(BOTTOM_UP);
@@ -159,7 +156,7 @@ final class FormResolver {
       }
       // An element with a cause sets no cell, so nothing judges its spans or counts its carriers.
       Carrying carrying =
-          causes.isEmpty() ? Carrying.of(forms, standingColumns, emptySpans()) : Carrying.NONE;
+          causes.isEmpty() ? Carrying.of(forms, owned, emptySpans()) : Carrying.NONE;
 
       GuardedFill guardedFill =
           unknownFill || skippedFill
@@ -772,11 +769,10 @@ final class FormResolver {
       }
 
       var contribution = new Contribution(Optional.of(columns.part()), index);
-      boolean sets = false;
       // Each loop ends at its last value itself, which can be the edge of what a `long` holds.
       for (long z = box.min().z(); z <= box.max().z(); z++) {
         for (long x = box.min().x(); x <= box.max().x(); x++) {
-          sets |= column(columns, contribution, x, z);
+          column(columns, contribution, x, z);
           if (x == box.max().x()) {
             break;
           }
@@ -785,17 +781,12 @@ final class FormResolver {
           break;
         }
       }
-
-      if (!sets && !columns.part().content().block().equals(AIR)) {
-        standingColumns.add(columns);
-      }
     }
 
-    /// Fills one column down to the first ground cell, which stays in place, and says whether it
-    /// set a cell. Missing snapshot content stops the column with `unknown_ground`.
-    private boolean column(Form.Columns columns, Contribution contribution, long x, long z) {
+    /// Fills one column down to the first ground cell, which stays in place. Missing snapshot
+    /// content stops the column with `unknown_ground`.
+    private void column(Form.Columns columns, Contribution contribution, long x, long z) {
       Box box = columns.box();
-      boolean sets = false;
       for (long y = box.max().y(); y >= box.min().y(); y--) {
         var at = new Position(x, y, z);
         Optional<String> block = context.stored(at);
@@ -809,13 +800,10 @@ final class FormResolver {
         }
 
         highest.merge(at, contribution, HIGHEST);
-        sets = true;
         if (y == box.min().y()) {
           break;
         }
       }
-
-      return sets;
     }
 
     /// Clears cells whose blocks match the removal list. It also contributes a clear for uncaptured

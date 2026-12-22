@@ -123,11 +123,12 @@ final class SettingElements {
   }
 
   /// Whether an extension element that is in the plan has a block of its own there: a cell it has,
-  /// one it owns or one a guard of it leaves, that holds a block other than air, or columns that
-  /// set no cell. Columns that stand set none, since their own blocks are ground, so no cell can be
-  /// asked of them. It stops at the first such cell.
+  /// one it owns or one a guard of it leaves, that holds a block other than air, or columns,
+  /// whatever cells they set. What columns set depends on the ground, and their own blocks are
+  /// ground once they stand, so their cells could not give the same answer twice. It stops at the
+  /// first such cell.
   boolean builds(Lowered.Composed element, Set<String> held) {
-    return !element.carrying().standingColumns().isEmpty()
+    return element.carrying().columns()
         || element.cells().entrySet().stream()
             .anyMatch(set -> holds(element, set.getKey(), set.getValue().block(), held))
         || element.guardedFill().guards().stream()
