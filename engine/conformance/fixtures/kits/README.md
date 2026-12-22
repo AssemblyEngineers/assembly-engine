@@ -354,7 +354,8 @@ design file: opening, changing, saving or closing one starts a compile, the comp
 it, and closing it brings back the file's bytes. A member that names a kit which is open and not yet
 saved to disk is still `missing`, because the text has no file. What a solve captures holds the open
 text as well, so a solved file that depends on an unsaved kit is stale on disk until the kit is
-saved.
+saved. The lock is checked against the saved files, so an open file of a locked library is compiled
+as the editor holds it and the library is not refused for what has not been saved.
 
 `R-LSP-180`. An open kit gets every finding of its reader as diagnostics at their places in the open
 text, judged against the registry of the compile. This holds for a kit no member names, and for one

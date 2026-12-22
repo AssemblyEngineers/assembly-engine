@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
@@ -125,6 +126,34 @@ class KitDocumentTest {
       client.write(notification("textDocument/didClose", uri(kit)));
       client.write(formatting(3, kit));
       assertEquals(noEdit(3), response(client, 3));
+      stop(client, 4);
+    }
+  }
+
+  /// The lock holds the digest of a library's saved files, so what an editor holds of one of them
+  /// is compiled without the library being refused for differing from that digest.
+  @Test
+  void anOpenKitOfALockedLibraryIsCompiledAndTheLockIsCheckedAgainstTheSavedFiles()
+      throws Exception {
+    OneBoxEditorSite.copyTo(site);
+    Path saved = installLibrary().resolve("data/kits/deck.aekit");
+    var kit = new JsonString(saved.toUri().toString());
+
+    try (var client = new FramedEditorClient(EditorWorkspaceTest.BOTH)) {
+      initialize(client);
+      client.write(notification("textDocument/didOpen", opened(kit, "section saved {}\n")));
+      client.write(request(2, "textDocument/documentSymbol", uri(kit)));
+      String compiled = until(client, 2);
+
+      assertTrue(compiled.contains("AE2600"), compiled);
+      assertTrue(!compiled.contains("fingerprint_mismatch"), compiled);
+
+      Files.writeString(saved, "section saved {}\n");
+      client.write(notification("textDocument/didSave", uri(kit)));
+      client.write(request(3, "textDocument/documentSymbol", uri(kit)));
+      String resaved = until(client, 3);
+
+      assertTrue(resaved.contains("fingerprint_mismatch"), resaved);
       stop(client, 4);
     }
   }
@@ -354,6 +383,18 @@ class KitDocumentTest {
       frame = client.read();
     }
     return frame;
+  }
+
+  /// Every frame up to the response to a request, as text.
+  private static String until(FramedEditorClient client, int id) throws Exception {
+    var read = new StringBuilder();
+    JsonObject frame = client.read();
+    read.append(new String(CanonicalJson.write(frame), StandardCharsets.UTF_8));
+    while (!new JsonInteger(id).equals(frame.members().get("id"))) {
+      frame = client.read();
+      read.append(new String(CanonicalJson.write(frame), StandardCharsets.UTF_8));
+    }
+    return read.toString();
   }
 
   private static JsonValue newText(JsonObject response) {
