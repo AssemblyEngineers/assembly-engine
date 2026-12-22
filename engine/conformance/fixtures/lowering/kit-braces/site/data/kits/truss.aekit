@@ -1,0 +1,24 @@
+kit trusses {
+  version = 1
+  roles = { chord = "minecraft:stone" }
+  legend = { c = chord }
+}
+
+brace strut {
+  flat = "minecraft:dirt"
+  gentle = "minecraft:oak_stairs[facing=east,half=top]"
+  diagonal = "minecraft:oak_stairs[facing=east]"
+  steep = "minecraft:oak_log[axis=x]"
+}
+
+section chords {
+  bay = 1
+  at = [0, 4]
+  rows = [
+    "c",
+    ".",
+    ".",
+    ".",
+    "c"
+  ]
+}

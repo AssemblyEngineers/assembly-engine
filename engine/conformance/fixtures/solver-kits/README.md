@@ -1,0 +1,33 @@
+# Kit solver fixtures
+
+These conformance fixtures cover a kit read by a solver. A case is a site whose `wall` elements
+are solved in the worker. The rules are `R-KIT-26`, `R-KIT-28` and `R-KIT-33` of the
+[kit fixtures](../kits/README.md). Every file here is exact bytes.
+
+From `engine/`, run `./gradlew :cli:conformance --tests '*SolverKitConformanceTest'`. The test
+builds the component `fixture.kitsolve` from `cli/src/conformance/java/fixture/kitsolve/`, lays the
+stored snapshot and registry dump of the lowering cases beside the case's files, and solves each
+`wall` with the solver `cells`.
+
+A `wall` sweeps the first section of its kit along a straight leg from `from.min` to `to.min`,
+turned and painted for the way the leg runs and climbs, and leaves out the paint `spare`. Its
+lowerer and the solver call one method for it. The solver gives the forms to `Problem.lower` and
+writes the cells it is told, one to a line, as the position, the block and each property as
+`name=value`, from the bottom up, by y, then z, then x. A `probe` has the members of a `wall` and
+stands one block, and its solver builds what a `wall` would, so that it runs where the kit would
+refuse the wall before any solver starts. A solve refuses blocks that nothing holds up, so `cells`
+elements stand stone legs under the walls that climb.
+
+A case holds `site.ae`, `walls.ae`, its kits under `data/kits/`, `kinds.txt`, which names the
+members the designs write, and what the run gives:
+
+| Entry | Holds |
+|---|---|
+| `<element>.txt` | What the solver saved for the element |
+| `findings.txt` | For a run that solves nothing: the findings, one per line, as the code, the cause, the path and the line and column |
+
+| Case | Shows | Requirements |
+|---|---|---|
+| `kit-solve-walls` | Walls that run and climb different ways, the walls of the lowering cases `kit-headings` and `kit-slopes`: the solver is told the cells a plan of the site gives the same elements | `R-KIT-26`, `R-KIT-28`, `R-KIT-33` |
+| `kit-solve-unturnable` | A wall that runs south with a block that cannot be turned: the solver catches the kit's refusal and saves its message | `R-KIT-33` |
+| `kit-solve-broken` | A kit with a finding: the run reports the kit's findings and no solver starts | `R-KIT-26` |

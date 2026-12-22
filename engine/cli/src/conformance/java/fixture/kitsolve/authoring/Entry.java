@@ -1,0 +1,64 @@
+package fixture.kitsolve.authoring;
+
+import fixture.kitsolve.shared.Walls;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import org.assemblyengine.authoring.api.Authoring;
+import org.assemblyengine.authoring.api.AuthoringRegistry;
+import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.LoweredCell;
+import org.assemblyengine.authoring.api.LoweringRefused;
+import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.SolverDeclaration;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.assemblyengine.extension.api.space.Position;
+
+/// Solves a `wall` by building the forms its lowerer builds, from the same kit, and writes the
+/// cells the Engine lowers them to: one line for each, as the position and the content. A kit that
+/// cannot be turned to the way the wall runs is answered with the message of its refusal.
+public final class Entry implements Authoring {
+  @Override
+  public void register(AuthoringRegistry registry) {
+    registry.solver(
+        new SolverDeclaration(
+            new Name("cells"),
+            List.of(new Name("wall"), new Name("probe")),
+            (problem, _) ->
+                new Solution(
+                    new Name("answer"),
+                    ByteBuffer.wrap(answer(problem).getBytes(StandardCharsets.UTF_8)),
+                    "Built",
+                    List.of())));
+  }
+
+  private static String answer(Problem problem) {
+    try {
+      return switch (problem.lower(Walls.forms(problem.element()))) {
+        case Lowered lowered -> cells(lowered);
+        case LoweringRefused refused -> "refused " + refused.causes() + "\n";
+      };
+    } catch (LoweringRefusal refusal) {
+      return "refusal " + refusal.getMessage() + "\n";
+    }
+  }
+
+  private static String cells(Lowered lowered) {
+    return lowered.cells().entrySet().stream()
+        .sorted(Map.Entry.comparingByKey())
+        .map(cell -> line(cell.getKey(), cell.getValue()))
+        .collect(Collectors.joining());
+  }
+
+  private static String line(Position at, LoweredCell cell) {
+    String properties =
+        cell.state().properties().entrySet().stream()
+            .map(property -> " " + property.getKey() + "=" + property.getValue())
+            .collect(Collectors.joining());
+    return at.x() + " " + at.y() + " " + at.z() + " " + cell.state().block() + properties + "\n";
+  }
+}

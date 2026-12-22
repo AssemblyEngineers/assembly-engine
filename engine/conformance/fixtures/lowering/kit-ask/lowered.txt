@@ -1,0 +1,1 @@
+asker 0 solid 2 0 2 2 0 2 kits:shell body false asked minecraft:stone

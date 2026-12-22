@@ -1,0 +1,16 @@
+curve bow {
+  kit = "kits/kerb.aekit"
+  from = {
+    min = [1, 0, 2]
+    max = [1, 0, 2]
+  }
+  bend = {
+    min = [11, 0, 2]
+    max = [11, 0, 2]
+  }
+  to = {
+    min = [11, 0, 12]
+    max = [11, 0, 12]
+  }
+  radius = 4
+}

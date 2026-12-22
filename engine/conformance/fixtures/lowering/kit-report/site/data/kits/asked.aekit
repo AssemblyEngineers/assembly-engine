@@ -1,0 +1,45 @@
+kit asked {
+  version = 1
+  roles = {
+    stone = "minecraft:stone"
+    step = "minecraft:oak_stairs[facing=east]"
+    spare = "minecraft:dirt"
+  }
+  legend = { s = stone t = step x = spare w = strut }
+}
+
+brace strut {
+  flat = "minecraft:stone"
+  gentle = "minecraft:oak_stairs[facing=east,half=top]"
+  diagonal = "minecraft:oak_stairs[facing=east]"
+  steep = "minecraft:oak_log[axis=x]"
+}
+
+section face {
+  bay = 1
+  at = [0, 1]
+  rows = [
+    "t.",
+    "sx"
+  ]
+}
+
+section braced {
+  bay = 1
+  at = [0, 0]
+  rows = [
+    "w"
+  ]
+}
+
+part knob {
+  cells = [
+    { at = [1, 0, 0] role = step },
+    { at = [0, 0, 0] role = stone }
+  ]
+  else = bare
+}
+
+part bare {
+  cells = []
+}

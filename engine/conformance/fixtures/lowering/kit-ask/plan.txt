@@ -1,0 +1,4 @@
+element asker
+role kits:shell body false
+data data/kits/asked.aekit
+write 2 0 2 minecraft:stone minecraft:air asker kits:shell

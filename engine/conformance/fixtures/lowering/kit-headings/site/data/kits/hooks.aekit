@@ -1,0 +1,15 @@
+kit hooks {
+  version = 1
+  roles = {
+    post = "minecraft:stone"
+    arm = "minecraft:oak_stairs[facing=east]"
+  }
+  legend = {}
+}
+
+part hook {
+  cells = [
+    { at = [0, 0, 0] role = post },
+    { at = [1, 0, 0] role = arm }
+  ]
+}

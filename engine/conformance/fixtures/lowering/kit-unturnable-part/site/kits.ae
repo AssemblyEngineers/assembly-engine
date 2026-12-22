@@ -1,0 +1,9 @@
+stamp flagged {
+  kit = "kits/flags.aekit"
+  at = {
+    min = [2, 0, 2]
+    max = [2, 0, 2]
+  }
+  side = south
+  room = 1
+}

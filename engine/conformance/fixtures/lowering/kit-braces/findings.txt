@@ -1,0 +1,10 @@
+AE4090 newly_floating kits.ae 1:7 rising
+AE4090 newly_floating kits.ae 1:7 rising
+AE4090 newly_floating kits.ae 1:7 rising
+AE4090 newly_floating kits.ae 13:7 falling
+AE4090 newly_floating kits.ae 13:7 falling
+AE4090 newly_floating kits.ae 13:7 falling
+AE4090 newly_floating kits.ae 13:7 falling
+AE4090 newly_floating kits.ae 25:7 southward
+AE4090 newly_floating kits.ae 25:7 southward
+AE4090 newly_floating kits.ae 25:7 southward

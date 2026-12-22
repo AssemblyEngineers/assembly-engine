@@ -1,0 +1,6 @@
+ask fixture.kits
+curve fixture.kits
+peg fixture.kits
+stamp fixture.kits
+truss fixture.kits
+wall fixture.kits

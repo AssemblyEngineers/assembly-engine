@@ -1,0 +1,13 @@
+kit fin {
+  version = 1
+  roles = { vane = "fixture:vane[facing=north]" }
+  legend = { v = vane }
+}
+
+section fin {
+  bay = 1
+  at = [0, 0]
+  rows = [
+    "v"
+  ]
+}

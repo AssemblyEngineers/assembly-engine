@@ -1,0 +1,12 @@
+wall vaned {
+  kit = "kits/vane.aekit"
+  from = {
+    min = [2, 0, 1]
+    max = [2, 0, 1]
+  }
+  to = {
+    min = [2, 0, 5]
+    max = [2, 0, 5]
+  }
+  runs = 1
+}

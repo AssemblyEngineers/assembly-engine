@@ -1,0 +1,11 @@
+kit flags {
+  version = 1
+  roles = { vane = "fixture:vane[facing=north]" }
+  legend = {}
+}
+
+part flag {
+  cells = [
+    { at = [0, 0, 0] role = vane }
+  ]
+}
