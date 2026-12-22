@@ -18,6 +18,13 @@ of one offer: a person reviews the text with the solved file, and accepts or ref
   solved element. The file is a design file of the site, or a path at which the site could have one
   and has nothing, which the edit creates. `site.ae` and a file of a locked library are refused.
   [R-SOLVEEDIT-1]
+- A file to create is refused when its path is the path of another file, is below one, or is a folder
+  on the way to one, with letter case left out of the comparison. The other files are those of the
+  site, those the same solution creates and, in a run of several solves, those that earlier offers
+  create. A name in the path has at most 200 bytes of UTF-8. Otherwise a set could be accepted on one
+  file system and lose a file, or stop halfway, on another. [R-SOLVEEDIT-19]
+- A value nests at most 64 levels of lists and records, and every text in an edit is valid Unicode.
+  An edit beyond that is refused like any other. [R-SOLVEEDIT-20]
 - The kind of a `NewElement` is one of the solver's own component or of a component that it
   requires, directly or through another, and the `site` block's `uses` must list that component.
   [R-SOLVEEDIT-2]
@@ -27,10 +34,11 @@ of one offer: a person reviews the text with the solved file, and accepts or ref
   [R-SOLVEEDIT-3]
 - `GuardBox` and `RemoveGuard` touch an existing `protection` only when its `allows` names the
   solved element. Any other block of that name refuses the solution. A `RemoveGuard` for a name
-  the site does not have does nothing. [R-SOLVEEDIT-4]
-- `GuardBox` always lists the solved element in `allows`, first when the block is new. For an
-  existing block it sets the box and adds the names that are missing, and keeps the names already
-  there and the file the block is in. [R-SOLVEEDIT-5]
+  the site does not have does nothing. A comment above a deleted block stays, since it can be about
+  more than the block. A file that `ae fmt` would not change is still such a file afterwards.
+  [R-SOLVEEDIT-4]
+- A new `GuardBox` lists the solved element alone in `allows`. For an existing block it sets the box,
+  and keeps the names in `allows` and the file the block is in. [R-SOLVEEDIT-5]
 - Two edits of one name, or two `Members`, are refused when the `Solution` is made.
   [R-SOLVEEDIT-6]
 - An edit whose value is what the design holds already produces no text change. Solving the accepted
@@ -52,10 +60,15 @@ result and the staged solved file.
 - `Problem.digestWith(edits)` gives what `digest()` of the solved element will be once those member
   edits are accepted. A solution with `Members` whose solver called `digest()` and did not call
   `digestWith` with the same edits is refused, since the digest it saved would be out of date at
-  once. A solver that keeps a record of its members in another way has to keep the edited values.
+  once. A default element that the edited element still leaves out counts as `R-DEFAULT-6` says. A
+  solver that keeps a record of its members in another way has to keep the edited values. When an
+  edit changes a member that names another element, the solver has no way to read the digest of the
+  one it will name. The accepted solve is then pending once, and a second solve settles it.
   [R-SOLVEEDIT-10]
 - A refused solution ends the job `failed`. Nothing is offered, neither the solved file nor the
-  store files, and the report's summary names the edit and says why. [R-SOLVEEDIT-11]
+  store files, and the report's summary names the edit and says why. Of several reasons it gives
+  the first, by the order of the edits in the solution and then by member name in code point order.
+  [R-SOLVEEDIT-11]
 
 ## The offer
 
@@ -65,7 +78,8 @@ result and the staged solved file.
   apply to or null for a file to create, and the text `edits`, in ascending order and not
   overlapping. See `serve-job.schema.json`. [R-SOLVEEDIT-12]
 - Asking for the result refuses with `content_modified` when the text of any of those files is no
-  longer the captured one, or when a file to create exists. [R-SOLVEEDIT-13]
+  longer the captured one, or when a file to create exists. Other files are not looked at, so a name
+  that one of them has given to another block since is found by the next plan. [R-SOLVEEDIT-13]
 - A client applies every entry of `documentChanges` or none. It checks each guard before it writes
   anything, and refuses an offer with a kind of entry it does not know. [R-SOLVEEDIT-14]
 - Refusing the offer writes nothing in the design, `data/solved` or `data/stores`.
@@ -81,8 +95,9 @@ result and the staged solved file.
 - Edits never add an element to the run. An element that was solved earlier in the run or was not
   part of it can be left pending by an edit, for example when its solver asked for the protections
   and a new one would stop it. A new element with a solved member is pending too. The run's last
-  event lists these names as `pending`, in code point order, leaves the field out when there are none, and its text says to run again once
-  the set is accepted. A second run solves them. [R-SOLVEEDIT-18]
+  event lists these names as `pending`, in code point order, leaves the field out when there are
+  none, and its text says to run again once the set is accepted. A second run solves them.
+  [R-SOLVEEDIT-18]
 
 ## Cases
 
