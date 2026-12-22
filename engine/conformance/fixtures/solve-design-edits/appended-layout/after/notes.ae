@@ -1,0 +1,14 @@
+# 𝔻 guards
+protection keep {
+  box = { min = [9, 70, 0] max = [9, 70, 0] }
+  allows = [trunk]
+}
+
+# 𝔼 the end 𝔽
+post extra {
+  height = 3
+}
+
+post more {
+  height = 4
+}

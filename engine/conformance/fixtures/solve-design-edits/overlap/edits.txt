@@ -1,0 +1,2 @@
+trunk protections
+trunk guard wall 1,70,0 3,70,0

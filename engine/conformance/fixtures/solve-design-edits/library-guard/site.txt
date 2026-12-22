@@ -1,0 +1,4 @@
+solver test.chain lay road
+locked wall
+accepted trunk
+accepted lane

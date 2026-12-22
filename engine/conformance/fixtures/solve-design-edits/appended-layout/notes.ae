@@ -1,0 +1,7 @@
+# 𝔻 guards
+protection keep {
+  box = { min = [0, 70, 0] max = [0, 70, 0] }
+  allows = [trunk]
+}
+
+# 𝔼 the end 𝔽

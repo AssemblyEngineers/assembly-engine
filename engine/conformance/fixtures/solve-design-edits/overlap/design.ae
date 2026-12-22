@@ -1,0 +1,7 @@
+protection keep {
+  box = { min = [0, 70, 0] max = [2, 70, 0] }
+}
+
+road trunk {
+  width = 5
+}

@@ -1,0 +1,1 @@
+The solver rewrites blocks that stand after characters beyond the Basic Multilingual Plane and appends to a file that ends with a block and to one that ends with a comment. Offsets count code points, and each new block is laid out as `ae fmt` keeps it: a blank line after a block and none after a comment. Verifies `R-SOLVEEDIT-12` and `R-SOLVEEDIT-14`.

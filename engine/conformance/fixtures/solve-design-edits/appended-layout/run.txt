@@ -1,0 +1,7 @@
+solve trunk
+outcome done
+change trunk solvedFile
+change trunk designFile design.ae edit
+change trunk designFile notes.ae edit
+accept
+plan

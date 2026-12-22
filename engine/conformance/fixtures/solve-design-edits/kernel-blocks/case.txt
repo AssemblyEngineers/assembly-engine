@@ -1,0 +1,1 @@
+The solved element's name also names an `owns` and a `downgrade` block, which are about the element and take no name. The member edit goes to the element's own block. Verifies `R-SOLVEEDIT-3` and `R-SOLVEEDIT-10`.

@@ -1,0 +1,1 @@
+The solver adds a protection over a box that another holds. The edited site still binds and has a finding the captured one does not, so the job fails. Verifies `R-SOLVEEDIT-8`.

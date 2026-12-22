@@ -1,0 +1,2 @@
+trunk guard wall 3,70,0 3,70,0
+lane remove wall

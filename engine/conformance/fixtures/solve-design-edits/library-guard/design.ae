@@ -1,0 +1,12 @@
+protection wall {
+  box = { min = [0, 70, 0] max = [0, 70, 0] }
+  allows = [trunk, lane]
+}
+
+road trunk {
+  width = 5
+}
+
+road lane {
+  width = 5
+}

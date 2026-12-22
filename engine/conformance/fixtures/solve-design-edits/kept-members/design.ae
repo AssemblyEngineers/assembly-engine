@@ -1,0 +1,9 @@
+road trunk {
+  width = 5
+  path = [
+    # first
+    [0, 64, 0],
+    [1, 64, 0]
+    # second
+  ]
+}
