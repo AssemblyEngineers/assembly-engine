@@ -25,6 +25,9 @@ final class QueryParameters {
   /// A reference query and whether to include the declaration token.
   record References(Located located, Declaration declaration) {}
 
+  /// The position of a name and the new name asked for it.
+  record Rename(Located located, String newName) {}
+
   /// An element identity within a retained snapshot.
   record ElementCells(String path, Position start, String snapshot) {}
 
@@ -189,6 +192,15 @@ final class QueryParameters {
     }
     Declaration declaration = include == JsonBoolean.TRUE ? Declaration.INCLUDE : Declaration.OMIT;
     return located(params).map(located -> new References(located, declaration));
+  }
+
+  /// Reads the required new name as well as the document position.
+  static Optional<Rename> rename(JsonValue params) {
+    if (!(params instanceof JsonObject object)
+        || !(object.members().get("newName") instanceof JsonString newName)) {
+      return Optional.empty();
+    }
+    return located(params).map(located -> new Rename(located, newName.value()));
   }
 
   /// Reads the identity and snapshot required for a cell request.

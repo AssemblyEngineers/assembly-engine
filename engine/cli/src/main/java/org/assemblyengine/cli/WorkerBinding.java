@@ -111,7 +111,8 @@ final class WorkerBinding {
                 kind.optional(),
                 kind.choices(),
                 kind.fields(),
-                kind.solved().orElse(Set.of())),
+                kind.solved().orElse(Set.of()),
+                kind.names()),
             values,
             bytes(Objects.requireNonNull(capture.own().get(element.name()))),
             files,
@@ -174,7 +175,8 @@ final class WorkerBinding {
       Set<String> optional,
       Map<String, List<String>> choices,
       Map<String, List<EditorResult.Field>> fields,
-      Set<String> solved) {
+      Set<String> solved,
+      Map<String, EditorResult.LocalNames> names) {
     return types.entrySet().stream()
         .map(entry ->
             new Member(
@@ -185,18 +187,33 @@ final class WorkerBinding {
                     : Member.Presence.REQUIRED,
                 choices.getOrDefault(entry.getKey(), List.of()),
                 fields.getOrDefault(entry.getKey(), List.of()).stream()
-                    .map(field ->
-                        new Member(
-                            new Name(field.name()),
-                            Member.Type.valueOf(field.type()),
-                            field.optional() ? Member.Presence.OPTIONAL : Member.Presence.REQUIRED,
-                            field.choices(),
-                            List.of()))
+                    .map(WorkerBinding::field)
                     .toList(),
                 solved.contains(entry.getKey())
                     ? Member.DataFileKind.SOLVED
-                    : Member.DataFileKind.RAW))
+                    : Member.DataFileKind.RAW,
+                false,
+                Optional.ofNullable(names.get(entry.getKey())).map(WorkerBinding::localNames)))
         .toList();
+  }
+
+  /// Rebuilds the declaration of a record field.
+  private static Member field(EditorResult.Field field) {
+    return new Member(
+        new Name(field.name()),
+        Member.Type.valueOf(field.type()),
+        field.optional() ? Member.Presence.OPTIONAL : Member.Presence.REQUIRED,
+        field.choices(),
+        List.of(),
+        Member.DataFileKind.RAW,
+        false,
+        field.names().map(WorkerBinding::localNames));
+  }
+
+  /// The captured scope and use as the API declares them.
+  private static Member.LocalNames localNames(EditorResult.LocalNames names) {
+    return new Member.LocalNames(
+        new Name(names.scope()), Member.LocalNames.Use.valueOf(names.use().name()));
   }
 
   /// Rebuilds settings declarations and the blocks the binding captured.
@@ -238,7 +255,8 @@ final class WorkerBinding {
   /// Restores the typed settings and their defaults for the authoring reader.
   private static SettingsDeclaration settingsDeclaration(EditorResult.Group group) {
     var declared =
-        members(group.members(), group.optional(), group.choices(), group.fields(), Set.of());
+        members(
+            group.members(), group.optional(), group.choices(), group.fields(), Set.of(), Map.of());
     var defaults =
         declared.stream()
             .flatMap(member -> {

@@ -2594,6 +2594,12 @@
       "reason": "Explicit lowering source or reified data-only pack source and exact resources"
     },
     {
+      "path": "engine/conformance/fixtures/lsp/local-names-rename/site/.ae/components/3b0937721a126cfc83b693100163c6d2fb657ed2a20c5b545313accec0a942ba.jar",
+      "classification": "generated",
+      "sha256": "3b0937721a126cfc83b693100163c6d2fb657ed2a20c5b545313accec0a942ba",
+      "reason": "Component source whose kind declares local names, and its exact descriptor"
+    },
+    {
       "path": "engine/conformance/fixtures/plan/blocking-block-entity-no-payload/site/.ae/components/d53977bc2f0d8b8cb4be702b2e259700ae5d3ffbd139244e8eae0e7752d35f0f.jar",
       "classification": "generated",
       "sha256": "d53977bc2f0d8b8cb4be702b2e259700ae5d3ffbd139244e8eae0e7752d35f0f",

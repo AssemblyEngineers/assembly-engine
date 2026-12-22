@@ -128,6 +128,11 @@ final class WorkerRecord implements RecordValue {
   }
 
   @Override
+  public Name name(Name field) {
+    return read(field, Member.Type.NAME, Values::name);
+  }
+
+  @Override
   public Box box(Name field) {
     return read(field, Member.Type.BOX, Values::box);
   }

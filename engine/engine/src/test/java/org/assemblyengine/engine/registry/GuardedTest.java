@@ -150,6 +150,11 @@ class GuardedTest {
     }
 
     @Override
+    public Name name(Name field) {
+      throw new AssertionError("name");
+    }
+
+    @Override
     public int hashCode() {
       return 7;
     }
@@ -350,6 +355,11 @@ class GuardedTest {
     @Override
     public Name element(Name member) {
       throw new AssertionError("element");
+    }
+
+    @Override
+    public Name name(Name member) {
+      throw new AssertionError("name");
     }
 
     @Override

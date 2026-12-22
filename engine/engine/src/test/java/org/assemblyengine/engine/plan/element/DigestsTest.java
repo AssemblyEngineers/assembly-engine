@@ -238,6 +238,27 @@ class DigestsTest {
   }
 
   @Test
+  void aLocalNameIsCoveredAsTextByItsOwnElementsDigest() {
+    var members = new TreeMap<String, Kinds.Declared>();
+    members.put("main", new Kinds.Declared(Kinds.Type.NAME, false, List.of(), List.of(), false));
+    var kinds = new Kinds(Map.of(COMPONENT, Map.of("route", members)), Map.of(), Map.of());
+    // Each name is spelled as the other element is, which would be a cycle of references.
+    String design = "route a { main = b }\nroute b { main = a }\nroute c { main = a }\n";
+
+    Outcome<Site> compiled =
+        TestSites.compile(
+            Map.of(
+                "site.ae", SITE.getBytes(StandardCharsets.UTF_8),
+                "design.ae", design.getBytes(StandardCharsets.UTF_8)),
+            kinds);
+    Site site = (Site) assertInstanceOf(Outcome.Done.class, compiled, compiled.toString()).value();
+    Digests digests = digests(site, Map.of());
+
+    assertFalse(Arrays.equals(digests.own("a"), digests.own("b")));
+    assertArrayEquals(digests.own("b"), digests.own("c"));
+  }
+
+  @Test
   void theDigestOfANamedElementChangesWithTheBytesOfAFileAndNotWithItsPath() {
     String design = "route a {\n  width = 4\n  solved = \"%s\"\n}\n";
     Map<String, String> first = Map.of("data/one.bin", "same bytes");

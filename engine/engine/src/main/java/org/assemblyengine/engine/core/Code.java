@@ -38,6 +38,7 @@ public enum Code {
   VIEW("AE2480", "The view {name} cannot be declared: {cause}."),
   CHOICE("AE2500", "The value of {member} is not one of its choices: {cause}."),
   SETTINGS_BLOCK("AE2510", "The settings block {name} cannot be used: {cause}."),
+  LOCAL_NAME("AE2520", "The name {name} cannot be used in this element: {cause}."),
   KIT_ENTRY("AE2600", "The kit entry {name} cannot be used: {cause}."),
   KIT_BLOCK("AE2601", "The block {name} cannot be used in a kit: {cause}."),
   KIT_NAME("AE2602", "The kit does not declare {name}: {cause}."),

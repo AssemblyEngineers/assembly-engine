@@ -16,6 +16,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
+import org.assemblyengine.extension.api.Member.LocalNames;
 
 /// A block type the language itself defines for design files, and the members its blocks hold. The
 /// `site` block of `site.ae` is the other built-in type. No element kind may be named after either.
@@ -61,25 +62,33 @@ public enum BuiltIn {
     INTEGER,
     NUMBER,
     BOX,
-    POINT
+    POINT,
+    NAME
   }
 
   /// A member a block or box holds at most once, and holds exactly once unless it is optional.
   ///
   /// @param choices the words of a member of kind `CHOICE`, and none for any other
   /// @param fields the fields of each record of a member of kind `RECORDS`, and none for any other
-  record Field(String name, Kind kind, boolean optional, List<String> choices, List<Field> fields) {
+  /// @param names the scope and use of a member of kind `NAME`, and none for any other
+  record Field(
+      String name,
+      Kind kind,
+      boolean optional,
+      List<String> choices,
+      List<Field> fields,
+      Optional<LocalNames> names) {
     Field {
       choices = List.copyOf(choices);
       fields = List.copyOf(fields);
     }
 
     Field(String name, Kind kind) {
-      this(name, kind, false, List.of(), List.of());
+      this(name, kind, false, List.of(), List.of(), Optional.empty());
     }
 
     static Field optional(String name, Kind kind) {
-      return new Field(name, kind, true, List.of(), List.of());
+      return new Field(name, kind, true, List.of(), List.of(), Optional.empty());
     }
   }
 

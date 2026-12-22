@@ -11,6 +11,8 @@ enum DocumentQueryMethod {
   HOVER("textDocument/hover", CompileRequirement.TOLERANT_PARSE),
   DEFINITION("textDocument/definition", CompileRequirement.REQUIRED),
   REFERENCES("textDocument/references", CompileRequirement.REQUIRED),
+  PREPARE_RENAME("textDocument/prepareRename", CompileRequirement.REQUIRED),
+  RENAME("textDocument/rename", CompileRequirement.REQUIRED),
   SYMBOLS("textDocument/documentSymbol", CompileRequirement.REQUIRED),
   FORMATTING("textDocument/formatting", CompileRequirement.TOLERANT_PARSE);
 
@@ -52,25 +54,36 @@ enum DocumentQueryMethod {
       case REFERENCES ->
           QueryParameters.references(params)
               .map(query -> new Target(query.located(), query.declaration()));
+      case RENAME -> QueryParameters.rename(params).map(Target::new);
       case SYMBOLS -> SyncParameters.uri(params).map(Target::new);
       case FORMATTING -> QueryParameters.formatting(params).map(Target::new);
-      case COMPLETION, HOVER, DEFINITION ->
+      case COMPLETION, HOVER, DEFINITION, PREPARE_RENAME ->
           QueryParameters.located(params).map(query -> new Target(query, Declaration.OMIT));
     };
   }
 
   /// A validated request target whose URI has yet to be resolved in the workspace.
-  record Target(String uri, Optional<Position> position, Declaration declaration) {
+  record Target(
+      String uri, Optional<Position> position, Declaration declaration, Optional<String> newName) {
     private Target(String uri) {
-      this(uri, Optional.empty(), Declaration.OMIT);
+      this(uri, Optional.empty(), Declaration.OMIT, Optional.empty());
     }
 
     private Target(QueryParameters.Located location, Declaration declaration) {
-      this(location.uri(), Optional.of(location.position()), declaration);
+      this(location.uri(), Optional.of(location.position()), declaration, Optional.empty());
+    }
+
+    /// A rename is addressed by position and carries the new name.
+    private Target(QueryParameters.Rename rename) {
+      this(
+          rename.located().uri(),
+          Optional.of(rename.located().position()),
+          Declaration.OMIT,
+          Optional.of(rename.newName()));
     }
 
     EditorRequests.Query atPath(String path) {
-      return new EditorRequests.Query(path, position, declaration);
+      return new EditorRequests.Query(path, position, declaration, newName);
     }
   }
 }

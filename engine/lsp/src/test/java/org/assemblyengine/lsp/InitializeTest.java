@@ -152,7 +152,7 @@ class InitializeTest {
   @Test
   void advertisesExactlyTheFixedCapabilities() {
     String expected =
-        "{\"capabilities\":{\"codeActionProvider\":{\"codeActionKinds\":[\"quickfix\"]},\"completionProvider\":{},\"definitionProvider\":true,\"documentFormattingProvider\":true,\"documentSymbolProvider\":true,\"experimental\":{\"ae\":{\"context\":true,\"diagnosticDetails\":true,\"protocol\":1,\"status\":true}},\"hoverProvider\":true,\"positionEncoding\":\"utf-32\",\"referencesProvider\":true,\"textDocumentSync\":{\"change\":1,\"openClose\":true,\"save\":true}}}";
+        "{\"capabilities\":{\"codeActionProvider\":{\"codeActionKinds\":[\"quickfix\"]},\"completionProvider\":{},\"definitionProvider\":true,\"documentFormattingProvider\":true,\"documentSymbolProvider\":true,\"experimental\":{\"ae\":{\"context\":true,\"diagnosticDetails\":true,\"protocol\":1,\"status\":true}},\"hoverProvider\":true,\"positionEncoding\":\"utf-32\",\"referencesProvider\":true,\"renameProvider\":{\"prepareProvider\":true},\"textDocumentSync\":{\"change\":1,\"openClose\":true,\"save\":true}}}";
     var accepted =
         (ReadResult.Accepted) CanonicalJson.readValue(expected.getBytes(StandardCharsets.UTF_8));
 

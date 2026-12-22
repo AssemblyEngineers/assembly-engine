@@ -190,6 +190,65 @@ class WorkerBindingTest {
   }
 
   @Test
+  void givesAToolTheLocalNamesOfMembersAndRecordFields() {
+    var at = new Place.Position("road.ae", 1, 1);
+    var names = new EditorResult.LocalNames("guide", EditorResult.NameUse.DEFINES);
+    var kind =
+        new EditorResult.Kind(
+            "fixture.road",
+            "road",
+            Map.of("main", "NAME", "guides", "RECORDS"),
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            Set.of(),
+            Map.of(),
+            Map.of(
+                "guides",
+                List.of(
+                    new EditorResult.Field("name", "NAME", false, List.of(), Optional.of(names)))),
+            Optional.empty(),
+            Map.of(),
+            EditorResult.Presentation.EMPTY,
+            Map.of("main", new EditorResult.LocalNames("guide", EditorResult.NameUse.REFERS)));
+    var row = new JsonObject(Map.of("name", new JsonString("deck")));
+    var element =
+        new EditorResult.Element(
+            "r",
+            "road",
+            "fixture.road",
+            at,
+            at,
+            at,
+            at,
+            Optional.empty(),
+            Optional.empty(),
+            Map.of(
+                "main", new EditorResult.Value(new JsonString("deck"), at, at),
+                "guides", new EditorResult.Value(new JsonArray(List.of(row)), at, at)));
+    var digests = Map.of("r", new EditorResult.Source(new byte[32]));
+    var capture =
+        new EditorResult.AuthoringCapture(Map.of(), Map.of("r", Map.of()), digests, digests);
+    var load = new EditorResult.RegisteredLoad(Map.of(), List.of(), Optional.empty());
+    var facts =
+        new ToolBinding.Facts(
+            List.of(element), List.of(), Optional.empty(), Optional.of(load), Optional.of(capture));
+    var binding =
+        new ToolBinding(
+            "snapshot",
+            Optional.of(1),
+            Map.of(),
+            Map.of(),
+            Optional.of(new EditorResult.Metadata(List.of(kind), Map.of(), List.of())),
+            facts);
+
+    var value = WorkerBinding.element(binding, element).orElseThrow();
+
+    assertEquals(new Name("deck"), value.name(new Name("main")));
+    assertEquals(new Name("deck"), value.record(new Name("guides"), 0).name(new Name("name")));
+  }
+
+  @Test
   void adaptsTheRetainedValuesAndDeclaredDigestOrder() {
     var at = new Place.Position("road.ae", 1, 1);
     var element =

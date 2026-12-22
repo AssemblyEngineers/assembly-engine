@@ -1,0 +1,7 @@
+This case verifies `R-LSP-174`, `R-LSP-175`, `R-LSP-176` and `R-LSP-177`.
+
+The component declares a data-only kind whose guides define names in the scope `guide` and whose
+braces refer to them. The server advertises `renameProvider` with `prepareProvider`. prepareRename
+answers the range of a referred name, and null on the element's own name. rename at a defining word
+replaces the definition and every reference in that element. A new name the scope already holds is
+refused with code -32803 and a message that says why.

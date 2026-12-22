@@ -436,7 +436,7 @@ class MemberPresentationLoweringConformanceTest {
                 row.isPresent()
                     ? row.get().numberOrDefault(candidate)
                     : element.numberOrDefault(candidate));
-        case BOX, RESOURCE_ID, ELEMENT, DATA_FILE, POSITIONS, RECORDS, ELEMENTS, INTEGERS ->
+        case BOX, RESOURCE_ID, ELEMENT, DATA_FILE, POSITIONS, RECORDS, ELEMENTS, INTEGERS, NAME ->
             throw new AssertionError("not a fallback type: " + type);
       };
     }

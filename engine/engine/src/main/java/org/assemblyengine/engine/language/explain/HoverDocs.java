@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorQuery.HoverDoc;
@@ -232,6 +233,9 @@ final class HoverDocs {
     if (type.equals("CHOICE") && !(presented && MemberHelp.hasChoiceHelp(facts))) {
       sections.add(new HoverSection("Values", words));
     }
+    registered
+        .map(kind -> kind.names().get(name))
+        .ifPresent(names -> sections.add(LocalNameQueries.declaration(names)));
     if (type.equals("RECORDS")) {
       sections.add(
           new HoverSection(
@@ -318,7 +322,8 @@ final class HoverDocs {
 
   /// A string value that names something: an element, a block id or a data file.
   private Optional<EditorQuery.Hover> value(String path, Block block, Member member, Token token) {
-    Optional<HoverDoc> field = fieldHover(path, block, member, token);
+    Optional<HoverDoc> field =
+        fieldHover(path, block, member, token).or(() -> localName(path, token));
     if (field.isPresent()) {
       return field.map(doc -> new EditorQuery.Hover(doc, range(path, token.start(), token.end())));
     }
@@ -339,18 +344,29 @@ final class HoverDocs {
     return doc.map(d -> new EditorQuery.Hover(d, range(path, token.start(), token.end())));
   }
 
-  /// Describes a record field name, never a token inside one of its values.
+  /// The hover of a value of type `NAME`.
+  private Optional<HoverDoc> localName(String path, Token token) {
+    Document document = Objects.requireNonNull(queries.documents().get(path));
+    return LocalNameQueries.selected(queries, path, token.start())
+        .map(selected -> LocalNameQueries.hover(selected, document));
+  }
+
+  /// Describes a record field name, never a token inside one of its values. A field has a hover
+  /// when its component presents it or when it holds a local name.
   private Optional<HoverDoc> fieldHover(String path, Block block, Member member, Token token) {
     String name = member.name().spelling();
     var facts = presentation(path, block, name);
-    if (!facts.fields().containsKey(token.spelling()) || !recordFieldName(member.value(), token)) {
+    if (!recordFieldName(member.value(), token)) {
       return Optional.empty();
     }
+    JsonObject presented = facts.fields().get(token.spelling());
     var fieldFacts =
-        new EditorResult.MemberPresentation(
-            Objects.requireNonNull(facts.fields().get(token.spelling())), Map.of());
+        presented == null
+            ? EditorResult.MemberPresentation.EMPTY
+            : new EditorResult.MemberPresentation(presented, Map.of());
     return queries.recordFields(path, block).getOrDefault(name, List.of()).stream()
         .filter(field -> field.name().equals(token.spelling()))
+        .filter(field -> presented != null || field.names().isPresent())
         .map(field -> fieldDoc(field, fieldFacts))
         .findFirst();
   }
@@ -362,7 +378,7 @@ final class HoverDocs {
     return new HoverDoc(
         memberTitle(field.name(), field.type(), field.optional() ? "optional" : "required", facts),
         help.syntax(),
-        List.of(),
+        field.names().map(LocalNameQueries::declaration).stream().toList(),
         Optional.empty(),
         List.of(),
         List.of(),

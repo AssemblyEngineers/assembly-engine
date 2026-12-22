@@ -548,6 +548,41 @@ class WorkerElementTest {
   }
 
   @Test
+  void aSolverReadsALocalNameAsAnIntegerIsRead() {
+    var main = new Name("main");
+    var guide = new Name("name");
+    var members =
+        List.of(
+            Member.optional(Member.refersToName(main, new Name("guide"))),
+            Member.records(
+                new Name("guides"),
+                Member.optional(Member.definesName(guide, new Name("guide"))),
+                new Member(new Name("rise"), Member.Type.INTEGER)));
+    var row = new JsonObject(Map.of("name", new JsonString("deck"), "rise", new JsonInteger(0)));
+    Element element =
+        new ElementValues(
+                "fixture.roads",
+                new Name("route3"),
+                members,
+                Map.of("guides", new JsonArray(List.of(row))),
+                bytes(1),
+                Map.of(),
+                Map.of(),
+                EditorResult.Presentation.EMPTY)
+            .element(NO_SETTINGS);
+    RecordValue record = element.record(new Name("guides"), 0);
+
+    assertEquals(new Name("deck"), record.name(guide));
+    assertThrows(IllegalArgumentException.class, () -> record.name(new Name("rise")));
+    assertThrows(IllegalArgumentException.class, () -> record.element(guide));
+    assertThrows(NullPointerException.class, () -> record.name(null));
+    assertThrows(IllegalStateException.class, () -> element.name(main));
+    assertThrows(IllegalArgumentException.class, () -> element.name(new Name("guides")));
+    assertThrows(IllegalArgumentException.class, () -> element.element(main));
+    assertThrows(NullPointerException.class, () -> element.name(null));
+  }
+
+  @Test
   void theTypeIsCheckedBeforeTheAbsence() {
     Element element = element(Map.of(), NO_SETTINGS);
 

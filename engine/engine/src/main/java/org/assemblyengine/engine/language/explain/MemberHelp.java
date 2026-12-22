@@ -266,6 +266,7 @@ final class MemberHelp {
       case "NUMBER" -> "Write an integer, decimal or fraction.";
       case "RESOURCE_ID" -> "Write the resource id in quotes.";
       case "ELEMENT" -> "Write an element name without quotes.";
+      case "NAME" -> "Write a name without quotes.";
       case "ELEMENTS" -> "Write a list of element names without quotes, in brackets.";
       case "DATA_FILE" -> "Write the path under data/ in quotes.";
       case "POSITIONS" -> "Write a list of [x, y, z] positions in brackets.";

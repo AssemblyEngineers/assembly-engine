@@ -30,6 +30,7 @@ kits engine
 lsp lsp
 lsp-lifetime engine
 list-wrapping engine
+local-names engine
 lowering engine
 member-presentation lsp
 member-shapes engine

@@ -2202,6 +2202,15 @@
       ],
       "compiler": "release25"
     },
+    "lsp/local-names-rename/engine/fixture.names": {
+      "sources": [
+        "engine/conformance/fixtures/lsp/local-names-rename/sources/fixture.names"
+      ],
+      "classpath": [
+        "extension-api"
+      ],
+      "compiler": "release25"
+    },
     "plan-determinism/stubs/fixture.gate": {
       "sources": [
         "engine/conformance/fixtures/plan-determinism/stubs/fixture.gate"
@@ -24178,6 +24187,56 @@
       ],
       "comment": ""
     },
+    "lsp/local-names-rename/fixture.names/3b0937721a12": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/lsp/local-names-rename/fixture.names/component.json"
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/names/Names.class",
+          "data": {
+            "class": {
+              "unit": "lsp/local-names-rename/engine/fixture.names",
+              "path": "fixture/names/Names.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        }
+      ],
+      "comment": ""
+    },
     "plan/blocking-block-entity-no-payload/fixture.chest/d53977bc2f0d": {
       "entries": [
         {
@@ -30284,6 +30343,12 @@
       "case": "lowering/unsettled-unread",
       "archive": "lowering/unsettled-unread/fixture.shapes/be4fc660b85b",
       "sha256": "be4fc660b85b58567fc622aeca47780e4ffa3923df2a660fc7e4e4e23d650c49"
+    },
+    {
+      "path": "lsp/local-names-rename/site/.ae/components/3b0937721a126cfc83b693100163c6d2fb657ed2a20c5b545313accec0a942ba.jar",
+      "case": "lsp/local-names-rename",
+      "archive": "lsp/local-names-rename/fixture.names/3b0937721a12",
+      "sha256": "3b0937721a126cfc83b693100163c6d2fb657ed2a20c5b545313accec0a942ba"
     },
     {
       "path": "plan/blocking-block-entity-no-payload/site/.ae/components/d53977bc2f0d8b8cb4be702b2e259700ae5d3ffbd139244e8eae0e7752d35f0f.jar",

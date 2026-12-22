@@ -1,6 +1,7 @@
 package org.assemblyengine.workspace;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -59,40 +60,54 @@ final class RestartMetadata {
       Map<String, String> members,
       Set<String> optional,
       Map<String, List<String>> choices,
-      Map<String, List<EditorResult.Field>> fields) {
+      Map<String, List<EditorResult.Field>> fields,
+      Map<String, EditorResult.LocalNames> names) {
     var result = new ArrayList<JsonValue>();
-    members.forEach((name, type) ->
-        result.add(
-            new JsonObject(
-                Map.of(
-                    "name",
-                    new JsonString(name),
-                    "type",
-                    new JsonString(type),
-                    "optional",
-                    optional.contains(name) ? JsonBoolean.TRUE : JsonBoolean.FALSE,
-                    "choices",
-                    strings(choices.getOrDefault(name, List.of())),
-                    "fields",
-                    new JsonArray(
-                        fields.getOrDefault(name, List.of()).stream()
-                            .map(RestartMetadata::field)
-                            .toList())))));
+    members.forEach((name, type) -> {
+      var member =
+          new LinkedHashMap<String, JsonValue>(
+              Map.of(
+                  "name",
+                  new JsonString(name),
+                  "type",
+                  new JsonString(type),
+                  "optional",
+                  optional.contains(name) ? JsonBoolean.TRUE : JsonBoolean.FALSE,
+                  "choices",
+                  strings(choices.getOrDefault(name, List.of())),
+                  "fields",
+                  new JsonArray(
+                      fields.getOrDefault(name, List.of()).stream()
+                          .map(RestartMetadata::field)
+                          .toList())));
+      Optional.ofNullable(names.get(name))
+          .ifPresent(local -> member.put("names", localNames(local)));
+      result.add(new JsonObject(member));
+    });
     return new JsonArray(result);
   }
 
-  /// A record field, whether a record may leave it out, and its declared choices.
+  /// A record field, whether a record may leave it out, and its declared choices or local names.
   private static JsonValue field(EditorResult.Field field) {
+    var result =
+        new LinkedHashMap<String, JsonValue>(
+            Map.of(
+                "name",
+                new JsonString(field.name()),
+                "type",
+                new JsonString(field.type()),
+                "optional",
+                field.optional() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
+                "choices",
+                strings(field.choices())));
+    field.names().ifPresent(local -> result.put("names", localNames(local)));
+    return new JsonObject(result);
+  }
+
+  /// The scope and use of a name member.
+  private static JsonValue localNames(EditorResult.LocalNames names) {
     return new JsonObject(
-        Map.of(
-            "name",
-            new JsonString(field.name()),
-            "type",
-            new JsonString(field.type()),
-            "optional",
-            field.optional() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
-            "choices",
-            strings(field.choices())));
+        Map.of("scope", new JsonString(names.scope()), "use", new JsonString(names.use().name())));
   }
 
   /// A kind and all of its captured metadata.
@@ -127,7 +142,7 @@ final class RestartMetadata {
                 "name",
                 new JsonString(kind.name()),
                 "shape",
-                shape(kind.members(), kind.optional(), kind.choices(), kind.fields()),
+                shape(kind.members(), kind.optional(), kind.choices(), kind.fields(), kind.names()),
                 "features",
                 new JsonArray(features),
                 "reads",
@@ -184,7 +199,9 @@ final class RestartMetadata {
     var result = new LinkedHashMap<String, JsonValue>();
     result.put("component", new JsonString(group.component()));
     result.put("name", new JsonString(group.name()));
-    result.put("shape", shape(group.members(), group.optional(), group.choices(), group.fields()));
+    result.put(
+        "shape",
+        shape(group.members(), group.optional(), group.choices(), group.fields(), Map.of()));
     if (!group.presentation().equals(EditorResult.Presentation.EMPTY)) {
       result.put("presentation", presentation(group.presentation()));
     }
@@ -214,7 +231,8 @@ final class RestartMetadata {
       Map<String, String> members,
       Set<String> optional,
       Map<String, List<String>> choices,
-      Map<String, List<EditorResult.Field>> fields) {}
+      Map<String, List<EditorResult.Field>> fields,
+      Map<String, EditorResult.LocalNames> names) {}
 
   /// The declaration types accepted in a captured shape.
   private enum MemberType {
@@ -230,7 +248,8 @@ final class RestartMetadata {
     NUMBER,
     ELEMENTS,
     INTEGERS,
-    PROPERTIES
+    PROPERTIES,
+    NAME
   }
 
   /// Rejects type names no captured declaration can have.
@@ -248,6 +267,7 @@ final class RestartMetadata {
     var optional = new LinkedHashSet<String>();
     var choices = new LinkedHashMap<String, List<String>>();
     var fields = new LinkedHashMap<String, List<EditorResult.Field>>();
+    var names = new LinkedHashMap<String, EditorResult.LocalNames>();
     for (JsonValue entry : array(value)) {
       JsonObject item = object(entry);
       String name = text(item, "name");
@@ -263,8 +283,27 @@ final class RestartMetadata {
       else if (!words.isEmpty()) throw refused();
       if (parsed == MemberType.RECORDS) fields.put(name, records);
       else if (!records.isEmpty()) throw refused();
+      readNames(item, parsed).ifPresent(local -> names.put(name, local));
     }
-    return new Shape(members, optional, choices, fields);
+    return new Shape(members, optional, choices, fields, names);
+  }
+
+  /// Reads the local names of a member or a field, which exactly a `NAME` holds. A checkpoint
+  /// written before the type existed has none.
+  private static Optional<EditorResult.LocalNames> readNames(JsonObject item, MemberType type) {
+    JsonValue value = item.members().get("names");
+    if ((type == MemberType.NAME) != (value != null)) throw refused();
+    if (value == null) return Optional.empty();
+
+    JsonObject names = object(value);
+    if (!names.members().keySet().equals(Set.of("scope", "use"))) throw refused();
+    String use = text(names, "use");
+    var parsed =
+        Arrays.stream(EditorResult.NameUse.values())
+            .filter(candidate -> candidate.name().equals(use))
+            .findFirst()
+            .orElseThrow(RestartMetadata::refused);
+    return Optional.of(new EditorResult.LocalNames(text(names, "scope"), parsed));
   }
 
   /// Restores a record field with its permitted type, presence and choices.
@@ -278,11 +317,13 @@ final class RestartMetadata {
         && parsed != MemberType.NUMBER
         && parsed != MemberType.RESOURCE_ID
         && parsed != MemberType.ELEMENT
-        && parsed != MemberType.CHOICE) throw refused();
+        && parsed != MemberType.CHOICE
+        && parsed != MemberType.NAME) throw refused();
     if (parsed != MemberType.CHOICE && !choices.isEmpty()) throw refused();
     JsonValue optional = member(field, "optional");
     if (optional != JsonBoolean.TRUE && optional != JsonBoolean.FALSE) throw refused();
-    return new EditorResult.Field(text(field, "name"), type, optional == JsonBoolean.TRUE, choices);
+    return new EditorResult.Field(
+        text(field, "name"), type, optional == JsonBoolean.TRUE, choices, readNames(field, parsed));
   }
 
   /// Reads all of a kind's metadata.
@@ -331,7 +372,8 @@ final class RestartMetadata {
         shape.fields(),
         solved,
         readPeerAreas(kind, shape),
-        readPresentation(kind, shape));
+        readPresentation(kind, shape),
+        shape.names());
   }
 
   /// Restores plain display facts only for declarations captured with the binding.
@@ -429,6 +471,8 @@ final class RestartMetadata {
   private static EditorResult.Group readGroup(JsonValue value) {
     JsonObject group = object(value);
     Shape shape = readShape(member(group, "shape"));
+    // A group of settings holds no local name.
+    if (!shape.names().isEmpty()) throw refused();
     return new EditorResult.Group(
         text(group, "component"),
         text(group, "name"),

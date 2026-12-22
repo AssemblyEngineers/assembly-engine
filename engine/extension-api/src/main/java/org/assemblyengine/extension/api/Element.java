@@ -196,6 +196,15 @@ public interface Element {
   /// @throws IllegalStateException when the design left the member out, which refuses the element
   Name element(Name member);
 
+  /// The value of a member of type [Member.Type#NAME]: a name local to this element.
+  ///
+  /// @param member the member's name
+  /// @return the name the design wrote
+  /// @throws NullPointerException when the name is null
+  /// @throws IllegalArgumentException when the kind declares no member of that name and type
+  /// @throws IllegalStateException when the design left the member out
+  Name name(Name member);
+
   /// A name of a member of type [Member.Type#ELEMENTS], in the order the design wrote them.
   ///
   /// @param member the member's name

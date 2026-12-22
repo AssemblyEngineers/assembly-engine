@@ -107,6 +107,7 @@ final class BindingProjection {
           Site.MemberValue.ElementValue _,
           Site.MemberValue.DataFileValue _,
           Site.MemberValue.SlotValue _,
+          Site.MemberValue.NameValue _,
           Site.MemberValue.TextValue _ ->
           new JsonString(text(syntax));
       case Site.MemberValue.PropertiesValue properties -> propertiesObject(properties);

@@ -129,6 +129,11 @@ record RecordView(
   }
 
   @Override
+  public Name name(Name field) {
+    return new Name(value(field, Member.Type.NAME, Site.MemberValue.NameValue.class).name());
+  }
+
+  @Override
   public Box box(Name field) {
     return value(field, Member.Type.BOX, Site.MemberValue.BoxValue.class).box();
   }

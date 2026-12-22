@@ -354,6 +354,8 @@ final class LspSession {
           "textDocument/hover",
           "textDocument/definition",
           "textDocument/references",
+          "textDocument/prepareRename",
+          "textDocument/rename",
           "textDocument/documentSymbol",
           "textDocument/formatting",
           "textDocument/codeAction",

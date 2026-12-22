@@ -121,6 +121,7 @@ final class CodeCauses {
         Cause.IN_LIBRARY,
         Cause.SEVERAL,
         Cause.UNKNOWN_GROUP);
+    define(definitions, Code.LOCAL_NAME, Cause.DUPLICATE_NAME, Cause.UNDEFINED_NAME);
   }
 
   /// Reading a kit file checks its entries, blocks, names and grids.
@@ -630,7 +631,9 @@ final class CodeCauses {
         Cause.DUPLICATE_FIELD,
         Cause.INVALID_MEMBER_DEFAULT,
         Cause.INVALID_MEMBER_PRESENTATION,
-        Cause.DATA_FILE_FEATURE);
+        Cause.DATA_FILE_FEATURE,
+        Cause.NAME_FEATURE,
+        Cause.UNDEFINED_SCOPE);
     define(definitions, Code.NUMBER_REGISTRATION, Cause.NUMBER_FEATURE);
     define(
         definitions,
@@ -638,7 +641,8 @@ final class CodeCauses {
         Cause.DATA_FILE_SETTING,
         Cause.DUPLICATE_GROUP,
         Cause.DUPLICATE_MEMBER,
-        Cause.ELEMENT_SETTING);
+        Cause.ELEMENT_SETTING,
+        Cause.NAME_SETTING);
   }
 
   /// Distribution checks both the signed index and the selected component.

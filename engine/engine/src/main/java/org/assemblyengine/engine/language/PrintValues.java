@@ -94,7 +94,7 @@ final class PrintValues {
           value instanceof JsonString string
               ? Optional.of(quote(string.value()))
               : Optional.empty();
-      case ELEMENT, SLOT, CHOICE -> word(value);
+      case ELEMENT, SLOT, CHOICE, NAME -> word(value);
       case ELEMENTS -> array(value, PrintValues::word);
       case POSITIONS -> array(value, PrintValues::position);
       case INTEGERS -> array(value, PrintValues::integer);
@@ -246,6 +246,9 @@ final class PrintValues {
       case RESOURCE_ID -> MemberChecks.resourceId(source, member) instanceof Outcome.Done<?>;
       case ELEMENT, SLOT ->
           MemberChecks.name(source, member, Site.MemberValue.ElementValue::new)
+              instanceof Outcome.Done<?>;
+      case NAME ->
+          MemberChecks.name(source, member, Site.MemberValue.NameValue::new)
               instanceof Outcome.Done<?>;
       case DATA_FILE ->
           MemberChecks.dataFile(source, member, kinds, isDataFile) instanceof Outcome.Done<?>;

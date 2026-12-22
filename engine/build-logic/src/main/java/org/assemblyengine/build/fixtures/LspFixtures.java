@@ -643,6 +643,10 @@ final class LspFixtures {
         return;
       }
       if (response.has("error")) {
+        if (method.equals("textDocument/rename")) {
+          refusedRename(response.path("error"));
+          return;
+        }
         fail("request unexpectedly returned an error");
         return;
       }
@@ -666,6 +670,10 @@ final class LspFixtures {
         }
         case "textDocument/documentSymbol" -> locations(result, "location");
         case "textDocument/definition", "textDocument/references" -> locations(result, "");
+        case "textDocument/prepareRename" -> {
+          if (!result.isNull()) range(result);
+        }
+        case "textDocument/rename" -> rename(request.path("params"), result);
         case "textDocument/codeAction" -> codeActions(result);
         case "ae/context" -> context(result);
         case "ae/setContext" -> {
@@ -734,6 +742,30 @@ final class LspFixtures {
                   : "");
       identity.put("cause", title.matches("AE[0-9]{4} [a-z_]+") ? title.substring(7) : "");
       return identity;
+    }
+
+    /// Checks a rename: an element is written in one file, so the edit is for the requested
+    /// document alone, and each replacement writes the new name.
+    private void rename(JsonNode params, JsonNode result) {
+      JsonNode changes = result.path("changes");
+      JsonNode edits = changes.path(params.path("textDocument").path("uri").asString());
+      if (changes.size() != 1 || !edits.isArray() || edits.isEmpty()) {
+        fail("a rename does not edit the requested document alone");
+        return;
+      }
+      for (JsonNode edit : edits) {
+        range(edit.path("range"));
+        equal(params.path("newName"), edit.path("newText"), "rename replacement text");
+      }
+    }
+
+    /// Checks the shape of a refused rename. The model does not read local names, so it does not
+    /// judge whether a rename is refused or why.
+    private void refusedRename(JsonNode error) {
+      equal(-32803, error.path("code").asInt(), "refused rename code");
+      if (error.path("message").asString("").isEmpty() || error.has("data")) {
+        fail("a refused rename says why in its message and carries no data");
+      }
     }
 
     /// Checks code actions: quick fixes that each carry one diagnostic and an edit by URI.
@@ -833,6 +865,8 @@ final class LspFixtures {
               "textDocument/hover",
               "textDocument/definition",
               "textDocument/references",
+              "textDocument/prepareRename",
+              "textDocument/rename",
               "textDocument/documentSymbol",
               "textDocument/formatting",
               "textDocument/codeAction")
@@ -1628,6 +1662,7 @@ final class LspFixtures {
             "documentFormattingProvider")) {
       caps.put(name, true);
     }
+    caps.putObject("renameProvider").put("prepareProvider", true);
     caps.putObject("codeActionProvider").putArray("codeActionKinds").add("quickfix");
     caps.putObject("experimental")
         .putObject("ae")

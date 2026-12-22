@@ -605,6 +605,18 @@ public final class Engine {
     return new EditorQueries(result).references(path, offset, declaration);
   }
 
+  /// The word of a local name at a code-point offset, when it can be renamed from there.
+  public Optional<EditorQuery.Range> editorPrepareRename(
+      EditorResult result, String path, int offset) {
+    return new EditorQueries(result).prepareRename(path, offset);
+  }
+
+  /// Renames a name local to an element, or says why it cannot.
+  public EditorQuery.Rename editorRename(
+      EditorResult result, String path, int offset, String name) {
+    return new EditorQueries(result).rename(path, offset, name);
+  }
+
   /// Lists a captured document's named elements in source order.
   public List<EditorQuery.Symbol> editorSymbols(EditorResult result, String path) {
     return new EditorQueries(result).symbols(path);

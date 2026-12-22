@@ -80,6 +80,12 @@ final class StructureTypes {
   private static final Name PATH = new Name("path");
   private static final Name RADIUS = new Name("radius");
 
+  // The scopes of the names of a structure type: the lines its sections and curves define and its
+  // braces and slots refer to, the slots, and the roles of its parts, which no member defines.
+  private static final Name LINES = new Name("line");
+  private static final Name SLOT_NAMES = new Name("slot");
+  private static final Name ROLES = new Name("role");
+
   /// The members of a structure type. A section is at every station, or with `at` at the one
   /// station nearest that fraction of the span. A curve is a section one cell high whose height
   /// goes from its `ends` to its `middle` and back along the span. A brace goes `step` stations on,
@@ -90,27 +96,27 @@ final class StructureTypes {
           Member.optional(
               Member.records(
                   SECTIONS,
-                  Member.optional(LINE, Member.Type.ELEMENT),
+                  Member.optional(Member.definesName(LINE, LINES)),
                   Member.optional(Member.number(AT)),
                   Member.optional(ACROSS, Member.Type.INTEGER),
                   Member.required(UP, Member.Type.INTEGER),
                   Member.optional(TOP, Member.Type.INTEGER),
-                  Member.required(PART, Member.Type.ELEMENT))),
+                  Member.openName(PART, ROLES))),
           Member.optional(
               Member.records(
                   CURVES,
-                  Member.optional(LINE, Member.Type.ELEMENT),
+                  Member.optional(Member.definesName(LINE, LINES)),
                   Member.optional(ACROSS, Member.Type.INTEGER),
                   Member.required(ENDS, Member.Type.INTEGER),
                   Member.required(MIDDLE, Member.Type.INTEGER),
-                  Member.required(PART, Member.Type.ELEMENT))),
+                  Member.openName(PART, ROLES))),
           Member.optional(
               Member.records(
                   BRACES,
-                  Member.required(FROM, Member.Type.ELEMENT),
+                  Member.refersToName(FROM, LINES),
                   Member.optional(FROM_ACROSS, Member.Type.INTEGER),
                   Member.optional(FROM_UP, Member.Type.INTEGER),
-                  Member.required(TO, Member.Type.ELEMENT),
+                  Member.refersToName(TO, LINES),
                   Member.optional(TO_ACROSS, Member.Type.INTEGER),
                   Member.optional(TO_UP, Member.Type.INTEGER),
                   Member.optional(STEP, Member.Type.INTEGER),
@@ -118,15 +124,15 @@ final class StructureTypes {
                   Member.optional(START, Member.Type.INTEGER),
                   Member.optional(Member.number(AT)),
                   Member.optional(EVERY, Member.Type.INTEGER),
-                  Member.required(FLAT, Member.Type.ELEMENT),
-                  Member.required(GENTLE, Member.Type.ELEMENT),
-                  Member.required(DIAGONAL, Member.Type.ELEMENT),
-                  Member.required(STEEP, Member.Type.ELEMENT))),
+                  Member.openName(FLAT, ROLES),
+                  Member.openName(GENTLE, ROLES),
+                  Member.openName(DIAGONAL, ROLES),
+                  Member.openName(STEEP, ROLES))),
           Member.optional(
               Member.records(
                   SLOTS,
-                  Member.required(NAME, Member.Type.ELEMENT),
-                  Member.optional(FOLLOWS, Member.Type.ELEMENT),
+                  Member.definesName(NAME, SLOT_NAMES),
+                  Member.optional(Member.refersToName(FOLLOWS, LINES)),
                   Member.optional(ACROSS, Member.Type.INTEGER),
                   Member.optional(UP, Member.Type.INTEGER),
                   Member.required(EVERY, Member.Type.INTEGER))));
@@ -224,21 +230,21 @@ final class StructureTypes {
         integer(record, ACROSS),
         up,
         record.has(TOP) ? record.integer(TOP) : up,
-        part(record.element(PART).text(), false),
+        part(record.name(PART).text(), false),
         line(record));
   }
 
   private static Optional<Name> line(RecordValue record) {
-    return record.has(LINE) ? Optional.of(record.element(LINE)) : Optional.empty();
+    return record.has(LINE) ? Optional.of(record.name(LINE)) : Optional.empty();
   }
 
   private static Slot slot(RecordValue record) {
     return new Slot(
-        record.element(NAME),
+        record.name(NAME),
         integer(record, ACROSS),
         integer(record, UP),
         record.integer(EVERY),
-        record.has(FOLLOWS) ? Optional.of(record.element(FOLLOWS)) : Optional.empty());
+        record.has(FOLLOWS) ? Optional.of(record.name(FOLLOWS)) : Optional.empty());
   }
 
   // An optional integer field, 0 when the record leaves it out.
@@ -288,7 +294,7 @@ final class StructureTypes {
       sections.stream().filter(r -> !r.has(AT)).map(StructureTypes::section).forEach(here::add);
       for (RecordValue curve : curves) {
         long height = height(curve, station);
-        Part part = part(curve.element(PART).text(), false);
+        Part part = part(curve.name(PART).text(), false);
         here.add(new Section(integer(curve, ACROSS), height, height, part, line(curve)));
       }
 
@@ -308,15 +314,14 @@ final class StructureTypes {
       long every = record.has(EVERY) ? record.integer(EVERY) : count;
       var parts =
           new Brace.Parts(
-              part(record.element(FLAT).text(), true),
-              part(record.element(GENTLE).text(), true),
-              part(record.element(DIAGONAL).text(), true),
-              part(record.element(STEEP).text(), true));
+              part(record.name(FLAT).text(), true),
+              part(record.name(GENTLE).text(), true),
+              part(record.name(DIAGONAL).text(), true),
+              part(record.name(STEEP).text(), true));
 
       return new Brace(
-          new Brace.End(
-              record.element(FROM), integer(record, FROM_ACROSS), integer(record, FROM_UP)),
-          new Brace.End(record.element(TO), integer(record, TO_ACROSS), integer(record, TO_UP)),
+          new Brace.End(record.name(FROM), integer(record, FROM_ACROSS), integer(record, FROM_UP)),
+          new Brace.End(record.name(TO), integer(record, TO_ACROSS), integer(record, TO_UP)),
           step,
           every,
           start,
