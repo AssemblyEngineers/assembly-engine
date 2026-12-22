@@ -1261,6 +1261,62 @@ class ServeCommandTest {
   }
 
   @Test
+  void aToolDoesNotBeginOnASiteWhoseKitHasAFinding() throws Exception {
+    var transport = TransportJobSite.install(site, WorkerListFixtures.Variant.GENERATION);
+    transport.writeTrackSite(
+        """
+        transport rail { width = 1 raw = "kits/rail.aekit" dependency = bridge }
+        transport bridge { length = 4 }
+        """);
+    Path kit = Files.createDirectories(site.resolve("data/kits")).resolve("rail.aekit");
+    Files.writeString(kit, "kit plain {}\n");
+    try (var session = new Session()) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.until("unreadable_kit");
+
+      session.send(inspectRail(2));
+      String refused = session.until("\"id\":2").getLast();
+      assertTrue(refused.contains("\"message\":\"Content modified\""), refused);
+
+      // With the finding gone the same request reaches the tool. It fails there, since the worker
+      // process is not told which file the tool's callback writes to.
+      Files.writeString(kit, "kit plain { version = 1 roles = {} legend = {} }\n");
+      session.send(changed(kit));
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/elements\"}");
+      String listed = session.until("\"id\":3").getLast();
+      assertTrue(listed.contains("\"stale\":false"), listed);
+      session.send(inspectRail(4));
+      String reached = session.until("\"id\":4").getLast();
+      assertTrue(reached.contains("\"reason\":\"tool_failure\""), reached);
+
+      // A kit that breaks after a compile that bound it refuses the tool as well.
+      Files.writeString(kit, "kit plain {}\n");
+      session.send(changed(kit));
+      session.until("unreadable_kit");
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ae/elements\"}");
+      String stale = session.until("\"id\":5").getLast();
+      assertTrue(stale.contains("\"stale\":true"), stale);
+      session.send(inspectRail(6));
+      String after = session.until("\"id\":6").getLast();
+      assertTrue(after.contains("\"message\":\"Content modified\""), after);
+    }
+  }
+
+  private static String inspectRail(int id) {
+    return "{\"jsonrpc\":\"2.0\",\"id\":"
+        + id
+        + ",\"method\":\"ae/tool/begin\",\"params\":{\"component\":\"fixture.transport\",\"tool\":\"inspect\",\"target\":{\"path\":\"track.ae\",\"start\":{\"line\":0,\"character\":0}}}}";
+  }
+
+  private static String changed(Path file) {
+    return "{\"jsonrpc\":\"2.0\",\"method\":\"workspace/didChangeWatchedFiles\",\"params\":{\"changes\":[{\"uri\":\""
+        + file.toUri()
+        + "\",\"type\":2}]}}";
+  }
+
+  @Test
   void aCompileProcessThatEndsByItselfIsStartedAgainByTheNextRequestWithTheOpenBuffers()
       throws Exception {
     copySite();

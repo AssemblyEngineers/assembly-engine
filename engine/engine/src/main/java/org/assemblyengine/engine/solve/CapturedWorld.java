@@ -45,6 +45,12 @@ public interface CapturedWorld {
     return Optional.empty();
   }
 
+  /// The reading of kits under the selected registry, from a world that already holds it parsed, so
+  /// that a solve does not parse the dump again for its kits.
+  default Optional<CapturedKits> kits() {
+    return Optional.empty();
+  }
+
   /// The physical check when this world has the captured inputs needed for replay.
   default Optional<PhysicalCheck> physicalCheck() {
     return Optional.empty();

@@ -124,7 +124,9 @@ final class WorkerProblem implements Problem {
     // The kits of the target and of the elements it names record what they turn with the blocks
     // the solver lowers.
     var lowering = new WorkerLowering(world, target.component(), target.kind(), bounds);
-    var targetValues = WorkerBinding.values(binding, target, lowering::turned);
+    // All of them read their kits under one parse of the registry, the world's where it has one.
+    var kits = world.kits().orElseGet(() -> Engine.capturedKits(authoring));
+    var targetValues = WorkerBinding.values(binding, target, kits, lowering::turned);
     if (kind.isEmpty() || targetValues.isEmpty()) return Optional.empty();
 
     var memberDefaults = new MemberDefaultObservations();
@@ -140,7 +142,7 @@ final class WorkerProblem implements Problem {
                   candidate.name().equals(name) && !candidate.component().equals("kernel"))
               .findFirst();
       if (found.isPresent()) {
-        var value = WorkerBinding.values(binding, found.orElseThrow(), lowering::turned);
+        var value = WorkerBinding.values(binding, found.orElseThrow(), kits, lowering::turned);
         if (value.isEmpty()) return Optional.empty();
         named.put(name, value.orElseThrow().element(settings));
       }

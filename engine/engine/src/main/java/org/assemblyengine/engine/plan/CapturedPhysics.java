@@ -21,6 +21,7 @@ import org.assemblyengine.engine.plan.lower.KitView;
 import org.assemblyengine.engine.plan.lower.SolverLowering;
 import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.Loaded;
+import org.assemblyengine.engine.solve.CapturedKits;
 import org.assemblyengine.engine.solve.CapturedSolverInputs;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.Cell;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
@@ -92,9 +93,13 @@ public final class CapturedPhysics {
             planning.check(registry, components).stranded(removed, replacements));
   }
 
-  /// What a solve reads of the selected registry without a snapshot. Both are absent without one.
-  private record RegistryReads(Optional<BlockDefaults> defaults, Optional<FormLowering> lowering) {
-    private static final RegistryReads NONE = new RegistryReads(Optional.empty(), Optional.empty());
+  /// What a solve reads of the selected registry without a snapshot. All are absent without one.
+  private record RegistryReads(
+      Optional<BlockDefaults> defaults,
+      Optional<FormLowering> lowering,
+      Optional<CapturedKits> kits) {
+    private static final RegistryReads NONE =
+        new RegistryReads(Optional.empty(), Optional.empty(), Optional.empty());
 
     /// Planning expands bare blocks from these same validated, complete defaults, and lowers
     /// elements under these same registrations and family declarations.
@@ -110,7 +115,8 @@ public final class CapturedPhysics {
                   registry,
                   components.registrations(),
                   families.payloads(),
-                  families.designSets())));
+                  families.designSets())),
+          Optional.of(CapturedPhysics.kits(() -> registry)));
     }
   }
 
@@ -169,6 +175,11 @@ public final class CapturedPhysics {
     }
 
     @Override
+    public Optional<CapturedKits> kits() {
+      return registry.kits();
+    }
+
+    @Override
     public String block(int x, int y, int z) {
       return cells
           .at(new Position(x, y, z))
@@ -222,21 +233,43 @@ public final class CapturedPhysics {
             generation.parts(), world, removed -> check.stranded(removed, Map.of())));
   }
 
-  /// The kit a captured data file holds, as a component reads it, or empty when the file has a
-  /// finding under the captured registry selection.
-  ///
-  /// @param path the data file's path among the captured data
-  /// @param turning is told each block the kit turns, as [KitView] tells it
-  public static Optional<org.assemblyengine.extension.api.kit.Kit> kit(
-      EditorResult.AuthoringCapture capture, String path, Consumer<String> turning) {
-    var registry =
-        capturedRegistry(
-            capture.constraints().flatMap(EditorResult.SiteConstraints::registry).orElse(null));
-    byte[] bytes = Objects.requireNonNull(capture.data().get(path)).bytes();
-    return switch (KitReader.read(path, bytes, registry)) {
-      case Outcome.Done<Kit> done -> Optional.of(new KitView(done.value(), registry, turning));
-      case Outcome.Refused<Kit> _ -> Optional.empty();
-    };
+  /// The kits of a capture, read under the registry dump captured with it, which is parsed at the
+  /// first kit and not before.
+  public static CapturedKits kits(EditorResult.AuthoringCapture capture) {
+    var selection =
+        capture.constraints().flatMap(EditorResult.SiteConstraints::registry).orElse(null);
+    return kits(() -> capturedRegistry(selection));
+  }
+
+  /// Kits read under the dump that `parse` gives. It is called for the first kit, and what it gives
+  /// is kept for the others.
+  static CapturedKits kits(Supplier<@Nullable Registry> parse) {
+    return new Kits(parse);
+  }
+
+  /// The kits of one solve or one tool call. It is not safe for use from several threads, which
+  /// read an element's kits before any component code runs.
+  private static final class Kits implements CapturedKits {
+    private final Supplier<@Nullable Registry> parse;
+    private boolean parsed;
+    private @Nullable Registry registry;
+
+    private Kits(Supplier<@Nullable Registry> parse) {
+      this.parse = parse;
+    }
+
+    @Override
+    public Optional<org.assemblyengine.extension.api.kit.Kit> kit(
+        String path, byte[] bytes, Consumer<String> turning) {
+      if (!parsed) {
+        registry = parse.get();
+        parsed = true;
+      }
+      return switch (KitReader.read(path, bytes, registry)) {
+        case Outcome.Done<Kit> done -> Optional.of(new KitView(done.value(), registry, turning));
+        case Outcome.Refused<Kit> _ -> Optional.empty();
+      };
+    }
   }
 
   /// Uses only the checked selection held by the checkpoint, even when disk has changed.

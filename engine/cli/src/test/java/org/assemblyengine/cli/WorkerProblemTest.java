@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -17,6 +18,8 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.solve.CapturedKits;
+import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -79,6 +82,119 @@ class WorkerProblemTest {
                 world,
                 (removed, _) -> List.copyOf(removed))
             .isEmpty());
+  }
+
+  @Test
+  void everyKitOfAProblemIsReadThroughTheOneReaderOfItsWorld() {
+    var at = new Place.Position("road.ae", SOURCE_LINE, SOURCE_COLUMN);
+    var kit = value(new JsonString("plain.aekit"), at);
+    var target =
+        element(
+            "target",
+            "fixture.road",
+            at,
+            Map.of("one", value(new JsonString("named"), at), "kit", kit));
+    var named = element("named", "fixture.road", at, Map.of("kit", kit));
+    var bare = element("bare", "fixture.road", at, Map.of());
+    var capture = kitCapture();
+    var binding =
+        binding(
+            kitMetadata(),
+            new ToolBinding.Facts(
+                List.of(target, named, bare),
+                List.of(),
+                Optional.of(List.of()),
+                Optional.of(
+                    new EditorResult.RegisteredLoad(
+                        Map.of("fixture.road", "sha256:" + "a".repeat(DIGEST_LENGTH)),
+                        List.of("fixture.road"),
+                        Optional.empty())),
+                Optional.of(capture)),
+            true);
+    var read = new ArrayList<String>();
+    CapturedKits kits = Engine.capturedKits(capture);
+    var world =
+        new ReadingWorld((path, bytes, turning) -> {
+          read.add(path);
+          return kits.kit(path, bytes, turning);
+        });
+
+    assertTrue(
+        WorkerProblem.create(binding, bare, world, (removed, _) -> List.copyOf(removed))
+            .isPresent());
+    assertEquals(List.of(), read, "a problem without a kit member reads none");
+    assertTrue(
+        WorkerProblem.create(binding, target, world, (removed, _) -> List.copyOf(removed))
+            .isPresent());
+    assertEquals(List.of("data/target.aekit", "data/named.aekit"), read);
+  }
+
+  private static EditorResult.AuthoringCapture kitCapture() {
+    var digest = new EditorResult.Source(new byte[32]);
+    var digests = Map.of("target", digest, "named", digest, "bare", digest);
+    var file =
+        new EditorResult.Source(
+            "kit plain { version = 1 roles = {} legend = {} }\n".getBytes(StandardCharsets.UTF_8));
+    return new EditorResult.AuthoringCapture(
+        Map.of("data/target.aekit", file, "data/named.aekit", file),
+        Map.of(
+            "target",
+            Map.of("kit", "data/target.aekit"),
+            "named",
+            Map.of("kit", "data/named.aekit"),
+            "bare",
+            Map.of()),
+        digests,
+        digests,
+        Optional.of(new EditorResult.SiteConstraints(capturedBox(WORLD_MIN, WORLD_MAX), Map.of())));
+  }
+
+  private static EditorResult.Metadata kitMetadata() {
+    var kind =
+        new EditorResult.Kind(
+            "fixture.road",
+            "road",
+            Map.of("one", "ELEMENT", "kit", "DATA_FILE"),
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            Set.of("one", "kit"),
+            Map.of(),
+            Map.of(),
+            Optional.empty(),
+            Map.of(),
+            EditorResult.Presentation.EMPTY,
+            Map.of(),
+            Set.of("kit"));
+    return new EditorResult.Metadata(List.of(kind), Map.of(), List.of(), List.of());
+  }
+
+  /// A world whose kits are read by the reader given, and that holds no cell.
+  private record ReadingWorld(CapturedKits reader) implements CapturedWorld {
+    @Override
+    public String block(int x, int y, int z) {
+      throw CapturedWorld.unknown(x, y, z);
+    }
+
+    @Override
+    public Optional<CapturedWorld.State> state(int x, int y, int z) {
+      return Optional.empty();
+    }
+
+    @Override
+    public Optional<Boolean> entity(int x, int y, int z) {
+      return Optional.empty();
+    }
+
+    @Override
+    public Optional<String> biome(int x, int y, int z) {
+      return Optional.empty();
+    }
+
+    @Override
+    public Optional<CapturedKits> kits() {
+      return Optional.of(reader);
+    }
   }
 
   private static EditorResult.Metadata roadMetadata() {

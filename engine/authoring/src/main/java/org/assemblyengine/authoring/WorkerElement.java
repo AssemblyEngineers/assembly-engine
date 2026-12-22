@@ -253,14 +253,8 @@ final class WorkerElement implements KernelElement {
           "the kind of " + values.name().text() + " declares no kit member " + member.text());
     }
     held(declared);
-    Kit kit = values.kits().get(member.text());
-    if (kit == null) {
-      throw new IllegalStateException(
-          "the worker has no kit for "
-              + member.text()
-              + ", since its file has a finding or was not given to the worker");
-    }
-    return kit;
+    // The values of an element are given only with the kit of each kit member it holds.
+    return Objects.requireNonNull(values.kits().get(member.text()), "a held kit member has a kit");
   }
 
   @Override

@@ -19,6 +19,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.MemberEdit;
+import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.lsp.ToolProjection;
 import org.assemblyengine.serve.ChildChannel;
@@ -248,7 +249,9 @@ final class WorkerTools implements Worker.Tools {
     ToolProjection projection = projected.orElseThrow();
     Optional<EditorResult.Element> selected =
         WorkerBinding.target(binding, projection, request.target());
-    if (selected.isPresent() && WorkerBinding.element(binding, selected.orElseThrow()).isEmpty()) {
+    // Built once, since building it reads the element's kits.
+    Optional<Element> built = selected.flatMap(found -> WorkerBinding.element(binding, found));
+    if (selected.isPresent() && built.isEmpty()) {
       error(channel, message, -32801, "Content modified", Map.of());
       return;
     }
@@ -275,7 +278,7 @@ final class WorkerTools implements Worker.Tools {
     }
     EditorResult.Kind kind = kind(binding, element.component(), element.kind());
     ToolSession session = new ToolSession(catalog.orElseThrow(), tool);
-    Sessions.Answer answer = session.begin(WorkerBinding.element(binding, element).orElseThrow());
+    Sessions.Answer answer = session.begin(built.orElseThrow());
     opened(
         channel,
         message,

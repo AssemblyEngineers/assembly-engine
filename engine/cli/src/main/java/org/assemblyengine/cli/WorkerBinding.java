@@ -20,6 +20,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.solve.CapturedKits;
 import org.assemblyengine.engine.solve.MemberDefaultObservations;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
@@ -63,7 +64,10 @@ final class WorkerBinding {
   /// Gives an element when the checkpoint retained all data needed by an authoring call.
   static Optional<Element> element(ToolBinding binding, EditorResult.Element element) {
     // A tool saves no solved file, so the blocks its kits turn are recorded nowhere.
-    return values(binding, element, _ -> {})
+    return binding
+        .facts()
+        .authoring()
+        .flatMap(capture -> values(binding, element, Engine.capturedKits(capture), _ -> {}))
         .map(values ->
             values.element(
                 settings(
@@ -72,11 +76,16 @@ final class WorkerBinding {
                     binding.facts().settings())));
   }
 
-  /// Gives the captured values so one solve can share its settings across all its elements.
+  /// Gives the captured values so one solve can share its settings across all its elements. They
+  /// are not complete, and so are not given, when a file is missing or a kit has a finding.
   ///
+  /// @param kits reads the element's kits, shared by the elements of one solve
   /// @param turning is told each block that one of the element's kits turns
   static Optional<ElementValues> values(
-      ToolBinding binding, EditorResult.Element element, Consumer<String> turning) {
+      ToolBinding binding,
+      EditorResult.Element element,
+      CapturedKits kits,
+      Consumer<String> turning) {
     var facts = binding.facts();
     if (binding.metadata().isEmpty() || facts.load().isEmpty() || facts.authoring().isEmpty()) {
       return Optional.empty();
@@ -96,16 +105,18 @@ final class WorkerBinding {
     var values = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
     element.members().forEach((name, value) -> values.put(name, value.value()));
     var files = new TreeMap<String, ByteBuffer>(CodePointOrder.INSTANCE);
-    var kits = new TreeMap<String, Kit>(CodePointOrder.INSTANCE);
-    Objects.requireNonNull(capture.files().get(element.name()))
-        .forEach((member, path) -> {
-          files.put(member, bytes(Objects.requireNonNull(capture.data().get(path))));
-          if (kind.solved().orElse(Set.of()).contains(member))
-            values.put(member, new JsonString(path));
-          if (kind.kits().contains(member)) {
-            Engine.capturedKit(capture, path, turning).ifPresent(kit -> kits.put(member, kit));
-          }
-        });
+    var held = new TreeMap<String, Kit>(CodePointOrder.INSTANCE);
+    for (var file : Objects.requireNonNull(capture.files().get(element.name())).entrySet()) {
+      String member = file.getKey();
+      String path = file.getValue();
+      EditorResult.Source source = Objects.requireNonNull(capture.data().get(path));
+      files.put(member, bytes(source));
+      if (kind.solved().orElse(Set.of()).contains(member)) values.put(member, new JsonString(path));
+      if (!kind.kits().contains(member)) continue;
+      Optional<Kit> kit = kits.kit(path, source.bytes(), turning);
+      if (kit.isEmpty()) return Optional.empty();
+      held.put(member, kit.orElseThrow());
+    }
     var digests = new TreeMap<String, List<ByteBuffer>>(CodePointOrder.INSTANCE);
     kind.reads().stream()
         .filter(read -> read.read() == EditorResult.ReadKind.DIGEST)
@@ -129,7 +140,7 @@ final class WorkerBinding {
             files,
             digests,
             kind.presentation(),
-            kits);
+            held);
     return Optional.of(supplied);
   }
 
