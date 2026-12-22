@@ -1,0 +1,10 @@
+bare 2 0 2 minecraft:stone
+bare 2 1 2 minecraft:stone
+bare 2 2 2 minecraft:stone
+own 6 0 2 minecraft:dirt
+own 6 1 2 minecraft:dirt
+own 6 2 2 minecraft:dirt
+own 6 3 2 minecraft:dirt
+written 10 0 2 minecraft:stone
+written 10 1 2 minecraft:stone
+written 10 2 2 minecraft:stone

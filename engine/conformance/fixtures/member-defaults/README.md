@@ -57,7 +57,8 @@ digest. Defaults of integers, numbers and choices stay outside the digests, as t
 elements that rely on it as writing out the new default would, and of no others. The path of a file
 is in no digest, so another path with the same bytes changes none. An edit to the bytes of a default
 file changes the digests that cover them. An edit to a default element changes what `digestOf` gives
-through the member. An element that writes the member is touched by none of these.
+through the member. An element that writes the member with another element or file is touched by none
+of these. One that writes the default itself is as one that leaves the member out.
 
 `R-DEFAULT-8`. A lowerer, a part lowerer, a rule, a report contributor, a solver and a tool that are
 given one element over one capture of the site get the same defaults.
@@ -97,3 +98,26 @@ default writes it, as for any other value.
 
 `R-DEFAULT-14`. Renaming an element changes the members that name it and no default. When the renamed
 element was a default, the elements that relied on it get `AE2344`.
+
+## Cases
+
+The command line's `MemberDefaultsConformanceTest` compiles the component of its
+`fixture/fallback` sources and runs these files with it. Its `post` kind gives `style`, `kit` and
+`notes` the defaults `plain_style`, `fixture.fallback:kits/plain.aekit` and
+`fixture.fallback:notes/plain.txt`, and reads the style's digest and its published `height`. Its
+`pair` kind gives two members one default. A `style` and a `post` can be solved.
+
+| Files | What they show | Rules |
+|---|---|---|
+| `site/` | `bare` leaves the three members out, `written` writes the three defaults and `own` writes others. `styles.ae` is a design file of the site, or of the library in the plan case | |
+| `library/` | The locked library, with the default kit and the default notes | |
+| `base/kinds.txt` | The kinds, for the test that keeps every fixture in canonical form | |
+| `plan/cells.txt` | The plan's cells: element, position and block. The height comes from the style, the block from the notes and one more cell from a kit with a section named `tall` | `R-DEFAULT-1`, `R-DEFAULT-4`, `R-DEFAULT-5` |
+| `solve/` | What the solver of each post is given | `R-DEFAULT-5`, `R-DEFAULT-8` |
+| `missing/` | The designs with defaults the site lacks, and the findings without the library, without its files and with a kit that cannot be read | `R-DEFAULT-10`, `R-DEFAULT-12` |
+| `refused/findings.txt` | A component whose kinds declare defaults no member can have | `R-DEFAULT-2` |
+
+The test also accepts each solve, then edits the default style and each default file and writes the
+defaults into `bare`, and checks which solves are stale (`R-DEFAULT-6`, `R-DEFAULT-7`) and in which
+order they run (`R-DEFAULT-4`). In a findings file, `<digest>` stands for the digits of a jar or of
+a library.

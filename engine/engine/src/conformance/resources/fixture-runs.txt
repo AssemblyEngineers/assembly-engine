@@ -33,6 +33,7 @@ lsp-lifetime engine
 list-wrapping engine
 local-names engine
 lowering engine
+member-defaults cli
 member-presentation lsp
 member-shapes engine
 positions engine

@@ -1,0 +1,13 @@
+component fixture.fallback
+kind pair
+member left ELEMENT optional
+member right ELEMENT optional
+kind post
+member at BOX required
+member style ELEMENT optional
+member kit DATA_FILE optional
+member notes DATA_FILE optional
+member answer SOLVED optional
+kind style
+member height INTEGER required
+member answer SOLVED optional

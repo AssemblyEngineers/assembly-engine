@@ -1,0 +1,7 @@
+style plain_style {
+  height = 2
+}
+
+style tall_style {
+  height = 4
+}

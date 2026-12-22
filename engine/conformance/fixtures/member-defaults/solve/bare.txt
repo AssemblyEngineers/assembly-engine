@@ -1,0 +1,5 @@
+style plain_style
+height 2
+notes stone
+kit tall
+written false false
