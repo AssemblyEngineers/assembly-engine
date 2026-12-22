@@ -3198,6 +3198,84 @@
       "classification": "excluded",
       "sha256": "56d245bda94d2a2eedcfde33d1b0a2851b30d8c7597dd772cf90e86d7f8ce31d",
       "reason": "Production pack"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/kit-ask/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "classification": "generated",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e",
+      "reason": "Component whose kinds have kit members"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/kit-braces/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "classification": "generated",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e",
+      "reason": "Component whose kinds have kit members"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/kit-broken/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "classification": "generated",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e",
+      "reason": "Component whose kinds have kit members"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/kit-curve/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "classification": "generated",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e",
+      "reason": "Component whose kinds have kit members"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/kit-headings/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "classification": "generated",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e",
+      "reason": "Component whose kinds have kit members"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/kit-missing-entry/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "classification": "generated",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e",
+      "reason": "Component whose kinds have kit members"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/kit-not-a-kit/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "classification": "generated",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e",
+      "reason": "Component whose kinds have kit members"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/kit-report/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "classification": "generated",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e",
+      "reason": "Component whose kinds have kit members"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/kit-slopes/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "classification": "generated",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e",
+      "reason": "Component whose kinds have kit members"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/kit-stamps/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "classification": "generated",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e",
+      "reason": "Component whose kinds have kit members"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/kit-unturnable-part/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "classification": "generated",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e",
+      "reason": "Component whose kinds have kit members"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/kit-unturnable-section/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "classification": "generated",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e",
+      "reason": "Component whose kinds have kit members"
+    },
+    {
+      "path": "engine/conformance/fixtures/components/kit-member/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "classification": "generated",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e",
+      "reason": "Component whose kinds have kit members"
     }
   ]
 }

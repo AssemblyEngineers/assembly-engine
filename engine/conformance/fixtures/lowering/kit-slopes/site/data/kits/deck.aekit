@@ -1,0 +1,20 @@
+kit decks {
+  version = 1
+  roles = {}
+  legend = { w = web }
+}
+
+brace web {
+  flat = "minecraft:stone"
+  gentle = "minecraft:oak_stairs[facing=east,half=top]"
+  diagonal = "minecraft:oak_stairs[facing=east]"
+  steep = "minecraft:oak_log[axis=x]"
+}
+
+section deck {
+  bay = 1
+  at = [0, 0]
+  rows = [
+    "w"
+  ]
+}

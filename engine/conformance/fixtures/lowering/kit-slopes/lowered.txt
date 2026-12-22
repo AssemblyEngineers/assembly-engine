@@ -1,0 +1,14 @@
+climbing 0 sweep at(1,0,7);at(5,4,7) 0 0 kits:shell body false web minecraft:oak_stairs[facing=east]
+climbing 0 slot at(1,0,7);at(5,4,7) pegs 0 4 4
+dropping 0 sweep at(12,4,1);at(12,0,5) 0 0 kits:shell body false web minecraft:oak_stairs[facing=north]
+dropping 0 slot at(12,4,1);at(12,0,5) pegs 0 4 4
+falling 0 sweep at(1,2,3);at(9,0,3) 0 0 kits:shell body false web minecraft:oak_stairs[facing=west,half=top]
+falling 0 slot at(1,2,3);at(9,0,3) pegs 0 4 4
+level 0 sweep at(1,0,5);at(5,0,5) 0 0 kits:shell body false web minecraft:stone
+level 0 slot at(1,0,5);at(5,0,5) pegs 0 4 4
+plunge 0 sweep at(14,8,7);at(14,0,9) 0 0 kits:shell body false web minecraft:oak_log[axis=z]
+plunge 0 slot at(14,8,7);at(14,0,9) pegs 0 4 4
+rising 0 sweep at(1,0,1);at(9,2,1) 0 0 kits:shell body false web minecraft:oak_stairs[facing=east,half=top]
+rising 0 slot at(1,0,1);at(9,2,1) pegs 0 4 4
+steep 0 sweep at(1,0,9);at(3,8,9) 0 0 kits:shell body false web minecraft:oak_log[axis=x]
+steep 0 slot at(1,0,9);at(3,8,9) pegs 0 4 4

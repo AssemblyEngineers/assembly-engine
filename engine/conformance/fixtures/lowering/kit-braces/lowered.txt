@@ -1,0 +1,6 @@
+falling 0 sweep at(1,3,6);at(13,0,6) 0 0 kits:shell body false chord minecraft:stone
+falling 0 sweep at(1,3,6);at(13,0,6) 0 4 kits:shell body false chord minecraft:stone
+rising 0 sweep at(1,0,2);at(13,3,2) 0 0 kits:shell body false chord minecraft:stone
+rising 0 sweep at(1,0,2);at(13,3,2) 0 4 kits:shell body false chord minecraft:stone
+southward 0 sweep at(15,0,1);at(15,0,13) 0 0 kits:shell body false chord minecraft:stone
+southward 0 sweep at(15,0,1);at(15,0,13) 0 4 kits:shell body false chord minecraft:stone

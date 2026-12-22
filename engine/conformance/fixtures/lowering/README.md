@@ -82,6 +82,8 @@ Each line of `lowered.txt` starts with an element's name, and is one of these:
 
 A `<role>` is the role's name, the `text()` of its spatial class and its scoped flag, and a
 `<part>` is the part's tag and content, then `firm` or `yielding` when the part has a firmness.
+A section of more than one cell writes its `<up>` as `<up>..<toUp>`. The keys and braces of a
+`Sweep` have no line, so what they set is in `plan.txt` alone.
 An element's lines are together, its forms in index order. A `Cells` or a `Stamp` of more than one
 part has a line for each, every line of a `Stamp` with the same origin and turns, in order of the
 positions or offsets from the bottom up, by y, then z, then x. A `Sweep` of more than one section
@@ -115,6 +117,16 @@ line and column as `<line>:<column>`, or `-` for a whole file, and its named par
 single spaces, in the order of `R-LANG-2`, or of `R-COMP-49` for a load's.
 
 ## The jar
+
+`fixture.kits` is the jar of the `kit-` cases, laid out as `fixture.shapes` is below:
+`component.json` at API level `0.5.24`, and the classes of `base/sources/fixture.kits/`. It
+registers the role `kits:shell`, the kinds `wall`, `curve`, `truss`, `stamp` and `ask`, the part
+kind `peg`, and a rule and a report contributor for `ask`. Every kind has a kit member, and what it
+builds comes from the kit a design names: a `wall` sweeps the kit's first section along a straight
+leg, a `curve` does so along a corner with a key at each station, a `truss` lays the kit's brace
+between two chords, a `stamp` places the kit's first part and a `peg` does so at the points of a
+`wall`'s slot. An `ask` asks its kit every question `Asks` lists and throws when an answer is not
+the one `asked.aekit` should give.
 
 `fixture.shapes` is the jar of stored entries `component.json`, then the classes `Shapes$Kind`,
 `Shapes` and `Shapes$Fitting` of the package `fixture.shapes`, each dated 1980-01-01 00:00, as the
@@ -250,9 +262,9 @@ verify an expectation independently.
 
 Derive `AE4090` findings (`R-PLAN-121`, `R-PLAN-122`) from the written cells and
 the case's snapshot. A case that sets blocks in the air over the
-snapshot's air, which `stamped`, `swept`, `read`, `unseen` and `unsettled` do to show what their
-forms lower to, has those findings in its `findings.txt` beside the findings the case is about,
-and keeps every cell (`R-PLAN-123`).
+snapshot's air, which `stamped`, `swept`, `read`, `unseen`, `unsettled`, `kit-slopes` and
+`kit-braces` do to show what their forms lower to, has those findings in its `findings.txt` beside
+the findings the case is about, and keeps every cell (`R-PLAN-123`).
 
 ## Conflicts and design files
 
@@ -341,5 +353,17 @@ the case names.
 | `composed-two-readers-renamed` | The design of `composed-two-readers` with the element that takes `sq`'s cell named `zz` in place of `aa`, so that it is lowered last. `bb` and `zz` get `composed_unsettled`, as `bb` and `aa` do there: which readers fail does not depend on the names | `R-READ-38` |
 | `composed-conflict` | The `slab` elements `pp` and `qq` set one cell at y -1 as overlays of two blocks, a fence and stone, which conflict: each gets `AE3004` of the cause `structure` and the plan has a `conflict` cell. The `echo` element `ee` reads the composed overlay facet of `pp`, which holds nothing, since a conflict has no owner, so it is empty and `ee` puts bedrock above its box | `R-READ-34`, `R-READ-35`, `R-LOWER-102`, `R-LOWER-104` |
 | `composed-empty` | The `echo` element `ec` reads the composed facet of the `slab` element `mm`, whose only cell the body of `zz` takes. The facet is empty and not null, and `ec` puts bedrock above its box, as its lowerer does for an empty facet | `R-READ-35` |
+| `kit-headings` | `wall` elements sweep the section of `walls.aekit` east, south, west and north: its stairs and log turn to the way each runs, the three cells of one paint in a column are one section, and the cell the painter leaves out is empty. `vaned` sweeps a block that cannot be turned along a leg that runs east, and keeps it as written. `hooks` is a part element whose part lowerer gives a part of its own kit at the points of a wall's slot | `R-KIT-25`, `R-KIT-26`, `R-KIT-28`, `R-KIT-31`, `R-KIT-33` |
+| `kit-curve` | A `curve` sweeps a section along a corner with a key at each station, and each station's blocks are turned to the way the line runs there | `R-KIT-31`, `R-KIT-33` |
+| `kit-slopes` | A section of one brace cell on legs that rise 1 in 4 and fall 1 in 4, on a flat leg, on diagonal legs and on steep ones: each takes the block of its band, turned against the path where the leg falls | `R-KIT-32`, `R-KIT-33` |
+| `kit-braces` | A `truss` gives the four blocks of a kit's brace to a sloped sweep's braces, and the kernel picks a block for each line and turns it the way the line climbs | `R-KIT-29` |
+| `kit-stamps` | A part stamped at each of the four sides, and its `else` part where there is no room | `R-KIT-30` |
+| `kit-ask` | An `ask` reads the names of its kit, asks each question, catches the exception of each name the kit lacks and of each argument it refuses, records the order the painter is asked in and the block of each band, and sets one cell. Its rule reads the kit and gives the finding that says so | `R-KIT-26`, `R-KIT-27`, `R-KIT-28`, `R-KIT-29`, `R-KIT-30`, `R-KIT-32`, `R-KIT-33` |
+| `kit-missing-entry` | An `ask` reads a role its kit lacks without asking first, which ends the plan | `R-KIT-27` |
+| `kit-report` | A report contributor reads the kit of its element, and then throws to show that it got it | `R-KIT-26` |
+| `kit-unturnable-section` | A `wall` sweeps a block that cannot be turned along a leg that runs south, so its lowerer's section is refused and the element gets `AE3003` `refused` | `R-KIT-33` |
+| `kit-unturnable-part` | A part with a block that cannot be turned is stamped facing south and gets `AE3003` `undeclared_direction` | `R-KIT-30` |
+| `kit-broken` | A kit member names a kit with a finding, so no lowerer runs and the member gets `AE2340` `unreadable_kit` | `R-KIT-23`, `R-KIT-25`, `R-KIT-26` |
+| `kit-not-a-kit` | A kit member names a data file whose path does not end in `.aekit`, though it holds a kit | `R-KIT-25` |
 | `composed-merged` | The `slab` elements `aa` and `bb` set the north and the east of a fence in one cell as overlays, which merge: `aa` owns the merged fence and `bb` co-owns it. The `echo` element `ra` reads the overlay facet of `aa` and gets the merged fence, and `rb`, which reads that of `bb`, gets an empty facet | `R-LOWER-310`, `R-READ-34`, `R-READ-35` |
 | `composed-refused` | The `slab` element `mm` refuses its `role` of 9, and the `echo` element `ec` reads its composed facet. `mm` gets `refused`, and `ec` is not ready and gets `dependency` | `R-READ-36` |

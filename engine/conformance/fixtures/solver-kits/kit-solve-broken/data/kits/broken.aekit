@@ -1,0 +1,13 @@
+kit broken {
+  version = 1
+  roles = { stone = "fixture:nothing" }
+  legend = { s = stone }
+}
+
+section wall {
+  bay = 1
+  at = [0, 0]
+  rows = [
+    "s"
+  ]
+}

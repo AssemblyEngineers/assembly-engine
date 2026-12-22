@@ -1,0 +1,26 @@
+kit lamps {
+  version = 1
+  roles = {
+    post = "minecraft:stone"
+    arm = "minecraft:oak_stairs[facing=east]"
+    sign = "minecraft:oak_log[axis=x]"
+  }
+  legend = {}
+}
+
+part lamp {
+  cells = [
+    { at = [0, 0, 0] role = post },
+    { at = [0, 1, 0] role = post },
+    { at = [1, 1, 0] role = arm },
+    { at = [0, 1, 1] role = sign }
+  ]
+  else = stub
+}
+
+part stub {
+  cells = [
+    { at = [0, 0, 0] role = post },
+    { at = [1, 0, 0] role = arm }
+  ]
+}

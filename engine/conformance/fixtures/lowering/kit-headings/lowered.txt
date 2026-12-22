@@ -1,0 +1,24 @@
+eastward 0 sweep at(1,0,2);at(5,0,2) -1 0 kits:shell body false left_edge minecraft:oak_stairs[facing=south,half=top]
+eastward 0 sweep at(1,0,2);at(5,0,2) 0 0..2 kits:shell body false stone minecraft:stone
+eastward 0 sweep at(1,0,2);at(5,0,2) 0 3 kits:shell body false cap minecraft:oak_stairs[facing=east]
+eastward 0 sweep at(1,0,2);at(5,0,2) 1 0 kits:shell body false right_edge minecraft:oak_log[axis=x]
+eastward 0 slot at(1,0,2);at(5,0,2) pegs 0 4 4
+hooks part 0 0 0 kits:shell body false post minecraft:stone
+hooks part 1 0 0 kits:shell body false arm minecraft:oak_stairs[facing=east]
+northward 0 sweep at(3,0,14);at(3,0,10) -1 0 kits:shell body false left_edge minecraft:oak_stairs[facing=east,half=top]
+northward 0 sweep at(3,0,14);at(3,0,10) 0 0..2 kits:shell body false stone minecraft:stone
+northward 0 sweep at(3,0,14);at(3,0,10) 0 3 kits:shell body false cap minecraft:oak_stairs[facing=north]
+northward 0 sweep at(3,0,14);at(3,0,10) 1 0 kits:shell body false right_edge minecraft:oak_log[axis=z]
+northward 0 slot at(3,0,14);at(3,0,10) pegs 0 4 4
+southward 0 sweep at(9,0,1);at(9,0,5) -1 0 kits:shell body false left_edge minecraft:oak_stairs[facing=west,half=top]
+southward 0 sweep at(9,0,1);at(9,0,5) 0 0..2 kits:shell body false stone minecraft:stone
+southward 0 sweep at(9,0,1);at(9,0,5) 0 3 kits:shell body false cap minecraft:oak_stairs[facing=south]
+southward 0 sweep at(9,0,1);at(9,0,5) 1 0 kits:shell body false right_edge minecraft:oak_log[axis=z]
+southward 0 slot at(9,0,1);at(9,0,5) pegs 0 4 4
+vaned 0 sweep at(7,0,13);at(9,0,13) 0 0 kits:shell body false vane fixture:vane[facing=north]
+vaned 0 slot at(7,0,13);at(9,0,13) pegs 0 4 4
+westward 0 sweep at(14,0,9);at(10,0,9) -1 0 kits:shell body false left_edge minecraft:oak_stairs[facing=north,half=top]
+westward 0 sweep at(14,0,9);at(10,0,9) 0 0..2 kits:shell body false stone minecraft:stone
+westward 0 sweep at(14,0,9);at(10,0,9) 0 3 kits:shell body false cap minecraft:oak_stairs[facing=west]
+westward 0 sweep at(14,0,9);at(10,0,9) 1 0 kits:shell body false right_edge minecraft:oak_log[axis=x]
+westward 0 slot at(14,0,9);at(10,0,9) pegs 0 4 4

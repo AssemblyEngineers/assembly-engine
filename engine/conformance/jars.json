@@ -2166,6 +2166,15 @@
       ],
       "compiler": "release25"
     },
+    "lowering/base/engine/fixture.kits": {
+      "sources": [
+        "engine/conformance/fixtures/lowering/base/sources/fixture.kits"
+      ],
+      "classpath": [
+        "extension-api"
+      ],
+      "compiler": "release25"
+    },
     "empty/fixture/chests": {
       "sources": [
         "engine/conformance/jar-inputs/empty/fixture/chests"
@@ -23725,6 +23734,296 @@
       ],
       "comment": ""
     },
+    "lowering/base/fixture.kits/e4d6f2b51751": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/lowering/base/fixture.kits/component.json"
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/kits/Asks.class",
+          "data": {
+            "class": {
+              "unit": "lowering/base/engine/fixture.kits",
+              "path": "fixture/kits/Asks.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/kits/Curves.class",
+          "data": {
+            "class": {
+              "unit": "lowering/base/engine/fixture.kits",
+              "path": "fixture/kits/Curves.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/kits/Kits.class",
+          "data": {
+            "class": {
+              "unit": "lowering/base/engine/fixture.kits",
+              "path": "fixture/kits/Kits.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/kits/Kits$Named.class",
+          "data": {
+            "class": {
+              "unit": "lowering/base/engine/fixture.kits",
+              "path": "fixture/kits/Kits$Named.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/kits/Kits$Noted.class",
+          "data": {
+            "class": {
+              "unit": "lowering/base/engine/fixture.kits",
+              "path": "fixture/kits/Kits$Noted.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/kits/Kits$Wall.class",
+          "data": {
+            "class": {
+              "unit": "lowering/base/engine/fixture.kits",
+              "path": "fixture/kits/Kits$Wall.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/kits/Painter.class",
+          "data": {
+            "class": {
+              "unit": "lowering/base/engine/fixture.kits",
+              "path": "fixture/kits/Painter.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/kits/Pegs.class",
+          "data": {
+            "class": {
+              "unit": "lowering/base/engine/fixture.kits",
+              "path": "fixture/kits/Pegs.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/kits/Stamps.class",
+          "data": {
+            "class": {
+              "unit": "lowering/base/engine/fixture.kits",
+              "path": "fixture/kits/Stamps.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/kits/Trusses.class",
+          "data": {
+            "class": {
+              "unit": "lowering/base/engine/fixture.kits",
+              "path": "fixture/kits/Trusses.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/kits/Walls.class",
+          "data": {
+            "class": {
+              "unit": "lowering/base/engine/fixture.kits",
+              "path": "fixture/kits/Walls.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        }
+      ],
+      "comment": ""
+    },
     "lowering/composed-chain/fixture.composed/bc1e9f1bc025": {
       "entries": [
         {
@@ -31025,6 +31324,84 @@
       "case": "lsp/local-names-rename-refused",
       "archive": "lsp/local-names-rename/fixture.names/3b0937721a12",
       "sha256": "3b0937721a126cfc83b693100163c6d2fb657ed2a20c5b545313accec0a942ba"
+    },
+    {
+      "path": "lowering/kit-ask/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "case": "lowering/kit-ask",
+      "archive": "lowering/base/fixture.kits/e4d6f2b51751",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e"
+    },
+    {
+      "path": "lowering/kit-braces/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "case": "lowering/kit-braces",
+      "archive": "lowering/base/fixture.kits/e4d6f2b51751",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e"
+    },
+    {
+      "path": "lowering/kit-broken/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "case": "lowering/kit-broken",
+      "archive": "lowering/base/fixture.kits/e4d6f2b51751",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e"
+    },
+    {
+      "path": "lowering/kit-curve/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "case": "lowering/kit-curve",
+      "archive": "lowering/base/fixture.kits/e4d6f2b51751",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e"
+    },
+    {
+      "path": "lowering/kit-headings/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "case": "lowering/kit-headings",
+      "archive": "lowering/base/fixture.kits/e4d6f2b51751",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e"
+    },
+    {
+      "path": "lowering/kit-missing-entry/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "case": "lowering/kit-missing-entry",
+      "archive": "lowering/base/fixture.kits/e4d6f2b51751",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e"
+    },
+    {
+      "path": "lowering/kit-not-a-kit/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "case": "lowering/kit-not-a-kit",
+      "archive": "lowering/base/fixture.kits/e4d6f2b51751",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e"
+    },
+    {
+      "path": "lowering/kit-report/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "case": "lowering/kit-report",
+      "archive": "lowering/base/fixture.kits/e4d6f2b51751",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e"
+    },
+    {
+      "path": "lowering/kit-slopes/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "case": "lowering/kit-slopes",
+      "archive": "lowering/base/fixture.kits/e4d6f2b51751",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e"
+    },
+    {
+      "path": "lowering/kit-stamps/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "case": "lowering/kit-stamps",
+      "archive": "lowering/base/fixture.kits/e4d6f2b51751",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e"
+    },
+    {
+      "path": "lowering/kit-unturnable-part/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "case": "lowering/kit-unturnable-part",
+      "archive": "lowering/base/fixture.kits/e4d6f2b51751",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e"
+    },
+    {
+      "path": "lowering/kit-unturnable-section/site/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "case": "lowering/kit-unturnable-section",
+      "archive": "lowering/base/fixture.kits/e4d6f2b51751",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e"
+    },
+    {
+      "path": "components/kit-member/.ae/components/e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e.jar",
+      "case": "components/kit-member",
+      "archive": "lowering/base/fixture.kits/e4d6f2b51751",
+      "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e"
     },
     {
       "path": "plan/blocking-block-entity-no-payload/site/.ae/components/d53977bc2f0d8b8cb4be702b2e259700ae5d3ffbd139244e8eae0e7752d35f0f.jar",

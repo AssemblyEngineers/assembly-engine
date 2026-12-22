@@ -1,0 +1,16 @@
+kit kerbs {
+  version = 1
+  roles = {
+    step = "minecraft:oak_stairs[facing=east]"
+    beam = "minecraft:oak_log[axis=x]"
+  }
+  legend = { t = step b = beam }
+}
+
+section kerb {
+  bay = 1
+  at = [0, 0]
+  rows = [
+    "tb"
+  ]
+}

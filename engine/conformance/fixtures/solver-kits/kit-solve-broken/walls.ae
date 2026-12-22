@@ -1,0 +1,11 @@
+wall eastward {
+  kit = "kits/broken.aekit"
+  from = {
+    min = [1, 0, 2]
+    max = [1, 0, 2]
+  }
+  to = {
+    min = [5, 0, 2]
+    max = [5, 0, 2]
+  }
+}

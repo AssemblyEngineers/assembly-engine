@@ -59,6 +59,7 @@ solve cli
 solve-stale cli
 solver-biome engine
 solver-inputs engine
+solver-kits cli
 solver-peer-areas cli
 solver-private-store cli
 solver-stop-subjects cli

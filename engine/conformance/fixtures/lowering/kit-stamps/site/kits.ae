@@ -1,0 +1,49 @@
+stamp eastward {
+  kit = "kits/lamps.aekit"
+  at = {
+    min = [2, 0, 2]
+    max = [2, 0, 2]
+  }
+  side = east
+  room = 1
+}
+
+stamp southward {
+  kit = "kits/lamps.aekit"
+  at = {
+    min = [12, 0, 3]
+    max = [12, 0, 3]
+  }
+  side = south
+  room = 1
+}
+
+stamp westward {
+  kit = "kits/lamps.aekit"
+  at = {
+    min = [12, 0, 12]
+    max = [12, 0, 12]
+  }
+  side = west
+  room = 1
+}
+
+stamp northward {
+  kit = "kits/lamps.aekit"
+  at = {
+    min = [3, 0, 12]
+    max = [3, 0, 12]
+  }
+  side = north
+  room = 1
+}
+
+stamp cramped {
+  kit = "kits/lamps.aekit"
+  at = {
+    min = [7, 0, 7]
+    max = [7, 0, 7]
+  }
+  side = east
+  room = 0
+}

@@ -1,0 +1,41 @@
+element bow
+role kits:shell body false
+data data/kits/kerb.aekit
+write 1 0 2 minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false] minecraft:air bow kits:shell
+write 2 0 2 minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false] minecraft:air bow kits:shell
+write 3 0 2 minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false] minecraft:air bow kits:shell
+write 4 0 2 minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false] minecraft:air bow kits:shell
+write 5 0 2 minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false] minecraft:air bow kits:shell
+write 6 0 2 minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false] minecraft:air bow kits:shell
+write 7 0 2 minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false] minecraft:air bow kits:shell
+write 8 0 2 minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false] minecraft:air bow kits:shell
+write 9 0 2 minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false] minecraft:air bow kits:shell
+write 1 0 3 minecraft:oak_log[axis=x] minecraft:air bow kits:shell
+write 2 0 3 minecraft:oak_log[axis=x] minecraft:air bow kits:shell
+write 3 0 3 minecraft:oak_log[axis=x] minecraft:air bow kits:shell
+write 4 0 3 minecraft:oak_log[axis=x] minecraft:air bow kits:shell
+write 5 0 3 minecraft:oak_log[axis=x] minecraft:air bow kits:shell
+write 6 0 3 minecraft:oak_log[axis=x] minecraft:air bow kits:shell
+write 7 0 3 minecraft:oak_log[axis=x] minecraft:air bow kits:shell
+write 8 0 3 minecraft:oak_log[axis=x] minecraft:air bow kits:shell
+write 9 0 3 minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false] minecraft:air bow kits:shell
+write 10 0 3 minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false] minecraft:air bow kits:shell
+write 9 0 4 minecraft:oak_log[axis=x] minecraft:air bow kits:shell
+write 10 0 4 minecraft:oak_stairs[facing=south,half=bottom,shape=straight,waterlogged=false] minecraft:air bow kits:shell
+write 11 0 4 minecraft:oak_stairs[facing=south,half=bottom,shape=straight,waterlogged=false] minecraft:air bow kits:shell
+write 10 0 5 minecraft:oak_log[axis=z] minecraft:air bow kits:shell
+write 11 0 5 minecraft:oak_stairs[facing=south,half=bottom,shape=straight,waterlogged=false] minecraft:air bow kits:shell
+write 10 0 6 minecraft:oak_log[axis=z] minecraft:air bow kits:shell
+write 11 0 6 minecraft:oak_stairs[facing=south,half=bottom,shape=straight,waterlogged=false] minecraft:air bow kits:shell
+write 10 0 7 minecraft:oak_log[axis=z] minecraft:air bow kits:shell
+write 11 0 7 minecraft:oak_stairs[facing=south,half=bottom,shape=straight,waterlogged=false] minecraft:air bow kits:shell
+write 10 0 8 minecraft:oak_log[axis=z] minecraft:air bow kits:shell
+write 11 0 8 minecraft:oak_stairs[facing=south,half=bottom,shape=straight,waterlogged=false] minecraft:air bow kits:shell
+write 10 0 9 minecraft:oak_log[axis=z] minecraft:air bow kits:shell
+write 11 0 9 minecraft:oak_stairs[facing=south,half=bottom,shape=straight,waterlogged=false] minecraft:air bow kits:shell
+write 10 0 10 minecraft:oak_log[axis=z] minecraft:air bow kits:shell
+write 11 0 10 minecraft:oak_stairs[facing=south,half=bottom,shape=straight,waterlogged=false] minecraft:air bow kits:shell
+write 10 0 11 minecraft:oak_log[axis=z] minecraft:air bow kits:shell
+write 11 0 11 minecraft:oak_stairs[facing=south,half=bottom,shape=straight,waterlogged=false] minecraft:air bow kits:shell
+write 10 0 12 minecraft:oak_log[axis=z] minecraft:air bow kits:shell
+write 11 0 12 minecraft:oak_stairs[facing=south,half=bottom,shape=straight,waterlogged=false] minecraft:air bow kits:shell

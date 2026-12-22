@@ -337,13 +337,29 @@ of structure, and no result depends on what a role, a brace, a section or a part
 `R-KIT-2`, `R-KIT-11`, `R-KIT-13`, `R-KIT-14` and `R-KIT-18` say how a kit is used once it is read,
 so no case here shows them. `R-KIT-22` to `R-KIT-24` need a site, and the plan fixtures `planned-kit`,
 `refused-kit` and `refused-kit-unbound` show them. `R-KIT-25` to `R-KIT-34` need a component, and the
-lowering and solver fixtures whose names start with `kit-` show them. The rules of a data file of a
-library need a site too: the language fixtures `library-file-named`, `library-file-refused` and
-`library-file-malformed` show `R-LIBFILE-1` to `R-LIBFILE-3`, the lowering fixture
-`data-file-library-named`, the plan fixture `planned-data-file-library`, the check fixture
-`not-checked-library-upgraded`, `DigestsTest` and `VerifierTest` of the engine show `R-LIBFILE-4`,
-the plan fixture `refused-kit-library` shows `R-LIBFILE-5`, and `LibraryFileEditorTest` of the
-engine shows `R-LIBFILE-6`.
+lowering and solver fixtures whose names start with `kit-` show them, as this table lists them. The
+lowering cases are under `lowering/`, the `kit-solve-` cases under `solver-kits/` and `kit-member`
+under `components/`.
+
+| Requirement | Cases that show it |
+|---|---|
+| `R-KIT-25` | `kit-not-a-kit`, `kit-headings`, `kit-broken`, `kit-member` |
+| `R-KIT-26` | `kit-headings` (a lowerer and a part lowerer), `kit-ask` (a rule), `kit-report` (a report contributor), `kit-solve-walls` (a solver), `kit-broken` and `kit-solve-broken` (neither runs) |
+| `R-KIT-27` | `kit-ask`, `kit-missing-entry` |
+| `R-KIT-28` | `kit-headings` (a paint left out), `kit-ask` (the order, and the blocks as given), `kit-solve-walls` |
+| `R-KIT-29` | `kit-braces`, `kit-ask` |
+| `R-KIT-30` | `kit-stamps`, `kit-unturnable-part`, `kit-ask` |
+| `R-KIT-31` | `kit-headings`, `kit-curve` |
+| `R-KIT-32` | `kit-slopes`, `kit-ask` |
+| `R-KIT-33` | `kit-headings`, `kit-curve`, `kit-slopes`, `kit-unturnable-section`, `kit-ask`, `kit-solve-unturnable` |
+| `R-KIT-34` | No case can show the absence of a meaning. Each kit of these cases names its entries freely and the components choose what to build from them |
+
+The rules of a data file of a library need a site too: the language fixtures `library-file-named`,
+`library-file-refused` and `library-file-malformed` show `R-LIBFILE-1` to `R-LIBFILE-3`, the
+lowering fixture `data-file-library-named`, the plan fixture `planned-data-file-library`, the check
+fixture `not-checked-library-upgraded`, `DigestsTest` and `VerifierTest` of the engine show
+`R-LIBFILE-4`, the plan fixture `refused-kit-library` shows `R-LIBFILE-5`, and
+`LibraryFileEditorTest` of the engine shows `R-LIBFILE-6`.
 
 | Case | Requirements | What it shows |
 |---|---|---|

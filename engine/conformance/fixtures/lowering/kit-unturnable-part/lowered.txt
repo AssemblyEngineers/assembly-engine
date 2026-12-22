@@ -1,0 +1,1 @@
+flagged 0 stamp at(2,0,2) 1 0 0 0 kits:shell body false vane fixture:vane[facing=north]

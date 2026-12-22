@@ -1,0 +1,5 @@
+1 0 7 minecraft:oak_stairs facing=east half=bottom shape=straight waterlogged=false
+2 1 7 minecraft:oak_stairs facing=east half=bottom shape=straight waterlogged=false
+3 2 7 minecraft:oak_stairs facing=east half=bottom shape=straight waterlogged=false
+4 3 7 minecraft:oak_stairs facing=east half=bottom shape=straight waterlogged=false
+5 4 7 minecraft:oak_stairs facing=east half=bottom shape=straight waterlogged=false
