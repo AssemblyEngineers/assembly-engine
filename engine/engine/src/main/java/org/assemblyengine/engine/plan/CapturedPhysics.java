@@ -12,8 +12,11 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.RegistrySelection;
+import org.assemblyengine.engine.kit.Kit;
+import org.assemblyengine.engine.kit.KitReader;
 import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.plan.core.WorldFaults;
+import org.assemblyengine.engine.plan.lower.KitView;
 import org.assemblyengine.engine.plan.lower.SolverLowering;
 import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.Loaded;
@@ -216,6 +219,22 @@ public final class CapturedPhysics {
     return Optional.of(
         new CapturedSolverInputs(
             generation.parts(), world, removed -> check.stranded(removed, Map.of())));
+  }
+
+  /// The kit a captured data file holds, as a component reads it, or empty when the file has a
+  /// finding under the captured registry selection.
+  ///
+  /// @param path the data file's path among the captured data
+  public static Optional<org.assemblyengine.extension.api.kit.Kit> kit(
+      EditorResult.AuthoringCapture capture, String path) {
+    var registry =
+        capturedRegistry(
+            capture.constraints().flatMap(EditorResult.SiteConstraints::registry).orElse(null));
+    byte[] bytes = Objects.requireNonNull(capture.data().get(path)).bytes();
+    return switch (KitReader.read(path, bytes, registry)) {
+      case Outcome.Done<Kit> done -> Optional.of(new KitView(done.value(), registry));
+      case Outcome.Refused<Kit> _ -> Optional.empty();
+    };
   }
 
   /// Uses only the checked selection held by the checkpoint, even when disk has changed.

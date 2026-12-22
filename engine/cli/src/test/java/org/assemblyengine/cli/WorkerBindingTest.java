@@ -296,6 +296,68 @@ class WorkerBindingTest {
     assertTrue(value.digest().isReadOnly());
   }
 
+  @Test
+  void aRetainedKitMemberGivesTheKitOfItsCapturedFile() {
+    var at = new Place.Position("road.ae", 1, 1);
+    var element =
+        new EditorResult.Element(
+            "r",
+            "road",
+            "fixture.road",
+            at,
+            at,
+            at,
+            at,
+            Optional.empty(),
+            Optional.empty(),
+            Map.of("kit", new EditorResult.Value(new JsonString("r.aekit"), at, at)));
+    var kind =
+        new EditorResult.Kind(
+            "fixture.road",
+            "road",
+            Map.of("kit", "DATA_FILE"),
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            Set.of(),
+            Map.of(),
+            Map.of(),
+            Optional.empty(),
+            Map.of(),
+            EditorResult.Presentation.EMPTY,
+            Map.of(),
+            Set.of("kit"));
+    var facts =
+        new ToolBinding.Facts(
+            List.of(element),
+            List.of(),
+            Optional.of(List.of()),
+            Optional.of(registeredRoad()),
+            Optional.of(retainedKit()));
+    var metadata = new EditorResult.Metadata(List.of(kind), Map.of(), List.of(), List.of());
+    var binding =
+        new ToolBinding(
+            "snapshot", Optional.of(1), Map.of(), Map.of(), Optional.of(metadata), facts);
+
+    var value = WorkerBinding.element(binding, element).orElseThrow();
+
+    assertEquals(new Name("plain"), value.kit(new Name("kit")).name());
+    // The member is still a data file, whose bytes are the kit file's.
+    assertEquals('k', value.dataFile(new Name("kit")).get());
+  }
+
+  private static EditorResult.AuthoringCapture retainedKit() {
+    byte[] kit =
+        "kit plain {\n  version = 1\n  roles = {}\n  legend = {}\n}\n"
+            .getBytes(StandardCharsets.UTF_8);
+    var digests = Map.of("r", digest((byte) 2));
+    return new EditorResult.AuthoringCapture(
+        Map.of("data/r.aekit", new EditorResult.Source(kit)),
+        Map.of("r", Map.of("kit", "data/r.aekit")),
+        digests,
+        digests);
+  }
+
   private static EditorResult.Metadata roadMetadata() {
     var kind =
         new EditorResult.Kind(

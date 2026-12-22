@@ -372,7 +372,7 @@ public final class Binder {
         fields.add(
             new Field(
                 name,
-                member.solved() ? Kind.SOLVED_DATA_FILE : kind(member.type()),
+                fieldKind(member),
                 member.optional(),
                 member.choices(),
                 member.fields().stream()
@@ -388,6 +388,12 @@ public final class Binder {
                 member.names())));
 
     return fields;
+  }
+
+  /// What a value of a member must be, which for a data file says how the file is read.
+  private static Kind fieldKind(Kinds.Declared member) {
+    if (member.solved()) return Kind.SOLVED_DATA_FILE;
+    return member.kit() ? Kind.KIT_DATA_FILE : kind(member.type());
   }
 
   /// What a value of a declared type must be.
@@ -478,6 +484,7 @@ public final class Binder {
       case SLOT -> taken(MemberChecks.name(source, member, Site.MemberValue.SlotValue::new));
       case NAME -> taken(MemberChecks.name(source, member, Site.MemberValue.NameValue::new));
       case DATA_FILE -> taken(MemberChecks.dataFile(source, member, kinds, dataFile));
+      case KIT_DATA_FILE -> taken(MemberChecks.kitFile(source, member, kinds, dataFile));
       case SOLVED_DATA_FILE -> {
         findings.add(
             new Finding.Named(

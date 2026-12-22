@@ -16,6 +16,7 @@ import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.RecordValue;
 import org.assemblyengine.extension.api.RoleName;
 import org.assemblyengine.extension.api.Setting;
+import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.read.Facet;
 import org.assemblyengine.extension.api.read.Value;
 import org.assemblyengine.extension.api.space.Box;
@@ -242,6 +243,24 @@ final class WorkerElement implements KernelElement {
   @Override
   public ByteBuffer dataFileDigest(Name member) {
     return ByteBuffer.wrap(Engine.dataFileDigest(dataFile(member))).asReadOnlyBuffer();
+  }
+
+  @Override
+  public Kit kit(Name member) {
+    Member declared = typed(member, Member.Type.DATA_FILE);
+    if (declared.dataFileKind() != Member.DataFileKind.KIT) {
+      throw new IllegalArgumentException(
+          "the kind of " + values.name().text() + " declares no kit member " + member.text());
+    }
+    held(declared);
+    Kit kit = values.kits().get(member.text());
+    if (kit == null) {
+      throw new IllegalStateException(
+          "the worker has no kit for "
+              + member.text()
+              + ", since its file has a finding or was not given to the worker");
+    }
+    return kit;
   }
 
   @Override

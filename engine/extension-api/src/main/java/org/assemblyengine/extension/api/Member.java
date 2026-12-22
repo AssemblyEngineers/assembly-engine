@@ -24,7 +24,7 @@ import java.util.Optional;
 /// @param fields the fields of each record of a member of type [Type#RECORDS], in the order
 ///   declared, and none for a member of another type
 /// @param dataFileKind how a data file is read. Only an optional [Type#DATA_FILE] can use
-///   [DataFileKind#SOLVED]
+///   [DataFileKind#SOLVED], and only a [Type#DATA_FILE] can use [DataFileKind#KIT]
 /// @param peerArea whether a box marks an area visible to peer solvers
 /// @param names the scope and use of a member of type [Type#NAME], and empty for a member of
 ///   another type
@@ -67,7 +67,10 @@ public record Member(
     /// The file is read as supplied.
     RAW,
     /// The file contains a captured solve and its context.
-    SOLVED
+    SOLVED,
+    /// The file is a kit, whose name ends in `.aekit`. Its bytes are read as supplied, as for
+    /// [#RAW], and [Element#kit(Name)] gives it as a kit too.
+    KIT
   }
 
   /// The types available for member declarations.
@@ -120,8 +123,9 @@ public record Member(
   ///
   /// @throws NullPointerException when a part, a choice or a field is null
   /// @throws IllegalArgumentException for choices on a non-choice member, fields on a non-records
-  ///   member, solved data on anything other than an optional data file, a peer-area role on a
-  ///   non-box member, a name member without local names or local names on another type
+  ///   member, solved data on anything other than an optional data file, a kit on anything other
+  ///   than a data file, a peer-area role on a non-box member, a name member without local names or
+  ///   local names on another type
   public Member {
     Objects.requireNonNull(name, "a member needs a name");
     Objects.requireNonNull(type, "a member needs a type");
@@ -142,6 +146,9 @@ public record Member(
     if (dataFileKind == DataFileKind.SOLVED
         && (type != Type.DATA_FILE || presence != Presence.OPTIONAL)) {
       throw new IllegalArgumentException("solved data must be an optional DATA_FILE member");
+    }
+    if (dataFileKind == DataFileKind.KIT && type != Type.DATA_FILE) {
+      throw new IllegalArgumentException("a kit must be a DATA_FILE member");
     }
     if (peerArea && type != Type.BOX) {
       throw new IllegalArgumentException("only a member of type BOX can declare a peer area");
@@ -342,6 +349,18 @@ public record Member(
   public static Member solvedDataFile(Name name) {
     return new Member(
         name, Type.DATA_FILE, Presence.OPTIONAL, List.of(), List.of(), DataFileKind.SOLVED);
+  }
+
+  /// A required member that names a kit, which [Element#kit(Name)] reads. Use [#optional(Member)]
+  /// for a kit that a design may leave out. A component that declares it declares extension API
+  /// 0.5.24 or later.
+  ///
+  /// @param name the member name
+  /// @return a [Type#DATA_FILE] declaration read as [DataFileKind#KIT]
+  /// @throws NullPointerException if the name is null
+  public static Member kitFile(Name name) {
+    return new Member(
+        name, Type.DATA_FILE, Presence.REQUIRED, List.of(), List.of(), DataFileKind.KIT);
   }
 
   /// A required member of type [Type#CHOICE], whose value is one of the words given.

@@ -49,6 +49,7 @@ public enum BuiltIn {
     SLOT,
     DATA_FILE,
     SOLVED_DATA_FILE,
+    KIT_DATA_FILE,
     POSITIONS,
     CHOICE,
     RECORDS,

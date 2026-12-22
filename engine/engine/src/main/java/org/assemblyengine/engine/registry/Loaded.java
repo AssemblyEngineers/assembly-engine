@@ -187,7 +187,8 @@ public record Loaded(
                     field.names()))
             .toList(),
         member.dataFileKind() == Member.DataFileKind.SOLVED,
-        member.names());
+        member.names(),
+        member.dataFileKind() == Member.DataFileKind.KIT);
   }
 
   /// The type of a member's value as binding and the editor name it.

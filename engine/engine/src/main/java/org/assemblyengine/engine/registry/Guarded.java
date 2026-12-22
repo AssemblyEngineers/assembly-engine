@@ -9,6 +9,7 @@ import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.RecordValue;
 import org.assemblyengine.extension.api.Registry;
 import org.assemblyengine.extension.api.Setting;
+import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.read.Facet;
 import org.assemblyengine.extension.api.rule.WorldView;
 
@@ -21,9 +22,9 @@ import org.assemblyengine.extension.api.rule.WorldView;
 /// component's code. A checked exception that the called method does not declare ends the call as
 /// the cause of an [java.lang.reflect.UndeclaredThrowableException], since a class file can throw
 /// one anyway, while an unchecked exception, an error and a declared exception propagate unchanged.
-/// The engine's `Element`, `Setting`, `RecordValue`, `Facet`, `WorldView` and `Registry` that cross
-/// the proxy, as an argument or a result, cross as proxies too, so that a component holds none of
-/// the engine's own objects.
+/// The engine's `Element`, `Setting`, `RecordValue`, `Facet`, `Kit`, `WorldView` and `Registry`
+/// that cross the proxy, as an argument or a result, cross as proxies too, so that a component
+/// holds none of the engine's own objects.
 final class Guarded implements InvocationHandler {
   /// The hash code of every proxy, a constant so that it does not depend on where the proxy is in
   /// memory.
@@ -98,6 +99,7 @@ final class Guarded implements InvocationHandler {
       case RecordValue record -> over(RecordValue.class, record, "record");
       case Setting setting -> over(Setting.class, setting, "setting");
       case Facet facet -> over(Facet.class, facet, "facet");
+      case Kit kit -> over(Kit.class, kit, "kit");
       case WorldView view -> over(WorldView.class, view, "view");
       case Registry registry -> over(Registry.class, registry, "registry");
       case null, default -> value;

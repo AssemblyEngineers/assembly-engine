@@ -24,6 +24,7 @@ import org.assemblyengine.extension.api.RecordValue;
 import org.assemblyengine.extension.api.Registry;
 import org.assemblyengine.extension.api.RoleName;
 import org.assemblyengine.extension.api.Setting;
+import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.read.Facet;
@@ -370,6 +371,11 @@ class GuardedTest {
     @Override
     public ByteBuffer dataFileDigest(Name member) {
       throw new AssertionError("dataFileDigest");
+    }
+
+    @Override
+    public Kit kit(Name member) {
+      throw new AssertionError("kit");
     }
 
     @Override

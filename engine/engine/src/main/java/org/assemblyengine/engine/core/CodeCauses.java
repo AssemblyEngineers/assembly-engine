@@ -106,6 +106,7 @@ final class CodeCauses {
         Code.DATA_FILE,
         Cause.MALFORMED_PATH,
         Cause.MISSING,
+        Cause.NOT_A_KIT,
         Cause.UNLOCKED_LIBRARY,
         Cause.UNREADABLE_KIT);
     define(definitions, Code.WRITTEN_SOLVED_MEMBER, Cause.NOT_ACCEPTED);

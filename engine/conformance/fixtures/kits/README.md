@@ -272,8 +272,9 @@ those findings and none of its kits'.
 `R-KIT-25`. A data file member can be declared to name a kit, with `Member.kitFile`. It binds, moves
 and is digested as a raw data member: `dataFile` gives the bytes of the file and `dataFileDigest`
 their digest. A path that does not end in `.aekit` is `AE2340` `not_a_kit`, placed at the member's
-string, since nothing else would read, format or check that file as a kit. `R-KIT-22` to `R-KIT-24`
-hold for it as they do for a raw member that names a kit.
+string, since nothing else would read, format or check that file as a kit. It names a locked
+library's kit as `R-LIBFILE-1` says, and a path of that form is refused the same way. `R-KIT-22` to
+`R-KIT-24` hold for it as they do for a raw member that names a kit.
 
 `R-KIT-26`. `Element.kit` gives a lowerer, a part lowerer, a rule, a report contributor and a solver
 the kit such a member names. They are given an element over one capture of the site, so they get the

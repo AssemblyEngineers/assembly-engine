@@ -112,23 +112,25 @@ public record Kinds(
   /// @param solved whether this member holds a solved-data envelope
   /// @param names the scope and use of a member of type `NAME`, which a declaration made only to
   ///   print a value leaves empty
+  /// @param kit whether this member names a kit
   public record Declared(
       Type type,
       boolean optional,
       List<String> choices,
       List<Field> fields,
       boolean solved,
-      Optional<org.assemblyengine.extension.api.Member.LocalNames> names) {
+      Optional<org.assemblyengine.extension.api.Member.LocalNames> names,
+      boolean kit) {
     /// Copies the choices and the fields.
     public Declared {
       choices = List.copyOf(choices);
       fields = List.copyOf(fields);
     }
 
-    /// A member that holds no local name.
+    /// A member that holds no local name and names no kit.
     public Declared(
         Type type, boolean optional, List<String> choices, List<Field> fields, boolean solved) {
-      this(type, optional, choices, fields, solved, Optional.empty());
+      this(type, optional, choices, fields, solved, Optional.empty(), false);
     }
 
     /// A member a block must give, whose type has no choices and no fields.

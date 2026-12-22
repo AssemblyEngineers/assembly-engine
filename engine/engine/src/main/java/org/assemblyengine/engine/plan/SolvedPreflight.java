@@ -17,6 +17,7 @@ import org.assemblyengine.engine.plan.element.ElementData;
 import org.assemblyengine.engine.plan.element.SolvedData;
 import org.assemblyengine.engine.plan.element.SolvedData.Envelope;
 import org.assemblyengine.engine.solve.CapturedWorld;
+import org.assemblyengine.extension.api.kit.Kit;
 
 /// Reuses a file's framing and world replay within one capture. Each declaration still needs its
 /// own binding check before its element can lower.
@@ -134,6 +135,11 @@ final class SolvedPreflight {
   /// Couples the payload views to the element refusals that guard their use in lowering.
   record Prepared(
       Map<String, Cause> failures, ElementData data, Map<String, Map<String, SolveState>> facts) {
+    /// The same preflight with the kits that the lowerers, rules and report contributors read.
+    Prepared withKits(Map<String, Kit> kits) {
+      return new Prepared(failures, data.withKits(kits), facts);
+    }
+
     /// Reflects an element-wide stale refusal from the lowerer. Preflight refusals retain the
     /// individual member verdicts because the lowerer never ran.
     Map<String, Map<String, SolveState>> factsAfterLowering(List<Lowered> lowered) {

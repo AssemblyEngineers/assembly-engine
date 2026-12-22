@@ -122,6 +122,7 @@ import org.assemblyengine.engine.store.SnapshotPruner;
 import org.assemblyengine.engine.store.SnapshotStore;
 import org.assemblyengine.engine.store.StoredKind;
 import org.assemblyengine.engine.sync.ServerInfoReader;
+import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.world.snapshot.SnapshotView;
 
 /// The engine, on one site directory: one method for each operation the command line runs.
@@ -238,6 +239,14 @@ public final class Engine {
         }
       }
     };
+  }
+
+  /// The kit a tool or a solver reads from a captured data file, judged and turned with the
+  /// registry dump captured with it, or empty for a file with a finding.
+  ///
+  /// @param path the data file's path among the captured data
+  public static Optional<Kit> capturedKit(EditorResult.AuthoringCapture capture, String path) {
+    return CapturedPhysics.kit(capture, path);
   }
 
   /// Reads the locked components and their authoring parts without running component code.

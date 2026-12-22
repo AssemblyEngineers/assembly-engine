@@ -21,6 +21,7 @@ import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.RecordValue;
 import org.assemblyengine.extension.api.RoleName;
 import org.assemblyengine.extension.api.Setting;
+import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.read.Facet;
 import org.assemblyengine.extension.api.read.Read;
 import org.assemblyengine.extension.api.read.Read.OfComposedFacet;
@@ -303,6 +304,16 @@ public record ElementBlock(
   public ByteBuffer dataFileDigest(Name member) {
     // The read of the bytes makes every check of the member, so both calls throw alike.
     return readOnly(Digests.file(dataFile(member)));
+  }
+
+  @Override
+  public Kit kit(Name member) {
+    Member declared = declared(member, Member.Type.DATA_FILE);
+    if (declared.dataFileKind() != Member.DataFileKind.KIT) {
+      throw new IllegalArgumentException(
+          extension.kind() + " declares no kit member " + member.text());
+    }
+    return data.kit(value(declared, Site.MemberValue.DataFileValue.class).path());
   }
 
   @Override
