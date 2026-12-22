@@ -1,0 +1,1 @@
+A lowerer gives no local name to another element. Verifies R-NAMES-3.

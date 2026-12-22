@@ -1,0 +1,1 @@
+A reference may be a member while its definition is a field, and an open scope needs no definition. Verifies R-NAMES-1 and R-NAMES-4.

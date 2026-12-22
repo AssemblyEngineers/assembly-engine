@@ -1,0 +1,3 @@
+structure_type arch {
+  guides = [{ name = deck rise = 0 part = plank }, { rise = -4 part = tie }]
+}

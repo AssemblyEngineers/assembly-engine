@@ -1,0 +1,1 @@
+Completion, definition, references, rename and hover keep to the scope and the element of the name, so the slot `deck` is not the guide `deck`. Verifies R-NAMES-13, R-NAMES-14, R-NAMES-15, R-NAMES-16 and R-NAMES-17.

@@ -1,0 +1,9 @@
+structure_type arch {
+  main = spine
+  guides = [{ name = deck rise = 0 part = deck }]
+  braces = [
+    { from = rib to = deck part = hanger },
+    { from = deck to = rib part = hanger }
+  ]
+  slots = [{ name = parapet follows = parapet }]
+}

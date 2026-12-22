@@ -1,0 +1,1 @@
+A group of settings holds no local name. Verifies R-NAMES-2.

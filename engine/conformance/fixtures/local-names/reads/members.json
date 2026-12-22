@@ -1,0 +1,12 @@
+{
+  "main": {"name":"main","type":"NAME","presence":"optional","names":{"scope":"guide","use":"refers"},"words":null,"fields":null,"value":null},
+  "guides": {
+    "name":"guides","type":"RECORDS","presence":"required","words":null,
+    "fields": [
+      {"name":"name","type":"NAME","presence":"optional","names":{"scope":"guide","use":"defines"},"words":null},
+      {"name":"rise","type":"INTEGER","words":null},
+      {"name":"part","type":"NAME","names":{"scope":"role","use":"open"},"words":null}
+    ],
+    "value": [{"name":"deck","rise":0,"part":"plank"},{"rise":-4,"part":"tie"}]
+  }
+}

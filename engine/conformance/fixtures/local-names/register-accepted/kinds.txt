@@ -1,0 +1,9 @@
+kind a
+member name NAME required defines guide
+member main NAME optional refers guide
+kind b
+member section NAME optional open section
+kind c
+member rows RECORDS required
+field rows name NAME required defines guide
+member main NAME required refers guide

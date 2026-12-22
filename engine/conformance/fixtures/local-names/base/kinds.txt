@@ -1,0 +1,15 @@
+kind structure_type
+member main NAME optional refers guide
+member guides RECORDS required
+field guides name NAME optional defines guide
+field guides rise INTEGER required
+field guides part NAME required open role
+member braces RECORDS optional
+field braces from NAME required refers guide
+field braces to NAME required refers guide
+field braces part NAME required open role
+member slots RECORDS optional
+field slots name NAME required defines slot
+field slots follows NAME optional refers guide
+kind span
+member type ELEMENT required

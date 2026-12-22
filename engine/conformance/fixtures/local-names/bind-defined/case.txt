@@ -1,0 +1,1 @@
+Names are used before the records that define them, an optional name is left out, `deck` is a guide and a slot, and the part names are not looked up. Verifies R-NAMES-1, R-NAMES-5, R-NAMES-6, R-NAMES-7 and R-NAMES-9.

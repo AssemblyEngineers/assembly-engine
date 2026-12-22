@@ -1,0 +1,9 @@
+kind a
+member main NAME required refers guide
+kind b
+member rows RECORDS required
+field rows name NAME required defines slot
+field rows follows NAME required refers guide
+kind c
+member main NAME required refers guide
+member mode CHOICE required

@@ -1,0 +1,13 @@
+arch | record(guides, 0).name(name) | deck
+arch | record(guides, 0).name(part) | plank
+arch | record(guides, 1).name(part) | tie
+arch | record(guides, 1).has(name) | false
+arch | record(guides, 1).name(name) | IllegalStateException
+arch | record(guides, 0).name(rise) | IllegalArgumentException
+arch | record(guides, 0).element(part) | IllegalArgumentException
+arch | record(guides, 0).name(null) | NullPointerException
+arch | has(main) | false
+arch | name(main) | IllegalStateException
+arch | name(guides) | IllegalArgumentException
+arch | element(main) | IllegalArgumentException
+arch | name(null) | NullPointerException

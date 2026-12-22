@@ -1,0 +1,23 @@
+completion 4:22 | deck/6/guide rib/6/guide
+completion 7:14 | -
+completion 4:43 | -
+definition 2:10 | 6:14
+definition 6:14 | -
+definition 4:43 | -
+references 6:14 | 2:10 3:36 4:31
+references+ 4:22 | 4:22 7:14
+references+ 3:21 | 3:21
+references 6:35 | -
+prepare 4:22 | 4:22 rib
+prepare 4:43 | -
+prepare 1:16 | -
+rename 4:22 spine | 4:22 7:14
+rename 6:14 road | 2:10 3:36 4:31 6:14
+rename 3:21 rib | 3:21
+rename 4:22 deck | refused
+rename 4:22 Spine | refused
+rename 4:43 stay | refused
+rename 1:16 arches | refused
+hover main | type=NAME presence=optional names=refers:guide
+hover guides.name | type=NAME presence=optional names=defines:guide
+hover braces.part | type=NAME presence=required names=open:role
