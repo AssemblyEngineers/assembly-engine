@@ -26,10 +26,11 @@ import org.assemblyengine.world.Coordinates;
 import org.assemblyengine.world.physics.Physics;
 import org.assemblyengine.world.physics.PhysicsRules;
 import org.assemblyengine.world.snapshot.SnapshotView;
+import org.jspecify.annotations.Nullable;
 
 /// Predicts the content a set cell holds once the plan is written: the properties the connection
-/// rules of its block pack family predict from its neighbors, the post the post rule tells, and the
-/// distance of a leaf that is not kept.
+/// rules of its block pack family predict from its neighbors and from what covers it, the post the
+/// post rule tells, and the distance of a leaf that is not kept.
 ///
 /// A prediction reads the world as the design will leave it: the content a set cell is set to
 /// before its own prediction where an element sets it, the stored snapshot's content elsewhere, and
@@ -288,17 +289,23 @@ final class CellPrediction {
     return new PostOf.Untold(Cause.UNKNOWN_SHAPE);
   }
 
-  /// Use the upper wall's declared side properties, which may differ from those of the wall below.
+  /// The sides at which a post content connects.
   private PostSides heldArms(Content over) {
     var arms = EnumSet.noneOf(Registry.Direction.class);
     for (Registry.Direction side : SIDES) {
-      SideRule rule = rule(over.block(), side);
-      String held = over.properties().get(rule.property());
-      if (held != null && !held.equals(rule.connection().unconnected())) {
+      if (holdsArm(over, side)) {
         arms.add(side);
       }
     }
     return PostSides.of(arms);
+  }
+
+  /// Whether a post content connects at a side, read from its own family's side property, which may
+  /// differ from that of the wall below it.
+  private boolean holdsArm(Content content, Registry.Direction side) {
+    SideRule rule = rule(content.block(), side);
+    String held = content.properties().get(rule.property());
+    return held != null && !held.equals(rule.connection().unconnected());
   }
 
   /// The content above a set cell: the planned content of the cell above when it is a set cell,
@@ -306,6 +313,21 @@ final class CellPrediction {
   private Optional<Content> above(Position at) {
     Position up = step(at, Registry.Direction.UP);
     return setting.apply(up).map(set -> planned(up, set)).or(() -> snapshotContent(up));
+  }
+
+  /// The content above a set cell as far as it can cover a side of that cell: the content of a set
+  /// cell above with its own sides predicted, else its seen content, or none. Nothing above that
+  /// cell changes whether its sides connect, so this reads no higher, and a column of walls is
+  /// worked out one cell at a time.
+  private Optional<Content> cover(Position at) {
+    Position up = step(at, Registry.Direction.UP);
+    return setting.apply(up).map(set -> sides(up, set, null)).or(() -> snapshotContent(up));
+  }
+
+  /// Whether a content covers a side of the cell below it: a post content that connects at the same
+  /// side, or a content with a full bottom face.
+  private boolean covers(Content over, Registry.Direction side) {
+    return sturdyDown(over) || (posts.containsKey(over.block()) && holdsArm(over, side));
   }
 
   /// The post state to check.
@@ -440,8 +462,17 @@ final class CellPrediction {
   }
 
   /// The content `set` with each property a connection rule of its family predicts from the seen
-  /// content of the neighbor.
+  /// content of the neighbor, a side that the content above covers at its covered value.
   private Content predicted(Position at, Content set) {
+    boolean coverable =
+        connections.getOrDefault(set.block(), new TreeMap<>()).values().stream()
+            .anyMatch(rule -> rule.covered().isPresent());
+    return sides(at, set, coverable ? cover(at).orElse(null) : null);
+  }
+
+  /// The content `set` with the properties of its family's connection rules predicted. With no
+  /// content above, no side is covered.
+  private Content sides(Position at, Content set, @Nullable Content over) {
     SortedMap<String, Connection> rules = connections.get(set.block());
     if (rules == null || rules.isEmpty()) {
       return set;
@@ -474,12 +505,23 @@ final class CellPrediction {
           .ifPresent(neighbor ->
               properties.put(
                   property,
-                  rule.connects(neighbor, registry) ? rule.connected() : rule.unconnected()));
+                  rule.connects(neighbor, registry)
+                      ? joined(rule, values, over)
+                      : rule.unconnected()));
     });
 
     return set.optionalPayload()
         .<Content>map(payload -> new Content.WithPayload(set.block(), properties, payload))
         .orElseGet(() -> new Content.Plain(set.block(), properties));
+  }
+
+  /// The value of a side that connects: the rule's `covered` when the content above covers the side
+  /// and the dump gives the property that value, else its `connected`.
+  private String joined(Connection rule, List<String> values, @Nullable Content over) {
+    if (over == null || !covers(over, rule.direction())) {
+      return rule.connected();
+    }
+    return rule.covered().filter(values::contains).orElse(rule.connected());
   }
 
   /// The seen content of a cell: what the design sets it to, before its own prediction, when it is
