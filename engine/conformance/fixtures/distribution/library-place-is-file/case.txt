@@ -1,0 +1,1 @@
+A file is at the place of the library's directory. The run is refused with the finding a load gives a locked library there, and neither the jar nor the library is stored. Verifies R-DIST-47.
