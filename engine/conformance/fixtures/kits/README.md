@@ -183,8 +183,8 @@ needs only the grammar, so a kit with findings has a canonical form when it has 
 
 A kit can be any data file: it lies anywhere under the `data/` directory of a site or of a library,
 under the path rules of `AE2340`, and `data/kits/` is only the usual place. A library ships a kit in
-its own `data/` directory. A component can ship one as a resource of its jar and read it from the
-bytes. The reader gives the same result for the same bytes wherever they came from.
+its own `data/` directory. A component's lowerer reads nothing but the data files its element names,
+so a component ships a kit in a library too, not as a resource of its jar.
 
 ## Cases
 
