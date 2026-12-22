@@ -1,4 +1,4 @@
 blocking: true
-deck|0|AE3003 span_outside
+deck|20|AE4174 no_cells;AE4174 no_cells
 rail|10|-
-sketch|0|AE3003 span_outside
+sketch|0|AE4174 no_cells

@@ -2,5 +2,6 @@ deck|solid|0,4,0|9,4,1|frame
 deck|solid|0,5,0|9,5,1|surface
 deck|span|3,4,0|6,4,1|the frame
 deck|span|3,5,0|6,5,1|the surface
+deck|span|3,6,0|6,6,1|over the surface
 slab|solid|0,4,6|9,4,6
 slab|span|0,4,6|9,4,6|the slab

@@ -116,9 +116,9 @@ Cases with blocking findings include:
 - An element with a finding of `AE5001` gets no cells, and the other elements are planned. The
   plan blocks, and its findings are in the command's output only, since the plan directory has no
   file for them. An
-  element with a finding of `AE5004`, `AE4090`, `AE4160`, `AE4161`, `AE4170`, `AE4171` or `AE4173`
-  keeps its cells, and its finding is in the output only too, but a downgraded finding, which
-  `downgrades.json` records with its reason (`R-PLAN-385`).
+  element with a finding of `AE5004`, `AE4090`, `AE4160`, `AE4161`, `AE4170`, `AE4171`, `AE4173` or
+  `AE4174` keeps its cells, and its finding is in the output only too, but a downgraded finding,
+  which `downgrades.json` records with its reason (`R-PLAN-385`).
 - A finding of the language stage stops the compile before any element exists, and a file with a
   syntax finding has no canonical form for the model hash, so no plan is made and the run is
   refused. This is `refused-syntax`.
