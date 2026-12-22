@@ -24,6 +24,7 @@ import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.plan.core.Conditions;
 import org.assemblyengine.engine.plan.core.Connection;
+import org.assemblyengine.engine.plan.core.Corner;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
 import org.assemblyengine.engine.plan.core.Post;
 import org.assemblyengine.engine.plan.core.Reports;
@@ -111,8 +112,10 @@ final class CellPlannerFixtures {
     var raisers = new TreeSet<String>();
     var merges = new TreeMap<String, List<String>>();
     var masks = new TreeMap<String, Mask>();
+    var corners = new TreeMap<String, Corner>();
 
     families.forEach((block, family) -> {
+      family.corner().ifPresent(declared -> corners.put(block, declared));
       family.defaultPayload().ifPresent(payload -> payloads.put(block, payload));
       masks.put(block, family.mask());
 
@@ -129,7 +132,8 @@ final class CellPlannerFixtures {
       }
     });
 
-    return new FamilyDeclarations(payloads, connections, physics, posts, raisers, merges, masks);
+    return new FamilyDeclarations(
+        payloads, connections, physics, posts, raisers, merges, masks, Map.of(), corners);
   }
 
   static Family family(String block, Family.Writes writes, Family.Behavior behavior) {

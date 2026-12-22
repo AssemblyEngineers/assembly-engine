@@ -28,9 +28,9 @@ import org.assemblyengine.world.physics.PhysicsRules;
 import org.assemblyengine.world.snapshot.SnapshotView;
 import org.jspecify.annotations.Nullable;
 
-/// Predicts the content a set cell holds once the plan is written: the properties the connection
-/// rules of its block pack family predict from its neighbors and from what covers it, the post the
-/// post rule tells, and the distance of a leaf that is not kept.
+/// Predicts the content a set cell holds once the plan is written: its corner, the properties the
+/// connection rules of its block pack family predict from its neighbors and from what covers it,
+/// the post the post rule tells, and the distance of a leaf that is not kept.
 ///
 /// A prediction reads the world as the design will leave it: the content a set cell is set to
 /// before its own prediction where an element sets it, the stored snapshot's content elsewhere, and
@@ -41,7 +41,7 @@ final class CellPrediction {
   private static final String LEAF_DISTANCE = "distance";
 
   /// The four sides of a post, in the order the rule reads them: each and its opposite in turn.
-  private static final List<Registry.Direction> SIDES =
+  static final List<Registry.Direction> SIDES =
       List.of(
           Registry.Direction.NORTH,
           Registry.Direction.SOUTH,
@@ -101,6 +101,7 @@ final class CellPrediction {
   private final Set<String> raisers;
   private final SnapshotView view;
   private final Function<Position, Optional<Content>> setting;
+  private final CornerRule corners;
 
   /// A prediction against the snapshot and the registry dump, with the block pack data of the
   /// families and the cells the elements set.
@@ -122,6 +123,7 @@ final class CellPrediction {
     this.raisers = families.raisers();
     this.view = view;
     this.setting = setting;
+    this.corners = new CornerRule(registry, families.corners(), this::stated);
   }
 
   /// The registry dump the prediction reads.
@@ -139,12 +141,12 @@ final class CellPrediction {
     return view;
   }
 
-  /// The planned content of a set cell that the design sets to `set`: each property a rule of the
-  /// block's family that applies to it predicts from the seen content of its neighbor, its post
-  /// when the post rule tells it, and the rest as `set` gives it, and for a leaf that is not kept
-  /// its distance.
+  /// The planned content of a set cell that the design sets to `set`: its corner when the corner
+  /// rule tells it, each property a rule of the block's family that applies to it predicts from the
+  /// seen content of its neighbor, its post when the post rule tells it, and the rest as `set`
+  /// gives it, and for a leaf that is not kept its distance.
   Content planned(Position at, Content set) {
-    Content predicted = predicted(at, set);
+    Content predicted = predicted(at, corners.cornered(at, set));
 
     if (postOf(at, set) instanceof PostOf.Told(Post post, String value)) {
       SortedMap<String, String> properties = new TreeMap<>(CodePointOrder.INSTANCE);
@@ -321,7 +323,10 @@ final class CellPrediction {
   /// worked out one cell at a time.
   private Optional<Content> cover(Position at) {
     Position up = step(at, Registry.Direction.UP);
-    return setting.apply(up).map(set -> sides(up, set, null)).or(() -> snapshotContent(up));
+    return setting
+        .apply(up)
+        .map(set -> sides(up, corners.cornered(up, set), null))
+        .or(() -> snapshotContent(up));
   }
 
   /// Whether a content covers a side of the cell below it: a post content that connects at the same
@@ -524,9 +529,15 @@ final class CellPrediction {
     return rule.covered().filter(values::contains).orElse(rule.connected());
   }
 
-  /// The seen content of a cell: what the design sets it to, before its own prediction, when it is
-  /// a set cell, else what the snapshot gives it, or none when the snapshot gives it none.
+  /// The seen content of a cell: what the design sets it to with its corner predicted, before the
+  /// rest of its own prediction, when it is a set cell, else what the snapshot gives it, or none
+  /// when the snapshot gives it none. A corner changes which faces of a stair are full.
   private Optional<Content> seen(Position at) {
+    return setting.apply(at).map(set -> corners.cornered(at, set)).or(() -> snapshotContent(at));
+  }
+
+  /// What the design sets a cell to, before any prediction, else what the snapshot gives it.
+  private Optional<Content> stated(Position at) {
     return setting.apply(at).or(() -> snapshotContent(at));
   }
 }
