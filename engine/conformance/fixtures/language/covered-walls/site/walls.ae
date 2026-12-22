@@ -1,0 +1,80 @@
+cells lower_same {
+  box = { min = [1, 0, 11] max = [3, 0, 11] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells upper_same {
+  box = { min = [1, 1, 11] max = [3, 1, 11] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells lower_cross {
+  box = { min = [5, 0, 11] max = [7, 0, 11] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells upper_cross {
+  box = { min = [6, 1, 10] max = [6, 1, 12] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells lower_end {
+  box = { min = [9, 0, 12] max = [11, 0, 12] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells lower_arm {
+  box = { min = [10, 0, 11] max = [10, 0, 11] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells upper_end {
+  box = { min = [10, 1, 11] max = [10, 1, 12] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells under_stored {
+  box = { min = [2, 0, 2] max = [2, 0, 2] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells under_stone {
+  box = { min = [1, 0, 14] max = [3, 0, 14] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells stone {
+  box = { min = [2, 1, 14] max = [2, 1, 14] }
+  block = "minecraft:stone"
+}
+
+cells under_bottom {
+  box = { min = [5, 0, 14] max = [7, 0, 14] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells bottom {
+  box = { min = [6, 1, 14] max = [6, 1, 14] }
+  block = "minecraft:stone_slab"
+}
+
+cells under_top {
+  box = { min = [9, 0, 14] max = [11, 0, 14] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells top {
+  box = { min = [11, 1, 14] max = [11, 1, 14] }
+  block = "minecraft:stone_slab"
+  properties = { type = top }
+}
+
+cells under_torch {
+  box = { min = [1, 0, 9] max = [3, 0, 9] }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells torch {
+  box = { min = [2, 1, 9] max = [2, 1, 9] }
+  block = "minecraft:torch"
+}

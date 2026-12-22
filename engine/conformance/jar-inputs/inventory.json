@@ -3492,6 +3492,18 @@
       "classification": "generated",
       "sha256": "8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f",
       "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan-directory/covered-walls/.ae/components/c27498310772d3562fee887cc3fc222ea96da484c462b34efb1e35e7af1324de.jar",
+      "classification": "generated",
+      "sha256": "c27498310772d3562fee887cc3fc222ea96da484c462b34efb1e35e7af1324de",
+      "reason": "Block pack of the neighbor state cases, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan-directory/stair-corners/.ae/components/c27498310772d3562fee887cc3fc222ea96da484c462b34efb1e35e7af1324de.jar",
+      "classification": "generated",
+      "sha256": "c27498310772d3562fee887cc3fc222ea96da484c462b34efb1e35e7af1324de",
+      "reason": "Block pack of the neighbor state cases, built from its source, descriptor and families"
     }
   ]
 }

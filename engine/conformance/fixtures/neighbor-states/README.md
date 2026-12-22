@@ -135,23 +135,23 @@ out, as in `minecraft:rail[shape=east_west]`.
 
 The implementation adds the cases below and names here the requirement each one shows.
 
-| Fixture | Case | Shows |
-|---|---|---|
-| `block-packs` | A wall whose rules have `covered` | `R-NEAR-1` |
-| `block-packs` | `covered` on a rule for `up` | `R-NEAR-1` |
-| `block-packs` | A stair with a `corner` | `R-NEAR-5` |
-| `block-packs` | A `corner` without `outer_left` | `R-NEAR-5` |
-| `block-packs` | A corner whose property the mask leaves out | `R-NEAR-9` |
-| `block-packs` | A corner whose property a connection rule predicts too | `R-NEAR-9` |
-| `plan-directory` | A wall under a wall that runs the same way, one that crosses it and one that ends on it | `R-NEAR-2`, `R-NEAR-3`, `R-NEAR-4` |
-| `plan-directory` | A wall under a full block, a bottom slab, a top slab and a torch | `R-NEAR-2` |
-| `plan-directory` | A stair run that turns a corner each way, inside and outside, in both halves | `R-NEAR-6` |
-| `plan-directory` | A stair beside one in the snapshot, and one at the edge of the chunks that were read | `R-NEAR-7` |
-| `plan-directory` | A fence beside the full face of an inner corner | `R-NEAR-8` |
-| `plan` | An element with a block that no pack describes, and one that writes the same block's sides out | `R-NEAR-12`, `R-NEAR-14` |
-| `plan` | An undescribed block in the snapshot beside a planned fence | `R-NEAR-15` |
-| `kits` | A kit with an undescribed fence, stair and rail, and the same kit with their properties written out | `R-NEAR-10`, `R-NEAR-12`, `R-NEAR-13` |
-| `kits` | A kit read with a registry and no families | `R-NEAR-13` |
+| Fixture | Case | What it holds | Shows |
+|---|---|---|---|
+| `block-packs` | `covered-wall` | A wall whose rules have `covered` | `R-NEAR-1` |
+| `block-packs` | `invalid-members-covered-up` | `covered` on a rule for `up` | `R-NEAR-1` |
+| `block-packs` | `corner` | A stair with a `corner` | `R-NEAR-5` |
+| `block-packs` | `invalid-members-corner` | A `corner` without `outer_left` | `R-NEAR-5` |
+| `block-packs` | `unmasked-corner` | A corner whose property the mask leaves out | `R-NEAR-9` |
+| `block-packs` | `predicted-corner` | A corner whose property a connection rule or a post predicts too | `R-NEAR-9` |
+| `plan-directory` | `covered-walls` | A wall under a wall that runs the same way, one that crosses it and one that ends on it | `R-NEAR-2`, `R-NEAR-3`, `R-NEAR-4` |
+| `plan-directory` | `covered-walls` | A wall under a full block, a bottom slab, a top slab and a torch | `R-NEAR-2` |
+| `plan-directory` | `stair-corners` | A stair run that turns a corner each way, inside and outside, in both halves | `R-NEAR-6` |
+| `plan-directory` | `stair-corners` | A stair beside one in the snapshot, and one at the edge of the chunks that were read | `R-NEAR-7` |
+| `plan-directory` | `stair-corners` | A fence beside the full face of an inner corner | `R-NEAR-8` |
+| `plan` | `blocking-undescribed` | An element with a block that no pack describes, and one that writes the same block's sides out | `R-NEAR-12`, `R-NEAR-14` |
+| `plan` | `planned-beside-undescribed` | An undescribed block in the snapshot beside a planned fence | `R-NEAR-15` |
+| `kits` | `undescribed`, `written-state` | A kit with an undescribed fence, stair and rail, and the same kit with their properties written out | `R-NEAR-10`, `R-NEAR-12`, `R-NEAR-13` |
+| `kits` | `no-families` | A kit read with a registry and no families | `R-NEAR-13` |
 
 The expected states of the corner and wall cases are worked out from `R-NEAR-2` and `R-NEAR-6` and
 from the game's `WallBlock` and `StairBlock` of 1.20.1, not copied from a plan.
