@@ -86,8 +86,8 @@ final class WorkerPending {
         : null;
   }
 
-  /// The result for a retained checkpoint; empty when its capture lacks what a solver reads and
-  /// nothing the compile found stops a run.
+  /// The result for a retained checkpoint; empty when its compile lowered the site, its capture
+  /// lacks what a solver reads and nothing the compile found stops a run.
   private static Optional<JsonObject> listing(Path site, WorkerCheckpoint checkpoint)
       throws IOException {
     var read = WorkerSolve.read(checkpoint.contents());
@@ -100,12 +100,13 @@ final class WorkerPending {
         StaleSchedule.order(
             found.findings(), binding.facts().elements(), binding.metadata().orElseThrow());
     var capture = read.orElseThrow().capture();
-    // A client reads the answer of a start as a reason to ask again, which does not help where a
-    // finding stops the run, as it does for an error that leaves the capture without material.
-    if (capture.isEmpty() && order.refused().isEmpty()) return Optional.empty();
-    if (!found.selected()) return Optional.of(result(checkpoint, JsonNull.NULL, List.of()));
     if (capture.isEmpty() || !found.lowered()) {
-      return Optional.of(result(checkpoint, JsonNull.NULL, order.refused()));
+      // A client reads the answer of a start as a reason to ask again. Asking again does not help
+      // where a finding stops the run or where the compile has no pair of stored files to lower
+      // with.
+      return found.lowered() && order.refused().isEmpty()
+          ? Optional.empty()
+          : Optional.of(result(checkpoint, JsonNull.NULL, order.refused()));
     }
     return ordered(site, checkpoint, capture.orElseThrow(), found, order);
   }

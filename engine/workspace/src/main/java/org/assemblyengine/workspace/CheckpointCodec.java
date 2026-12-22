@@ -114,8 +114,6 @@ public final class CheckpointCodec {
         Map.of(
             "lowered",
             blocking.lowered() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
-            "selected",
-            blocking.selected() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
             "findings",
             new JsonArray(blocking.findings().stream().map(CheckpointCodec::finding).toList())));
   }
@@ -426,7 +424,6 @@ public final class CheckpointCodec {
     JsonObject blocking = object(value);
     return new EditorResult.Blocking(
         flag(blocking, "lowered"),
-        flag(blocking, "selected"),
         array(blocking, "findings").stream().map(held -> readFinding(object(held))).toList());
   }
 

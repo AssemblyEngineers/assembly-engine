@@ -32,6 +32,7 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.lsp.StandaloneCapture;
 import org.assemblyengine.serve.ChildChannel;
 import org.assemblyengine.serve.Delivery;
@@ -124,8 +125,14 @@ class ServePendingConformanceTest {
 
   /// The findings of the event the command ends a run of the site with.
   private static JsonNode findingsOfRun(Path site) throws Exception {
-    var run = StaleRun.run(site, Rendering.JSON, StaleRun.Interruption.NONE);
-    return JSON.readTree(run.out().lines().toList().getLast()).path("findings");
+    return findingsOfRun(site, StaleRun.inputs(site));
+  }
+
+  /// The findings of the event the command ends a run with, none when it ends without any.
+  private static JsonNode findingsOfRun(Path site, EditorInputs inputs) throws Exception {
+    var run = StaleRun.run(site, inputs, Rendering.JSON, StaleRun.Interruption.NONE, _ -> {});
+    JsonNode last = JSON.readTree(run.out().lines().toList().getLast());
+    return last.has("findings") ? last.path("findings") : JSON.createArrayNode();
   }
 
   private static List<String> jobs(StaleCase c) {
@@ -159,22 +166,44 @@ class ServePendingConformanceTest {
     return lines;
   }
 
+  /// Without both stored files a compile lowers nothing. The binding and the forms still have
+  /// findings, and a run refuses for them all the same.
   @Test
-  void answersNullWithNoStoredFilesSelected() throws Exception {
-    // A run of the cycle or the outside-bounds site is refused without any lowering, which the
-    // listing does not say.
+  void answersNullAndTheFindingsOfARunWithoutBothStoredFilesSelected() throws Exception {
     for (String name : List.of("chain", "cycle", "outside-bounds")) {
       Path site = prepare(name);
-      try (var session =
-          PendingSolveSession.start(site, List.of(), temp.resolve(name + ".stderr"))) {
-        session.status();
-        var before = SolveStaleConformanceTest.entries(site);
-        JsonNode result = valid(session.reply(PENDING, none()));
-        assertEquals(before, SolveStaleConformanceTest.entries(site));
-        assertTrue(result.path("pending").isNull(), result::toString);
-        assertEquals(JSON.createArrayNode(), result.path("refused"), result::toString);
-        session.shutdown();
-      }
+      var both = StaleRun.inputs(site);
+      var options = stored(site);
+      boolean refuses = !name.equals("chain");
+      assertPendingUnknown(
+          site, List.of(), new EditorInputs(Optional.empty(), Optional.empty()), refuses);
+      assertPendingUnknown(
+          site,
+          options.subList(0, 2),
+          new EditorInputs(both.snapshot(), Optional.empty()),
+          refuses);
+      assertPendingUnknown(
+          site,
+          options.subList(2, 4),
+          new EditorInputs(Optional.empty(), both.registry()),
+          refuses);
+    }
+  }
+
+  /// Compares the listing of a session with the refusal of a run that selects the same files.
+  private void assertPendingUnknown(
+      Path site, List<String> selected, EditorInputs inputs, boolean refuses) throws Exception {
+    JsonNode refused = findingsOfRun(site, inputs);
+    assertEquals(refuses, !refused.isEmpty(), selected::toString);
+    Path errors = temp.resolve("unselected.stderr");
+    try (var session = PendingSolveSession.start(site, selected, errors)) {
+      session.status();
+      var before = SolveStaleConformanceTest.entries(site);
+      JsonNode result = valid(session.reply(PENDING, none()));
+      assertEquals(before, SolveStaleConformanceTest.entries(site));
+      assertTrue(result.path("pending").isNull(), () -> selected + " " + result);
+      assertEquals(refused, result.path("refused"), selected::toString);
+      session.shutdown();
     }
   }
 

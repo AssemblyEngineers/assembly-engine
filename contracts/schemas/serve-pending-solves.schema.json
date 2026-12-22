@@ -19,7 +19,7 @@
       ]
     },
     "refused": {
-      "description": "The findings the run would refuse with before its first job, in the order it would give them, empty when it would start and when the session has no stored files selected.",
+      "description": "The findings the run would refuse with before its first job, in the order it would give them, empty when it would refuse nothing.",
       "type": "array",
       "items": {"$ref": "#/$defs/finding"}
     }
