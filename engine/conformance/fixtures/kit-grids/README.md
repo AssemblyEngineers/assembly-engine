@@ -128,7 +128,8 @@ that gets none.
 
 ## Cases
 
-The implementation adds these.
+A row that asks for several variants is several directories, whose names start with the name of the
+row.
 
 | Case | Requirements | What it shows |
 |---|---|---|
