@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ae serve survey start parameters",
+  "description": "The parameters of an ae/job/start that starts a survey.",
+  "type": "object",
+  "required": ["component", "survey", "boxes", "settings", "path"],
+  "additionalProperties": false,
+  "properties": {
+    "component": {"type": "string", "minLength": 1},
+    "survey": {"$ref": "#/$defs/name"},
+    "boxes": {"type": "array", "minItems": 1, "maxItems": 64, "items": {"$ref": "#/$defs/box"}},
+    "settings": {
+      "description": "The value of each setting that is given. An integer is a JSON integer, an exact number its reduced text, and a choice, a resource id or a name its text.",
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": {"$ref": "#/$defs/name"},
+      "additionalProperties": {
+        "oneOf": [
+          {"type": "integer", "minimum": -9223372036854775808, "maximum": 9223372036854775807},
+          {"type": "string", "minLength": 1}
+        ]
+      }
+    },
+    "path": {
+      "description": "The design file for new elements, relative to the site's directory.",
+      "type": "string",
+      "minLength": 1
+    },
+    "snapshot": {"type": "string", "pattern": "^[0-9a-f]{64}(?![\\s\\S])"}
+  },
+  "$defs": {
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(?![\\s\\S])"},
+    "point": {
+      "type": "array", "minItems": 3, "maxItems": 3,
+      "items": {"type": "integer", "minimum": -9223372036854775808, "maximum": 9223372036854775807}
+    },
+    "box": {
+      "description": "An inclusive box. No coordinate of min is above that of max.",
+      "type": "object",
+      "required": ["min", "max"],
+      "additionalProperties": false,
+      "properties": {"min": {"$ref": "#/$defs/point"}, "max": {"$ref": "#/$defs/point"}}
+    }
+  }
+}

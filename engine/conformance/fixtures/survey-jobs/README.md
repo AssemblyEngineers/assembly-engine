@@ -1,0 +1,102 @@
+# Survey jobs
+
+A survey is a job that starts from boxes in the world. It reads the stored snapshot, and proposes new
+data files with new elements that use them. A person reviews the whole proposal, and accepts or
+refuses it, as for a solve. Nothing is written before that.
+
+## What a component registers
+
+`AuthoringRegistry.survey` takes a `SurveyDeclaration` with a name, the settings the survey takes and
+the callback.
+
+- The names of a component's surveys are their own. A tool, a solver and a survey can share one.
+  [R-SURVEY-1]
+- A setting is a `Member` of type `INTEGER`, `NUMBER`, `CHOICE`, `RESOURCE_ID` or `NAME`, required or
+  optional, with the presentation a member of a kind can have. A setting of type `NAME` is made with
+  `Member.openName`. There are at most 32, no two of one name. `inherits`, `group`, `singular`,
+  `footprint` and `closedWhen` have no meaning here and are refused. [R-SURVEY-2]
+
+## What a survey reads
+
+- `SurveyProblem.boxes()` gives the boxes of the request in its order, and `settings()` gives the
+  settings as a `RecordValue`, so a missing optional setting and its default read as they do in a
+  record. [R-SURVEY-3]
+- `world()`, `defaultBlockState`, `bounds()`, `protections()` and `setting` give what a solver's
+  `Problem` gives, from the same capture. A cell outside the boxes can be read. [R-SURVEY-4]
+- `hasElement(Name)` and `hasDataFile(String)` say whether a name or a path is taken, so that a
+  survey can stop with a reason of its own. [R-SURVEY-5]
+- Nothing a survey reads is recorded. What it proposes is ordinary design once it is accepted, and
+  a later change of the world makes none of it stale. [R-SURVEY-6]
+
+## What a survey returns
+
+A survey returns a `SurveyProposal` or a `Stopped`. A `SurveyProposal` has data files, new elements, a
+summary, and stops that say what the survey was unsure of. It has at least one file or element.
+
+- A `DataFile` has a path below `data/`, written as a data file member writes it, and its bytes. The
+  limits are those of a solver's store: 1,024 files, 64 MiB for each and 256 MiB together.
+  [R-SURVEY-7]
+- A path is refused when it is not one that a data file member could name, when it is in `solved` or
+  `stores`, or when a proposed or existing file has it. A path that differs from one of those only in
+  letter case is refused too, and so is one that goes through a file or a link. An existing file is
+  never overwritten. [R-SURVEY-8]
+- A new element is a `NewElement` (`R-SOLVEEDIT-1`, `R-SOLVEEDIT-2`). One that names no design file
+  goes in the file the request names. The site may have nothing of the same name, of whatever kind it
+  is. A solve skips an element that is there already because it runs again, and a survey does not.
+  [R-SURVEY-9]
+- A survey changes no element, protection or setting that the site has. [R-SURVEY-10]
+
+## How the Engine checks a proposal
+
+- The Engine prints the elements into the captured design files and binds the whole site with the
+  proposed data files in place. A finding of syntax, binding or form that the captured site does not
+  have refuses the proposal. An element that waits for a solve is not a finding here. [R-SURVEY-11]
+- A proposed file whose path ends in `.aekit` is read as a kit whether or not an element names it, and
+  a finding in it refuses the proposal. [R-SURVEY-12]
+- A refused proposal ends the job `failed`. Nothing is offered, and the report's summary names the
+  file or the element and says why. The same holds for a null outcome and for a callback that throws.
+  [R-SURVEY-13]
+
+## Requests
+
+- `ae/job/list` gives the surveys as `surveys`, beside `jobs`. It leaves the field out when the site's
+  components register none. See `serve-jobs.schema.json`. [R-SURVEY-14]
+- `ae/job/start` starts a survey when its parameters have `survey` in place of `solver` and `target`.
+  Parameters with both `survey` and `solver` are invalid. Those of a survey are `component`,
+  `survey`, 1 to 64 `boxes`, the `settings` by name, the `path` of the design file for new elements,
+  and optionally `snapshot`. See `serve-survey-params.schema.json`. [R-SURVEY-15]
+- `path` is a design file of the site, or a path at which the site could have one and has nothing.
+  `site.ae` and a file of a locked library are refused. [R-SURVEY-16]
+- Refusals come in this order: `Invalid params` for the shape; `Compile stopped`; `Content modified`
+  for the snapshot or an incomplete capture; `Unknown survey` with the name; `Invalid setting` with
+  the name of the first setting, in code point order, that the survey does not declare, that has the
+  wrong type or a value outside its limits, or that is required and missing; and `Invalid path` with
+  the path. Each but the second and third has the code -32602. [R-SURVEY-17]
+- The name of a survey's job is a digest of the component, the survey, the boxes, the settings, the
+  path, the snapshot and the session's number. A second start of a running one joins it. The order of
+  the boxes counts and the order of the settings does not. [R-SURVEY-18]
+- Findings in the site do not stop a survey, since it reads the world and not the design. A design
+  file that has to change and has a syntax finding refuses the offer with `syntax`. [R-SURVEY-19]
+- Progress, cancel, discard and the refusal of tool requests while a job runs are those of a solve. A
+  cancelled survey offers nothing, whatever it returns. [R-SURVEY-20]
+
+## The offer
+
+- `edit.documentChanges` holds one `dataFile` for each proposed file, in code point order of path,
+  and then one `designFile` for each design file whose text changes (`R-SOLVEEDIT-12`). A `dataFile`
+  has the `oldUri` of the staged file in the job's directory, the `newUri` it is to have, and the
+  `fingerprint` of its bytes. [R-SURVEY-21]
+- Asking for the result refuses with `content_modified` when the text of a design file that changes is
+  no longer the captured one, or when a file to create exists. [R-SURVEY-22]
+- A client applies every entry or none, and checks each guard first (`R-SOLVEEDIT-14`). A `newUri`
+  that exists refuses the offer. Refusing the offer writes nothing outside the job's directory.
+  [R-SURVEY-23]
+- The same boxes, settings, path, design and snapshot give the same offer, byte for byte, apart from
+  the names of the job and its directory. A survey has no clock, no random state and no files of its
+  own to read. [R-SURVEY-24]
+
+## Cases
+
+The case files and the tests that read them are listed here when they are added. They show at least a
+survey that proposes a kit with a data-only element and is accepted, one that stops, one that is
+cancelled, one whose element does not bind, one whose kit has a finding, and one whose file exists.
