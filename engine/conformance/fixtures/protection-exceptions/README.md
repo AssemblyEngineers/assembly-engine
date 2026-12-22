@@ -1,0 +1,67 @@
+# Protections that let elements through
+
+A `protection` is a box no plan may write. Its optional `allows` member names the elements that may
+write there, so a tunnel can be guarded against every later build and still be planned itself:
+
+```
+protection north_bore {
+  box = {
+    min = [0, 40, 0]
+    max = [80, 52, 14]
+  }
+  allows = [north_tunnel, north_road]
+}
+```
+
+## Rules
+
+- `allows` is a list of element names, written as a member that names elements is. An empty list is
+  `AE2490` `no_names`, and a name it already holds is `duplicate_name`. [R-ALLOW-1]
+- Each name must be the name of a `cells` element or an extension element of the site, in any design
+  file or library file the site reads. Otherwise the site does not bind: `AE2490` `unknown_element`
+  names the protection and is placed at the name in the list. [R-ALLOW-2]
+- An element that `allows` names is planned as if the protection were not there. Any other element
+  whose cells meet the box is `AE5001` `protected` and held out of the plan, as it is for a
+  protection without the member. What a named element carries, requires or is composed with is not let
+  through with it. [R-ALLOW-3]
+- An element is held out when any protection that holds one of its cells does not name it.
+  [R-ALLOW-4]
+- Two protections that both have `allows` may share cells. A protection without `allows` still may
+  not share a cell with any other protection (`AE3002`). [R-ALLOW-5]
+- `.ae/protections.json` holds the boxes of the protections without `allows` only, so `ae apply`
+  neither checks a plan against the others nor publishes them. A server cannot tell which element a
+  cell belongs to, and would refuse the named element's own cells. [R-ALLOW-6]
+- Editors complete, explain, format, and go to the definition of the names in `allows` as they do
+  for a member of an extension element that names elements. [R-ALLOW-7]
+
+A protection with `allows` therefore binds the plans of its own site. A plan made before the
+protection was added can still be applied, and another site on the same server is not bound by it.
+A box that must bind both needs a protection without the member.
+
+Because of `R-ALLOW-2`, a site stops binding when an element is deleted and a protection still names
+it. The finding is what tells the author that the protection was left behind.
+
+## Solved files
+
+- `Problem.protections()` gives the boxes of the protections that would hold the target out, which
+  leaves out each one that names the target in `allows`. The order is unchanged. [R-ALLOW-8]
+- A solve that called `Problem.protections()` records the rows `[name, box]` of the protections it
+  was given as `protections` in its context, an empty list when there were none. A solve that did not
+  call it writes a context without the field. [R-ALLOW-9]
+- A solved file whose context has `protections` is stale when the rows that `R-ALLOW-9` would record
+  for its element now are not equal to the recorded ones. One without the field is never stale
+  because of a protection. [R-ALLOW-10]
+- A file written before the field could be left out is read by the same rule, so it goes stale as it
+  did before, whether or not its solver had asked. [R-ALLOW-11]
+- A call that the solver catches a failure around, or whose answer it ignores, counts as a call.
+  [R-ALLOW-12]
+
+## Settings
+
+`ae/workspace/settings` lists the box of every protection, those with `allows` too, with `min` and
+`max` only. A preview built on the list can say that an element is stopped where a plan would let it
+through, and never the reverse. [R-ALLOW-13]
+
+## Cases
+
+The case files and the tests that read them are listed here when they are added.
