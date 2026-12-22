@@ -2113,6 +2113,28 @@ public final class DistributionFixtures {
 
       Durability of the jars and of `ae.lock` before the rename is held by the implementation's own test, since a finished run leaves no trace of it.
 
+      ## Carried libraries
+
+      A component can carry one library: the kits, defaults and other design files that go with its kinds. These rules say how a jar holds it and what a run does with it. "The run is refused" means what it means everywhere here: the findings are printed, the exit status is 1 and nothing is stored or locked.
+
+      `R-DIST-42`. The library of a jar is its entries under `META-INF/assembly/library/` that are not directories, each at the rest of its name as its path. A jar with no such entry carries no library. `component.json` has no member for it. A component that carries a library declares extension API 0.5.24 or later, so that an older engine names the level it needs instead of a part it does not know.
+
+      `R-DIST-43`. The path of a carried file is one or more segments joined by `/`, each one or more groups of lowercase letters, digits, `_` and `-` joined by single dots, and no path is a directory of another. An entry that breaks this rule is no library file, so the registry refuses the jar with `AE8021 undeclared_part`, in a load as in a run. The paths then name the same files on every file system, and none leaves the library's directory.
+
+      `R-DIST-44`. A run that adds a component whose jar carries a library locks the library in `libraries` under the component's id, by the fingerprint the registry gives a directory with those files, and stores the files in `.ae/libraries/<digest>/`. This holds for each component a run adds, a required one included, and for both forms of the command.
+
+      `R-DIST-45`. The registry's check of the new lock covers the carried libraries with the rules of a locked library, over the bytes in the jars, before anything is stored. A library with no `library.json`, one whose `library.json` is not valid and one that uses a component the new lock does not lock are refused as `AE8007` with the library's directory as the place, although that directory is not there yet.
+
+      `R-DIST-46`. A run never changes an entry of `libraries` that the lock has. When the lock locks another library under the id of a component whose jar carries one, the run is refused as `AE8020 library_locked`, named by the component. So is a run that adds a component the lock does not name, whose jar carries no library, while the lock locks a library under its id. To change the version of a component, its author removes both entries and adds the component again. The check comes as soon as the jar is checked and before the components it requires are looked up.
+
+      `R-DIST-47`. A library's directory that is already in the site is kept as it is. When its files do not have the library's fingerprint, or it holds something that is not a file, the run is refused with the `AE8007` finding a load gives that directory, even when a load of the site as it was gives the same finding. The edits in it are the author's to keep or to remove. A directory that is missing is stored again.
+
+      `R-DIST-48`. A component is unchanged when the lock names it with the fingerprint chosen, the site holds its jar, and, when the jar carries a library, the lock names that library under the component's id and the site holds its directory. Otherwise the run stores what is missing and meets the component as added. So a component that an earlier engine added with no library gets it from a second run, with no jar fetched when the site holds the jar.
+
+      `R-DIST-49`. A run writes the jars first, then each library in the order its component was met, its files in code point order of their paths, and `ae.lock` last. A library's directory is made whole and durable under a temporary name and then moved into place, so a stop never leaves part of one. Two components that carry the same files share one directory, which is stored once. A refused or failed run may leave a library's directory whose files have the fingerprint of its path, as it may leave a jar.
+
+      `R-DIST-50`. The output does not change: a component that brought a library is one `added` line or one member of `added`, with the fingerprint of its jar.
+
       ## Cases
 
       """;
