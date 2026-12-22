@@ -2,6 +2,8 @@
 {"jsonrpc":"2.0","method":"initialized","params":{}}
 {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"languageId":"aekit","text":"kit wall {\n  version = 1\n  roles = { rail = \"minecraft:cobblestone_wall\" }\n  legend = { r = rail }\n}\n","uri":"file:///site/data/kits/wall.aekit","version":1}}}
 {"jsonrpc":"2.0","method":"workspace/didChangeWatchedFiles","params":{"changes":[{"type":3,"uri":"file:///site/ae.lock"}]}}
+{"jsonrpc":"2.0","method":"workspace/didChangeWatchedFiles","params":{"changes":[{"type":1,"uri":"file:///site/ae.lock"}]}}
+{"jsonrpc":"2.0","method":"workspace/didChangeWatchedFiles","params":{"changes":[{"type":3,"uri":"file:///site/ae.lock"}]}}
 {"jsonrpc":"2.0","method":"textDocument/didChange","params":{"contentChanges":[{"text":"kit wall {\n  version = 1\n  roles = { rail = \"minecraft:cobblestone_wall[east=none,north=none,south=none,west=none]\" }\n  legend = { r = rail }\n}\n"}],"textDocument":{"uri":"file:///site/data/kits/wall.aekit","version":2}}}
 {"jsonrpc":"2.0","method":"textDocument/didChange","params":{"contentChanges":[{"text":"kit wall {\n  version = 1\n  roles = { rail = \"minecraft:cobblestone_wall\" }\n  legend = { r = rail }\n}\n"}],"textDocument":{"uri":"file:///site/data/kits/wall.aekit","version":3}}}
 {"jsonrpc":"2.0","method":"workspace/didChangeWatchedFiles","params":{"changes":[{"type":1,"uri":"file:///site/ae.lock"}]}}
