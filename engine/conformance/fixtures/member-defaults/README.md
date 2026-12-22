@@ -45,7 +45,8 @@ named by the element wherever the Engine follows what an element names:
 `Element.elementOrDefault`, `Element.dataFileOrDefault` and `Element.kitOrDefault` take the member's
 declaration and give what the design wrote, or else the default. Without either they throw
 `IllegalArgumentException`, as `integerOrDefault` does. `dataFileDigest` gives the digest of the
-bytes that `dataFileOrDefault` gives. The reads of `R-DEFAULT-4` need no other call.
+bytes that `dataFileOrDefault` gives, and still throws `IllegalStateException` for a member that is
+left out and has no default. The reads of `R-DEFAULT-4` need no other call.
 
 `R-DEFAULT-6`. The digests of an element are those it would have with its default elements and default
 files written out. So `digest` covers the name of a default element, `digestOf` covers that and the
@@ -53,9 +54,10 @@ bytes of a default file, and writing a default into the design, or taking it out
 digest. Defaults of integers, numbers and choices stay outside the digests, as they were.
 
 `R-DEFAULT-7`. A new version of a component that names another default changes the digests of the
-elements that rely on it, and of no others. So does an edit to the bytes of a default file. An edit
-to a default element changes what `digestOf` gives through the member. An element that writes the
-member is touched by none of these.
+elements that rely on it as writing out the new default would, and of no others. The path of a file
+is in no digest, so another path with the same bytes changes none. An edit to the bytes of a default
+file changes the digests that cover them. An edit to a default element changes what `digestOf` gives
+through the member. An element that writes the member is touched by none of these.
 
 `R-DEFAULT-8`. A lowerer, a part lowerer, a rule, a report contributor, a solver and a tool that are
 given one element over one capture of the site get the same defaults.
@@ -63,19 +65,22 @@ given one element over one capture of the site get the same defaults.
 `R-DEFAULT-9`. The context of an accepted solve records a default that the solver looked up, by
 `elementOrDefault`, `dataFileOrDefault`, `kitOrDefault` or a read through the member, as a row of
 `memberDefaults`: the type is `element` or `data_file` and the value is the name or the string as
-the kind declares it. The solve is stale once the row no longer holds. A solve that looks up none
-keeps its context's bytes.
+the kind declares it. A lookup that threw because the member has no default is a row with a null
+value, as it is for the other defaults. The solve is stale once the row no longer holds. A solve that
+looks up none keeps its context's bytes.
 
 ## When the site does not have it
 
-`R-DEFAULT-10`. A default the site does not have is `AE2344`, one finding for each member of each
-element that relies on it, placed at the element's name. It names the default as declared. The cause
+`R-DEFAULT-10`. A default the site does not have is `AE2344`, one finding for each element that
+relies on it, placed at the element's name. It names the default as declared. Two members of one
+element that share a missing default give one finding, since one library is the remedy. The cause
 is `unknown_element` when no element of the design files has the name, `unlocked_library` when
 `ae.lock` names no library of the id, `missing` when the library has no such file, and
 `unreadable_kit` when the file is a kit with findings, which are reported in the kit. The first three
 are findings of binding. The last comes when kits are read (`R-KIT-23`).
 
-`R-DEFAULT-11`. The finding's explanation names the library to add. For a file it is the library of
+`R-DEFAULT-11`. The finding's explanation names the members of the element that rely on the default,
+in the order in which the kind declares them, and the library to add. For a file it is the library of
 the string. For an element it is the library with the id of the component that declares the kind,
 because a component carries its library under its own id (`R-DIST-44`).
 
@@ -85,8 +90,10 @@ kind that no element of the site uses gives none either.
 ## What an editor shows
 
 `R-DEFAULT-13`. The members reply gives the default as `default`: the element's name, or the string
-of the file. Hover shows it where it shows the default of a number. Printing a member with the value
-of its default writes it, as for any other value.
+of the file. Hover on the member's name says ``Default: `plain_stone`.``, or for a file
+``Default: `"urban_infrastructure:kits/plain_stone.aekit"`.``, whether or not the element writes the
+member. The hover of a number or a choice shows no default. Printing a member with the value of its
+default writes it, as for any other value.
 
 `R-DEFAULT-14`. Renaming an element changes the members that name it and no default. When the renamed
 element was a default, the elements that relied on it get `AE2344`.
