@@ -72,6 +72,13 @@ class OpenKitsTest {
       assertEquals(List.of(UNDESCRIBED), ofTheKit(engine, inputs, BARE), inputs.toString());
       assertEquals(List.of(), ofTheKit(engine, inputs, WRITTEN), inputs.toString());
 
+      // A lock that does not load, here for a jar the site lacks, leaves unknown what its packs
+      // describe.
+      Files.writeString(
+          site.resolve("ae.lock"),
+          new String(lock, StandardCharsets.UTF_8).replaceFirst("[0-9a-f]{64}", "0".repeat(64)));
+      assertEquals(List.of(), ofTheKit(engine, inputs, BARE), inputs.toString());
+
       Files.write(site.resolve("ae.lock"), lock);
       assertEquals(List.of(), ofTheKit(engine, inputs, BARE), inputs.toString());
     }

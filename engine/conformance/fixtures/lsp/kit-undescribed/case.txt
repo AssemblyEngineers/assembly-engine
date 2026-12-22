@@ -2,5 +2,6 @@ This case verifies `R-LSP-179` and `R-LSP-180`, as `R-KIT-12` and `R-NEAR-13` ju
 
 A wall in a kit that no member names is judged by what the locked block packs describe. With the
 pack that describes its sides locked, it has no finding. Removing the lock while the kit is open
-gives it `undescribed_state`, writing its sides out clears that, taking them back out brings it
-back, and restoring the lock clears it.
+gives it `undescribed_state`. A lock that does not load leaves unknown what the packs describe, so
+the kit has no finding beside the lock's. With the lock removed again, writing the sides out clears
+the finding, taking them back out brings it back, and restoring the lock clears it.
