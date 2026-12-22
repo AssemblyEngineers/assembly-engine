@@ -1,1 +1,1 @@
-The deck sets cells past the bounds and returns a span over none of its cells. It is AE5001 and its span is not judged, so it has no span_outside. The pier returns a span over none of its cells inside the bounds and is span_outside. Verifies R-CARRY-4.
+The deck sets cells past the bounds and returns a span over none of its cells. It is AE5001, so it has no AE4174. The pier returns a span over none of its cells inside the bounds and is AE4174. Verifies R-CARRY-4.
