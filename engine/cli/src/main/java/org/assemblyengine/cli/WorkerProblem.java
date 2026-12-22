@@ -86,7 +86,7 @@ final class WorkerProblem implements Problem {
   private record Printing(
       EditorResult.Element target,
       EditorResult.Kind kind,
-      EditorResult.Source source,
+      Map<String, EditorResult.Source> sources,
       List<EditorResult.Input> inputs,
       Map<String, List<String>> libraries,
       Map<String, String> libraryIds) {}
@@ -174,7 +174,7 @@ final class WorkerProblem implements Problem {
         new Printing(
             target,
             kind.orElseThrow(),
-            Objects.requireNonNull(binding.sources().get(target.start().path())),
+            binding.sources(),
             binding.facts().inputs().orElse(List.of()),
             metadata.libraries(),
             metadata.libraryIds());
@@ -228,10 +228,12 @@ final class WorkerProblem implements Problem {
     var members = new DesignEdit.Members(edits).edits();
     var values = new LinkedHashMap<String, String>();
     members.forEach(edit -> values.put(edit.member().text(), edit.text()));
+    String path = printing.target().start().path();
+    var source = Objects.requireNonNull(printing.sources().get(path), path);
     var digest =
         Engine.editedDigest(
-                printing.target().start().path(),
-                printing.source().bytes(),
+                path,
+                source.bytes(),
                 printing.target().start(),
                 printing.kind(),
                 values,
