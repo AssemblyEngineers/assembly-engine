@@ -1,0 +1,27 @@
+kit k {
+  version = 1
+  version = 1
+  roles = { deck = "minecraft:stone" deck = "minecraft:dirt" }
+  legend = { d = deck d = deck dd = deck }
+  color = 4
+}
+
+brace web {
+  flat = "minecraft:stone"
+  gentle = "minecraft:stone"
+  flatt = "minecraft:stone"
+}
+
+section deck {
+  bay = 1
+  width = 1
+}
+
+part lamp {
+  cells = [
+    { at = [0, 0, 0] block = deck role = deck },
+    { role = deck role = deck }
+  ]
+}
+
+part empty {}

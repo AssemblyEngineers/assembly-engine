@@ -1,0 +1,40 @@
+kit k {
+  version = 1
+  roles = { post = "minecraft:stone" }
+  legend = { p = post }
+}
+
+stamp lamp {
+  cells = 3
+}
+
+brace post {
+  flat = "minecraft:stone"
+  gentle = "minecraft:stone"
+  diagonal = "minecraft:stone"
+  steep = "minecraft:stone"
+}
+
+section deck {
+  bay = 1
+  at = [0, 0]
+  rows = [
+    "p"
+  ]
+}
+
+section deck {
+  bay = 0
+  at = [0, 0]
+  rows = [
+    "p"
+  ]
+}
+
+part post {
+  cells = []
+}
+
+part post {
+  cells = []
+}

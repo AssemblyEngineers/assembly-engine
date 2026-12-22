@@ -1,0 +1,6 @@
+AE2601 unlisted_block kit.aekit 5:12 minecraft:marble
+AE2601 invalid_state kit.aekit 6:15 minecraft:stone[axis=y]
+AE2601 invalid_state kit.aekit 7:15 minecraft:oak_log[axis=w]
+AE2601 unlisted_block kit.aekit 8:12 minecraft:marble[axis=w]
+AE2601 unlisted_block kit.aekit 16:14 minecraft:slate
+AE2601 invalid_state kit.aekit 17:11 minecraft:stone[axis=y]

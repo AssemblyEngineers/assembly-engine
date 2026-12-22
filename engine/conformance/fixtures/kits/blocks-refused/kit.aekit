@@ -1,0 +1,18 @@
+kit k {
+  version = 1
+  roles = {
+    deck = "minecraft:stone"
+    lost = "minecraft:marble"
+    striped = "minecraft:stone[axis=y]"
+    leaning = "minecraft:oak_log[axis=w]"
+    both = "minecraft:marble[axis=w]"
+  }
+  legend = {}
+}
+
+brace web {
+  flat = "minecraft:stone"
+  gentle = "minecraft:oak_log[axis=x]"
+  diagonal = "minecraft:slate"
+  steep = "minecraft:stone[axis=y]"
+}

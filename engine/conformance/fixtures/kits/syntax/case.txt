@@ -1,0 +1,1 @@
+A string that is not closed is the file's only finding, though the entry above it is no kit entry. Verifies `R-KIT-1`.

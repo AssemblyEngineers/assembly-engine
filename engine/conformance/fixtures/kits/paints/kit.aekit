@@ -1,0 +1,54 @@
+# Names are the author's: nothing here means anything to the engine.
+part arm {
+  else = post
+  cells = [
+    { at = [0, 0, 0] role = post },
+    # An arm on each side.
+    { at = [0, 3, -1] role = lamp },
+    { at = [0, 3, 1] role = lamp },
+    { at = [-1, 0, 0] role = curb }
+  ]
+}
+
+part post {
+  cells = [
+    { at = [0, 0, 0] role = post }
+  ]
+  else = nothing
+}
+
+part nothing {
+  cells = []
+}
+
+brace rail {
+  flat = "minecraft:oak_fence"
+  gentle = "minecraft:oak_slab[waterlogged=false,type=bottom]"
+  diagonal = "minecraft:oak_stairs[facing=east,half=bottom]"
+  steep = "minecraft:oak_log[axis=y]"
+}
+
+kit mixed {
+  version = 1
+  roles = { post = "minecraft:oak_log" lamp = "minecraft:lantern" curb = "example.mod:trim/curb-low" }
+  legend = { r = rail c = curb k = curb }
+}
+
+section walk {
+  bay = 4
+  at = [0, 1]
+  rows = [
+    # The rail follows the slope of the path.
+    "r...",
+    "cckk",
+    "...."
+  ]
+}
+
+section post {
+  bay = 1
+  at = [0, 0]
+  rows = [
+    "c"
+  ]
+}

@@ -1,0 +1,19 @@
+kit k {
+  version = 1
+  roles = "none"
+  legend = [d]
+}
+
+section deck {
+  bay = 1
+  at = [0, 0]
+  rows = [
+    "dz"
+  ]
+}
+
+part lamp {
+  cells = [
+    { at = [0, 0, 0] role = deck }
+  ]
+}

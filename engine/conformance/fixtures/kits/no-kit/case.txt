@@ -1,0 +1,1 @@
+A file with no `kit` entry has one finding for that. It has no roles or legend to judge the letter and the role against, and the parts are still judged against each other. Verifies `R-KIT-4` and `R-KIT-6`.

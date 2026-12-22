@@ -1,0 +1,5 @@
+kit blank {
+  version = 1
+  roles = {}
+  legend = {}
+}

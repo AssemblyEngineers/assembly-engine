@@ -1,0 +1,1 @@
+Each `kit` entry after the first is one finding, whatever its name, and nothing inside it is judged, its version among it. Verifies `R-KIT-4`.

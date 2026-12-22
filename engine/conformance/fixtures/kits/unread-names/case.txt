@@ -1,0 +1,1 @@
+With `roles` and `legend` unreadable, the letters of a grid and the role of a cell raise nothing, so one mistake does not become many. Verifies `R-KIT-6`.

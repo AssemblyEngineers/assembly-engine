@@ -1,0 +1,1 @@
+A kit with a brace, a section and a part, whose blocks a registry lists, reads with no finding and is already in canonical form. Its lamp roles have no letter. Verifies `R-KIT-3`, `R-KIT-4`, `R-KIT-5`, `R-KIT-10`, `R-KIT-12`, `R-KIT-16`, `R-KIT-17`, `R-KIT-20` and `R-KIT-21`.

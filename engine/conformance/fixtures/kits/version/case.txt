@@ -1,0 +1,1 @@
+A kit of version 2 has that one finding, whatever else version 1 would refuse in it. Verifies `R-KIT-8`.

@@ -1,0 +1,1 @@
+A value of the wrong type for every key, a list with one item of the wrong type, positions with too many and too few numbers, and strings where words belong. Each has one finding and is judged no further. Verifies `R-KIT-6`.

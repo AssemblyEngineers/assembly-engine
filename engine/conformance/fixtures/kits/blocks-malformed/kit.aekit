@@ -1,0 +1,19 @@
+kit k {
+  version = 1
+  roles = {
+    bare = "stone"
+    capital = "minecraft:Stone"
+    spaced = "minecraft:oak_log[axis=y, waterlogged=true]"
+    empty_list = "minecraft:stone[]"
+    unclosed = "minecraft:oak_log[axis=y"
+    after = "minecraft:oak_log[axis=y]x"
+    no_value = "minecraft:oak_log[axis=]"
+    no_equals = "minecraft:oak_log[axis]"
+    twice = "minecraft:oak_log[axis=y,axis=x]"
+    trailing = "minecraft:oak_log[axis=y,]"
+    payload = "minecraft:chest{Lock:1}"
+    long_value = "minecraft:oak_log[axis=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]"
+    unlisted = "minecraft:no_such_block"
+  }
+  legend = { b = bare }
+}

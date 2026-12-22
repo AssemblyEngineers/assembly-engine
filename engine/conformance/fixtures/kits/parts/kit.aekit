@@ -1,0 +1,33 @@
+kit k {
+  version = 1
+  roles = { deck = "minecraft:stone" }
+  legend = {}
+}
+
+part twin {
+  cells = [
+    { at = [0, 0, 0] role = deck },
+    { at = [0, 1, 0] role = deck },
+    { at = [0, 0, 0] role = deck }
+  ]
+}
+
+part itself {
+  cells = []
+  else = itself
+}
+
+part left {
+  cells = []
+  else = right
+}
+
+part right {
+  cells = []
+  else = left
+}
+
+part outside {
+  cells = []
+  else = left
+}
