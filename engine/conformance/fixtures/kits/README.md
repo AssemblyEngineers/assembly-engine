@@ -267,12 +267,77 @@ order, and those of one file are in the order of `R-KIT-19`.
 `R-KIT-24`. Kits are read once every member is bound. A site with a finding of an earlier stage has
 those findings and none of its kits'.
 
+## A kit in a lowerer or a solver
+
+`R-KIT-25`. A data file member can be declared to name a kit, with `Member.kitFile`. It binds, moves
+and is digested as a raw data member: `dataFile` gives the bytes of the file and `dataFileDigest`
+their digest. A path that does not end in `.aekit` is `AE2340` `not_a_kit`, placed at the member's
+string, since nothing else would read, format or check that file as a kit. `R-KIT-22` to `R-KIT-24`
+hold for it as they do for a raw member that names a kit.
+
+`R-KIT-26`. `Element.kit` gives a lowerer, a part lowerer, a rule, a report contributor and a solver
+the kit such a member names. They are given an element over one capture of the site, so they get the
+same kit. None of them runs over a kit with a finding (`R-KIT-23`). A tool, which can run on a site
+that does not compile, gets an `IllegalStateException` for a kit with a finding, as it does for a
+solved file that is not valid.
+
+`R-KIT-27`. A kit gives its name and the names of its roles, braces, sections and parts, each list in
+the order of the file. Each kind of entry has a question that says whether the kit has one of a name.
+Asking for one that it does not have is an `IllegalStateException`, as reading an optional member
+that the design left out is, so a component asks first and stops with a message of its own that
+names the role, the kit and whatever asked for it.
+
+`R-KIT-28`. The kit gives blocks and the component gives ownership. Wherever the kit makes parts for
+a form, it asks the component's `KitPainter` for each paint: a role or a brace, by name, with the
+block to place. The painter gives the part, or none to leave the paint's cells out. The kit asks in
+the order of the cells it builds, once for each cell. The kit gives the block already turned where
+the kernel would not turn it, which is in a section, and as the file writes it where the kernel turns
+it, which is in a part and in a brace.
+
+`R-KIT-29`. A brace gives the four parts of a `Brace.Parts`, with the blocks as the file writes them.
+The kernel picks one by the slope of each line and turns it the way the line climbs. A painter that
+leaves one of the four out is an `IllegalArgumentException`, because a brace has a part for every
+slope.
+
+`R-KIT-30`. A part gives the cells of a `Form.Stamp`, by their offset from its origin before any
+turn: `forward` is x, `up` is y and `right` is z. The stamp's turns are 0 for a path that runs east,
+1 for south, 2 for west and 3 for north, and `Kit.turns` gives them for a side. The kernel turns the
+offsets and the blocks. A block with a directional property that it cannot turn is `AE3003`
+`undeclared_direction`, as in any stamp. The kit says whether a part has an `else` part and names
+it. Whether a part fits is the component's to judge.
+
+`R-KIT-31`. A section is built at a station: for the way the path runs there, and for the rise and
+the run of the slope the station is on. It gives the sections of a sweep's profile or of a key. The
+cell `at` lies on the path. A cell `n` columns to the right of it has `across` `n`, and one `n` rows
+above it is `n` up. In each column, cells next to each other whose parts are equal are one section,
+from the lowest to the highest. The sections are in ascending order of `across` and then of height,
+and none has a name. A slot or a brace that follows a section needs a name, which the component
+gives when it copies the section or adds one of its own.
+
+`R-KIT-32`. A cell painted with a brace takes the block of the slope band that `Brace.Parts` gives
+the rise and the run it was asked for, with their signs left out of the choice of band: `flat` with
+no rise, `gentle` when the rise is less than half the run, `diagonal` up to twice the run and
+`steep` above that. The run is not below 0. The component knows the leg the station is on, so it
+gives the slope of the leg. The heights of neighboring stations would not do: a path that rises 1 in
+4 has three flat steps and one diagonal one, and none that is gentle.
+
+`R-KIT-33`. A section's blocks are turned from east to the way the path runs, with the rule of a
+stamp. A brace's block is turned the way the slope climbs, which is against the path when the rise is
+below 0. When a block has a directional property that the turn does not know, the section cannot be
+built there and the kit throws a `LoweringRefusal` whose message names the section, the block and the
+side. A lowerer that lets it pass gets the finding of any refused lowering. A solver can catch it
+and stop. No block is turned for a path that runs east, so such a kit still works there.
+
+`R-KIT-34`. The Engine gives no name in a kit a meaning here either. Nothing in the API names a kind
+of structure, and no result depends on what a role, a brace, a section or a part is called.
+
 ## Cases
 
 `R-KIT-2`, `R-KIT-11`, `R-KIT-13`, `R-KIT-14` and `R-KIT-18` say how a kit is used once it is read,
 so no case here shows them. `R-KIT-22` to `R-KIT-24` need a site, and the plan fixtures `planned-kit`,
-`refused-kit` and `refused-kit-unbound` show them. The rules of a data file of a library need a site
-too: the language fixtures `library-file-named`, `library-file-refused` and
+`refused-kit` and `refused-kit-unbound` show them. `R-KIT-25` to `R-KIT-34` need a component, and the
+lowering and solver fixtures whose names start with `kit-` show them. The rules of a data file of a
+library need a site too: the language fixtures `library-file-named`, `library-file-refused` and
 `library-file-malformed` show `R-LIBFILE-1` to `R-LIBFILE-3`, the lowering fixture
 `data-file-library-named`, the plan fixture `planned-data-file-library`, the check fixture
 `not-checked-library-upgraded`, `DigestsTest` and `VerifierTest` of the engine show `R-LIBFILE-4`,
