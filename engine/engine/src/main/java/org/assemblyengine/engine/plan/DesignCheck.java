@@ -2,6 +2,7 @@ package org.assemblyengine.engine.plan;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,7 +12,6 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
-import org.assemblyengine.engine.editor.DesignChange;
 import org.assemblyengine.engine.editor.DesignRewrite;
 import org.assemblyengine.engine.editor.EditorResult.SolveState;
 import org.assemblyengine.engine.language.DesignPrinter;
@@ -21,6 +21,8 @@ import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.language.SolvedFiles;
 import org.assemblyengine.engine.language.SourceReader;
+import org.assemblyengine.engine.language.syntax.SourceText;
+import org.assemblyengine.engine.language.syntax.Syntax;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
 import org.assemblyengine.engine.registry.Loaded;
 import org.assemblyengine.engine.solve.CapturedSolverInputs;
@@ -90,9 +92,11 @@ public final class DesignCheck {
 
     var held = new ArrayList<String>();
     captured.findings().forEach(finding -> held.add(said(finding)));
+    var added = new ArrayList<Finding>();
     for (Finding finding : edited.findings()) {
-      if (!held.remove(said(finding))) return blamed(finding, files) + ": " + said(finding);
+      if (!held.remove(said(finding))) added.add(finding);
     }
+    if (!added.isEmpty()) return first(added, files);
 
     if (edited.boundSite().isEmpty()) return labels() + ": the edited site does not bind";
     var bound = edited.boundSite().orElseThrow();
@@ -135,26 +139,45 @@ public final class DesignCheck {
     return finding.code().text() + " " + finding.cause().text() + ": " + finding.message();
   }
 
-  /// The change a new finding comes from: the one whose block it names or is placed in, and every
-  /// change when it does neither.
-  private String blamed(Finding finding, List<DesignRewrite.File> files) {
-    var byBlock = new LinkedHashMap<String, String>();
-    String solved = request.element().name();
-    for (DesignChange change : request.changes()) {
-      byBlock.put(change.block(solved), change.label(solved));
-    }
-    if (finding instanceof Finding.Named named && byBlock.containsKey(named.name())) {
-      return byBlock.get(named.name());
-    }
-    String placed =
-        finding.place() instanceof Place.Position position
-            ? byBlock.get(blockAt(position, files))
-            : null;
-    return placed != null ? placed : labels();
+  /// A new finding and where it stands among the changes: the index of the change it comes from and
+  /// the member of that change's block it is placed in, or nothing.
+  private record Blamed(Finding finding, int change, String member) {}
+
+  /// The block and member of a changed file that hold a position, either of them nothing.
+  private record Spot(String block, String member) {}
+
+  /// Why the new findings refuse the changes: the one that comes first by the order of the changes
+  /// in the solution and then by member name in code point order.
+  private String first(List<Finding> added, List<DesignRewrite.File> files) {
+    var order =
+        Comparator.comparingInt(Blamed::change)
+            .thenComparing(Blamed::member, CodePointOrder.INSTANCE);
+    Blamed first = added.stream().map(finding -> blame(finding, files)).min(order).orElseThrow();
+    String label =
+        first.change() < request.changes().size()
+            ? request.changes().get(first.change()).label(request.element().name())
+            : labels();
+    return label + ": " + said(first.finding());
   }
 
-  /// The name of the block of a changed file that holds a position, or nothing.
-  private static String blockAt(Place.Position position, List<DesignRewrite.File> files) {
+  /// A finding comes from the change whose block it names or is placed in. One that does neither
+  /// comes from every change, and stands after those that one change accounts for.
+  private Blamed blame(Finding finding, List<DesignRewrite.File> files) {
+    String solved = request.element().name();
+    var blocks = request.changes().stream().map(change -> change.block(solved)).toList();
+    Spot spot =
+        finding.place() instanceof Place.Position position
+            ? spot(position, files)
+            : new Spot("", "");
+    int named = finding instanceof Finding.Named of ? blocks.indexOf(of.name()) : -1;
+    int change = named >= 0 ? named : blocks.indexOf(spot.block());
+    if (change < 0) return new Blamed(finding, blocks.size(), "");
+    String member = spot.block().equals(blocks.get(change)) ? spot.member() : "";
+    return new Blamed(finding, change, member);
+  }
+
+  /// Where a position is in the files as the changes leave them.
+  private static Spot spot(Place.Position position, List<DesignRewrite.File> files) {
     for (var file : files) {
       if (!file.path().equals(position.path())) continue;
       var read = SourceReader.read(file.path(), file.after().bytes());
@@ -163,10 +186,23 @@ public final class DesignCheck {
       for (var block : done.value().blocks()) {
         int first = source.lineColumn(block.type().offset()).line();
         int last = source.lineColumn(block.end()).line();
-        if (position.line() >= first && position.line() <= last) return block.name().text();
+        if (position.line() < first || position.line() > last) continue;
+        String held = "";
+        for (var entry : block.body().entries()) {
+          if (entry instanceof Syntax.Member member
+              && !after(source.lineColumn(member.name().offset()), position)) {
+            held = member.name().text();
+          }
+        }
+        return new Spot(block.name().text(), held);
       }
     }
-    return "";
+    return new Spot("", "");
+  }
+
+  private static boolean after(SourceText.LineColumn start, Place.Position position) {
+    return start.line() > position.line()
+        || (start.line() == position.line() && start.column() > position.column());
   }
 
   private String labels() {

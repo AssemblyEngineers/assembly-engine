@@ -56,15 +56,6 @@ record DesignOffer(
       byte[] envelope)
       throws IOException {
     if (solution.edits().isEmpty()) return List.of();
-    for (DesignEdit edit : solution.edits()) {
-      if (edit instanceof DesignEdit.Members(var members) && problem.digestOutdated(members)) {
-        throw refused(
-            "member edits of "
-                + element
-                + ": the solver saved digest(), which these edits change, and did not call"
-                + " digestWith with them");
-      }
-    }
 
     var facts = binding.facts();
     var target =
@@ -83,7 +74,7 @@ record DesignOffer(
             problem.reach(component),
             "data/solved/" + element + "." + solution.member().text(),
             new EditorResult.Source(envelope),
-            solution.edits().stream().map(DesignOffer::change).toList());
+            solution.edits().stream().map(edit -> change(edit, problem)).toList());
     return switch (Engine.rewriteDesign(site, request)) {
       case DesignRewrite.Refused refusal -> throw refused(refusal.reason());
       case DesignRewrite.Written written ->
@@ -95,10 +86,17 @@ record DesignOffer(
     return new IllegalArgumentException("refused design edit, " + reason);
   }
 
-  /// A solution's edit in the engine's terms.
-  private static DesignChange change(DesignEdit edit) {
+  /// A solution's edit in the engine's terms. Only the worker knows whether the solver saved a
+  /// digest that member edits change, so that reason travels with them to take its turn.
+  private static DesignChange change(DesignEdit edit, WorkerProblem problem) {
     return switch (edit) {
-      case DesignEdit.Members members -> new DesignChange.Members(values(members.edits()));
+      case DesignEdit.Members members ->
+          new DesignChange.Members(
+              values(members.edits()),
+              problem.digestOutdated(members.edits())
+                  ? "the solver saved digest(), which these edits change, and did not call"
+                      + " digestWith with them"
+                  : "");
       case DesignEdit.NewElement added ->
           new DesignChange.NewElement(
               added.component(),

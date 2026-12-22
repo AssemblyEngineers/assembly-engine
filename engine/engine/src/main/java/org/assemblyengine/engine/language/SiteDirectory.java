@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.language;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -10,9 +11,11 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -29,6 +32,8 @@ import org.assemblyengine.engine.language.syntax.Utf8;
 /// the stores that write beside a site share them.
 public final class SiteDirectory {
   private static final String ROOT = ".";
+  // Below the 255 bytes that common file systems allow one name.
+  private static final int NAME_LIMIT = 200;
 
   /// Where the directories of a site's locked libraries are, relative to the site.
   static final String LIBRARIES = ".ae/libraries/";
@@ -101,15 +106,72 @@ public final class SiteDirectory {
         : Optional.empty();
   }
 
-  /// Whether a design file could be created at a path relative to the site: one the language would
-  /// read there, spelled as binding lists it, outside `site.ae` and the locked libraries, reached
-  /// through directories and no link, with nothing at it.
-  static boolean creatableDesign(Path site, List<String> libraries, String path)
+  /// Why a design file cannot be created at a path relative to the site, or nothing. It has to be
+  /// one the language would read there, spelled as binding lists it, outside `site.ae` and the
+  /// locked libraries, reached through directories and no link, with nothing at it. Its path is
+  /// also held apart from those of other files with letter case left out, since a set accepted on a
+  /// volume that keeps case could otherwise lose a file on one that does not.
+  ///
+  /// @param others the paths of design files that may not be on disk yet
+  static String refusedCreation(
+      Path site, List<String> libraries, Collection<String> others, String path)
       throws EngineIoException {
+    String none = path + " is no design file that the site has or could have";
     // No file system takes a NUL in a name, and a path that holds one cannot be resolved.
     if (path.indexOf('\0') >= 0
         || path.equals(Language.SITE_FILE)
-        || libraries.stream().anyMatch(library -> path.startsWith(library + "/"))) return false;
+        || libraries.stream().anyMatch(library -> path.startsWith(library + "/"))) return none;
+    if (Arrays.stream(path.split("/", -1))
+        .anyMatch(name -> name.getBytes(StandardCharsets.UTF_8).length > NAME_LIMIT)) {
+      return "a name in " + path + " is longer than " + NAME_LIMIT + " bytes of UTF-8";
+    }
+    // This comes before any question to the volume, which may or may not keep case.
+    if (collides(site, others, path)) {
+      return path + " collides with another file when letter case is ignored";
+    }
+    return free(site, libraries, path) ? "" : none;
+  }
+
+  /// Whether the path is that of another file, is below one or is a folder on the way to one, with
+  /// letter case left out. The files are those given and those the directories of the site list.
+  private static boolean collides(Path site, Collection<String> others, String path)
+      throws EngineIoException {
+    String folded = fold(path);
+    for (String other : others) {
+      String held = fold(other);
+      if (held.equals(folded) || held.startsWith(folded + "/") || folded.startsWith(held + "/"))
+        return true;
+    }
+    try {
+      return occupied(site, List.of(folded.split("/", -1)));
+    } catch (IOException e) {
+      throw new EngineIoException(ROOT, "listing the site", e);
+    }
+  }
+
+  /// Whether a directory lists a file, or a folder, where the folded names would put a new one.
+  private static boolean occupied(Path directory, List<String> names) throws IOException {
+    try (var entries = Files.newDirectoryStream(directory)) {
+      for (Path entry : entries) {
+        if (!fold(entry.getFileName().toString()).equals(names.getFirst())) continue;
+        if (names.size() == 1 || !Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) return true;
+        if (occupied(entry, names.subList(1, names.size()))) return true;
+      }
+    }
+    return false;
+  }
+
+  /// A path with letter case left out, the same on every machine. Lowering first brings a capital
+  /// sharp s to the pair of letters that raising the small one gives.
+  private static String fold(String path) {
+    return path.toLowerCase(Locale.ROOT).toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT);
+  }
+
+  /// Whether the volume has nothing at the path and a design file could be written there. The
+  /// volume may take names for one another that differ in more than letter case, and is asked for
+  /// those.
+  private static boolean free(Path site, List<String> libraries, String path)
+      throws EngineIoException {
     Path root = site.toAbsolutePath().normalize();
     Path file = root.resolve(path);
     if (!editorDocumentPath(root, libraries, file).equals(Optional.of(path))

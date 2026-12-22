@@ -23,6 +23,8 @@ import org.assemblyengine.engine.editor.MemberEdit;
 import org.assemblyengine.engine.language.syntax.BlockEdit;
 import org.assemblyengine.engine.language.syntax.Canonical;
 import org.assemblyengine.engine.language.syntax.Syntax;
+import org.assemblyengine.engine.language.syntax.Tokens;
+import org.assemblyengine.engine.language.syntax.Utf8;
 
 /// Prints the changes a solve proposes into the captured design files. A block that exists is
 /// rewritten where it stands and a new one goes to the end of its file, so the text that no change
@@ -33,6 +35,10 @@ public final class DesignPrinter {
 
   // The blocks whose names are not held apart from the others.
   private static final Set<String> UNNAMED = Set.of("site", "settings", "owns", "downgrade");
+
+  // A deeper value can exhaust the stack of what reads it by recursion.
+  private static final int DEPTH_LIMIT = 64;
+  private static final String NOT_UNICODE = "a text is not valid Unicode";
 
   private final Path site;
   private final DesignRewrite.Request request;
@@ -99,26 +105,93 @@ public final class DesignPrinter {
       List<EditorResult.Input> inputs,
       Map<String, List<String>> libraries,
       Map<String, String> libraryIds) {
+    if (!values.values().stream().allMatch(value -> beyondLimits(value).isEmpty())) {
+      return Optional.empty();
+    }
     MemberEdit printed =
         MemberPrinter.proposal(
             path, source, start, declarations(kind), values, inputs, libraries, libraryIds);
     if (!(printed instanceof MemberEdit.Edited edited)) return Optional.empty();
-    var texts = texts(block(path, edited.block()));
+    var elementDefaults = new LinkedHashMap<String, String>();
     kind.members()
         .forEach((member, type) -> {
-          if (type.equals(Kinds.Type.DATA_FILE.name())) texts.remove(member);
+          if (type.equals(Kinds.Type.ELEMENT.name())) {
+            kind.namedDefault(member).ifPresent(element -> elementDefaults.put(member, element));
+          }
         });
-    return Optional.of(texts);
+    return Optional.of(
+        Sites.digestTexts(
+            block(path, edited.block()),
+            member -> Kinds.Type.DATA_FILE.name().equals(kind.members().get(member)),
+            elementDefaults));
   }
 
   /// Records what one change does to its file, and gives why it cannot, or nothing.
   private String apply(DesignChange change) throws EngineIoException {
     return switch (change) {
-      case DesignChange.Members members -> members(members.values());
+      case DesignChange.Members members -> {
+        String refusal = members(members.values());
+        yield refusal.isEmpty() ? members.refusal() : refusal;
+      }
       case DesignChange.NewElement added -> newElement(added);
       case DesignChange.Guard guard -> guard(guard);
       case DesignChange.RemoveGuard removed -> remove(removed.name());
     };
+  }
+
+  /// Why a value is beyond what an edit may hold, or nothing. This reads no more than the tokens of
+  /// the value, since what reads it afterwards recurses once for each level.
+  private static String beyondLimits(String value) {
+    if (!unicode(value)) return NOT_UNICODE;
+    var source = Utf8.decode("value", value.getBytes(StandardCharsets.UTF_8)).source();
+    int braces = 0;
+    int brackets = 0;
+    for (var token : Tokens.scan(source)) {
+      switch (token.spelling()) {
+        case "{" -> braces++;
+        case "}" -> braces = Math.max(0, braces - 1);
+        case "[" -> brackets++;
+        case "]" -> brackets = Math.max(0, brackets - 1);
+        default -> {}
+      }
+      if (braces + brackets > DEPTH_LIMIT) {
+        return "a value nests more than " + DEPTH_LIMIT + " levels";
+      }
+    }
+    return "";
+  }
+
+  /// Whether a text has no half of a surrogate pair, which UTF-8 cannot write.
+  private static boolean unicode(String text) {
+    return StandardCharsets.UTF_8.newEncoder().canEncode(text);
+  }
+
+  /// Why the member values of a block cannot be written, or nothing: the reason of the first
+  /// member, in the order of the values, whose value cannot.
+  private String refusedValues(
+      String path, String name, EditorResult.Kind kind, Map<String, String> values) {
+    for (var value : values.entrySet()) {
+      String beyond = beyondLimits(value.getValue());
+      if (!beyond.isEmpty()) return beyond;
+      MemberEdit alone = scratch(path, name, kind, Map.of(value.getKey(), value.getValue()));
+      if (!(alone instanceof MemberEdit.Edited)) return refusal(alone);
+    }
+    return "";
+  }
+
+  /// A new block with member values written, as a tool's proposal prints it.
+  private MemberEdit scratch(
+      String path, String name, EditorResult.Kind kind, Map<String, String> values) {
+    return MemberPrinter.scratch(
+        path,
+        new byte[0],
+        kind.name(),
+        name,
+        declarations(kind),
+        values,
+        request.inputs(),
+        request.metadata().libraries(),
+        request.metadata().libraryIds());
   }
 
   /// Rewrites the solved element's block with the values that differ from what it holds.
@@ -128,6 +201,8 @@ public final class DesignPrinter {
     var kind = kind(element.component(), element.kind());
     if (target == null || kind.isEmpty()) return "the solved element has no block to edit";
 
+    String refused = refusedValues(target.path(), element.name(), kind.orElseThrow(), values);
+    if (!refused.isEmpty()) return refused;
     MemberEdit printed = proposal(target, kind.orElseThrow(), values);
     if (!(printed instanceof MemberEdit.Edited edited)) return refusal(printed);
     var changed = changed(target.block(), edited.block(), values);
@@ -160,6 +235,7 @@ public final class DesignPrinter {
   /// Appends a block for a new element, or nothing when the site already has that element.
   private String newElement(DesignChange.NewElement added) throws EngineIoException {
     String component = added.component();
+    if (!unicode(component) || !unicode(added.file().orElse(""))) return NOT_UNICODE;
     if (!request.components().contains(component)) {
       return component + " is neither the solver's component nor one that it requires";
     }
@@ -177,17 +253,9 @@ public final class DesignPrinter {
     String file = added.file().orElse(request.element().start().path());
     String refusal = refusedFile(file);
     if (!refusal.isEmpty()) return refusal;
-    MemberEdit printed =
-        MemberPrinter.scratch(
-            file,
-            new byte[0],
-            added.kind(),
-            added.name(),
-            declarations(kind.orElseThrow()),
-            added.values(),
-            request.inputs(),
-            request.metadata().libraries(),
-            request.metadata().libraryIds());
+    String refused = refusedValues(file, added.name(), kind.orElseThrow(), added.values());
+    if (!refused.isEmpty()) return refused;
+    MemberEdit printed = scratch(file, added.name(), kind.orElseThrow(), added.values());
     if (!(printed instanceof MemberEdit.Edited edited)) return refusal(printed);
     append(file, edited.block().stripTrailing());
     return "";
@@ -195,6 +263,7 @@ public final class DesignPrinter {
 
   /// Sets the box of a protection that lets the solved element through, or appends a new one.
   private String guard(DesignChange.Guard guard) throws EngineIoException {
+    if (!unicode(guard.file().orElse(""))) return NOT_UNICODE;
     var box = guard.box();
     String written =
         "protection "
@@ -259,9 +328,7 @@ public final class DesignPrinter {
 
   /// Records new text for a block, which is none to delete it.
   private String replace(Found found, String text) {
-    if (libraries.stream().anyMatch(library -> found.path().startsWith(library + "/"))) {
-      return found.path() + " is a file of a locked library";
-    }
+    if (inLibrary(found.path())) return found.path() + " is a file of a locked library";
     var block = found.block();
     spans
         .computeIfAbsent(found.path(), _ -> new ArrayList<>())
@@ -273,14 +340,19 @@ public final class DesignPrinter {
     appended.computeIfAbsent(file, _ -> new ArrayList<>()).add(block);
   }
 
-  /// Why a new block cannot go to a file, or nothing.
+  private boolean inLibrary(String path) {
+    return libraries.stream().anyMatch(library -> path.startsWith(library + "/"));
+  }
+
+  /// Why a new block cannot go to a file, or nothing. A file that this solution already creates
+  /// takes further blocks, and any other file that the capture lacks has to be one to create.
   private String refusedFile(String file) throws EngineIoException {
     boolean captured =
-        request.sources().containsKey(file)
-            && !file.equals(Language.SITE_FILE)
-            && libraries.stream().noneMatch(library -> file.startsWith(library + "/"));
-    if (captured || SiteDirectory.creatableDesign(site, libraries, file)) return "";
-    return file + " is no design file that the site has or could have";
+        request.sources().containsKey(file) && !file.equals(Language.SITE_FILE) && !inLibrary(file);
+    if (captured || appended.containsKey(file)) return "";
+    var others = new ArrayList<>(request.sources().keySet());
+    others.addAll(appended.keySet());
+    return SiteDirectory.refusedCreation(site, libraries, others, file);
   }
 
   private Optional<EditorResult.Kind> kind(String component, String name) {
@@ -354,14 +426,14 @@ public final class DesignPrinter {
     var before = Optional.ofNullable(request.sources().get(path));
     String text = new String(bytes(path), StandardCharsets.UTF_8);
     var splices = new ArrayList<DesignRewrite.Splice>();
+    var removed = new ArrayList<DesignRewrite.Splice>();
     for (Span span : spans.getOrDefault(path, List.of())) {
       int start = text.offsetByCodePoints(0, span.start());
       int end = text.offsetByCodePoints(0, span.end());
-      splices.add(
-          span.text().isEmpty()
-              ? deletion(text, start, end)
-              : new DesignRewrite.Splice(start, end, span.text()));
+      var splice = new DesignRewrite.Splice(start, end, span.text());
+      (span.text().isEmpty() ? removed : splices).add(splice);
     }
+    for (var run : runs(text, removed)) splices.add(deletion(text, run.start(), run.end()));
 
     var blocks = appended.getOrDefault(path, List.of());
     if (!blocks.isEmpty()) {
@@ -375,8 +447,24 @@ public final class DesignPrinter {
     return new DesignRewrite.File(path, before, new EditorResult.Source(after), joined);
   }
 
-  /// The range that leaves a file in canonical form once a block is gone: the block, its line, and
-  /// the blank lines that would be left beside each other or at the end.
+  /// The stretches that blocks to delete cover, in order, taking blocks with nothing but space
+  /// between them as one. The blank lines around them depend on what stands on each side of them
+  /// all.
+  private static List<DesignRewrite.Splice> runs(String text, List<DesignRewrite.Splice> blocks) {
+    var runs = new ArrayList<DesignRewrite.Splice>();
+    var ordered =
+        blocks.stream().sorted(Comparator.comparingInt(DesignRewrite.Splice::start)).toList();
+    for (var next : ordered) {
+      if (!runs.isEmpty() && text.substring(runs.getLast().end(), next.start()).isBlank()) {
+        next = new DesignRewrite.Splice(runs.removeLast().start(), next.end(), "");
+      }
+      runs.add(next);
+    }
+    return runs;
+  }
+
+  /// The range that leaves a file in canonical form once blocks are gone: the blocks, their last
+  /// line, and the blank lines that would be left beside each other or at the end.
   private static DesignRewrite.Splice deletion(String text, int start, int end) {
     int stop = end;
     while (stop < text.length() && " \t\r".indexOf(text.charAt(stop)) >= 0) stop++;

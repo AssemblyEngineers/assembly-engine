@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.EngineFault;
@@ -154,20 +155,17 @@ final class Sites {
     var values = new TreeMap<String, Site.MemberValue>(CodePointOrder.INSTANCE);
     extension.members().byName().forEach((name, member) -> values.put(name, member.value()));
 
-    // A data file is left out of the digest of its own element, since the file records that digest.
-    var texts = new TreeMap<String, String>(CodePointOrder.INSTANCE);
-    for (Member member : Shapes.members(extension.block().body())) {
-      String name = member.name().text();
-      if (!(values.get(name) instanceof Site.MemberValue.DataFileValue)) {
-        texts.put(name, Canonical.memberText(member));
-      }
-    }
-    // A digest reads a default element as if the block had written it.
+    var elementDefaults = new TreeMap<String, String>(CodePointOrder.INSTANCE);
     defaults.forEach((name, standing) -> {
       if (standing.value() instanceof Site.MemberValue.ElementValue(String element)) {
-        texts.put(name, Canonical.wordText(name, element));
+        elementDefaults.put(name, element);
       }
     });
+    var texts =
+        digestTexts(
+            extension.block(),
+            name -> values.get(name) instanceof Site.MemberValue.DataFileValue,
+            elementDefaults);
 
     return new Site.Extension(
         extension.block().name().text(),
@@ -177,5 +175,25 @@ final class Sites {
         values,
         texts,
         defaults);
+  }
+
+  /// The member texts that the digest of an extension element covers. A data file is left out,
+  /// since it records that digest, and a default element reads as if the block had written it.
+  ///
+  /// @param dataFile says whether a written member holds a data file
+  /// @param elementDefaults the element that stands for each member that declares a default one,
+  ///   which counts only while the block leaves the member out
+  static Map<String, String> digestTexts(
+      Block block, Predicate<String> dataFile, Map<String, String> elementDefaults) {
+    var texts = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+    for (Member member : Shapes.members(block.body())) {
+      String name = member.name().text();
+      if (!dataFile.test(name)) {
+        texts.put(name, Canonical.memberText(member));
+      }
+    }
+    elementDefaults.forEach(
+        (name, element) -> texts.putIfAbsent(name, Canonical.wordText(name, element)));
+    return texts;
   }
 }
