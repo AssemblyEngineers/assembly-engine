@@ -2,12 +2,12 @@
   "format": 1,
   "components": {
     "fixture.kit": {
-      "0.1.0": {"fingerprint": "sha256:80b6a8bfceacfe1dd9a3c7234b0faab9618538822e8661a2d04ff452e6cf03ee", "size": 674},
-      "1.0.0": {"fingerprint": "sha256:623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c", "size": 1225},
-      "2.0.0": {"fingerprint": "sha256:1583bd43b1630fb7c66f41e69d048967484250046461d371782991d26ebd3641", "size": 1227}
+      "0.1.0": {"fingerprint": "sha256:587297e98a93cdec90a354a2b18dca722a414a8e5a93b86d0ccffd9e903e1fbc", "size": 674},
+      "1.0.0": {"fingerprint": "sha256:ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036", "size": 1225},
+      "2.0.0": {"fingerprint": "sha256:accb9d68d0cb57886e6ae51d9ec95d297221d66846bdfef2dd7d9fea176d905e", "size": 1227}
     },
     "fixture.twin": {
-      "1.0.0": {"fingerprint": "sha256:05f259e05eafa7750bbac1a4f827f5be2bdf52a16102b767a633b51fffa8ca2e", "size": 1244}
+      "1.0.0": {"fingerprint": "sha256:b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19", "size": 1244}
     }
   }
 }

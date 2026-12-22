@@ -1,2 +1,2 @@
 {"command":"component add","event":"started","id":"fixture.kit"}
-{"added":[{"fingerprint":"sha256:623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c","id":"fixture.kit"}],"event":"finished","unchanged":[]}
+{"added":[{"fingerprint":"sha256:ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036","id":"fixture.kit"}],"event":"finished","unchanged":[]}

@@ -1,1 +1,1 @@
-AE8021 undeclared_part at .ae/components/2d5f02ba15ac39d16761a7ed68297b0eb41fa77c3f654cdb9c3088f75ab786c1.jar: The parts of the component fixture.kit are not as its component.json declares them: undeclared_part.
+AE8021 undeclared_part at .ae/components/62d89d658078226371044bfb790c18c1449d3a1c830e2934d1e16904b669be24.jar: The parts of the component fixture.kit are not as its component.json declares them: undeclared_part.

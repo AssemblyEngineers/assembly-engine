@@ -2,10 +2,10 @@
   "format": 1,
   "components": {
     "fixture.kit": {
-      "1.0.0": {"fingerprint": "sha256:623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c", "size": 1225}
+      "1.0.0": {"fingerprint": "sha256:ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036", "size": 1225}
     },
     "fixture.twin": {
-      "1.0.0": {"fingerprint": "sha256:05f259e05eafa7750bbac1a4f827f5be2bdf52a16102b767a633b51fffa8ca2e", "size": 1244}
+      "1.0.0": {"fingerprint": "sha256:b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19", "size": 1244}
     }
   }
 }

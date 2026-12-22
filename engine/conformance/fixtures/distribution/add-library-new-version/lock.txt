@@ -1,6 +1,6 @@
 {
   "components": {
-    "fixture.kit": "sha256:1583bd43b1630fb7c66f41e69d048967484250046461d371782991d26ebd3641"
+    "fixture.kit": "sha256:accb9d68d0cb57886e6ae51d9ec95d297221d66846bdfef2dd7d9fea176d905e"
   },
   "libraries": {
     "fixture.kit": "sha256:ab4c4a1df697e80c1947138c5297ae12c95f169b479ee6d0da41be0e37d9ccee"

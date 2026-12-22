@@ -47,7 +47,7 @@ class ComponentAdderTest {
       "7d2d8994dafc80483d333127de5a7c33d43d0e130c27ef9b4443200e4de907e0";
   private static final String BEDROCK_DIGEST = BEDROCK.substring("sha256:".length());
   private static final String KIT =
-      "623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c";
+      "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036";
 
   @TempDir Path site;
 
