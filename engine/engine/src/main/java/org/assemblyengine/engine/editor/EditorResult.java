@@ -69,25 +69,20 @@ public record EditorResult(
   ///
   /// @param lowered whether the compile lowered the bound site, without which it cannot say what
   ///   waits for a solve
-  /// @param selected whether the compile was asked to use a stored file, readable or not
   /// @param findings the findings that are errors or wait for a solve, in the compile's order
-  public record Blocking(boolean lowered, boolean selected, List<Finding> findings) {
+  public record Blocking(boolean lowered, List<Finding> findings) {
     /// Copies the findings.
     public Blocking {
       findings = List.copyOf(findings);
     }
   }
 
-  /// The findings of this compile that are not warnings, whether it lowered the site and whether it
-  /// had a stored file selected. Only a lowering gives a bound site its design. The world check can
-  /// find a problem, such as a snapshot of another dimension, and stop before one.
+  /// The findings of this compile that are not warnings, and whether it lowered the site. Only a
+  /// lowering gives a bound site its design. The world check can find a problem, such as a snapshot
+  /// of another dimension, and stop before one.
   public Blocking blocking() {
-    boolean selected =
-        !(status.snapshot() instanceof Stored.Unselected)
-            || !(status.registry() instanceof Stored.Unselected);
     return new Blocking(
         bound.flatMap(Bound::design).isPresent(),
-        selected,
         findings.stream()
             .filter(diagnostic -> diagnostic.standing() != Finding.Standing.WARNING)
             .map(Diagnostic::finding)

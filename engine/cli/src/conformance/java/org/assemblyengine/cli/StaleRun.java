@@ -64,7 +64,17 @@ final class StaleRun {
   /// Runs the command in the calling thread, changing the site once its compile has bound it.
   static Result run(Path site, Rendering rendering, Interruption interruption, Change afterCompile)
       throws Exception {
-    var inputs = inputs(site);
+    return run(site, inputs(site), rendering, interruption, afterCompile);
+  }
+
+  /// Runs the command in the calling thread with the stored files that the inputs select.
+  static Result run(
+      Path site,
+      EditorInputs inputs,
+      Rendering rendering,
+      Interruption interruption,
+      Change afterCompile)
+      throws Exception {
     var starts = new AtomicInteger();
     var command =
         new SolveCommand((root, selected) -> {

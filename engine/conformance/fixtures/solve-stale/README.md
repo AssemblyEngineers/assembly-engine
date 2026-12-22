@@ -56,9 +56,9 @@ retained snapshot, so that a client can show it before anything runs. Its result
 omitted. Any other params give `Invalid params`. The guards that follow are those of `ae/job/start`,
 in its order and with its answers: a compile stopped at its time limit, a `snapshot` that is not the
 retained one, no retained snapshot, and a retained snapshot whose capture lacks what a solver reads.
-The last of these gives the answer of a start only when no finding of the compile stops a run. Where
-one does, the answer is a result with `pending` null and `refused` as `R-PENDING-4` and
-`R-PENDING-5` say.
+The last of these gives the answer of a start only when the compile lowered the site and none of its
+findings stops a run. Otherwise the answer is a result with `pending` null and `refused` as
+`R-PENDING-4` says.
 
 `R-PENDING-2`. `pending` holds each element that a run would start a job for, in the order the run
 would start them, by the rules of the run. An element that waits only on another one is among them,
@@ -79,12 +79,12 @@ the elements then have no order. A site with an error that stops its compile bef
 as a `cells` block outside the bounds, a view outside the bounds or overlapping protections, has the
 findings of that run in `refused` and `pending` null.
 
-`R-PENDING-5`. When the session has no stored files selected, a compile binds the site and lowers
-nothing, so what is pending is not known. `pending` is then null, and `refused` is empty even where
-the site has findings that would refuse a run, since a run could not start without stored files
-either. The site's findings reach the client as diagnostics. The same holds for `pending` when a
-compile stops before it lowers, as it does for a snapshot of another dimension, and `refused` then
-holds the findings a run would refuse with.
+`R-PENDING-5`. When the session does not have both stored files selected, a compile binds the site
+and lowers nothing, so what is pending is not known. `pending` is then null, and `refused` holds the
+findings a run of the same selection would refuse with. An empty `refused` beside a null `pending`
+does not mean that a run would solve anything, since a run that lowers nothing finds nothing to
+solve. The same holds when a compile stops before it lowers, as it does for a snapshot of another
+dimension.
 
 `R-PENDING-6`. The answer is of the retained snapshot, the text of open buffers included, and
 `snapshot` names it. A run reads the saved site, so a client saves its buffers first. A later
@@ -93,7 +93,9 @@ as diagnostics and not here.
 
 `R-PENDING-7`. The request starts no job, allocates no ownership file and leaves every file of the
 site as it was. It checks the solver stores as a run does, which only reads them. Requests at one
-snapshot, with no file of the site changed between them, give the same bytes. When a file of the
+snapshot, with the same stored files selected and no file of the site changed between them, give the
+same bytes. A `snapshot` covers the content of each selected file that could be read, so selecting a
+file that does not exist can change the answer and not the `snapshot`. When a file of the
 site or of a solver store cannot be read, the answer is the error -32803 `Listing failed` with
 `data.reason` `io`, and a job that is running goes on.
 
