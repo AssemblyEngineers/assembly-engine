@@ -2,6 +2,7 @@ package org.assemblyengine.engine.language.explain;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -11,10 +12,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCatalog;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.Explanation;
@@ -877,42 +880,88 @@ final class SourceExplanations {
             + " `.ae/components/`. If you did not mean to use it, remove it from `uses`.");
   }
 
-  /// `AE2490`: a name in `allows` that no element has. The finding names the protection, so the
-  /// name at fault is read from the token the finding is at.
+  /// `AE2490`: a name in `allows` that no element has. It may be misspelled or its element gone,
+  /// and changing it to another element's name lets that element write in the box, so no fix is
+  /// preferred. The finding names the protection, so the name at fault is read from the token the
+  /// finding is at.
   static void allowedElement(Explainer explainer, Draft draft, Located at) {
     if (draft.finding().cause() != Cause.UNKNOWN_ELEMENT
         || at.block().isEmpty()
+        || at.member().isEmpty()
         || at.token().isEmpty()) return;
     Token token = at.token().orElseThrow();
     String name = token.spelling();
-    String block = Explainer.label(at.block().orElseThrow());
-    Optional<String> near = Near.single(name, explainer.declarations().keySet());
+    List<Token> list = at.member().orElseThrow().value();
     draft
         .summary(
-            block
+            Explainer.label(at.block().orElseThrow())
                 + " lets `"
                 + name
-                + "` through, but no design file declares an element of that name.")
+                + "` through, but no design file declares an element of that name. The name may be"
+                + " misspelled, or the element may be gone.")
         .fact("element", name);
-    if (near.isPresent()) {
-      String fixed = near.orElseThrow();
-      draft
-          .summary(
-              block
-                  + " lets `"
-                  + name
-                  + "` through, which no design file declares. Did you mean `"
-                  + fixed
-                  + "`?")
-          .fix(
-              new Explanation.Fix(
-                  "Change `" + name + "` to `" + fixed + "`",
-                  "The element `" + fixed + "` may write in the protection's box.",
-                  List.of(
-                      new Explanation.Edit(
-                          Explainer.range(at.path(), token.start(), token.end()), fixed)),
-                  true));
+
+    var unlisted = new LinkedHashSet<>(explainer.declarations().keySet());
+    // A name written as a string is in the list too, and proposing it would repeat it.
+    list.forEach(item -> unlisted.remove(item.spelling().replace("\"", "")));
+    Optional<String> near = Near.single(name, unlisted);
+    near.ifPresent(other -> renamedAllowance(draft, at.path(), token, other));
+    removedAllowance(draft, at.path(), list, token);
+    if (near.isEmpty()) {
+      draft.step(FindingCatalog.entry(draft.finding().code()).orElseThrow().remedy());
     }
+  }
+
+  /// Offers the other element's name in place of the written one, saying what the change lets it
+  /// do.
+  private static void renamedAllowance(Draft draft, String path, Token name, String other) {
+    String title = "Change `" + name.spelling() + "` to `" + other + "`";
+    draft
+        .step(
+            "If `"
+                + other
+                + "` is the element meant, change the name to it, which lets `"
+                + other
+                + "` write in the protection's box.")
+        .fix(
+            new Explanation.Fix(
+                title,
+                "The element `" + other + "`, which the list does not name, may write in the box.",
+                List.of(
+                    new Explanation.Edit(Explainer.range(path, name.start(), name.end()), other)),
+                false));
+  }
+
+  /// Offers to take the name and one comma beside it out of the list. Only those two tokens go, so
+  /// the comments and line breaks around them stay and the list still parses. The removal of an
+  /// only name is left to the reader, since an empty list is refused.
+  private static void removedAllowance(Draft draft, String path, List<Token> list, Token name) {
+    int index = list.indexOf(name);
+    Token before = list.get(index - 1);
+    Token after = list.get(index + 1);
+    if (before.spelling().equals("[") && after.spelling().equals("]")) {
+      draft.step(
+          "`"
+              + name.spelling()
+              + "` is the only name, and `allows` cannot be empty. Name the element that may build"
+              + " there, remove `allows` so that nothing may, or remove the protection if it is not"
+              + " needed.");
+      return;
+    }
+
+    Token comma = after.spelling().equals(",") ? after : before;
+    draft
+        .step("If the element is gone, remove `" + name.spelling() + "` from `allows`.")
+        .fix(
+            new Explanation.Fix(
+                "Remove `" + name.spelling() + "` from `allows`",
+                "No element gains or loses a way into the protection's box.",
+                Stream.of(name, comma)
+                    .sorted(Comparator.comparingInt(Token::start))
+                    .map(gone ->
+                        new Explanation.Edit(Explainer.range(path, gone.start(), gone.end()), ""))
+                    .toList(),
+                false));
   }
 
   /// `AE2320` and `AE2470`: an `owns` or `downgrade` block that names no element.
