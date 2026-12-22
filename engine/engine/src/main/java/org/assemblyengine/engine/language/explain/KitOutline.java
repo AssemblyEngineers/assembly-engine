@@ -191,7 +191,9 @@ final class KitOutline {
     return Optional.of(new Braced(value.getFirst(), end, EditorSyntax.members(value, 1, limit)));
   }
 
-  /// The records that stand directly in a value that opens a list.
+  /// The records that stand directly in a value that opens a list, as the cells of a part do. A
+  /// cell holds no braces, so one whose braces are still open ends where the next one starts rather
+  /// than reading that one's keys as its own.
   List<Braced> records(List<Token> value) {
     var records = new ArrayList<Braced>();
     if (value.isEmpty() || !value.getFirst().spelling().equals("[")) return records;
@@ -199,9 +201,18 @@ final class KitOutline {
     for (int i = 1; i < value.size(); i++) {
       if (!value.get(i).spelling().equals("{")) continue;
       List<Token> rest = value.subList(i, value.size());
-      braced(rest).ifPresent(records::add);
       int close = EditorSyntax.closing(rest, 0);
-      i = close < 0 ? value.size() : i + close;
+      if (close >= 0) {
+        braced(rest).ifPresent(records::add);
+        i += close;
+        continue;
+      }
+
+      int next = 1;
+      while (next < rest.size() && !rest.get(next).spelling().equals("{")) next++;
+      int end = next < rest.size() ? rest.get(next).start() : document.source().length();
+      records.add(new Braced(rest.getFirst(), end, EditorSyntax.members(rest, 1, next)));
+      i += next - 1;
     }
 
     return records;

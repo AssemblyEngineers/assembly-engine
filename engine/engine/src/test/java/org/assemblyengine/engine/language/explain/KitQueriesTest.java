@@ -70,6 +70,15 @@ class KitQueriesTest {
   }
 
   @Test
+  void offersTheKeysOfACellThatIsStillOpenWithoutThoseOfTheNext() {
+    String next = "\n    { at = [0, 1, 0] role = rail }\n  ]\n}\n";
+    assertEquals(List.of("at", "role"), labels("part a {\n  cells = [\n    { |" + next));
+    assertEquals(List.of("at"), labels("part a {\n  cells = [\n    { a|" + next));
+    assertEquals(
+        List.of("role"), labels("part a {\n  cells = [\n    { at = [0, 0, 0] ro|" + next));
+  }
+
+  @Test
   void offersTheNamesOfTheKitWhereEachCanStand() {
     assertEquals(List.of("deck", "rail", "web"), labels(KIT.replace("d = deck", "d = |")));
     assertEquals(List.of("deck", "rail"), labels(KIT.replace("role = rail", "role = |")));
