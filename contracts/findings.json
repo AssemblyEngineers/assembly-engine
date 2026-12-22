@@ -129,10 +129,10 @@
     "owner": "kernel",
     "severity": "error",
     "downgradable": false,
-    "causes": ["malformed_path", "missing"],
+    "causes": ["malformed_path", "missing", "unreadable_kit"],
     "message": "The data file {name} cannot be used: {cause}.",
-    "remedy": "Name a regular file under the site's data directory by a path of lower case segments joined by slashes, each starting with a letter and holding letters, digits and underscores, with at most one dot and an extension, and leave out the data directory itself: the path roads/curve.txt names data/roads/curve.txt.",
-    "explanation": "A raw data member names a file whose bytes the lowerer reads and the model hash covers. malformed_path means the path is not made of Name segments with optional extensions. missing means the path does not identify a regular data file under the owning site or library's data directory. A directory, a link in the path, and the site's private data/stores namespace are not raw inputs. The finding names the path as written and is placed at the opening quote of the member's string.",
+    "remedy": "Name a regular file under the site's data directory by a path of lower case segments joined by slashes, each starting with a letter and holding letters, digits and underscores, with at most one dot and an extension, and leave out the data directory itself: the path roads/curve.txt names data/roads/curve.txt. For unreadable_kit, fix the findings in the kit.",
+    "explanation": "A raw data member names a file whose bytes the lowerer reads and the model hash covers. malformed_path means the path is not made of Name segments with optional extensions. missing means the path does not identify a regular data file under the owning site or library's data directory. A directory, a link in the path, and the site's private data/stores namespace are not raw inputs. unreadable_kit means the file is a kit, a file whose name ends in .aekit, and has findings of its own, which are reported in the kit. The finding names the path as written and is placed at the opening quote of the member's string.",
     "example": "road curve {\n  profile = \"roads/curve.txt\"\n}\n"
   },
   "AE2341": {

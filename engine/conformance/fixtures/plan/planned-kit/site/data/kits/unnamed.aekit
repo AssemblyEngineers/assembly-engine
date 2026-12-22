@@ -1,0 +1,17 @@
+kit plain {
+  version = 1
+  roles = {
+    deck = "minecraft:stone"
+    edge = "minecraft:stone_bricks"
+    step = "minecraft:oak_stairs[facing=up]"
+  }
+  legend = {
+    d = deck
+  }
+}
+
+section deck {
+  bay = 1
+  at = [1, 0]
+  rows = ["dxd"]
+}

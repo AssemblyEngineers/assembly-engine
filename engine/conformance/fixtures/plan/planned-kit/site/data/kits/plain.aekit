@@ -1,0 +1,26 @@
+brace web {
+  flat = "minecraft:stone"
+  gentle = "minecraft:stone"
+  diagonal = "minecraft:oak_stairs[facing=east]"
+  steep = "minecraft:stone"
+}
+
+kit plain {
+  version = 1
+  roles = {
+    deck = "minecraft:stone"
+  }
+  legend = {
+    d = deck
+    w = web
+  }
+}
+
+section deck {
+  bay = 1
+  at = [1, 0]
+  rows = [
+    "ddd",
+    ".w."
+  ]
+}

@@ -202,10 +202,30 @@ so a component ships a kit in a library too, not as a resource of its jar. A mem
 file by those path rules, which look under the `data/` of the site or library whose design file
 names it.
 
+## Kits a site names
+
+`R-KIT-22`. A compile of a site reads each kit the site names: each file whose name ends in `.aekit`
+that a raw data member of a bound element names, an element of a locked library included. It reads
+the file once, however many members name it, and judges it against the registry the site is compiled
+with. A kit that no member names is not read. A kit without a finding changes nothing about the
+plan: the member still gives the lowerer the bytes, and `data_files` and the model hash hold the
+file as they hold any other data file.
+
+`R-KIT-23`. A kit with a finding refuses the site before any element is lowered, as a finding of
+binding does, so nothing is planned and no solver starts. The kit's findings are placed in the kit,
+at its path relative to the site. Each member that names the kit also has `AE2340`
+`unreadable_kit`, placed at the member's string and naming the path as written, which is what leads
+from the kit to the elements that need it. The findings are in ascending order of path in code point
+order, and those of one file are in the order of `R-KIT-19`.
+
+`R-KIT-24`. Kits are read once every member is bound. A site with a finding of an earlier stage has
+those findings and none of its kits'.
+
 ## Cases
 
 `R-KIT-2`, `R-KIT-11`, `R-KIT-13`, `R-KIT-14` and `R-KIT-18` say how a kit is used once it is read,
-so no case here shows them.
+so no case here shows them. `R-KIT-22` to `R-KIT-24` need a site, and the plan fixtures `planned-kit`,
+`refused-kit` and `refused-kit-unbound` show them.
 
 | Case | Requirements | What it shows |
 |---|---|---|

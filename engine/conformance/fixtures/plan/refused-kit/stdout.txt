@@ -1,0 +1,5 @@
+AE2601 unlisted_block at data/kits/plain.aekit:5:12: The block minecraft:stone_bricks cannot be used in a kit: unlisted_block.
+AE2601 invalid_state at data/kits/plain.aekit:6:12: The block minecraft:oak_stairs[facing=up] cannot be used in a kit: invalid_state.
+AE2602 undeclared_letter at data/kits/plain.aekit:16:13: The kit does not declare x: undeclared_letter.
+AE2340 unreadable_kit at reader.ae:6:10: The data file kits/plain.aekit cannot be used: unreadable_kit.
+AE2340 unreadable_kit at slate.ae:6:10: The data file kits/plain.aekit cannot be used: unreadable_kit.

@@ -1,0 +1,1 @@
+A `reader` element names a kit that has no finding, so the kit is a data file like any other: the lowerer gets its bytes, whose first is `b`, and the plan lists it in `data_files`. The site also holds a kit with findings that no member names, which is not read (`R-KIT-22`).

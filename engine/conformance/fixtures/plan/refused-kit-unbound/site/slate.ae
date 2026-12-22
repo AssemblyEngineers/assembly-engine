@@ -1,0 +1,7 @@
+reader slate {
+  at = {
+    min = [6, 0, 2]
+    max = [7, 0, 2]
+  }
+  data = "kits/absent.aekit"
+}
