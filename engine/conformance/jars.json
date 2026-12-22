@@ -2304,6 +2304,15 @@
       ],
       "compiler": "release25"
     },
+    "reports/piers/engine/fixture.piers": {
+      "sources": [
+        "engine/conformance/fixtures/reports/piers/sources/fixture.piers"
+      ],
+      "classpath": [
+        "extension-api"
+      ],
+      "compiler": "release25"
+    },
     "rules/base/engine/fixture.rules": {
       "sources": [
         "engine/conformance/fixtures/rules/base/sources/fixture.rules"
@@ -25477,6 +25486,104 @@
       ],
       "comment": ""
     },
+    "reports/piers/fixture.piers/95c64c119ac0": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/reports/piers/fixture.piers/component.json"
+          },
+          "metadata": {
+            "madeBy": 10,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/piers/Entry.class",
+          "data": {
+            "class": {
+              "unit": "reports/piers/engine/fixture.piers",
+              "path": "fixture/piers/Entry.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 10,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/piers/Pier.class",
+          "data": {
+            "class": {
+              "unit": "reports/piers/engine/fixture.piers",
+              "path": "fixture/piers/Pier.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 10,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/piers/Water.class",
+          "data": {
+            "class": {
+              "unit": "reports/piers/engine/fixture.piers",
+              "path": "fixture/piers/Water.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 10,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        }
+      ],
+      "comment": ""
+    },
     "rules/base/fixture.rules/92c2f6276b57": {
       "entries": [
         {
@@ -31074,6 +31181,12 @@
       "case": "reports/planned",
       "archive": "reports/base/fixture.reports/55e8a376edd6",
       "sha256": "55e8a376edd6be002efdf4807a381a3f53a471a2e1d58dde17ed97fd9fc56b39"
+    },
+    {
+      "path": "reports/piers/site/.ae/components/95c64c119ac0743b672dcd62697d5d51f3b6099c8c0c6ffce996d9d0ea30da1d.jar",
+      "case": "reports/piers",
+      "archive": "reports/piers/fixture.piers/95c64c119ac0",
+      "sha256": "95c64c119ac0743b672dcd62697d5d51f3b6099c8c0c6ffce996d9d0ea30da1d"
     },
     {
       "path": "rules/base/site/.ae/components/92c2f6276b57c4ac8eeb156a46ab70c9fdf9ba4dee71309deb7d1b29fe610189.jar",

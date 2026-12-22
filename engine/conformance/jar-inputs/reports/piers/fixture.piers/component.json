@@ -1,0 +1,7 @@
+{
+  "id": "fixture.piers",
+  "api": "0.5.24",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.piers.Entry"
+}

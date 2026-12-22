@@ -30,6 +30,27 @@ Its `component.json` has the API level `0.5.0`, since it calls `Registry.report`
 for it against the snapshot `bda5` and the dump `505d`, without the `ir/` directory. The render
 cases start from it.
 
+`piers/site/` is a second site `yard` with the same bounds, for the cases about the blocks a plan
+replaces:
+
+- `site.ae`, which uses `fixture.piers`;
+- `ae.lock`, which locks the component `fixture.piers` alone, and its jar at
+  `.ae/components/<digest>.jar`;
+- at `.ae/snapshots/` the stored snapshot `e33c...`, whose one chunk at the origin is bedrock at
+  y -64, stone from y -63 to -2, at y -1 water in the rows z 0 to 3 and stone in the rows z 4 to
+  15, and air above;
+- at `.ae/registry/` the stored registry dump `4b69...` of the plan fixtures, which lists water;
+- `.ae/protections.json`, which holds no protection.
+
+`piers/sources/fixture.piers/` is the Java source of the classes in its jar, which no plan reads.
+The jar is laid out and compiled as that of `fixture.reports` is, with the classes `Entry`, `Pier`
+and `Water` of the package `fixture.piers`. Its `component.json` has the API level `0.5.24`, since
+its contributor reads the replaced cells (`R-REPORT-9`). `fixture.piers` registers the role
+`piers:body`, of class `body`, and the element kind `pier`, which has the one member `at`, a box,
+sets that box to `minecraft:stone` and has the contributor `water`. That contributor's report on an
+element is an object whose `water` counts the cells of `minecraft:water` among the replaced cells,
+and its file is `reports/piers.water.json`.
+
 ## The component
 
 `fixture.reports` registers the role `reports:body`, of class `body`, and these element kinds,
@@ -74,4 +95,6 @@ payload is left out, as it is in `planned`. The world as it is while the plan is
 
 A case of the plan fixtures names the `base` site as its `base.txt`, adds its design files, and
 plans it against the snapshot `bda5` and the registry dump `505d`. A case of the render fixtures
-names the `planned` site.
+names the `planned` site. The plan cases `report-replaced-water` (`R-REPORT-9` to `R-REPORT-11`)
+and `report-replaced-none` (`R-REPORT-10` to `R-REPORT-12`) name the `piers` site instead, and plan
+it against the snapshot `e33c` and the registry dump `4b69`.
