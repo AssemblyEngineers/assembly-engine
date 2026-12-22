@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
@@ -224,6 +225,48 @@ class SiteKitsTest {
           mode.name());
       assertTrue(result.lowered().isEmpty());
     }
+  }
+
+  @Test
+  void anEditorCompileWithNoSnapshotStillJudgesAKitBlockNoPackDescribes() throws Exception {
+    // The component of the lowering fixtures, whose `reader` kind takes a kit, and no block pack.
+    Path base = Path.of(System.getProperty("assembly.fixtureRoot"), "lowering", "base", "site");
+    try (var files = Files.walk(base)) {
+      for (Path file : files.filter(Files::isRegularFile).toList()) {
+        Path target = site.resolve(base.relativize(file).toString());
+        Files.createDirectories(target.getParent());
+        Files.copy(file, target);
+      }
+    }
+    copyStoredFiles("snapshot-store/registry-vanilla-stairs", "registry");
+    write(SHARED, SOUND.replace("minecraft:stone", "minecraft:oak_fence"));
+    write(
+        "reader.ae",
+        """
+        reader tablet {
+          at = {
+            min = [2, 0, 2]
+            max = [3, 0, 2]
+          }
+          data = "kits/shared.aekit"
+        }
+        """);
+
+    var result =
+        new Engine(site)
+            .compileForEditor(
+                new EditorInputs(Optional.empty(), Optional.of(new DigestPrefix("2798"))),
+                Map.of());
+
+    var expected =
+        new Finding.Named(
+            Code.KIT_BLOCK,
+            Cause.UNDESCRIBED_STATE,
+            new Place.Position(SHARED, 3, 20),
+            "minecraft:oak_fence");
+    List<Finding> findings =
+        result.findings().stream().map(EditorResult.Diagnostic::finding).toList();
+    assertTrue(findings.contains(expected), findings.toString());
   }
 
   @Test

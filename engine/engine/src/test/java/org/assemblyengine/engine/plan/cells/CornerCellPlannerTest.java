@@ -38,6 +38,9 @@ class CornerCellPlannerTest {
 
   private static final String BIRCH = "minecraft:birch_stairs";
 
+  // A stair whose family names its corner properties and values differently.
+  private static final String ODD = "test:odd_stairs";
+
   private static final String LADDER = "minecraft:ladder";
 
   private static final String FENCE = "minecraft:oak_fence";
@@ -46,6 +49,9 @@ class CornerCellPlannerTest {
 
   private static final List<String> SHAPES =
       List.of("straight", "inner_left", "inner_right", "outer_left", "outer_right");
+
+  private static final List<String> ODD_FORMS =
+      List.of("flat", "in_left", "in_right", "out_left", "out_right");
 
   private static final Position AT = new Position(5, 1, 5);
 
@@ -78,6 +84,12 @@ class CornerCellPlannerTest {
     var blocks = new LinkedHashMap<>(sturdy().blocks());
     blocks.put(OAK, RegistryFixtures.family(stair(shapes), faces()));
     blocks.put(BIRCH, RegistryFixtures.family(stair(shapes), faces()));
+    blocks.put(
+        ODD,
+        RegistryFixtures.family(
+            new Registry.States(
+                Map.of("toward", FACINGS, "level", List.of("bottom", "top"), "form", ODD_FORMS),
+                Map.of("toward", "north", "level", "bottom", "form", "flat"))));
     blocks.put(
         LADDER,
         RegistryFixtures.family(
@@ -127,6 +139,22 @@ class CornerCellPlannerTest {
     return family(block, writes, behavior);
   }
 
+  private static Family odd() {
+    var corner =
+        new Corner(
+            "form", "toward", "level", "flat", "in_left", "in_right", "out_left", "out_right");
+    var writes =
+        new Family.Writes(
+            Optional.empty(),
+            new Mask(List.of("form"), List.of(), List.of()),
+            List.of(),
+            List.of());
+    var behavior =
+        new Family.Behavior(
+            new TreeMap<>(), Optional.empty(), Optional.empty(), false, Optional.of(corner));
+    return family(ODD, writes, behavior);
+  }
+
   private static Map<String, Family> stairs() {
     var rules = new TreeMap<String, Connection>();
     rules.put(
@@ -136,7 +164,8 @@ class CornerCellPlannerTest {
             "true",
             "false",
             List.of(any(FENCE), new Connection.Neighbor.Sturdy(Registry.Direction.WEST))));
-    return Map.of(OAK, cornered(OAK), BIRCH, cornered(BIRCH), FENCE, family(FENCE, rules));
+    return Map.of(
+        OAK, cornered(OAK), BIRCH, cornered(BIRCH), ODD, odd(), FENCE, family(FENCE, rules));
   }
 
   private static Content of(String block, String facing, String half) {
@@ -246,6 +275,33 @@ class CornerCellPlannerTest {
     assertEquals("straight", shape(AT, "north", Map.of(front, stairFacing("north"))));
     assertEquals("straight", shape(AT, "north", Map.of(front, stairFacing("south"))));
     assertEquals("outer_left", shape(AT, "north", Map.of(front, of(BIRCH, "west", "bottom"))));
+  }
+
+  @Test
+  void onlyAStairThatFacesAlongTheRunInTheSameHalfKeepsTheCornerOut() {
+    // In front a stair turns west. The stair east of the block faces another way.
+    assertEquals(
+        "outer_left",
+        shape(AT, "north", Map.of(north(AT), stairFacing("west"), east(AT), stairFacing("east"))));
+    // It faces the way the block does, in the other half.
+    assertEquals(
+        "outer_left",
+        shape(
+            AT,
+            "north",
+            Map.of(north(AT), stairFacing("west"), east(AT), of(OAK, "north", "top"))));
+  }
+
+  @Test
+  void eachStairIsReadByThePropertiesItsOwnFamilyNames() {
+    var front = new Content.Plain(ODD, Map.of("toward", "west", "level", "bottom", "form", "flat"));
+    assertEquals("outer_left", shape(AT, "north", Map.of(north(AT), front)));
+
+    var cells =
+        Map.of(AT, owned("run", ODD, Map.of("toward", "north", "level", "bottom", "form", "flat")));
+    var snapshot = holding(Map.of(north(AT), stairFacing("west")));
+    assertEquals(
+        "out_left", planned(registry(SHAPES), snapshot, cells).get(AT).properties().get("form"));
   }
 
   @Test

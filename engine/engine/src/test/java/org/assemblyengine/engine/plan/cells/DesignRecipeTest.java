@@ -24,10 +24,13 @@ import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.compose.PartPayloads;
 import org.assemblyengine.engine.plan.core.Connection;
+import org.assemblyengine.engine.plan.core.Corner;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
 import org.assemblyengine.engine.plan.core.Post;
+import org.assemblyengine.engine.registry.Family;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.sync.protocol.RegistryFixtures;
 import org.assemblyengine.world.physics.Physics;
@@ -271,6 +274,109 @@ class DesignRecipeTest {
     var restored = roundTrip((DesignRecipe) planned.design());
     assertEquals(
         "true", ((DesignCells.Owned) restored.get().runs().getFirst()).properties().get("west"));
+  }
+
+  @Test
+  void aCapturedRecipeKeepsTheCornersAndTheCoveredValues() {
+    var stair = new Position(3, 0, 3);
+    var wall = new Position(8, 0, 3);
+    var north = Map.of("facing", "north", "half", "bottom", "shape", "straight");
+    var west = Map.of("facing", "west", "half", "bottom", "shape", "straight");
+    var cells =
+        CellPlannerFixtures.composed(
+            "run",
+            Map.of(
+                stair,
+                CellPlannerFixtures.owned("run", "test:stairs", north),
+                new Position(3, 0, 2),
+                CellPlannerFixtures.owned("run", "test:stairs", west),
+                wall,
+                CellPlannerFixtures.owned("run", "test:wall", Map.of("east", "none")),
+                new Position(9, 0, 3),
+                CellPlannerFixtures.owned("run", "minecraft:stone", Map.of()),
+                new Position(8, 1, 3),
+                CellPlannerFixtures.owned("run", "minecraft:stone", Map.of())));
+    var site =
+        new Site(
+            "minecraft:overworld",
+            PlanData.BOUNDS,
+            List.of(),
+            List.of(cells.element()),
+            List.of(),
+            List.of());
+    var planned =
+        designed(
+            site,
+            PlanData.airChunk(),
+            stairsAndWall(),
+            Map.of("test:stairs", cornered(), "test:wall", coveringWall()),
+            List.of(cells));
+
+    var runs = ((DesignRecipe) planned.design()).design().get().runs();
+
+    assertEquals("outer_left", propertiesAt(runs, stair).get("shape"));
+    assertEquals("tall", propertiesAt(runs, wall).get("east"));
+  }
+
+  private static Registry stairsAndWall() {
+    var blocks = new LinkedHashMap<>(CellPlannerFixtures.sturdy().blocks());
+    var sides = List.of("north", "south", "west", "east");
+    var shapes = List.of("straight", "inner_left", "inner_right", "outer_left", "outer_right");
+    blocks.put(
+        "test:stairs",
+        RegistryFixtures.family(
+            new Registry.States(
+                Map.of("facing", sides, "half", List.of("bottom", "top"), "shape", shapes),
+                Map.of("facing", "north", "half", "bottom", "shape", "straight"))));
+    blocks.put(
+        "test:wall",
+        RegistryFixtures.family(
+            new Registry.States(
+                Map.of("east", List.of("none", "low", "tall")), Map.of("east", "none"))));
+    return new Registry("1.20.1", Map.of("minecraft", "1.20.1", "test", "1"), blocks);
+  }
+
+  private static Family cornered() {
+    var corner =
+        new Corner(
+            "shape",
+            "facing",
+            "half",
+            "straight",
+            "inner_left",
+            "inner_right",
+            "outer_left",
+            "outer_right");
+    var writes =
+        new Family.Writes(
+            Optional.empty(),
+            new Mask(List.of("shape"), List.of(), List.of()),
+            List.of(),
+            List.of());
+    var behavior =
+        new Family.Behavior(
+            new TreeMap<>(), Optional.empty(), Optional.empty(), false, Optional.of(corner));
+    return CellPlannerFixtures.family("test:stairs", writes, behavior);
+  }
+
+  private static Family coveringWall() {
+    var rule =
+        new Connection(
+            Registry.Direction.EAST,
+            "low",
+            "none",
+            List.of(CellPlannerFixtures.any("minecraft:stone")),
+            Optional.of("tall"));
+    return CellPlannerFixtures.family("test:wall", Map.of("east", rule));
+  }
+
+  private static Map<String, String> propertiesAt(List<DesignCells.Run> runs, Position at) {
+    return runs.stream()
+        .map(DesignCells.Owned.class::cast)
+        .filter(run -> run.x() == at.x() && run.y() == at.y() && run.z() == at.z())
+        .findFirst()
+        .orElseThrow()
+        .properties();
   }
 
   @Test
