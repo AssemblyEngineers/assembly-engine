@@ -116,14 +116,26 @@ final class SettingElements {
     };
   }
 
-  /// Whether an extension element that is in the plan has a block of its own there: a cell it owns
-  /// that holds a block it sets, other than air, or a cell that a guard of it leaves as it stands
-  /// and no other element sets.
+  /// Whether an extension element that is in the plan has a block of its own there: a cell it has,
+  /// one it owns or one a guard of it leaves, that holds a block other than air. It stops at the
+  /// first such cell.
   boolean builds(Lowered.Composed element, Set<String> held) {
     return element.cells().entrySet().stream()
             .anyMatch(set -> holds(element, set.getKey(), set.getValue().block(), held))
-        || element.guardedFill().skipped().stream()
-            .anyMatch(at -> !element.cells().containsKey(at) && contentAt(at).isEmpty());
+        || element.guardedFill().guards().stream()
+            .anyMatch(guard ->
+                Boxes.cells(guard.box()).anyMatch(at -> leaves(element, at, guard.block())));
+  }
+
+  /// Whether the element has a cell of the box of a guarded solid of the block because the solid
+  /// leaves it as it stands: none of the element's cells, set to no other block and in no conflict.
+  /// A solid of air leaves none. The cells a plan filled answer this the same once it is applied,
+  /// when the guard skips them.
+  boolean leaves(Lowered.Composed element, Position at, String block) {
+    return !block.equals(AIR)
+        && !element.cells().containsKey(at)
+        && !(composition.shared().get(at) instanceof Outcome.Conflict)
+        && contentAt(at).map(content -> content.block().equals(block)).orElse(true);
   }
 
   /// Whether the cell holds, once the elements are composed, the block the element sets it to,

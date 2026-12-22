@@ -317,16 +317,18 @@ public sealed interface Form {
   /// Says that the element's cells inside a box stand on nothing of their own, so another element
   /// has to carry them. It sets no cell and takes none from another form.
   ///
-  /// The box must hold at least one cell that the element's other forms set, counted before an
-  /// `owns` block drops any role, or one that a [GuardedSolid] of the element would fill, whatever
-  /// stands there. Otherwise the element is refused. An element that sets a cell outside the site
-  /// is not judged for this, and the forms a solver lowers need not be all of an element's, so a
-  /// span among them is not judged either.
+  /// The box must hold at least one cell that the element's forms can set, counted before an `owns`
+  /// block drops any role: a [Solid], a [Clear], a [GuardedSolid], [Columns] and a [Removal] can
+  /// set every cell of their box, whatever stands there, and the other forms the cells they give. A
+  /// box that holds none is a mistake of the lowerer, which the plan reports and no `downgrade`
+  /// block lifts.
   ///
-  /// In the plan, each cell of the box that the element sets and owns, alone or with another
-  /// element, must lie in the box of a [Carrier] that names the element. The plan reports the cells
-  /// that do not, once for each label, so boxes with one label are one stretch and their order
-  /// changes nothing.
+  /// In the plan, each cell of the box that the element has must lie in the box of a [Carrier] that
+  /// names the element. It has the cells its forms set and it owns, alone or with another element,
+  /// and those a [GuardedSolid] of it leaves as they stand, when the solid's block is not air, no
+  /// other form or element sets the cell to another block and no elements conflict over it. The
+  /// plan reports the cells that no carrier holds, once for each label, so boxes with one label are
+  /// one stretch and their order changes nothing.
   ///
   /// Decide where the element needs carrying from its solved data or its members, never from what
   /// stands in the world. Deleting an element from a design releases its cells and leaves their
@@ -360,11 +362,11 @@ public sealed interface Form {
   /// another form, and the named element reads nothing from it.
   ///
   /// The cells of the named element's spans that lie in the box are carried, as long as this
-  /// element is in the plan and has a block of its own there: a cell that holds a block other than
-  /// air from one of its forms, or one that a [GuardedSolid] of it leaves as it stands. So an
-  /// element that only clears cells, one whose `owns` block drops every part it builds and one
-  /// whose every block another element replaces carry nothing. An element does not carry itself,
-  /// and a name that no element of the site has carries nothing.
+  /// element is in the plan and has a block of its own there: a cell it has, as [Span] says, that
+  /// holds a block other than air. So an element that only clears cells, by a [GuardedSolid] of air
+  /// too, one whose `owns` block drops every part it builds and one whose every block another
+  /// element replaces carry nothing. An element does not carry itself, and a name that no element
+  /// of the site has carries nothing.
   ///
   /// Decide what the element carries from its solved data or its members, never from what stands in
   /// the world, which can still hold the blocks of an element that the design no longer has.

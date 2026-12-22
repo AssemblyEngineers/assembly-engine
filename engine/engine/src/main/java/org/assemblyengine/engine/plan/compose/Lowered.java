@@ -15,6 +15,7 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Finding.Propagation;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 
 /// What one extension element lowered to: the causes it was refused for, or the cells it sets.
@@ -97,32 +98,39 @@ public sealed interface Lowered permits Lowered.Unresolved, Lowered.Composed {
     }
   }
 
-  /// Whether retained guarded fills saw uncaptured content, and the cells where they left a known
-  /// block as it stands, from the bottom up.
-  record GuardedFill(boolean unknown, SortedSet<Position> skipped) {
-    /// No guarded fill found unknown content or a known block it could not replace.
-    public static final GuardedFill NONE = new GuardedFill(false, Collections.emptySortedSet());
+  /// The box of a retained guarded solid and the block it fills with.
+  record Guard(Box box, String block) {}
 
-    /// Copies the cells in their order.
+  /// What the retained guarded fills found: uncaptured content, a known block they left as it
+  /// stands, and their boxes. No position is kept, since a cell of a guard's box that the element's
+  /// cells do not hold is one the guard skipped.
+  record GuardedFill(boolean unknown, boolean skipped, List<Guard> guards) {
+    /// No guarded fill found unknown content or a known block it could not replace.
+    public static final GuardedFill NONE = new GuardedFill(false, false, List.of());
+
+    /// Copies the list.
     public GuardedFill {
-      skipped = Collections.unmodifiableSortedSet(new TreeSet<>(skipped));
+      guards = List.copyOf(guards);
     }
   }
 
   /// The spans and carriers among an element's forms, which set no cell and which the plan judges
-  /// against the cells of every element.
-  record Carrying(List<Form.Span> spans, List<Form.Carrier> carriers) {
+  /// against the cells of every element, and the labels of the spans with a box that holds no cell
+  /// the forms can set.
+  record Carrying(List<Form.Span> spans, List<Form.Carrier> carriers, SortedSet<String> empty) {
     /// No span and no carrier.
-    public static final Carrying NONE = new Carrying(List.of(), List.of());
+    public static final Carrying NONE =
+        new Carrying(List.of(), List.of(), Collections.emptySortedSet());
 
-    /// Copies the lists.
+    /// Copies the lists and the labels.
     public Carrying {
       spans = List.copyOf(spans);
       carriers = List.copyOf(carriers);
+      empty = Collections.unmodifiableSortedSet(new TreeSet<>(empty));
     }
 
-    /// The spans and carriers of the forms, in their order.
-    public static Carrying of(List<Form> forms) {
+    /// The spans and carriers of the forms, in their order, with the labels of the empty spans.
+    public static Carrying of(List<Form> forms, SortedSet<String> empty) {
       var spans = new ArrayList<Form.Span>();
       var carriers = new ArrayList<Form.Carrier>();
       for (Form form : forms) {
@@ -133,7 +141,7 @@ public sealed interface Lowered permits Lowered.Unresolved, Lowered.Composed {
         }
       }
 
-      return new Carrying(spans, carriers);
+      return new Carrying(spans, carriers, empty);
     }
   }
 

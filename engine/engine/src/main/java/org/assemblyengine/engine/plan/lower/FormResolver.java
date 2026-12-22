@@ -21,6 +21,8 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.plan.compose.Lowered.Carrying;
+import org.assemblyengine.engine.plan.compose.Lowered.Guard;
 import org.assemblyengine.engine.plan.compose.Lowered.GuardedFill;
 import org.assemblyengine.engine.plan.lower.CellGeometry.Seams;
 import org.assemblyengine.engine.plan.lower.CellGeometry.SlotPoints;
@@ -114,10 +116,10 @@ final class FormResolver {
     private boolean outside;
     private boolean seamOutside;
     private boolean unknownFill;
-    // The cells a guard left as they stand.
-    private final SortedSet<Position> skipped = new TreeSet<>(BOTTOM_UP);
-    // The cells of given positions that lie outside the site, and whether a form that leaves the
-    // site or reads what the snapshot lacks gave the pass no cells to list. Only spans ask.
+    private boolean skippedFill;
+    private final List<Guard> guards = new ArrayList<>();
+    // The cells of given positions that lie outside the site, and whether a sweep that leaves the
+    // site gave the pass none of its cells. Only spans ask.
     private final SortedSet<Position> beyond = new TreeSet<>(BOTTOM_UP);
     private boolean unlisted;
 
@@ -152,14 +154,12 @@ final class FormResolver {
       if (causes.isEmpty()) {
         terminals();
       }
-      // `span_outside` comes after every other cause, the two of a terminal included.
-      if (causes.isEmpty()) {
-        spans();
-      }
+      // An element with a cause sets no cell, so nothing judges its spans or counts its carriers.
+      Carrying carrying = causes.isEmpty() ? Carrying.of(forms, emptySpans()) : Carrying.NONE;
 
       GuardedFill guardedFill =
-          unknownFill || !skipped.isEmpty()
-              ? new GuardedFill(unknownFill, skipped)
+          unknownFill || skippedFill
+              ? new GuardedFill(unknownFill, skippedFill, guards)
               : GuardedFill.NONE;
       return new Formed(
           Collections.unmodifiableSortedSet(causes),
@@ -170,7 +170,8 @@ final class FormResolver {
           Collections.unmodifiableList(reads),
           Collections.unmodifiableSortedSet(seams),
           seamOutside,
-          guardedFill);
+          guardedFill,
+          carrying);
     }
 
     /// Applies the role filter before adding the form's contributions.
@@ -236,46 +237,45 @@ final class FormResolver {
       }
     }
 
-    /// Records `span_outside` when the box of a span holds no cell the forms set, counted before
-    /// the role filter, and none that a guard would fill. An element that sets a cell outside the
-    /// site is not judged, since `AE5001` reports it and a form that leaves the site may have given
-    /// the pass none of its cells. Nothing is judged either while the forms' cells are not all
-    /// known. The cost follows the forms and their cells, never the volume of a span's box, which
-    /// may reach to the ends of the coordinates.
-    private void spans() {
+    /// The labels of the spans with a box that holds no cell the forms can set, counted before the
+    /// role filter. None are given for an element that sets a cell outside the site, which `AE5001`
+    /// reports, or with a sweep whose cells are not known because it leaves the site. The cost
+    /// follows the forms and their cells, never the volume of a span's box, which may reach to the
+    /// ends of the coordinates.
+    private SortedSet<String> emptySpans() {
+      var labels = new TreeSet<String>(CodePointOrder.INSTANCE);
       if (outside) {
-        return;
+        return labels;
       }
 
-      List<Box> boxes = new ArrayList<>();
+      List<Box> stated = statedBoxes();
+      var spans = new ArrayList<Form.Span>();
       for (Form form : forms) {
-        if (form instanceof Form.Span span) {
-          boxes.add(span.box());
+        if (form instanceof Form.Span span
+            && stated.stream().noneMatch(box -> Boxes.overlaps(box, span.box()))) {
+          spans.add(span);
         }
       }
-      List<Box> stated = statedBoxes();
-      List<Box> missed =
-          missed(boxes, highest.keySet()).stream()
-              .filter(box -> stated.stream().noneMatch(each -> Boxes.overlaps(box, each)))
-              .toList();
+      List<Form.Span> missed = missed(spans, highest.keySet());
       if (missed.isEmpty()) {
-        return;
+        return labels;
       }
 
-      // A span over cells of dropped roles alone is sound, so the forms are resolved again with
+      // A span over cells of dropped roles alone holds cells, so the forms are resolved again with
       // every role.
       var whole = new Pass(forms, named, content, _ -> true);
       whole.addAll();
-      var cells = new ArrayList<>(whole.highest.keySet());
-      cells.addAll(whole.beyond);
-      boolean known = !whole.unknownFill && !whole.unlisted;
-      if (known && !missed(missed, cells).isEmpty()) {
-        causes.add(Cause.SPAN_OUTSIDE);
+      if (!whole.unlisted) {
+        var cells = new ArrayList<>(whole.highest.keySet());
+        cells.addAll(whole.beyond);
+        missed(missed, cells).forEach(span -> labels.add(span.label()));
       }
+
+      return labels;
     }
 
-    /// The boxes of the solids, clears and guarded solids. Each states its cells outright, whatever
-    /// its role, wherever the bounds are and whatever stands under a guard.
+    /// The boxes of the forms that can set every cell of their box, whatever their role, wherever
+    /// the bounds are and whatever stands there.
     private List<Box> statedBoxes() {
       var stated = new ArrayList<Box>();
       for (Form form : forms) {
@@ -283,11 +283,11 @@ final class FormResolver {
           case Form.Solid solid -> stated.add(solid.box());
           case Form.GuardedSolid solid -> stated.add(solid.box());
           case Form.Clear clear -> stated.add(clear.box());
+          case Form.Columns columns -> stated.add(columns.box());
+          case Form.Removal removal -> stated.add(removal.box());
           case Form.Cells _,
               Form.Stamp _,
               Form.Sweep _,
-              Form.Columns _,
-              Form.Removal _,
               Form.Mark _,
               Form.Feature _,
               Form.Terminal _,
@@ -299,17 +299,17 @@ final class FormResolver {
       return stated;
     }
 
-    /// The boxes that hold none of the cells, which are distinct.
-    private static List<Box> missed(List<Box> boxes, Collection<Position> cells) {
-      if (boxes.isEmpty()) {
-        return boxes;
+    /// The spans whose box holds none of the cells, which are distinct.
+    private static List<Form.Span> missed(List<Form.Span> spans, Collection<Position> cells) {
+      if (spans.isEmpty()) {
+        return spans;
       }
 
       var tree = new CellTree(List.copyOf(cells));
-      return boxes.stream().filter(box -> !tree.any(box)).toList();
+      return spans.stream().filter(span -> !tree.any(span.box())).toList();
     }
 
-    /// Records that a form leaves the site, or cannot be laid as far as it goes, and gives none of
+    /// Records that a sweep leaves the site, or cannot be laid as far as it goes, and gives none of
     /// its cells.
     private void leaves() {
       outside = true;
@@ -524,7 +524,7 @@ final class FormResolver {
     private void variedSweep(Form.Sweep given, List<Position> corners, int index) {
       switch (VaryingSweep.lay(given, corners)) {
         case VaryingSweep.Laying.Refused refused -> causes.addAll(refused.causes());
-        case VaryingSweep.Laying.Beyond _ -> leaves();
+        case VaryingSweep.Laying.Beyond _ -> outside = true;
         case VaryingSweep.Laying.Laid laid -> variedCells(given, laid.sweep(), corners, index);
       }
     }
@@ -763,7 +763,7 @@ final class FormResolver {
     private void columns(Form.Columns columns, int index) {
       Box box = columns.box();
       if (!Boxes.contains(context.bounds(), box)) {
-        leaves();
+        outside = true;
         return;
       }
 
@@ -791,7 +791,6 @@ final class FormResolver {
         Optional<String> block = context.stored(at);
         if (block.isEmpty()) {
           causes.add(Cause.UNKNOWN_GROUND);
-          unlisted = true;
           break;
         }
 
@@ -835,6 +834,7 @@ final class FormResolver {
         return;
       }
 
+      guards.add(new Guard(box, solid.part().content().block()));
       var fill = new Contribution(Optional.of(solid.part()), index);
       eachCell(
           box.min(),
@@ -846,7 +846,7 @@ final class FormResolver {
             } else if (solid.over().contains(block.get())) {
               highest.merge(at, fill, HIGHEST);
             } else {
-              skipped.add(at);
+              skippedFill = true;
             }
           });
     }

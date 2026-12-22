@@ -20,7 +20,6 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.compose.Lowered;
-import org.assemblyengine.engine.plan.compose.Lowered.Carrying;
 import org.assemblyengine.engine.plan.compose.Lowered.Composed;
 import org.assemblyengine.engine.plan.compose.Lowered.SetCell;
 import org.assemblyengine.engine.plan.compose.Lowered.Unresolved;
@@ -33,7 +32,6 @@ import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.world.physics.GroundRead;
 import org.assemblyengine.world.physics.GroundScan;
-import org.jspecify.annotations.Nullable;
 
 /// Settles lowered forms in dependency order. Named anchors and part hosts determine the order of
 /// the first pass, which resolves candidates against the stored snapshot. The candidates expose
@@ -128,7 +126,7 @@ final class Settler {
 
     Settling settling = settle(dependencies);
     SortedSet<String> failed = failUnseen(settling, dependencies);
-    recheckComposed(settling, dependencies, failed);
+    recheckComposed(settling.lowered(), dependencies, settling.order(), failed);
     failDependentsOfFailed(settling, dependencies, failed);
 
     elements
@@ -325,28 +323,19 @@ final class Settler {
       return;
     }
 
-    Carrying carrying = Carrying.of(elements.given(name).forms().orElseThrow());
-    settling.lowered().put(name, composed(name, resolution, carrying));
-  }
-
-  /// What the element lowered to when it sets the cells of its resolution.
-  private Composed composed(String name, Resolution resolution, Carrying carrying) {
-    return new Composed(
-        elements.given(name).extension(),
-        resolution.cells(),
-        resolution.outside(),
-        resolution.seams(),
-        resolution.seamOutside(),
-        resolution.guardedFill(),
-        elements.bound(name).registration().isDataOnly(),
-        carrying);
-  }
-
-  /// Whether a span alone withholds the element's cells. That cause comes after every other, so a
-  /// later check judges the element as though it had its cells.
-  private static boolean refusedForASpan(@Nullable Lowered lowered) {
-    return lowered instanceof Unresolved unresolved
-        && unresolved.causes().contains(Cause.SPAN_OUTSIDE);
+    settling
+        .lowered()
+        .put(
+            name,
+            new Composed(
+                extension,
+                resolution.cells(),
+                resolution.outside(),
+                resolution.seams(),
+                resolution.seamOutside(),
+                resolution.guardedFill(),
+                elements.bound(name).registration().isDataOnly(),
+                resolution.carrying()));
   }
 
   /// Preserves the lowerer's refusal message for `refused`, or the setting and group name for
@@ -517,8 +506,7 @@ final class Settler {
   /// Rejects a settled element with `unseen_ground` when a setter outside its dependencies changes
   /// where its ground scan would stop. Traversing in settlement order lets a dependency's failure
   /// take precedence. A terminal failure takes precedence over `unseen_ground`, and the terminal's
-  /// element still contributes geometry to these checks. `unseen_ground` takes precedence over a
-  /// span's failure.
+  /// element still contributes geometry to these checks.
   ///
   /// @return the elements that failed
   private SortedSet<String> failUnseen(
@@ -528,11 +516,10 @@ final class Settler {
     var reach = new Reach(dependencies);
 
     for (String name : settling.order()) {
-      Lowered lowered = settling.lowered().get(name);
       Cause cause;
       if (dependsOnFailed(dependencies, name, failed)) {
         cause = Cause.DEPENDENCY;
-      } else if (lowered instanceof Unresolved && !refusedForASpan(lowered)) {
+      } else if (settling.lowered().get(name) instanceof Unresolved) {
         // Propagate the terminal failure to dependents before checking unseen ground.
         failed.add(name);
         continue;
@@ -541,10 +528,6 @@ final class Settler {
         // A dependency that fails afterward, in the composed recheck, replaces this cause.
         settling.ownCause().add(name);
       } else {
-        // A span's failure fails the element's dependents as any other does.
-        if (refusedForASpan(lowered)) {
-          failed.add(name);
-        }
         continue;
       }
 
@@ -652,18 +635,23 @@ final class Settler {
   /// elements that set a cell takes it.
   private Composition settledComposition(SortedMap<String, Resolution> settled) {
     var composed = new ArrayList<Composed>();
-    settled.forEach((name, resolution) -> composed.add(composed(name, resolution, Carrying.NONE)));
-    return composition(composed);
-  }
-
-  /// The composition of the `cells` elements and the extension elements given.
-  private Composition composition(List<Composed> composed) {
+    settled.forEach((name, resolution) ->
+        composed.add(
+            new Composed(
+                elements.given(name).extension(),
+                resolution.cells(),
+                resolution.outside(),
+                resolution.seams(),
+                resolution.seamOutside(),
+                resolution.guardedFill(),
+                elements.bound(name).registration().isDataOnly(),
+                resolution.carrying())));
     return Composition.of(
         context.registry(),
         context.payloads(),
         context.merges(),
         context.cellsElements(),
-        composed,
+        List.copyOf(composed),
         context.partPayloads());
   }
 
@@ -674,29 +662,33 @@ final class Settler {
   ///
   /// Repeat until there are no mismatches, since removing a reader's cells can change other facets.
   ///
-  /// @param settling the current results, updated in place for elements refused in each pass
+  /// @param lowered the current results, updated in place for elements refused in each pass
   /// @param dependencies the dependencies of each element
+  /// @param order the elements that resolved, each after its dependencies
   /// @param failed the elements that failed so far, to which this adds
   private void recheckComposed(
-      Settling settling, SortedMap<String, SortedSet<String>> dependencies, Set<String> failed) {
-    SortedMap<String, Lowered> lowered = settling.lowered();
+      SortedMap<String, Lowered> lowered,
+      SortedMap<String, SortedSet<String>> dependencies,
+      List<String> order,
+      Set<String> failed) {
     boolean again = !elements.composedGiven().isEmpty();
     while (again) {
-      Composition composition = composition(Lowered.composed(List.copyOf(lowered.values())));
+      Composition composition =
+          Composition.of(
+              context.registry(),
+              context.payloads(),
+              context.merges(),
+              context.cellsElements(),
+              Lowered.composed(List.copyOf(lowered.values())),
+              context.partPayloads());
 
       var differing = new TreeSet<String>(CodePointOrder.INSTANCE);
 
       for (Map.Entry<String, Map<OfComposedFacet, List<SortedMap<Position, SetCell>>>> reader :
           elements.composedGiven().entrySet()) {
-        String name = reader.getKey();
-        Lowered current = lowered.get(name);
-        boolean differs =
-            refusedForASpan(current)
-                ? differsWithItsCells(name, reader.getValue(), settling)
-                : current instanceof Composed
-                    && differs(name, reader.getValue(), composition, lowered);
-        if (differs) {
-          differing.add(name);
+        if (lowered.get(reader.getKey()) instanceof Composed
+            && differs(reader.getKey(), reader.getValue(), composition, lowered)) {
+          differing.add(reader.getKey());
         }
       }
 
@@ -707,7 +699,7 @@ final class Settler {
       }
 
       // An element that depends on a failed one gets `dependency`, though it differs too.
-      for (String next : settling.order()) {
+      for (String next : order) {
         if ((lowered.get(next) instanceof Composed || differing.contains(next))
             && dependsOnFailed(dependencies, next, failed)) {
           failed.add(next);
@@ -717,22 +709,6 @@ final class Settler {
 
       again = !differing.isEmpty();
     }
-  }
-
-  /// Whether the facets given to a reader whose cells a span withholds differ from what the
-  /// composition awards with those cells in it, as it would without the span.
-  private boolean differsWithItsCells(
-      String reader,
-      Map<OfComposedFacet, List<SortedMap<Position, SetCell>>> facets,
-      Settling settling) {
-    var lowered = new TreeMap<String, Lowered>(settling.lowered());
-    Resolution resolution =
-        Objects.requireNonNull(
-            settling.resolutions().get(reader), "a span is judged of a resolution");
-    lowered.put(reader, composed(reader, resolution, Carrying.NONE));
-
-    return differs(
-        reader, facets, composition(Lowered.composed(List.copyOf(lowered.values()))), lowered);
   }
 
   /// Compares the supplied facet with the cells the current composition awards to its publisher

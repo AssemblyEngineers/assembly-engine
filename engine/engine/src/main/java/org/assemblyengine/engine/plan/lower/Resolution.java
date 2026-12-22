@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.SortedMap;
 import java.util.SortedSet;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.plan.compose.Lowered.Carrying;
 import org.assemblyengine.engine.plan.compose.Lowered.GuardedFill;
 import org.assemblyengine.engine.plan.compose.Lowered.SetCell;
 import org.assemblyengine.engine.plan.lower.CellGeometry.SlotPoints;
@@ -27,15 +28,12 @@ record Resolution(
     List<GroundRead> reads,
     SortedSet<Position> seams,
     boolean seamOutside,
-    GuardedFill guardedFill) {
-  /// Geometry is usable during settlement when there are no causes or the only causes are a
-  /// terminal's or a span's failure, each judged once the geometry is complete. Either still
-  /// withholds the element's final cells.
+    GuardedFill guardedFill,
+    Carrying carrying) {
+  /// Geometry is usable during settlement when there are no causes or the only causes are terminal
+  /// failures. An invalid terminal still withholds the element's final cells.
   boolean resolved() {
     return causes.stream()
-        .allMatch(cause ->
-            cause == Cause.TERMINAL_OUTSIDE
-                || cause == Cause.TERMINAL_INWARD
-                || cause == Cause.SPAN_OUTSIDE);
+        .allMatch(cause -> cause == Cause.TERMINAL_OUTSIDE || cause == Cause.TERMINAL_INWARD);
   }
 }

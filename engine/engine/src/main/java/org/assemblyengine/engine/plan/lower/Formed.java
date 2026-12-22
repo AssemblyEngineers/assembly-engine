@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.SortedMap;
 import java.util.SortedSet;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.plan.compose.Lowered.Carrying;
 import org.assemblyengine.engine.plan.compose.Lowered.GuardedFill;
 import org.assemblyengine.engine.plan.lower.CellGeometry.SlotPoints;
 import org.assemblyengine.engine.plan.lower.FormResolver.Contribution;
@@ -24,4 +25,5 @@ record Formed(
     List<GroundRead> reads,
     SortedSet<Position> seams,
     boolean seamOutside,
-    GuardedFill guardedFill) {}
+    GuardedFill guardedFill,
+    Carrying carrying) {}

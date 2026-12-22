@@ -66,6 +66,7 @@ public enum Code {
   PHYSICAL_SUPPORT("AE4171", "The cells of {name} leave a cell with nothing to lean on."),
   PHYSICAL_MISSING_SEAM("AE4172", "{name} has a seam condition and no seam to test."),
   PHYSICAL_UNCARRIED_SPAN("AE4173", "No element carries this span of {name}."),
+  PHYSICAL_EMPTY_SPAN("AE4174", "A span of {name} holds none of its cells."),
   RULE_EXTENSION("AE4360", "{name}"),
 
   // Planning cells, reading a plan, and the ownership index (AE5xxx).

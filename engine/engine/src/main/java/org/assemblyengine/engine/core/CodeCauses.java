@@ -184,7 +184,6 @@ final class CodeCauses {
         Cause.MISSING_FEATURE,
         Cause.NO_GROUND,
         Cause.REFUSED,
-        Cause.SPAN_OUTSIDE,
         Cause.TERMINAL_INWARD,
         Cause.TERMINAL_OUTSIDE,
         Cause.UNDECLARED_DIRECTION,
@@ -212,6 +211,7 @@ final class CodeCauses {
     define(definitions, Code.PHYSICAL_MISSING_SEAM, Cause.NO_SEAM);
     define(definitions, Code.PHYSICAL_SUPPORT, Cause.UNMET_SUPPORT);
     define(definitions, Code.PHYSICAL_UNCARRIED_SPAN, Cause.UNCARRIED);
+    define(definitions, Code.PHYSICAL_EMPTY_SPAN, Cause.NO_CELLS);
     define(definitions, Code.RULE_EXTENSION, Cause.FAILED);
   }
 

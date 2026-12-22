@@ -66,11 +66,12 @@ import org.junit.jupiter.api.TestFactory;
 /// snapshot of air.
 ///
 /// The lowerers run in `Lowering` and the plan is the cell planner's. The findings of `AE3003`,
-/// `AE4173` and `AE5001`, the cells each element sets, and the places and cells of the findings of
-/// `AE4173` are compared with `expected.txt`, `findings.txt` and `uncarried.txt`. The cases state
-/// nothing of the physical rules, which find the elements in a world of air, so their findings are
-/// not compared. The cases are found by listing the directory, apart from `components`, so a new
-/// case runs without a change here and an empty directory fails.
+/// `AE4173`, `AE4174` and `AE5001`, the cells each element sets, the places of the findings of
+/// `AE4173` and `AE4174`, the cells of the former and the labels of the latter are compared with
+/// `expected.txt`, `findings.txt`, `uncarried.txt` and `empty.txt`. The cases state nothing of the
+/// physical rules, which find the elements in a world of air, so their findings are not compared.
+/// The cases are found by listing the directory, apart from `components`, so a new case runs
+/// without a change here and an empty directory fails.
 class CarriedSpansConformanceTest {
   private static final Path FIXTURES =
       Path.of(System.getProperty("assembly.fixtureRoot"), "carried-spans");
@@ -83,7 +84,8 @@ class CarriedSpansConformanceTest {
   private static final String MAIN = "main";
   private static final int CHUNK = 16;
   private static final Set<Code> STATED =
-      Set.of(Code.LOWERING, Code.PHYSICAL_UNCARRIED_SPAN, Code.PLAN_CELLS);
+      Set.of(
+          Code.LOWERING, Code.PHYSICAL_UNCARRIED_SPAN, Code.PHYSICAL_EMPTY_SPAN, Code.PLAN_CELLS);
 
   /// An extension element: the elements its members hold and whether its lowerer refuses it.
   private record Element(String name, List<String> names, boolean refused, Place.Position place) {}
@@ -102,7 +104,8 @@ class CarriedSpansConformanceTest {
       boolean blocking,
       List<String> expected,
       List<String> findings,
-      List<String> uncarried) {}
+      List<String> uncarried,
+      List<String> empty) {}
 
   @TestFactory
   Stream<DynamicTest> everyCase() throws IOException {
@@ -149,17 +152,42 @@ class CarriedSpansConformanceTest {
 
     assertEquals(each.blocking(), !stated.isEmpty(), "blocking");
     assertEquals(each.expected(), elementLines(each, lowered, stated, bounds), "expected.txt");
+    spanFindings(each, stated);
+  }
 
+  // The findings of the spans, against `findings.txt`, `uncarried.txt` and `empty.txt`.
+  private static void spanFindings(Case each, List<Finding.Named> stated) {
     List<Finding.Named> uncarried =
         stated.stream().filter(finding -> finding.code() == Code.PHYSICAL_UNCARRIED_SPAN).toList();
+    List<Finding.Named> empty =
+        stated.stream().filter(finding -> finding.code() == Code.PHYSICAL_EMPTY_SPAN).toList();
     assertEquals(
         each.findings(),
-        uncarried.stream().map(CarriedSpansConformanceTest::line).toList(),
+        stated.stream()
+            .filter(finding -> uncarried.contains(finding) || empty.contains(finding))
+            .map(CarriedSpansConformanceTest::line)
+            .toList(),
         "findings.txt");
     assertEquals(each.uncarried().size(), uncarried.size(), "the findings of uncarried.txt");
     for (int i = 0; i < uncarried.size(); i++) {
       cells(each.uncarried().get(i), uncarried.get(i));
     }
+    assertEquals(each.empty().size(), empty.size(), "the findings of empty.txt");
+    for (int i = 0; i < empty.size(); i++) {
+      noCells(each.empty().get(i), empty.get(i));
+    }
+  }
+
+  // The name and the label of a finding of a span over no cell, which lists none.
+  private static void noCells(String line, Finding.Named finding) {
+    String[] fields = line.split("\\|", -1);
+
+    assertEquals(fields[0], finding.name(), line);
+    assertEquals(
+        "A span of " + fields[0] + " holds none of its cells: " + fields[1],
+        finding.message(),
+        line);
+    assertEquals(FindingCells.NONE, finding.cells(), line);
   }
 
   private static String line(Finding.Named finding) {
@@ -406,7 +434,8 @@ class CarriedSpansConformanceTest {
         expected.getFirst().equals("blocking: true"),
         expected.subList(1, expected.size()),
         lines(directory.resolve("findings.txt")),
-        lines(directory.resolve("uncarried.txt")));
+        lines(directory.resolve("uncarried.txt")),
+        lines(directory.resolve("empty.txt")));
   }
 
   private static Box box(String min, String max) {
