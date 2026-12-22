@@ -37,6 +37,7 @@ class KitRefusalTest {
   private static final List<String> SOLVE =
       List.of("--json", "solve", "track", "--component", "fixture.transport", "--solver", "route");
   private static final List<String> STALE = List.of("--json", "solve", "--stale");
+  private static final String REGISTRY = "0fd2";
 
   @TempDir Path site;
 
@@ -91,6 +92,31 @@ class KitRefusalTest {
               + "\",\"type\":2}]}}");
       publication(session, kit, "\"diagnostics\":[]");
       session.shutdown();
+    }
+  }
+
+  @Test
+  void anEditorWithARegistryAndNoSnapshotJudgesTheBlocksOfAKit() throws Exception {
+    install(SOUND.replace("minecraft:stone", "fixture:unlisted"));
+    copyRegistry();
+    String kit = kit().toUri().toString();
+
+    try (var session = LspContextProcessTest.Session.start(site, List.of("--registry", REGISTRY))) {
+      session.initialize(false);
+      JsonObject inKit = publication(session, kit, "AE2601");
+      assertTrue(text(inKit).contains("unlisted_block"), text(inKit));
+      session.shutdown();
+    }
+  }
+
+  private void copyRegistry() throws IOException {
+    Path stored =
+        Path.of(System.getProperty("assembly.fixtureRoot"), "plan-directory/one-box/.ae/registry");
+    Path destination = Files.createDirectories(site.resolve(".ae/registry"));
+    try (var files = Files.list(stored)) {
+      for (Path file : files.toList()) {
+        Files.copy(file, destination.resolve(file.getFileName()));
+      }
     }
   }
 
