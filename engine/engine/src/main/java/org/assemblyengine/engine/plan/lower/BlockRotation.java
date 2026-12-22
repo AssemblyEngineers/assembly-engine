@@ -43,21 +43,34 @@ final class BlockRotation {
   ///   directional property that is not declared
   record Turned(Part part, boolean undeclared) {}
 
-  /// The part with each declared directional property of its block turned, when the registry dump
-  /// lists its block, and `undeclared` when it turns and the block has a directional property that
-  /// is not declared, or the part has a payload text, which is never turned.
+  /// A block turned, and whether a directional property of it could not be turned.
+  ///
+  /// @param undeclared whether the block turned by at least a quarter and has a directional
+  ///   property that is not declared
+  record TurnedBlock(BlockState block, boolean undeclared) {}
+
+  /// The part with its block turned as [#block] turns it, and `undeclared` also when it turns and
+  /// the part has a payload text, which is never turned.
   static Turned turned(Part part, int turns, Registry registry) {
-    BlockState content = part.content();
     boolean payload = turns != 0 && part.payload().isPresent();
+    TurnedBlock content = block(part.content(), turns, registry);
+    var turned =
+        new Part(part.role(), part.tag(), content.block(), part.firmness(), part.payload());
+    return new Turned(turned, payload || content.undeclared());
+  }
+
+  /// The block with each declared directional property turned, when the registry dump lists it, and
+  /// `undeclared` when it turns and has a directional property that is not declared.
+  static TurnedBlock block(BlockState content, int turns, Registry registry) {
     Registry.Family family = registry.blocks().get(content.block());
     if (family == null) {
-      return new Turned(part, payload);
+      return new TurnedBlock(content, false);
     }
 
     var properties = new TreeMap<String, String>(CodePointOrder.INSTANCE);
     properties.putAll(content.properties());
     Map<String, List<String>> declared = family.states().properties();
-    boolean undeclared = payload;
+    boolean undeclared = false;
     for (Map.Entry<String, List<String>> property : declared.entrySet()) {
       String name = property.getKey();
       if (!directional(name, property.getValue())) {
@@ -79,14 +92,7 @@ final class BlockRotation {
       turnSides(properties, content, family, turns);
     }
 
-    var turned =
-        new Part(
-            part.role(),
-            part.tag(),
-            new BlockState(content.block(), properties),
-            part.firmness(),
-            part.payload());
-    return new Turned(turned, undeclared);
+    return new TurnedBlock(new BlockState(content.block(), properties), undeclared);
   }
 
   /// Gives each side the value of the side `turns` before it in the order of `HORIZONTAL`.

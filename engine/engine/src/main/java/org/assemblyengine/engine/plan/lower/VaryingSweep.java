@@ -545,13 +545,12 @@ final class VaryingSweep {
 
   /// The part of a brace's slope band, by the rise and the run between its ends.
   private static Part band(Brace.Parts parts, BigInteger rise, BigInteger run) {
-    if (rise.signum() == 0) {
-      return parts.flat();
-    }
-    if (rise.shiftLeft(1).compareTo(run) < 0) {
-      return parts.gentle();
-    }
-    return rise.compareTo(run.shiftLeft(1)) <= 0 ? parts.diagonal() : parts.steep();
+    return switch (SlopeBand.of(rise, run)) {
+      case FLAT -> parts.flat();
+      case GENTLE -> parts.gentle();
+      case DIAGONAL -> parts.diagonal();
+      case STEEP -> parts.steep();
+    };
   }
 
   /// The way a horizontal vector points: east or west when it runs at least as far in x as in z,
