@@ -1,0 +1,7 @@
+main_rail 2 0 8 minecraft:stone
+main_rail 3 0 8 minecraft:stone
+main_rail 4 0 8 minecraft:stone
+main_rail 5 0 8 minecraft:stone
+main_rail 6 0 8 minecraft:stone
+seats 2 1 8 minecraft:oak_log
+seats 6 1 8 minecraft:oak_log

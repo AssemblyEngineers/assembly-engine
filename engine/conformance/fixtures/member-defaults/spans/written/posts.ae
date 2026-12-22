@@ -1,0 +1,10 @@
+deck main_deck {
+  at = {
+    min = [0, 0, 2]
+    max = [9, 0, 2]
+  }
+}
+
+pier left {
+  carries = main_deck
+}

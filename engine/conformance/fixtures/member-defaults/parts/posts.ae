@@ -1,0 +1,6 @@
+rail main_rail {}
+
+chair seats {
+  on = main_rail
+  slot = seat
+}

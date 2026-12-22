@@ -10,6 +10,18 @@ member notes DATA_FILE optional
 member answer SOLVED optional
 kind style
 member height INTEGER required
+member width INTEGER optional
+member finish DATA_FILE optional
 member answer SOLVED optional
 kind ring
 member next ELEMENT optional
+kind deck
+member at BOX required
+kind pier
+member carries ELEMENT optional
+kind rail
+part chair
+member style ELEMENT optional
+kind gate
+member front DATA_FILE optional
+member back DATA_FILE optional

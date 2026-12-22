@@ -41,7 +41,16 @@ class MemberDefaultsConformanceTest {
   private static final String PLAIN_KIT = "data/kits/plain.aekit";
   private static final String PLAIN_NOTES = "data/notes/plain.txt";
   private static final List<String> ENGINE =
-      List.of("engine/Entry", "engine/Entry$Style", "engine/Entry$Post", "engine/Entry$Ring");
+      List.of(
+          "engine/Entry",
+          "engine/Entry$Style",
+          "engine/Entry$Post",
+          "engine/Entry$Ring",
+          "engine/Placed",
+          "engine/Placed$Deck",
+          "engine/Placed$Pier",
+          "engine/Placed$Rail",
+          "engine/Placed$Chair");
 
   @TempDir Path site;
   private Path made;
@@ -75,11 +84,53 @@ class MemberDefaultsConformanceTest {
 
     for (String row :
         List.of(
+            "[[\"plain_style\",\"width\"],\"INTEGER\",1]",
             "[[\"bare\",\"kit\"],\"DATA_FILE\",\"fixture.fallback:kits/plain.aekit\"]",
             "[[\"bare\",\"notes\"],\"DATA_FILE\",\"fixture.fallback:notes/plain.txt\"]",
             "[[\"bare\",\"style\"],\"ELEMENT\",\"plain_style\"]")) {
       assertTrue(solution.contains(row), solution);
     }
+  }
+
+  @Test
+  void aSolveThatReadADefaultOfItsDefaultStyleIsCurrentOnceAccepted() throws Exception {
+    laySolvable();
+    acceptAll();
+
+    assertEquals(List.of(), pending());
+  }
+
+  @Test
+  void anEditOfTheDefaultFileOfAStyleReachesThePostsThroughItsDigest() throws Exception {
+    laySolvable();
+    acceptAll();
+
+    var files = library();
+    files.put("data/finishes/plain.txt", "gloss\n".getBytes(StandardCharsets.UTF_8));
+    lock(files);
+
+    // No post names the file, and the style's own digest does not cover it.
+    assertEquals(
+        List.of("AE3005 stale bare", "AE3005 stale own", "AE3005 stale written"), pending());
+  }
+
+  @Test
+  void aFailedElementSilencesTheDeckItCarriesByDefaultAsOneItNames() throws Exception {
+    for (String design : List.of("left-out", "written", "alone")) {
+      clear();
+      lay(library(), ENGINE);
+      design("spans/" + design + "/posts.ae");
+
+      assertFindings("spans/" + design + "/findings.txt");
+    }
+  }
+
+  @Test
+  void aPartKindUsesItsDefaultElement() throws Exception {
+    lay(withStyles(library()), ENGINE);
+    design("parts/posts.ae");
+
+    assertEquals(expected("parts/cells.txt"), planned());
   }
 
   @Test
@@ -179,6 +230,7 @@ class MemberDefaultsConformanceTest {
     }
     assertEquals(
         List.of(
+            ".ae/libraries/<digest>/data/finishes/plain.txt",
             ".ae/libraries/<digest>/data/kits/plain.aekit",
             ".ae/libraries/<digest>/data/notes/plain.txt"),
         files);
@@ -187,10 +239,7 @@ class MemberDefaultsConformanceTest {
   @Test
   void aLoopThroughADefaultIsACycle() throws Exception {
     lay(library(), ENGINE);
-    Files.copy(
-        CASES.resolve("cycle/posts.ae"),
-        site.resolve("posts.ae"),
-        StandardCopyOption.REPLACE_EXISTING);
+    design("cycle/posts.ae");
 
     assertFindings("cycle/findings.txt");
   }
@@ -217,10 +266,12 @@ class MemberDefaultsConformanceTest {
   /// Takes away the styles and puts in the designs that show what is then missing.
   private void lacking() throws IOException {
     Files.delete(site.resolve("styles.ae"));
-    Files.copy(
-        CASES.resolve("missing/posts.ae"),
-        site.resolve("posts.ae"),
-        StandardCopyOption.REPLACE_EXISTING);
+    design("missing/posts.ae");
+  }
+
+  /// Puts one of the case's designs in the place of the posts.
+  private void design(String file) throws IOException {
+    Files.copy(CASES.resolve(file), site.resolve("posts.ae"), StandardCopyOption.REPLACE_EXISTING);
   }
 
   @Test
@@ -228,8 +279,19 @@ class MemberDefaultsConformanceTest {
     var files = library();
     files.put(PLAIN_KIT, kit("no_such_block", "tall").getBytes(StandardCharsets.UTF_8));
     lay(withStyles(files), ENGINE);
+    // Two members of the gate share the default kit, and the gate has one finding.
+    Files.writeString(
+        site.resolve("posts.ae"), "\ngate gates {}\n", java.nio.file.StandardOpenOption.APPEND);
 
     assertFindings("missing/unreadable/findings.txt");
+  }
+
+  @Test
+  void anElementThatReliedOnTheOldNameOfARenamedOneMissesItsDefault() throws Exception {
+    laySolvable();
+    rewrite("styles.ae", "style plain_style", "style matte_style");
+
+    assertFindings("renamed/findings.txt");
   }
 
   @Test

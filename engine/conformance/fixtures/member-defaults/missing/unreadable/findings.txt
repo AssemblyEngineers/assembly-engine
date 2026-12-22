@@ -1,3 +1,4 @@
 AE2601 unlisted_block at .ae/libraries/<digest>/data/kits/plain.aekit:4:13: The block minecraft:no_such_block cannot be used in a kit: unlisted_block.
 AE2344 unreadable_kit at posts.ae:1:6: The default fixture.fallback:kits/plain.aekit of a member this element leaves out cannot be used: unreadable_kit.
 AE2340 unreadable_kit at posts.ae:24:9: The data file fixture.fallback:kits/plain.aekit cannot be used: unreadable_kit.
+AE2344 unreadable_kit at posts.ae:28:6: The default fixture.fallback:kits/plain.aekit of a member this element leaves out cannot be used: unreadable_kit.
