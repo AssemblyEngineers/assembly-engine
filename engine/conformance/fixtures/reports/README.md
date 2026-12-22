@@ -50,6 +50,28 @@ the allow-list gives a component no map that keeps an order. The file of the
 component's contributor named `summary` is `reports/reports.summary.json`, because the last
 segment of the id `fixture.reports` is `reports`.
 
+## The blocks a plan replaces
+
+A contributor that counts what a plan removes, such as the water a pier displaces, needs the world
+the plan was made against. These rules say what it is given. What it counts is its own business.
+
+`R-REPORT-9`. The plan calls a contributor with the element, its `planned` cells and the `replaced`
+cells. A contributor written for the element and its `planned` cells alone is called as it always
+was, and its reports keep their bytes. One that reads `replaced` declares extension API 0.5.24 or
+later.
+
+`R-REPORT-10`. `replaced` holds each cell the plan writes for the element: every cell of `planned`,
+and each cell of air or earth the element writes that has no owner, which `planned` leaves out. A
+cell two elements co-own is in the `replaced` of both. A cell that is already in place, one the
+element lost to another element and one only another element writes are in neither.
+
+`R-REPORT-11`. The content of a cell of `replaced` is the block and the properties the plan's
+snapshot gives it, before anything is written. Air is a block like any other. A block entity's
+payload is left out, as it is in `planned`. The world as it is while the plan is made is not read.
+
+`R-REPORT-12`. Which elements a contributor is called for stays as it was: those with a cell in
+`planned`. An element whose only writes have no owner gets no report.
+
 A case of the plan fixtures names the `base` site as its `base.txt`, adds its design files, and
 plans it against the snapshot `bda5` and the registry dump `505d`. A case of the render fixtures
 names the `planned` site.
