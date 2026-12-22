@@ -246,13 +246,7 @@ public final class Composition {
   /// the registry dump does not list has no other property, so two of them compare by what their
   /// parts set. A part the block does not take has no payload here, since its element sets no cell.
   public Content composed(Lowered.SetCell cell) {
-    Registry.Family family = registry.blocks().get(cell.block());
-    SortedMap<String, String> properties = new TreeMap<>(CodePointOrder.INSTANCE);
-    if (family != null) {
-      properties.putAll(family.states().defaults());
-    }
-
-    properties.putAll(cell.properties());
+    SortedMap<String, String> properties = properties(cell, registry);
     Optional<String> payload =
         switch (partPayloads.plan(cell)) {
           case PartPayloads.Plan.Planned planned -> planned.payload();
@@ -262,6 +256,18 @@ public final class Composition {
     return payload
         .<Content>map(data -> new Content.WithPayload(cell.block(), properties, data))
         .orElseGet(() -> new Content.Plain(cell.block(), properties));
+  }
+
+  /// Every property of a set cell's block: those its part sets, and each other one the registry
+  /// dump lists at its default.
+  public static SortedMap<String, String> properties(Lowered.SetCell cell, Registry registry) {
+    Registry.Family family = registry.blocks().get(cell.block());
+    SortedMap<String, String> properties = new TreeMap<>(CodePointOrder.INSTANCE);
+    if (family != null) {
+      properties.putAll(family.states().defaults());
+    }
+    properties.putAll(cell.properties());
+    return properties;
   }
 
   /// The block of a `cells` element. Its state is the block with the properties `registry.json`

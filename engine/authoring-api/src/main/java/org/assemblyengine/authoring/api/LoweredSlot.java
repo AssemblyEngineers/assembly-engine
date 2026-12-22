@@ -1,0 +1,22 @@
+package org.assemblyengine.authoring.api;
+
+import java.util.List;
+
+/// The points of one slot, where a plan stamps the parts of an element bound to it.
+///
+/// @param outside whether a point lies outside the site, which leaves the slot with no points. A
+///   plan refuses a part element bound to it and keeps the sweep.
+/// @param points the points in the order of the sweep's path
+/// @since 0.2.4
+public record LoweredSlot(boolean outside, List<SlotPoint> points) {
+  /// Copies the points.
+  ///
+  /// @throws NullPointerException when the list is null or holds null
+  /// @throws IllegalArgumentException when a slot outside the site has points
+  public LoweredSlot {
+    points = List.copyOf(points);
+    if (outside && !points.isEmpty()) {
+      throw new IllegalArgumentException("a slot outside the site has no points");
+    }
+  }
+}

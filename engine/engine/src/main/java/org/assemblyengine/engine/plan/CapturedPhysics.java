@@ -14,6 +14,7 @@ import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.RegistrySelection;
 import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.plan.core.WorldFaults;
+import org.assemblyengine.engine.plan.lower.SolverLowering;
 import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.Loaded;
 import org.assemblyengine.engine.solve.CapturedSolverInputs;
@@ -22,6 +23,7 @@ import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.engine.solve.CapturedWorld.BlockDefaults;
 import org.assemblyengine.engine.solve.CapturedWorld.State;
+import org.assemblyengine.engine.solve.FormLowering;
 import org.assemblyengine.engine.store.SnapshotLoad;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
@@ -40,30 +42,27 @@ public final class CapturedPhysics {
 
   /// The world with no selected snapshot.
   public static CapturedWorld absentWorld() {
-    return emptyWorld(null, CapturedPhysics::absent);
+    return emptyWorld(RegistryReads.NONE, CapturedPhysics::absent);
   }
 
-  /// Registry defaults remain available when no snapshot could provide cells.
-  private static CapturedWorld emptyWorld(
-      @Nullable Registry registry, @Nullable PhysicalCheck check) {
+  /// Registry reads remain available when no snapshot could provide cells.
+  private static CapturedWorld emptyWorld(RegistryReads registry, @Nullable PhysicalCheck check) {
     return new World(
-        _ -> Optional.empty(),
-        _ -> Optional.empty(),
-        Optional.ofNullable(check),
-        defaults(registry));
+        _ -> Optional.empty(), _ -> Optional.empty(), Optional.ofNullable(check), registry);
   }
 
   /// Adapts a stored snapshot view without composing planned changes.
   public static CapturedWorld world(SnapshotView view) {
-    return new World(view::read, view::biomeAt, Optional.empty(), Optional.empty());
+    return new World(view::read, view::biomeAt, Optional.empty(), RegistryReads.NONE);
   }
 
   /// Source inspection can replay registry and snapshot reads independently.
   static CapturedWorld planningWorld(StoredInputs.Selection selection, Loaded components) {
     var registry = selection.registryInput().map(StoredInputs.RegistryInput::registry).orElse(null);
-    if (selection.snapshot().isEmpty()) return emptyWorld(registry, CapturedPhysics::absent);
+    var reads = RegistryReads.of(registry, components);
+    if (selection.snapshot().isEmpty()) return emptyWorld(reads, CapturedPhysics::absent);
     if (!(selection.snapshot().orElseThrow().outcome() instanceof Outcome.Done(var load))) {
-      return emptyWorld(registry, null);
+      return emptyWorld(reads, null);
     }
     return planningWorld(load.snapshot(), registry, components);
   }
@@ -75,26 +74,40 @@ public final class CapturedPhysics {
 
   /// A snapshot on its own can replay cell and biome observations.
   static CapturedWorld planningWorld(SnapshotTiles snapshot) {
-    return new PlanningView(snapshot).world(null, null);
+    return new PlanningView(snapshot).world(RegistryReads.NONE, null);
   }
 
   /// Indexes the planning snapshot only if there is a world observation to replay.
   private static CapturedWorld planningWorld(
       SnapshotTiles snapshot, @Nullable Registry registry, Loaded components) {
     var planning = new PlanningView(snapshot);
-    if (registry == null) return planning.world(null, null);
+    if (registry == null) return planning.world(RegistryReads.NONE, null);
     return planning.world(
-        registry,
+        RegistryReads.of(registry, components),
         (removed, replacements) ->
             planning.check(registry, components).stranded(removed, replacements));
   }
 
-  /// Planning expands bare blocks from these same validated, complete defaults.
-  private static Optional<BlockDefaults> defaults(@Nullable Registry registry) {
-    if (registry == null) return Optional.empty();
-    return Optional.of(block ->
-        Optional.ofNullable(registry.blocks().get(block))
-            .map(family -> new State(block, family.states().defaults())));
+  /// What a solve reads of the selected registry without a snapshot. Both are absent without one.
+  private record RegistryReads(Optional<BlockDefaults> defaults, Optional<FormLowering> lowering) {
+    private static final RegistryReads NONE = new RegistryReads(Optional.empty(), Optional.empty());
+
+    /// Planning expands bare blocks from these same validated, complete defaults, and lowers
+    /// elements under these same registrations and family declarations.
+    private static RegistryReads of(@Nullable Registry registry, Loaded components) {
+      if (registry == null) return NONE;
+      var families = Planner.declarationsOf(components.families());
+      return new RegistryReads(
+          Optional.of(block ->
+              Optional.ofNullable(registry.blocks().get(block))
+                  .map(family -> new State(block, family.states().defaults()))),
+          Optional.of(
+              new SolverLowering(
+                  registry,
+                  components.registrations(),
+                  families.payloads(),
+                  families.designSets())));
+    }
   }
 
   /// The planner's snapshot view, indexed on demand and shared by all replayed reads.
@@ -108,12 +121,9 @@ public final class CapturedPhysics {
     }
 
     /// Registry reads do not need the lazy snapshot index.
-    private World world(@Nullable Registry registry, @Nullable PhysicalCheck check) {
+    private World world(RegistryReads registry, @Nullable PhysicalCheck check) {
       return new World(
-          at -> view().read(at),
-          at -> view().biomeAt(at),
-          Optional.ofNullable(check),
-          defaults(registry));
+          at -> view().read(at), at -> view().biomeAt(at), Optional.ofNullable(check), registry);
     }
 
     /// Builds the shared index at the first captured cell or biome lookup.
@@ -142,8 +152,18 @@ public final class CapturedPhysics {
       FloatingComponents.World cells,
       Function<Position, Optional<String>> biomes,
       Optional<PhysicalCheck> physicalCheck,
-      Optional<BlockDefaults> blockDefaults)
+      RegistryReads registry)
       implements CapturedWorld {
+    @Override
+    public Optional<BlockDefaults> blockDefaults() {
+      return registry.defaults();
+    }
+
+    @Override
+    public Optional<FormLowering> formLowering() {
+      return registry.lowering();
+    }
+
     @Override
     public String block(int x, int y, int z) {
       return cells
@@ -176,11 +196,12 @@ public final class CapturedPhysics {
       throws EngineIoException {
     if (constraints.world().isEmpty()) return Optional.empty();
     var registry = capturedRegistry(constraints.registry().orElse(null));
+    var reads = RegistryReads.of(registry, generation.loaded());
     if (constraints.world().orElseThrow() instanceof EditorResult.WorldSelection.Absent) {
       return Optional.of(
           new CapturedSolverInputs(
               generation.parts(),
-              emptyWorld(registry, CapturedPhysics::absent),
+              emptyWorld(reads, CapturedPhysics::absent),
               removed -> absent(removed, Map.of())));
     }
     if (registry == null) return Optional.empty();
@@ -191,7 +212,7 @@ public final class CapturedPhysics {
     if (snapshot.isEmpty()) return Optional.empty();
     var view = new SnapshotView(snapshot.orElseThrow().snapshot());
     var check = physicalCheck(() -> view, registry, physics(generation.loaded()));
-    var world = new World(view::read, view::biomeAt, Optional.of(check), defaults(registry));
+    var world = new World(view::read, view::biomeAt, Optional.of(check), reads);
     return Optional.of(
         new CapturedSolverInputs(
             generation.parts(), world, removed -> check.stranded(removed, Map.of())));

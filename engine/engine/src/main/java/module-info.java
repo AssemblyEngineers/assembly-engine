@@ -4,8 +4,9 @@
 /// operations; `editor`, what an editor gets from one compile; and `solve`, the captured world and
 /// inputs a solver reads. Every other package is internal. The parameters and results of the scene
 /// requests are canonical JSON values, so a module that reads the engine reads canonical JSON too.
+/// A solver's lowering takes the forms of the extension API, which such a module reads as well.
 module org.assemblyengine.engine {
-  requires org.assemblyengine.extension.api;
+  requires transitive org.assemblyengine.extension.api;
   requires transitive org.assemblyengine.canonical.json;
   requires org.assemblyengine.sync.protocol;
   requires org.assemblyengine.world;

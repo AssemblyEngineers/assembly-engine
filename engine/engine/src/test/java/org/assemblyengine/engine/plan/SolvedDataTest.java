@@ -131,6 +131,34 @@ class SolvedDataTest {
   }
 
   @Test
+  void loweredBlocksHoldAFingerprintForEachBlockAndStandBetweenGroupsAndMember() {
+    String digest = "\"" + Fingerprint.of(new byte[] {0}).text() + "\"";
+    for (String observation :
+        List.of("null", "true", "{\"minecraft:air\":" + digest + ",\"test:missing\":null}")) {
+      var envelope = SolvedData.read(withLoweredBlocks(observation)).orElseThrow();
+      assertArrayEquals(CONTEXT, CanonicalJson.write(envelope.constraints()));
+    }
+    for (String observation :
+        List.of(
+            "{}",
+            "[]",
+            "false",
+            "{\"air\":" + digest + "}",
+            "{\"minecraft:air\":true}",
+            "{\"minecraft:air\":\"sha256:0\"}",
+            "{\"minecraft:stone\":null,\"minecraft:air\":null}")) {
+      assertTrue(SolvedData.read(withLoweredBlocks(observation)).isEmpty(), observation);
+    }
+  }
+
+  private static byte[] withLoweredBlocks(String observation) {
+    String base = new String(CONTEXT, StandardCharsets.UTF_8);
+    return SolvedData.write(
+        bytes(base.replace("\"member\"", "\"loweredBlocks\":" + observation + ",\"member\"")),
+        new byte[0]);
+  }
+
+  @Test
   void readsCanonicalStrandedRequestsAndRejectsMalformedObservations() {
     String digest = "\"" + Fingerprint.of(new byte[] {0}).text() + "\"";
     String replacements = "[[[0,1,0],[\"minecraft:stone\",{}]]]";

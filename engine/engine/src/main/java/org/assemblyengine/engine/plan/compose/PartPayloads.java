@@ -6,7 +6,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.SortedMap;
+import java.util.SortedSet;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineFault;
@@ -98,6 +100,26 @@ public final class PartPayloads {
   /// be one the plan can plan.
   public Plan plan(Lowered.SetCell cell) {
     return plans.computeIfAbsent(new Key(cell.block(), cell.payload()), this::judged);
+  }
+
+  /// Every cause of `AE5001` that a set cell's own block gives: the registry dump does not list it,
+  /// it does not take the part's payload text, or it does not take a property the part sets.
+  public SortedSet<Cause> causes(Lowered.SetCell cell) {
+    var causes = new TreeSet<Cause>();
+    Registry.Family family = registry.blocks().get(cell.block());
+    if (family == null) {
+      causes.add(Cause.UNLISTED_BLOCK);
+      return causes;
+    }
+
+    // Payload validation reports the first applicable cause for this block and text.
+    if (plan(cell) instanceof Plan.Refused refused) {
+      causes.add(refused.cause());
+    }
+    if (!Composition.valid(cell.properties(), family.states())) {
+      causes.add(Cause.INVALID_STATE);
+    }
+    return causes;
   }
 
   /// The first cause that keeps the block from taking the part, or the payload its cells are

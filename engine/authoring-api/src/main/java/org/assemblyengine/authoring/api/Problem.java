@@ -8,6 +8,7 @@ import java.util.Optional;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Setting;
+import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.rule.WorldView;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
@@ -72,6 +73,32 @@ public interface Problem extends ProblemWorld {
   default Optional<BlockState> defaultBlockState(String block) {
     Objects.requireNonNull(block);
     throw new UnsupportedOperationException("Default block state lookups are not supported");
+  }
+
+  /// Lowers forms to the cells a plan would give them, so a solver can check the finished structure
+  /// it is about to propose. The engine uses the code that lowers an element in a plan, with the
+  /// site's bounds, the registry selected for planning and the block packs' declarations.
+  ///
+  /// The forms are judged as those of the target's kind. They can be any part of what its lowerer
+  /// will return, so a declared feature that is missing is not a refusal. The call sees no other
+  /// element and reads no world. It keeps the cells of roles the target does not own, and does not
+  /// judge [#protections()].
+  ///
+  /// The engine records what it read of each block the forms name, including when it refuses them.
+  /// A saved solve becomes stale if any of that changes.
+  ///
+  /// @param forms the forms, in the order a lowerer would return them, where a later form wins a
+  ///   tie
+  /// @return a [Lowered], or a [LoweringRefused] when a plan would refuse the forms
+  /// @throws NullPointerException if the list or a form is null
+  /// @throws IllegalArgumentException if a form reads the ground or names another element: a
+  ///   `Columns`, `Removal` or `GuardedSolid`, or an anchor that is `GroundBelow` or `Named`
+  /// @throws IllegalStateException if the selected registry is unavailable
+  /// @throws UnsupportedOperationException if this implementation does not support lowering
+  /// @since 0.2.4
+  default Lowering lower(List<Form> forms) {
+    List.copyOf(forms);
+    throw new UnsupportedOperationException("Lowering forms is not supported");
   }
 
   /// Lists present boxes marked as peer areas on other elements of the solver's declared kinds. The

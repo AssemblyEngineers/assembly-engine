@@ -66,8 +66,9 @@ import org.junit.jupiter.api.TestFactory;
 /// The sweep is lowered by an element of a kind whose lowerer returns it, with each part of a block
 /// named for its tag, and the points of each slot are read from the stamps of a part element bound
 /// to it, whose one part marks the point and whose other, a cell up and one ahead, shows the way
-/// the point faces. The cases are found by listing the directory, so a new case runs without a
-/// change here and an empty directory fails.
+/// the point faces. A solver's lowering of the same sweep has to answer as the plan does. The cases
+/// are found by listing the directory, so a new case runs without a change here and an empty
+/// directory fails.
 class CurvedSweepsConformanceTest {
   private static final Path ROOT = Path.of(System.getProperty("assembly.fixtureRoot"));
   private static final String OVERWORLD = "minecraft:overworld";
@@ -409,6 +410,9 @@ class CurvedSweepsConformanceTest {
       lowered.put(element.element().name(), element);
     }
 
+    var studs = new TreeMap<String, Lowered>();
+    sweep.slots().forEach(slot -> studs.put(slot.name(), lowered.get(studName(slot))));
+    PlannedForms.assertSame(road, registry(sweep), bounds, sweep.form(), lowered.get(ROAD), studs);
     return lowered;
   }
 

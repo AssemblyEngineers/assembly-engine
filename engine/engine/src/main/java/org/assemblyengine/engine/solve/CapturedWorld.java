@@ -40,6 +40,11 @@ public interface CapturedWorld {
     Optional<State> state(String block);
   }
 
+  /// The lowering of forms under the selected registry, available even without a selected snapshot.
+  default Optional<FormLowering> formLowering() {
+    return Optional.empty();
+  }
+
   /// The physical check when this world has the captured inputs needed for replay.
   default Optional<PhysicalCheck> physicalCheck() {
     return Optional.empty();

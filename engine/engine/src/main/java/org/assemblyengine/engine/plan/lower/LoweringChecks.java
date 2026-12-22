@@ -76,7 +76,7 @@ final class LoweringChecks {
 
   /// The parts a sweep gives: those of the sections of its profile and of its keys, then each part
   /// of each brace's slope bands.
-  private static List<Part> parts(Form.Sweep sweep) {
+  static List<Part> parts(Form.Sweep sweep) {
     Stream<Section> sections =
         Stream.concat(
             sweep.profile().stream(),

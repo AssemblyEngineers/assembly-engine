@@ -29,12 +29,12 @@ final class FormedCells {
 
   private final List<Form> forms;
   private final Map<Anchor, Position> anchors;
-  private final LoweringContext context;
+  private final FormContext context;
 
   /// The cells of the forms.
   ///
   /// @param anchors the position of each anchor of the forms, which all resolved
-  FormedCells(List<Form> forms, Map<Anchor, Position> anchors, LoweringContext context) {
+  FormedCells(List<Form> forms, Map<Anchor, Position> anchors, FormContext context) {
     this.forms = forms;
     this.anchors = anchors;
     this.context = context;

@@ -26,6 +26,7 @@ import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.solve.BlockDefaultObservations;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.solve.CapturedWorld;
+import org.assemblyengine.engine.solve.LoweredBlockObservations;
 import org.assemblyengine.engine.solve.MemberDefaultObservations;
 import org.assemblyengine.engine.solve.PeerAreaIntersections;
 import org.assemblyengine.engine.solve.SolveInputs;
@@ -125,14 +126,18 @@ public final class SolvedData {
       Optional<PeerAreaIntersections> intersections,
       SettingDefaults settingDefaults) {}
 
-  /// The binding constraints share wire order with the optional member lookup evidence.
+  /// The binding constraints share wire order with the optional lowering and member lookup
+  /// evidence.
   private record BoundConstraints(
-      JsonObject constraints, Optional<MemberDefaultObservations.Replay> memberDefaults) {}
+      JsonObject constraints,
+      Optional<Predicate<CapturedWorld>> loweredBlocks,
+      Optional<MemberDefaultObservations.Replay> memberDefaults) {}
 
   /// Releases decoded registry and physical observations after replay, keeping only their verdict.
   private record Header(
       Context context,
       Optional<Predicate<CapturedWorld>> blockDefaults,
+      Optional<Predicate<CapturedWorld>> loweredBlocks,
       Optional<Predicate<PhysicalCheck>> strandedQueries,
       boolean hasWorld,
       Token tail) {}
@@ -201,6 +206,7 @@ public final class SolvedData {
   /// Contexts can use either input independently, including explicit unavailability.
   private static boolean matchesCapturedInputs(Header header, CapturedWorld world) {
     return header.blockDefaults().map(replay -> replay.test(world)).orElse(true)
+        && header.loweredBlocks().map(replay -> replay.test(world)).orElse(true)
         && header
             .strandedQueries()
             .map(replay -> world.physicalCheck().filter(replay).isPresent())
@@ -250,6 +256,7 @@ public final class SolvedData {
           new Context(
               bound, areas, intersections, new SettingDefaults(Map.copyOf(candidates), defaults)),
           blockDefaults,
+          bound.loweredBlocks(),
           strandedQueries,
           hasWorld,
           tail);
@@ -275,6 +282,11 @@ public final class SolvedData {
     groups(declarations, candidates);
 
     require(input, Token.KEY);
+    Optional<Predicate<CapturedWorld>> loweredBlocks = Optional.empty();
+    if (input.string().equals("loweredBlocks")) {
+      loweredBlocks = Optional.of(LoweredBlockObservations.read(input));
+      require(input, Token.KEY);
+    }
     field(input, "member", Token.STRING);
     JsonValue member = input.value();
     name(member);
@@ -299,7 +311,7 @@ public final class SolvedData {
                 member,
                 "protections",
                 protectedBoxes));
-    return new BoundConstraints(constraints, memberDefaults);
+    return new BoundConstraints(constraints, loweredBlocks, memberDefaults);
   }
 
   private static void field(CanonicalStream input, String key, Token type) throws NotCanonical {

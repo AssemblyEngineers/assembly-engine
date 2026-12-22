@@ -45,6 +45,15 @@
 | `ElementArea` | record | `Name element`, `Name kind`, `Name member`, `Box box` |
 biome `String biome(int x, int y, int z)`
 
+### Solver lowering
+| `Problem` | interface | `Lowering lower(List<Form> forms)` |
+| `Lowering` | sealed interface | permits `Lowered`, `LoweringRefused` |
+| `Lowered` | record | implements `Lowering`: `Map<Position, LoweredCell> cells`, `Map<Name, LoweredSlot> slots` |
+| `LoweringRefused` | record | implements `Lowering`: `List<String> causes` |
+| `LoweredCell` | record | `BlockState state`, `Optional<Part> part` |
+| `LoweredSlot` | record | `boolean outside`, `List<SlotPoint> points` |
+| `SlotPoint` | record | `Position at`, `Side facing` |
+
 ### Solver private store
 | `StoreName` | record | `Optional<Name> owner`, `String filename` |
 | `Problem` | interface | `List<StoreName> storeNames()`, `Optional<ByteBuffer> storeFile(StoreName name)` |
