@@ -1,0 +1,4 @@
+frame stock {
+  guides = [{ name = joist rise = 0 }]
+  braces = [{ from = joist to = joist }]
+}

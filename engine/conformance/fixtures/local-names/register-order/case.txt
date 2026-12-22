@@ -1,0 +1,1 @@
+A kind that breaks two rules gets the one checked first: a repeated field before an undefined scope, and a list of integers as a feature before a name as one. Verifies R-NAMES-3 and R-NAMES-4.

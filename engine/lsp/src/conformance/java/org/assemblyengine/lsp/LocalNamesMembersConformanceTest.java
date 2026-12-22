@@ -27,9 +27,10 @@ import org.assemblyengine.lsp.SourcePositions.Encoding;
 import org.assemblyengine.workspace.BoundSnapshot;
 import org.junit.jupiter.api.Test;
 
-/// Holds the descriptors `ae/members` gives a structure type's names to the `members.json` of the
-/// local names fixtures. The kind is the one `base/kinds.txt` declares, as the editor captures it,
-/// and each value is the fixture's own: the engine's cases hold binding to those values.
+/// Holds the descriptors `ae/workspace/members` gives a structure type's names to the
+/// `members.json` of the local names fixtures. The kind is the one `base/kinds.txt` declares, as
+/// the editor captures it, and each value is the fixture's own: the engine's cases hold binding to
+/// those values.
 class LocalNamesMembersConformanceTest {
   private static final Path READS =
       Path.of(System.getProperty("assembly.fixtureRoot"), "local-names", "reads");
@@ -47,7 +48,7 @@ class LocalNamesMembersConformanceTest {
         .forEach((name, descriptor) -> assertEquals(descriptor, described.get(name), name));
   }
 
-  /// The descriptors of `ae/members` by member name, without their ranges.
+  /// The descriptors of `ae/workspace/members` by member name, without their ranges.
   private static Map<String, JsonValue> describe(JsonObject expected) throws IOException {
     var start = new Place.Position("design.ae", 1, 1);
     var values = new LinkedHashMap<String, EditorResult.Value>();

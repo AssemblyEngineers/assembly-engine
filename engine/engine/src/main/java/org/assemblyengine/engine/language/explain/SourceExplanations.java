@@ -514,9 +514,11 @@ final class SourceExplanations {
         .fact("block", Explainer.label(block).replace("`", ""))
         .fact("declared_members", describe(declared));
 
+    Map<String, EditorResult.LocalNames> names =
+        explainer.kind(at.path(), block).map(EditorResult.Kind::names).orElse(Map.of());
     Cause cause = draft.finding().cause();
     if (cause == Cause.UNKNOWN) {
-      unknownMember(draft, at, owner, name, declared);
+      unknownMember(draft, at, owner, name, declared, names);
     } else if (cause == Cause.MISSING) {
       missingMember(explainer, draft, at, block, owner, name, declared);
     } else if (cause == Cause.DUPLICATE) {
@@ -543,7 +545,14 @@ final class SourceExplanations {
     } else if (cause == Cause.MISSING) {
       String type = declared.getOrDefault(name, "");
       draft
-          .summary(owner + " is missing `" + name + "`, " + Explainer.typeText(type) + ".")
+          .summary(
+              owner
+                  + " is missing `"
+                  + name
+                  + "`, "
+                  + Explainer.typeText(
+                      type, record.field(name).flatMap(EditorResult.Field::names).orElse(null))
+                  + ".")
           .fact("expected_type", type)
           .step(
               "Add `"
@@ -564,7 +573,12 @@ final class SourceExplanations {
 
   /// A member the block's type does not declare.
   private static void unknownMember(
-      Draft draft, Located at, String owner, String name, Map<String, String> declared) {
+      Draft draft,
+      Located at,
+      String owner,
+      String name,
+      Map<String, String> declared,
+      Map<String, EditorResult.LocalNames> names) {
     Optional<String> near = Near.single(name, declared.keySet());
     String takes = declared.isEmpty() ? "no members" : "only " + describe(declared);
     draft.summary(owner + " has no member `" + name + "`; it takes " + takes + ".");
@@ -582,7 +596,7 @@ final class SourceExplanations {
                   + "`. Did you mean `"
                   + fixed
                   + "`, "
-                  + Explainer.typeText(declared.getOrDefault(fixed, ""))
+                  + Explainer.typeText(declared.getOrDefault(fixed, ""), names.get(fixed))
                   + "?")
           .fix(
               new Explanation.Fix(
@@ -607,8 +621,10 @@ final class SourceExplanations {
       String name,
       Map<String, String> declared) {
     String type = declared.getOrDefault(name, "");
+    Optional<EditorResult.Kind> kind = explainer.kind(at.path(), block);
+    EditorResult.LocalNames names = kind.map(found -> found.names().get(name)).orElse(null);
     draft
-        .summary(owner + " is missing `" + name + "`, " + Explainer.typeText(type) + ".")
+        .summary(owner + " is missing `" + name + "`, " + Explainer.typeText(type, names) + ".")
         .fact("expected_type", type);
     Optional<Member> misspelled =
         block.members().stream()
@@ -620,7 +636,6 @@ final class SourceExplanations {
       misspelledMember(explainer, draft, at, owner, name, misspelled.orElseThrow());
       return;
     }
-    Optional<EditorResult.Kind> kind = explainer.kind(at.path(), block);
     kind.flatMap(EditorResult.Kind::docs)
         .map(docs -> docs.members().get(name))
         .ifPresent(text -> draft.detail("`" + name + "`: " + text));

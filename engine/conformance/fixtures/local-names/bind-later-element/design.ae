@@ -1,0 +1,9 @@
+structure_type arch {
+  guides = [{ name = deck rise = 0 part = 3 }]
+  braces = [{ from = rib to = deck part = web }]
+}
+
+structure_type truss {
+  guides = [{ name = deck rise = 0 part = deck }]
+  braces = [{ from = rib to = rib part = web }]
+}

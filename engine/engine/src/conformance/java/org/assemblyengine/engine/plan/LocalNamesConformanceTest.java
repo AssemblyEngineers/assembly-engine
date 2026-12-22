@@ -42,6 +42,7 @@ import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.language.TestSites;
 import org.assemblyengine.engine.language.explain.EditorQueries;
+import org.assemblyengine.engine.language.explain.Explainer;
 import org.assemblyengine.engine.plan.core.Conditions;
 import org.assemblyengine.engine.plan.element.Digests;
 import org.assemblyengine.engine.plan.element.ElementBlock;
@@ -122,6 +123,62 @@ class LocalNamesConformanceTest {
     assertEquals("guide rib at design.ae:7:14", editor.valueHover("7:14"));
     // An open value is never looked up, so it has no place of definition.
     assertEquals("role hanger", editor.valueHover("4:43"));
+  }
+
+  // Only rename needs every value of a name, so only rename is withheld from a broken file.
+  @Test
+  void aFileThatDoesNotParseIsStillReadButNotRenamed() throws IOException {
+    String design =
+        """
+        structure_type arch {
+          guides = [{ name = rib rise = -9 part = rib }]
+          braces = [{ from = rib to = rib part = hanger }]
+        """;
+    var editor = new Editor(design, EditorProjection.metadata(load(), List.of()));
+
+    assertEquals("2:22", editor.ask("definition 3:22"));
+    assertEquals("2:22 3:22 3:31", editor.ask("references+ 3:22"));
+    assertEquals("-", editor.ask("prepare 3:22"));
+    assertEquals("refused", editor.ask("rename 3:22 keel"));
+  }
+
+  // An open value may name a thing no element holds, so only a name is asked for there.
+  @Test
+  void asksForANameOfThisElementOnlyWhereTheNameIsDefinedOrLookedUp() throws IOException {
+    String design =
+        """
+        gantry east {
+          title = 4
+          finish = 5
+          ties = [{ at = 6 like = 7 }]
+        }
+        """;
+    var metadata = EditorProjection.metadata(load(), List.of());
+    var explainer = new Explainer(captured(design, metadata));
+    var editor = new Editor(design, metadata);
+
+    List<String> messages =
+        TestSites.check(files(design), load().kinds()).stream()
+            .map(finding -> explainer.explain(finding).summary())
+            .toList();
+    assertEquals(4, messages.size(), messages.toString());
+    assertAsks("a name of this element", messages.get(0));
+    assertAsks("a name", messages.get(1));
+    assertAsks("a name of this element", messages.get(2));
+    assertAsks("a name", messages.get(3));
+
+    // The hover on `title`, `finish`, `at` and `like`.
+    assertAsks("a name of this element", editor.memberHover("2:3"));
+    assertAsks("a name", editor.memberHover("3:3"));
+    assertAsks("a name of this element", editor.memberHover("4:13"));
+    assertAsks("a name", editor.memberHover("4:20"));
+  }
+
+  /// Requires a text to ask for the thing in so many words: `a name` is followed at once by how to
+  /// write it, so it is not the start of `a name of this element`.
+  private static void assertAsks(String thing, String text) {
+    var asked = Pattern.compile(Pattern.quote(thing) + "(, written| without quotes)");
+    assertTrue(asked.matcher(text).find(), text);
   }
 
   @Test
@@ -421,6 +478,23 @@ class LocalNamesConformanceTest {
     }
   }
 
+  /// What an editor captures of the site and one design file.
+  private static EditorResult captured(String design, EditorResult.Metadata metadata) {
+    var status =
+        new EditorResult.Status(
+            new EditorResult.Stored.Unselected(), new EditorResult.Stored.Unselected(), List.of());
+    return new EditorResult(
+        List.of(),
+        Map.of(
+            "site.ae", new EditorResult.Source(SITE.getBytes(StandardCharsets.UTF_8)),
+            "design.ae", new EditorResult.Source(design.getBytes(StandardCharsets.UTF_8))),
+        List.of(),
+        Optional.empty(),
+        Optional.of(metadata),
+        Optional.empty(),
+        status);
+  }
+
   /// The queries of `editor.txt`, answered by the editor's queries over one design.
   private static final class Editor {
     private final String design;
@@ -428,24 +502,12 @@ class LocalNamesConformanceTest {
 
     Editor(String design, EditorResult.Metadata metadata) {
       this.design = design;
-      var status =
-          new EditorResult.Status(
-              new EditorResult.Stored.Unselected(),
-              new EditorResult.Stored.Unselected(),
-              List.of());
-      this.queries =
-          new EditorQueries(
-              new EditorResult(
-                  List.of(),
-                  Map.of(
-                      "site.ae", new EditorResult.Source(SITE.getBytes(StandardCharsets.UTF_8)),
-                      "design.ae",
-                          new EditorResult.Source(design.getBytes(StandardCharsets.UTF_8))),
-                  List.of(),
-                  Optional.empty(),
-                  Optional.of(metadata),
-                  Optional.empty(),
-                  status));
+      this.queries = new EditorQueries(captured(design, metadata));
+    }
+
+    /// The summary of the hover at a member or a field name.
+    String memberHover(String place) {
+      return queries.hover("design.ae", offset(place)).orElseThrow().doc().summary();
     }
 
     String ask(String query) {

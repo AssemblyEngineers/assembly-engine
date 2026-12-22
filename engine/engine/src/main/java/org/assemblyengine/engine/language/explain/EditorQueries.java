@@ -22,8 +22,10 @@ import org.assemblyengine.engine.language.Language;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Block;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Document;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Member;
+import org.assemblyengine.engine.language.syntax.Parser;
 import org.assemblyengine.engine.language.syntax.Tokens;
 import org.assemblyengine.engine.language.syntax.Tokens.Token;
+import org.assemblyengine.engine.language.syntax.Utf8;
 import org.jspecify.annotations.Nullable;
 
 /// Answers editor requests only from a compile's captured inputs and metadata.
@@ -559,11 +561,15 @@ public final class EditorQueries {
 
   /// The word at a code point offset that a rename would change, when rename is offered there.
   public Optional<EditorQuery.Range> prepareRename(String path, int offset) {
+    if (unrenamable(path).isPresent()) return Optional.empty();
     return LocalNameQueries.selected(this, path, offset).flatMap(LocalNameQueries::renamable);
   }
 
   /// Renames the name local to an element at a code point offset.
   public EditorQuery.Rename rename(String path, int offset, String name) {
+    Optional<String> blocked = unrenamable(path);
+    if (blocked.isPresent()) return new EditorQuery.Rename.Refused(blocked.orElseThrow());
+
     Optional<LocalNameQueries.Selected> local = LocalNameQueries.selected(this, path, offset);
     if (local.isPresent()) return LocalNameQueries.rename(local.orElseThrow(), name);
 
@@ -576,6 +582,25 @@ public final class EditorQueries {
         header
             ? "A renamed element is a new element, so an element cannot be renamed."
             : "Only a name that is local to an element can be renamed.");
+  }
+
+  /// Why no name of a file can be renamed, in one sentence. A locked library's lock entry holds the
+  /// digest of its files, and the values of a name cannot all be found in a file that does not
+  /// parse, which the queries otherwise read as far as they can.
+  private Optional<String> unrenamable(String path) {
+    EditorResult.Source source = result.sources().get(path);
+    if (source == null) return Optional.empty();
+    if (result.metadata().stream()
+        .flatMap(metadata -> metadata.libraries().keySet().stream())
+        .anyMatch(root -> path.startsWith(root + "/"))) {
+      return Optional.of("A file of a locked library cannot be changed, so rename is not offered.");
+    }
+    boolean parses =
+        Utf8.decode(path, source.bytes()) instanceof Utf8.Decoded.Valid valid
+            && Parser.parse(valid.source()) instanceof Parser.Result.Matched;
+    return parses
+        ? Optional.empty()
+        : Optional.of("This file does not parse, so not every value of the name can be found.");
   }
 
   /// Returns the unique declaration for a typed element reference, or the definition of a local

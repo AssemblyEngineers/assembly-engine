@@ -1,0 +1,1 @@
+A member and a field define names of one scope, so `boom` is defined twice in `east` and the tie at it gets no finding. A tie's `like` is open and defines nothing, so `top = gaff` in `west` is undefined beside a `like = gaff`. Verifies R-NAMES-6, R-NAMES-7, R-NAMES-8 and R-NAMES-9.

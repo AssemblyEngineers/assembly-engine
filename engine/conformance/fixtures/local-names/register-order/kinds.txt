@@ -1,0 +1,8 @@
+kind a
+member main NAME required refers guide
+member rows RECORDS required
+field rows part NAME required open role
+field rows part NAME required open role
+kind b
+feature count INTEGERS required
+feature top NAME required open guide

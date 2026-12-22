@@ -127,7 +127,8 @@ class MemberHelpTest {
     Optional.ofNullable(minimum).ifPresent(value -> facts.put("minimum", value));
     Optional.ofNullable(maximum).ifPresent(value -> facts.put("maximum", value));
     Optional.ofNullable(unit).ifPresent(value -> facts.put("unit", new JsonString(value)));
-    var help = MemberHelp.valueHelp(new MemberPresentation(new JsonObject(facts), Map.of()), type);
+    var help =
+        MemberHelp.valueHelp(new MemberPresentation(new JsonObject(facts), Map.of()), type, null);
     assertEquals(
         expected, (help.syntax() + help.guidance().map(value -> "\n" + value).orElse("")).strip());
   }

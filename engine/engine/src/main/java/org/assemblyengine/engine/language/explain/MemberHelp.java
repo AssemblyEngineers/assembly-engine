@@ -13,6 +13,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult.Kind;
+import org.assemblyengine.engine.editor.EditorResult.LocalNames;
 import org.assemblyengine.engine.editor.EditorResult.MemberPresentation;
 import org.assemblyengine.engine.editor.EditorResult.Presentation;
 import org.assemblyengine.engine.language.syntax.Numbers;
@@ -82,7 +83,7 @@ final class MemberHelp {
     facts.text("description").or(() -> legacyDescription(kind, name)).ifPresent(text::add);
     List<String> words = kind.choices().getOrDefault(name, List.of());
     if (words.isEmpty()) {
-      ValueHelp help = valueHelp(facts, type);
+      ValueHelp help = valueHelp(facts, type, kind.names().get(name));
       if (!help.syntax().isEmpty()) text.add(help.syntax());
       help.guidance().ifPresent(text::add);
     } else {
@@ -130,7 +131,7 @@ final class MemberHelp {
   }
 
   /// Presentation bounds guide how to write a value. They do not establish what a kind can build.
-  static ValueHelp valueHelp(MemberPresentation facts, String type) {
+  static ValueHelp valueHelp(MemberPresentation facts, String type, @Nullable LocalNames names) {
     String minimum = bound(facts, "minimum");
     String maximum = bound(facts, "maximum");
     String unit = facts.text("unit").orElse("");
@@ -142,7 +143,7 @@ final class MemberHelp {
       return new ValueHelp("", Optional.of(ordinaryNumber(type, minimum, unit)));
     }
     String scope = type.equals("INTEGERS") ? " per entry" : "";
-    return new ValueHelp(syntax(type), limits(minimum, maximum, unit, scope));
+    return new ValueHelp(syntax(type, names), limits(minimum, maximum, unit, scope));
   }
 
   /// Integral ratios are captured as integer spellings. A narrow endpoint is still meaningful if
@@ -259,14 +260,14 @@ final class MemberHelp {
   }
 
   /// Describes the spelling only. Numeric and geometry examples could violate the kind's rules.
-  private static String syntax(String type) {
+  private static String syntax(String type, @Nullable LocalNames names) {
     return switch (type) {
       case "BOX" -> "Write { min = [x, y, z] max = [x, y, z] }.";
       case "INTEGER" -> "Write an integer.";
       case "NUMBER" -> "Write an integer, decimal or fraction.";
       case "RESOURCE_ID" -> "Write the resource id in quotes.";
       case "ELEMENT" -> "Write an element name without quotes.";
-      case "NAME" -> "Write a name without quotes.";
+      case "NAME" -> "Write " + Explainer.nameText(names) + " without quotes.";
       case "ELEMENTS" -> "Write a list of element names without quotes, in brackets.";
       case "DATA_FILE" -> "Write the path under data/ in quotes.";
       case "POSITIONS" -> "Write a list of [x, y, z] positions in brackets.";

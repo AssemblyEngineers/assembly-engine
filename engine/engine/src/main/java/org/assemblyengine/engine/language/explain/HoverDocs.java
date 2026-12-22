@@ -204,7 +204,7 @@ final class HoverDocs {
                     + type
                     + (kind.optional().contains(member) ? ", optional" : ", required")
                     + "): "
-                    + Explainer.typeText(type)
+                    + Explainer.typeText(type, kind.names().get(member))
                     + choiceText(kind, member)
                     + fieldText(kind, member)));
     return new HoverSection("Members", members);
@@ -224,18 +224,18 @@ final class HoverDocs {
         registered
             .map(kind -> extensionMemberMeaning(kind, name, facts))
             .orElseGet(() -> kernelMemberMeaning(path, block, name));
+    EditorResult.LocalNames names = registered.map(kind -> kind.names().get(name)).orElse(null);
     MemberHelp.ValueHelp help =
         presented
-            ? MemberHelp.valueHelp(facts, type)
-            : new MemberHelp.ValueHelp("Takes " + Explainer.typeText(type) + ".", Optional.empty());
+            ? MemberHelp.valueHelp(facts, type, names)
+            : new MemberHelp.ValueHelp(
+                "Takes " + Explainer.typeText(type, names) + ".", Optional.empty());
     List<String> words = queries.choices(path, block).getOrDefault(name, List.of());
     var sections = new ArrayList<HoverSection>();
     if (type.equals("CHOICE") && !(presented && MemberHelp.hasChoiceHelp(facts))) {
       sections.add(new HoverSection("Values", words));
     }
-    registered
-        .map(kind -> kind.names().get(name))
-        .ifPresent(names -> sections.add(LocalNameQueries.declaration(names)));
+    if (names != null) sections.add(LocalNameQueries.declaration(names));
     if (type.equals("RECORDS")) {
       sections.add(
           new HoverSection(
@@ -374,7 +374,8 @@ final class HoverDocs {
   /// A field's own presentation guides writing its value within the row.
   private static HoverDoc fieldDoc(
       EditorResult.Field field, EditorResult.MemberPresentation facts) {
-    MemberHelp.ValueHelp help = MemberHelp.valueHelp(facts, field.type());
+    MemberHelp.ValueHelp help =
+        MemberHelp.valueHelp(facts, field.type(), field.names().orElse(null));
     return new HoverDoc(
         memberTitle(field.name(), field.type(), field.optional() ? "optional" : "required", facts),
         help.syntax(),
