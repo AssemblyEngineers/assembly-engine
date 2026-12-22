@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.plan.lower;
 
+import static org.assemblyengine.engine.plan.lower.CellGeometry.AIR;
 import static org.assemblyengine.world.Coordinates.BOTTOM_UP;
 import static org.assemblyengine.world.physics.GroundScan.ground;
 
@@ -118,6 +119,8 @@ final class FormResolver {
     private boolean unknownFill;
     private boolean skippedFill;
     private final List<Guard> guards = new ArrayList<>();
+    // The boxes of the retained columns of a block other than air, which let the element carry.
+    private final List<Box> columnBoxes = new ArrayList<>();
     // The cells of given positions that lie outside the site, and whether a sweep that leaves the
     // site gave the pass none of its cells. Only spans ask.
     private final SortedSet<Position> beyond = new TreeSet<>(BOTTOM_UP);
@@ -155,7 +158,8 @@ final class FormResolver {
         terminals();
       }
       // An element with a cause sets no cell, so nothing judges its spans or counts its carriers.
-      Carrying carrying = causes.isEmpty() ? Carrying.of(forms, emptySpans()) : Carrying.NONE;
+      Carrying carrying =
+          causes.isEmpty() ? Carrying.of(forms, columnBoxes, emptySpans()) : Carrying.NONE;
 
       GuardedFill guardedFill =
           unknownFill || skippedFill
@@ -765,6 +769,10 @@ final class FormResolver {
       if (!Boxes.contains(context.bounds(), box)) {
         outside = true;
         return;
+      }
+
+      if (!columns.part().content().block().equals(AIR)) {
+        columnBoxes.add(box);
       }
 
       var contribution = new Contribution(Optional.of(columns.part()), index);

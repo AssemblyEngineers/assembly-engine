@@ -540,6 +540,49 @@ class CarriedSpansPlanTest {
     assertEquals(List.of(), empty(after));
   }
 
+  // Three cells of columns at x 9, from y 3 down to the floor.
+  private static Form pierColumns(Part part) {
+    return new Form.Columns(box(9, 1, 0, 9, 3, 0), part, List.of());
+  }
+
+  // The deck beside a `pier` of those columns that carries it.
+  private static Map<String, List<Form>> deckOnColumns(Part part) {
+    return Map.of(
+        "deck", List.of(DECK_CELLS, DECK_SPAN), "pier", List.of(pierColumns(part), CARRIES));
+  }
+
+  @Test
+  void aCarrierOfColumnsAloneCountsBeforeAndAfterTheyStand() {
+    assertEquals(List.of(), beforeAndAfter(deckOnColumns(STONE)));
+  }
+
+  @Test
+  void aCarrierWhoseOwnsBlockDropsItsColumnsCountsNeitherBeforeNorAfter() {
+    var owns = Map.of("pier", Set.of(SHELL.name().text()));
+    var world = new World(BOUNDS, List.of(), owns, PlanData.registry());
+
+    assertEquals(OPEN, beforeAndAfter(world, deckOnColumns(STONE)));
+  }
+
+  @Test
+  void aCarrierOfAirColumnsCountsNeitherBeforeNorAfter() {
+    assertEquals(OPEN, beforeAndAfter(deckOnColumns(part(BODY, "air"))));
+  }
+
+  @Test
+  void aCarrierWhoseColumnsAnotherElementReplacesCountsOnlyOnceTheReplacingBlocksStand() {
+    // A body takes every cell of the pier's envelope columns.
+    var forms = new TreeMap<>(deckOnColumns(DIRT_SHELL));
+    forms.put("hole", List.of(new Form.Solid(box(9, 1, 0, 9, 3, 0), STONE)));
+
+    CellPlanner.Planned before = World.PLAIN.plan(forms);
+    CellPlanner.Planned after = World.PLAIN.after(before).plan(forms);
+
+    assertEquals(OPEN, open(before));
+    // The columns stop on the stone, which the plan cannot tell from columns that stand.
+    assertEquals(List.of(), open(after));
+  }
+
   @Test
   void aGuardedCarrierThatSharesItsCellsCountsBeforeAndAfterItsBlocksStand() {
     Form guard = new Form.GuardedSolid(pierCell(1), DIRT_SHELL, List.of("minecraft:air"));
@@ -759,7 +802,7 @@ class CarriedSpansPlanTest {
             false,
             Lowered.GuardedFill.NONE,
             false,
-            Lowered.Carrying.of(List.of(forms), empty)));
+            Lowered.Carrying.of(List.of(forms), List.of(), empty)));
 
     return lowered;
   }
@@ -914,13 +957,45 @@ class CarriedSpansPlanTest {
   }
 
   @Test
+  void judgingAgainAfterARefusalLeavesOneFindingOfAnUncarriedSpan() {
+    // Nothing carries the deck when a rule refuses the pier beside it.
+    var lowered = besidePier("minecraft:dirt", Map.of());
+
+    var planned = World.PLAIN.plan(lowered, refusingRule(), Reports.NONE, Set.of());
+
+    assertEquals(List.of(Code.SETTING, Code.PHYSICAL_UNCARRIED_SPAN), codes(planned));
+  }
+
+  @Test
   void aCarrierHeldOutOfThePlanDoesNotCountAndSilencesNothing() {
-    // The pier and the post are both bodies at x 9, of two blocks, so both are held out.
-    var pier = List.<Form>of(new Form.Solid(pierCell(1), STONE), CARRIES);
+    // The pier and the post are both bodies at x 9, of two blocks, so both are held out. The pier
+    // still has the stone under it, which its guard leaves.
+    var guard = new Form.GuardedSolid(pierCell(0), STONE, List.of("minecraft:air"));
+    var pier = List.of(new Form.Solid(pierCell(1), STONE), guard, CARRIES);
     var post = List.<Form>of(new Form.Solid(pierCell(1), DIRT));
     var forms = Map.of("deck", List.of(DECK_CELLS, DECK_SPAN), "pier", pier, "post", post);
 
     assertEquals(OPEN, open(forms));
+  }
+
+  @Test
+  void aSpanOverADroppedFormWhoseBlocksStandIsNotEmpty() {
+    // The deck drops its envelope, and both forms of it set nothing over the stone of the floor.
+    var owns = Map.of("deck", Set.of(BODY.name().text()));
+    var world = new World(BOUNDS, List.of(), owns, PlanData.registry());
+    Box guarded = box(2, 0, 0, 5, 0, 0);
+    Box columns = box(2, 0, 1, 5, 0, 1);
+    var guard = new Form.GuardedSolid(guarded, DIRT_SHELL, List.of("minecraft:air"));
+    var lowered =
+        deck(
+            world,
+            DECK_CELLS,
+            guard,
+            new Form.Columns(columns, DIRT_SHELL, List.of()),
+            new Form.Span(guarded, "guard"),
+            new Form.Span(columns, "columns"));
+
+    assertEquals(Set.of(), emptyLabels(lowered));
   }
 
   @Test

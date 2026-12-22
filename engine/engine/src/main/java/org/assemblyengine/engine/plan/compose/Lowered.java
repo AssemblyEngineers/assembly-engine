@@ -115,22 +115,31 @@ public sealed interface Lowered permits Lowered.Unresolved, Lowered.Composed {
   }
 
   /// The spans and carriers among an element's forms, which set no cell and which the plan judges
-  /// against the cells of every element, and the labels of the spans with a box that holds no cell
-  /// the forms can set.
-  record Carrying(List<Form.Span> spans, List<Form.Carrier> carriers, SortedSet<String> empty) {
-    /// No span and no carrier.
+  /// against the cells of every element, the boxes of the columns that let it carry, and the labels
+  /// of the spans with a box that holds no cell the forms can set.
+  ///
+  /// @param columns the boxes of the columns of a block other than air under a role the element
+  ///   owns, kept because columns that stand set no cell to show that the element builds them
+  record Carrying(
+      List<Form.Span> spans,
+      List<Form.Carrier> carriers,
+      List<Box> columns,
+      SortedSet<String> empty) {
+    /// No span, no carrier and no columns.
     public static final Carrying NONE =
-        new Carrying(List.of(), List.of(), Collections.emptySortedSet());
+        new Carrying(List.of(), List.of(), List.of(), Collections.emptySortedSet());
 
     /// Copies the lists and the labels.
     public Carrying {
       spans = List.copyOf(spans);
       carriers = List.copyOf(carriers);
+      columns = List.copyOf(columns);
       empty = Collections.unmodifiableSortedSet(new TreeSet<>(empty));
     }
 
-    /// The spans and carriers of the forms, in their order, with the labels of the empty spans.
-    public static Carrying of(List<Form> forms, SortedSet<String> empty) {
+    /// The spans and carriers of the forms, in their order, with the boxes of the columns that let
+    /// the element carry and the labels of the empty spans.
+    public static Carrying of(List<Form> forms, List<Box> columns, SortedSet<String> empty) {
       var spans = new ArrayList<Form.Span>();
       var carriers = new ArrayList<Form.Carrier>();
       for (Form form : forms) {
@@ -141,7 +150,7 @@ public sealed interface Lowered permits Lowered.Unresolved, Lowered.Composed {
         }
       }
 
-      return new Carrying(spans, carriers, empty);
+      return new Carrying(spans, carriers, columns, empty);
     }
   }
 
