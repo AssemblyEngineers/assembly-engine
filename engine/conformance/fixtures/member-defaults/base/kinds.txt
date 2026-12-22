@@ -11,3 +11,5 @@ member answer SOLVED optional
 kind style
 member height INTEGER required
 member answer SOLVED optional
+kind ring
+member next ELEMENT optional
