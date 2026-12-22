@@ -1,5 +1,6 @@
 package org.assemblyengine.lsp;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Map;
@@ -136,7 +137,10 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
     }
     SyncParameters.Text value = text.orElseThrow();
     EditorWorkspace workspace = workspace();
-    Optional<String> path = synchronizedPath(workspace, value.uri());
+    Optional<String> path =
+        action == TextAction.OPEN
+            ? synchronizedPath(workspace, value.uri())
+            : openPath(workspace, value.uri());
     if (path.isPresent()) {
       var buffer = new OpenBuffers.Buffer(value.version(), value.text());
       if (action == TextAction.OPEN) {
@@ -147,15 +151,15 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
     }
   }
 
-  /// Saves or closes an eligible document without changing its buffer text.
-  private void readDocument(JsonValue params, DocumentAction action) throws IOException {
+  /// Saves or closes an open document without changing its buffer text.
+  private void readDocument(JsonValue params, DocumentAction action) {
     Optional<String> uri =
         action == DocumentAction.SAVE ? SyncParameters.save(params) : SyncParameters.uri(params);
     if (uri.isEmpty()) {
       return;
     }
     EditorWorkspace workspace = workspace();
-    Optional<String> path = synchronizedPath(workspace, uri.orElseThrow());
+    Optional<String> path = openPath(workspace, uri.orElseThrow());
     if (path.isPresent()) {
       if (action == DocumentAction.SAVE) {
         workspace.save(path.orElseThrow());
@@ -425,12 +429,25 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
     return path.isEmpty() ? Optional.empty() : workspace.engine().editorKitPath(path.orElseThrow());
   }
 
-  /// The identity of a document whose text the client keeps synchronized: a design, or a kit, which
-  /// the server only formats.
+  /// The identity of a document whose text the client may open for synchronization: a design, or a
+  /// kit, which the server only formats.
   private static Optional<String> synchronizedPath(EditorWorkspace workspace, String uri)
       throws IOException {
     Optional<String> design = documentPath(workspace, uri);
     return design.isPresent() ? design : kitPath(workspace, uri);
+  }
+
+  /// The identity of the open document a URI names, or empty. The rules that admitted it are not
+  /// asked again, since the lock or the directories may have changed since, and a document stays
+  /// the client's to change and close until it does close it. The identity is the path below the
+  /// site with its `.` and `..` segments resolved, as it was when the document was opened.
+  private static Optional<String> openPath(EditorWorkspace workspace, String uri) {
+    Path site = workspace.site().toAbsolutePath().normalize();
+    return Initialize.filePath(uri)
+        .map(Path::normalize)
+        .filter(path -> path.startsWith(site))
+        .map(path -> site.relativize(path).toString().replace(File.separatorChar, '/'))
+        .filter(path -> workspace.buffer(path).isPresent());
   }
 
   @Override

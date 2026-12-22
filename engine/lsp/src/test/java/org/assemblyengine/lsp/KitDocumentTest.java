@@ -2,6 +2,7 @@ package org.assemblyengine.lsp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -109,6 +110,125 @@ class KitDocumentTest {
       assertEquals(noEdit(2), response(client, 2));
       stop(client, 3);
     }
+  }
+
+  @Test
+  void aLibraryDesignFileWithTheWrongDigestHasNoEdit() throws Exception {
+    OneBoxEditorSite.copyTo(site);
+    Path library = installLibrary();
+    Files.writeString(library.resolve("shared.ae"), "cells other {}\n");
+
+    assertNoEditOfAnUnreadDesign(library);
+  }
+
+  @Test
+  void aLibraryDesignFileBesideAMissingComponentHasNoEdit() throws Exception {
+    OneBoxEditorSite.copyTo(site);
+    Path library = installLibrary();
+    String lock = Files.readString(site.resolve("ae.lock"));
+    Files.writeString(
+        site.resolve("ae.lock"),
+        lock.replace(
+            "\"components\": {}",
+            "\"components\": {\"fixture.absent\": \"sha256:" + "0".repeat(64) + "\"}"));
+
+    assertNoEditOfAnUnreadDesign(library);
+  }
+
+  @Test
+  void aKitInASolvedDirectoryIsNoDocument() throws Exception {
+    OneBoxEditorSite.copyTo(site);
+    Path library = installLibrary();
+    var kits =
+        List.of(site.resolve("data/solved/deck.aekit"), library.resolve("data/solved/deck.aekit"));
+    for (Path kit : kits) {
+      Files.createDirectories(kit.getParent());
+      Files.writeString(kit, "section saved {}\n");
+    }
+
+    try (var client = new FramedEditorClient(EditorWorkspaceTest.BOTH)) {
+      initialize(client);
+      int id = 2;
+      for (Path kit : kits) {
+        var address = new JsonString(kit.toUri().toString());
+        client.write(notification("textDocument/didOpen", opened(address, "section s {}")));
+        client.write(formatting(id, address));
+        assertEquals(invalid(id), response(client, id));
+        id++;
+      }
+      stop(client, id);
+    }
+  }
+
+  @Test
+  void anOpenDocumentStaysTheClientsAfterItsLibraryLeavesTheLock() throws Exception {
+    OneBoxEditorSite.copyTo(site);
+    Path library = installLibrary();
+    var design = new JsonString(library.resolve("shared.ae").toUri().toString());
+    var kit = new JsonString(library.resolve("data/kits/deck.aekit").toUri().toString());
+    String text = Files.readString(library.resolve("shared.ae"));
+
+    try (var client = new FramedEditorClient(EditorWorkspaceTest.BOTH)) {
+      initialize(client);
+      client.write(notification("textDocument/didOpen", opened(design, text)));
+      client.write(notification("textDocument/didOpen", opened(kit, "section saved {}")));
+      // The answer shows that both documents were opened while the lock still named the library.
+      assertAnswered(client, 2);
+      Files.writeString(site.resolve("ae.lock"), "{\"components\": {}, \"libraries\": {}}");
+
+      // Each request is refused while the server waits for the text of an open document.
+      loseText(client);
+      client.write(notification("textDocument/didChange", changed(design, text)));
+      client.write(notification("textDocument/didClose", uri(kit)));
+      assertAnswered(client, 3);
+
+      int compiles = client.scheduledCompiles();
+      client.write(notification("textDocument/didSave", uri(design)));
+      assertAnswered(client, 4);
+      assertEquals(compiles + 1, client.scheduledCompiles());
+
+      client.write(notification("textDocument/didClose", uri(design)));
+      loseText(client);
+      assertAnswered(client, 5);
+      stop(client, 6);
+    }
+  }
+
+  /// Asks for the edits of the library's design file, which the compile has not read.
+  private void assertNoEditOfAnUnreadDesign(Path library) throws Exception {
+    var design = new JsonString(library.resolve("shared.ae").toUri().toString());
+
+    try (var client = new FramedEditorClient(EditorWorkspaceTest.BOTH)) {
+      initialize(client);
+      // Only a file the compile did not read is refused here.
+      client.write(request(2, "textDocument/documentSymbol", uri(design)));
+      assertEquals(invalid(2), response(client, 2));
+      client.write(formatting(3, design));
+      assertEquals(noEdit(3), response(client, 3));
+      stop(client, 4);
+    }
+  }
+
+  /// Sends a body that is no message, and waits for the server to ask for its documents' text.
+  private static void loseText(FramedEditorClient client) throws Exception {
+    client.writeBody("{".getBytes(StandardCharsets.US_ASCII));
+    var resync = new JsonString("ae/resync");
+    while (!resync.equals(client.read().members().get("method"))) {
+      // The parse error and the diagnostics of a finished compile come first.
+    }
+  }
+
+  private void assertAnswered(FramedEditorClient client, int id) throws Exception {
+    client.write(request(id, "textDocument/documentSymbol", uri("floor.ae")));
+    JsonObject answer = response(client, id);
+    assertTrue(answer.members().containsKey("result"), answer::toString);
+  }
+
+  /// A full replacement of an opened document's text, at the version after the one it opened with.
+  private static JsonObject changed(JsonString uri, String text) {
+    var document = object("uri", uri, "version", new JsonInteger(2));
+    var changes = new JsonArray(List.of(object("text", new JsonString(text))));
+    return object("textDocument", document, "contentChanges", changes);
   }
 
   /// Locks one library that holds a design file and a kit, neither in canonical form, and returns
