@@ -1,0 +1,15 @@
+post tailed {
+  height = 1
+}
+
+protection tail1 {
+  box = { min = [7, 70, 0] max = [7, 70, 0] }
+  allows = [trunk]
+}
+
+# kept comment
+
+protection tail2 {
+  box = { min = [8, 70, 0] max = [8, 70, 0] }
+  allows = [trunk]
+}

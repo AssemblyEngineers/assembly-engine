@@ -1,0 +1,15 @@
+trunk protections
+trunk remove end2
+trunk remove end1
+trunk remove end3
+trunk remove second
+trunk remove first
+trunk remove mid1
+trunk remove mid2
+trunk remove tail1
+trunk remove tail2
+trunk remove gone2
+trunk remove gone1
+trunk remove drop
+trunk remove alone
+trunk guard keep 15,70,0 15,70,0

@@ -1,0 +1,18 @@
+post upper {
+  height = 1
+}
+
+protection mid1 {
+  box = { min = [5, 70, 0] max = [5, 70, 0] }
+  allows = [trunk]
+}
+
+# kept comment
+protection mid2 {
+  box = { min = [6, 70, 0] max = [6, 70, 0] }
+  allows = [trunk]
+}
+
+post lower {
+  height = 1
+}

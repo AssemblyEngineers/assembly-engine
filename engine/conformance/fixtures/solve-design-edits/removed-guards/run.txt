@@ -1,0 +1,12 @@
+solve trunk
+outcome done
+change trunk solvedFile
+change trunk designFile before.ae edit
+change trunk designFile design.ae edit
+change trunk designFile gone.ae edit
+change trunk designFile lone.ae edit
+change trunk designFile middle.ae edit
+change trunk designFile start.ae edit
+change trunk designFile tail.ae edit
+accept
+plan
