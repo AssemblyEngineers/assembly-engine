@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.Kinds;
@@ -18,6 +19,7 @@ import org.assemblyengine.engine.registry.Loaded;
 import org.assemblyengine.engine.registry.Lowers;
 import org.assemblyengine.engine.registry.Registration;
 import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.RoleName;
 import org.assemblyengine.extension.api.SettingsDeclaration;
@@ -103,6 +105,42 @@ class EditorKindsProjectionTest {
         .filter(kind -> kind.name().equals(name))
         .findFirst()
         .orElseThrow();
+  }
+
+  @Test
+  void anElementOrDataFileDefaultIsProjectedAsTheNameOrTheStringDeclared() {
+    var style = Member.optional(new Name("style"), Member.Type.ELEMENT);
+    var notes = Member.optional(new Name("notes"), Member.Type.DATA_FILE);
+    var presentation =
+        new MemberPresentation.Kind(
+            List.of(
+                new MemberPresentation.Declaration(
+                    style,
+                    MemberPresentation.builder().defaultElement(new Name("plain_style")).build(),
+                    List.of()),
+                new MemberPresentation.Declaration(
+                    notes,
+                    MemberPresentation.builder().defaultDataFile("example.roads:notes/a").build(),
+                    List.of())),
+            List.of());
+    var kind =
+        new Registration(
+            "route",
+            COMPONENT,
+            List.of(style, notes),
+            List.of(),
+            List.of(),
+            new Lowers.Forms(_ -> List.of()),
+            new TreeMap<>(),
+            presentation);
+
+    var members = EditorPresentation.of(kind).members();
+
+    assertEquals(
+        new JsonString("plain_style"), members.get("style").facts().members().get("default"));
+    assertEquals(
+        new JsonString("example.roads:notes/a"),
+        members.get("notes").facts().members().get("default"));
   }
 
   @Test
