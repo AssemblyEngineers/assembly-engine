@@ -140,14 +140,16 @@ final class InputExplanations {
               + "), so no kind it would register is available and no design file can be bound.");
     }
 
-    if (cause == Cause.FINGERPRINT_MISMATCH) {
-      draft.step(
-          "The file no longer has the digest `ae.lock` names. Put back the exact file the lock was"
-              + " written for, or, if you meant to upgrade it, change its digest in `ae.lock`.");
-    } else if (cause == Cause.MISSING) {
+    if (cause == Cause.MISSING) {
       draft.step(
           "Put the file `ae.lock` names into `.ae/components/` (or `.ae/libraries/` for a"
               + " library), or remove it from the lock and from `uses`.");
+    } else if (code == Code.LOCK_LIBRARY) {
+      library(draft, cause);
+    } else if (cause == Cause.FINGERPRINT_MISMATCH) {
+      draft.step(
+          "The file no longer has the digest `ae.lock` names. Put back the exact file the lock was"
+              + " written for, or, if you meant to upgrade it, change its digest in `ae.lock`.");
     } else if (componentManifest) {
       draft.step(
           "Fix `component.json` to use only its declared members: `id`, `api`, `requires`,"
@@ -160,6 +162,43 @@ final class InputExplanations {
           .step(
               "The jar itself is malformed. Get a fresh build from its author and lock that one.");
     }
+  }
+
+  /// The next step for a library's directory that is there and cannot be used. The directory is
+  /// named by its digest, so an edit of its files or of its `library.json` is kept only by locking
+  /// the library under its new digest, and under an id of its own when a component carries it,
+  /// since `ae component add` refuses another library under the component's id.
+  private static void library(Draft draft, Cause cause) {
+    if (cause == Cause.FINGERPRINT_MISMATCH) {
+      draft.step(
+          "The files of the library no longer have the digest `ae.lock` names. Put back the exact"
+              + " files the lock was written for. For a library that a component carries, remove its"
+              + " directory and run `ae component add` again, or keep the edits as a library with an"
+              + " id and a digest of its own.");
+      return;
+    }
+    if (cause == Cause.NOT_A_FILE) {
+      draft.step(
+          "Remove the symbolic link, or other entry that is neither a file nor a directory, from"
+              + " the library's directory, and put back the file it stands for if the library had"
+              + " one.");
+      return;
+    }
+
+    if (cause == Cause.NOT_A_VALUE || cause == Cause.INVALID_MEMBERS) {
+      draft.reference("contracts/schemas/library.schema.json");
+    }
+    String fix =
+        cause == Cause.NOT_LOCKED
+            ? "Lock each component its `library.json` lists in `uses`, or remove the id from `uses`."
+            : "Give the library a `library.json` at its top: a JSON object whose `uses` lists"
+                + " component ids.";
+    draft.step(fix);
+    draft.step(
+        "A change to the library's files changes its digest: move its directory to"
+            + " `.ae/libraries/<digest>/` with the new digest and write that digest in `ae.lock`. For"
+            + " a library that a component carries, give it an id of its own, or tell the component's"
+            + " author.");
   }
 
   /// `AE8021`: a component's jar holds a nested part its `component.json` does not declare, or
@@ -186,8 +225,8 @@ final class InputExplanations {
                 : "Declare the part with an `authoring` or a `studio` member in `component.json`, or"
                     + " remove the file from the jar; nothing else may sit under"
                     + " `META-INF/assembly/` but the files of a library under"
-                    + " `META-INF/assembly/library/`, with paths of lowercase letters, digits, `_`,"
-                    + " `-` and single dots.")
+                    + " `META-INF/assembly/library/`, with paths of at most 200 characters made of"
+                    + " lowercase letters, digits, `_`, `-` and single dots.")
         .step(
             "Either change makes a new jar, so lock it: `ae.lock` still names the digest of the"
                 + " jar as it was.");
