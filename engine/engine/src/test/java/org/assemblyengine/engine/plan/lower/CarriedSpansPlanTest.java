@@ -545,15 +545,24 @@ class CarriedSpansPlanTest {
     return new Form.Columns(box(9, 1, 0, 9, 3, 0), part, List.of());
   }
 
-  // The deck beside a `pier` of those columns that carries it.
+  // The deck beside a `pier` of the columns that carries it.
+  private static Map<String, List<Form>> deckBeside(Form columns) {
+    return Map.of("deck", List.of(DECK_CELLS, DECK_SPAN), "pier", List.of(columns, CARRIES));
+  }
+
   private static Map<String, List<Form>> deckOnColumns(Part part) {
-    return Map.of(
-        "deck", List.of(DECK_CELLS, DECK_SPAN), "pier", List.of(pierColumns(part), CARRIES));
+    return deckBeside(pierColumns(part));
+  }
+
+  // One cell of columns in the floor, where they find ground at once and set nothing.
+  private static Form floorColumns(Part part) {
+    return new Form.Columns(pierCell(0), part, List.of());
   }
 
   @Test
   void aCarrierOfColumnsAloneCountsBeforeAndAfterTheyStand() {
     assertEquals(List.of(), beforeAndAfter(deckOnColumns(STONE)));
+    assertEquals(List.of(), beforeAndAfter(deckBeside(floorColumns(STONE))));
   }
 
   @Test
@@ -567,6 +576,7 @@ class CarriedSpansPlanTest {
   @Test
   void aCarrierOfAirColumnsCountsNeitherBeforeNorAfter() {
     assertEquals(OPEN, beforeAndAfter(deckOnColumns(part(BODY, "air"))));
+    assertEquals(OPEN, beforeAndAfter(deckBeside(floorColumns(part(BODY, "air")))));
   }
 
   @Test
@@ -581,6 +591,17 @@ class CarriedSpansPlanTest {
     assertEquals(OPEN, open(before));
     // The columns stop on the stone, which the plan cannot tell from columns that stand.
     assertEquals(List.of(), open(after));
+  }
+
+  @Test
+  void aCarrierOfColumnsCountsThoughAnotherElementReplacesItsCapInsideTheirBox() {
+    // A body takes the cap the pier sets over its earth columns, inside their box.
+    var cap = new Form.Solid(pierCell(3), DIRT_SHELL);
+    var forms = new TreeMap<String, List<Form>>(deckOnColumns(STONE));
+    forms.put("pier", List.of(pierColumns(yielding("dirt")), cap, CARRIES));
+    forms.put("hole", List.of(new Form.Solid(pierCell(3), STONE)));
+
+    assertEquals(List.of(), beforeAndAfter(forms));
   }
 
   @Test
