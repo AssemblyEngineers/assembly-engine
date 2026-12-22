@@ -1,0 +1,1 @@
+The wrecker only clears the cells below the west deck and says it carries it, so it has no block of its own and the deck has the finding. The pier under the east deck builds and clears, and its carrier counts. Verifies R-CARRY-6.

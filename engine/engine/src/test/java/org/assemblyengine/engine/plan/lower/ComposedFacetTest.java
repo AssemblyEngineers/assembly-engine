@@ -116,6 +116,11 @@ class ComposedFacetTest {
   // A kind that reads the composed facet of the role `read` through `on`, and gives a stone cell
   // above each cell the facet holds in the layers 0 and 1, tagged `echo`, and the feature `level`.
   private Registration echo(Read read, Role role) {
+    return echo(read, role, List.of());
+  }
+
+  // The kind of `echo`, whose elements also give the forms `more`.
+  private Registration echo(Read read, Role role, List<Form> more) {
     return kind(
         "echo",
         List.of(ON),
@@ -136,6 +141,7 @@ class ComposedFacetTest {
           }
 
           forms.add(new Form.Feature(LEVEL_NAME, new Value.OfInteger(0)));
+          forms.addAll(more);
 
           return forms;
         });
@@ -365,6 +371,26 @@ class ComposedFacetTest {
     assertEquals(Set.of(Cause.DEPENDENCY), causes(lowered.get("tl2")));
     // `mm` loses its cell and is not the one with a finding.
     assertEquals(Map.of(at(5, 1), "minecraft:stone"), blocks(lowered.get("mm")));
+  }
+
+  @Test
+  void aFacetThatTheReadersOwnCellsUnsettleComesBeforeASpanOverNone() {
+    var missed = List.<Form>of(new Form.Span(box(20, 9), "x"));
+    var shell = Part.of(SHELL, "s", STONE);
+    var one = slab(Map.of("mm", List.of(solid(5, 0, shell))));
+    var two = slab(Map.of("mm", List.of(solid(5, 0, shell), solid(5, 1, shell))));
+    var elements = List.of(element("ec", "echo", "mm"), element("mm", "slab"));
+
+    // `ec` sets a body above each cell of the facet, which in `two` takes a cell of `mm`.
+    assertEquals(
+        Set.of(Cause.SPAN_OUTSIDE),
+        causes(lower(elements, echo(SHELL_OF_ON, SHELL, missed), one).get("ec")));
+    assertEquals(
+        Set.of(Cause.COMPOSED_UNSETTLED),
+        causes(lower(elements, echo(SHELL_OF_ON, SHELL), two).get("ec")));
+    assertEquals(
+        Set.of(Cause.COMPOSED_UNSETTLED),
+        causes(lower(elements, echo(SHELL_OF_ON, SHELL, missed), two).get("ec")));
   }
 
   @Test

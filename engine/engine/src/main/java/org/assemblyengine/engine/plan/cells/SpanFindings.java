@@ -22,9 +22,10 @@ import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 
 /// Finds the spans nothing carries, once every element is placed. An element's span cells are the
-/// cells inside its span boxes that it owns in the plan, and each must lie in the box of a carrier
-/// that names it, returned by another element that is in the plan and sets a cell. No block of the
-/// world is read, since a carrier the design no longer has can leave its blocks standing.
+/// cells inside its span boxes that it owns in the plan, alone or with another element, and each
+/// must lie in the box of a carrier that names it, returned by another element that is in the plan
+/// and has a block of its own there. No block of the world is read to judge a span, since a carrier
+/// the design no longer has can leave its blocks standing.
 ///
 /// A failed element is one the plan cannot take at its word: its own spans are not judged, its
 /// carriers do not count, and every element that a member of it names is left unjudged, since it
@@ -53,7 +54,8 @@ final class SpanFindings {
     Set<String> unjudged = new TreeSet<>(CodePointOrder.INSTANCE);
     unjudged.addAll(failed);
     unjudged.addAll(held);
-    Map<String, List<Box>> carriers = carriers(composed, unjudged);
+    // Taken before the named elements are added, since their own carriers still count for others.
+    Map<String, List<Box>> carriers = carriers(composed, unjudged, held);
     for (Lowered element : lowered) {
       if (failed.contains(element.element().name())) {
         namedBy(element.element().members(), unjudged);
@@ -76,16 +78,21 @@ final class SpanFindings {
   }
 
   /// The boxes of the carriers that count, by the element they carry.
-  private static Map<String, List<Box>> carriers(
-      List<Lowered.Composed> composed, Set<String> absent) {
+  ///
+  /// @param absent the elements whose carriers do not count
+  /// @param held the elements that are kept out of the plan
+  private Map<String, List<Box>> carriers(
+      List<Lowered.Composed> composed, Set<String> absent, Set<String> held) {
     var carriers = new TreeMap<String, List<Box>>(CodePointOrder.INSTANCE);
     for (Lowered.Composed element : composed) {
       String name = element.element().name();
-      if (absent.contains(name) || element.cells().isEmpty()) {
+      List<Form.Carrier> returned = element.carrying().carriers();
+      // Whether the element has a block is asked only of one with a carrier.
+      if (returned.isEmpty() || absent.contains(name) || !setting.builds(element, held)) {
         continue;
       }
 
-      for (Form.Carrier carrier : element.carrying().carriers()) {
+      for (Form.Carrier carrier : returned) {
         String carried = carrier.element().text();
         if (!carried.equals(name)) {
           carriers.computeIfAbsent(carried, _ -> new ArrayList<>()).add(carrier.box());

@@ -88,14 +88,14 @@ class CarriedSpansConformanceTest {
   /// An extension element: the elements its members hold and whether its lowerer refuses it.
   private record Element(String name, List<String> names, boolean refused, Place.Position place) {}
 
-  /// A solid of a case, which alone among its forms sets cells.
-  private record Solid(Box box, String role) {}
+  /// A solid or a clear of a case, which alone among its forms set cells. A clear has no role.
+  private record Setting(Box box, Optional<String> role) {}
 
   /// One case: what a site holds and what the contract makes of it.
   private record Case(
       List<Element> elements,
       SortedMap<String, List<Form>> forms,
-      SortedMap<String, List<Solid>> solids,
+      SortedMap<String, List<Setting>> settings,
       List<Position> named,
       Map<String, Set<String>> owns,
       Optional<Box> bounds,
@@ -227,10 +227,10 @@ class CarriedSpansConformanceTest {
 
     Set<String> owned = each.owns().get(name);
     var outside = new TreeSet<Position>(Coordinates.BOTTOM_UP);
-    for (Solid solid : each.solids().getOrDefault(name, List.of())) {
-      if (owned == null || owned.contains(solid.role())) {
+    for (Setting setting : each.settings().getOrDefault(name, List.of())) {
+      if (owned == null || setting.role().map(owned::contains).orElse(true)) {
         each(
-            solid.box(),
+            setting.box(),
             at -> {
               if (!Boxes.contains(bounds, new Box(at, at))) {
                 outside.add(at);
@@ -256,7 +256,9 @@ class CarriedSpansConformanceTest {
     var roles = new TreeMap<String, Role>(CodePointOrder.INSTANCE);
     var names = new TreeSet<String>(CodePointOrder.INSTANCE);
     names.add(MAIN);
-    each.solids().values().forEach(solids -> solids.forEach(solid -> names.add(solid.role())));
+    each.settings()
+        .values()
+        .forEach(settings -> settings.forEach(setting -> setting.role().ifPresent(names::add)));
     each.owns().values().forEach(names::addAll);
     names.forEach(name -> roles.put(role(name).name().text(), role(name)));
 
@@ -349,7 +351,7 @@ class CarriedSpansConformanceTest {
     }
 
     var forms = new TreeMap<String, List<Form>>(CodePointOrder.INSTANCE);
-    var solids = new TreeMap<String, List<Solid>>(CodePointOrder.INSTANCE);
+    var settings = new TreeMap<String, List<Setting>>(CodePointOrder.INSTANCE);
     var named = new ArrayList<Position>();
     for (String line : lines(directory.resolve("forms.txt"))) {
       String[] f = line.split("\\|", -1);
@@ -361,10 +363,18 @@ class CarriedSpansConformanceTest {
       Form form =
           switch (f[1]) {
             case "solid" -> {
-              var solid = new Solid(box, f.length > 4 ? f[4] : MAIN);
-              solids.computeIfAbsent(f[0], _ -> new ArrayList<>()).add(solid);
+              String role = f.length > 4 ? f[4] : MAIN;
+              settings
+                  .computeIfAbsent(f[0], _ -> new ArrayList<>())
+                  .add(new Setting(box, Optional.of(role)));
               yield new Form.Solid(
-                  box, Part.of(role(solid.role()), "a", new BlockState(PART_BLOCK, Map.of())));
+                  box, Part.of(role(role), "a", new BlockState(PART_BLOCK, Map.of())));
+            }
+            case "clear" -> {
+              settings
+                  .computeIfAbsent(f[0], _ -> new ArrayList<>())
+                  .add(new Setting(box, Optional.empty()));
+              yield new Form.Clear(box);
             }
             case "span" -> new Form.Span(box, f[4]);
             case "carrier" -> new Form.Carrier(new Name(f[2]), box);
@@ -389,7 +399,7 @@ class CarriedSpansConformanceTest {
     return new Case(
         elements,
         forms,
-        solids,
+        settings,
         named,
         owns,
         bounds,

@@ -99,11 +99,12 @@ A line of `forms.txt` is one of these, where a position is `x,y,z`:
 
 ```
 element|solid|min|max[|role]
+element|clear|min|max
 element|span|min|max|label
 element|carrier|name|min|max
 ```
 
-The role of a part is `main` when a line names none.
+The role of a part is `main` when a line names none. The stored world of a case is air.
 
 The first line of `expected.txt` is `blocking: true` or `blocking: false`. Each line after it is one
 element, in the order of `elements.txt`, as `name|sets|findings`. The `sets` are how many cells the
@@ -130,10 +131,15 @@ From `engine/`, run `./gradlew :engine:conformance --tests '*CarriedSpansConform
 | `span-outside` | `R-CARRY-4`, `R-CARRY-9` | A span over no cell of its element is `AE3003` `span_outside`, for an element that sets cells elsewhere and for one that sets none |
 | `owns-drop` | `R-CARRY-4`, `R-CARRY-5` | A span is judged for `span_outside` before the `owns` block drops a role, and asks for nothing where the dropped role was |
 | `failed-carrier` | `R-CARRY-8`, `R-CARRY-9` | A refused bridge that names a deck and a bridge held out of the plan that names another silence both decks, while a refused element that names neither silences nothing |
+| `carrier-clears` | `R-CARRY-6` | A carrier whose element only clears cells does not count, and one whose element builds and clears does |
+| `span-past-site` | `R-CARRY-4` | An element that sets a cell outside the bounds is not judged for `span_outside`, while one inside them is |
 
-`R-CARRY-1`'s refusals are in `ApiValuesTest` of `extension-api`. An engine test shows a cell of a
-span that another element takes (`R-CARRY-5`), a failed element that names the deck through a record
-and through a list, and one failed by each code of `R-CARRY-8`. The plan fixtures `span-carried`,
+`R-CARRY-1`'s refusals are in `ApiValuesTest` of `extension-api`. Engine tests show what the layout
+cannot state: cells that elements share (`R-CARRY-5`), carriers that another element replaces or
+that a guard leaves standing (`R-CARRY-6`), guarded forms and the causes that come before
+`span_outside` (`R-CARRY-4`), a failed element that names the deck through a record and through a
+list, one failed by each code of `R-CARRY-8`, an element held for a conflict (`R-CARRY-9`) and the
+entry of `downgrades.json` (`R-CARRY-11`). The plan fixtures `span-carried`,
 `span-uncarried` and `downgrade-span` show the rules on a site with the component `fixture.spans`,
 where the floor the deck stands on is solid stone and still does not count (`R-CARRY-10`,
 `R-CARRY-11`).

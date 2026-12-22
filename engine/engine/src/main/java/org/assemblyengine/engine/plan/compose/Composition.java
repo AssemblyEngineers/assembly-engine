@@ -128,6 +128,10 @@ public final class Composition {
   /// How each cell that two or more elements set composes.
   private final SortedMap<Position, Outcome> shared = new TreeMap<>(BOTTOM_UP);
 
+  /// For each cell that went to the first of several contenders by name alone, the others that set
+  /// it to the same content.
+  private final SortedMap<Position, List<String>> alike = new TreeMap<>(BOTTOM_UP);
+
   /// For each element that loses a cell to an element written later in the same design file, the
   /// cell and the winner's name, by the loser's name.
   private final SortedMap<String, SortedMap<Position, String>> taken =
@@ -184,6 +188,12 @@ public final class Composition {
   /// than two elements set has no entry.
   public SortedMap<Position, Outcome> shared() {
     return shared;
+  }
+
+  /// Whether the element set the cell to what the cell's source set it to and is not the source for
+  /// its name alone, so it has as good a claim to the cell as the source has.
+  public boolean alike(Position at, String name) {
+    return alike.getOrDefault(at, List.of()).contains(name);
   }
 
   /// For each element, the cells it sets that an element written later in the same design file
@@ -433,10 +443,10 @@ public final class Composition {
     }
 
     return switch (top) {
-      case AIR, YIELDING_EARTH -> new Outcome.Won(first, List.of());
+      case AIR, YIELDING_EARTH -> byName(at, contenders);
       case ENVELOPE, FIRM_EARTH ->
           contenders.stream().allMatch(s -> s.content().equals(first.content()))
-              ? new Outcome.Won(first, List.of())
+              ? byName(at, contenders)
               : latest(at, contenders).orElseGet(() -> conflict(contenders, top));
       case STRUCTURE ->
           merged(contenders)
@@ -444,6 +454,25 @@ public final class Composition {
               .or(() -> latest(at, contenders))
               .orElseGet(() -> conflict(contenders, top));
     };
+  }
+
+  /// The cell for contenders of which the first by name takes it whatever the others set, noting
+  /// those that set what it does.
+  ///
+  /// @param contenders the cell's contenders of the highest standing, by name
+  private Outcome byName(Position at, List<Setter> contenders) {
+    Setter first = contenders.getFirst();
+    List<String> equal =
+        contenders.stream()
+            .skip(1)
+            .filter(s -> s.content().equals(first.content()))
+            .map(Setter::name)
+            .toList();
+    if (!equal.isEmpty()) {
+      alike.put(at, equal);
+    }
+
+    return new Outcome.Won(first, List.of());
   }
 
   /// The cell for contenders that would conflict when all of them are written in one design file:

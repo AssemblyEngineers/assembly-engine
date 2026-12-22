@@ -1,0 +1,9 @@
+east|solid|0,4,4|9,4,4
+east|span|3,4,4|6,4,4|cells 3 to 6
+pier|solid|3,3,4|3,3,4
+pier|clear|4,3,4|6,3,4
+pier|carrier|east|3,4,4|6,4,4
+west|solid|0,4,0|9,4,0
+west|span|3,4,0|6,4,0|cells 3 to 6
+wrecker|clear|3,3,0|6,3,0
+wrecker|carrier|west|3,4,0|6,4,0

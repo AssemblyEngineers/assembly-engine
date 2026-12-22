@@ -1,0 +1,5 @@
+blocking: true
+east|10|-
+pier|4|-
+west|10|AE4173 uncarried
+wrecker|4|-

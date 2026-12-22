@@ -53,29 +53,6 @@ final class FormedCells {
     return indeterminate ? Membership.INDETERMINATE : Membership.UNSET;
   }
 
-  /// Whether the forms set a cell of the box, asked cell by cell up to the first one they set.
-  boolean holds(Box box) {
-    // Each loop ends at its last value itself, which can be the greatest a `long` holds.
-    for (long y = box.min().y(); ; y++) {
-      for (long z = box.min().z(); ; z++) {
-        for (long x = box.min().x(); ; x++) {
-          if (membership(new Position(x, y, z)) == Membership.SET) {
-            return true;
-          }
-          if (x == box.max().x()) {
-            break;
-          }
-        }
-        if (z == box.max().z()) {
-          break;
-        }
-      }
-      if (y == box.max().y()) {
-        return false;
-      }
-    }
-  }
-
   /// A guard cannot tell whether it fills an uncaptured cell or one in a refused box.
   private Membership guarded(Form.GuardedSolid solid, Position cell) {
     if (!in(solid.box(), cell)) {
