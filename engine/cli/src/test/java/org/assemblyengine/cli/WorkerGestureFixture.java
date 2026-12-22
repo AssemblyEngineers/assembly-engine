@@ -6,17 +6,21 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.serve.ChildChannel;
 import org.assemblyengine.serve.Delivery;
@@ -58,9 +62,16 @@ final class WorkerGestureFixture implements AutoCloseable {
 
   /// Opens a worker against the selected isolated fixture component.
   WorkerGestureFixture(Path site, Extension extension) throws Exception {
+    this(site, extension, Map.of());
+  }
+
+  /// Opens a worker on a site that also locks `fixture.halls`, a library with no design file that
+  /// ships `halls`, by path. An empty map locks no library.
+  WorkerGestureFixture(Path site, Extension extension, Map<String, String> halls) throws Exception {
     this.site = site;
     this.extension = extension;
     Map<String, String> mapping = install(site, extension);
+    if (!halls.isEmpty()) lockHalls(site, halls);
     var checkpoint = WorkerListFixtures.checkpoint(site);
     var current =
         new Delivery.Current(
@@ -179,6 +190,35 @@ final class WorkerGestureFixture implements AutoCloseable {
             + fingerprint.text()
             + "\"},\"libraries\":{}}");
     return Map.of(extension.component(), fingerprint.text());
+  }
+
+  /// Lays the library where its fingerprint says and names it in the installed lock.
+  private static void lockHalls(Path site, Map<String, String> shipped) throws IOException {
+    var files = new TreeMap<String, String>(shipped);
+    files.put("library.json", "{\"uses\":[]}\n");
+    var manifest = new ArrayList<JsonValue>();
+    for (var file : files.entrySet()) {
+      manifest.add(
+          new JsonArray(
+              List.of(
+                  new JsonString(file.getKey()),
+                  new JsonString(
+                      Fingerprint.of(file.getValue().getBytes(StandardCharsets.UTF_8)).text()))));
+    }
+    Fingerprint version = Fingerprint.of(new JsonArray(manifest));
+    Path directory = site.resolve(".ae/libraries/" + version.digits());
+    for (var file : files.entrySet()) {
+      Path target = directory.resolve(file.getKey());
+      Files.createDirectories(target.getParent());
+      Files.writeString(target, file.getValue());
+    }
+    Path lock = site.resolve("ae.lock");
+    Files.writeString(
+        lock,
+        Files.readString(lock)
+            .replace(
+                "\"libraries\":{}",
+                "\"libraries\":{\"fixture.halls\":\"" + version.text() + "\"}"));
   }
 
   /// Archives the entry and its declared classes in stable name order.
