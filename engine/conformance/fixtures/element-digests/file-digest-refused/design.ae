@@ -1,0 +1,4 @@
+wall w1 {
+  width = 4
+  look = "plain.txt"
+}

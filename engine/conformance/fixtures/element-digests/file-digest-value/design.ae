@@ -1,0 +1,19 @@
+wall w1 {
+  width = 4
+  look = "looks/plain.txt"
+}
+
+wall w2 {
+  width = 6
+  look = "other/plain.txt"
+}
+
+wall w3 {
+  width = 4
+  look = "looks/longer.txt"
+}
+
+wall w4 {
+  width = 4
+  look = "looks/empty.txt"
+}

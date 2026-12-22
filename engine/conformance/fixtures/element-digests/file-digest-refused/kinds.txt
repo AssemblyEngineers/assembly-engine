@@ -1,0 +1,4 @@
+kind wall
+member width INTEGER required
+member look DATA_FILE required
+member trim DATA_FILE optional
