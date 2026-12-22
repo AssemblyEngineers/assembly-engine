@@ -12,6 +12,7 @@ import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
@@ -66,6 +67,42 @@ class DowngradesTest {
     assertFalse(downgrades.blocking());
     assertEquals(SiteCheck.orderedByMessage(RAISED), downgrades.findings());
     assertEquals(Set.copyOf(RAISED), downgrades.downgraded());
+  }
+
+  @Test
+  void writesOneEntryForTheFindingsOfOneElementAndCodeAndDowngradesEach() {
+    // An element has a finding of `AE4173` for each label of its spans that nothing carries.
+    List<Finding> raised = List.of(uncarried("the far end"), uncarried("the middle"));
+    var site =
+        new Site(
+            "minecraft:overworld",
+            PlanData.BOUNDS,
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            Map.of(),
+            List.of(new Site.Downgrade("floor", "AE4173", "span", FLOOR)));
+
+    Downgrades downgrades = Downgrades.of(site, raised);
+
+    assertFalse(downgrades.blocking());
+    assertEquals(Set.copyOf(raised), downgrades.downgraded());
+    assertEquals(raised, downgrades.findings());
+    assertEquals(
+        "{\"downgrades\":[{\"cause\":\"uncarried\",\"code\":\"AE4173\",\"element\":\"floor\","
+            + "\"reason\":\"span\"}]}",
+        new String(CanonicalJson.write(downgrades.file().orElseThrow()), StandardCharsets.UTF_8));
+  }
+
+  private static Finding uncarried(String label) {
+    return new Finding.Named(
+        Code.PHYSICAL_UNCARRIED_SPAN,
+        Cause.UNCARRIED,
+        FLOOR,
+        "floor",
+        new FindingCells(List.of(new FindingCells.Cell(0, 0, 0)), 0),
+        label);
   }
 
   @Test

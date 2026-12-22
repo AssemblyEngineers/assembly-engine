@@ -341,7 +341,6 @@ public final class PlanReader {
         Tree.of(file.value(), PlanReading.Stage.SCHEMA.cause(), PlanPaths.DOWNGRADES)
             .object(List.of(PlanPaths.DOWNGRADE_ENTRIES), List.of());
     var order = new Tree.Ascending();
-    String before = "";
     for (Tree entry : root.member(PlanPaths.DOWNGRADE_ENTRIES).array(1)) {
       Tree object = entry.object(DOWNGRADE_MEMBERS, List.of());
       object.member("cause").string(ELEMENT_NAME, NAME_RULE);
@@ -350,13 +349,7 @@ public final class PlanReader {
       object.member("reason").nonEmptyString();
       // A name has no NUL, so the joined key orders by element and then code.
       String key = element + "\u0000" + code;
-      // An element has a finding of `AE4173` for each label of its spans that nothing carries, so
-      // its entries of that code repeat. Every other code gives an element one.
-      if (!key.equals(before) || !code.equals(Code.PHYSICAL_UNCARRIED_SPAN.text())) {
-        order.accept(
-            entry, key, "must follow the entry before it in order of element and then code");
-      }
-      before = key;
+      order.accept(entry, key, "must follow the entry before it in order of element and then code");
     }
   }
 

@@ -46,11 +46,11 @@ record Downgrades(
                 Code.PLAN_DOWNGRADE, Cause.NOT_RAISED, downgrade.place(), downgrade.element()));
       }
 
-      for (Finding finding : of) {
-        if (finding.code().downgradable()) {
-          downgraded.add(finding);
-          entries.add(entry(finding, downgrade));
-        }
+      // They are all of the block's code and differ in no member of an entry, so the element and
+      // code get one entry however many findings there are.
+      if (!of.isEmpty() && of.getFirst().code().downgradable()) {
+        downgraded.addAll(of);
+        entries.add(entry(of.getFirst(), downgrade));
       }
     }
 
@@ -74,7 +74,8 @@ record Downgrades(
         && named.name().equals(downgrade.element());
   }
 
-  /// The entry of a downgraded finding: its cause and code, the element and the block's reason.
+  /// The entry of an element's downgraded findings of a code: their cause and the code, the element
+  /// and the block's reason.
   private static JsonValue entry(Finding finding, Site.Downgrade downgrade) {
     var members = new LinkedHashMap<String, JsonValue>();
     members.put("cause", new JsonString(finding.cause().text()));
