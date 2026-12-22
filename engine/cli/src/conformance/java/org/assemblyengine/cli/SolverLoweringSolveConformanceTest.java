@@ -23,7 +23,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /// Lowers a keyed sweep on a curved path from a solver in the worker, then plans the same element
-/// and compares what the solver was told with the plan's cell files (`R-FORMS-1`, `R-FORMS-3`).
+/// and compares what the solver was told with the plan's cell files.
 class SolverLoweringSolveConformanceTest {
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final String COMPONENT = "fixture.loweredsweep";
