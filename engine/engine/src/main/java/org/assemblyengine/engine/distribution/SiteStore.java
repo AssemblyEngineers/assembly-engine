@@ -1,27 +1,35 @@
 package org.assemblyengine.engine.distribution;
 
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeSet;
+import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.registry.CarriedLibrary;
+import org.assemblyengine.engine.registry.LockedLibraries;
 import org.assemblyengine.engine.registry.SiteLock;
+import org.assemblyengine.engine.store.FileDurability;
 
 /// The files of the site that `ae component add` reads and writes besides the lock: the jars under
-/// `.ae/components/` and `ae.lock` itself. A file is written under a temporary name beside its
-/// place, made durable, and moved into place, so a stop never leaves half of one for a reader to
-/// find.
+/// `.ae/components/`, the libraries under `.ae/libraries/` and `ae.lock` itself. A file, or the
+/// directory of a library, is written under a temporary name beside its place, made durable, and
+/// moved into place, so a stop never leaves half of one for a reader to find.
 final class SiteStore {
   private static final String LOCK = "ae.lock";
   private static final String SCRATCH = ".ae";
   private static final String COMPONENTS = ".ae/components";
+  private static final String LIBRARIES = ".ae/libraries";
+  private static final String WRITING_LIBRARY = "writing the library";
 
   private SiteStore() {}
 
@@ -33,13 +41,19 @@ final class SiteStore {
   /// Whether the site holds the regular file at the path of the jar of this fingerprint and its
   /// bytes have the fingerprint.
   static boolean holds(Path site, Fingerprint fingerprint) throws EngineIoException {
+    return held(site, fingerprint).isPresent();
+  }
+
+  /// The bytes of the jar of this fingerprint, when the site holds it.
+  static Optional<byte[]> held(Path site, Fingerprint fingerprint) throws EngineIoException {
     Path jar = site.resolve(jarPath(fingerprint));
     if (!Files.isRegularFile(jar)) {
-      return false;
+      return Optional.empty();
     }
 
     try {
-      return Fingerprint.of(Files.readAllBytes(jar)).equals(fingerprint);
+      byte[] bytes = Files.readAllBytes(jar);
+      return Fingerprint.of(bytes).equals(fingerprint) ? Optional.of(bytes) : Optional.empty();
     } catch (IOException e) {
       throw new EngineIoException(jarPath(fingerprint), "reading the jar", e);
     }
@@ -61,9 +75,16 @@ final class SiteStore {
     }
   }
 
+  /// Whether the site has a directory at the place of the library of this fingerprint, whatever it
+  /// holds. The registry's check judges the files in it.
+  static boolean holdsLibrary(Path site, Fingerprint fingerprint) {
+    return Files.isDirectory(site.resolve(LockedLibraries.path(fingerprint)));
+  }
+
   /// Stores the bytes of a jar at the path of its fingerprint, leaving a file that already has them
   /// as it is and replacing any other. The caller makes the directory durable once every jar is in.
-  static void storeJar(Path site, Fingerprint fingerprint, byte[] bytes) throws EngineIoException {
+  static void storeJar(Path site, Fingerprint fingerprint, byte[] bytes, FileDurability durability)
+      throws EngineIoException {
     String path = jarPath(fingerprint);
     if (holds(site, fingerprint)) {
       return;
@@ -74,27 +95,88 @@ final class SiteStore {
     } catch (IOException e) {
       throw new EngineIoException(COMPONENTS, "creating the directory of the jars", e);
     }
-    place(site.resolve(COMPONENTS), site.resolve(path), bytes, path);
+    place(site.resolve(COMPONENTS), site.resolve(path), bytes, path, durability);
+  }
+
+  /// Stores the files of a library in the directory of its fingerprint, leaving a directory that is
+  /// there as it is, since its files are the author's. Every file and directory of the new one is
+  /// durable before it is moved into place. The caller makes the directory of the libraries durable
+  /// once every library is in.
+  static void storeLibrary(Path site, CarriedLibrary library, FileDurability durability)
+      throws EngineIoException {
+    String path = LockedLibraries.path(library.fingerprint());
+    if (holdsLibrary(site, library.fingerprint())) {
+      return;
+    }
+
+    Path temporary;
+    try {
+      Files.createDirectories(site.resolve(LIBRARIES));
+      temporary = SiteDirectory.createScratchDirectory(site.resolve(LIBRARIES), "add");
+    } catch (IOException e) {
+      throw new EngineIoException(path, WRITING_LIBRARY, e);
+    }
+
+    try {
+      fill(temporary, library.files(), durability);
+      Files.move(temporary, site.resolve(path), StandardCopyOption.ATOMIC_MOVE);
+    } catch (IOException e) {
+      discardTree(temporary, e);
+      throw new EngineIoException(path, WRITING_LIBRARY, e);
+    }
   }
 
   /// Makes the entries of the directory of the jars durable, and the entry of that directory in
   /// `.ae` and of `.ae` in the site, since the run may have made either, and a lock that names jars
   /// in a directory a power loss took would be worse than no lock.
-  static void syncJars(Path site) throws EngineIoException {
-    syncDirectory(site.resolve(COMPONENTS), COMPONENTS);
-    syncDirectory(site.resolve(SCRATCH), SCRATCH);
-    syncDirectory(site, ".");
+  static void syncJars(Path site, FileDurability durability) throws EngineIoException {
+    syncFromScratch(site, COMPONENTS, durability);
+  }
+
+  /// Makes the entries of the directory of the libraries and those that lead to it durable, as
+  /// [#syncJars] does for the jars. A directory that was there already is covered too, since the
+  /// run that moved it into place may have stopped before this.
+  static void syncLibraries(Path site, FileDurability durability) throws EngineIoException {
+    syncFromScratch(site, LIBRARIES, durability);
   }
 
   /// Writes `ae.lock` and makes it and the site directory durable.
-  static void writeLock(Path site, byte[] bytes) throws EngineIoException {
-    place(site.resolve(SCRATCH), site.resolve(LOCK), bytes, LOCK);
-    syncDirectory(site, ".");
+  static void writeLock(Path site, byte[] bytes, FileDurability durability)
+      throws EngineIoException {
+    place(site.resolve(SCRATCH), site.resolve(LOCK), bytes, LOCK, durability);
+    syncDirectory(site, ".", durability);
+  }
+
+  /// Writes each file at its path below a directory and then makes every directory that holds one
+  /// durable, the deepest first.
+  private static void fill(Path directory, Map<String, byte[]> files, FileDurability durability)
+      throws IOException {
+    var directories = new TreeSet<Path>();
+    directories.add(directory);
+    for (Map.Entry<String, byte[]> file : files.entrySet()) {
+      Path parent = Path.of(file.getKey()).getParent();
+      if (parent != null) {
+        Files.createDirectories(directory.resolve(parent));
+      }
+      for (Path made = parent; made != null; made = made.getParent()) {
+        directories.add(directory.resolve(made));
+      }
+      durability.write(
+          directory.resolve(file.getKey()),
+          file.getValue(),
+          StandardOpenOption.CREATE_NEW,
+          StandardOpenOption.WRITE);
+    }
+
+    for (Path made : directories.descendingSet()) {
+      durability.force(made);
+    }
   }
 
   /// Writes the bytes under a temporary name in the scratch directory, makes them durable, and
   /// moves them to the target.
-  private static void place(Path scratch, Path target, byte[] bytes, String shown)
+  private static void place(
+      Path scratch, Path target, byte[] bytes, String shown, FileDurability durability)
       throws EngineIoException {
     Path temporary;
     try {
@@ -104,13 +186,7 @@ final class SiteStore {
     }
 
     try {
-      try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
-        ByteBuffer buffer = ByteBuffer.wrap(bytes);
-        while (buffer.hasRemaining()) {
-          channel.write(buffer);
-        }
-        channel.force(true);
-      }
+      durability.write(temporary, bytes, StandardOpenOption.WRITE);
       Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
     } catch (IOException e) {
       discard(temporary, e);
@@ -127,10 +203,31 @@ final class SiteStore {
     }
   }
 
+  /// Removes a temporary directory and what it holds after a failed write, and keeps the failure
+  /// that caused it.
+  private static void discardTree(Path temporary, IOException failure) {
+    try (Stream<Path> walk = Files.walk(temporary)) {
+      for (Path path : walk.sorted(Comparator.reverseOrder()).toList()) {
+        Files.delete(path);
+      }
+    } catch (IOException cleanup) {
+      failure.addSuppressed(cleanup);
+    }
+  }
+
+  /// Makes a directory of `.ae` durable, then `.ae`, then the site directory.
+  private static void syncFromScratch(Path site, String directory, FileDurability durability)
+      throws EngineIoException {
+    syncDirectory(site.resolve(directory), directory, durability);
+    syncDirectory(site.resolve(SCRATCH), SCRATCH, durability);
+    syncDirectory(site, ".", durability);
+  }
+
   /// Makes the entries of a directory durable.
-  private static void syncDirectory(Path directory, String shown) throws EngineIoException {
-    try (FileChannel channel = FileChannel.open(directory, StandardOpenOption.READ)) {
-      channel.force(true);
+  private static void syncDirectory(Path directory, String shown, FileDurability durability)
+      throws EngineIoException {
+    try {
+      durability.force(directory);
     } catch (IOException e) {
       throw new EngineIoException(shown, "making the directory durable", e);
     }

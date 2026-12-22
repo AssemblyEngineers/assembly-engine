@@ -39,7 +39,8 @@ import org.assemblyengine.engine.schema.Tree;
 /// The authoring and studio parts are nested jars that `component.json` declares. They are entries
 /// like any other, so the rules above cover their bytes, and nothing here reads inside one. Whether
 /// the parts are as declared is judged by [#partRefusal], which the registry applies after the scan
-/// of the jar's classes.
+/// of the jar's classes. The files of a [CarriedLibrary] are under the same directory as the parts
+/// and need no declaration.
 final class Jar {
   private static final String DIRECTORY = ".ae/components/";
   private static final String MANIFEST = "META-INF/MANIFEST.MF";
@@ -419,7 +420,8 @@ final class Jar {
 
   /// The cause of the first part rule the jar breaks, which the registry applies after every other
   /// rule of the component: a part its `component.json` declares and the jar does not hold, and
-  /// then an entry under `META-INF/assembly/` that no member declares.
+  /// then an entry under `META-INF/assembly/` that no member declares and that is no file of the
+  /// library the jar carries.
   static Optional<Cause> partRefusal(Held jar) {
     Descriptor descriptor = jar.descriptor();
     var declared = new TreeSet<String>(CodePointOrder.INSTANCE);
@@ -429,6 +431,7 @@ final class Jar {
     if (!jar.parts().containsAll(declared)) {
       return Optional.of(Cause.MISSING_PART);
     }
+    declared.addAll(CarriedLibrary.entries(jar.parts()));
     if (!declared.containsAll(jar.parts())) {
       return Optional.of(Cause.UNDECLARED_PART);
     }

@@ -185,7 +185,9 @@ final class InputExplanations {
                     + " or remove the `authoring` or `studio` member that declares it."
                 : "Declare the part with an `authoring` or a `studio` member in `component.json`, or"
                     + " remove the file from the jar; nothing else may sit under"
-                    + " `META-INF/assembly/`.")
+                    + " `META-INF/assembly/` but the files of a library under"
+                    + " `META-INF/assembly/library/`, with paths of lowercase letters, digits, `_`,"
+                    + " `-` and single dots.")
         .step(
             "Either change makes a new jar, so lock it: `ae.lock` still names the digest of the"
                 + " jar as it was.");

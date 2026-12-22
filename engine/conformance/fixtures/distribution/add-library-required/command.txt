@@ -1,0 +1,5 @@
+component
+add
+fixture.twin
+--distribution
+{config}/distribution.json

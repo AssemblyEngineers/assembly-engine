@@ -1,0 +1,1 @@
+The named version carries no library and the lock, which names it, has a library the author locked under its id: unchanged, and the library is left alone. Verifies R-DIST-46, R-DIST-48.

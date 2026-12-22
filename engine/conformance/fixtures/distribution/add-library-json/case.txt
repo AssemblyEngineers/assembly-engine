@@ -1,0 +1,1 @@
+The same run as a JSON stream: the component that brought a library is one member of added, with the fingerprint of its jar. Verifies R-DIST-44, R-DIST-50.

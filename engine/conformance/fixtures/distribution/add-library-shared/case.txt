@@ -1,0 +1,1 @@
+fixture.twin and the fixture.kit it requires carry the same files, so both entries of libraries name one fingerprint and one directory, stored once. Verifies R-DIST-44, R-DIST-49.

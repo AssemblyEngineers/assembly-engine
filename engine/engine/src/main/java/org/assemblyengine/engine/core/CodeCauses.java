@@ -662,6 +662,7 @@ final class CodeCauses {
         definitions,
         Code.DISTRIBUTION_COMPONENT,
         Cause.FINGERPRINT_MISMATCH,
+        Cause.LIBRARY_LOCKED,
         Cause.LOCK_CHANGED,
         Cause.LOCKED,
         Cause.NOT_A_COMPONENT,

@@ -1,0 +1,1 @@
+The same lock, and the version added carries no library: refused, since the library would stay locked as the component's. Verifies R-DIST-46.

@@ -3292,6 +3292,15 @@
         "authoring-api"
       ],
       "compiler": "release25"
+    },
+    "distribution/libraries": {
+      "sources": [
+        "engine/conformance/jar-inputs/distribution/libraries/sources"
+      ],
+      "classpath": [
+        "extension-api"
+      ],
+      "compiler": "release25"
     }
   },
   "archives": {
@@ -28120,6 +28129,261 @@
           "xor": 1
         }
       ]
+    },
+    "distribution/kit": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/fixture.kit/component.json"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "fixture/kit/Entry.class",
+          "data": {"class": {"unit": "distribution/libraries", "path": "fixture/kit/Entry.class"}},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "META-INF/assembly/library/data/spacing.txt",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/spacing.txt"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "META-INF/assembly/library/library.json",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/library.json"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "META-INF/assembly/library/posts.ae",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/posts.ae"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        }
+      ],
+      "comment": "617373656d626c7920656e67696e6520646973747269627574696f6e2066697874757265206b6974"
+    },
+    "distribution/kit2": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/fixture.kit/component.json"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "fixture/kit/Entry.class",
+          "data": {"class": {"unit": "distribution/libraries", "path": "fixture/kit/Entry.class"}},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "META-INF/assembly/library/data/spacing.txt",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/spacing.txt"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "META-INF/assembly/library/library.json",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/library.json"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "META-INF/assembly/library/posts.ae",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/posts-second.ae"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        }
+      ],
+      "comment": "617373656d626c7920656e67696e6520646973747269627574696f6e2066697874757265206b697432"
+    },
+    "distribution/kit-bare": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/fixture.kit/component.json"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "fixture/kit/Entry.class",
+          "data": {"class": {"unit": "distribution/libraries", "path": "fixture/kit/Entry.class"}},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        }
+      ],
+      "comment": "617373656d626c7920656e67696e6520646973747269627574696f6e2066697874757265206b69742d62617265"
+    },
+    "distribution/kit-no-file": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/fixture.kit/component.json"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "fixture/kit/Entry.class",
+          "data": {"class": {"unit": "distribution/libraries", "path": "fixture/kit/Entry.class"}},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "META-INF/assembly/library/posts.ae",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/posts.ae"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        }
+      ],
+      "comment": "617373656d626c7920656e67696e6520646973747269627574696f6e2066697874757265206b69742d6e6f2d66696c65"
+    },
+    "distribution/kit-invalid": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/fixture.kit/component.json"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "fixture/kit/Entry.class",
+          "data": {"class": {"unit": "distribution/libraries", "path": "fixture/kit/Entry.class"}},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "META-INF/assembly/library/library.json",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/library-invalid.json"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        }
+      ],
+      "comment": "617373656d626c7920656e67696e6520646973747269627574696f6e2066697874757265206b69742d696e76616c6964"
+    },
+    "distribution/kit-unlocked": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/fixture.kit/component.json"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "fixture/kit/Entry.class",
+          "data": {"class": {"unit": "distribution/libraries", "path": "fixture/kit/Entry.class"}},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "META-INF/assembly/library/library.json",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/library-unlocked.json"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        }
+      ],
+      "comment": "617373656d626c7920656e67696e6520646973747269627574696f6e2066697874757265206b69742d756e6c6f636b6564"
+    },
+    "distribution/kit-uppercase": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/fixture.kit/component.json"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "fixture/kit/Entry.class",
+          "data": {"class": {"unit": "distribution/libraries", "path": "fixture/kit/Entry.class"}},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "META-INF/assembly/library/library.json",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/library.json"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "META-INF/assembly/library/Posts.ae",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/posts.ae"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        }
+      ],
+      "comment": "617373656d626c7920656e67696e6520646973747269627574696f6e2066697874757265206b69742d757070657263617365"
+    },
+    "distribution/kit-nested": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/fixture.kit/component.json"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "fixture/kit/Entry.class",
+          "data": {"class": {"unit": "distribution/libraries", "path": "fixture/kit/Entry.class"}},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "META-INF/assembly/library/data",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/spacing.txt"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "META-INF/assembly/library/data/spacing.txt",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/spacing.txt"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "META-INF/assembly/library/library.json",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/library.json"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        }
+      ],
+      "comment": "617373656d626c7920656e67696e6520646973747269627574696f6e2066697874757265206b69742d6e6573746564"
+    },
+    "distribution/twin": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/fixture.twin/component.json"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "fixture/twin/Entry.class",
+          "data": {"class": {"unit": "distribution/libraries", "path": "fixture/twin/Entry.class"}},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "META-INF/assembly/library/data/spacing.txt",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/spacing.txt"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "META-INF/assembly/library/library.json",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/library.json"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "META-INF/assembly/library/posts.ae",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/posts.ae"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        }
+      ],
+      "comment": "617373656d626c7920656e67696e6520646973747269627574696f6e2066697874757265207477696e"
     }
   },
   "outputs": [
@@ -30181,6 +30445,162 @@
       "case": "distribution/unchanged-version",
       "archive": "distribution/earthworks12",
       "sha256": "b5a87b7a90f538e29cdca87ea7be4df08db9dc5e66c1db15a4611752a1195167"
+    },
+    {
+      "path": "distribution/add-library-new-version/site/.ae/components/623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c.jar",
+      "case": "distribution/add-library-new-version",
+      "archive": "distribution/kit",
+      "sha256": "623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c"
+    },
+    {
+      "path": "distribution/base/served/components/05f259e05eafa7750bbac1a4f827f5be2bdf52a16102b767a633b51fffa8ca2e.jar",
+      "case": "distribution/base",
+      "archive": "distribution/twin",
+      "sha256": "05f259e05eafa7750bbac1a4f827f5be2bdf52a16102b767a633b51fffa8ca2e"
+    },
+    {
+      "path": "distribution/base/served/components/1583bd43b1630fb7c66f41e69d048967484250046461d371782991d26ebd3641.jar",
+      "case": "distribution/base",
+      "archive": "distribution/kit2",
+      "sha256": "1583bd43b1630fb7c66f41e69d048967484250046461d371782991d26ebd3641"
+    },
+    {
+      "path": "distribution/base/served/components/2d5f02ba15ac39d16761a7ed68297b0eb41fa77c3f654cdb9c3088f75ab786c1.jar",
+      "case": "distribution/base",
+      "archive": "distribution/kit-uppercase",
+      "sha256": "2d5f02ba15ac39d16761a7ed68297b0eb41fa77c3f654cdb9c3088f75ab786c1"
+    },
+    {
+      "path": "distribution/base/served/components/5fa61c203a595c6fea805c760f5e789d5a6af8f4a2d6498323623f91c2371bb9.jar",
+      "case": "distribution/base",
+      "archive": "distribution/kit-unlocked",
+      "sha256": "5fa61c203a595c6fea805c760f5e789d5a6af8f4a2d6498323623f91c2371bb9"
+    },
+    {
+      "path": "distribution/base/served/components/623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c.jar",
+      "case": "distribution/base",
+      "archive": "distribution/kit",
+      "sha256": "623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c"
+    },
+    {
+      "path": "distribution/base/served/components/64bcc9986e6c28ae414f2b5ba449dd3ba114ee62a9bcca0314f52e7e1eb43157.jar",
+      "case": "distribution/base",
+      "archive": "distribution/kit-no-file",
+      "sha256": "64bcc9986e6c28ae414f2b5ba449dd3ba114ee62a9bcca0314f52e7e1eb43157"
+    },
+    {
+      "path": "distribution/base/served/components/80b6a8bfceacfe1dd9a3c7234b0faab9618538822e8661a2d04ff452e6cf03ee.jar",
+      "case": "distribution/base",
+      "archive": "distribution/kit-bare",
+      "sha256": "80b6a8bfceacfe1dd9a3c7234b0faab9618538822e8661a2d04ff452e6cf03ee"
+    },
+    {
+      "path": "distribution/base/served/components/9859972fb4c4d3d9a8a4e51933cfd2bc11164efd9c274aeeaee0c25919af34b3.jar",
+      "case": "distribution/base",
+      "archive": "distribution/kit-nested",
+      "sha256": "9859972fb4c4d3d9a8a4e51933cfd2bc11164efd9c274aeeaee0c25919af34b3"
+    },
+    {
+      "path": "distribution/base/served/components/faa6762647f6af04c9cdbceed36bfb5cbcc7a94de4f84f2631b15cc1c1835a1b.jar",
+      "case": "distribution/base",
+      "archive": "distribution/kit-invalid",
+      "sha256": "faa6762647f6af04c9cdbceed36bfb5cbcc7a94de4f84f2631b15cc1c1835a1b"
+    },
+    {
+      "path": "distribution/file-library-completed/site/.ae/components/623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c.jar",
+      "case": "distribution/file-library-completed",
+      "archive": "distribution/kit",
+      "sha256": "623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c"
+    },
+    {
+      "path": "distribution/file-library-completed/site/kit.jar",
+      "case": "distribution/file-library-completed",
+      "archive": "distribution/kit",
+      "sha256": "623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c"
+    },
+    {
+      "path": "distribution/file-library-shared/site/kit.jar",
+      "case": "distribution/file-library-shared",
+      "archive": "distribution/kit",
+      "sha256": "623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c"
+    },
+    {
+      "path": "distribution/file-library-shared/site/twin.jar",
+      "case": "distribution/file-library-shared",
+      "archive": "distribution/twin",
+      "sha256": "05f259e05eafa7750bbac1a4f827f5be2bdf52a16102b767a633b51fffa8ca2e"
+    },
+    {
+      "path": "distribution/file-library/site/kit.jar",
+      "case": "distribution/file-library",
+      "archive": "distribution/kit",
+      "sha256": "623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c"
+    },
+    {
+      "path": "distribution/library-bare-unchanged/site/.ae/components/80b6a8bfceacfe1dd9a3c7234b0faab9618538822e8661a2d04ff452e6cf03ee.jar",
+      "case": "distribution/library-bare-unchanged",
+      "archive": "distribution/kit-bare",
+      "sha256": "80b6a8bfceacfe1dd9a3c7234b0faab9618538822e8661a2d04ff452e6cf03ee"
+    },
+    {
+      "path": "distribution/library-completed/site/.ae/components/623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c.jar",
+      "case": "distribution/library-completed",
+      "archive": "distribution/kit",
+      "sha256": "623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c"
+    },
+    {
+      "path": "distribution/library-edited/site/.ae/components/623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c.jar",
+      "case": "distribution/library-edited",
+      "archive": "distribution/kit",
+      "sha256": "623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c"
+    },
+    {
+      "path": "distribution/library-hand-locked/site/kit.jar",
+      "case": "distribution/library-hand-locked",
+      "archive": "distribution/kit",
+      "sha256": "623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c"
+    },
+    {
+      "path": "distribution/library-invalid/site/kit.jar",
+      "case": "distribution/library-invalid",
+      "archive": "distribution/kit-invalid",
+      "sha256": "faa6762647f6af04c9cdbceed36bfb5cbcc7a94de4f84f2631b15cc1c1835a1b"
+    },
+    {
+      "path": "distribution/library-locked-component-other/site/.ae/components/623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c.jar",
+      "case": "distribution/library-locked-component-other",
+      "archive": "distribution/kit",
+      "sha256": "623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c"
+    },
+    {
+      "path": "distribution/library-nested-path/site/kit.jar",
+      "case": "distribution/library-nested-path",
+      "archive": "distribution/kit-nested",
+      "sha256": "9859972fb4c4d3d9a8a4e51933cfd2bc11164efd9c274aeeaee0c25919af34b3"
+    },
+    {
+      "path": "distribution/library-no-library-file/site/kit.jar",
+      "case": "distribution/library-no-library-file",
+      "archive": "distribution/kit-no-file",
+      "sha256": "64bcc9986e6c28ae414f2b5ba449dd3ba114ee62a9bcca0314f52e7e1eb43157"
+    },
+    {
+      "path": "distribution/library-restore/site/.ae/components/623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c.jar",
+      "case": "distribution/library-restore",
+      "archive": "distribution/kit",
+      "sha256": "623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c"
+    },
+    {
+      "path": "distribution/library-unchanged/site/.ae/components/623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c.jar",
+      "case": "distribution/library-unchanged",
+      "archive": "distribution/kit",
+      "sha256": "623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c"
+    },
+    {
+      "path": "distribution/library-uppercase-path/site/kit.jar",
+      "case": "distribution/library-uppercase-path",
+      "archive": "distribution/kit-uppercase",
+      "sha256": "2d5f02ba15ac39d16761a7ed68297b0eb41fa77c3f654cdb9c3088f75ab786c1"
     },
     {
       "path": "fidelity/no-family/site/.ae/components/7dab3f0d77fc6fc996ccdf124803ecf1de31466b90ba507feb985052669a9325.jar",

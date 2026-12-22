@@ -1,0 +1,1 @@
+The same completion with the jar given with --file. Verifies R-DIST-48.

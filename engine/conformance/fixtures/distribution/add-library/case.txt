@@ -1,0 +1,1 @@
+The jar of fixture.kit 1.0.0 carries a library of a library.json, a design file and a data file. The lock names it under the component's id and its files are stored in the directory of its fingerprint. Verifies R-DIST-42, R-DIST-43, R-DIST-44, R-DIST-49.

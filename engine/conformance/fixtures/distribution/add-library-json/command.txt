@@ -1,0 +1,8 @@
+--json
+component
+add
+fixture.kit
+--version
+1.0.0
+--distribution
+{config}/distribution.json

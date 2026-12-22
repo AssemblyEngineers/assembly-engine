@@ -14,12 +14,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
@@ -30,15 +35,19 @@ import org.junit.jupiter.api.TestFactory;
 /// fails when the directory holds none.
 ///
 /// A run may leave the lock file of the site's components and the directory that holds it, and a
-/// run that is refused or fails may leave a jar whose bytes have the fingerprint of its path. It
-/// leaves no other file or directory. The read timeout is shortened for every case, so a host that
-/// never answers ends a case in seconds.
+/// run that is refused or fails may leave a jar whose bytes have the fingerprint of its path, and a
+/// library's directory whose files have the fingerprint of its path. It leaves no other file or
+/// directory. The read timeout is shortened for every case, so a host that never answers ends a
+/// case in seconds.
 class DistributionConformanceTest {
   private static final Path CASES =
       Path.of(System.getProperty("assembly.fixtureRoot"), "distribution");
   private static final String BASE = "base";
   private static final String COMPONENTS_LOCK = ".ae/components.lock";
   private static final String JARS = ".ae/components/";
+  private static final String LIBRARIES = ".ae/libraries/";
+  private static final Pattern LIBRARY_FILE =
+      Pattern.compile(Pattern.quote(LIBRARIES) + "([0-9a-f]{64})/(.+)");
   private static final Duration READ_TIMEOUT = Duration.ofSeconds(2);
   private static final Pattern ADDRESS_PATH =
       Pattern.compile("\"index\"\\s*:\\s*\"https?://[^/\"]+(/[^\"]*)\"");
@@ -228,11 +237,7 @@ class DistributionConformanceTest {
     Set<String> named = DistributionHost.paths(directory.resolve("written.txt"));
     Map<String, byte[]> known = jarsByDigest(started, served);
     for (String path : named) {
-      expected.put(
-          path,
-          path.equals("ae.lock")
-              ? Files.readAllBytes(directory.resolve("lock.txt"))
-              : known.get(path.substring(JARS.length(), path.length() - ".jar".length())));
+      expected.put(path, writtenBytes(directory, path, known));
     }
 
     Map<String, byte[]> actual = new TreeMap<>(CaseFiles.read(work));
@@ -242,10 +247,24 @@ class DistributionConformanceTest {
     }
     if (status != 0) {
       leftJars(actual, expected);
+      leftLibraries(actual, expected);
     }
     CaseFiles.assertSameFiles(expected, actual);
 
     assertDirectories(started, actual, work);
+  }
+
+  /// The bytes a case gives a file its run writes: those of `lock.txt`, those under `libraries/`
+  /// for a file of a library, and for a jar the known one of its digest.
+  private static byte[] writtenBytes(Path directory, String path, Map<String, byte[]> jars)
+      throws IOException {
+    if (path.equals("ae.lock")) {
+      return Files.readAllBytes(directory.resolve("lock.txt"));
+    }
+    if (path.startsWith(LIBRARIES)) {
+      return Files.readAllBytes(directory.resolve(path.substring(".ae/".length())));
+    }
+    return jars.get(path.substring(JARS.length(), path.length() - ".jar".length()));
   }
 
   /// The jars the case gives the run, by the digest of their bytes: those the host serves and those
@@ -268,6 +287,38 @@ class DistributionConformanceTest {
         expected.putIfAbsent(path, file.getValue());
       }
     }
+  }
+
+  /// Takes into the expected files those of a library's directory a refused or failed run left,
+  /// when together they have the fingerprint of the directory's path.
+  private static void leftLibraries(Map<String, byte[]> actual, Map<String, byte[]> expected) {
+    var directories = new TreeMap<String, SortedMap<String, byte[]>>();
+    for (Map.Entry<String, byte[]> file : actual.entrySet()) {
+      Matcher library = LIBRARY_FILE.matcher(file.getKey());
+      if (library.matches()) {
+        directories
+            .computeIfAbsent(library.group(1), directory -> new TreeMap<>(CodePointOrder.INSTANCE))
+            .put(library.group(2), file.getValue());
+      }
+    }
+
+    directories.forEach((digest, files) -> {
+      if (digest.equals(fingerprint(files).digits())) {
+        files.forEach(
+            (path, bytes) -> expected.putIfAbsent(LIBRARIES + digest + "/" + path, bytes));
+      }
+    });
+  }
+
+  /// The fingerprint of a library's directory: that of the list of each path and the fingerprint of
+  /// its bytes.
+  private static Fingerprint fingerprint(SortedMap<String, byte[]> files) {
+    List<JsonValue> pairs = new ArrayList<>();
+    files.forEach((path, bytes) ->
+        pairs.add(
+            new JsonArray(
+                List.of(new JsonString(path), new JsonString(Fingerprint.of(bytes).text())))));
+    return Fingerprint.of(new JsonArray(pairs));
   }
 
   /// A directory the run leaves is one that holds a file of the site.

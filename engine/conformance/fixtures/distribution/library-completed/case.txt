@@ -1,0 +1,1 @@
+The lock names the component and no library, as an engine that stored none left it. The library comes from the jar the site holds, with no request for it. Verifies R-DIST-48.

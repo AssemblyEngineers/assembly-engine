@@ -1,0 +1,1 @@
+A carried library with no library.json is refused, at the directory it would have. Verifies R-DIST-45.

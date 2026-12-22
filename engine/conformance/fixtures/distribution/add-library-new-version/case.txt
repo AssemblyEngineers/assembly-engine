@@ -1,0 +1,1 @@
+The author removed both entries of fixture.kit 1.0.0 and adds 2.0.0, whose library differs. The new library is locked and stored beside the old directory, which stays as it is. Verifies R-DIST-44, R-DIST-46.
