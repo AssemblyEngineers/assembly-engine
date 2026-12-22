@@ -340,6 +340,70 @@ with no registry the registry is recorded as unavailable. A block that is not tu
 and not recorded. So a registry that turns such a block another way, or can no longer turn it, leaves
 the solved file stale. A tool records nothing.
 
+## A kit in an editor
+
+These rules say what the language server does with a kit a client holds open. Its formatting is
+`R-FMT-5`.
+
+`R-LSP-178`. A document is a kit when its URI's path ends in `.aekit` and it is a data file of the
+site or of a locked library. The server decides by the path alone and ignores the `languageId` the
+client sends, so a client can send the same one as for a design file.
+
+`R-LSP-179`. A compile takes the text of an open kit in place of the file, as it does for an open
+design file: opening, changing, saving or closing one starts a compile, the compile's versions hold
+it, and closing it brings back the file's bytes. A member that names a kit which is open and not yet
+saved to disk is still `missing`, because the text has no file. What a solve captures holds the open
+text as well, so a solved file that depends on an unsaved kit is stale on disk until the kit is
+saved.
+
+`R-LSP-180`. An open kit gets every finding of its reader as diagnostics at their places in the open
+text, judged against the registry of the compile. This holds for a kit no member names, and for one
+in a site whose compile stops at an earlier stage (`R-KIT-24`), since a person who edits a kit has to
+see what is wrong with it either way. A kit that no member names refuses nothing: the site compiles
+and plans as it would with the kit closed.
+
+`R-LSP-181`. Each member that names a kit with a finding gets the diagnostic `AE2340`
+`unreadable_kit` in its design file (`R-KIT-23`), from the same compile that gives the kit its own.
+Both clear with the compile of the text that mends the kit.
+
+`R-LSP-182`. Completion outside every entry offers the entry types `brace`, `kit`, `part` and
+`section`, without `kit` when the file has one. Inside an entry, where a key belongs, it offers the
+entry's keys that are not written yet, and inside a cell of a part the cell's. `roles` and `legend`
+have the author's own keys, so nothing is offered for one.
+
+`R-LSP-183`. Completion of a word offers the names of the open text that can stand there:
+
+- the roles and braces at a value of `legend`,
+- the roles at the `role` of a cell,
+- the other parts at an `else`.
+
+`R-LSP-184`. Completion inside a block string, at a value of `roles` or a band of a `brace`, offers
+the ids of the registry's blocks before the opening bracket. Inside the brackets it offers the
+properties of the named block that the string does not give yet, and after a property's `=` that
+property's values. Without a registry, and for a block it does not list, it offers nothing.
+
+`R-LSP-185`. Hover over an entry type or one of its keys says what it holds. Hover over a role, where
+it is declared or used, gives its block string and its letters. Over a brace it gives the four
+blocks and the letters. Over a letter, at its key in `legend` or in a row of a section, it gives the
+role or brace the letter paints and that one's block or blocks.
+
+`R-LSP-186`. Definition leads from a role or brace in `legend` and from the `role` of a cell to the
+key or the entry's name that declares it, from an `else` to the name of the part, and from a letter in
+a row to its key in `legend`. A repeated name leads to the first, as it does for the reader
+(`R-KIT-7`).
+
+`R-LSP-187`. References of a role, a brace, a part or a letter are its uses in the kit, in the order
+of the file, with its declaration when the client asks for it. They are the same whether the cursor
+is on the declaration or on a use.
+
+`R-LSP-188`. Definition from the string of a raw data member that names a kit leads to the start of
+that file, in the site or in a locked library (`R-LIBFILE-1`). A member that names no kit, or one
+that is not there, leads nowhere.
+
+`R-LSP-189`. A kit has no document symbols, no quick fix and no rename. The first two answer an empty
+list, and a rename answers as one at a place with no name does. A kit in a locked library gets
+everything else above but no edit.
+
 ## Cases
 
 `R-KIT-2`, `R-KIT-11`, `R-KIT-13`, `R-KIT-14` and `R-KIT-18` say how a kit is used once it is read,
