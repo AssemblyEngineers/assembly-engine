@@ -1,0 +1,117 @@
+{
+  "name": "k",
+  "version": 1,
+  "roles": [
+    {
+      "name": "post",
+      "block": {
+        "id": "minecraft:oak_fence",
+        "properties": {
+          "east": "false",
+          "north": "false",
+          "south": "false",
+          "west": "false"
+        }
+      }
+    },
+    {
+      "name": "half_post",
+      "block": {
+        "id": "minecraft:oak_fence",
+        "properties": {
+          "east": "true",
+          "north": "false",
+          "south": "false",
+          "west": "false"
+        }
+      }
+    },
+    {
+      "name": "step",
+      "block": {
+        "id": "minecraft:oak_stairs",
+        "properties": {
+          "facing": "east",
+          "shape": "straight"
+        }
+      }
+    },
+    {
+      "name": "track",
+      "block": {
+        "id": "minecraft:rail",
+        "properties": {
+          "shape": "east_west"
+        }
+      }
+    },
+    {
+      "name": "bars",
+      "block": {
+        "id": "minecraft:iron_bars",
+        "properties": {
+          "east": "false",
+          "north": "false",
+          "south": "false",
+          "west": "false"
+        }
+      }
+    },
+    {
+      "name": "parapet",
+      "block": {
+        "id": "minecraft:cobblestone_wall",
+        "properties": {}
+      }
+    },
+    {
+      "name": "pane",
+      "block": {
+        "id": "minecraft:glass_pane",
+        "properties": {}
+      }
+    },
+    {
+      "name": "turn",
+      "block": {
+        "id": "minecraft:stone_brick_stairs",
+        "properties": {}
+      }
+    },
+    {
+      "name": "arch",
+      "block": {
+        "id": "fixture:arch",
+        "properties": {}
+      }
+    }
+  ],
+  "legend": [],
+  "braces": [
+    {
+      "name": "web",
+      "flat": {
+        "id": "minecraft:rail",
+        "properties": {
+          "shape": "east_west"
+        }
+      },
+      "gentle": {
+        "id": "minecraft:glass_pane",
+        "properties": {}
+      },
+      "diagonal": {
+        "id": "minecraft:oak_stairs",
+        "properties": {
+          "shape": "straight"
+        }
+      },
+      "steep": {
+        "id": "minecraft:cobblestone_wall",
+        "properties": {}
+      }
+    }
+  ],
+  "sections": [],
+  "parts": []
+}

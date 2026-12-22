@@ -441,7 +441,9 @@ public final class Planner {
             },
             capture.solved());
     var registry = selection.registryInput().map(StoredInputs.RegistryInput::registry).orElse(null);
-    SiteCheck.Inspection inspection = SiteKits.read(site, binding, data, registry).inspection();
+    SiteCheck.Inspection inspection =
+        SiteKits.read(site, binding, data, registry, declarationsOf(components.families()))
+            .inspection();
     List<EditorResult.Input> inputs =
         EditorProjection.inputs(
             designs, registryInputs, EditorProjection.stored(selection), data, absentData);
@@ -691,7 +693,13 @@ public final class Planner {
             compiling.components(),
             EditorProjection.blockIds(compiling.stored().registry()),
             EditorProjection.blockStates(compiling.stored().registry()));
-    var kits = SiteKits.read(site, inspection, capturedData, compiling.stored().registry());
+    var kits =
+        SiteKits.read(
+            site,
+            inspection,
+            capturedData,
+            compiling.stored().registry(),
+            declarationsOf(compiling.components().families()));
     return new InspectedSources(kits.inspection(), kits.data(), kits.kits(), inputs, metadata);
   }
 

@@ -1,0 +1,8 @@
+AE2601 undescribed_state kit.aekit 4:12 minecraft:oak_fence
+AE2601 undescribed_state kit.aekit 5:17 minecraft:oak_fence[east=true]
+AE2601 undescribed_state kit.aekit 6:12 minecraft:oak_stairs[facing=east]
+AE2601 undescribed_state kit.aekit 7:13 minecraft:rail
+AE2601 undescribed_state kit.aekit 8:12 minecraft:iron_bars
+AE2601 invalid_state kit.aekit 13:13 minecraft:oak_fence[north=up]
+AE2601 unlisted_block kit.aekit 14:12 minecraft:marble
+AE2601 undescribed_state kit.aekit 22:14 minecraft:oak_stairs

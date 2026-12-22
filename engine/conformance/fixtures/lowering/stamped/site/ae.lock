@@ -1,0 +1,8 @@
+{
+  "components": {
+    "fixture.follows": "sha256:1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af",
+    "fixture.joins": "sha256:8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f",
+    "fixture.shapes": "sha256:762b97669624aa73da5323ff7c489f6a9824c19ab6e5c53b8fa0f00891ad3bef"
+  },
+  "libraries": {}
+}

@@ -30,6 +30,7 @@ final class KitReference {
           "part", Map.of("cells", true, "else", false));
 
   private static final Map<String, Boolean> CELL_KEYS = Map.of("at", true, "role", true);
+  private static final List<String> SIDES = List.of("north", "south", "west", "east");
 
   static final Pattern BLOCK =
       Pattern.compile(
@@ -53,16 +54,19 @@ final class KitReference {
   private final String path;
   private final int[] text;
   private final Optional<JsonNode> registry;
+  private final Optional<JsonNode> families;
   private final List<Entry> entries;
   private final List<Fault> faults = new ArrayList<>();
   // Empty when the kit has no record to read them from, so that nothing is looked up there.
   private final Optional<Set<String>> roles;
   private final Optional<Set<String>> letters;
 
-  private KitReference(Language.Source source, Optional<JsonNode> registry) {
+  private KitReference(
+      Language.Source source, Optional<JsonNode> registry, Optional<JsonNode> families) {
     path = source.path();
     text = source.text();
     this.registry = registry;
+    this.families = families;
     entries = entries(source);
     Optional<Entry> kit = named("kit").stream().findFirst();
     roles = kit.flatMap(entry -> names(entry, "roles"));
@@ -70,8 +74,9 @@ final class KitReference {
   }
 
   /// The lines a kit's `findings.txt` holds, empty for a kit with no finding.
-  static List<String> findings(Language.Source source, Optional<JsonNode> registry) {
-    var reference = new KitReference(source, registry);
+  static List<String> findings(
+      Language.Source source, Optional<JsonNode> registry, Optional<JsonNode> families) {
+    var reference = new KitReference(source, registry, families);
     reference.judge();
     return reference.faults.stream().sorted(ORDER).map(reference::line).toList();
   }
@@ -205,8 +210,35 @@ final class KitReference {
         fault(value.start(), "AE2601", "unlisted_block", written);
       } else if (!properties(block).entrySet().stream().allMatch(p -> takes(family, p))) {
         fault(value.start(), "AE2601", "invalid_state", written);
+      } else if (families.isPresent() && undescribed(family, block)) {
+        fault(value.start(), "AE2601", "undescribed_state", written);
       }
     }
+  }
+
+  // Whether a side or shape the block has is neither written nor described by a family. The sides
+  // follow the neighbors only for a block that has all four.
+  private boolean undescribed(JsonNode family, Matcher block) {
+    JsonNode states = family.path("states").path("properties");
+    var following = new ArrayList<String>();
+    if (SIDES.stream().allMatch(states::has)) {
+      following.addAll(SIDES);
+    }
+    if (states.has("shape")) {
+      following.add("shape");
+    }
+
+    JsonNode declared = families.orElseThrow().path(block.group(1));
+    Map<String, String> given = properties(block);
+    return following.stream()
+        .anyMatch(property -> !given.containsKey(property) && !described(declared, property));
+  }
+
+  private static boolean described(JsonNode family, String property) {
+    JsonNode corner = family.path("corner").path("property");
+    return family.path("connections").has(property)
+        || (corner.isString() && corner.stringValue().equals(property))
+        || family.path("merge").valueStream().anyMatch(m -> m.stringValue().equals(property));
   }
 
   private static boolean takes(JsonNode family, Map.Entry<String, String> property) {

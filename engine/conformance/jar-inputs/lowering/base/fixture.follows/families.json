@@ -1,0 +1,14 @@
+{
+  "minecraft:oak_stairs": {
+    "mask": {"properties": ["shape"], "fields": [], "transition": []},
+    "connections": {
+      "shape": {"direction": "up", "connected": "inner_left", "unconnected": "straight", "neighbors": [{"block": "minecraft:bedrock"}]}
+    }
+  },
+  "minecraft:rail": {
+    "mask": {"properties": ["shape"], "fields": [], "transition": []},
+    "connections": {
+      "shape": {"direction": "up", "connected": "east_west", "unconnected": "north_south", "neighbors": [{"block": "minecraft:bedrock"}]}
+    }
+  }
+}

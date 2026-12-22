@@ -1,5 +1,6 @@
 {
   "components": {
+    "fixture.follows": "sha256:1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af",
     "fixture.kits": "sha256:e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e"
   },
   "libraries": {}

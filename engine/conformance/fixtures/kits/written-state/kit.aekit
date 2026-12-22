@@ -1,0 +1,22 @@
+kit k {
+  version = 1
+  roles = {
+    post = "minecraft:oak_fence[east=false,north=false,south=false,west=false]"
+    half_post = "minecraft:oak_fence[east=true,north=false,south=false,west=false]"
+    step = "minecraft:oak_stairs[facing=east,shape=straight]"
+    track = "minecraft:rail[shape=east_west]"
+    bars = "minecraft:iron_bars[east=false,north=false,south=false,west=false]"
+    parapet = "minecraft:cobblestone_wall"
+    pane = "minecraft:glass_pane"
+    turn = "minecraft:stone_brick_stairs"
+    arch = "fixture:arch"
+  }
+  legend = {}
+}
+
+brace web {
+  flat = "minecraft:rail[shape=east_west]"
+  gentle = "minecraft:glass_pane"
+  diagonal = "minecraft:oak_stairs[shape=straight]"
+  steep = "minecraft:cobblestone_wall"
+}

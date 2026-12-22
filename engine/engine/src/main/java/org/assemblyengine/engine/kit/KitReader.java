@@ -15,6 +15,7 @@ import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.engine.language.syntax.Syntax.IntegerValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Member;
 import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
+import org.assemblyengine.engine.plan.core.FamilyDeclarations;
 import org.assemblyengine.sync.protocol.Registry;
 import org.jspecify.annotations.Nullable;
 
@@ -36,15 +37,29 @@ public final class KitReader {
   /// @param registry the dump its blocks are judged against; with none, no block is unlisted and no
   ///   state invalid
   public static Outcome<Kit> read(String path, byte[] bytes, @Nullable Registry registry) {
+    return read(path, bytes, registry, null);
+  }
+
+  /// Reads the kit as [#read(String, byte[], Registry)] does, and finds as well each block whose
+  /// sides or shape follow its neighbors in a way that no family describes.
+  ///
+  /// @param families what the locked block packs declare; with none, or with no registry, no block
+  ///   is undescribed
+  public static Outcome<Kit> read(
+      String path,
+      byte[] bytes,
+      @Nullable Registry registry,
+      @Nullable FamilyDeclarations families) {
     return switch (SourceReader.read(path, bytes)) {
       case Outcome.Refused<Parsed> refused -> refused.refusedAs();
-      case Outcome.Done<Parsed> parsed -> judge(parsed.value(), registry);
+      case Outcome.Done<Parsed> parsed -> judge(parsed.value(), registry, families);
     };
   }
 
   /// Judges every entry and value, and gives the kit only when nothing was found.
-  static Outcome<Kit> judge(Parsed parsed, @Nullable Registry registry) {
-    var judge = new Judge(parsed.source(), registry);
+  static Outcome<Kit> judge(
+      Parsed parsed, @Nullable Registry registry, @Nullable FamilyDeclarations families) {
+    var judge = new Judge(parsed.source(), registry, families);
     Entries entries = Entries.of(parsed.blocks());
 
     // The rules of another version are not known, so such a file gets no other finding.

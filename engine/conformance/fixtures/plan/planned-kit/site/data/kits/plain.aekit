@@ -1,7 +1,7 @@
 brace web {
   flat = "minecraft:stone"
   gentle = "minecraft:stone"
-  diagonal = "minecraft:oak_stairs[facing=east]"
+  diagonal = "minecraft:oak_stairs[facing=east,shape=straight]"
   steep = "minecraft:stone"
 }
 

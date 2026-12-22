@@ -66,14 +66,15 @@ import org.junit.jupiter.api.TestFactory;
 /// The cases state the model of a plan, so each is mapped to the engine's inputs: a stored snapshot
 /// of one chunk that holds the content the case gives each cell, a registry dump and the masks of
 /// the block pack families, and the elements. An element with one planned content is a `cells`
-/// element or an extension element of the kind the case gives. An element the case plans several
-/// contents for is one extension element with a set cell for each cell, or, when a content has a
-/// payload, one `cells` element for each content, since a `cells` element has one block and one
-/// default payload; the engine then plans each of them, and the case's element has the finding when
-/// each of them has it. A case whose contents need two default payloads for one block is planned in
-/// as many runs as it needs. An element the case holds out of the plan gets its finding from the
-/// engine too: a protection over its cells, an element that cannot be lowered, or a partner that
-/// sets the same cells to other content.
+/// element, which writes each property of its content so that no block's sides are left to guess,
+/// or an extension element of the kind the case gives. An element the case plans several contents
+/// for is one extension element with a set cell for each cell, or, when a content has a payload,
+/// one `cells` element for each content, since a `cells` element has one block and one default
+/// payload; the engine then plans each of them, and the case's element has the finding when each of
+/// them has it. A case whose contents need two default payloads for one block is planned in as many
+/// runs as it needs. An element the case holds out of the plan gets its finding from the engine
+/// too: a protection over its cells, an element that cannot be lowered, or a partner that sets the
+/// same cells to other content.
 ///
 /// The plan is the engine's `CellPlanner` run with a rule and a report contributor that note their
 /// calls. Its findings, written cells, rules and contributors are compared with the case, and its
@@ -483,7 +484,8 @@ class BuiltElementsConformanceTest {
                 unit.place(),
                 unit.box(),
                 unit.planned().block(),
-                unit.element().adopts()));
+                unit.element().adopts(),
+                new TreeMap<>(unit.planned().properties())));
         payload(unit).ifPresent(payload -> payloads.put(unit.planned().block(), payload));
         if (unit.element().finding().equals("AE5001")) parts.protections.add(unit.box());
       }

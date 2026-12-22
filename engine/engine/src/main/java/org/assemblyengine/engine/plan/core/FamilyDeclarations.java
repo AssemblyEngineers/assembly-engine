@@ -1,10 +1,12 @@
 package org.assemblyengine.engine.plan.core;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.SortedMap;
 import org.assemblyengine.sync.protocol.Mask;
+import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.world.physics.Physics;
 
 /// What the block pack families declare that the plan reads, each by block id. A family that
@@ -35,6 +37,9 @@ public record FamilyDeclarations(
     Map<String, Mask> masks,
     Map<String, List<List<String>>> designSets,
     Map<String, Corner> corners) {
+  private static final List<String> SIDES = List.of("north", "south", "west", "east");
+  private static final String SHAPE = "shape";
+
   /// No family declares anything.
   public static final FamilyDeclarations NONE =
       new FamilyDeclarations(Map.of(), Map.of(), Map.of(), Map.of(), Set.of(), Map.of(), Map.of());
@@ -50,6 +55,36 @@ public record FamilyDeclarations(
     masks = Map.copyOf(masks);
     designSets = Map.copyOf(designSets);
     corners = Map.copyOf(corners);
+  }
+
+  /// Whether a block that a design uses has a property that follows its neighbors, that no family
+  /// describes and that the design does not give, so that the plan would have to guess it. The
+  /// properties that follow neighbors are the four sides, when the block has all four, and `shape`.
+  ///
+  /// @param block the block the design uses
+  /// @param listed what the registry dump lists for it
+  /// @param given the properties the design writes
+  public boolean leavesUndescribed(String block, Registry.Family listed, Set<String> given) {
+    Set<String> properties = listed.states().properties().keySet();
+    var following = new ArrayList<String>();
+    if (properties.containsAll(SIDES)) {
+      following.addAll(SIDES);
+    }
+    if (properties.contains(SHAPE)) {
+      following.add(SHAPE);
+    }
+
+    return following.stream()
+        .anyMatch(property -> !given.contains(property) && !describes(block, property));
+  }
+
+  /// Whether a family has a connection rule for a property, predicts it as its corner or lists it
+  /// under `merge`.
+  private boolean describes(String block, String property) {
+    Corner corner = corners.get(block);
+    return (corner != null && corner.property().equals(property))
+        || (connections.containsKey(block) && connections.get(block).containsKey(property))
+        || merges.getOrDefault(block, List.of()).contains(property);
   }
 
   /// The declarations of families that declare no `corner`.

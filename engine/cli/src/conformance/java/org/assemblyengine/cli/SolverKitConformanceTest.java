@@ -40,6 +40,10 @@ class SolverKitConformanceTest {
   private static final Path STORED = FIXTURES.resolve("lowering/base/site/.ae");
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final String COMPONENT = "fixture.kitsolve";
+  // The block pack of the lowering fixtures that describes how the stairs of the kits follow their
+  // neighbors, whose jar each case holds.
+  private static final String PACK =
+      "sha256:1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af";
   private static final List<String> AUTHORING = List.of("authoring/Entry");
   private static final List<String> ENGINE =
       List.of(
@@ -300,9 +304,9 @@ class SolverKitConformanceTest {
     Files.writeString(
         site.resolve("ae.lock"),
         """
-        {"components":{"%s":"%s"},"libraries":%s}
+        {"components":{"fixture.follows":"%s","%s":"%s"},"libraries":%s}
         """
-            .formatted(COMPONENT, print.text(), libraries));
+            .formatted(PACK, COMPONENT, print.text(), libraries));
   }
 
   private static List<FixtureZip.Entry> entries(List<String> classes) throws IOException {
