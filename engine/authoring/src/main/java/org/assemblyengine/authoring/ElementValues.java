@@ -82,7 +82,12 @@ public record ElementValues(
 
   /// The element a part reads, its settings read from the site's.
   public Element element(SiteSettings settings) {
-    return new WorkerElement(this, settings);
+    return element(settings, () -> {});
+  }
+
+  /// The element a part reads, which runs `digestRead` each time the part reads its digest.
+  public Element element(SiteSettings settings, Runnable digestRead) {
+    return new WorkerElement(this, settings, digestRead);
   }
 
   private static Map<String, ByteBuffer> copiedValues(Map<String, ByteBuffer> buffers) {

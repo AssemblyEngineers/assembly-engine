@@ -65,6 +65,7 @@ import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.distribution.ComponentAdder;
 import org.assemblyengine.engine.distribution.ComponentVersion;
 import org.assemblyengine.engine.editor.DesignRecipe;
+import org.assemblyengine.engine.editor.DesignRewrite;
 import org.assemblyengine.engine.editor.EditorCapture;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorQuery;
@@ -82,6 +83,7 @@ import org.assemblyengine.engine.editor.WatchedInput;
 import org.assemblyengine.engine.kit.KitGrids;
 import org.assemblyengine.engine.language.CanonicalText;
 import org.assemblyengine.engine.language.CapturedConstraints;
+import org.assemblyengine.engine.language.DesignPrinter;
 import org.assemblyengine.engine.language.Formatter;
 import org.assemblyengine.engine.language.MemberPrinter;
 import org.assemblyengine.engine.language.SiteDirectory;
@@ -92,6 +94,7 @@ import org.assemblyengine.engine.language.syntax.Numbers;
 import org.assemblyengine.engine.language.syntax.Parser;
 import org.assemblyengine.engine.plan.CapturedPhysics;
 import org.assemblyengine.engine.plan.CapturedRegistration;
+import org.assemblyengine.engine.plan.DesignCheck;
 import org.assemblyengine.engine.plan.EngineBuild;
 import org.assemblyengine.engine.plan.Planner;
 import org.assemblyengine.engine.plan.SolvedContext;
@@ -280,6 +283,30 @@ public final class Engine {
     return generation.isEmpty()
         ? Optional.empty()
         : CapturedPhysics.prepare(generation.orElseThrow(), constraints);
+  }
+
+  /// The design files a solve's changes rewrite, printed into the captured text and judged by
+  /// binding the site they leave under the captured components, or why the changes are refused.
+  public static DesignRewrite rewriteDesign(Path site, DesignRewrite.Request request)
+      throws EngineIoException {
+    return DesignCheck.check(site, request);
+  }
+
+  /// The digest that `digest()` gives for an element once member values are written in its block,
+  /// or empty when the block cannot be written with them. The arguments are those of
+  /// [#printProposal].
+  public static Optional<byte[]> editedDigest(
+      String path,
+      byte[] source,
+      Place.Position start,
+      EditorResult.Kind kind,
+      Map<String, String> values,
+      List<EditorResult.Input> inputs,
+      Map<String, List<String>> libraries,
+      Map<String, String> libraryIds) {
+    return DesignPrinter.digestTexts(
+            path, source, start, kind, values, inputs, libraries, libraryIds)
+        .map(Digests::ownOfTexts);
   }
 
   /// Encodes the settings and constraints retained for a solved-data member, for a solve that asked

@@ -275,7 +275,7 @@ public final class CapturedPhysics {
   }
 
   /// Uses only the checked selection held by the checkpoint, even when disk has changed.
-  private static @Nullable Registry capturedRegistry(@Nullable RegistrySelection selection) {
+  static @Nullable Registry capturedRegistry(@Nullable RegistrySelection selection) {
     if (selection instanceof RegistrySelection.Selected selected
         && Registry.read(selected.bytes().bytes()) instanceof Parsed.Accepted<Registry> accepted) {
       return accepted.value();

@@ -854,7 +854,7 @@ public final class Planner {
   }
 
   /// The same bound declarations and constraints govern lowering and editor facts.
-  private static SolvedBinding solvedBinding(
+  static SolvedBinding solvedBinding(
       SiteCheck.Inspection inspection, EditorResult.Metadata metadata, Site site) {
     return new SolvedBinding(
         metadata,

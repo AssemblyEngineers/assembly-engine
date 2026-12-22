@@ -50,6 +50,17 @@ public final class Digests {
     return own.computeIfAbsent(name, _ -> digest(Map.of(MEMBERS, members(element(name)))));
   }
 
+  /// The digest that [#own(String)] gives for an element whose members, data files aside, hold
+  /// these texts.
+  ///
+  /// @param texts the canonical member texts, by member name
+  /// @return the 32 bytes of the digest
+  public static byte[] ownOfTexts(Map<String, String> texts) {
+    var members = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
+    texts.forEach((name, text) -> members.put(name, new JsonString(text)));
+    return digest(Map.of(MEMBERS, new JsonObject(members)));
+  }
+
   /// The digest of an element together with the bytes of the files its data file members name.
   ///
   /// @param name the name of an extension element of the site
