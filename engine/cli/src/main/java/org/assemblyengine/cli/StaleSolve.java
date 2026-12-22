@@ -201,7 +201,8 @@ final class StaleSolve {
       solved.put(path, Files.readAllBytes(site.resolve(job.directory()).resolve("solution")));
     }
 
-    var result = uninterrupted(() -> new Engine(site).compileForEditor(inputs, buffers, solved));
+    var result =
+        uninterrupted(() -> new Engine(site).compileWithProposals(inputs, buffers, solved));
     if (result.bound().isEmpty() || result.metadata().isEmpty()) return List.of();
     return List.copyOf(
         StaleSchedule.toSolve(
