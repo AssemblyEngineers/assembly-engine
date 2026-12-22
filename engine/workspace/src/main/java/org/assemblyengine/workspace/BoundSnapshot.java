@@ -30,7 +30,8 @@ public record BoundSnapshot(
     Optional<List<Input>> inputs,
     Availability availability,
     Optional<EditorResult.RegisteredLoad> registeredLoad,
-    Optional<EditorResult.AuthoringCapture> authoring) {
+    Optional<EditorResult.AuthoringCapture> authoring,
+    Optional<EditorResult.Blocking> blocking) {
   /// Copies the checkpoint's collections.
   public BoundSnapshot {
     versions = Map.copyOf(versions);
@@ -157,6 +158,34 @@ public record BoundSnapshot(
     }
   }
 
+  /// A checkpoint that did not retain what its compile found.
+  public BoundSnapshot(
+      String id,
+      Map<String, Integer> versions,
+      Map<String, Source> sources,
+      List<Entry> elements,
+      Optional<Integer> compile,
+      Optional<Metadata> metadata,
+      List<Setting> settings,
+      Optional<List<Input>> inputs,
+      Availability availability,
+      Optional<EditorResult.RegisteredLoad> registeredLoad,
+      Optional<EditorResult.AuthoringCapture> authoring) {
+    this(
+        id,
+        versions,
+        sources,
+        elements,
+        compile,
+        metadata,
+        settings,
+        inputs,
+        availability,
+        registeredLoad,
+        authoring,
+        Optional.empty());
+  }
+
   /// A checkpoint without captured authoring inputs.
   public BoundSnapshot(
       String id,
@@ -180,6 +209,7 @@ public record BoundSnapshot(
         inputs,
         availability,
         registeredLoad,
+        Optional.empty(),
         Optional.empty());
   }
 
@@ -205,6 +235,7 @@ public record BoundSnapshot(
         inputs,
         availability,
         Optional.empty(),
+        Optional.empty(),
         Optional.empty());
   }
 
@@ -228,6 +259,7 @@ public record BoundSnapshot(
         settings,
         inputs,
         new Unknown(),
+        Optional.empty(),
         Optional.empty(),
         Optional.empty());
   }
@@ -259,7 +291,26 @@ public record BoundSnapshot(
         inputs,
         availability,
         registeredLoad,
-        authoring);
+        authoring,
+        blocking);
+  }
+
+  /// Keeps what the binding compile found with the checkpoint, so that a later listing of the
+  /// pending solves is of that compile even after another one fails to bind.
+  BoundSnapshot reporting(EditorResult.Blocking found) {
+    return new BoundSnapshot(
+        id,
+        versions,
+        sources,
+        elements,
+        compile,
+        metadata,
+        settings,
+        inputs,
+        availability,
+        registeredLoad,
+        authoring,
+        Optional.of(found));
   }
 
   /// Captures runs before any later compile can replace the retained checkpoint.

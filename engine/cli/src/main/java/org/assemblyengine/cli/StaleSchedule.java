@@ -1,0 +1,212 @@
+package org.assemblyengine.cli;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.jspecify.annotations.Nullable;
+
+/// What a run of every pending solve settles before its first job: which elements it solves, in
+/// what order, with which solvers, and what makes it refuse. The command that runs them and the
+/// request that lists them both ask here, so that the two cannot differ.
+final class StaleSchedule {
+  private static final String COMPONENT = "component";
+  private static final String NAME = "name";
+
+  private StaleSchedule() {}
+
+  /// A solver the site's components register, with the kinds it lists.
+  record Offered(String component, String name, Set<String> kinds) {}
+
+  /// The solvers of a captured generation and the elements declared in its locked libraries.
+  record Listing(List<Offered> solvers, Set<String> locked) {
+    /// Lists a captured generation whose parts are registered.
+    static Listing of(WorkerSolve.Capture capture) {
+      var uses = capture.binding().facts().load().orElseThrow().uses();
+      var solvers = new ArrayList<Offered>();
+      capture
+          .catalog()
+          .ifPresent(catalog ->
+              catalog.solvers().stream()
+                  .filter(solver -> uses.contains(solver.component()))
+                  .forEach(solver -> {
+                    var kinds = new TreeSet<String>(CodePointOrder.INSTANCE);
+                    solver.declaration().kinds().forEach(kind -> kinds.add(kind.text()));
+                    String name = solver.declaration().name().text();
+                    solvers.add(new Offered(solver.component(), name, kinds));
+                  }));
+
+      var libraries = capture.binding().metadata().orElseThrow().libraries().keySet();
+      var locked = new TreeSet<String>(CodePointOrder.INSTANCE);
+      capture.binding().facts().elements().stream()
+          .filter(element ->
+              libraries.stream().anyMatch(root -> element.start().path().startsWith(root + "/")))
+          .forEach(element -> locked.add(element.name()));
+      return new Listing(solvers, locked);
+    }
+
+    /// The members of the message a standalone worker gives the listing to its owner in.
+    Map<String, JsonValue> message() {
+      var offered = new ArrayList<JsonValue>();
+      for (Offered solver : solvers) {
+        offered.add(
+            new JsonObject(
+                Map.of(
+                    COMPONENT,
+                    new JsonString(solver.component()),
+                    NAME,
+                    new JsonString(solver.name()),
+                    "kinds",
+                    strings(solver.kinds()))));
+      }
+      return Map.of("solvers", new JsonArray(offered), "locked", strings(locked));
+    }
+
+    /// Reads [#message]; empty when the worker sent something else instead.
+    static Optional<Listing> read(JsonObject reply) {
+      if (!(reply.members().get("solvers") instanceof JsonArray solvers)) return Optional.empty();
+
+      var offered = new ArrayList<Offered>();
+      for (JsonValue value : solvers.elements()) {
+        var members = ((JsonObject) value).members();
+        offered.add(
+            new Offered(
+                text(members.get(COMPONENT)),
+                text(members.get(NAME)),
+                texts(members.get("kinds"))));
+      }
+      return Optional.of(new Listing(offered, texts(reply.members().get("locked"))));
+    }
+
+    /// The solvers that list the kind, of which exactly one must, for a run to solve it.
+    List<Offered> matching(String kind) {
+      return solvers.stream().filter(solver -> solver.kinds().contains(kind)).toList();
+    }
+
+    private static JsonArray strings(Set<String> values) {
+      return new JsonArray(values.stream().<JsonValue>map(JsonString::new).toList());
+    }
+
+    private static String text(@Nullable JsonValue value) {
+      return ((JsonString) Objects.requireNonNull(value)).value();
+    }
+
+    /// The strings of an array the message holds, in code point order.
+    private static Set<String> texts(@Nullable JsonValue array) {
+      var texts = new TreeSet<String>(CodePointOrder.INSTANCE);
+      ((JsonArray) Objects.requireNonNull(array))
+          .elements()
+          .forEach(value -> texts.add(text(value)));
+      return texts;
+    }
+  }
+
+  /// An element to solve with the component and solver that solve it.
+  record Step(String element, Offered solver) {}
+
+  /// The elements to solve, in the order to solve them, and the findings the compile alone refuses
+  /// the run with.
+  ///
+  /// @param elements empty when nothing is pending, or when a loop of digest reads leaves no order
+  /// @param refused empty when the compile does not stop the run
+  record Order(List<String> elements, List<Finding> refused) {}
+
+  /// The steps of a run, or the first refusal that keeps it from its first job.
+  record Selection(List<Step> steps, Optional<Finding> refused) {}
+
+  /// Orders the pending elements of a bound design.
+  ///
+  /// @param blocking the compile's findings that are errors or wait for a solve, in its order
+  static Order order(
+      List<Finding> blocking, List<EditorResult.Element> elements, EditorResult.Metadata metadata) {
+    var graph = StaleOrder.of(elements, metadata);
+    var loops = graph.loops();
+    if (!loops.isEmpty()) {
+      var refused = new ArrayList<>(blocking);
+      for (var loop : loops) refused.add(named(Cause.CYCLE, String.join(", ", loop)));
+      return new Order(List.of(), refused);
+    }
+
+    boolean errors = blocking.stream().anyMatch(finding -> !finding.pending());
+    return new Order(
+        graph.order(toSolve(blocking, elements, metadata)), errors ? blocking : List.of());
+  }
+
+  /// Picks the solver of each element in order, stopping at the first refusal the table of the
+  /// contract gives. It reads the solver stores and changes nothing.
+  static Selection select(
+      Path site, List<EditorResult.Element> elements, List<String> order, Listing listing)
+      throws IOException {
+    var kinds = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+    elements.forEach(element -> kinds.put(element.name(), element.kind()));
+    var stores = new TreeMap<String, List<Finding>>(CodePointOrder.INSTANCE);
+    var steps = new ArrayList<Step>();
+
+    for (String element : order) {
+      var matching = listing.matching(Objects.requireNonNull(kinds.get(element)));
+      if (matching.isEmpty()) return refused(named(Cause.NO_SOLVER, element));
+      if (matching.size() > 1) return refused(named(Cause.AMBIGUOUS_SOLVER, element));
+      if (listing.locked().contains(element)) return refused(solve(Cause.LOCKED_LIBRARY, element));
+
+      var component = matching.getFirst().component();
+      if (!stores.containsKey(component)) {
+        stores.put(component, SolverStore.admission(site, component, elements).stream().toList());
+      }
+      var store = Objects.requireNonNull(stores.get(component));
+      if (!store.isEmpty()) return refused(store.getFirst());
+      steps.add(new Step(element, matching.getFirst()));
+    }
+    return new Selection(steps, Optional.empty());
+  }
+
+  /// A refusal of one element's job.
+  static Finding solve(Cause cause, String element) {
+    return new Finding.Named(Code.SOLVE, cause, Place.NONE, element);
+  }
+
+  private static Selection refused(Finding finding) {
+    return new Selection(List.of(), Optional.of(finding));
+  }
+
+  /// The elements the compile reports as pending whose kind declares a solved member.
+  private static Set<String> toSolve(
+      List<Finding> blocking, List<EditorResult.Element> elements, EditorResult.Metadata metadata) {
+    var solvable = new TreeSet<String>(CodePointOrder.INSTANCE);
+    for (var element : elements) {
+      boolean solved =
+          metadata.kinds().stream()
+              .filter(kind -> kind.component().equals(element.component()))
+              .filter(kind -> kind.name().equals(element.kind()))
+              .anyMatch(kind -> kind.solved().filter(members -> !members.isEmpty()).isPresent());
+      if (solved) solvable.add(element.name());
+    }
+
+    var pending = new TreeSet<String>(CodePointOrder.INSTANCE);
+    for (Finding finding : blocking) {
+      if (finding.pending()
+          && finding instanceof Finding.Named named
+          && solvable.contains(named.name())) pending.add(named.name());
+    }
+    return pending;
+  }
+
+  private static Finding named(Cause cause, String name) {
+    return new Finding.Named(Code.STALE_SOLVE, cause, Place.NONE, name);
+  }
+}

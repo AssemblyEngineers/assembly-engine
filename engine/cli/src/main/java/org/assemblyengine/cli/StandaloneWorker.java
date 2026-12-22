@@ -10,19 +10,15 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
-import java.util.TreeSet;
 import org.assemblyengine.authoring.JobEnd;
 import org.assemblyengine.authoring.SolveJob;
 import org.assemblyengine.canonical.json.CanonicalJson;
-import org.assemblyengine.canonical.json.CodePointOrder;
-import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
@@ -202,44 +198,11 @@ final class StandaloneWorker {
   /// pending element selects from before any job starts.
   private static int list(OutputStream output, JsonObject checkpoint) throws IOException {
     var captured = WorkerSolve.capture(checkpoint);
-    if (captured.isEmpty()) {
-      send(output, Map.of("refused", new JsonString(Cause.INCOMPLETE_CAPTURE.text())));
-      return 0;
-    }
-    var capture = captured.orElseThrow();
-    var uses = capture.binding().facts().load().orElseThrow().uses();
-    var solvers = new ArrayList<JsonValue>();
-    capture
-        .catalog()
-        .ifPresent(catalog ->
-            catalog.solvers().stream()
-                .filter(solver -> uses.contains(solver.component()))
-                .forEach(solver ->
-                    solvers.add(
-                        new JsonObject(
-                            Map.of(
-                                "component",
-                                new JsonString(solver.component()),
-                                "name",
-                                new JsonString(solver.declaration().name().text()),
-                                "kinds",
-                                new JsonArray(
-                                    solver.declaration().kinds().stream()
-                                        .<JsonValue>map(kind -> new JsonString(kind.text()))
-                                        .toList()))))));
-    var libraries = capture.binding().metadata().orElseThrow().libraries().keySet();
-    var locked = new TreeSet<>(CodePointOrder.INSTANCE);
-    capture.binding().facts().elements().stream()
-        .filter(element ->
-            libraries.stream().anyMatch(root -> element.start().path().startsWith(root + "/")))
-        .forEach(element -> locked.add(element.name()));
     send(
         output,
-        Map.of(
-            "solvers",
-            new JsonArray(solvers),
-            "locked",
-            new JsonArray(locked.stream().<JsonValue>map(JsonString::new).toList())));
+        captured.isEmpty()
+            ? Map.of("refused", new JsonString(Cause.INCOMPLETE_CAPTURE.text()))
+            : StaleSchedule.Listing.of(captured.orElseThrow()).message());
     return 0;
   }
 

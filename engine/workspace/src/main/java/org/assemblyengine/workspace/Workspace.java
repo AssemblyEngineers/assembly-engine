@@ -452,7 +452,11 @@ public final class Workspace implements AutoCloseable {
             .bound()
             .map(value ->
                 BoundSnapshot.capture(
-                    value, compile.versions(), result.sources(), result.metadata().orElseThrow()));
+                        value,
+                        compile.versions(),
+                        result.sources(),
+                        result.metadata().orElseThrow())
+                    .reporting(result.blocking()));
     List<Explanation> explanations = engine.editorExplanations(result);
 
     var answered = new CompletableFuture<View>();

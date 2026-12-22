@@ -103,7 +103,8 @@ be a problem of the case. A compile with no syntax finding binds, replaces the r
 gets the next compile number, whose snapshot identity the model works out as `R-LSP-45` has it, with
 the stored files when the session selects them. The model answers `initialize`, `shutdown`,
 `ae/workspace/members`, `ae/workspace/settings`, `ae/workspace/print`, and the requests of
-`ae/tool/` and `ae/job/` for a site whose components have no authoring module, and compares each
+`ae/tool/` and `ae/job/`, other than `ae/job/pending`, for a site whose components have no
+authoring module, and compares each
 server line with its answer exactly, and each result also with its schema. A change a client sends
 for a document after print offered an edit of it must be one of those edits applied to the text it
 was made for. A `textDocument/publishDiagnostics` line is held to its uri, its version, and whether
@@ -129,6 +130,25 @@ retained settings carry their original compile number and document versions with
 Boxes are in code point order of protection name. Each box contains only `min` and `max`,
 inclusive `[x, y, z]` corners of signed 64-bit integers. An empty array confirms the site has
 no protections.
+
+### Pending solves
+
+`ae/job/pending` lists what `ae solve --stale` would solve of the retained snapshot, open buffer
+text included, without starting a job or writing a file. It accepts omitted params or an object
+with an optional string `snapshot`, and any other params give `Invalid params`. Its guards are
+those of `ae/job/start`, in the same order: a compile stopped at its time limit gives
+`Compile stopped`, and a snapshot other than the retained one, no retained snapshot, or a
+capture that lacks what a solver reads gives `Content modified`. It does not wait for a running
+job.
+
+The result holds the `snapshot` it is of, `pending` and `refused`. `pending` has the elements in
+the order a run solves them, each with its kind, the first finding that makes it pending and,
+when exactly one solver lists its kind, that solver and its component. `refused` has the
+findings a run would refuse with before its first job, and is empty when the run would start.
+A finding has no cells. `pending` is null when the compile lowered nothing, as when the session
+has no stored files selected, so that what is pending is not known. See the
+[result schema](../../../../contracts/schemas/serve-pending-solves.schema.json) and the
+[rules for listing a run](../solve-stale/README.md#listing-a-run-before-it-starts).
 
 ### Traces
 

@@ -13,7 +13,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.ExecutionException;
@@ -30,11 +29,8 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Cause;
-import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
-import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorInputs;
-import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.lsp.StandaloneCapture;
 import org.assemblyengine.serve.JobLedger;
 
@@ -51,18 +47,13 @@ final class StaleSolve {
   private final EditorInputs inputs;
   private final AtomicBoolean interrupted = new AtomicBoolean();
 
-  /// A solver the site's components register, with the kinds it lists.
-  private record Offered(String component, String name, Set<String> kinds) {}
-
-  /// What the worker says of the captured generation before any job.
-  private record Listing(List<Offered> solvers, Set<String> locked) {}
-
-  /// An element to solve with the component and solver that solve it.
-  private record Step(String element, Offered solver) {}
-
   /// A job that ended `done`: what a later job captures of it and what the review set holds.
   private record Done(
-      Step step, String job, JsonObject result, Optional<String> solved, List<String> store) {
+      StaleSchedule.Step step,
+      String job,
+      JsonObject result,
+      Optional<String> solved,
+      List<String> store) {
     String directory() {
       return JOBS + job;
     }
@@ -97,24 +88,19 @@ final class StaleSolve {
       throws IOException, ExecutionException, InterruptedException {
     var captured = compile(site);
     var result = captured.result();
-    var compiled = blocking(result);
+    var compiled = result.blocking().findings();
     if (result.bound().isEmpty() || result.metadata().isEmpty()) return refuse(events, compiled);
 
-    var bound = result.bound().orElseThrow();
-    var graph = StaleOrder.of(bound, result.metadata().orElseThrow());
-    var loops = graph.loops();
-    if (!loops.isEmpty()) return refuse(events, withLoops(compiled, loops));
-    if (result.findings().stream()
-        .anyMatch(diagnostic -> diagnostic.standing() == Finding.Standing.ERROR)) {
-      return refuse(events, compiled);
-    }
+    var schedule =
+        StaleSchedule.order(
+            compiled, result.bound().orElseThrow().elements(), result.metadata().orElseThrow());
+    if (!schedule.refused().isEmpty()) return refuse(events, schedule.refused());
 
-    var order = graph.order(toSolve(result));
-    if (order.isEmpty()) {
+    if (schedule.elements().isEmpty()) {
       events.emit(new Event.StaleSolveFinished(List.of()));
       return ExitCode.FINISHED;
     }
-    return solveOrdered(site, events, captured, order);
+    return solveOrdered(site, events, captured, schedule.elements());
   }
 
   /// Checks what the run needs before any job, then runs the jobs.
@@ -122,53 +108,25 @@ final class StaleSolve {
       Path site, EventSink events, StandaloneCapture.Captured captured, List<String> order)
       throws IOException, InterruptedException {
     if (captured.checkpoint().isEmpty())
-      return refuse(events, List.of(solve(Cause.INCOMPLETE_CAPTURE, order.getFirst())));
+      return refuse(
+          events, List.of(StaleSchedule.solve(Cause.INCOMPLETE_CAPTURE, order.getFirst())));
     var checkpoint = captured.checkpoint().orElseThrow();
 
     var listing = list(site, checkpoint);
     if (listing.isEmpty())
-      return refuse(events, List.of(solve(Cause.INCOMPLETE_CAPTURE, order.getFirst())));
-    var steps = new ArrayList<Step>();
-    var refusal = select(site, captured, order, listing.orElseThrow(), steps);
-    if (refusal.isPresent()) return refuse(events, List.of(refusal.orElseThrow()));
+      return refuse(
+          events, List.of(StaleSchedule.solve(Cause.INCOMPLETE_CAPTURE, order.getFirst())));
+    var elements = captured.result().bound().orElseThrow().elements();
+    var selection = StaleSchedule.select(site, elements, order, listing.orElseThrow());
+    if (selection.refused().isPresent()) {
+      return refuse(events, List.of(selection.refused().orElseThrow()));
+    }
 
     noteInterruption();
-    if (interrupted.get()) return refuse(events, List.of(solve(Cause.CANCELLED, order.getFirst())));
-    return jobs(site, events, captured, checkpoint, steps);
-  }
-
-  /// The first refusal the table of the contract gives, with the steps of the run when it gives
-  /// none.
-  private Optional<Finding> select(
-      Path site,
-      StandaloneCapture.Captured captured,
-      List<String> order,
-      Listing listing,
-      List<Step> steps)
-      throws IOException {
-    var elements = captured.result().bound().orElseThrow().elements();
-    var kinds = new TreeMap<String, String>(CodePointOrder.INSTANCE);
-    elements.forEach(element -> kinds.put(element.name(), element.kind()));
-    var stores = new TreeMap<String, List<Finding>>(CodePointOrder.INSTANCE);
-
-    for (String element : order) {
-      var matching =
-          listing.solvers().stream()
-              .filter(solver -> solver.kinds().contains(kinds.get(element)))
-              .toList();
-      if (matching.isEmpty()) return Optional.of(named(Cause.NO_SOLVER, element));
-      if (matching.size() > 1) return Optional.of(named(Cause.AMBIGUOUS_SOLVER, element));
-      if (listing.locked().contains(element))
-        return Optional.of(solve(Cause.LOCKED_LIBRARY, element));
-
-      var store = matching.getFirst().component();
-      if (!stores.containsKey(store)) {
-        stores.put(store, SolverStore.admission(site, store, elements).stream().toList());
-      }
-      if (!stores.get(store).isEmpty()) return Optional.of(stores.get(store).getFirst());
-      steps.add(new Step(element, matching.getFirst()));
+    if (interrupted.get()) {
+      return refuse(events, List.of(StaleSchedule.solve(Cause.CANCELLED, order.getFirst())));
     }
-    return Optional.empty();
+    return jobs(site, events, captured, checkpoint, selection.steps());
   }
 
   /// Runs the jobs one at a time, each against the proposals of the jobs before it.
@@ -177,16 +135,16 @@ final class StaleSolve {
       EventSink events,
       StandaloneCapture.Captured captured,
       JsonObject checkpoint,
-      List<Step> steps)
+      List<StaleSchedule.Step> steps)
       throws IOException, InterruptedException {
     try (var ledger = JobLedger.open(site)) {
       var run = new Run(site, events, captured, checkpoint, ledger);
       var done = new ArrayList<Done>();
 
-      for (Step step : steps) {
+      for (var step : steps) {
         noteInterruption();
         if (interrupted.get())
-          return refuse(events, List.of(solve(Cause.CANCELLED, step.element())));
+          return refuse(events, List.of(StaleSchedule.solve(Cause.CANCELLED, step.element())));
 
         var ended = job(run, step, done);
         if (ended.isPresent()) return ended.orElseThrow();
@@ -199,7 +157,7 @@ final class StaleSolve {
 
   /// Runs the job of one step. Gives the exit when the run ends with it, and nothing when its job
   /// is done and the next may start.
-  private Optional<ExitCode> job(Run run, Step step, List<Done> done)
+  private Optional<ExitCode> job(Run run, StaleSchedule.Step step, List<Done> done)
       throws IOException, InterruptedException {
     var worker = childStart.start(run.site(), inputs);
     try (var pipe = new WorkerPipe(worker)) {
@@ -207,14 +165,16 @@ final class StaleSolve {
       var first = pipe.takeUninterrupted(interrupted);
       if (first.members().get("refused") instanceof JsonString refused) {
         var cause = Cause.valueOf(refused.value().toUpperCase(Locale.ROOT));
-        return Optional.of(refuse(run.events(), List.of(solve(cause, step.element()))));
+        return Optional.of(
+            refuse(run.events(), List.of(StaleSchedule.solve(cause, step.element()))));
       }
 
       String job = id(run, step, text(first, "ready"));
       run.ledger().register(job);
       noteInterruption();
       if (interrupted.get())
-        return Optional.of(refuse(run.events(), List.of(solve(Cause.CANCELLED, step.element()))));
+        return Optional.of(
+            refuse(run.events(), List.of(StaleSchedule.solve(Cause.CANCELLED, step.element()))));
 
       pipe.send(Map.of("job", new JsonString(job)));
       return await(run, pipe, step, job, done);
@@ -222,7 +182,8 @@ final class StaleSolve {
   }
 
   /// Follows the worker through one job: progress as it comes, then its result.
-  private Optional<ExitCode> await(Run run, WorkerPipe pipe, Step step, String job, List<Done> done)
+  private Optional<ExitCode> await(
+      Run run, WorkerPipe pipe, StaleSchedule.Step step, String job, List<Done> done)
       throws IOException {
     try {
       while (true) {
@@ -252,7 +213,8 @@ final class StaleSolve {
   /// A job that ended `done` lets the next start. One that did not ends the run and keeps its own
   /// directory and saved result, with no other directory of the run.
   private Optional<ExitCode> ended(
-      Run run, Step step, String job, JsonObject result, List<Done> done) throws IOException {
+      Run run, StaleSchedule.Step step, String job, JsonObject result, List<Done> done)
+      throws IOException {
     String outcome = ((JsonString) Objects.requireNonNull(result.members().get("outcome"))).value();
     if (outcome.equals("done")) {
       done.add(new Done(step, job, result, solved(result), store(result, job)));
@@ -265,12 +227,12 @@ final class StaleSolve {
     run.events()
         .emit(
             new Event.StaleSolveRefused(
-                List.of(solve(cause, step.element())), Optional.of(result)));
+                List.of(StaleSchedule.solve(cause, step.element())), Optional.of(result)));
     return Optional.of(ExitCode.REFUSED);
   }
 
   /// The run ends with the cancellation of a job. The ledger removes every directory of the run.
-  private ExitCode cancelled(Run run, WorkerPipe pipe, Step step) throws IOException {
+  private ExitCode cancelled(Run run, WorkerPipe pipe, StaleSchedule.Step step) throws IOException {
     if (pipe.cancel() == WorkerPipe.Cancellation.TIMED_OUT) {
       run.events()
           .emit(
@@ -279,7 +241,7 @@ final class StaleSolve {
                       "cancel_timeout", "worker did not end after cancellation")));
       return ExitCode.ENGINE_FAULT;
     }
-    return refuse(run.events(), List.of(solve(Cause.CANCELLED, step.element())));
+    return refuse(run.events(), List.of(StaleSchedule.solve(Cause.CANCELLED, step.element())));
   }
 
   /// Saves the results of the jobs together once every job is done, and offers them as one set.
@@ -319,7 +281,7 @@ final class StaleSolve {
 
   /// The request for one job: the checkpoint, the solver, the member texts, and what the jobs
   /// before it proposed and staged.
-  private static Map<String, JsonValue> request(Run run, Step step, List<Done> done) {
+  private static Map<String, JsonValue> request(Run run, StaleSchedule.Step step, List<Done> done) {
     var members = new LinkedHashMap<String, JsonValue>();
     members.put("checkpoint", run.checkpoint());
     members.put(COMPONENT, new JsonString(step.solver().component()));
@@ -360,7 +322,7 @@ final class StaleSolve {
 
   /// The store files the earlier jobs of the step's component staged, the latest job's where
   /// several staged one path.
-  private static JsonObject staged(Step step, List<Done> done) {
+  private static JsonObject staged(StaleSchedule.Step step, List<Done> done) {
     var store = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
     for (Done earlier : done) {
       if (!earlier.step().solver().component().equals(step.solver().component())) continue;
@@ -391,7 +353,7 @@ final class StaleSolve {
   }
 
   /// The job id: the inputs of a single solve's, with the ownership number of this run.
-  private static String id(Run run, Step step, String binding) {
+  private static String id(Run run, StaleSchedule.Step step, String binding) {
     return Fingerprint.of(
             new JsonObject(
                 Map.of(
@@ -409,24 +371,12 @@ final class StaleSolve {
   }
 
   /// Asks a worker for the solvers of the captured generation and the elements in locked libraries.
-  private Optional<Listing> list(Path site, JsonObject checkpoint) throws IOException {
+  private Optional<StaleSchedule.Listing> list(Path site, JsonObject checkpoint)
+      throws IOException {
     var worker = childStart.start(site, inputs);
     try (var pipe = new WorkerPipe(worker)) {
       pipe.send(Map.of("checkpoint", checkpoint, "list", JsonNull.NULL));
-      var reply = pipe.takeUninterrupted(interrupted);
-      if (!(reply.members().get("solvers") instanceof JsonArray solvers)) return Optional.empty();
-
-      var offered = new ArrayList<Offered>();
-      for (JsonValue value : solvers.elements()) {
-        var solver = (JsonObject) value;
-        var kinds = new TreeSet<String>(CodePointOrder.INSTANCE);
-        items(solver, "kinds").forEach(kind -> kinds.add(((JsonString) kind).value()));
-        offered.add(new Offered(text(solver, COMPONENT), text(solver, "name"), kinds));
-      }
-
-      var locked = new TreeSet<String>(CodePointOrder.INSTANCE);
-      items(reply, "locked").forEach(name -> locked.add(((JsonString) name).value()));
-      return Optional.of(new Listing(offered, locked));
+      return StaleSchedule.Listing.read(pipe.takeUninterrupted(interrupted));
     }
   }
 
@@ -449,53 +399,8 @@ final class StaleSolve {
     if (Thread.interrupted()) interrupted.set(true);
   }
 
-  /// The findings of the compile that are errors or wait for a solve, in the compile's order.
-  private static List<Finding> blocking(EditorResult result) {
-    return result.findings().stream()
-        .filter(diagnostic -> diagnostic.standing() != Finding.Standing.WARNING)
-        .map(EditorResult.Diagnostic::finding)
-        .toList();
-  }
-
-  private static List<Finding> withLoops(List<Finding> compiled, List<List<String>> loops) {
-    var findings = new ArrayList<>(compiled);
-    for (var loop : loops) findings.add(named(Cause.CYCLE, String.join(", ", loop)));
-    return findings;
-  }
-
-  /// The elements the compile reports as pending whose kind declares a solved member.
-  private static Set<String> toSolve(EditorResult result) {
-    var solvable = new TreeSet<String>(CodePointOrder.INSTANCE);
-    var bound = result.bound().orElseThrow();
-    var kinds = result.metadata().orElseThrow().kinds();
-    for (var element : bound.elements()) {
-      boolean solved =
-          kinds.stream()
-              .filter(kind -> kind.component().equals(element.component()))
-              .filter(kind -> kind.name().equals(element.kind()))
-              .anyMatch(kind -> kind.solved().filter(members -> !members.isEmpty()).isPresent());
-      if (solved) solvable.add(element.name());
-    }
-
-    var pending = new TreeSet<String>(CodePointOrder.INSTANCE);
-    for (var diagnostic : result.findings()) {
-      if (diagnostic.standing() == Finding.Standing.PENDING
-          && diagnostic.finding() instanceof Finding.Named named
-          && solvable.contains(named.name())) pending.add(named.name());
-    }
-    return pending;
-  }
-
   private ExitCode refuse(EventSink events, List<Finding> findings) {
     events.emit(new Event.StaleSolveRefused(findings, Optional.empty()));
     return ExitCode.REFUSED;
-  }
-
-  private static Finding solve(Cause cause, String element) {
-    return new Finding.Named(Code.SOLVE, cause, Place.NONE, element);
-  }
-
-  private static Finding named(Cause cause, String name) {
-    return new Finding.Named(Code.STALE_SOLVE, cause, Place.NONE, name);
   }
 }

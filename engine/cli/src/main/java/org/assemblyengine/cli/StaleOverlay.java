@@ -57,7 +57,8 @@ record StaleOverlay(Map<String, Map<String, byte[]>> proposed, Map<String, byte[
             facts.inputs(),
             facts.load(),
             Optional.of(replaced)),
-        binding.capturedSourcesValid());
+        binding.capturedSourcesValid(),
+        binding.blocking());
   }
 
   /// The digest of an element together with the bytes of the files its members hold.

@@ -17,11 +17,24 @@ public record ToolBinding(
     Map<String, EditorResult.Source> sources,
     Optional<EditorResult.Metadata> metadata,
     Facts facts,
-    boolean capturedSourcesValid) {
+    boolean capturedSourcesValid,
+    Optional<EditorResult.Blocking> blocking) {
   /// Copies the binding's collections.
   public ToolBinding {
     versions = Map.copyOf(versions);
     sources = Map.copyOf(sources);
+  }
+
+  /// A binding that did not retain what its compile found.
+  public ToolBinding(
+      String id,
+      Optional<Integer> compile,
+      Map<String, Integer> versions,
+      Map<String, EditorResult.Source> sources,
+      Optional<EditorResult.Metadata> metadata,
+      Facts facts,
+      boolean capturedSourcesValid) {
+    this(id, compile, versions, sources, metadata, facts, capturedSourcesValid, Optional.empty());
   }
 
   /// A binding without a verified captured identity.
@@ -32,7 +45,7 @@ public record ToolBinding(
       Map<String, EditorResult.Source> sources,
       Optional<EditorResult.Metadata> metadata,
       Facts facts) {
-    this(id, compile, versions, sources, metadata, facts, false);
+    this(id, compile, versions, sources, metadata, facts, false, Optional.empty());
   }
 
   /// The binding's elements, settings and captured inputs, with legacy omissions kept distinct.
@@ -71,6 +84,7 @@ public record ToolBinding(
                 .flatMap(EditorResult.AuthoringCapture::constraints)
                 .filter(
                     constraints -> Engine.validCapturedConstraints(bound.sources(), constraints))
-                .isPresent());
+                .isPresent(),
+        bound.blocking());
   }
 }

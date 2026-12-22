@@ -663,7 +663,7 @@ final class EventJson {
 
   /// A finding with its code, cause, message and place, the name its message holds, if any, and its
   /// cells, with the count of those it leaves out, if it has any.
-  private static JsonValue finding(Finding finding) {
+  static JsonValue finding(Finding finding) {
     return object(members(finding));
   }
 

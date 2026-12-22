@@ -386,18 +386,23 @@ class SolveStaleConformanceTest {
     return lines;
   }
 
+  private Path prepare(StaleCase c, Path site) throws Exception {
+    return prepare(temp, c, site);
+  }
+
   /// The case's site with the solved files its `site.txt` lists: the ones the design has current
   /// are the files the command itself proposed and the client accepted, and every other one is a
-  /// file proposed for a different design.
-  private Path prepare(StaleCase c, Path site) throws Exception {
+  /// file proposed for a different design. The sites that propose them are made under `temporary`.
+  static Path prepare(Path temporary, StaleCase c, Path site) throws Exception {
     var pending = new TreeSet<String>();
     for (String line : c.plan()) pending.add(line.split(" ", -1)[2]);
     var current = c.accepted().stream().filter(element -> !pending.contains(element)).toList();
-    var genuine = current.isEmpty() ? Map.<String, byte[]>of() : bootstrap(temp, c, c.design());
+    var genuine =
+        current.isEmpty() ? Map.<String, byte[]>of() : bootstrap(temporary, c, c.design());
 
     var files = new TreeMap<String, byte[]>();
     for (String element : c.accepted()) {
-      files.put(element, current.contains(element) ? genuine.get(element) : donor(temp));
+      files.put(element, current.contains(element) ? genuine.get(element) : donor(temporary));
     }
     c.install(site, files);
     site = site.toRealPath();
@@ -465,7 +470,7 @@ class SolveStaleConformanceTest {
 
   /// Every file and directory under the site by its path, each file with the fingerprint of its
   /// bytes, so that an empty directory left behind shows too.
-  private static Map<String, String> entries(Path site) throws IOException {
+  static Map<String, String> entries(Path site) throws IOException {
     var entries = new TreeMap<String, String>(tree(site));
     try (var walk = Files.walk(site)) {
       for (Path path : walk.filter(Files::isDirectory).toList()) {

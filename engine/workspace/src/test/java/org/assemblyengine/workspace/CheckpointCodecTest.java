@@ -26,7 +26,11 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineFault;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
@@ -73,6 +77,37 @@ class CheckpointCodecTest {
     assertInstanceOf(BoundSnapshot.Unknown.class, back.availability());
     assertTrue(back.registeredLoad().isEmpty());
     assertTrue(back.authoring().isEmpty());
+    assertTrue(back.blocking().isEmpty());
+  }
+
+  @Test
+  void whatTheCompileFoundIsKeptWithoutCells() {
+    var at = new Place.Position("a.ae", 3, 4);
+    var cells = new FindingCells(List.of(new FindingCells.Cell(1, 2, 3)), 0);
+    var stale = new Finding.Named(Code.SOLVED_DATA, Cause.STALE, at, "trunk");
+    var waiting = Finding.Named.dependency(Place.NONE, "bridge", Finding.Propagation.PENDING_SOLVE);
+    var spelling =
+        new Finding.Named(
+            Code.RESERVED_PATH_SPELLING,
+            Cause.NOT_ACCEPTED,
+            new Place.WholeFile("site.ae"),
+            "data/Stores");
+    var refused =
+        new Finding.Named(Code.LOWERING, Cause.REFUSED, at, "cut", FindingCells.NONE, "too steep");
+    var falling = new Finding.Named(Code.PHYSICAL_FALLING, Cause.FALLING, Place.NONE, "cut", cells);
+    var found =
+        new EditorResult.Blocking(true, List.of(stale, waiting, spelling, refused, falling));
+    var snapshot = new BoundSnapshot("snap", Map.of(), Map.of(), List.of()).reporting(found);
+
+    var back = CheckpointCodec.read(CheckpointCodec.write(snapshot)).blocking().orElseThrow();
+
+    var kept = new Finding.Named(Code.PHYSICAL_FALLING, Cause.FALLING, Place.NONE, "cut");
+    assertEquals(
+        new EditorResult.Blocking(true, List.of(stale, waiting, spelling, refused, kept)), back);
+    var none = new EditorResult.Blocking(false, List.of());
+    assertEquals(
+        Optional.of(none),
+        CheckpointCodec.read(CheckpointCodec.write(snapshot.reporting(none))).blocking());
   }
 
   /// A checkpoint of one lowered element with no members, holding the runs.
