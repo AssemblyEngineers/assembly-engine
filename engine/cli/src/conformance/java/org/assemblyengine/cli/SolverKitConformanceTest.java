@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.net.URI;
@@ -140,6 +141,25 @@ class SolverKitConformanceTest {
         Files.readAllLines(CASES.resolve("kit-solve-broken/findings.txt")),
         CaseFiles.printedFindings(run.printed()),
         run::printed);
+    assertFalse(Files.exists(site.resolve(".ae/jobs")), "no job was made");
+  }
+
+  @Test
+  void noSolverStartsOverAKitWhoseStairsNoPackDescribes() throws Exception {
+    lay("kit-solve-walls");
+    // Without the pack of the stairs, nothing predicts the shape of the stairs the kits name.
+    Path lock = site.resolve("ae.lock");
+    String pack = "\"fixture.follows\":\"" + PACK + "\",";
+    Files.writeString(lock, Files.readString(lock).replace(pack, ""));
+
+    var run = CaseFiles.run(arguments("eastward", "cells"), site);
+
+    assertNotEquals(0, run.status(), run::printed);
+    assertTrue(
+        CaseFiles.printedFindings(run.printed()).stream()
+            .anyMatch(finding -> finding.startsWith("AE2601 undescribed_state data/kits/")),
+        run::printed);
+    assertTrue(run.printed().contains("minecraft:oak_stairs"), run::printed);
     assertFalse(Files.exists(site.resolve(".ae/jobs")), "no job was made");
   }
 
