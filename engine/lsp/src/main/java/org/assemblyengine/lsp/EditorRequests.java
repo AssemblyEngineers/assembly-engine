@@ -33,13 +33,17 @@ final class EditorRequests {
   }
 
   /// Runs a validated request on the exact source and metadata captured by the compile, writing a
-  /// hover in the markup the client prefers.
+  /// hover in the markup the client prefers. A locked library's file has no formatting edit whether
+  /// or not the compile could read it.
   static Reply answer(
       String method,
       Query query,
       EditorWorkspace workspace,
       EditorResult result,
       Initialize.Markup markup) {
+    if (method.equals("textDocument/formatting") && Engine.isLibraryFile(query.path())) {
+      return noEdit();
+    }
     Source source = result.sources().get(query.path());
     if (source == null) {
       return invalid();
@@ -114,7 +118,7 @@ final class EditorRequests {
   /// open or not.
   static Reply formatKit(String path, EditorWorkspace workspace) {
     if (Engine.isLibraryFile(path)) {
-      return new Success(new JsonArray(List.of()));
+      return noEdit();
     }
     Optional<OpenBuffers.Buffer> buffer = workspace.buffer(path);
     if (buffer.isEmpty()) {
@@ -128,6 +132,11 @@ final class EditorRequests {
             .<JsonValue>map(text -> projection.format(path, text))
             .orElseGet(() -> new JsonArray(List.of()));
     return new Success(edits);
+  }
+
+  /// The answer to formatting a document the server changes nothing in.
+  private static Success noEdit() {
+    return new Success(new JsonArray(List.of()));
   }
 
   /// Produces the shared error for a document or position that cannot be queried.

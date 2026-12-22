@@ -5,14 +5,18 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.FormatMode;
 import org.assemblyengine.engine.command.Formatted;
@@ -125,6 +129,34 @@ class EngineTest {
 
     assertEquals(new Outcome.Done<>(new Formatted(1, List.of("a.ae"))), outcome);
     assertEquals("a b {m=1}", Files.readString(outside));
+  }
+
+  @Test
+  void namingDesignFilesAloneNeedsNothingUnderData() throws IOException {
+    Files.writeString(site.resolve("a.ae"), "a b {m=1}");
+    Path sealed = Files.createDirectories(site.resolve("data/sealed"));
+    assumeTrue(Files.getFileAttributeView(sealed, PosixFileAttributeView.class) != null);
+    var originalPermissions = Files.getPosixFilePermissions(sealed);
+    Files.setPosixFilePermissions(sealed, Set.of());
+
+    try {
+      // A user that can read it anyway, such as root, cannot show the failure.
+      assumeFalse(Files.isReadable(sealed));
+      var engine = new Engine(site);
+      List<String> design = List.of("a.ae");
+
+      assertTrue(engine.formats(design));
+      assertEquals(
+          new Outcome.Done<>(new Formatted(1, design)),
+          engine.format(FormatMode.REWRITE, design, (done, total) -> {}));
+      // A run that names a kit, or no file, has to know every kit.
+      assertThrows(EngineIoException.class, () -> engine.formats(List.of("a.ae", "data/b.aekit")));
+      assertThrows(
+          EngineIoException.class,
+          () -> engine.format(FormatMode.CHECK, List.of(), (done, total) -> {}));
+    } finally {
+      Files.setPosixFilePermissions(sealed, originalPermissions);
+    }
   }
 
   @Test

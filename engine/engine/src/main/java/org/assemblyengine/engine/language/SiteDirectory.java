@@ -63,12 +63,19 @@ public final class SiteDirectory {
     return Language.files(found, libraries);
   }
 
-  /// The files a run of `ae fmt` with no file argument formats, in code point order: those
-  /// [#list(Path)] gives and every kit among the site's data files, whether or not a member names
-  /// it. The reserved directories are no data files: a solver's store is fingerprinted and a solved
-  /// file is framed, so a rewrite would break either. A locked library's files are under `.ae/`,
-  /// which neither reaches.
-  public static List<String> formattable(Path site) throws EngineIoException {
+  /// The files a run of `ae fmt` chooses from, in code point order: those [#list(Path)] gives and
+  /// every kit among the site's data files, whether or not a member names it. A run with no file
+  /// argument formats all of them. The reserved directories are no data files: a solver's store is
+  /// fingerprinted and a solved file is framed, so a rewrite would break either. A locked library's
+  /// files are under `.ae/`, which neither reaches.
+  ///
+  /// @param named the files the run names, or none for all of them. When it names no kit, `data/`
+  ///   is not walked and no kit is given, so a directory there that cannot be read does not end a
+  ///   run that has no use for it.
+  public static List<String> formattable(Path site, List<String> named) throws EngineIoException {
+    if (!named.isEmpty() && named.stream().noneMatch(Formatter::isKit)) {
+      return list(site);
+    }
     var data = new ArrayList<String>();
     collectData(site, "", data);
 
@@ -113,6 +120,16 @@ public final class SiteDirectory {
                 || safeNewPath(site, libraries, identity))
         ? candidate
         : Optional.empty();
+  }
+
+  /// Resolves a kit's path as a data file's is resolved, except that nothing under `data/solved/`
+  /// of the site or of a library is a kit. [#editorDataPath] answers for those entries because a
+  /// change to one concerns the file watcher.
+  public static Optional<String> editorKitPath(Path site, List<String> libraries, Path path)
+      throws EngineIoException {
+    return editorDataPath(site, libraries, path)
+        .filter(Formatter::isKit)
+        .filter(kit -> !SolvedFiles.reserved(kit));
   }
 
   /// The entry itself can invalidate binding, even if it is a directory or a dangling link.

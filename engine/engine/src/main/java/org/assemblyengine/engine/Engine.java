@@ -374,7 +374,7 @@ public final class Engine {
   public Outcome<Formatted> format(FormatMode mode, List<String> files, Progress progress)
       throws EngineIoException {
     List<String> paths =
-        SiteDirectory.formattable(site).stream()
+        SiteDirectory.formattable(site, files).stream()
             .filter(path -> files.isEmpty() || files.contains(path))
             .toList();
     var rewrites = new LinkedHashMap<String, byte[]>();
@@ -399,7 +399,7 @@ public final class Engine {
 
   /// Whether each path is one of a file that formatting the whole site reads.
   public boolean formats(List<String> files) throws EngineIoException {
-    return Set.copyOf(SiteDirectory.formattable(site)).containsAll(files);
+    return Set.copyOf(SiteDirectory.formattable(site, files)).containsAll(files);
   }
 
   /// Applies the fixes the finding catalog marks mechanical across the site's own files, in passes
@@ -580,7 +580,7 @@ public final class Engine {
   /// editor's text of it.
   public Optional<String> editorKitPath(Path path) throws EngineIoException {
     List<String> libraries = LockedLibraries.paths(site).orElse(List.of());
-    return SiteDirectory.editorDataPath(site, libraries, path).filter(Formatter::isKit);
+    return SiteDirectory.editorKitPath(site, libraries, path);
   }
 
   /// Whether a path names a kit.
