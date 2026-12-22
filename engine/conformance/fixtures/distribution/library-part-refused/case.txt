@@ -1,0 +1,1 @@
+The lock names the component and no library, and the site holds its jar, which has a library and an entry with an uppercase letter beside it. A load refuses the jar already, and the run is refused all the same: no library is stored or locked. Verifies R-DIST-43, R-DIST-45.

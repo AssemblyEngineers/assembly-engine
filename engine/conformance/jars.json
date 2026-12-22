@@ -28350,6 +28350,48 @@
       ],
       "comment": "617373656d626c7920656e67696e6520646973747269627574696f6e2066697874757265206b69742d6e6573746564"
     },
+    "distribution/kit-damaged/source": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/fixture.kit/component.json"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "fixture/kit/Entry.class",
+          "data": {"class": {"unit": "distribution/libraries", "path": "fixture/kit/Entry.class"}},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "META-INF/assembly/library/data/spacing.txt",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/spacing.txt"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "META-INF/assembly/library/library.json",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/library.json"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "META-INF/assembly/library/posts.ae",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/posts-damaged.ae"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        }
+      ],
+      "comment": "617373656d626c7920656e67696e6520646973747269627574696f6e2066697874757265206b6974"
+    },
+    "distribution/kit-damaged": {
+      "copy": "distribution/kit-damaged/source",
+      "transformations": [
+        {"type": "part-crc", "entry": "META-INF/assembly/library/posts.ae", "value": 3564076220},
+        {"type": "distribution-comment", "comment": "617373656d626c7920656e67696e6520646973747269627574696f6e2066697874757265206b69742d64616d61676564"}
+      ]
+    },
     "distribution/twin": {
       "entries": [
         {
@@ -30507,6 +30549,12 @@
       "sha256": "3c30c9e9b5f1af1e16aea42f1253fba540e3c36617b6e6abc67db5edd68b7f42"
     },
     {
+      "path": "distribution/base/served/components/f5a0e3334ec3313e03a35221ca1b04e7725378af9ec3af67dd067ca0356d6c0e.jar",
+      "case": "distribution/base",
+      "archive": "distribution/kit-damaged",
+      "sha256": "f5a0e3334ec3313e03a35221ca1b04e7725378af9ec3af67dd067ca0356d6c0e"
+    },
+    {
       "path": "distribution/file-library-completed/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
       "case": "distribution/file-library-completed",
       "archive": "distribution/kit",
@@ -30541,6 +30589,24 @@
       "case": "distribution/library-bare-unchanged",
       "archive": "distribution/kit-bare",
       "sha256": "587297e98a93cdec90a354a2b18dca722a414a8e5a93b86d0ccffd9e903e1fbc"
+    },
+    {
+      "path": "distribution/library-bytes-refused/site/.ae/components/f5a0e3334ec3313e03a35221ca1b04e7725378af9ec3af67dd067ca0356d6c0e.jar",
+      "case": "distribution/library-bytes-refused",
+      "archive": "distribution/kit-damaged",
+      "sha256": "f5a0e3334ec3313e03a35221ca1b04e7725378af9ec3af67dd067ca0356d6c0e"
+    },
+    {
+      "path": "distribution/library-bytes-refused/site/kit.jar",
+      "case": "distribution/library-bytes-refused",
+      "archive": "distribution/kit-damaged",
+      "sha256": "f5a0e3334ec3313e03a35221ca1b04e7725378af9ec3af67dd067ca0356d6c0e"
+    },
+    {
+      "path": "distribution/library-completed-directory/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
+      "case": "distribution/library-completed-directory",
+      "archive": "distribution/kit",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
     },
     {
       "path": "distribution/library-completed/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
@@ -30583,6 +30649,24 @@
       "case": "distribution/library-no-library-file",
       "archive": "distribution/kit-no-file",
       "sha256": "996fd5bc0392c2243ac801bd7d683d37eb787e1e050e3f73959a6feacf0b1f41"
+    },
+    {
+      "path": "distribution/library-part-refused/site/.ae/components/62d89d658078226371044bfb790c18c1449d3a1c830e2934d1e16904b669be24.jar",
+      "case": "distribution/library-part-refused",
+      "archive": "distribution/kit-uppercase",
+      "sha256": "62d89d658078226371044bfb790c18c1449d3a1c830e2934d1e16904b669be24"
+    },
+    {
+      "path": "distribution/library-part-refused/site/kit.jar",
+      "case": "distribution/library-part-refused",
+      "archive": "distribution/kit-uppercase",
+      "sha256": "62d89d658078226371044bfb790c18c1449d3a1c830e2934d1e16904b669be24"
+    },
+    {
+      "path": "distribution/library-place-is-file/site/kit.jar",
+      "case": "distribution/library-place-is-file",
+      "archive": "distribution/kit",
+      "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
     },
     {
       "path": "distribution/library-restore/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",

@@ -402,6 +402,9 @@ public final class DistributionFixtures {
       String directory = LIBRARIES + libraryDigest(library) + "/";
       library.forEach((path, bytes) -> LIBRARY_FILES.put(directory + path, bytes));
     }
+    // One byte of a library file of this jar does not match its CRC-32, so it has no library that
+    // could be read out of it.
+    JARS.put("kit-damaged", built(served.resolve("components"), "kit-damaged"));
   }
 
   // The comment is the last bytes of the file, after its own length. One jar of the directory is
@@ -2305,6 +2308,22 @@ public final class DistributionFixtures {
         .wrote(kitLock, written(libraryPaths("kit"), "ae.lock"));
     indexed(
         new Case(
+                "library-completed-directory",
+                "The lock names the component and no library, and the site holds the library's"
+                    + " directory. The component is not unchanged: the library is locked, and the"
+                    + " directory is kept.",
+                "R-DIST-47",
+                "R-DIST-48")
+            .site("ae.lock", withoutLibrary)
+            .storedJar("kit")
+            .library(carried("kit"), CARRIED.get("kit"))
+            .run("component", "add", kit, "--version", "1.0.0", "--distribution", dist)
+            .requests(INDEX, SIGNATURE)
+            .prints(addedLine(kit, "kit"))
+            .wrote(kitLock, "ae.lock"),
+        kitIndex());
+    indexed(
+        new Case(
                 "library-bare-unchanged",
                 "The named version carries no library and the lock, which names it, has a library"
                     + " the author locked under its id: unchanged, and the library is left alone.",
@@ -2339,6 +2358,36 @@ public final class DistributionFixtures {
     lockedLibraryCases(dist);
     editedLibraryCases(dist);
     brokenLibraryCases(dist);
+    refusedJarCases();
+  }
+
+  // The lock names the component with the jar already and no library, so a load of the site refuses
+  // the jar before the run, and the run would add only the library.
+  private static void refusedJarCases() {
+    String kit = "fixture.kit";
+    new Case(
+            "library-part-refused",
+            "The lock names the component and no library, and the site holds its jar, which has a"
+                + " library and an entry with an uppercase letter beside it. A load refuses the"
+                + " jar already, and the run is refused all the same: no library is stored or"
+                + " locked.",
+            "R-DIST-43",
+            "R-DIST-45")
+        .site("ae.lock", lockOf(kit, fp("kit-uppercase")))
+        .storedJar("kit-uppercase")
+        .site("kit.jar", JARS.get("kit-uppercase"))
+        .run("component", "add", "--file", "kit.jar")
+        .refused(undeclaredPart("kit-uppercase", kit));
+    new Case(
+            "library-bytes-refused",
+            "The same with a jar in which one byte of the carried posts.ae is changed: the damaged"
+                + " bytes are neither stored nor locked.",
+            "R-DIST-45")
+        .site("ae.lock", lockOf(kit, fp("kit-damaged")))
+        .storedJar("kit-damaged")
+        .site("kit.jar", JARS.get("kit-damaged"))
+        .run("component", "add", "--file", "kit.jar")
+        .refused(loaded("crc_mismatch", kit, "kit-damaged"));
   }
 
   private static void lockedLibraryCases(String dist) throws Exception {
@@ -2439,6 +2488,16 @@ public final class DistributionFixtures {
             .requests(INDEX, SIGNATURE, request("kit"))
             .refused(library("fingerprint_mismatch", "kit", kit)),
         kitIndex());
+    new Case(
+            "library-place-is-file",
+            "A file is at the place of the library's directory. The run is refused with the finding"
+                + " a load gives a locked library there, and neither the jar nor the library is"
+                + " stored.",
+            "R-DIST-47")
+        .site(LIBRARIES + carried("kit"), "not a directory\n")
+        .site("kit.jar", JARS.get("kit"))
+        .run("component", "add", "--file", "kit.jar")
+        .refused(library("missing", "kit", kit));
   }
 
   private static void brokenLibraryCases(String dist) throws Exception {
@@ -2639,7 +2698,7 @@ public final class DistributionFixtures {
 
       Only the requests are compared, not the order in which the host's answers arrive. The fake host answers 404 for a path it does not serve. The two cases of `hangs.txt` need the run to give up on a read that brings no byte, with a limit of 120 seconds, so a test of an implementation may shorten that limit through a hook of its own for them. The connect limit of 30 seconds has no case, since a fake host on the loopback cannot refuse to complete a connection.
 
-      Durability of the jars, of the libraries and of `ae.lock` before the rename is held by the implementation's own test, since a finished run leaves no trace of it. So is a library's directory that holds something that is not a file, which the fixtures cannot hold.
+      Durability of the jars, of the libraries and of `ae.lock` before the rename is held by the implementation's own test, since a finished run leaves no trace of it. So are a library's directory that holds something that is not a file and a link at the place of a library's directory, which the fixtures cannot hold.
 
       ## Carried libraries
 
@@ -2647,15 +2706,15 @@ public final class DistributionFixtures {
 
       `R-DIST-42`. The library of a jar is its entries under `META-INF/assembly/library/` that are not directories, each at the rest of its name as its path. A jar with no such entry carries no library. `component.json` has no member for it. A component that carries a library declares extension API 0.5.24 or later, so that an older engine names the level it needs instead of a part it does not know.
 
-      `R-DIST-43`. The path of a carried file is one or more segments joined by `/`, each one or more groups of lowercase letters, digits, `_` and `-` joined by single dots, and no path is a directory of another. An entry that breaks this rule is no library file, so the registry refuses the jar with `AE8021 undeclared_part`, in a load as in a run. The paths then name the same files on every file system, and none leaves the library's directory.
+      `R-DIST-43`. The path of a carried file is one or more segments joined by `/`, each one or more groups of lowercase letters, digits, `_` and `-` joined by single dots, and no path is a directory of another. An entry that breaks this rule is no library file, so the registry refuses the jar with `AE8021 undeclared_part`, in a load as in a run. A path is at most 200 characters. The paths of a library then name different files on a file system that ignores case, and none leaves the library's directory.
 
       `R-DIST-44`. A run that adds a component whose jar carries a library locks the library in `libraries` under the component's id, by the fingerprint the registry gives a directory with those files, and stores the files in `.ae/libraries/<digest>/`. This holds for each component a run adds, a required one included, and for both forms of the command.
 
-      `R-DIST-45`. The registry's check of the new lock covers the carried libraries with the rules of a locked library, over the bytes in the jars, before anything is stored. A library with no `library.json`, one whose `library.json` is not valid and one that uses a component the new lock does not lock are refused as `AE8007` with the library's directory as the place, although that directory is not there yet.
+      `R-DIST-45`. The registry's check of the new lock covers the carried libraries with the rules of a locked library, over the bytes in the jars, before anything is stored. A library with no `library.json`, one whose `library.json` is not valid and one that uses a component the new lock does not lock are refused as `AE8007` with the library's directory as the place, although that directory is not there yet. A run never stores or locks the library of a jar that the registry refuses for its parts or its bytes, even when a load of the site as it was gives the same finding.
 
       `R-DIST-46`. A run never changes an entry of `libraries` that the lock has. When the lock locks another library under the id of a component whose jar carries one, the run is refused as `AE8020 library_locked`, named by the component. So is a run that adds a component the lock does not name, whose jar carries no library, while the lock locks a library under its id. To change the version of a component, its author removes both entries and adds the component again. The check comes as soon as the jar is checked and before the components it requires are looked up.
 
-      `R-DIST-47`. A library's directory that is already in the site is kept as it is. When its files do not have the library's fingerprint, or it holds something that is not a file, the run is refused with the `AE8007` finding a load gives that directory, even when a load of the site as it was gives the same finding. The edits in it are the author's to keep or to remove. A directory that is missing is stored again.
+      `R-DIST-47`. A library's directory that is already in the site is kept as it is. When its files do not have the library's fingerprint, or it holds something that is not a file, the run is refused with the `AE8007` finding a load gives that directory, even when a load of the site as it was gives the same finding. The edits in it are the author's to keep or to remove. Anything else at the directory's place is the author's too: the run is refused with the `AE8007` finding a load gives there, and nothing is stored. A directory that is missing is stored again.
 
       `R-DIST-48`. A component is unchanged when the lock names it with the fingerprint chosen, the site holds its jar, and, when the jar carries a library, the lock names that library under the component's id and the site holds its directory. Otherwise the run stores what is missing and meets the component as added. So a component that an earlier engine added with no library gets it from a second run, with no jar fetched when the site holds the jar.
 
