@@ -28,4 +28,7 @@ road ordered {
 
 road rim {
   width = 5
+  piece = kept
+  zed = kept
+  alpha = kept
 }
