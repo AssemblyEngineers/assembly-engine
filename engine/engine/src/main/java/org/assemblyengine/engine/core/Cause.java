@@ -154,6 +154,7 @@ public enum Cause {
   NOT_A_CLASS,
   NOT_A_COMPONENT,
   NOT_A_FILE,
+  NOT_A_KIT,
   NOT_A_VALUE,
   NOT_A_ZIP,
   NOT_CANONICAL,

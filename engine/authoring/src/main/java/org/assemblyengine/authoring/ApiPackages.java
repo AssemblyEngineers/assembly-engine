@@ -11,6 +11,7 @@ final class ApiPackages {
   static final List<String> EXTENSION =
       List.of(
           "org.assemblyengine.extension.api",
+          "org.assemblyengine.extension.api.kit",
           "org.assemblyengine.extension.api.lowering",
           "org.assemblyengine.extension.api.read",
           "org.assemblyengine.extension.api.report",

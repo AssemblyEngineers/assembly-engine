@@ -17,6 +17,7 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.solve.MemberDefaultObservations;
 import org.assemblyengine.extension.api.Element;
@@ -25,6 +26,7 @@ import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.SettingsDeclaration;
+import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.lsp.ToolProjection;
 import org.assemblyengine.serve.ToolBinding;
 import org.jspecify.annotations.Nullable;
@@ -89,11 +91,15 @@ final class WorkerBinding {
     var values = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
     element.members().forEach((name, value) -> values.put(name, value.value()));
     var files = new TreeMap<String, ByteBuffer>(CodePointOrder.INSTANCE);
+    var kits = new TreeMap<String, Kit>(CodePointOrder.INSTANCE);
     Objects.requireNonNull(capture.files().get(element.name()))
         .forEach((member, path) -> {
           files.put(member, bytes(Objects.requireNonNull(capture.data().get(path))));
           if (kind.solved().orElse(Set.of()).contains(member))
             values.put(member, new JsonString(path));
+          if (kind.kits().contains(member)) {
+            Engine.capturedKit(capture, path).ifPresent(kit -> kits.put(member, kit));
+          }
         });
     var digests = new TreeMap<String, List<ByteBuffer>>(CodePointOrder.INSTANCE);
     kind.reads().stream()
@@ -111,13 +117,14 @@ final class WorkerBinding {
                 kind.optional(),
                 kind.choices(),
                 kind.fields(),
-                kind.solved().orElse(Set.of()),
+                dataFileKinds(kind),
                 kind.names()),
             values,
             bytes(Objects.requireNonNull(capture.own().get(element.name()))),
             files,
             digests,
-            kind.presentation());
+            kind.presentation(),
+            kits);
     return Optional.of(supplied);
   }
 
@@ -169,13 +176,21 @@ final class WorkerBinding {
         .toList();
   }
 
+  /// How each data file member that is not read as supplied is read.
+  private static Map<String, Member.DataFileKind> dataFileKinds(EditorResult.Kind kind) {
+    var kinds = new TreeMap<String, Member.DataFileKind>(CodePointOrder.INSTANCE);
+    kind.solved().orElse(Set.of()).forEach(member -> kinds.put(member, Member.DataFileKind.SOLVED));
+    kind.kits().forEach(member -> kinds.put(member, Member.DataFileKind.KIT));
+    return kinds;
+  }
+
   /// Rebuilds declarations without losing their declared order.
   private static List<Member> members(
       Map<String, String> types,
       Set<String> optional,
       Map<String, List<String>> choices,
       Map<String, List<EditorResult.Field>> fields,
-      Set<String> solved,
+      Map<String, Member.DataFileKind> dataFiles,
       Map<String, EditorResult.LocalNames> names) {
     return types.entrySet().stream()
         .map(entry ->
@@ -189,9 +204,7 @@ final class WorkerBinding {
                 fields.getOrDefault(entry.getKey(), List.of()).stream()
                     .map(WorkerBinding::field)
                     .toList(),
-                solved.contains(entry.getKey())
-                    ? Member.DataFileKind.SOLVED
-                    : Member.DataFileKind.RAW,
+                dataFiles.getOrDefault(entry.getKey(), Member.DataFileKind.RAW),
                 false,
                 Optional.ofNullable(names.get(entry.getKey())).map(WorkerBinding::localNames)))
         .toList();
@@ -256,7 +269,7 @@ final class WorkerBinding {
   private static SettingsDeclaration settingsDeclaration(EditorResult.Group group) {
     var declared =
         members(
-            group.members(), group.optional(), group.choices(), group.fields(), Set.of(), Map.of());
+            group.members(), group.optional(), group.choices(), group.fields(), Map.of(), Map.of());
     var defaults =
         declared.stream()
             .flatMap(member -> {

@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.lowering.Anchor;
 import org.assemblyengine.extension.api.lowering.Brace;
 import org.assemblyengine.extension.api.lowering.Firmness;
@@ -91,6 +92,37 @@ class ApiValuesTest {
   }
 
   @Test
+  void aKitMemberIsARequiredDataFileUnlessItIsMadeOptional() {
+    Member kit = Member.kitFile(AREA);
+    assertEquals(Member.Type.DATA_FILE, kit.type());
+    assertEquals(Member.Presence.REQUIRED, kit.presence());
+    assertEquals(Member.DataFileKind.KIT, kit.dataFileKind());
+    Member optional = Member.optional(kit);
+    assertEquals(Member.Presence.OPTIONAL, optional.presence());
+    assertEquals(Member.DataFileKind.KIT, optional.dataFileKind());
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new Member(
+                AREA,
+                Member.Type.INTEGER,
+                Member.Presence.REQUIRED,
+                List.of(),
+                List.of(),
+                Member.DataFileKind.KIT));
+  }
+
+  @Test
+  void aHeadingTurnsAKitFromEastAndNoVerticalSideDoes() {
+    assertEquals(0, Kit.turns(Side.EAST));
+    assertEquals(1, Kit.turns(Side.SOUTH));
+    assertEquals(2, Kit.turns(Side.WEST));
+    assertEquals(3, Kit.turns(Side.NORTH));
+    assertThrows(IllegalArgumentException.class, () -> Kit.turns(Side.UP));
+    assertThrows(IllegalArgumentException.class, () -> Kit.turns(Side.DOWN));
+  }
+
+  @Test
   void solvedDataRequiresAnOptionalDataFileAndPreservesTheRawConstructor() throws Exception {
     Member solved = Member.solvedDataFile(AREA);
     assertEquals(Member.Type.DATA_FILE, solved.type());
@@ -100,7 +132,7 @@ class ApiValuesTest {
     assertEquals(List.of(), solved.choices());
     assertEquals(List.of(), solved.fields());
     assertEquals(
-        List.of(Member.DataFileKind.RAW, Member.DataFileKind.SOLVED),
+        List.of(Member.DataFileKind.RAW, Member.DataFileKind.SOLVED, Member.DataFileKind.KIT),
         List.of(Member.DataFileKind.values()));
 
     Constructor<Member> previous =

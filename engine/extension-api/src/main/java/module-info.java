@@ -3,6 +3,7 @@
 /// `Path`.
 module org.assemblyengine.extension.api {
   exports org.assemblyengine.extension.api;
+  exports org.assemblyengine.extension.api.kit;
   exports org.assemblyengine.extension.api.lowering;
   exports org.assemblyengine.extension.api.read;
   exports org.assemblyengine.extension.api.report;

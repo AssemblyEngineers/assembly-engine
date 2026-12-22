@@ -359,6 +359,25 @@ final class MemberChecks {
     return accepted(new MemberValue.DataFileValue(inSite));
   }
 
+  /// Checks a member that names a kit as [#dataFile] checks a data file, after refusing a well
+  /// formed path, of a library or not, that no kit file has, since nothing else would check that
+  /// file as a kit.
+  static Outcome<MemberValue> kitFile(
+      SourceText source, Member member, Kinds kinds, Predicate<String> isDataFile) {
+    if (member.value() instanceof StringValue string
+        && wellFormed(string.text())
+        && !Formatter.isKit(string.text())) {
+      Place place = Positions.at(source, string.offset());
+      return refused(dataFileFinding(Cause.NOT_A_KIT, place, string.text()));
+    }
+    return dataFile(source, member, kinds, isDataFile);
+  }
+
+  /// Whether a string has the form of one that names a data file, of a library or not.
+  private static boolean wellFormed(String written) {
+    return LibraryPath.meant(written) ? LibraryPath.read(written).isPresent() : dataPath(written);
+  }
+
   /// Whether a string has the form of a path below `data/`.
   static boolean dataPath(String path) {
     return DATA_PATH_SYNTAX.matcher(path).matches();

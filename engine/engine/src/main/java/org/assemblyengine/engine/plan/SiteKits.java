@@ -39,7 +39,8 @@ final class SiteKits {
   ///   of the members that name them, with the same bound site
   /// @param data the captured data with each kit that had to be read added, for the steps that
   ///   follow to use
-  record Read(SiteCheck.Inspection inspection, Map<String, byte[]> data) {}
+  /// @param kits each kit that was read with no finding, by path relative to the site
+  record Read(SiteCheck.Inspection inspection, Map<String, byte[]> data, Map<String, Kit> kits) {}
 
   /// Reads each kit that a raw data member of a bound element names, once. A site that binding
   /// refused has its own findings alone, and a kit that no member names is not read.
@@ -53,9 +54,10 @@ final class SiteKits {
       Map<String, byte[]> captured,
       @Nullable Registry registry)
       throws EngineIoException {
-    if (inspection.boundSite().isEmpty()) return new Read(inspection, captured);
+    if (inspection.boundSite().isEmpty()) return new Read(inspection, captured, Map.of());
 
     var data = new LinkedHashMap<>(captured);
+    var kits = new LinkedHashMap<String, Kit>();
     var findings = new ArrayList<Finding>();
     for (var kit : named(inspection).entrySet()) {
       String path = kit.getKey();
@@ -64,16 +66,19 @@ final class SiteKits {
         bytes = SiteDirectory.read(site, path);
         data.put(path, bytes);
       }
-      if (KitReader.read(path, bytes, registry) instanceof Outcome.Refused<Kit> refused) {
-        findings.addAll(refused.findings());
-        for (Naming naming : kit.getValue()) {
-          findings.add(
-              new Finding.Named(
-                  Code.DATA_FILE, Cause.UNREADABLE_KIT, naming.place(), naming.written()));
+      switch (KitReader.read(path, bytes, registry)) {
+        case Outcome.Done<Kit> done -> kits.put(path, done.value());
+        case Outcome.Refused<Kit> refused -> {
+          findings.addAll(refused.findings());
+          for (Naming naming : kit.getValue()) {
+            findings.add(
+                new Finding.Named(
+                    Code.DATA_FILE, Cause.UNREADABLE_KIT, naming.place(), naming.written()));
+          }
         }
       }
     }
-    if (findings.isEmpty()) return new Read(inspection, data);
+    if (findings.isEmpty()) return new Read(inspection, data, kits);
 
     var refused =
         new SiteCheck.Inspection(
@@ -82,7 +87,7 @@ final class SiteKits {
             inspection.elements(),
             inspection.settings(),
             inspection.uses());
-    return new Read(refused, data);
+    return new Read(refused, data, kits);
   }
 
   /// A member that names a kit: where its string is and the path as it is written.

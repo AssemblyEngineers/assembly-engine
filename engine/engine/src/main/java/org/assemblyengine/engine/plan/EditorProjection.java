@@ -491,8 +491,10 @@ final class EditorProjection {
       Annotations annotations) {
     Shape shape = shape(declared);
     var solved = new TreeSet<String>(CodePointOrder.INSTANCE);
+    var kits = new TreeSet<String>(CodePointOrder.INSTANCE);
     declared.forEach((member, declaration) -> {
       if (declaration.solved()) solved.add(member);
+      if (declaration.kit()) kits.add(member);
     });
     return new EditorResult.Kind(
         component,
@@ -507,7 +509,8 @@ final class EditorProjection {
         Optional.of(solved),
         annotations.peerAreas(),
         annotations.presentation(),
-        shape.names());
+        shape.names(),
+        kits);
   }
 
   /// Retains only the declarations explicitly marked for other solvers.

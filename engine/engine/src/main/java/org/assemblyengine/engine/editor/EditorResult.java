@@ -282,6 +282,7 @@ public record EditorResult(
   /// @param peerAreas marked box members, mapped to an empty list for a top-level box or a list of
   ///   marked field names for a records member
   /// @param names the scope and use of each member of type `NAME`
+  /// @param kits the names of the data file members that name a kit
   public record Kind(
       String component,
       String name,
@@ -295,7 +296,8 @@ public record EditorResult(
       Optional<Set<String>> solved,
       Map<String, List<String>> peerAreas,
       Presentation presentation,
-      Map<String, LocalNames> names) {
+      Map<String, LocalNames> names,
+      Set<String> kits) {
     /// Copies the parts, keeping the members in declaration order.
     public Kind {
       members = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(members));
@@ -309,9 +311,42 @@ public record EditorResult(
       solved = solved.map(Set::copyOf);
       peerAreas = Map.copyOf(copyLists(peerAreas));
       names = Map.copyOf(names);
+      kits = Set.copyOf(kits);
     }
 
-    /// A kind with no member of type `NAME`.
+    /// A kind with no member that names a kit.
+    public Kind(
+        String component,
+        String name,
+        Map<String, String> members,
+        List<Feature> features,
+        List<KindRead> reads,
+        Optional<KindDocs> docs,
+        Set<String> optional,
+        Map<String, List<String>> choices,
+        Map<String, List<Field>> fields,
+        Optional<Set<String>> solved,
+        Map<String, List<String>> peerAreas,
+        Presentation presentation,
+        Map<String, LocalNames> names) {
+      this(
+          component,
+          name,
+          members,
+          features,
+          reads,
+          docs,
+          optional,
+          choices,
+          fields,
+          solved,
+          peerAreas,
+          presentation,
+          names,
+          Set.of());
+    }
+
+    /// A kind with no member of type `NAME` and none that names a kit.
     public Kind(
         String component,
         String name,
@@ -338,7 +373,8 @@ public record EditorResult(
           solved,
           peerAreas,
           presentation,
-          Map.of());
+          Map.of(),
+          Set.of());
     }
 
     /// A kind with no member presentation.
@@ -367,7 +403,8 @@ public record EditorResult(
           solved,
           peerAreas,
           Presentation.EMPTY,
-          Map.of());
+          Map.of(),
+          Set.of());
     }
 
     /// Members an author can write, in declaration order.
@@ -404,7 +441,8 @@ public record EditorResult(
           solved,
           Map.of(),
           Presentation.EMPTY,
-          Map.of());
+          Map.of(),
+          Set.of());
     }
 
     /// A kind whose solved-data declarations were not captured.
@@ -431,7 +469,8 @@ public record EditorResult(
           Optional.empty(),
           Map.of(),
           Presentation.EMPTY,
-          Map.of());
+          Map.of(),
+          Set.of());
     }
   }
 

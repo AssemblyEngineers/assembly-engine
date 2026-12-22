@@ -3,9 +3,11 @@ package org.assemblyengine.authoring;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -31,6 +33,7 @@ import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.RecordValue;
 import org.assemblyengine.extension.api.RoleName;
 import org.assemblyengine.extension.api.SettingsDeclaration;
+import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
@@ -448,6 +451,40 @@ class WorkerElementTest {
         "the worker was not given the file of answer",
         assertThrows(IllegalStateException.class, () -> missing.dataFile(new Name("answer")))
             .getMessage());
+  }
+
+  @Test
+  void aKitMemberReadsTheKitTheWorkerWasGivenAndNoOtherMemberDoes() {
+    var name = new Name("answer");
+    var kit =
+        (Kit)
+            Proxy.newProxyInstance(
+                Kit.class.getClassLoader(), new Class<?>[] {Kit.class}, (_, _, _) -> null);
+
+    assertSame(kit, kitElement(Member.kitFile(name), Map.of("answer", kit)).kit(name));
+    var withFinding = kitElement(Member.kitFile(name), Map.of());
+    assertEquals(
+        "the worker has no kit for answer, since its file has a finding or was not given to the"
+            + " worker",
+        assertThrows(IllegalStateException.class, () -> withFinding.kit(name)).getMessage());
+    var raw = kitElement(new Member(name, Member.Type.DATA_FILE), Map.of("answer", kit));
+    assertEquals(
+        "the kind of route3 declares no kit member answer",
+        assertThrows(IllegalArgumentException.class, () -> raw.kit(name)).getMessage());
+  }
+
+  private static Element kitElement(Member member, Map<String, Kit> kits) {
+    return new ElementValues(
+            "fixture.roads",
+            new Name("route3"),
+            List.of(member),
+            Map.of("answer", new JsonString("answer.aekit")),
+            bytes(SINGLE_BYTE_PAYLOAD),
+            Map.of(),
+            Map.of(),
+            EditorResult.Presentation.EMPTY,
+            kits)
+        .element(NO_SETTINGS);
   }
 
   private static Element dataFileElement(Member member, byte[] file, AnswerFilePresence presence) {

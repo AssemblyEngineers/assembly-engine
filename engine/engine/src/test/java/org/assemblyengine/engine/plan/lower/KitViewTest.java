@@ -1,0 +1,387 @@
+package org.assemblyengine.engine.plan.lower;
+
+import static org.assemblyengine.sync.protocol.RegistryFixtures.family;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.kit.Kit;
+import org.assemblyengine.engine.kit.KitReader;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Role;
+import org.assemblyengine.extension.api.RoleName;
+import org.assemblyengine.extension.api.Scope;
+import org.assemblyengine.extension.api.SpatialClass;
+import org.assemblyengine.extension.api.kit.KitPainter;
+import org.assemblyengine.extension.api.lowering.Brace;
+import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.lowering.Section;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.extension.api.space.Side;
+import org.assemblyengine.sync.protocol.Registry;
+import org.junit.jupiter.api.Test;
+
+/// Checks what the kit fixtures are too small to show: the edges of each slope band, a rise no path
+/// has, the length of a refusal, and a site with no registry.
+class KitViewTest {
+  private static final Role SHELL =
+      new Role(new RoleName("test:shell"), SpatialClass.BODY, Scope.UNSCOPED);
+  private static final KitPainter TAGGED =
+      (paint, block) -> Optional.of(Part.of(SHELL, paint.text(), block));
+
+  // Each brace block has its own facing, so the block a band gives can be told from the others.
+  private static final String KIT =
+      """
+      kit k {
+        version = 1
+        roles = {
+          a = "t:a"
+          b = "t:a"
+          stair = "t:stair[facing=east]"
+        }
+        legend = { p = a q = b s = x t = y u = z }
+      }
+
+      brace slant {
+        flat = "t:flat[facing=east]"
+        gentle = "t:gentle[facing=east]"
+        diagonal = "t:diagonal[facing=east]"
+        steep = "t:steep[facing=east]"
+      }
+
+      brace x {
+        flat = "t:flat[facing=east]"
+        gentle = "t:gentle[facing=east]"
+        diagonal = "t:diagonal[facing=east]"
+        steep = "t:steep[facing=east]"
+      }
+
+      brace y {
+        flat = "t:a"
+        gentle = "t:a"
+        diagonal = "t:a"
+        steep = "t:a"
+      }
+
+      brace z {
+        flat = "t:fixed"
+        gentle = "t:fixed"
+        diagonal = "t:fixed"
+        steep = "t:fixed"
+      }
+
+      section cell {
+        bay = 1
+        at = [0, 0]
+        rows = [
+          "s"
+        ]
+      }
+
+      section column {
+        bay = 1
+        at = [0, 4]
+        rows = [
+          "pp",
+          "p.",
+          "qp",
+          "pp",
+          "pp"
+        ]
+      }
+
+      section stuck {
+        bay = 1
+        at = [0, 0]
+        rows = [
+          "u"
+        ]
+      }
+
+      part peg {
+        cells = [
+          { at = [0, 0, 1] role = a },
+          { at = [1, 0, 0] role = b },
+          { at = [0, 1, 0] role = stair },
+          { at = [0, 0, 0] role = a }
+        ]
+      }
+      """;
+
+  @Test
+  void aSlopeTakesTheBandOfItsRiseOverItsRun() throws LoweringRefusal {
+    assertEquals("t:flat", banded(0, 4));
+    assertEquals("t:flat", banded(0, 0));
+    assertEquals("t:gentle", banded(1, 4));
+    assertEquals("t:diagonal", banded(2, 4));
+    assertEquals("t:diagonal", banded(8, 4));
+    assertEquals("t:steep", banded(9, 4));
+    assertEquals("t:steep", banded(1, 0));
+    assertEquals("t:steep", banded(Long.MIN_VALUE, Long.MAX_VALUE / 4));
+  }
+
+  @Test
+  void aBraceIsTurnedTheWayItsSlopeClimbs() throws LoweringRefusal {
+    Map<Side, Side> back =
+        Map.of(
+            Side.NORTH, Side.SOUTH,
+            Side.EAST, Side.WEST,
+            Side.SOUTH, Side.NORTH,
+            Side.WEST, Side.EAST);
+    for (var heading : back.entrySet()) {
+      assertEquals(heading.getKey(), facing(cell(heading.getKey(), 1, 4)));
+      assertEquals(heading.getKey(), facing(cell(heading.getKey(), 0, 4)));
+      assertEquals(heading.getValue(), facing(cell(heading.getKey(), -1, 4)));
+    }
+  }
+
+  @Test
+  void aSectionIsAskedUpEachColumnAndRunsWherePartsAreEqual() throws LoweringRefusal {
+    var asked = new ArrayList<String>();
+    List<Section> sections =
+        view()
+            .section(
+                new Name("column"),
+                Side.EAST,
+                0,
+                1,
+                (paint, block) -> {
+                  asked.add(paint.text());
+                  return TAGGED.paint(paint, block);
+                });
+
+    assertEquals(List.of("a", "a", "b", "a", "a", "a", "a", "a", "a"), asked);
+    Part a = Part.of(SHELL, "a", new BlockState("t:a", Map.of()));
+    Part b = Part.of(SHELL, "b", new BlockState("t:a", Map.of()));
+    assertEquals(
+        List.of(
+            Section.run(0, 0, 1, a),
+            Section.run(0, 2, 2, b),
+            Section.run(0, 3, 4, a),
+            Section.run(1, 0, 2, a),
+            Section.run(1, 4, 4, a)),
+        sections);
+  }
+
+  @Test
+  void aPaintLeftOutBreaksARun() throws LoweringRefusal {
+    List<Section> sections =
+        view()
+            .section(
+                new Name("column"),
+                Side.EAST,
+                0,
+                1,
+                (paint, block) ->
+                    paint.text().equals("b") ? Optional.empty() : TAGGED.paint(paint, block));
+
+    Part a = Part.of(SHELL, "a", new BlockState("t:a", Map.of()));
+    assertEquals(
+        List.of(
+            Section.run(0, 0, 1, a),
+            Section.run(0, 3, 4, a),
+            Section.run(1, 0, 2, a),
+            Section.run(1, 4, 4, a)),
+        sections);
+  }
+
+  @Test
+  void aPartIsPaintedInTheOrderOfItsOffsetsAndCannotBeChanged() {
+    var asked = new ArrayList<String>();
+    Map<Position, Part> part =
+        view()
+            .part(
+                new Name("peg"),
+                (paint, block) -> {
+                  asked.add(paint.text() + " " + block.properties());
+                  return paint.text().equals("b") ? Optional.empty() : TAGGED.paint(paint, block);
+                });
+
+    // By y, then z, then x, with the blocks as the file writes them.
+    assertEquals(List.of("a {}", "b {}", "a {}", "stair {facing=east}"), asked);
+    assertEquals(
+        List.of(new Position(0, 0, 0), new Position(0, 0, 1), new Position(0, 1, 0)),
+        List.copyOf(part.keySet()));
+    assertThrows(UnsupportedOperationException.class, part::clear);
+  }
+
+  @Test
+  void aBraceIsPaintedInTheOrderOfItsBandsAsTheFileWritesIt() {
+    var asked = new ArrayList<String>();
+    Brace.Parts parts =
+        view()
+            .brace(
+                new Name("slant"),
+                (paint, block) -> {
+                  asked.add(paint.text() + " " + block.block() + " " + block.properties());
+                  return TAGGED.paint(paint, block);
+                });
+
+    assertEquals(
+        List.of(
+            "slant t:flat {facing=east}",
+            "slant t:gentle {facing=east}",
+            "slant t:diagonal {facing=east}",
+            "slant t:steep {facing=east}"),
+        asked);
+    assertEquals("t:steep", parts.steep().content().block());
+  }
+
+  @Test
+  void aBracePainterMayNotLeaveOutASlope() {
+    var refused =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                view()
+                    .brace(
+                        new Name("slant"),
+                        (paint, block) ->
+                            block.block().equals("t:diagonal")
+                                ? Optional.empty()
+                                : TAGGED.paint(paint, block)));
+
+    assertEquals(
+        "a brace has a part for every slope, and the painter left out t:diagonal of slant",
+        refused.getMessage());
+  }
+
+  @Test
+  void aNameTheKitLacksIsNamedWithItsKindAndTheKit() {
+    var view = view();
+    var lost = new Name("lost");
+    assertFalse(view.hasRole(lost));
+    assertFalse(view.hasBrace(lost));
+    assertFalse(view.hasSection(lost));
+    assertFalse(view.hasPart(lost));
+
+    assertEquals("the kit k has no role lost", missing(() -> view.role(lost)));
+    assertEquals("the kit k has no brace lost", missing(() -> view.brace(lost, TAGGED)));
+    assertEquals(
+        "the kit k has no section lost",
+        missing(() -> {
+          try {
+            view.section(lost, Side.EAST, 0, 1, TAGGED);
+          } catch (LoweringRefusal refusal) {
+            throw new AssertionError(refusal);
+          }
+        }));
+    assertEquals("the kit k has no part lost", missing(() -> view.part(lost, TAGGED)));
+    assertEquals("the kit k has no part lost", missing(() -> view.hasElse(lost)));
+    assertEquals("the kit k has no part lost", missing(() -> view.elsePart(lost)));
+    assertEquals(
+        "the part peg of the kit k has no else part",
+        missing(() -> view.elsePart(new Name("peg"))));
+  }
+
+  @Test
+  void aSectionTakesNoVerticalHeadingAndNoRunBelowZero() {
+    var view = view();
+    for (Side side : List.of(Side.UP, Side.DOWN)) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> view.section(new Name("column"), side, 0, 1, TAGGED));
+    }
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> view.section(new Name("column"), Side.EAST, 0, -1, TAGGED));
+  }
+
+  @Test
+  void aSiteWithNoRegistryGivesOnlyBlocksThatStayAsWritten() throws LoweringRefusal {
+    var view = new KitView(kit("k"), null);
+
+    assertEquals(
+        "t:flat",
+        view.section(new Name("cell"), Side.EAST, 0, 1, TAGGED)
+            .getFirst()
+            .part()
+            .content()
+            .block());
+    assertThrows(
+        IllegalStateException.class,
+        () -> view.section(new Name("cell"), Side.SOUTH, 0, 1, TAGGED));
+  }
+
+  @Test
+  void aRefusalThatNamesALongSectionIsCutToTheLengthAMessageMayHave() {
+    String section = "s".repeat(300);
+    var view = new KitView(read(KIT.replace("section stuck", "section " + section)), registry());
+
+    var refused =
+        assertThrows(
+            LoweringRefusal.class, () -> view.section(new Name(section), Side.SOUTH, 0, 1, TAGGED));
+
+    assertEquals(200, refused.getMessage().length());
+    assertEquals(
+        "cannot turn to south the block t:fixed of the section s",
+        refused.getMessage().substring(0, 55));
+  }
+
+  private static String missing(Runnable asked) {
+    return assertThrows(IllegalStateException.class, asked::run).getMessage();
+  }
+
+  private static String banded(long rise, long run) throws LoweringRefusal {
+    return view()
+        .section(new Name("cell"), Side.EAST, rise, run, TAGGED)
+        .getFirst()
+        .part()
+        .content()
+        .block();
+  }
+
+  private static BlockState cell(Side heading, long rise, long run) throws LoweringRefusal {
+    return view().section(new Name("cell"), heading, rise, run, TAGGED).getFirst().part().content();
+  }
+
+  private static Side facing(BlockState block) {
+    return switch (block.properties().get("facing")) {
+      case "north" -> Side.NORTH;
+      case "east" -> Side.EAST;
+      case "south" -> Side.SOUTH;
+      default -> Side.WEST;
+    };
+  }
+
+  private static KitView view() {
+    return new KitView(kit("k"), registry());
+  }
+
+  private static Kit kit(String name) {
+    return read(KIT.replace("kit k {", "kit " + name + " {"));
+  }
+
+  private static Kit read(String text) {
+    var read = KitReader.read("kit.aekit", text.getBytes(StandardCharsets.UTF_8), null);
+    return (Kit) assertInstanceOf(Outcome.Done.class, read, read::toString).value();
+  }
+
+  private static Registry registry() {
+    var blocks = new TreeMap<String, Registry.Family>();
+    var facing =
+        new Registry.States(
+            Map.of("facing", List.of("north", "east", "south", "west")), Map.of("facing", "east"));
+    for (String block : List.of("t:flat", "t:gentle", "t:diagonal", "t:steep", "t:stair")) {
+      blocks.put(block, family(facing));
+    }
+    blocks.put("t:a", family(new Registry.States(Map.of(), Map.of())));
+    // A facing that holds some of the horizontal directions cannot be turned.
+    blocks.put(
+        "t:fixed",
+        family(
+            new Registry.States(
+                Map.of("facing", List.of("north", "south")), Map.of("facing", "north"))));
+    return new Registry("1.20.1", Map.of("minecraft", "1.20.1"), blocks);
+  }
+}

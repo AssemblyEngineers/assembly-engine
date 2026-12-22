@@ -26,6 +26,7 @@ public final class Api {
   public static final Set<String> PACKAGES =
       Set.of(
           "org.assemblyengine.extension.api",
+          "org.assemblyengine.extension.api.kit",
           "org.assemblyengine.extension.api.lowering",
           "org.assemblyengine.extension.api.read",
           "org.assemblyengine.extension.api.report",

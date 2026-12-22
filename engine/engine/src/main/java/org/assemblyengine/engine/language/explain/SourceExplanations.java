@@ -910,13 +910,23 @@ final class SourceExplanations {
     }
   }
 
-  /// `AE2340`: a data file that is missing, named by a malformed string or of a library the lock
-  /// does not name, and a kit with findings.
+  /// `AE2340`: a data file that is missing, named by a malformed string, of a library the lock does
+  /// not name or not the kit its member names, and a kit with findings.
   static void dataFile(Explainer explainer, Draft draft, Located at) {
     String path = ((Finding.Named) draft.finding()).name();
     draft.fact("data_file", path);
     if (draft.finding().cause() == Cause.UNREADABLE_KIT) {
       unreadableKit(explainer, draft, at, path);
+      return;
+    }
+    if (draft.finding().cause() == Cause.NOT_A_KIT) {
+      draft
+          .summary(
+              "`"
+                  + path
+                  + "` is not a kit. This member names a kit, a file under `data/` whose name ends"
+                  + " in `.aekit`.")
+          .step("Name a kit file, whose name ends in `.aekit`.");
       return;
     }
     if (draft.finding().cause() == Cause.MALFORMED_PATH) {

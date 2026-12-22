@@ -11,6 +11,7 @@ import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.kit.Kit;
 
 /// What the worker is given of an element that a tool or a solver reads: its component, its name,
 /// the members its kind declares, the value of each member it holds as JSON of the member's type,
@@ -26,6 +27,8 @@ import org.assemblyengine.extension.api.Name;
 /// @param digests for each element member whose digest the kind reads, the digest of each element
 ///   it names, in the order of its names, by member name
 /// @param presentation the kind's captured presentation, including member and field defaults
+/// @param kits the kit that each held kit member names, by member name, none for a file with a
+///   finding
 public record ElementValues(
     String component,
     Name name,
@@ -34,7 +37,8 @@ public record ElementValues(
     ByteBuffer digest,
     Map<String, ByteBuffer> dataFiles,
     Map<String, List<ByteBuffer>> digests,
-    EditorResult.Presentation presentation) {
+    EditorResult.Presentation presentation,
+    Map<String, Kit> kits) {
   /// Copies the parts, each buffer as a read-only copy of its remaining bytes.
   ///
   /// @throws IllegalArgumentException when a value names a member the kind does not declare
@@ -47,12 +51,26 @@ public record ElementValues(
     digest = copied(digest);
     dataFiles = Map.copyOf(copiedValues(dataFiles));
     digests = Map.copyOf(copiedLists(digests));
+    kits = Map.copyOf(kits);
 
     for (String held : values.keySet()) {
       if (members.stream().noneMatch(member -> member.name().text().equals(held))) {
         throw new IllegalArgumentException("the kind of " + name.text() + " declares no " + held);
       }
     }
+  }
+
+  /// The values of an element that names no kit.
+  public ElementValues(
+      String component,
+      Name name,
+      List<Member> members,
+      Map<String, JsonValue> values,
+      ByteBuffer digest,
+      Map<String, ByteBuffer> dataFiles,
+      Map<String, List<ByteBuffer>> digests,
+      EditorResult.Presentation presentation) {
+    this(component, name, members, values, digest, dataFiles, digests, presentation, Map.of());
   }
 
   /// A read-only view of the digest of its own position, so reading it changes nothing another

@@ -475,6 +475,37 @@ class CheckpointCodecTest {
   }
 
   @Test
+  void theMembersThatNameAKitSurviveTheCheckpointAndAreDataFiles() {
+    var kind =
+        new EditorResult.Kind(
+            "fixture",
+            "line",
+            Map.of("kit", "DATA_FILE", "length", "INTEGER"),
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            Set.of(),
+            Map.of(),
+            Map.of(),
+            Optional.empty(),
+            Map.of(),
+            EditorResult.Presentation.EMPTY,
+            Map.of(),
+            Set.of("kit"));
+    var metadata = new EditorResult.Metadata(List.of(kind), Map.of(), List.of());
+
+    var encoded = (JsonObject) RestartMetadata.write(metadata);
+
+    assertEquals(Set.of("kit"), RestartMetadata.read(encoded).kinds().getFirst().kits());
+    var kinds = (JsonArray) encoded.members().get("kinds");
+    var values = new LinkedHashMap<>(((JsonObject) kinds.elements().getFirst()).members());
+    values.put("kits", new JsonArray(List.of(new JsonString("length"))));
+    var changed = new LinkedHashMap<>(encoded.members());
+    changed.put("kinds", new JsonArray(List.of(new JsonObject(values))));
+    assertThrows(IllegalStateException.class, () -> RestartMetadata.read(new JsonObject(changed)));
+  }
+
+  @Test
   void aRetainedPropertiesMemberRoundTripsAndNoStatesAreRestored() {
     var kind =
         new EditorResult.Kind(

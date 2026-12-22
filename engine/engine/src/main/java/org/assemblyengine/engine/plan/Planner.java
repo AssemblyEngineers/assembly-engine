@@ -35,6 +35,7 @@ import org.assemblyengine.engine.editor.StoredResolution;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.kit.Kit;
 import org.assemblyengine.engine.language.Kinds;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
@@ -51,6 +52,7 @@ import org.assemblyengine.engine.plan.core.Rules;
 import org.assemblyengine.engine.plan.directory.Staging;
 import org.assemblyengine.engine.plan.element.ElementData;
 import org.assemblyengine.engine.plan.element.GroupSettings;
+import org.assemblyengine.engine.plan.lower.KitView;
 import org.assemblyengine.engine.plan.lower.Lowering;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
@@ -630,10 +632,12 @@ public final class Planner {
   }
 
   /// The language inspection and its input evidence, also available when form checks or a kit
-  /// refuse, and the captured data with whatever the kits added to it.
+  /// refuse, the captured data with whatever the kits added to it, and the kits read with no
+  /// finding.
   record InspectedSources(
       SiteCheck.Inspection inspection,
       Map<String, byte[]> data,
+      Map<String, Kit> kits,
       Optional<List<EditorResult.Input>> inputs,
       EditorResult.Metadata metadata) {}
 
@@ -676,7 +680,7 @@ public final class Planner {
             EditorProjection.blockIds(compiling.stored().registry()),
             EditorProjection.blockStates(compiling.stored().registry()));
     var kits = SiteKits.read(site, inspection, capturedData, compiling.stored().registry());
-    return new InspectedSources(kits.inspection(), kits.data(), inputs, metadata);
+    return new InspectedSources(kits.inspection(), kits.data(), kits.kits(), inputs, metadata);
   }
 
   /// The outcome and artifacts of planning, with solved facts even if source checks stop it.
@@ -716,7 +720,7 @@ public final class Planner {
       Compiling compiling, InspectedSources source, Map<String, byte[]> capturedData, Site compiled)
       throws EngineIoException {
     var binding = solvedBinding(source.inspection(), source.metadata(), compiled);
-    CellsBuilt built = cells(compiling, compiled, capturedData, binding);
+    CellsBuilt built = cells(compiling, compiled, capturedData, source.kits(), binding);
     boolean editor = compiling.mode() == CompileMode.EDITOR;
     var stored = compiling.stored();
     Optional<Map<String, List<EditorCells.Cell>>> editorCells =
@@ -817,7 +821,11 @@ public final class Planner {
 
   /// Works out the cells of a compiled site and the plan they make.
   private CellsBuilt cells(
-      Compiling compiling, Site compiled, Map<String, byte[]> capturedData, SolvedBinding binding)
+      Compiling compiling,
+      Site compiled,
+      Map<String, byte[]> capturedData,
+      Map<String, Kit> kits,
+      SolvedBinding binding)
       throws EngineIoException {
     Loaded components = compiling.components();
     StoredInputs.Loaded stored = compiling.stored();
@@ -836,9 +844,10 @@ public final class Planner {
     var settings = new GroupSettings(components.settings(), compiled.settings());
     var solveWorld = CapturedPhysics.planningWorld(stored, components);
     var checked =
-        compiling.mode() == CompileMode.EDITOR
-            ? SolvedPreflight.forEditor(compiled, data, binding, solveWorld)
-            : SolvedPreflight.forPlan(compiled, data, binding, solveWorld);
+        (compiling.mode() == CompileMode.EDITOR
+                ? SolvedPreflight.forEditor(compiled, data, binding, solveWorld)
+                : SolvedPreflight.forPlan(compiled, data, binding, solveWorld))
+            .withKits(views(kits, stored.registry()));
     var declared =
         new CellPlanner.Declared(
             components.conditions(),
@@ -855,6 +864,14 @@ public final class Planner {
     var solved = checked.factsAfterLowering(placement.lowered().orElseGet(List::of));
     Outcome<CompiledPlan> outcome = planOutcome(compiling, source, placement);
     return new CellsBuilt(outcome, placement.lowered(), placement.design(), solved);
+  }
+
+  /// Each kit as the components of this compile read it, turned with the dump it is compiled with.
+  private static Map<String, org.assemblyengine.extension.api.kit.Kit> views(
+      Map<String, Kit> kits, Registry registry) {
+    var views = new LinkedHashMap<String, org.assemblyengine.extension.api.kit.Kit>();
+    kits.forEach((path, kit) -> views.put(path, new KitView(kit, registry)));
+    return views;
   }
 
   /// A pending solve takes precedence over placement or staging refusals for publication.

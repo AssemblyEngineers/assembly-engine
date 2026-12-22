@@ -162,6 +162,9 @@ final class RestartMetadata {
       kind.peerAreas().forEach((name, fields) -> areas.put(name, strings(fields)));
       result.put("peerAreas", new JsonObject(areas));
     }
+    if (!kind.kits().isEmpty()) {
+      result.put("kits", strings(kind.kits().stream().sorted(CodePointOrder.INSTANCE).toList()));
+    }
     if (!kind.presentation().equals(EditorResult.Presentation.EMPTY)) {
       result.put("presentation", presentation(kind.presentation()));
     }
@@ -384,7 +387,22 @@ final class RestartMetadata {
         solved,
         readPeerAreas(kind, shape),
         readPresentation(kind, shape),
-        shape.names());
+        shape.names(),
+        readKits(kind, shape));
+  }
+
+  /// Restores the members that name a kit, each a data file member, in code point order.
+  private static Set<String> readKits(JsonObject kind, Shape shape) {
+    JsonValue value = kind.members().get("kits");
+    if (value == null) return Set.of();
+    List<String> names = texts(value);
+    var ordered = new TreeSet<String>(CodePointOrder.INSTANCE);
+    ordered.addAll(names);
+    if (!names.equals(List.copyOf(ordered))
+        || names.stream().anyMatch(name -> !"DATA_FILE".equals(shape.members().get(name)))) {
+      throw refused();
+    }
+    return ordered;
   }
 
   /// Restores plain display facts only for declarations captured with the binding.
