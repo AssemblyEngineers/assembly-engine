@@ -120,6 +120,21 @@ class SiteKitsTest {
   }
 
   @Test
+  void aCompilePlansTheBytesOfAKitThatItJudged() throws Exception {
+    writeTwoElements(SOUND);
+    var compiling = compiling(Planner.CompileMode.PLAN, Map.of());
+    var designs = SiteDirectory.captureWithDisk(site, List.of(), Map.of());
+    // A plan captures no kit, so the kit step is what reads it.
+    var captured = SolvedFiles.capture(site, List.of());
+    String unchanged = planId(planner().compile(compiling, designs, captured));
+
+    var inspected = planner().inspectSources(compiling, designs, captured);
+    Files.writeString(site.resolve(SHARED), BROKEN);
+
+    assertEquals(unchanged, planId(planner().compileInspected(compiling, designs, inspected)));
+  }
+
+  @Test
   void aKitOfALockedLibraryIsNamedByThatLibrarysElement() throws Exception {
     Files.writeString(site.resolve("site.ae"), SITE_DESIGN);
     write(LIBRARY + "/porch.ae", "lamp porch {\n  look = \"kits/shared.aekit\"\n}\n");
@@ -217,6 +232,15 @@ class SiteKitsTest {
   private static Finding unreadable(String file, int line, int column, String written) {
     return new Finding.Named(
         Code.DATA_FILE, Cause.UNREADABLE_KIT, new Place.Position(file, line, column), written);
+  }
+
+  /// The id of the plan a compile made, which covers the contents of the data files it names.
+  private static String planId(Planner.Compilation compilation) {
+    return switch (compilation.outcome()) {
+      case Outcome.Done<CompiledPlan> done -> done.value().files().planId();
+      case Outcome.Refused<CompiledPlan> refused ->
+          throw new AssertionError("refused: " + refused.findings());
+    };
   }
 
   private static List<Finding> findings(Outcome<?> outcome) {

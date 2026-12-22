@@ -594,7 +594,14 @@ public final class Planner {
   Compilation compile(
       Compiling compiling, SiteDirectory.Capture designs, SiteDirectory.Data capture)
       throws EngineIoException {
-    var source = inspectSources(compiling, designs, capture);
+    return compileInspected(compiling, designs, inspectSources(compiling, designs, capture));
+  }
+
+  /// Plans what the inspection bound from the bytes it holds, so that a kit is planned as it was
+  /// judged whatever has happened to its file since.
+  Compilation compileInspected(
+      Compiling compiling, SiteDirectory.Capture designs, InspectedSources source)
+      throws EngineIoException {
     Map<String, byte[]> capturedData = source.data();
     var inspection = source.inspection();
     SiteCompilation result =
@@ -624,7 +631,7 @@ public final class Planner {
 
   /// The language inspection and its input evidence, also available when form checks or a kit
   /// refuse, and the captured data with whatever the kits added to it.
-  private record InspectedSources(
+  record InspectedSources(
       SiteCheck.Inspection inspection,
       Map<String, byte[]> data,
       Optional<List<EditorResult.Input>> inputs,
@@ -632,7 +639,7 @@ public final class Planner {
 
   /// Inspects the effective designs against the loaded kinds, reads the kits they name and records
   /// any editor data misses.
-  private InspectedSources inspectSources(
+  InspectedSources inspectSources(
       Compiling compiling, SiteDirectory.Capture designs, SiteDirectory.Data capture)
       throws EngineIoException {
     boolean editor = compiling.mode() == CompileMode.EDITOR;
