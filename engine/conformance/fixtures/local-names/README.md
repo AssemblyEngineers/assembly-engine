@@ -31,7 +31,7 @@ the miss.
 | `R-NAMES-1` | An element kind and a part kind may declare `NAME` members and `NAME` fields of a records member. |
 | `R-NAMES-2` | A group of settings may not. A `NAME` setting is refused with `AE8016` `name_setting`, and a `NAME` field of a setting with `AE8014` `field_type`. |
 | `R-NAMES-3` | A feature may not be a `NAME`. It is refused with `AE8014` `name_feature`, checked after `integers_feature`. |
-| `R-NAMES-4` | A kind with a `refers` in a scope that none of its members and fields `defines` is refused with `AE8014` `undefined_scope`, checked after every other rule of `AE8014` on members and fields. An `open` scope needs no definition. |
+| `R-NAMES-4` | A kind with a `refers` in a scope that none of its members and fields `defines` is refused with `AE8014` `undefined_scope`, checked once every member and field is declared as the other rules of `AE8014` want it, and before the defaults and presentation of members, which are checked when registration ends. An `open` scope needs no definition. |
 | `R-NAMES-5` | A value is one word. A string is `AE2004` `quoted_word` or `wrong_type`, and any other value is `wrong_type`, as for a member of type `ELEMENT`. |
 | `R-NAMES-6` | Each scope of each element is separate. One word may be defined in two scopes, and in two elements, and may be the name of an element. |
 | `R-NAMES-7` | A `refers` value that its scope does not define in the same element is `AE2520` `undefined_name` at the value. Order does not matter: a name may be used before the record that defines it. |
@@ -45,7 +45,9 @@ the miss.
 | `R-NAMES-15` | Rename changes the definition and every `refers` value of the name in that scope of that element, and nothing else. It is offered on a `defines` or a `refers` value whose name is defined exactly once. |
 | `R-NAMES-16` | Rename is refused for a new name that is not a name, and for one the scope already holds, defined or referred to, since the two names would become one. It is not offered on an `open` value, whose thing is defined elsewhere, or on an element's own name, since a renamed element is a new element and releases the cells the old one wrote. |
 | `R-NAMES-17` | Hover on a member or a field of type `NAME` gives its scope and use. Hover on a value gives the scope and, for a `defines` or `refers` value, the place of the definition. |
-| `R-NAMES-18` | `ae/members` describes a `NAME` member or field with a `names` object holding `scope` and `use`, and gives its value as a string. Printing accepts a string that is a name and refuses any other value as invalid. It does not look the name up. |
+| `R-NAMES-18` | `ae/workspace/members` describes a `NAME` member or field with a `names` object holding `scope` and `use`, and gives its value as a string. Printing accepts a string that is a name and refuses any other value as invalid. It does not look the name up. |
+| `R-NAMES-19` | Rename is not offered, and is refused, in a design file that does not parse, since the values of the name cannot all be found. It is also not offered, and is refused, in a file of a locked library, whose lock entry holds the digest of its files. |
+| `R-NAMES-20` | The message for a value of another type asks for a name of this element at a `defines` or `refers` member, and only for a name at an `open` one. Hover on the member says the same. |
 
 A list of names has no type of its own. Use a records member with one `NAME` field.
 
@@ -61,7 +63,7 @@ A list of names has no type of its own. Use a records member with one `NAME` fie
 | `findings.txt` | The findings, one to a line, absent when there are none |
 | `reads.txt` | Reads a lowerer makes, one `element \| call \| answer` to a line, in the calls of the [member shapes fixtures](../member-shapes/README.md#layout) with `name(member)` added. The same calls hold for a solver |
 | `editor.txt` | What the editor offers, one `query \| answer` to a line |
-| `members.json` | The descriptors `ae/members` gives the members of the first block, without their ranges, by member name |
+| `members.json` | The descriptors `ae/workspace/members` gives the members of the first block, without their ranges, by member name |
 
 Lines of `kinds.txt` are those of the [member shapes fixtures](../member-shapes/README.md#layout),
 with the type `NAME`, whose line ends in its use and its scope:
