@@ -1,0 +1,126 @@
+package org.assemblyengine.authoring.api;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.Box;
+
+/// A change to the design that a [Solution] proposes beside its solved file. A person accepts or
+/// refuses the edits together with the file.
+///
+/// The engine prints each edit into the captured design and checks the whole site with the result
+/// and the solved file. It refuses the solution, and offers nothing, when an edit uses a name or a
+/// design file that it may not use, when the edited site has a finding of syntax, binding or form
+/// that the captured site does not have, or when the solved file would be stale in the edited site.
+///
+/// An edit whose value is what the design already holds changes no text. A new element or a new
+/// protection may leave other elements of the site to solve.
+///
+/// A design file is named by its path relative to the site, with `/` between the parts. It is a
+/// design file of the site, or a path at which the site could have one and has nothing, which the
+/// edit creates. `site.ae` and the files of a locked library are refused.
+public sealed interface DesignEdit {
+  /// Sets members of the solved element, as a tool's [Proposal] does. The members that the edits
+  /// leave out keep their values. A solver that saves the digest of its element uses
+  /// [Problem#digestWith(List)] with these same edits.
+  ///
+  /// @param edits the new values, at most one per member
+  record Members(List<Edit> edits) implements DesignEdit {
+    /// Copies the edits.
+    ///
+    /// @throws NullPointerException when the list is null or holds null
+    /// @throws IllegalArgumentException when two edits are of one member
+    public Members {
+      edits = List.copyOf(Objects.requireNonNull(edits, "member edits need their list"));
+      Checks.edits(edits, "a solution");
+    }
+  }
+
+  /// Adds an element. Its kind is one of the solver's own component or of a component that it
+  /// requires, directly or through another, and the `site` block's `uses` lists that component.
+  ///
+  /// When the site has an element with this name and kind, the edit does nothing, whatever its
+  /// members are, since it may have been changed by hand. When the name belongs to anything else,
+  /// the solution is refused. A new element with a solved member waits for a solve of its own.
+  ///
+  /// @param component the id of the component that registers the kind
+  /// @param kind the kind of the element
+  /// @param name the name of the element
+  /// @param members the values of its members, at most one per member
+  /// @param file the design file to write in, or empty for the file that holds the solved element
+  record NewElement(
+      String component, Name kind, Name name, List<Edit> members, Optional<String> file)
+      implements DesignEdit {
+    /// Copies the members.
+    ///
+    /// @throws NullPointerException when a part is null or the list holds null
+    /// @throws IllegalArgumentException when two edits are of one member
+    public NewElement {
+      Objects.requireNonNull(component, "a new element needs its component");
+      Objects.requireNonNull(kind, "a new element needs its kind");
+      Objects.requireNonNull(name, "a new element needs its name");
+      members = List.copyOf(Objects.requireNonNull(members, "a new element needs its members"));
+      Objects.requireNonNull(file, "a new element needs its file, which can be empty");
+      Checks.edits(members, "a new element");
+    }
+
+    /// Adds an element to the file that holds the solved element.
+    ///
+    /// @param component the id of the component that registers the kind
+    /// @param kind the kind of the element
+    /// @param name the name of the element
+    /// @param members the values of its members, at most one per member
+    /// @throws NullPointerException when a part is null or the list holds null
+    /// @throws IllegalArgumentException when two edits are of one member
+    public NewElement(String component, Name kind, Name name, List<Edit> members) {
+      this(component, kind, name, members, Optional.empty());
+    }
+  }
+
+  /// Adds a `protection` block whose `allows` names the solved element, or brings the block of this
+  /// name up to date.
+  ///
+  /// A block that exists is changed only when its `allows` already names the solved element: the
+  /// edit sets its box, keeps the names it lists and leaves it in its file. When the name belongs
+  /// to anything else, the solution is refused. A new or changed box may leave other elements to
+  /// solve.
+  ///
+  /// @param name the name of the protection
+  /// @param box the box to protect
+  /// @param file the design file of a new block, or empty for the file that holds the solved
+  ///   element
+  record GuardBox(Name name, Box box, Optional<String> file) implements DesignEdit {
+    /// Holds the guard.
+    ///
+    /// @throws NullPointerException when a part is null
+    public GuardBox {
+      Objects.requireNonNull(name, "a guard needs its name");
+      Objects.requireNonNull(box, "a guard needs its box");
+      Objects.requireNonNull(file, "a guard needs its file, which can be empty");
+    }
+
+    /// Guards a box, writing a new block in the file that holds the solved element.
+    ///
+    /// @param name the name of the protection
+    /// @param box the box to protect
+    /// @throws NullPointerException when a part is null
+    public GuardBox(Name name, Box box) {
+      this(name, box, Optional.empty());
+    }
+  }
+
+  /// Deletes the `protection` block of this name when its `allows` names the solved element. Any
+  /// other block of that name refuses the solution, and a name the site does not have changes
+  /// nothing.
+  ///
+  /// @param name the name of the protection
+  record RemoveGuard(Name name) implements DesignEdit {
+    /// Holds the name.
+    ///
+    /// @throws NullPointerException when the name is null
+    public RemoveGuard {
+      Objects.requireNonNull(name, "a removed guard needs its name");
+    }
+  }
+}

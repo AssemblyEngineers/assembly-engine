@@ -27,6 +27,25 @@ public interface Problem extends ProblemWorld {
   /// @return the captured element, of a kind listed in the solver's declaration
   Element element();
 
+  /// Gives what [Element#digest()] of the target will be once member edits are accepted. A solver
+  /// that saves that digest and proposes a [DesignEdit.Members] calls this with the same edits and
+  /// saves this result. A solution with member edits whose solver called `digest()` and did not
+  /// call this with the same edits is refused, since the saved digest would be out of date as soon
+  /// as the edits were accepted. A solver that records its members in another way has to record the
+  /// edited values.
+  ///
+  /// @param edits the edits the [DesignEdit.Members] carries, in any order
+  /// @return the digest of the target with those values
+  /// @throws NullPointerException when the list is null or holds null
+  /// @throws IllegalArgumentException when two edits are of one member or a value does not fit the
+  ///   kind's declaration
+  /// @throws UnsupportedOperationException if this implementation does not support the digest
+  /// @since 0.2.4
+  default ByteBuffer digestWith(List<Edit> edits) {
+    Checks.edits(List.copyOf(edits), "a digest");
+    throw new UnsupportedOperationException("Digests of edited members are not supported");
+  }
+
   /// Looks up a direct reference from the target. A reference from a named element does not extend
   /// the scope of this lookup.
   ///

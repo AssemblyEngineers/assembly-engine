@@ -259,14 +259,71 @@ class AuthoringApiTest {
   }
 
   @Test
-  void solutionWithoutCompanionsCannotSupplyAPathOrSourceEdit() {
+  void solutionWithoutCompanionsHasNoStoreFilesOrDesignEdits() {
     var solution = new Solution(new Name("answer"), ByteBuffer.allocate(0), "", List.of());
     assertEquals(List.of(), solution.storeFiles());
+    assertEquals(List.of(), solution.edits());
     assertEquals(
-        List.of("member", "data", "summary", "stops", "storeFiles"),
+        List.of("member", "data", "summary", "stops", "storeFiles", "edits"),
         Arrays.stream(Solution.class.getRecordComponents())
             .map(component -> component.getName())
             .toList());
+  }
+
+  @Test
+  void aSolutionRefusesTwoDesignEditsOfOneName() {
+    var name = new Name("bore");
+    var origin = new Position(0, 0, 0);
+    var guard = new DesignEdit.GuardBox(name, new Box(origin, origin));
+    var removal = new DesignEdit.RemoveGuard(name);
+    var added = new DesignEdit.NewElement("fixture.extension", new Name("road"), name, List.of());
+    var members = new DesignEdit.Members(List.of());
+
+    assertEquals(List.of(members, guard), solutionWith(members, guard).edits());
+    for (var pair :
+        List.of(
+            List.of(guard, removal),
+            List.of(added, removal),
+            List.of(guard, added),
+            List.of(members, members))) {
+      assertThrows(
+          IllegalArgumentException.class, () -> solutionWith(pair.toArray(DesignEdit[]::new)));
+    }
+  }
+
+  @Test
+  void aSolutionHoldsAtMost1024DesignEdits() {
+    var edits = new ArrayList<DesignEdit>();
+    for (int index = 0; index < 1024; index++) {
+      edits.add(new DesignEdit.RemoveGuard(new Name("guard_" + index)));
+    }
+    assertEquals(1024, solutionWith(edits.toArray(DesignEdit[]::new)).edits().size());
+    edits.add(new DesignEdit.RemoveGuard(new Name("one_more")));
+    var tooMany = edits.toArray(DesignEdit[]::new);
+    assertThrows(IllegalArgumentException.class, () -> solutionWith(tooMany));
+  }
+
+  @Test
+  void legacyProblemsRefuseDigestsOfEditsAndCheckTheListFirst() {
+    var legacy =
+        (Problem)
+            Proxy.newProxyInstance(
+                Problem.class.getClassLoader(),
+                new Class<?>[] {Problem.class},
+                (proxy, method, arguments) -> {
+                  assertTrue(method.isDefault());
+                  return InvocationHandler.invokeDefault(proxy, method, arguments);
+                });
+    var edit = new Edit(new Name("width"), "5");
+
+    assertThrows(UnsupportedOperationException.class, () -> legacy.digestWith(List.of()));
+    assertThrows(NullPointerException.class, () -> legacy.digestWith(null));
+    assertThrows(IllegalArgumentException.class, () -> legacy.digestWith(List.of(edit, edit)));
+  }
+
+  private static Solution solutionWith(DesignEdit... edits) {
+    return new Solution(
+        new Name("answer"), ByteBuffer.allocate(0), "", List.of(), List.of(), Arrays.asList(edits));
   }
 
   @Test

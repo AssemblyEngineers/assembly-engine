@@ -14,10 +14,11 @@
 | `Edit` | record | `Name member`, `String text`; factories `static Edit word(Name member, Name word)`, `static Edit words(Name member, List<Name> words)` and `static Edit string(Name member, String text)` |
 | `SolverDeclaration` | record | `Name name`, `List<Name> kinds`, `Solver solver` |
 | `Solver` | interface | `Outcome solve(Problem problem, Job job)` |
-| `Problem` | interface | `Element element()`, `Element named(Name element)`, `Setting setting(Name group, Name setting)`, `WorldView world()`, `Box bounds()`, `List<Box> protections()`, `List<Position> stranded(List<Position> removed)`, `List<Position> stranded(List<Position> removed, Map<Position, BlockState> replacements)` |
+| `Problem` | interface | `Element element()`, `ByteBuffer digestWith(List<Edit> edits)`, `Element named(Name element)`, `Setting setting(Name group, Name setting)`, `WorldView world()`, `Box bounds()`, `List<Box> protections()`, `List<Position> stranded(List<Position> removed)`, `List<Position> stranded(List<Position> removed, Map<Position, BlockState> replacements)` |
 | `Job` | interface | `void progress(long done, long total)`, `void progress(long done)`, `boolean cancelled()` |
 | `Outcome` | sealed interface | permits `Solution`, `Stopped` |
-| `Solution` | record | implements `Outcome`: `Name member`, `ByteBuffer data`, `String summary`, `List<Stop> stops`, `List<StoreFile> storeFiles` |
+| `Solution` | record | implements `Outcome`: `Name member`, `ByteBuffer data`, `String summary`, `List<Stop> stops`, `List<StoreFile> storeFiles`, `List<DesignEdit> edits` |
+| `DesignEdit` | sealed interface | permits `Members`, `NewElement`, `GuardBox`, `RemoveGuard` |
 | `Stopped` | record | implements `Outcome`: `String summary`, `List<Stop> stops` |
 | `Stop` | record | `String reason`, `Box box` |
 | `Pick` | record | `Name name`, `List<Name> kinds`, `int min`, `int max` |
