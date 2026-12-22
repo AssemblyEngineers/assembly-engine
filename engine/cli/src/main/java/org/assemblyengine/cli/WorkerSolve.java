@@ -99,21 +99,36 @@ record WorkerSolve(
         : Optional.of(loadCatalog(validated.orElseThrow()));
   }
 
+  /// A retained checkpoint that reads, with the capture a solver takes from it when it holds what
+  /// one reads.
+  record Checked(ToolBinding binding, Optional<Capture> capture) {}
+
   /// Validates retained material without registering its authoring parts.
   static Optional<Capture> validate(JsonObject checkpoint) throws IOException {
-    // The recipe, the world check and the solver's world all read the captured snapshot, and a
-    // large one costs gigabytes for each decode.
-    return Engine.sharingDecodedSnapshots(() -> validateShared(checkpoint));
+    return read(checkpoint).flatMap(Checked::capture);
   }
 
-  /// Validates retained material while the reads of its snapshot share one decode.
-  private static Optional<Capture> validateShared(JsonObject checkpoint) throws IOException {
+  /// Reads a retained checkpoint and validates what a solver takes from it; empty when it does not
+  /// read.
+  static Optional<Checked> read(JsonObject checkpoint) throws IOException {
+    // The recipe, the world check and the solver's world all read the captured snapshot, and a
+    // large one costs gigabytes for each decode.
+    return Engine.sharingDecodedSnapshots(() -> readShared(checkpoint));
+  }
+
+  /// Reads a checkpoint while the reads of its snapshot share one decode.
+  private static Optional<Checked> readShared(JsonObject checkpoint) throws IOException {
     ToolBinding binding;
     try {
       binding = ToolBinding.read(checkpoint);
     } catch (IllegalArgumentException | IllegalStateException invalid) {
       return Optional.empty();
     }
+    return Optional.of(new Checked(binding, captured(binding)));
+  }
+
+  /// The capture of a binding, empty when it lacks what a solver reads.
+  private static Optional<Capture> captured(ToolBinding binding) throws IOException {
     if (!binding.capturedSourcesValid()
         || binding.metadata().isEmpty()
         || binding.facts().load().isEmpty()

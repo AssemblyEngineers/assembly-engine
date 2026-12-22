@@ -121,6 +121,43 @@ class SolveStaleConformanceTest {
     assertTrue(Files.notExists(site.resolve(".ae/jobs/serve-1")));
   }
 
+  /// A lowerer's reason can hold half of a surrogate pair, which the checkpoint of a compile cannot
+  /// hold. The text of either command still refuses with the finding.
+  @Test
+  void refusesWithAFindingWhoseReasonHoldsAnUnpairedSurrogate() throws Exception {
+    Path root = temp.resolve("unpaired");
+    StaleCase.install(
+        root,
+        "kind road\nmember width INTEGER required\nsolved solved\n"
+            + StaleComponents.UNPAIRED
+            + "\n",
+        "road x {\n  width = -1\n}\n",
+        Map.of("test.chain", List.of("solver lay road")),
+        true,
+        List.of(),
+        Map.of());
+    Path site = root.toRealPath();
+    var inputs = StaleRun.inputs(site);
+    var stored =
+        List.of(
+            "--snapshot",
+            inputs.snapshot().orElseThrow().digits(),
+            "--registry",
+            inputs.registry().orElseThrow().digits());
+
+    for (List<String> line :
+        List.of(
+            List.of("solve", "x", "--component", "test.chain", "--solver", "lay"),
+            List.of("solve", "--stale"))) {
+      var arguments = new ArrayList<>(line);
+      arguments.addAll(stored);
+      var run = CaseFiles.run(arguments, site);
+      assertEquals(1, run.status(), run.printed());
+      assertTrue(run.out().contains("AE3003 refused at design.ae"), run.printed());
+      assertTrue(run.out().contains("too narrow for ?"), run.printed());
+    }
+  }
+
   private void check(StaleCase c) throws Exception {
     Path site = prepare(c, temp.resolve(c.name()));
     var before = entries(site);
@@ -137,14 +174,7 @@ class SolveStaleConformanceTest {
     var terminal = events.getLast();
 
     var findings = new ArrayList<String>();
-    for (JsonNode finding : terminal.path("findings")) {
-      findings.add(
-          finding.path("code").stringValue()
-              + " "
-              + finding.path("cause").stringValue()
-              + " "
-              + finding.path("name").stringValue());
-    }
+    for (JsonNode finding : terminal.path("findings")) findings.add(written(finding));
     assertEquals(c.findings(), findings);
 
     if (events.stream().noneMatch(event -> event.path("event").stringValue().equals("job"))) {
@@ -159,6 +189,15 @@ class SolveStaleConformanceTest {
 
     if (!c.again().isEmpty()) again(c, site);
     compare(c, site, run.out());
+  }
+
+  /// A finding of an event as `findings.txt` writes it.
+  static String written(JsonNode finding) {
+    return finding.path("code").stringValue()
+        + " "
+        + finding.path("cause").stringValue()
+        + " "
+        + (finding.has("name") ? finding.path("name").stringValue() : "-");
   }
 
   /// The events and the text the case holds, with the site's root as the contract spells it.
@@ -367,13 +406,14 @@ class SolveStaleConformanceTest {
   }
 
   /// The compile's pending and error findings of lowering, as `plan.txt` writes them. A finding of
-  /// binding is placed at the whole site file, and the run's own findings check it.
+  /// binding is placed at the whole site file and one of a box's form names nothing, and the run's
+  /// own findings check both.
   private static List<String> plan(Path site, EditorInputs inputs) throws Exception {
     var lines = new ArrayList<String>();
     for (var diagnostic : StandaloneCapture.compile(site, inputs).result().findings()) {
       if (diagnostic.standing() == Finding.Standing.WARNING) continue;
-      var named = (Finding.Named) diagnostic.finding();
-      if (named.place() instanceof Place.WholeFile) continue;
+      if (!(diagnostic.finding() instanceof Finding.Named named)
+          || named.place() instanceof Place.WholeFile) continue;
       lines.add(
           named.code().text()
               + " "

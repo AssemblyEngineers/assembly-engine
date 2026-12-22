@@ -13,6 +13,9 @@ final class WorkerLog extends OutputStream {
   private static final byte[] CUT =
       "output cut at 16777216 bytes\n".getBytes(StandardCharsets.US_ASCII);
   private final OutputStream error;
+  // Set on a thread that works beside the jobs and inherited by the threads it starts, so that what
+  // they print stays out of the log of whichever job happens to be running.
+  private final InheritableThreadLocal<Boolean> apart = new InheritableThreadLocal<>();
   private Destination destination = new Destination.Outside();
   private Status status = new Status.Healthy();
 
@@ -36,6 +39,12 @@ final class WorkerLog extends OutputStream {
 
   WorkerLog(OutputStream error) {
     this.error = error;
+  }
+
+  /// Sends what the calling thread writes, and any thread it starts from now on, to standard error,
+  /// whether or not a job's log is open. Threads of the common fork join pool inherit nothing.
+  void keepApart() {
+    apart.set(Boolean.TRUE);
   }
 
   /// Opens a fresh log only after the front has acknowledged the job's registration.
@@ -64,6 +73,11 @@ final class WorkerLog extends OutputStream {
   @Override
   public synchronized void write(byte[] bytes, int offset, int length) throws IOException {
     Objects.checkFromIndexSize(offset, length, bytes.length);
+    // Written past the status, which speaks for the job's log alone.
+    if (apart.get() != null) {
+      error.write(bytes, offset, length);
+      return;
+    }
     if (status instanceof Status.Failed failed) throw failed.cause();
     try {
       switch (destination) {
@@ -85,6 +99,10 @@ final class WorkerLog extends OutputStream {
 
   @Override
   public synchronized void flush() throws IOException {
+    if (apart.get() != null) {
+      error.flush();
+      return;
+    }
     if (status instanceof Status.Failed failed) throw failed.cause();
     try {
       switch (destination) {

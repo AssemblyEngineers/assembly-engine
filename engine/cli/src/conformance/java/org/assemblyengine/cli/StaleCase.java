@@ -34,6 +34,7 @@ record StaleCase(
     List<String> interrupts,
     Optional<String> modified,
     Optional<String> spelling,
+    Optional<String> dimension,
     List<String> misplaced,
     List<List<String>> owners,
     Map<String, List<String>> stages,
@@ -61,6 +62,7 @@ record StaleCase(
     boolean incomplete = false;
     String modified = null;
     String spelling = null;
+    String dimension = null;
 
     for (String line : lines(directory, "site.txt")) {
       String[] words = line.split(" ", -1);
@@ -76,6 +78,7 @@ record StaleCase(
         case "interrupt" -> interrupts.add(line);
         case "modified" -> modified = words[1];
         case "spelling" -> spelling = words[1];
+        case "dimension" -> dimension = words[1];
         case "misplaced" -> misplaced.add(words[1]);
         case "owner" -> owners.add(List.of(words[1], words[2]));
         case "stages" -> stages.computeIfAbsent(words[1], _ -> new ArrayList<>()).add(words[2]);
@@ -95,6 +98,7 @@ record StaleCase(
         interrupts,
         Optional.ofNullable(modified),
         Optional.ofNullable(spelling),
+        Optional.ofNullable(dimension),
         misplaced,
         owners,
         stages,
@@ -145,6 +149,11 @@ record StaleCase(
     for (String element : accepted) solved.put(element, files.get(element));
     install(root, kinds, design, solvers, true, locked, solved);
 
+    if (dimension.isPresent()) {
+      Path file = root.resolve("site.ae");
+      Files.writeString(
+          file, Files.readString(file).replace("minecraft:overworld", dimension.orElseThrow()));
+    }
     if (spelling.isPresent()) Files.createDirectories(root.resolve(spelling.orElseThrow()));
   }
 

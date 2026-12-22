@@ -14,6 +14,7 @@ import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -114,19 +115,17 @@ class ServePendingConformanceTest {
     if (!refuses) return JSON.createArrayNode();
 
     Path site = SolveStaleConformanceTest.prepare(temp, c, temp.resolve(c.name() + "-run"));
-    var run = StaleRun.run(site, Rendering.JSON, StaleRun.Interruption.NONE);
-    JsonNode findings = JSON.readTree(run.out().lines().toList().getLast()).path("findings");
+    JsonNode findings = findingsOfRun(site);
     var written = new ArrayList<String>();
-    for (JsonNode finding : findings) {
-      written.add(
-          finding.path("code").asString()
-              + " "
-              + finding.path("cause").asString()
-              + " "
-              + finding.path("name").asString());
-    }
+    for (JsonNode finding : findings) written.add(SolveStaleConformanceTest.written(finding));
     assertEquals(c.findings(), written);
     return findings;
+  }
+
+  /// The findings of the event the command ends a run of the site with.
+  private static JsonNode findingsOfRun(Path site) throws Exception {
+    var run = StaleRun.run(site, Rendering.JSON, StaleRun.Interruption.NONE);
+    return JSON.readTree(run.out().lines().toList().getLast()).path("findings");
   }
 
   private static List<String> jobs(StaleCase c) {
@@ -144,6 +143,7 @@ class ServePendingConformanceTest {
 
   /// The entries as `pending.txt` writes them.
   private static List<String> written(JsonNode pending) {
+    if (pending.isNull()) return List.of("null");
     var lines = new ArrayList<String>();
     for (JsonNode entry : pending) {
       lines.add(
@@ -161,8 +161,9 @@ class ServePendingConformanceTest {
 
   @Test
   void answersNullWithNoStoredFilesSelected() throws Exception {
-    // A run of the cycle site is refused without any lowering, which the listing does not say.
-    for (String name : List.of("chain", "cycle")) {
+    // A run of the cycle or the outside-bounds site is refused without any lowering, which the
+    // listing does not say.
+    for (String name : List.of("chain", "cycle", "outside-bounds")) {
       Path site = prepare(name);
       try (var session =
           PendingSolveSession.start(site, List.of(), temp.resolve(name + ".stderr"))) {
@@ -227,29 +228,58 @@ class ServePendingConformanceTest {
     }
   }
 
+  /// A view outside the bounds and protections that share cells stop a compile before it lowers, as
+  /// a box outside the bounds does, which the `outside-bounds` case shows.
+  @Test
+  void answersAFormErrorOfAViewOrProtectionsWithTheFindingsOfARun() throws Exception {
+    refusedByForm(
+        "AE3480",
+        """
+        view far {
+          look = iso
+          box = { min = [0, 64, 0] max = [16, 64, 0] }
+        }
+        """);
+    refusedByForm(
+        "AE3002",
+        """
+        protection one {
+          box = { min = [0, 70, 0] max = [1, 70, 0] }
+        }
+
+        protection two {
+          box = { min = [1, 70, 0] max = [2, 70, 0] }
+        }
+        """);
+  }
+
+  /// Adds blocks the form stage refuses to the `chain` site, and compares the listing with a run.
+  private void refusedByForm(String code, String blocks) throws Exception {
+    Path site = prepare("chain", code);
+    Files.writeString(site.resolve("design.ae"), "\n" + blocks, StandardOpenOption.APPEND);
+
+    try (var session =
+        PendingSolveSession.start(site, stored(site), temp.resolve(code + ".stderr"))) {
+      session.status();
+      JsonNode result = valid(session.reply(PENDING, none()));
+      assertTrue(result.path("pending").isNull(), result::toString);
+      assertEquals(code, result.path("refused").path(0).path("code").asString(), result::toString);
+      assertEquals(findingsOfRun(site), result.path("refused"), result::toString);
+      session.shutdown();
+    }
+  }
+
   @Test
   void answersWhileAJobRuns() throws Exception {
     Path site = prepare("chain");
-    Path control = Files.createDirectories(site.resolve(StaleCase.CONTROL));
-    Files.writeString(control.resolve("outcome.trunk"), "cancelled");
-    var design = Files.readAllLines(site.resolve("design.ae"));
+    holdJob(site);
 
     try (var session = PendingSolveSession.start(site, stored(site), temp.resolve("job.stderr"))) {
       session.status();
       JsonNode idle = valid(session.reply(PENDING, none()));
 
-      var start = JSON.createObjectNode().put("component", "test.chain").put("solver", "lay");
-      start
-          .putObject("target")
-          .put("path", "design.ae")
-          .putObject("start")
-          .put("line", design.indexOf("road trunk {"))
-          .put("character", 0);
-      String directory = session.request("ae/job/start", start).path("directory").asString();
-      await(control.resolve("waiting"));
-
+      String job = startHeldJob(session, site);
       var before = SolveStaleConformanceTest.entries(site);
-      String job = directory.substring(".ae/jobs/".length(), directory.length() - 1);
       var named = JSON.createObjectNode().put("job", job);
       // The reply to this comes when the job ends, which it does once cancelled.
       int ended = session.send("ae/job/result", named);
@@ -262,6 +292,90 @@ class ServePendingConformanceTest {
       assertEquals("cancelled", session.reply(ended).path("result").path("outcome").asString());
       session.shutdown();
     }
+  }
+
+  /// A regular file where the legacy solver stores were fails the check of the stores, which the
+  /// worker outlives.
+  @Test
+  void answersAFileItCannotReadWithAnErrorAndLetsTheJobEnd() throws Exception {
+    Path site = prepare("chain");
+    holdJob(site);
+
+    try (var session = PendingSolveSession.start(site, stored(site), temp.resolve("io.stderr"))) {
+      session.status();
+      var named = JSON.createObjectNode().put("job", startHeldJob(session, site));
+      int ended = session.send("ae/job/result", named);
+
+      Path stores = Files.writeString(site.resolve(".ae/stores"), "");
+      JsonNode error = session.reply(PENDING, none()).path("error");
+      assertEquals(BLOCKED_REQUEST, error.path("code").asInt(), error::toString);
+      assertEquals("Listing failed", error.path("message").asString(), error::toString);
+      assertEquals("io", error.path("data").path("reason").asString(), error::toString);
+      assertTrue(!session.replied(ended), "the job ran on");
+
+      Files.delete(stores);
+      valid(session.reply(PENDING, none()));
+      session.request("ae/job/cancel", named);
+      assertEquals("cancelled", session.reply(ended).path("result").path("outcome").asString());
+      session.shutdown();
+    }
+  }
+
+  /// A listing registers the authoring parts while the job's log is open.
+  @Test
+  void keepsWhatAListingPrintsOutOfTheRunningJobsLog() throws Exception {
+    var chain = StaleCase.read(StaleCase.ROOT.resolve("chain"));
+    Path root = temp.resolve("announce");
+    StaleCase.install(
+        root,
+        chain.kinds() + StaleComponents.ANNOUNCE + "\n",
+        chain.design(),
+        chain.solvers(),
+        true,
+        List.of(),
+        Map.of());
+    Path site = root.toRealPath();
+    holdJob(site);
+    Path errors = temp.resolve("announce.stderr");
+
+    try (var session = PendingSolveSession.start(site, stored(site), errors)) {
+      session.status();
+      String job = startHeldJob(session, site);
+      Path log = site.resolve(".ae/jobs").resolve(job).resolve("worker.log");
+      String solving = "solving\nsolving on a started thread\n";
+      assertEquals(solving, Files.readString(log));
+
+      int before = Files.readString(errors).length();
+      valid(session.reply(PENDING, none()));
+      assertEquals(solving, Files.readString(log));
+      String printed = Files.readString(errors).substring(before);
+      assertTrue(printed.contains("registering\n"), printed);
+      assertTrue(printed.contains("registering on a started thread\n"), printed);
+
+      session.request("ae/job/cancel", JSON.createObjectNode().put("job", job));
+      session.shutdown();
+    }
+  }
+
+  /// Has the solver of `trunk` wait to be cancelled.
+  private static void holdJob(Path site) throws IOException {
+    Path control = Files.createDirectories(site.resolve(StaleCase.CONTROL));
+    Files.writeString(control.resolve("outcome.trunk"), "cancelled");
+  }
+
+  /// Starts the job of `trunk`, waits until its solver waits, and returns the job's id.
+  private static String startHeldJob(PendingSolveSession session, Path site) throws Exception {
+    var design = Files.readAllLines(site.resolve("design.ae"));
+    var start = JSON.createObjectNode().put("component", "test.chain").put("solver", "lay");
+    start
+        .putObject("target")
+        .put("path", "design.ae")
+        .putObject("start")
+        .put("line", design.indexOf("road trunk {"))
+        .put("character", 0);
+    String directory = session.request("ae/job/start", start).path("directory").asString();
+    await(site.resolve(StaleCase.CONTROL).resolve("waiting"));
+    return directory.substring(".ae/jobs/".length(), directory.length() - 1);
   }
 
   @Test
@@ -315,6 +429,24 @@ class ServePendingConformanceTest {
     assertError(worker.ask(without(worker.checkpoint(), "blocking")), CONTENT_MODIFIED);
     // A pending element whose named element is not a name.
     assertError(worker.ask(misnamed(worker.checkpoint(), "bridge", "on")), CONTENT_MODIFIED);
+  }
+
+  /// Where a finding stops a run, a capture that lacks material still says so, without the pending
+  /// elements.
+  @Test
+  void answersTheFindingsThatStopARunWhereACaptureLacksWhatASolverReads() throws Exception {
+    var worker = Captured.compile(prepare("error"));
+    for (JsonObject lacking :
+        List.of(
+            without(worker.checkpoint(), "authoring"),
+            misnamed(worker.checkpoint(), "bridge", "on"))) {
+      JsonObject answer = worker.ask(lacking);
+      assertAnswered(answer);
+      var result = (JsonObject) answer.members().get("result");
+      assertEquals(JsonNull.NULL, result.members().get("pending"), answer::toString);
+      var refused = (JsonArray) result.members().get("refused");
+      assertEquals(3, refused.elements().size(), answer::toString);
+    }
   }
 
   /// The `incomplete` case has a worker find the capture lacking material, which a session's own
@@ -433,8 +565,12 @@ class ServePendingConformanceTest {
   }
 
   private Path prepare(String name) throws Exception {
+    return prepare(name, name);
+  }
+
+  private Path prepare(String name, String directory) throws Exception {
     var c = StaleCase.read(StaleCase.ROOT.resolve(name));
-    return SolveStaleConformanceTest.prepare(temp, c, temp.resolve(name));
+    return SolveStaleConformanceTest.prepare(temp, c, temp.resolve(directory));
   }
 
   /// The options that select the stored snapshot and registry dump of a case's site.

@@ -19,7 +19,6 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.serve.ChildChannel;
 import org.assemblyengine.serve.Delivery;
-import org.assemblyengine.serve.ToolBinding;
 import org.jspecify.annotations.Nullable;
 
 /// Answers `ae/job/pending`: what `ae solve --stale` would solve of the retained snapshot, in its
@@ -31,7 +30,8 @@ final class WorkerPending {
   private WorkerPending() {}
 
   /// Answers a request, refusing by its parameters and then by the guards of a start, in the order
-  /// a start applies them.
+  /// a start applies them. A file the answer cannot be built from is the client's to hear of, so
+  /// only a failure to send is thrown.
   static void answer(
       Path site, ChildChannel channel, JsonObject request, Delivery.Retained retained)
       throws IOException {
@@ -51,8 +51,18 @@ final class WorkerPending {
     }
 
     var current = WorkerCheckpoint.current(retained, named(params));
-    var listed =
-        current.isEmpty() ? Optional.<JsonObject>empty() : listing(site, current.orElseThrow());
+    Optional<JsonObject> listed;
+    try {
+      listed = current.isEmpty() ? Optional.empty() : listing(site, current.orElseThrow());
+    } catch (IOException _) {
+      WorkerJobs.error(
+          channel,
+          request,
+          WorkerJobs.BLOCKED_REQUEST,
+          "Listing failed",
+          Map.of("reason", new JsonString("io")));
+      return;
+    }
     if (listed.isEmpty()) {
       WorkerJobs.error(channel, request, WorkerJobs.CONTENT_MODIFIED, "Content modified", Map.of());
       return;
@@ -76,38 +86,50 @@ final class WorkerPending {
         : null;
   }
 
-  /// The result for a retained checkpoint; empty when its capture lacks what a solver reads.
+  /// The result for a retained checkpoint; empty when its capture lacks what a solver reads and
+  /// nothing the compile found stops a run.
   private static Optional<JsonObject> listing(Path site, WorkerCheckpoint checkpoint)
       throws IOException {
-    var validated = WorkerSolve.validate(checkpoint.contents());
-    if (validated.isEmpty()) return Optional.empty();
-    var capture = validated.orElseThrow();
-    var found = capture.binding().blocking();
-    if (found.isEmpty()) return Optional.empty();
-    if (unselected(capture.binding())) {
-      return Optional.of(result(checkpoint, JsonNull.NULL, List.of()));
+    var read = WorkerSolve.read(checkpoint.contents());
+    if (read.isEmpty()) return Optional.empty();
+    var binding = read.orElseThrow().binding();
+    if (binding.blocking().isEmpty() || binding.metadata().isEmpty()) return Optional.empty();
+    var found = binding.blocking().orElseThrow();
+
+    var order =
+        StaleSchedule.order(
+            found.findings(), binding.facts().elements(), binding.metadata().orElseThrow());
+    var capture = read.orElseThrow().capture();
+    // A client reads the answer of a start as a reason to ask again, which does not help where a
+    // finding stops the run, as it does for an error that leaves the capture without material.
+    if (capture.isEmpty() && order.refused().isEmpty()) return Optional.empty();
+    if (!found.selected()) return Optional.of(result(checkpoint, JsonNull.NULL, List.of()));
+    if (capture.isEmpty() || !found.lowered()) {
+      return Optional.of(result(checkpoint, JsonNull.NULL, order.refused()));
     }
-    return ordered(site, checkpoint, capture, found.orElseThrow());
+    return ordered(site, checkpoint, capture.orElseThrow(), found, order);
   }
 
-  /// Orders the pending elements as a run does, then asks what a run asks before its first job.
+  /// Puts the pending elements in the order of a run, then asks what a run asks before its first
+  /// job.
   private static Optional<JsonObject> ordered(
       Path site,
       WorkerCheckpoint checkpoint,
       WorkerSolve.Capture capture,
-      EditorResult.Blocking found)
+      EditorResult.Blocking found,
+      StaleSchedule.Order order)
       throws IOException {
     var elements = capture.binding().facts().elements();
-    var metadata = capture.binding().metadata().orElseThrow();
-    var order = StaleSchedule.order(found.findings(), elements, metadata);
-
     var named = new TreeMap<String, EditorResult.Element>(CodePointOrder.INSTANCE);
     elements.forEach(element -> named.put(element.name(), element));
     var ordered =
         order.elements().stream().map(name -> Objects.requireNonNull(named.get(name))).toList();
-    // A run refuses such an element's job for an incomplete capture, as a start does.
+    // A run refuses such an element's job for an incomplete capture, as a start does, unless
+    // something stops it before its first job.
     if (ordered.stream().anyMatch(element -> WorkerSolve.problem(capture, element).isEmpty())) {
-      return Optional.empty();
+      return order.refused().isEmpty()
+          ? Optional.empty()
+          : Optional.of(result(checkpoint, JsonNull.NULL, order.refused()));
     }
 
     // The parts are registered only when there is a solver to pick, as a run asks for its listing.
@@ -126,8 +148,7 @@ final class WorkerPending {
         ordered.stream()
             .<JsonValue>map(element -> entry(element, listing, found.findings()))
             .toList();
-    JsonValue known = found.lowered() ? new JsonArray(pending) : JsonNull.NULL;
-    return Optional.of(result(checkpoint, known, refused));
+    return Optional.of(result(checkpoint, new JsonArray(pending), refused));
   }
 
   /// One pending element, its solver when exactly one lists its kind, and the first finding of the
@@ -153,17 +174,6 @@ final class WorkerPending {
             .orElseThrow();
     members.put("finding", EventJson.finding(first));
     return new JsonObject(members);
-  }
-
-  /// Whether the session selected no stored file, so that its compile bound the site and lowered
-  /// nothing and what is pending is not known.
-  private static boolean unselected(ToolBinding binding) {
-    var constraints = binding.facts().authoring().orElseThrow().constraints().orElseThrow();
-    return constraints.world().orElseThrow() instanceof EditorResult.WorldSelection.Absent
-        && constraints
-            .registry()
-            .filter(EditorResult.RegistrySelection.Absent.class::isInstance)
-            .isPresent();
   }
 
   /// The members of an answer about the checkpoint's snapshot.

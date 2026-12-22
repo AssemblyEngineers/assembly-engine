@@ -96,18 +96,60 @@ class CheckpointCodecTest {
         new Finding.Named(Code.LOWERING, Cause.REFUSED, at, "cut", FindingCells.NONE, "too steep");
     var falling = new Finding.Named(Code.PHYSICAL_FALLING, Cause.FALLING, Place.NONE, "cut", cells);
     var found =
-        new EditorResult.Blocking(true, List.of(stale, waiting, spelling, refused, falling));
+        new EditorResult.Blocking(true, false, List.of(stale, waiting, spelling, refused, falling));
     var snapshot = new BoundSnapshot("snap", Map.of(), Map.of(), List.of()).reporting(found);
 
     var back = CheckpointCodec.read(CheckpointCodec.write(snapshot)).blocking().orElseThrow();
 
     var kept = new Finding.Named(Code.PHYSICAL_FALLING, Cause.FALLING, Place.NONE, "cut");
     assertEquals(
-        new EditorResult.Blocking(true, List.of(stale, waiting, spelling, refused, kept)), back);
-    var none = new EditorResult.Blocking(false, List.of());
+        new EditorResult.Blocking(true, false, List.of(stale, waiting, spelling, refused, kept)),
+        back);
+    var none = new EditorResult.Blocking(false, true, List.of());
     assertEquals(
         Optional.of(none),
         CheckpointCodec.read(CheckpointCodec.write(snapshot.reporting(none))).blocking());
+  }
+
+  @Test
+  void anUnpairedSurrogateOfAFindingIsWrittenAsTheReplacementCharacter() {
+    char high = 0xD83D;
+    char low = 0xDE00;
+    String pair = Character.toString(high) + low;
+    var refused =
+        new Finding.Named(
+            Code.LOWERING,
+            Cause.REFUSED,
+            new Place.Position("a" + low, 3, 4),
+            "cut" + high,
+            FindingCells.NONE,
+            pair + " then " + low + high + pair + high);
+    var syntax =
+        new Finding.Plain(
+            Code.SYNTAX, Cause.UNEXPECTED_END, new Place.WholeFile(high + "b"), "expected " + high);
+    var snapshot =
+        new BoundSnapshot("snap", Map.of(), Map.of(), List.of())
+            .reporting(new EditorResult.Blocking(true, true, List.of(refused, syntax)));
+
+    var encoded = CheckpointCodec.write(snapshot);
+    var back = CheckpointCodec.read(encoded).blocking().orElseThrow().findings();
+
+    String mark = Character.toString(0xFFFD);
+    assertEquals(
+        List.of(
+            new Finding.Named(
+                Code.LOWERING,
+                Cause.REFUSED,
+                new Place.Position("a" + mark, 3, 4),
+                "cut" + mark,
+                FindingCells.NONE,
+                pair + " then " + mark + mark + pair + mark),
+            new Finding.Plain(
+                Code.SYNTAX,
+                Cause.UNEXPECTED_END,
+                new Place.WholeFile(mark + "b"),
+                "expected " + mark)),
+        back);
   }
 
   /// A checkpoint of one lowered element with no members, holding the runs.

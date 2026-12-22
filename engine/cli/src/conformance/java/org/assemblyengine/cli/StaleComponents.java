@@ -18,8 +18,31 @@ import javax.tools.ToolProvider;
 /// Writes the locked jar of a component of the stale solve fixtures from the case's `kinds.txt` and
 /// `site.txt`: an engine entry that registers the case's kinds when the component owns them, each
 /// lowering by the digests it reads, and an authoring entry that registers the component's solvers.
+/// A test can ask for more in a line of its own of `kinds.txt`. A jar asked for nothing is the same
+/// bytes whatever a test can ask for, so the job ids the cases expect stay.
 final class StaleComponents {
   static final String OWNER = "test.chain";
+
+  /// Has a lowerer refuse a negative width with a reason that holds half of a surrogate pair.
+  static final String UNPAIRED = "unpaired";
+
+  /// Has the authoring part print when it registers and when it solves, both from the calling
+  /// thread and from one it starts.
+  static final String ANNOUNCE = "announce";
+
+  private static final String ANNOUNCEMENT =
+      """
+        private static void announce(String stage) {
+          System.out.println(stage);
+          Thread started = new Thread(() -> System.out.println(stage + " on a started thread"));
+          started.start();
+          try {
+            started.join();
+          } catch (InterruptedException failure) {
+            throw new IllegalStateException(failure);
+          }
+        }
+      """;
 
   private StaleComponents() {}
 
@@ -37,18 +60,21 @@ final class StaleComponents {
   /// The jar of the component.
   static byte[] jar(String id, String kinds, List<String> solvers) throws IOException {
     var parsed = parse(kinds);
+    var asked = kinds.lines().toList();
+    String refusal =
+        asked.contains(UNPAIRED) ? "\"too narrow for \" + (char) 0xD83D" : "\"refused\"";
     String engineName = pack(id) + ".engine";
     String authoringName = pack(id) + ".authoring";
     Path engine =
         compile(
             Map.of(
                 engineName.replace('.', '/') + "/Entry.java",
-                engine(engineName, id.equals(OWNER) ? parsed : List.of())));
+                engine(engineName, id.equals(OWNER) ? parsed : List.of(), refusal)));
     Path authoring =
         compile(
             Map.of(
                 authoringName.replace('.', '/') + "/Entry.java",
-                authoring(authoringName, parsed, solvers),
+                authoring(authoringName, parsed, solvers, asked.contains(ANNOUNCE)),
                 authoringName.replace('.', '/') + "/Solving.java",
                 template().replace("@PACKAGE@", authoringName)));
     try {
@@ -96,6 +122,7 @@ final class StaleComponents {
         case "member" -> members.add(new Member(words[1], words[2], words[3].equals("required")));
         case "read" -> reads.add(words[1]);
         case "solved" -> solved = words[1];
+        case UNPAIRED, ANNOUNCE -> {}
         default -> throw new IllegalArgumentException(line);
       }
     }
@@ -103,7 +130,7 @@ final class StaleComponents {
     return kinds;
   }
 
-  private static String engine(String pack, List<Kind> kinds) {
+  private static String engine(String pack, List<Kind> kinds, String refusal) {
     var registrations = new StringBuilder();
     var lowerers = new StringBuilder();
     int index = 0;
@@ -125,7 +152,7 @@ final class StaleComponents {
           .append("), new L")
           .append(index)
           .append("()));\n");
-      lowerers.append(lowerer(index, kind));
+      lowerers.append(lowerer(index, kind, refusal));
       index++;
     }
     return """
@@ -165,12 +192,12 @@ final class StaleComponents {
 
   /// A lowerer that refuses a negative width, reads the digest of each element its kind reads, and
   /// compares the digests its solved file records with the digests it read.
-  private static String lowerer(int index, Kind kind) {
+  private static String lowerer(int index, Kind kind, String refusal) {
     var body = new StringBuilder();
     for (Member member : kind.members()) {
       if (member.name().equals("width")) {
         body.append("      if (element.integer(new Name(\"width\")) < 0) {\n")
-            .append("        throw new LoweringRefusal(\"refused\");\n      }\n");
+            .append("        throw new LoweringRefusal(" + refusal + ");\n      }\n");
       }
     }
     body.append("      ArrayList<ByteBuffer> expected = new ArrayList<>();\n");
@@ -225,7 +252,12 @@ final class StaleComponents {
         + "    }\n  }\n";
   }
 
-  private static String authoring(String pack, List<Kind> kinds, List<String> solvers) {
+  private static String authoring(
+      String pack, List<Kind> kinds, List<String> solvers, boolean announce) {
+    String solve =
+        announce
+            ? "(problem, job) -> { announce(\"solving\"); return solving.solve(problem, job); }"
+            : "solving::solve";
     var elements = new TreeSet<String>();
     var reads = new TreeSet<String>();
     var solved = new ArrayList<String>();
@@ -249,7 +281,9 @@ final class StaleComponents {
           .append(words[1])
           .append("\"), List.of(")
           .append(String.join(", ", names))
-          .append("), solving::solve));\n");
+          .append("), ")
+          .append(solve)
+          .append("));\n");
     }
     return """
     package %s;
@@ -263,11 +297,19 @@ final class StaleComponents {
     public final class Entry implements Authoring {
       @Override
       public void register(AuthoringRegistry registry) {
+        %s
         Solving solving = new Solving(%s, %s, %s);
     %s  }
-    }
+    %s}
     """
-        .formatted(pack, list(elements), list(reads), list(solved), registrations);
+        .formatted(
+            pack,
+            announce ? "announce(\"registering\");" : "",
+            list(elements),
+            list(reads),
+            list(solved),
+            registrations,
+            announce ? ANNOUNCEMENT : "");
   }
 
   private static String list(Iterable<String> names) {
