@@ -253,6 +253,18 @@ class CoveredSideCellPlannerTest {
     }
   }
 
+  // The wall that crosses the run is itself under a wall, so its arms are tall, and they count for
+  // the post of the wall below as low ones do.
+  @Test
+  void aTallArmAboveCountsForThePostBelowIt() {
+    var across = run("across", new Position(2, 2, 1), new Position(2, 2, 3));
+    var roof = run("roof", new Position(2, 3, 1), new Position(2, 3, 3));
+
+    var planned = cells(predicted(walled(), walls(), AIR_ONLY, List.of(), lower(), across, roof));
+
+    assertEquals("true", posts(planned).get(new Position(2, 1, 2)));
+  }
+
   private static Map<Position, String> posts(List<WriteCell> cells) {
     var posts = new LinkedHashMap<Position, String>();
     for (WriteCell cell : cells) {
