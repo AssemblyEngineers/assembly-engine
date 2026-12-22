@@ -67,6 +67,7 @@ final class StaleAcceptance {
 
   /// The checks of one offer, which also add what it moves and edits to what later offers see.
   private static Optional<String> check(Path site, JsonNode changes, Left left) throws IOException {
+    if (changes.isMissingNode()) return Optional.of("no_offer");
     JsonNode solved = changes.get(0);
     JsonNode store = null;
     var files = new ArrayList<JsonNode>();

@@ -326,10 +326,12 @@ class SolveDesignEditsConformanceTest {
       throws IOException {
     var unknown = new ArrayList<StaleAcceptance.Offer>();
     for (var offer : offers) {
-      var result = (tools.jackson.databind.node.ObjectNode) offer.result().deepCopy();
-      var changes =
-          (tools.jackson.databind.node.ArrayNode) result.path("edit").path("documentChanges");
-      changes.addObject().put("kind", "another");
+      var result = offer.result().deepCopy();
+      // A job that offered nothing has no changes, and the lines compared later say so.
+      if (result.path("edit").path("documentChanges")
+          instanceof tools.jackson.databind.node.ArrayNode changes) {
+        changes.addObject().put("kind", "another");
+      }
       unknown.add(new StaleAcceptance.Offer(offer.element(), result));
     }
     assertEquals("unknown_change", StaleAcceptance.refusal(site, unknown).orElseThrow().reason());
