@@ -106,7 +106,8 @@ result and the staged solved file.
 `designs` line), and `edits.txt` gives the edits each element's solver proposes. `run.txt` lists
 the runs and what each offered, and `after/` holds the design files that accepting leaves. A
 client in the tests applies the offers in solve order, checks each guard and refuses a whole set
-that holds a kind of change it does not know. `served` is run through `ae serve`.
+that holds a kind of change it does not know. `served` and `served-held` are run through
+`ae serve`.
 
 ```sh
 ./gradlew :cli:conformance --tests '*SolveDesignEditsConformanceTest'
@@ -115,25 +116,40 @@ that holds a kind of change it does not know. `served` is run through `ae serve`
 | Case | Requirements |
 |---|---|
 | `accepted` | `R-SOLVEEDIT-2`, `R-SOLVEEDIT-5`, `R-SOLVEEDIT-7`, `R-SOLVEEDIT-9`, `R-SOLVEEDIT-12`, `R-SOLVEEDIT-14` |
+| `appended-layout` | `R-SOLVEEDIT-12`, `R-SOLVEEDIT-14` |
+| `beyond-limits` | `R-SOLVEEDIT-11`, `R-SOLVEEDIT-20` |
 | `context-changed` | `R-SOLVEEDIT-9`, `R-SOLVEEDIT-11` |
 | `existing-element` | `R-SOLVEEDIT-3` |
 | `foreign-guard` | `R-SOLVEEDIT-4`, `R-SOLVEEDIT-11` |
 | `foreign-kind` | `R-SOLVEEDIT-2` |
 | `foreign-removal` | `R-SOLVEEDIT-4` |
 | `guard-updated` | `R-SOLVEEDIT-4`, `R-SOLVEEDIT-5`, `R-SOLVEEDIT-7`, `R-SOLVEEDIT-9` |
+| `kept-members` | `R-SOLVEEDIT-7`, `R-SOLVEEDIT-10` |
+| `kernel-blocks` | `R-SOLVEEDIT-3`, `R-SOLVEEDIT-10` |
+| `library-guard` | `R-SOLVEEDIT-1` |
 | `locked-file` | `R-SOLVEEDIT-1` |
+| `member-data` | `R-SOLVEEDIT-10` |
+| `member-default` | `R-SOLVEEDIT-10` |
 | `member-edit` | `R-SOLVEEDIT-7`, `R-SOLVEEDIT-10`, `R-SOLVEEDIT-14` |
 | `member-edit-outdated` | `R-SOLVEEDIT-10`, `R-SOLVEEDIT-11` |
 | `name-taken` | `R-SOLVEEDIT-3`, `R-SOLVEEDIT-11` |
 | `new-file` | `R-SOLVEEDIT-1`, `R-SOLVEEDIT-12`, `R-SOLVEEDIT-14` |
 | `outside-file` | `R-SOLVEEDIT-1` |
+| `overlap` | `R-SOLVEEDIT-8` |
+| `refusal-order` | `R-SOLVEEDIT-10`, `R-SOLVEEDIT-11` |
+| `refused-files` | `R-SOLVEEDIT-1`, `R-SOLVEEDIT-19` |
 | `refused-offer` | `R-SOLVEEDIT-15` |
+| `removed-guards` | `R-SOLVEEDIT-4`, `R-SOLVEEDIT-12` |
 | `required-kind` | `R-SOLVEEDIT-2` |
 | `served` | `R-SOLVEEDIT-12`, `R-SOLVEEDIT-13` |
+| `served-held` | `R-SOLVEEDIT-13` |
 | `site-file` | `R-SOLVEEDIT-1` |
 | `stale-failed` | `R-SOLVEEDIT-11` |
+| `stale-names` | `R-SOLVEEDIT-19` |
 | `stale-pending` | `R-SOLVEEDIT-18` |
 | `stale-reads-added` | `R-SOLVEEDIT-16`, `R-SOLVEEDIT-17` |
+| `three-jobs` | `R-SOLVEEDIT-16`, `R-SOLVEEDIT-17` |
 | `unbound-edit` | `R-SOLVEEDIT-8`, `R-SOLVEEDIT-11` |
+| `unlisted-component` | `R-SOLVEEDIT-2` |
 
 `R-SOLVEEDIT-6` is refused when the `Solution` is made, which `AuthoringApiTest` checks.
