@@ -37,7 +37,8 @@ solver in the worker and compares its answer with the plan's cell files.
      `no_block_entity`, `block_entity`, `undeclared_field` or `field_type`.
 - `R-FORMS-5`: The forms are judged as those of the target element's kind: its component's roles and
   the kind's declared features. They need not be everything the kind's lowerer returns, so a
-  declared feature that is missing is not a refusal.
+  declared feature that is missing is not a refusal, and neither is a `Form.Span` whose box holds no
+  cell of the forms given.
 
 ## What it may see
 
