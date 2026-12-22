@@ -14,6 +14,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Consumer;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.apply.fidelity.Fidelity;
 import org.assemblyengine.engine.apply.server.Answers;
 import org.assemblyengine.engine.apply.server.ServerRules;
 import org.assemblyengine.engine.apply.server.Submission;
@@ -96,13 +97,14 @@ public final class Rollbacker {
   /// record it merged, which only a rollback on a sandbox refuses.
   private record Undo(StoredReceipt applied, Cells cells, boolean accepted) {}
 
-  /// The server a rollback is sent to, the post property of each block that has one, by block id,
-  /// which the rollback's masks add, and the bytes of the record the gate read when the server is
-  /// live.
+  /// The server a rollback is sent to, the post property and the corner property of each block that
+  /// has one, by block id, which the rollback's masks may add, and the bytes of the record the gate
+  /// read when the server is live.
   private record Target(
       String name,
       Servers.Server server,
       SortedMap<String, String> posts,
+      SortedMap<String, String> corners,
       Optional<byte[]> review) {
     /// What the rollback receipt of one attempt on this server adds: the cells it leaves and the
     /// record the gate read.
@@ -395,7 +397,7 @@ public final class Rollbacker {
     }
 
     if (undo.applied().indexOnly()) {
-      var unposted = new Target(run.serverName(), server, EMPTY, review);
+      var unposted = new Target(run.serverName(), server, EMPTY, EMPTY, review);
       return unsent(held, undo, unposted, List.of()).outcome();
     }
 
@@ -404,7 +406,13 @@ public final class Rollbacker {
       return new RollbackOutcome.Refused(Refusals.findings(packs));
     }
 
-    var target = new Target(run.serverName(), server, posts(blockPacks), review);
+    var target =
+        new Target(
+            run.serverName(),
+            server,
+            posts(blockPacks),
+            Fidelity.corners(blockPacks.families()),
+            review);
     Step first = send(held, undo, target);
     if (!(first instanceof Step.Done done) || !run.stages()) {
       return first.outcome();
@@ -483,7 +491,9 @@ public final class Rollbacker {
                 undo.applied(),
                 target.name(),
                 read.value().tick() + ServerRules.EXPIRY_TICKS,
-                target.posts());
+                target.posts(),
+                target.corners(),
+                target.extras(List.of()));
 
         yield switch (Submission.run(target.server(), prepared, store.requestBytes(prepared))) {
           case Submission.Result.Open open ->
@@ -523,7 +533,7 @@ public final class Rollbacker {
   /// What every attempt of one live rollback shares.
   ///
   /// @param request the request of the apply receipt being undone
-  /// @param masks the masks the rollback's request sends
+  /// @param masks the masks the changed cells are found by ([ReceiptStore#judgingMasks])
   private record LiveRun(
       Undo undo, Target target, TransactionRequest request, Map<String, Mask> masks) {}
 
@@ -533,7 +543,7 @@ public final class Rollbacker {
   private Step sendLive(Held held, Undo undo, Target target) throws EngineIoException {
     TransactionRequest request = held.store().request(undo.applied());
     var run =
-        new LiveRun(undo, target, request, ReceiptStore.rollbackMasks(request, target.posts()));
+        new LiveRun(undo, target, request, ReceiptStore.judgingMasks(request, target.posts()));
 
     Attempt attempt = attempt(new Attempt.Again(held, Set.of(), Optional.empty()), run);
     while (attempt instanceof Attempt.Again again) {
@@ -581,7 +591,12 @@ public final class Rollbacker {
     ReceiptStore store = from.held().store();
     StoredReceipt prepared =
         store.prepareRollback(
-            run.undo().applied(), target.name(), notAfterTick, target.posts(), target.extras(left));
+            run.undo().applied(),
+            target.name(),
+            notAfterTick,
+            target.posts(),
+            target.corners(),
+            target.extras(left));
 
     return switch (Submission.run(target.server(), prepared, store.requestBytes(prepared))) {
       case Submission.Result.Open open -> stopped(open.findings());

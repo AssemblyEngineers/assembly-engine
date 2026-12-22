@@ -20,6 +20,7 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.plan.core.WorldFaults;
+import org.assemblyengine.engine.registry.Family;
 import org.assemblyengine.engine.sync.Servers;
 import org.assemblyengine.engine.sync.SyncAnswer;
 import org.assemblyengine.engine.sync.SyncClient;
@@ -85,14 +86,14 @@ final class FidelitySample {
 
   private final Servers.Server server;
   private final Fidelity.Candidate candidate;
-  private final Map<String, Mask> masks;
+  private final List<Family> declared;
   private final Place place;
 
-  /// A sample of `candidate` on `server`, whose run carries `masks`.
-  FidelitySample(Servers.Server server, Fidelity.Candidate candidate, Map<String, Mask> masks) {
+  /// A sample of `candidate` on `server`, whose run carries the masks of the `declared` families.
+  FidelitySample(Servers.Server server, Fidelity.Candidate candidate, List<Family> declared) {
     this.server = server;
     this.candidate = candidate;
-    this.masks = masks;
+    this.declared = declared;
     this.place = candidate.place();
   }
 
@@ -120,13 +121,15 @@ final class FidelitySample {
     }
 
     String key = "fidelity:" + candidate.digest() + ":" + info.tick();
+    List<List<Cell>> units = List.of(List.of(new Cell(cell, before.content(), candidate.sample())));
+    Map<String, Mask> masks = Fidelity.masks(declared, units);
     var request =
         new TransactionRequest(
             key,
             box.dimension(),
             info.tick() + ServerRules.EXPIRY_TICKS,
             masks,
-            List.of(List.of(new Cell(cell, before.content(), candidate.sample()))),
+            units,
             Purpose.FIDELITY);
     byte[] body = request.toBytes();
     String print = Fingerprint.of(body).text();

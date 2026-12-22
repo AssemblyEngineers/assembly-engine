@@ -1,0 +1,2 @@
+rolled back: receipts/r-000000000002
+left: 2 0 3 changed

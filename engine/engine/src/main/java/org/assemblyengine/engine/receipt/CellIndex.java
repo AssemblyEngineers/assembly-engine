@@ -28,6 +28,7 @@ final class CellIndex {
   private final long[] positions;
   private final int[] expects;
   private final int[] writes;
+  private final Set<String> overThemselves = new LinkedHashSet<>();
   private int held;
 
   /// Reads the cells of the request of the receipt, which the reader counted `cellCount` cells in.
@@ -60,6 +61,9 @@ final class CellIndex {
     positions[3 * held] = at.x();
     positions[3 * held + 1] = at.y();
     positions[3 * held + 2] = at.z();
+    if (CornerMasks.isOverItself(cell)) {
+      overThemselves.add(cell.write().block());
+    }
     expects[held] = number(cell.expect());
     writes[held] = number(cell.write());
     held++;
@@ -155,15 +159,15 @@ final class CellIndex {
   }
 
   /// The first rule the request of the rollback receipt breaks against the request in this index,
-  /// or none: that it has a cell to send, its dimension, its masks, which may add one property to
-  /// each (the post property needs block pack data a reader lacks), its units and the positions of
-  /// its cells, and then its first cell whose `expect` or `write` is not the other's swapped. The
-  /// units are those of the request in the order given, which is the order a rollback sends them,
-  /// each with its cells in reverse order. The cells of the rollback are checked as they come, each
-  /// against the next cell of the request of this index in that order that `left` does not hold,
-  /// and none is kept. `checkLeft` has accepted `left`, and `order` is every position of the
-  /// request's units once. A refusal is found at the rollback receipt and names the receipt of this
-  /// index.
+  /// or none: that it has a cell to send, its dimension, its masks, which may add the properties
+  /// that [RollbackRequest#follow] takes (they need block pack data a reader lacks), its units and
+  /// the positions of its cells, and then its first cell whose `expect` or `write` is not the
+  /// other's swapped. The units are those of the request in the order given, which is the order a
+  /// rollback sends them, each with its cells in reverse order. The cells of the rollback are
+  /// checked as they come, each against the next cell of the request of this index in that order
+  /// that `left` does not hold, and none is kept. `checkLeft` has accepted `left`, and `order` is
+  /// every position of the request's units once. A refusal is found at the rollback receipt and
+  /// names the receipt of this index.
   Optional<Refusal> check(
       String rollbackReceipt,
       CellSource rollback,
@@ -190,7 +194,9 @@ final class CellIndex {
           "dimension is not the dimension of " + receipt + ", the receipt it rolls back");
     }
 
-    if (!RollbackRequest.follow(sent.masks(), outline.masks())) {
+    var reopened = new LinkedHashSet<>(overThemselves);
+    reopened.removeAll(cells.overThemselves);
+    if (!RollbackRequest.follow(sent.masks(), outline.masks(), reopened)) {
       return broken(rollbackReceipt, "masks are not the masks of " + of);
     }
     // The units in the order given, each with its cells in reverse order, are the cells in a
@@ -278,6 +284,7 @@ final class CellIndex {
   /// Checks the cells of a rollback request as they are given, remembering what they break.
   private final class Rollback implements Consumer<Cell> {
     private final int[] sequence;
+    private final Set<String> overThemselves = new LinkedHashSet<>();
     private int seen;
     private boolean positionDiffers;
     private boolean contentBroken;
@@ -292,6 +299,9 @@ final class CellIndex {
     public void accept(Cell cell) {
       int named = seen < sequence.length ? sequence[seen] : -1;
       seen++;
+      if (CornerMasks.isOverItself(cell)) {
+        overThemselves.add(cell.write().block());
+      }
 
       if (named < 0) {
         positionDiffers = true;

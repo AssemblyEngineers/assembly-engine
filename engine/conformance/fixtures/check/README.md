@@ -119,7 +119,9 @@ fingerprints. For a receipt with `stage`, keep the cells of the
 units of that stage, which `stages.json` counts from the first unit of `order.json`.
 The check answers `wrong_plan` when the receipt and the plan disagree about stages
 (`R-CHECK-100`, `R-CHECK-101`). Compare written cells under the receipt's `masks`
-using `R-SYNC-52` and `R-SYNC-56` (`R-CHECK-51`). Set aside a written cell only when
+using `R-SYNC-52` and `R-SYNC-56` (`R-CHECK-51`). Those masks list no corner property
+for a block that the receipt's request writes over itself, so the check compares the shape
+of every stair of that block (`R-NEAR-17`). Set aside a written cell only when
 the accepted index has a live record of the receipt and one of a later receipt's scoped
 roles (`R-CHECK-90`, `R-CHECK-91`). For a build that would land, check for newly
 floating components using the snapshot and each write's `from` content

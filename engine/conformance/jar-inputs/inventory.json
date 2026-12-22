@@ -3504,6 +3504,12 @@
       "classification": "generated",
       "sha256": "c27498310772d3562fee887cc3fc222ea96da484c462b34efb1e35e7af1324de",
       "reason": "Block pack of the neighbor state cases, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan-directory/turned-stairs/.ae/components/c27498310772d3562fee887cc3fc222ea96da484c462b34efb1e35e7af1324de.jar",
+      "classification": "generated",
+      "sha256": "c27498310772d3562fee887cc3fc222ea96da484c462b34efb1e35e7af1324de",
+      "reason": "Block pack of the neighbor state cases, built from its source, descriptor and families"
     }
   ]
 }

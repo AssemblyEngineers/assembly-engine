@@ -99,6 +99,23 @@ record RollbackSite(Path site) {
     Files.write(jar, Files.readAllBytes(WALLS.resolve(WALLS_JAR)));
   }
 
+  // The checked-in vanilla pack, whose stairs have a corner and whose walls a post.
+  private static final Path VANILLA =
+      Path.of("..", "packs", "vanilla-1.20.1", "vanilla-1.20.1.jar");
+
+  // Locks the vanilla pack as the site's one component.
+  void lockVanilla() throws IOException {
+    byte[] jar = Files.readAllBytes(VANILLA);
+    Fingerprint fingerprint = Fingerprint.of(jar);
+
+    Path held = site.resolve(".ae/components/" + fingerprint.digits() + ".jar");
+    Files.createDirectories(held.getParent());
+    Files.write(held, jar);
+    write(
+        "ae.lock",
+        "{\"components\":{\"vanilla_1_20_1\":\"" + fingerprint.text() + "\"},\"libraries\":{}}");
+  }
+
   void write(String path, String content) throws IOException {
     Path file = site.resolve(path);
     Files.createDirectories(file.getParent());

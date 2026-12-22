@@ -32228,6 +32228,12 @@
       "sha256": "c27498310772d3562fee887cc3fc222ea96da484c462b34efb1e35e7af1324de"
     },
     {
+      "path": "plan-directory/turned-stairs/.ae/components/c27498310772d3562fee887cc3fc222ea96da484c462b34efb1e35e7af1324de.jar",
+      "case": "plan-directory/turned-stairs",
+      "archive": "plan-directory/neighbor-states/fixture.neighbors/c27498310772",
+      "sha256": "c27498310772d3562fee887cc3fc222ea96da484c462b34efb1e35e7af1324de"
+    },
+    {
       "path": "lowering/base/site/.ae/components/762b97669624aa73da5323ff7c489f6a9824c19ab6e5c53b8fa0f00891ad3bef.jar",
       "case": "lowering/base",
       "archive": "lowering/base/fixture.shapes/762b97669624",

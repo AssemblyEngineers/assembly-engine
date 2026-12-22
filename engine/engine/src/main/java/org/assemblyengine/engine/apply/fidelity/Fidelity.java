@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -36,6 +37,7 @@ import org.assemblyengine.engine.plan.directory.BlockFamily;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.reader.Abort;
+import org.assemblyengine.engine.receipt.CornerMasks;
 import org.assemblyengine.engine.registry.Family;
 import org.assemblyengine.engine.schema.Contents;
 import org.assemblyengine.engine.schema.Tree;
@@ -240,9 +242,8 @@ public final class Fidelity {
   private static Outcome<Optional<Info>> sample(
       Path site, Servers.Server server, List<Candidate> unrecorded, List<Family> declared)
       throws EngineIoException {
-    Map<String, Mask> masks = masks(declared);
     for (Candidate candidate : unrecorded) {
-      switch (new FidelitySample(server, candidate, masks).run()) {
+      switch (new FidelitySample(server, candidate, declared).run()) {
         case Outcome.Refused<FidelitySample.Evidence> refused -> {
           return refused.refusedAs();
         }
@@ -365,8 +366,8 @@ public final class Fidelity {
     return node.integerBetween(0, Long.MAX_VALUE);
   }
 
-  /// The mask of each family the read gives, by block id, which a fidelity run and a plan
-  /// transaction both send.
+  /// The mask of each family the read gives, by block id, which the engine compares the server's
+  /// cells under before it sends a request.
   public static Map<String, Mask> masks(List<Family> declared) {
     var masks = new TreeMap<String, Mask>(CodePointOrder.INSTANCE);
     for (Family family : declared) {
@@ -374,6 +375,23 @@ public final class Fidelity {
     }
 
     return masks;
+  }
+
+  /// The masks that a request of these units sends, a fidelity run's as a plan transaction's: those
+  /// of the families, without the corner property of each block that a cell writes over the same
+  /// block ([CornerMasks]).
+  public static Map<String, Mask> masks(List<Family> declared, List<List<Cell>> units) {
+    return CornerMasks.leaveOut(masks(declared), corners(declared), units);
+  }
+
+  /// The corner property of each block of the families that has one, by block id.
+  public static SortedMap<String, String> corners(List<Family> declared) {
+    var corners = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+    for (Family family : declared) {
+      family.corner().ifPresent(corner -> corners.put(family.block(), corner.property()));
+    }
+
+    return corners;
   }
 
   /// Writes the record of a sample that passed under another name in its directory, then moves it

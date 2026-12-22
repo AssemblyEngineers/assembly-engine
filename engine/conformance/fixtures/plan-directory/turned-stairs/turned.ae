@@ -1,0 +1,17 @@
+cells turned {
+  box = { min = [2, 0, 3] max = [2, 0, 3] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = east }
+}
+
+cells base {
+  box = { min = [6, 0, 2] max = [6, 0, 2] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = south }
+}
+
+cells front {
+  box = { min = [6, 0, 3] max = [6, 0, 3] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = west }
+}

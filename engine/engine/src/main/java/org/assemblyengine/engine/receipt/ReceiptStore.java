@@ -469,6 +469,20 @@ public final class ReceiptStore {
       Map<String, String> posts,
       RollbackExtras extras)
       throws EngineIoException {
+    return prepareRollback(applied, server, notAfterTick, posts, Map.of(), extras);
+  }
+
+  /// Writes the rollback of `applied` as the overload without `corners` does, and where no cell it
+  /// sends writes a block over the same block it also masks the corner property that `corners`
+  /// gives that block.
+  public StoredReceipt prepareRollback(
+      StoredReceipt applied,
+      String server,
+      long notAfterTick,
+      Map<String, String> posts,
+      Map<String, String> corners,
+      RollbackExtras extras)
+      throws EngineIoException {
     requireDoneApply(applied);
 
     TransactionRequest appliedRequest = request(applied);
@@ -488,7 +502,7 @@ public final class ReceiptStore {
             id ->
                 RollbackRequest.of(
                     new RollbackRequest.Input(
-                        applied, appliedRequest, id, notAfterTick, posts, left, order))));
+                        applied, appliedRequest, id, notAfterTick, posts, corners, left, order))));
   }
 
   /// Prepares a rollback with no transaction. It records the selected server and the original
@@ -518,11 +532,13 @@ public final class ReceiptStore {
         extras.review());
   }
 
-  /// The masks a rollback of the request sends: its masks with the post property of each block in
-  /// `posts` added to that block's mask.
-  public static Map<String, Mask> rollbackMasks(
+  /// The masks a live rollback finds the changed cells by: the request's, with the post property of
+  /// each block in `posts` added to that block's mask. The request it then sends masks these and
+  /// may mask a corner property too, so no cell found unchanged fails the mod's expectation for a
+  /// property that only the judgment ignored.
+  public static Map<String, Mask> judgingMasks(
       TransactionRequest request, Map<String, String> posts) {
-    return RollbackRequest.withPosts(request.masks(), posts);
+    return RollbackRequest.withAdded(request.masks(), posts);
   }
 
   /// Faults on a receipt that is not a done apply receipt, which no rollback may name.

@@ -36,6 +36,7 @@ import org.assemblyengine.engine.apply.ScriptedMod;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.plan.core.Corner;
 import org.assemblyengine.engine.plan.directory.BlockFamily;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.registry.Family;
@@ -115,12 +116,12 @@ class FidelityTest {
         settings);
   }
 
-  private static Snapshot snapshot(long tick) {
+  private static final Content AIR = new Content.Plain("minecraft:air", Map.of());
+
+  private static Snapshot snapshot(long tick, Content held) {
     var chunk =
         new SnapshotChunk.Ok(
-            new ChunkPos(0, 0),
-            List.of(new Content.Plain("minecraft:air", Map.of())),
-            List.of(new SnapshotChunk.Run(0, 4096)));
+            new ChunkPos(0, 0), List.of(held), List.of(new SnapshotChunk.Run(0, 4096)));
     return new Snapshot(
         "minecraft:overworld", tick, 0, 16, new Snapshot.Area(0, 0, 1, 1), List.of(chunk));
   }
@@ -261,6 +262,61 @@ class FidelityTest {
     }
   }
 
+  // A chest family whose mask names the property of its corner.
+  private static Family cornered() {
+    var mask = new Mask(List.of("shape"), List.of(), List.of());
+    var corner =
+        new Corner(
+            "shape",
+            "facing",
+            "half",
+            "straight",
+            "inner_left",
+            "inner_right",
+            "outer_left",
+            "outer_right");
+    Family plain = family(CHEST, PAYLOAD);
+    return new Family(
+        CHEST,
+        plain.origin(),
+        plain.declared(),
+        new Family.Writes(Optional.of(PAYLOAD), mask, List.of(), List.of()),
+        new Family.Behavior(
+            new TreeMap<>(), Optional.empty(), Optional.empty(), false, Optional.of(corner)));
+  }
+
+  // The masks of the run that samples the chest over a scratch cell holding the content.
+  private Map<String, Mask> maskedOver(Content held) throws IOException {
+    Thread applying = Thread.currentThread();
+    PlanReading.Request request = payloadRequest(CHEST);
+    try (var mod = new InterruptedPollMod(applying, held)) {
+      var server = new Servers.Server(mod.port(), "sandbox-key", true, List.of("/home/m/site"));
+
+      assertThrows(
+          EngineIoException.class,
+          () ->
+              Fidelity.run(
+                  site,
+                  request,
+                  server,
+                  registry(),
+                  request.metadata().families(),
+                  List.of(cornered())));
+
+      return mod.masks.get();
+    } finally {
+      Thread.interrupted();
+    }
+  }
+
+  @Test
+  void masksTheCornerPropertyOfARunOnlyWhenTheScratchCellHoldsAnotherBlock() throws IOException {
+    assertEquals(List.of("shape"), maskedOver(AIR).get(CHEST).properties());
+
+    var chest = new Content.WithPayload(CHEST, Map.of(), PAYLOAD);
+    assertEquals(List.of(), maskedOver(chest).get(CHEST).properties());
+  }
+
   /// Keeps the poll in flight until cleanup reaches the mod. The restore needs its own handler
   /// thread and intentionally drops the connection to exercise failure precedence.
   private static final class InterruptedPollMod implements AutoCloseable {
@@ -271,9 +327,16 @@ class FidelityTest {
     private final AtomicReference<TransactionState> state = new AtomicReference<>();
     private final CountDownLatch releaseInterruptedGet = new CountDownLatch(1);
     private final CountDownLatch restoreArrived = new CountDownLatch(1);
+    private final AtomicReference<Map<String, Mask>> masks = new AtomicReference<>();
+    private final Content held;
 
     InterruptedPollMod(Thread applying) throws IOException {
+      this(applying, AIR);
+    }
+
+    InterruptedPollMod(Thread applying, Content held) throws IOException {
       this.applying = applying;
+      this.held = held;
       server =
           HttpServer.create(
               new InetSocketAddress(InetAddress.getByAddress(new byte[] {127, 0, 0, 1}), 0), 0);
@@ -300,7 +363,7 @@ class FidelityTest {
       byte[] sent = exchange.getRequestBody().readAllBytes();
       switch (route) {
         case "GET /v1/info" -> respond(exchange, 200, info().toBytes());
-        case "GET /v1/snapshot" -> respond(exchange, 200, snapshot(info().tick()).toBytes());
+        case "GET /v1/snapshot" -> respond(exchange, 200, snapshot(info().tick(), held).toBytes());
         case "POST /v1/transactions" -> respond(exchange, 202, startRun(sent).toBytes());
         default -> answerTransaction(exchange, route);
       }
@@ -313,6 +376,7 @@ class FidelityTest {
             case Parsed.Invalid<TransactionRequest> _ ->
                 throw new IllegalStateException("test request must be valid");
           };
+      masks.set(transaction.masks());
       var running =
           new TransactionState(
               transaction.key(),
