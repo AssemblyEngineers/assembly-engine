@@ -1,0 +1,4 @@
+AE2344 unknown_element at posts.ae:1:6: The default plain_style of a member this element leaves out cannot be used: unknown_element.
+AE2344 unlocked_library at posts.ae:1:6: The default fixture.fallback:kits/plain.aekit of a member this element leaves out cannot be used: unlocked_library.
+AE2344 unlocked_library at posts.ae:1:6: The default fixture.fallback:notes/plain.txt of a member this element leaves out cannot be used: unlocked_library.
+AE2344 unknown_element at posts.ae:18:6: The default plain_style of a member this element leaves out cannot be used: unknown_element.

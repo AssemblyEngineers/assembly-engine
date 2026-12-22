@@ -1,0 +1,9 @@
+site yard {
+  language = 1
+  dimension = "minecraft:overworld"
+  bounds = {
+    min = [0, -8, 0]
+    max = [47, 15, 15]
+  }
+  uses = ["fixture.fallback"]
+}

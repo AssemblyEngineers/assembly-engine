@@ -1,0 +1,3 @@
+AE8014 invalid_member_default at .ae/components/<digest>.jar: The component cannot register required.style: invalid_member_default.
+AE8014 invalid_member_default at .ae/components/<digest>.jar: The component cannot register solved.answer: invalid_member_default.
+AE8014 invalid_member_default at .ae/components/<digest>.jar: The component cannot register unqualified.notes: invalid_member_default.

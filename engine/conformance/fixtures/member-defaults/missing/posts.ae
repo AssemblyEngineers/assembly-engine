@@ -1,0 +1,18 @@
+post bare {
+  at = {
+    min = [2, 0, 2]
+    max = [2, 0, 2]
+  }
+}
+
+post own {
+  at = {
+    min = [6, 0, 2]
+    max = [6, 0, 2]
+  }
+  style = tall_style
+  kit = "kits/low.aekit"
+  notes = "notes/dirt.txt"
+}
+
+pair twins {}
