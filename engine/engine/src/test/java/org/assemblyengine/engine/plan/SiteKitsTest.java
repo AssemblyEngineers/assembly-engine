@@ -194,6 +194,39 @@ class SiteKitsTest {
   }
 
   @Test
+  void aKitBlockWhoseSidesNoPackDescribesStopsTheCompileAtItsString() throws Exception {
+    writeTwoElements(SOUND.replace("minecraft:stone", "minecraft:oak_fence"));
+
+    for (Planner.CompileMode mode : Planner.CompileMode.values()) {
+      // The stored dump of the other cases lists no block with sides.
+      var compiling =
+          compiling(
+              mode,
+              Map.of(),
+              "snapshot-store/snapshot-walls",
+              new DigestPrefix("2e53"),
+              "snapshot-store/registry-vanilla-stairs",
+              new DigestPrefix("2798"));
+
+      var result = compile(compiling, mode, Map.of());
+
+      assertEquals(
+          new Outcome.Refused<>(
+              List.of(
+                  new Finding.Named(
+                      Code.KIT_BLOCK,
+                      Cause.UNDESCRIBED_STATE,
+                      new Place.Position(SHARED, 3, 20),
+                      "minecraft:oak_fence"),
+                  unreadable("first.ae", 2, 10, "kits/shared.aekit"),
+                  unreadable("second.ae", 2, 10, "kits/shared.aekit"))),
+          result.outcome(),
+          mode.name());
+      assertTrue(result.lowered().isEmpty());
+    }
+  }
+
+  @Test
   void aKitFindingStandsInPlaceOfTheFindingsOfFormAndTheFindingsOfBindingHideIt() throws Exception {
     writeTwoElements(BROKEN);
     write(
@@ -410,10 +443,25 @@ class SiteKitsTest {
   /// A kind with one data member, whose lowerer sets nothing, against stored inputs.
   private Planner.Compiling compiling(Planner.CompileMode mode, Map<String, List<String>> libraries)
       throws IOException {
-    var snapshot = new DigestPrefix("bda5");
-    var registry = new DigestPrefix("9e13");
-    copyStoredFiles("snapshots");
-    copyStoredFiles("registry");
+    return compiling(
+        mode,
+        libraries,
+        "lowering/base/site",
+        new DigestPrefix("bda5"),
+        "lowering/base/site",
+        new DigestPrefix("9e13"));
+  }
+
+  private Planner.Compiling compiling(
+      Planner.CompileMode mode,
+      Map<String, List<String>> libraries,
+      String snapshots,
+      DigestPrefix snapshot,
+      String registries,
+      DigestPrefix registry)
+      throws IOException {
+    copyStoredFiles(snapshots, "snapshots");
+    copyStoredFiles(registries, "registry");
     var stored =
         ((Outcome.Done<StoredInputs.Loaded>)
                 StoredInputs.load(new SnapshotStore(site), snapshot, registry))
@@ -446,10 +494,9 @@ class SiteKitsTest {
         snapshot, stored, components, OptionalInt.empty(), Map.of(), mode, List.of());
   }
 
-  /// Uses the same stored bytes as the planner's lowering fixtures.
-  private void copyStoredFiles(String kind) throws IOException {
-    Path source =
-        Path.of(System.getProperty("assembly.fixtureRoot"), "lowering/base/site/.ae", kind);
+  /// Uses the same stored bytes as a fixture site.
+  private void copyStoredFiles(String fixture, String kind) throws IOException {
+    Path source = Path.of(System.getProperty("assembly.fixtureRoot"), fixture, ".ae", kind);
     Path destination = Files.createDirectories(site.resolve(".ae").resolve(kind));
     try (var files = Files.list(source)) {
       for (Path file : files.toList()) {
