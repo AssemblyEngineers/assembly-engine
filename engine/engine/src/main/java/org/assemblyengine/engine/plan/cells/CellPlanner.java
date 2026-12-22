@@ -351,8 +351,10 @@ public final class CellPlanner {
 
       var refused = new TreeSet<>(failed);
       refused.addAll(refusals.all().keySet());
-      findings.removeIf(finding -> finding.code() == Code.PHYSICAL_UNCARRIED_SPAN);
-      findings.addAll(spanFindings.uncarried(input.lowered(), refused, held, places));
+      findings.removeIf(finding ->
+          finding.code() == Code.PHYSICAL_UNCARRIED_SPAN
+              || finding.code() == Code.PHYSICAL_EMPTY_SPAN);
+      findings.addAll(spanFindings.findings(input.lowered(), refused, held, places));
     }
   }
 
@@ -384,7 +386,7 @@ public final class CellPlanner {
     findings.addAll(cellFindings.conditions(elements, lowered, round, held, places));
     findings.addAll(conflictFindings(places));
     Set<String> failed = failed(lowered, causes);
-    findings.addAll(spanFindings.uncarried(lowered, failed, held, places));
+    findings.addAll(spanFindings.findings(lowered, failed, held, places));
 
     // The round keeps writes and writers in element order for attribution.
     var planned =
@@ -592,7 +594,7 @@ public final class CellPlanner {
           }
         }
         case Lowered.Composed set -> {
-          if (!set.guardedFill().skipped().isEmpty()) {
+          if (set.guardedFill().skipped()) {
             findings.add(
                 new Finding.Named(
                     Code.PLAN_FILL_SKIPPED,

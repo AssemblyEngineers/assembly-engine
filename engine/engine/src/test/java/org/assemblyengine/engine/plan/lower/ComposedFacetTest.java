@@ -374,7 +374,7 @@ class ComposedFacetTest {
   }
 
   @Test
-  void aFacetThatTheReadersOwnCellsUnsettleComesBeforeASpanOverNone() {
+  void aSpanOverNoCellChangesNothingOfAFacetThatTheReadersOwnCellsUnsettle() {
     var missed = List.<Form>of(new Form.Span(box(20, 9), "x"));
     var shell = Part.of(SHELL, "s", STONE);
     var one = slab(Map.of("mm", List.of(solid(5, 0, shell))));
@@ -383,14 +383,55 @@ class ComposedFacetTest {
 
     // `ec` sets a body above each cell of the facet, which in `two` takes a cell of `mm`.
     assertEquals(
-        Set.of(Cause.SPAN_OUTSIDE),
-        causes(lower(elements, echo(SHELL_OF_ON, SHELL, missed), one).get("ec")));
-    assertEquals(
-        Set.of(Cause.COMPOSED_UNSETTLED),
-        causes(lower(elements, echo(SHELL_OF_ON, SHELL), two).get("ec")));
+        Set.of("x"),
+        assertInstanceOf(
+                Lowered.Composed.class,
+                lower(elements, echo(SHELL_OF_ON, SHELL, missed), one).get("ec"))
+            .carrying()
+            .empty());
     assertEquals(
         Set.of(Cause.COMPOSED_UNSETTLED),
         causes(lower(elements, echo(SHELL_OF_ON, SHELL, missed), two).get("ec")));
+  }
+
+  // A kind that sets a body above each cell of the facet its publisher gave, and the forms `more`.
+  private Registration copy(List<Form> more) {
+    return kind(
+        "copy",
+        List.of(ON),
+        List.of(),
+        List.of(new Read.OfFacet(ON_NAME, SHELL.name())),
+        element -> {
+          Facet facet = element.facet(ON_NAME, SHELL.name());
+
+          var forms = new ArrayList<Form>(more);
+          for (long y = 0; y <= 1; y++) {
+            var at = new Position(3, y, 0);
+            if (facet.sets(at)) {
+              forms.add(solid(3, y + 1, Part.of(BODY, "copy", facet.content(at))));
+            }
+          }
+
+          return forms;
+        });
+  }
+
+  @Test
+  void aSpanOverNoCellOfOneElementUnsettlesNoFacetThatAnotherReads() {
+    var dirt = Part.of(SHELL, "s", DIRT);
+    var publisher = slab(Map.of("b", List.of(solid(3, 0, dirt), solid(3, 1, dirt))));
+    var elements =
+        List.of(element("a", "echo", "b"), element("b", "slab"), element("c", "copy", "b"));
+    var own = List.<Form>of(solid(3, 1, Part.of(SHELL, "s", STONE)));
+    var missed = List.<Form>of(new Form.Span(box(20, 9), "x"));
+
+    Map<String, Lowered> lowered =
+        lower(elements, echo(SHELL_OF_ON, SHELL, own), copy(missed), publisher);
+
+    // `c` takes the cell at y 1 from `b`, so `a` reads the cell below and sets a body above it.
+    assertEquals(Map.of(at(3, 1), "minecraft:dirt"), blocks(lowered.get("a")));
+    assertEquals(
+        Map.of(at(3, 1), "minecraft:dirt", at(3, 2), "minecraft:dirt"), blocks(lowered.get("c")));
   }
 
   @Test

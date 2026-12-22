@@ -64,7 +64,6 @@ final class ReadExplanations {
           Cause.DUPLICATE_FEATURE,
           Cause.FEATURE_TYPE,
           Cause.MISSING_FEATURE,
-          Cause.SPAN_OUTSIDE,
           Cause.TERMINAL_OUTSIDE,
           Cause.TERMINAL_INWARD);
 

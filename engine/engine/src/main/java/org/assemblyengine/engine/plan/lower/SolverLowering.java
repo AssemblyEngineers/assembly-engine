@@ -65,11 +65,9 @@ public record SolverLowering(
       return new Result.Refused(List.of(breach.get()));
     }
 
-    // Nor need they hold a cell of every span's box, so the spans, which set no cell, are left out.
-    List<Form> judged = forms.stream().filter(form -> !(form instanceof Form.Span)).toList();
     Formed formed =
         new FormResolver(FormContext.withoutWorld(bounds, registry))
-            .formed(judged, Collections.emptySortedMap(), _ -> Optional.empty(), _ -> true);
+            .formed(forms, Collections.emptySortedMap(), _ -> Optional.empty(), _ -> true);
     if (!formed.causes().isEmpty()) {
       return new Result.Refused(List.copyOf(formed.causes()));
     }

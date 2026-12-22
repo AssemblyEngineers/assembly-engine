@@ -6,12 +6,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Random;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 
-/// Pins what [Boxes] says of a box: the box around cells, what one holds and what two share.
+/// Pins what [Boxes] says of a box: the box around cells, what one holds, what two share and the
+/// cells inside one.
 class BoxesTest {
   private static Box box(long x0, long y0, long z0, long x1, long y1, long z1) {
     return new Box(new Position(x0, y0, z0), new Position(x1, y1, z1));
@@ -75,5 +78,72 @@ class BoxesTest {
     assertFalse(Boxes.overlaps(box, box(-9, 0, 0, -1, 5, 5)));
     assertFalse(Boxes.overlaps(box, box(0, -9, 0, 5, -1, 5)));
     assertFalse(Boxes.overlaps(box, box(0, 0, -9, 5, 5, -1)));
+  }
+
+  @Test
+  void theCellsOfABoxAreByYThenZThenX() {
+    assertEquals(
+        List.of(
+            new Position(1, 2, 3),
+            new Position(2, 2, 3),
+            new Position(1, 2, 4),
+            new Position(2, 2, 4),
+            new Position(1, 3, 3),
+            new Position(2, 3, 3),
+            new Position(1, 3, 4),
+            new Position(2, 3, 4)),
+        Boxes.cells(box(1, 2, 3, 2, 3, 4)).toList());
+  }
+
+  @Test
+  void theCellsOfAnAreaInSomeBoxesAreThoseEachCellWouldSayOneAtATime() {
+    var random = new Random(1);
+    for (int round = 0; round < 500; round++) {
+      Box area = random(random);
+      List<Box> boxes = Stream.generate(() -> random(random)).limit(random.nextInt(4)).toList();
+      List<Position> in =
+          Boxes.cells(area)
+              .filter(at -> boxes.stream().anyMatch(b -> Boxes.contains(b, new Box(at, at))))
+              .toList();
+
+      List<Position> given = Boxes.cells(area, boxes).toList();
+
+      assertEquals(in.size(), given.size(), area + " " + boxes);
+      assertEquals(Set.copyOf(in), Set.copyOf(given), area + " " + boxes);
+    }
+  }
+
+  // A small box near the origin.
+  private static Box random(Random random) {
+    long x = random.nextInt(7) - 3L;
+    long y = random.nextInt(7) - 3L;
+    long z = random.nextInt(7) - 3L;
+
+    return box(x, y, z, x + random.nextInt(5), y + random.nextInt(5), z + random.nextInt(5));
+  }
+
+  @Test
+  void theCellsOfAnAreaAtTheEndsOfTheCoordinatesAreFound() {
+    var everywhere =
+        box(
+            Long.MIN_VALUE,
+            Long.MIN_VALUE,
+            Long.MIN_VALUE,
+            Long.MAX_VALUE,
+            Long.MAX_VALUE,
+            Long.MAX_VALUE);
+    var lowest =
+        box(
+            Long.MIN_VALUE,
+            Long.MIN_VALUE,
+            Long.MIN_VALUE,
+            Long.MIN_VALUE,
+            Long.MIN_VALUE,
+            Long.MIN_VALUE);
+    var highest = new Position(Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE);
+
+    assertEquals(
+        List.of(lowest.min(), highest),
+        Boxes.cells(everywhere, List.of(new Box(highest, highest), lowest)).toList());
   }
 }

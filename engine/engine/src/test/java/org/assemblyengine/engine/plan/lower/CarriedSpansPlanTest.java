@@ -2,11 +2,13 @@ package org.assemblyengine.engine.plan.lower;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -23,6 +25,7 @@ import org.assemblyengine.engine.plan.PlanData;
 import org.assemblyengine.engine.plan.cells.CellPlanner;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.compose.PlanCell;
+import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.plan.core.Conditions;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
 import org.assemblyengine.engine.plan.core.Reports;
@@ -34,25 +37,32 @@ import org.assemblyengine.engine.registry.Registration;
 import org.assemblyengine.engine.solve.FormLowering;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.RoleName;
 import org.assemblyengine.extension.api.Scope;
 import org.assemblyengine.extension.api.SettingsDeclaration;
 import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.Anchor;
+import org.assemblyengine.extension.api.lowering.Firmness;
 import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.Key;
 import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.lowering.Section;
+import org.assemblyengine.extension.api.read.Facet;
+import org.assemblyengine.extension.api.read.Read;
 import org.assemblyengine.extension.api.report.Report;
 import org.assemblyengine.extension.api.report.ReportContributor;
 import org.assemblyengine.extension.api.rule.Rule;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.extension.api.space.Side;
 import org.assemblyengine.sync.protocol.ChunkPos;
+import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.sync.protocol.Snapshot;
 import org.assemblyengine.sync.protocol.SnapshotChunk;
@@ -61,18 +71,20 @@ import org.assemblyengine.world.snapshot.StoredSnapshot;
 import org.junit.jupiter.api.Test;
 
 /// Pins the clauses of spans and carriers that the fixtures' model cannot state: which cells are
-/// asked where elements share them, which carriers count, the elements a failure silences and when
-/// `span_outside` is judged.
+/// asked where elements share them or a guarded solid leaves them, which carriers count, the
+/// elements a failure silences and which spans hold none of their element's cells.
 class CarriedSpansPlanTest {
   private static final String COMPONENT = "fixture.spans";
   private static final Role BODY = role("body", SpatialClass.BODY);
   private static final Role SHELL = role("shell", SpatialClass.ENVELOPE);
   private static final Role SURFACE = role("surface", SpatialClass.SURFACE);
   private static final Role OVERLAY = role("overlay", SpatialClass.OVERLAY);
+  private static final Role EARTH = role("earth", SpatialClass.EARTH);
   private static final Part STONE = part(BODY, "stone");
   private static final Part DIRT = part(BODY, "dirt");
   private static final Part DIRT_SHELL = part(SHELL, "dirt");
   private static final Name RADIUS = new Name("min_radius");
+  private static final Name ON = new Name("on");
   private static final GroupSettings UNSET_RADIUS =
       new GroupSettings(
           Map.of(
@@ -113,8 +125,48 @@ class CarriedSpansPlanTest {
 
   /// What a test lowers and plans its elements in.
   private record World(
-      Box bounds, List<Site.Element> slabs, Map<String, Set<String>> owns, Registry registry) {
+      Box bounds,
+      List<Site.Element> slabs,
+      Map<String, Set<String>> owns,
+      Registry registry,
+      StoredSnapshot stored) {
     static final World PLAIN = new World(BOUNDS, List.of(), Map.of(), PlanData.registry());
+
+    World(Box bounds, List<Site.Element> slabs, Map<String, Set<String>> owns, Registry registry) {
+      this(bounds, slabs, owns, registry, SNAPSHOT);
+    }
+
+    // This world once the plan's writes stand in the one chunk of the plain snapshot.
+    World after(CellPlanner.Planned planned) {
+      var blocks = new ArrayList<Content>(Collections.nCopies(256, PlanData.STONE));
+      blocks.addAll(Collections.nCopies(256 * 15, PlanData.AIR));
+      for (WriteCell cell : planned.cells()) {
+        Position at = cell.at();
+        blocks.set(Math.toIntExact((at.y() * 16 + at.z()) * 16 + at.x()), cell.to());
+      }
+
+      List<Content> palette = blocks.stream().distinct().toList();
+      // Adjacent runs of a chunk hold different blocks.
+      var runs = new ArrayList<SnapshotChunk.Run>();
+      for (Content block : blocks) {
+        int index = palette.indexOf(block);
+        long count = 1;
+        if (!runs.isEmpty() && runs.getLast().paletteIndex() == index) {
+          count += runs.removeLast().count();
+        }
+        runs.add(new SnapshotChunk.Run(index, count));
+      }
+      var built =
+          new StoredSnapshot(
+              "minecraft:overworld",
+              0,
+              0,
+              16,
+              new Snapshot.Area(0, 0, 1, 1),
+              List.of(new SnapshotChunk.Ok(new ChunkPos(0, 0), palette, runs)));
+
+      return new World(bounds, slabs, owns, registry, built);
+    }
 
     private Site site(List<Site.Extension> elements) {
       return new Site("minecraft:overworld", bounds, slabs, elements, List.of(), List.of(), owns);
@@ -123,7 +175,7 @@ class CarriedSpansPlanTest {
     Map<String, Lowered> lower(
         List<Site.Extension> elements, Map<String, Cause> failures, Registration... kinds) {
       var inputs =
-          new Lowering.Inputs(site(elements), SNAPSHOT, registry, Map.of(), Map.of(), Map.of());
+          new Lowering.Inputs(site(elements), stored, registry, Map.of(), Map.of(), Map.of());
 
       var lowered = new TreeMap<String, Lowered>();
       for (Lowered element : Lowering.lower(List.of(kinds), inputs, failures)) {
@@ -147,9 +199,14 @@ class CarriedSpansPlanTest {
 
       return CellPlanner.plan(
           new CellPlanner.SiteInput(site, List.copyOf(lowered.values()), claimed),
-          new CellPlanner.Stored(SNAPSHOT, registry),
+          new CellPlanner.Stored(stored, registry),
           FamilyDeclarations.NONE,
           new CellPlanner.Declared(Conditions.NONE, rules, reports));
+    }
+
+    // The plan of what the elements of the kind `deck` lower to, each with the forms of its entry.
+    CellPlanner.Planned plan(Map<String, List<Form>> forms) {
+      return plan(lower(forms), Rules.NONE, Reports.NONE, Set.of());
     }
   }
 
@@ -187,12 +244,39 @@ class CarriedSpansPlanTest {
 
   private static Registration kind(String name, Lowerer lowerer) {
     var roles = new TreeMap<String, Role>();
-    for (Role role : List.of(BODY, SHELL, SURFACE, OVERLAY)) {
+    for (Role role : List.of(BODY, SHELL, SURFACE, OVERLAY, EARTH)) {
       roles.put(role.name().text(), role);
     }
 
     return new Registration(
         name, COMPONENT, List.of(), List.of(), List.of(), new Lowers.Forms(lowerer), roles);
+  }
+
+  // A kind that reads the composed facet of the bodies of the element `on` names and sets a stone
+  // cell in the layer 2 above each of its cells from x 2 to x 5 in the layer 1.
+  private static Registration reading(String name) {
+    var roles = new TreeMap<String, Role>(Map.of(BODY.name().text(), BODY));
+    Lowerer lowerer =
+        element -> {
+          Facet facet = element.composedFacet(ON, BODY.name());
+          var forms = new ArrayList<Form>();
+          for (long x = 2; x <= 5; x++) {
+            if (facet.sets(new Position(x, 1, 0))) {
+              forms.add(new Form.Solid(box(x, 2, 0, x, 2, 0), STONE));
+            }
+          }
+
+          return forms;
+        };
+
+    return new Registration(
+        name,
+        COMPONENT,
+        List.of(new Member(ON, Member.Type.ELEMENT)),
+        List.of(),
+        List.of(new Read.OfComposedFacet(ON, BODY.name())),
+        new Lowers.Forms(lowerer),
+        roles);
   }
 
   private static Registration refusing(String name) {
@@ -232,6 +316,40 @@ class CarriedSpansPlanTest {
 
   private static List<String> open(Map<String, List<Form>> forms) {
     return open(World.PLAIN, World.PLAIN.lower(forms));
+  }
+
+  // Each finding of a span over no cell as the element and the label.
+  private static List<String> empty(CellPlanner.Planned planned) {
+    var empty = new ArrayList<String>();
+    for (Finding finding : planned.findings()) {
+      if (finding.code() == Code.PHYSICAL_EMPTY_SPAN) {
+        var named = assertInstanceOf(Finding.Named.class, finding);
+        assertEquals(Cause.NO_CELLS, named.cause());
+        assertEquals(FindingCells.NONE, named.cells());
+        empty.add(named.name() + " " + named.reason());
+      }
+    }
+
+    return empty;
+  }
+
+  // The labels of the lowered element's spans that hold none of its cells.
+  private static Set<String> emptyLabels(Lowered lowered) {
+    return assertInstanceOf(Lowered.Composed.class, lowered).carrying().empty();
+  }
+
+  // The uncarried spans of a design with no span over no cell, which must be the same over the
+  // plain world and once the plan is applied to it.
+  private static List<String> beforeAndAfter(Map<String, List<Form>> forms) {
+    CellPlanner.Planned before = World.PLAIN.plan(forms);
+    CellPlanner.Planned after = World.PLAIN.after(before).plan(forms);
+
+    assertNotEquals(List.of(), before.cells());
+    assertEquals(List.of(), empty(before));
+    assertEquals(List.of(), empty(after));
+    assertEquals(open(before), open(after));
+
+    return open(after);
   }
 
   private static Set<Cause> causes(Lowered lowered) {
@@ -281,6 +399,37 @@ class CarriedSpansPlanTest {
 
     assertEquals(OPEN, open(Map.of("a_wall", wall, "deck", deck)));
     assertEquals(OPEN, open(Map.of("deck", deck, "z_wall", wall)));
+    // Yielding earth of one content goes to the first by name alone too.
+    var soil = List.<Form>of(new Form.Solid(box(2, 1, 0, 5, 1, 0), yielding("dirt")), DECK_SPAN);
+    var more = List.<Form>of(new Form.Solid(box(2, 1, 0, 5, 1, 0), yielding("dirt")));
+    assertEquals(OPEN, open(Map.of("a_wall", more, "deck", soil)));
+  }
+
+  private static Part yielding(String block) {
+    return Part.earth(
+        EARTH, "a", new BlockState("minecraft:" + block, Map.of()), Firmness.YIELDING);
+  }
+
+  @Test
+  void aCellThatAnotherElementTakesByNameWithAnotherContentIsNotAsked() {
+    var deck = List.<Form>of(new Form.Solid(box(2, 1, 0, 5, 1, 0), yielding("stone")), DECK_SPAN);
+    var wall = List.<Form>of(new Form.Solid(box(2, 1, 0, 5, 1, 0), yielding("dirt")));
+
+    assertEquals(List.of(), open(Map.of("a_wall", wall, "deck", deck)));
+  }
+
+  @Test
+  void aCellSharedWithAnElementHeldOutOfThePlanIsNotAsked() {
+    var outside = new Form.Solid(box(20, 0, 0, 20, 0, 0), STONE);
+    Box cells = box(2, 1, 0, 5, 1, 0);
+    var surface = new Form.Solid(cells, part(SURFACE, "stone"));
+    var overlay = new Form.Solid(cells, part(OVERLAY, "dirt"));
+
+    // The deck co-owns the lane's cells, and then owns cells that the lane co-owns.
+    var under = List.<Form>of(surface, DECK_SPAN);
+    assertEquals(List.of(), open(Map.of("deck", under, "lane", List.of(overlay, outside))));
+    var over = List.<Form>of(overlay, DECK_SPAN);
+    assertEquals(List.of(), open(Map.of("deck", over, "lane", List.of(surface, outside))));
   }
 
   @Test
@@ -365,6 +514,87 @@ class CarriedSpansPlanTest {
     assertEquals(OPEN, beside(World.PLAIN, List.of(guard, shell), far));
   }
 
+  @Test
+  void aSpanOverAGuardedSolidIsAskedBeforeAndAfterItsBlocksStand() {
+    Form guard = new Form.GuardedSolid(box(2, 1, 0, 5, 1, 0), DIRT, List.of("minecraft:air"));
+
+    assertEquals(OPEN, beforeAndAfter(Map.of("deck", List.of(guard, DECK_SPAN))));
+  }
+
+  @Test
+  void aSpanOverColumnsAloneStillHoldsACellOnceTheyStand() {
+    Form columns = new Form.Columns(box(2, 1, 0, 5, 1, 0), DIRT, List.of());
+    var forms = Map.of("deck", List.of(columns, DECK_SPAN));
+
+    CellPlanner.Planned before = World.PLAIN.plan(forms);
+    CellPlanner.Planned after = World.PLAIN.after(before).plan(forms);
+
+    assertEquals(OPEN, open(before));
+    // Columns set nothing once their blocks stand, and the span is not empty for that.
+    assertEquals(List.of(), open(after));
+    assertEquals(List.of(), empty(before));
+    assertEquals(List.of(), empty(after));
+  }
+
+  @Test
+  void aGuardedCarrierThatSharesItsCellsCountsBeforeAndAfterItsBlocksStand() {
+    Form guard = new Form.GuardedSolid(pierCell(1), DIRT_SHELL, List.of("minecraft:air"));
+    var wall = List.<Form>of(new Form.Solid(pierCell(1), DIRT_SHELL));
+    var deck = List.of(DECK_CELLS, DECK_SPAN);
+    var pier = List.of(guard, CARRIES);
+
+    assertEquals(List.of(), beforeAndAfter(Map.of("a_wall", wall, "deck", deck, "pier", pier)));
+    assertEquals(List.of(), beforeAndAfter(Map.of("deck", deck, "pier", pier, "z_wall", wall)));
+  }
+
+  @Test
+  void aGuardedFillOfAirCarriesNothing() {
+    // The guard clears the stone in layer 0, and then finds nothing to clear.
+    Form guard = new Form.GuardedSolid(pierCell(0), part(BODY, "air"), List.of("minecraft:stone"));
+    var forms = Map.of("deck", List.of(DECK_CELLS, DECK_SPAN), "pier", List.of(guard, CARRIES));
+
+    assertEquals(OPEN, beforeAndAfter(forms));
+  }
+
+  @Test
+  void aCellInConflictIsNotOneAGuardLeaves() {
+    // The guard finds the stone it fills, and two elements conflict over the cell.
+    Form guard = new Form.GuardedSolid(pierCell(0), STONE, List.of("minecraft:air"));
+    var wall = List.<Form>of(new Form.Solid(pierCell(0), STONE));
+    var post = List.<Form>of(new Form.Solid(pierCell(0), DIRT));
+
+    assertEquals(OPEN, beside(World.PLAIN, List.of(guard), Map.of("post", post, "wall", wall)));
+  }
+
+  @Test
+  void aGuardKeepsNoCellItSkips() {
+    Box skipped = box(2, 0, 0, 5, 0, 0);
+    Form guard = new Form.GuardedSolid(skipped, DIRT, List.of("minecraft:air"));
+
+    var lowered = assertInstanceOf(Lowered.Composed.class, deck(World.PLAIN, guard));
+
+    assertEquals(
+        new Lowered.GuardedFill(false, true, List.of(new Lowered.Guard(skipped, "minecraft:dirt"))),
+        lowered.guardedFill());
+  }
+
+  @Test
+  void anElementReadsAndStandsOnAnElementWithASpanOverNoCell() {
+    var elements =
+        List.of(
+            element("deck", "deck"),
+            element("rail", "rail", Map.of("on", new Site.MemberValue.ElementValue("deck"))));
+
+    var lowered =
+        World.PLAIN.lower(
+            elements, Map.of(), kind("deck", e -> List.of(DECK_CELLS, MISSED)), reading("rail"));
+    var planned = World.PLAIN.plan(lowered, Rules.NONE, Reports.NONE, Set.of());
+
+    assertEquals(4, assertInstanceOf(Lowered.Composed.class, lowered.get("rail")).cells().size());
+    assertEquals(List.of("deck x"), empty(planned));
+    assertEquals(List.of(Code.PHYSICAL_EMPTY_SPAN), codes(planned));
+  }
+
   // The findings where a second element, whose members are those given, is refused.
   private static List<String> besideARefused(Map<String, Site.MemberValue> members) {
     return open(
@@ -431,9 +661,15 @@ class CarriedSpansPlanTest {
   }
 
   // The deck beside a `pier` whose one cell is of the block, whose members are those given and
-  // whose carriers are those given.
+  // whose spans and carriers are those given, each span over none of its cells.
   private static Map<String, Lowered> besidePier(
-      String block, Map<String, Site.MemberValue> members, Form.Carrier... carriers) {
+      String block, Map<String, Site.MemberValue> members, Form... forms) {
+    var empty = new TreeSet<String>();
+    for (Form form : forms) {
+      if (form instanceof Form.Span span) {
+        empty.add(span.label());
+      }
+    }
     var lowered = World.PLAIN.lower(Map.of("deck", List.of(DECK_CELLS, DECK_SPAN)));
     var owner = new PlanCell.Owner("pier", new PlanCell.Role("spans:body", "body", false));
     var cells = new TreeMap<Position, Lowered.SetCell>(Coordinates.BOTTOM_UP);
@@ -451,7 +687,7 @@ class CarriedSpansPlanTest {
             false,
             Lowered.GuardedFill.NONE,
             false,
-            Lowered.Carrying.of(List.of(carriers))));
+            Lowered.Carrying.of(List.of(forms), empty)));
 
     return lowered;
   }
@@ -565,6 +801,31 @@ class CarriedSpansPlanTest {
   }
 
   @Test
+  void anElementARuleRefusesHasNoFindingOfItsSpanOverNoCell() {
+    var lowered = besidePier("minecraft:dirt", Map.of(), MISSED);
+
+    assertEquals(
+        List.of("pier x"), empty(World.PLAIN.plan(lowered, Rules.NONE, Reports.NONE, Set.of())));
+    assertEquals(
+        List.of(), empty(World.PLAIN.plan(lowered, refusingRule(), Reports.NONE, Set.of())));
+  }
+
+  @Test
+  void anElementThatAFailedElementNamesStillHasItsSpanOverNoCell() {
+    var lowered =
+        World.PLAIN.lower(
+            List.of(element("deck", "deck"), element("pier", "pier", namingTheDeck())),
+            Map.of(),
+            kind("deck", e -> List.of(DECK_CELLS, DECK_SPAN, MISSED)),
+            refusing("pier"));
+
+    var planned = World.PLAIN.plan(lowered, Rules.NONE, Reports.NONE, Set.of());
+
+    assertEquals(List.of("deck x"), empty(planned));
+    assertEquals(List.of(), open(planned));
+  }
+
+  @Test
   void theSecondJudgingAfterARefusalKeepsTheFirstFailures() {
     // The post names the deck and is refused by its lowerer, and the pier later by its rule.
     var lowered =
@@ -593,7 +854,7 @@ class CarriedSpansPlanTest {
   @Test
   void anElementHeldForAConflictHasNoSpanOfItsOwnJudged() {
     // The deck and the wall are bodies of two blocks at x 5.
-    var deck = List.of(DECK_CELLS, DECK_SPAN);
+    var deck = List.of(DECK_CELLS, DECK_SPAN, MISSED);
     var wall = List.<Form>of(new Form.Solid(box(5, 1, 0, 5, 1, 0), STONE));
 
     var planned =
@@ -605,6 +866,7 @@ class CarriedSpansPlanTest {
 
     assertTrue(codes(planned).contains(Code.CONFLICT));
     assertEquals(List.of(), open(planned));
+    assertEquals(List.of(), empty(planned));
   }
 
   @Test
@@ -635,19 +897,34 @@ class CarriedSpansPlanTest {
   }
 
   @Test
-  void spanOutsideComesAfterEveryOtherCause() {
+  void anElementRefusedByItsLoweringHasNoFindingOfItsSpanOverNoCell() {
     var terminal = new Form.Terminal(new Position(12, 1, 12), Side.EAST);
 
-    assertEquals(Set.of(Cause.SPAN_OUTSIDE), causes(DECK_CELLS, MISSED));
+    assertEquals(Set.of("x"), emptyLabels(deck(World.PLAIN, DECK_CELLS, MISSED)));
     assertEquals(Set.of(Cause.TERMINAL_OUTSIDE), causes(DECK_CELLS, MISSED, terminal));
-    // A part whose role is another component's is refused first, and the span is not judged.
+    var planned = World.PLAIN.plan(Map.of("deck", List.of(DECK_CELLS, MISSED, terminal)));
+    assertEquals(List.of(Code.LOWERING), codes(planned));
+    // A part whose role is another component's is refused too.
     var foreign = new Role(new RoleName("other:body"), SpatialClass.BODY, Scope.UNSCOPED);
     var wrong = new Form.Solid(box(2, 2, 0, 2, 2, 0), part(foreign, "dirt"));
     assertEquals(Set.of(Cause.FOREIGN_ROLE), causes(DECK_CELLS, wrong, MISSED));
   }
 
   @Test
-  void unseenGroundComesBeforeSpanOutside() {
+  void anElementStandsOnAMarkOfOneWithASpanOverNoCell() {
+    Form mark = new Form.Mark(new Name("end"), new Anchor.At(new Position(6, 1, 0)));
+    var on = new Anchor.Named(new Name("deck"), new Name("end"));
+    Form next = new Form.Stamp(on, 0, Map.of(new Position(0, 0, 0), DIRT));
+
+    var lowered =
+        World.PLAIN.lower(Map.of("deck", List.of(DECK_CELLS, mark, MISSED), "next", List.of(next)));
+
+    assertEquals(Set.of("x"), emptyLabels(lowered.get("deck")));
+    assertEquals(Set.of(), emptyLabels(lowered.get("next")));
+  }
+
+  @Test
+  void aSpanOverNoCellDoesNotHideUnseenGround() {
     // The post stands on the ground below (5, 10, 5), and the slab, which it does not depend on,
     // stands in the way.
     var ground = new Anchor.GroundBelow(new Anchor.At(new Position(5, 10, 5)), List.of());
@@ -661,22 +938,28 @@ class CarriedSpansPlanTest {
             false);
     var under = new World(BOUNDS, List.of(slab), Map.of(), PlanData.registry());
 
-    assertEquals(Set.of(Cause.SPAN_OUTSIDE), causes(deck(World.PLAIN, post, MISSED)));
+    assertEquals(Set.of("x"), emptyLabels(deck(World.PLAIN, post, MISSED)));
     assertEquals(Set.of(Cause.UNSEEN_GROUND), causes(deck(under, post)));
     assertEquals(Set.of(Cause.UNSEEN_GROUND), causes(deck(under, post, MISSED)));
   }
 
   @Test
-  void anElementThatDependsOnOneRefusedForASpanGetsDependency() {
-    Form mark = new Form.Mark(new Name("end"), new Anchor.At(new Position(6, 1, 0)));
-    var on = new Anchor.Named(new Name("deck"), new Name("end"));
-    Form next = new Form.Stamp(on, 0, Map.of(new Position(0, 0, 0), DIRT));
+  void aCycleIsReportedOfAnElementWithASpanOverNoCell() {
+    var end = new Name("end");
+    Form mark = new Form.Mark(end, new Anchor.At(new Position(6, 1, 0)));
+    Form onNext =
+        new Form.Stamp(
+            new Anchor.Named(new Name("next"), end), 0, Map.of(new Position(0, 0, 0), DIRT));
+    Form onDeck =
+        new Form.Stamp(
+            new Anchor.Named(new Name("deck"), end), 0, Map.of(new Position(0, 0, 0), DIRT));
 
     var lowered =
-        World.PLAIN.lower(Map.of("deck", List.of(DECK_CELLS, mark, MISSED), "next", List.of(next)));
+        World.PLAIN.lower(
+            Map.of("deck", List.of(onNext, mark, MISSED), "next", List.of(onDeck, mark)));
 
-    assertEquals(Set.of(Cause.SPAN_OUTSIDE), causes(lowered.get("deck")));
-    assertEquals(Set.of(Cause.DEPENDENCY), causes(lowered.get("next")));
+    assertEquals(Set.of(Cause.CYCLE), causes(lowered.get("deck")));
+    assertEquals(Set.of(Cause.CYCLE), causes(lowered.get("next")));
   }
 
   @Test
@@ -687,6 +970,7 @@ class CarriedSpansPlanTest {
     Lowered deck = deck(World.PLAIN, solid, MISSED);
 
     assertTrue(assertInstanceOf(Lowered.Composed.class, deck).outside());
+    assertEquals(Set.of(), emptyLabels(deck));
   }
 
   // A world whose site's `owns` block for the deck lists its bodies alone.
@@ -702,25 +986,56 @@ class CarriedSpansPlanTest {
     var over = new Form.Span(box(20, 1, 0, 20, 1, 0), "x");
     var beside = new Form.Span(box(21, 1, 0, 21, 1, 0), "x");
 
-    assertInstanceOf(Lowered.Composed.class, deck(bodiesOnly(), DECK_CELLS, dropped, over));
-    assertEquals(
-        Set.of(Cause.SPAN_OUTSIDE), causes(deck(bodiesOnly(), DECK_CELLS, dropped, beside)));
+    assertEquals(Set.of(), emptyLabels(deck(bodiesOnly(), DECK_CELLS, dropped, over)));
+    assertEquals(Set.of("x"), emptyLabels(deck(bodiesOnly(), DECK_CELLS, dropped, beside)));
   }
 
-  // A sweep of envelope from x 10 to x 30, past the bounds.
-  private static Form leaving() {
+  // Sweeps of envelope from x 10 to the x given, in order: a fixed profile, a walked one and one
+  // keyed at its two ends.
+  private static List<Form> sweeps(long to) {
     var path =
         List.<Anchor>of(
-            new Anchor.At(new Position(10, 1, 5)), new Anchor.At(new Position(30, 1, 5)));
+            new Anchor.At(new Position(10, 1, 5)), new Anchor.At(new Position(to, 1, 5)));
+    var radii = List.of(0L, 0L);
+    var profile = List.of(Section.run(0, 0, 0, DIRT_SHELL));
+    var keys =
+        List.of(
+            new Key(
+                new org.assemblyengine.extension.api.lowering.Place.Fraction(new Rational(0, 1)),
+                profile),
+            new Key(
+                new org.assemblyengine.extension.api.lowering.Place.Fraction(new Rational(1, 1)),
+                profile));
 
-    return new Form.Sweep(path, List.of(Section.run(0, 0, 0, DIRT_SHELL)));
+    return List.of(
+        new Form.Sweep(path, profile),
+        new Form.Sweep(path, radii, Path.Laying.WALKED, profile, List.of()),
+        new Form.Sweep(path, radii, Path.Laying.SEGMENTED, List.of(), List.of(), keys, List.of()));
   }
 
   @Test
   void aSpanIsNotJudgedWhereADroppedSweepLeavesTheSite() {
-    var on = new Form.Span(box(12, 1, 5, 13, 1, 5), "x");
+    var on = new Form.Span(box(12, 1, 5, 13, 1, 5), "on");
 
-    assertInstanceOf(Lowered.Composed.class, deck(bodiesOnly(), DECK_CELLS, leaving(), on));
+    for (Form sweep : sweeps(30)) {
+      assertEquals(Set.of(), emptyLabels(deck(bodiesOnly(), DECK_CELLS, sweep, MISSED)));
+    }
+    for (Form sweep : sweeps(13)) {
+      assertEquals(Set.of("x"), emptyLabels(deck(bodiesOnly(), DECK_CELLS, sweep, on, MISSED)));
+    }
+    // A keyed sweep along a path with more cells than a list holds is not laid at all.
+    Form endless = sweeps(Long.MAX_VALUE).getLast();
+    assertEquals(Set.of(), emptyLabels(deck(bodiesOnly(), DECK_CELLS, endless, MISSED)));
+  }
+
+  @Test
+  void aSpanIsStillJudgedBesideDroppedColumnsOverGroundThatCannotBeRead() {
+    // The columns stand on a chunk the snapshot does not hold.
+    var owns = Map.of("deck", Set.of(BODY.name().text()));
+    var world = new World(box(0, 0, 0, 31, 15, 15), List.of(), owns, PlanData.registry());
+    var columns = new Form.Columns(box(16, 1, 0, 17, 1, 0), DIRT_SHELL, List.of());
+
+    assertEquals(Set.of("x"), emptyLabels(deck(world, DECK_CELLS, columns, MISSED)));
   }
 
   @Test
@@ -741,35 +1056,45 @@ class CarriedSpansPlanTest {
     assertTimeoutPreemptively(
         Duration.ofSeconds(10),
         () -> {
-          assertInstanceOf(Lowered.Composed.class, deck(World.PLAIN, DECK_CELLS, holding));
-          assertEquals(Set.of(Cause.SPAN_OUTSIDE), causes(DECK_CELLS, missing));
-          assertInstanceOf(Lowered.Composed.class, deck(bodiesOnly(), leaving(), missing));
-          assertInstanceOf(Lowered.Composed.class, deck(World.PLAIN, leaving(), missing));
+          assertEquals(Set.of(), emptyLabels(deck(World.PLAIN, DECK_CELLS, holding)));
+          assertEquals(Set.of("x"), emptyLabels(deck(World.PLAIN, DECK_CELLS, missing)));
+          Form leaving = sweeps(30).getFirst();
+          assertEquals(Set.of(), emptyLabels(deck(bodiesOnly(), leaving, missing)));
+          assertEquals(Set.of(), emptyLabels(deck(World.PLAIN, leaving, missing)));
         });
   }
 
   @Test
-  void aCellThatAGuardCoversHoldsASpanWhateverStandsThere() {
-    // The guard fills air alone and finds stone, so it sets no cell.
-    Form guard = new Form.GuardedSolid(box(2, 0, 0, 5, 0, 0), DIRT, List.of("minecraft:air"));
-    var under = new Form.Span(box(2, 0, 0, 5, 0, 0), "x");
+  void aCellThatAFormCanSetHoldsASpanWhateverStandsThere() {
+    // Each form finds stone in layer 0, where it sets nothing.
+    Box ground = box(2, 0, 0, 5, 0, 0);
+    var under = new Form.Span(ground, "x");
+    var forms =
+        List.of(
+            new Form.GuardedSolid(ground, DIRT, List.of("minecraft:air")),
+            new Form.Columns(ground, DIRT, List.of()),
+            new Form.Removal(ground, List.of("minecraft:dirt")));
 
-    assertEquals(Set.of(Cause.SPAN_OUTSIDE), causes(DECK_CELLS, under));
-    assertInstanceOf(Lowered.Composed.class, deck(World.PLAIN, DECK_CELLS, guard, under));
+    assertEquals(Set.of("x"), emptyLabels(deck(World.PLAIN, DECK_CELLS, under)));
+    for (Form form : forms) {
+      assertEquals(Set.of(), emptyLabels(deck(World.PLAIN, DECK_CELLS, form, under)));
+    }
   }
 
   @Test
-  void aSpanIsNotJudgedWhileAGuardCannotReadACell() {
+  void anElementWhoseGuardCannotReadACellHasNoFindingOfItsSpanOverNoCell() {
     // The guard is inside the bounds, on a chunk the snapshot does not hold.
     var world = new World(box(0, 0, 0, 31, 15, 15), List.of(), Map.of(), PlanData.registry());
     Form guard = new Form.GuardedSolid(box(16, 1, 0, 17, 1, 0), DIRT, List.of("minecraft:air"));
 
-    assertEquals(Set.of(Cause.SPAN_OUTSIDE), causes(deck(world, DECK_CELLS, MISSED)));
-    assertInstanceOf(Lowered.Composed.class, deck(world, DECK_CELLS, guard, MISSED));
+    var planned = world.plan(Map.of("deck", List.of(DECK_CELLS, guard, MISSED)));
+
+    assertTrue(codes(planned).contains(Code.PLAN_CELLS));
+    assertEquals(List.of(), empty(planned));
   }
 
   @Test
-  void aSolversLoweringJudgesNoSpan() {
+  void aSolversLoweringGivesTheSameCellsWithSpansAndCarriers() {
     var lowering =
         new SolverLowering(
             PlanData.registry(), List.of(kind("deck", e -> List.of())), Map.of(), Map.of());

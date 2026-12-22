@@ -16,20 +16,23 @@ import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.plan.compose.Lowered;
+import org.assemblyengine.engine.space.Boxes;
 import org.assemblyengine.engine.space.CellTree;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.world.Coordinates;
 
-/// Finds the spans nothing carries, once every element is placed. An element's span cells are the
-/// cells inside its span boxes that it owns in the plan, alone or with another element, and each
-/// must lie in the box of a carrier that names it, returned by another element that is in the plan
-/// and has a block of its own there. No block of the world is read to judge a span, since a carrier
-/// the design no longer has can leave its blocks standing.
+/// Finds the spans that hold none of their element's cells and the spans nothing carries, once
+/// every element is placed. An element's span cells are the cells inside its span boxes that it
+/// owns in the plan, alone or with another element, or that a guarded solid of it leaves as they
+/// stand, and each must lie in the box of a carrier that names it, returned by another element that
+/// is in the plan and has a block of its own there. No block of the world is read to judge a span,
+/// since a carrier the design no longer has can leave its blocks standing.
 ///
 /// A failed element is one the plan cannot take at its word: its own spans are not judged, its
-/// carriers do not count, and every element that a member of it names is left unjudged, since it
-/// may be that element's carrier.
+/// carriers do not count, and no element that a member of it names is judged for what carries it,
+/// since it may be that element's carrier.
 final class SpanFindings {
   private final SettingElements setting;
 
@@ -38,14 +41,14 @@ final class SpanFindings {
     this.setting = setting;
   }
 
-  /// A finding of `AE4173` for each label of each element under which some cell is not carried,
-  /// with those cells.
+  /// A finding of `AE4174` for each label of each element with a box that holds none of its cells,
+  /// and of `AE4173`, with the cells, for each label under which some cell is not carried.
   ///
   /// @param lowered what the extension elements lowered to
   /// @param failed the elements with a finding of `AE3003`, `AE3005`, `AE3510` or `AE5001`
   /// @param held the elements that are kept out of the plan
   /// @param places the place of each element, by name
-  List<Finding> uncarried(
+  List<Finding> findings(
       List<Lowered> lowered,
       Set<String> failed,
       Set<String> held,
@@ -54,11 +57,11 @@ final class SpanFindings {
     Set<String> unjudged = new TreeSet<>(CodePointOrder.INSTANCE);
     unjudged.addAll(failed);
     unjudged.addAll(held);
-    // Taken before the named elements are added, since their own carriers still count for others.
     Map<String, List<Box>> carriers = carriers(composed, unjudged, held);
+    var named = new TreeSet<String>(CodePointOrder.INSTANCE);
     for (Lowered element : lowered) {
       if (failed.contains(element.element().name())) {
-        namedBy(element.element().members(), unjudged);
+        namedBy(element.element().members(), named);
       }
     }
 
@@ -70,8 +73,15 @@ final class SpanFindings {
       }
 
       Place place = Objects.requireNonNull(places.get(name), "the place of " + name);
-      List<Position> open = uncarriedCells(element, carriers.getOrDefault(name, List.of()), held);
-      judge(element.carrying().spans(), open, findings, place, name);
+      for (String label : element.carrying().empty()) {
+        findings.add(
+            new Finding.Named(
+                Code.PHYSICAL_EMPTY_SPAN, Cause.NO_CELLS, place, name, FindingCells.NONE, label));
+      }
+      if (!named.contains(name)) {
+        List<Position> open = uncarriedCells(element, carriers.getOrDefault(name, List.of()), held);
+        uncarried(element.carrying().spans(), open, findings, place, name);
+      }
     }
 
     return findings;
@@ -116,18 +126,28 @@ final class SpanFindings {
     }
   }
 
-  /// The cells the element owns that no carrier's box holds, from the bottom up.
+  /// The cells the element has that no carrier's box holds, from the bottom up: those it owns, and
+  /// those inside its spans that its guarded solids leave.
   private List<Position> uncarriedCells(
       Lowered.Composed element, List<Box> carriers, Set<String> held) {
-    List<Position> owned =
-        element.cells().keySet().stream().filter(at -> setting.owns(element, at, held)).toList();
-    var tree = new CellTree(owned);
+    var has = new TreeSet<Position>(Coordinates.BOTTOM_UP);
+    element.cells().keySet().stream()
+        .filter(at -> setting.owns(element, at, held))
+        .forEach(has::add);
+    List<Box> spans = element.carrying().spans().stream().map(Form.Span::box).toList();
+    for (Lowered.Guard guard : element.guardedFill().guards()) {
+      Boxes.cells(guard.box(), spans)
+          .filter(at -> setting.leaves(element, at, guard.block()))
+          .forEach(has::add);
+    }
+
+    var tree = new CellTree(List.copyOf(has));
     carriers.forEach(tree::take);
     return tree.left();
   }
 
   /// Adds the finding of each label whose boxes hold one of the uncarried cells.
-  private static void judge(
+  private static void uncarried(
       List<Form.Span> spans,
       List<Position> open,
       List<Finding> findings,

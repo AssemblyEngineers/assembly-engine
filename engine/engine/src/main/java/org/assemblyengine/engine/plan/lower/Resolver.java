@@ -17,6 +17,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.plan.compose.Lowered.Carrying;
 import org.assemblyengine.engine.plan.compose.Lowered.GuardedFill;
 import org.assemblyengine.engine.plan.compose.Lowered.SetCell;
 import org.assemblyengine.engine.plan.compose.Lowered.Standing;
@@ -88,7 +89,8 @@ final class Resolver {
         owned.reads(),
         owned.seams(),
         owned.seamOutside(),
-        owned.guardedFill());
+        owned.guardedFill(),
+        owned.carrying());
   }
 
   /// The part element's parts stamped at each host slot point using that point's facing.
@@ -117,7 +119,8 @@ final class Resolver {
         List.of(),
         Collections.unmodifiableSortedSet(new TreeSet<>(BOTTOM_UP)),
         false,
-        GuardedFill.NONE);
+        GuardedFill.NONE,
+        Carrying.NONE);
   }
 
   private static SortedMap<Position, SetCell> cells(String element, Formed formed) {

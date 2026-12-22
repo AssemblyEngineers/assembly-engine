@@ -118,6 +118,6 @@ class SpanFindingsTimeTest {
     var places = new TreeMap<String, Place.Position>();
     elements.forEach(element -> places.put(element.name(), element.place()));
 
-    return new SpanFindings(setting).uncarried(lowered, Set.of(), Set.of(), places);
+    return new SpanFindings(setting).findings(lowered, Set.of(), Set.of(), places);
   }
 }
