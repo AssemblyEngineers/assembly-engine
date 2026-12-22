@@ -1,1 +1,1 @@
-{"protections":[{"dimension":"minecraft:overworld","max":[13,5,13],"min":[12,4,12]}],"site":"hall"}
+{"protections":[{"dimension":"minecraft:overworld","max":[13,5,13],"min":[12,4,12]},{"dimension":"minecraft:overworld","max":[1,9,1],"min":[0,8,0]}],"site":"hall"}
