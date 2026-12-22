@@ -13,6 +13,8 @@ kit k {
     trailing = "minecraft:oak_log[axis=y,]"
     payload = "minecraft:chest{Lock:1}"
     long_value = "minecraft:oak_log[axis=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]"
+    long_id = "minecraft:abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefg"
+    long_property = "minecraft:oak_log[abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcde=y]"
     unlisted = "minecraft:no_such_block"
   }
   legend = { b = bare }

@@ -42,8 +42,9 @@ class KitFixturesTest {
     assertNotEquals(Files.exists(findings), Files.exists(kit), "one of the two results");
 
     List<String> expected = Files.exists(findings) ? Files.readAllLines(findings) : List.of();
-    if (!reading.findings().isEmpty()) {
-      assertEquals(expected, reading.findings().stream().map(Language.Syntax::entry).toList());
+    List<String> syntax = KitSyntax.findings(reading);
+    if (!syntax.isEmpty()) {
+      assertEquals(expected, syntax);
       return;
     }
 

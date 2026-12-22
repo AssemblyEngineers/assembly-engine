@@ -1,0 +1,1 @@
+A kit with none of its keys has a finding for each, and with no roles and no legend to read, its letters and roles are not judged. A cell with no role has a finding at its opening brace. Verifies `R-KIT-5` and `R-KIT-19`.

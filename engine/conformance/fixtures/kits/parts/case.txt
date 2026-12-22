@@ -1,1 +1,1 @@
-Two cells of a part at one place, a part that names itself as its `else`, two that name each other, and one that leads to them and is not on their loop. Verifies `R-KIT-17`.
+Two cells of a part at one place, a part that names itself as its `else`, two that name each other, one that leads to them and is not on their loop, and a loop of three. Verifies `R-KIT-17`.

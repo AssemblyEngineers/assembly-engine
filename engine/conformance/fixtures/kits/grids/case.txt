@@ -1,1 +1,1 @@
-Rows longer and shorter than the first, grids with no row and with an empty first row, an `at` past each side of the grid and a `bay` of 0. An empty grid has no other finding for its rows or its `at`. Verifies `R-KIT-16`.
+Rows longer and shorter than the first, grids with no row and with an empty first row, an `at` past each side of the grid and a `bay` of 0. An empty grid has no other finding for its rows, and an `at` is not checked against it. Verifies `R-KIT-16`.

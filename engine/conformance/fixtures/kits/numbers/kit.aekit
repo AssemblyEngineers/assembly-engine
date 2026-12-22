@@ -1,0 +1,11 @@
+kit k {
+  version = 1234567890.12345678901234567891
+  roles = { deck = "nonsense" }
+  legend = {}
+}
+
+section deck {
+  bay = 1/0
+  at = [0, 9223372036854775808]
+  rows = []
+}

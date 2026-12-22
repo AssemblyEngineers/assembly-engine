@@ -1,0 +1,1 @@
+Every value of a repeated key is judged, against the first `roles`, `legend` and `rows`. A cell's second `at` neither takes a place nor repeats one, and an `else` on a loop raises nothing when it is a part's second or a second part's. Two braces of one name that is also a role's have one finding each. Verifies `R-KIT-7` and `R-KIT-9`.
