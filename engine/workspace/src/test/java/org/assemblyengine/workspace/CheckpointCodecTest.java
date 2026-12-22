@@ -196,6 +196,22 @@ class CheckpointCodecTest {
   }
 
   @Test
+  void retainedMetadataKeepsTheIdOfEachLockedLibrary() {
+    var metadata =
+        new EditorResult.Metadata(
+            List.of(),
+            Map.of(".ae/libraries/locked", List.of()),
+            List.of(),
+            List.of(),
+            EditorResult.BlockStates.NONE,
+            Map.of("fixture.halls", ".ae/libraries/locked"));
+
+    var encoded = RestartMetadata.write(metadata);
+
+    assertEquals(metadata, RestartMetadata.read(encoded));
+  }
+
+  @Test
   void retainedKindsDistinguishKnownSolvedDeclarationsFromLegacyOmissions() {
     var known =
         new EditorResult.Kind(

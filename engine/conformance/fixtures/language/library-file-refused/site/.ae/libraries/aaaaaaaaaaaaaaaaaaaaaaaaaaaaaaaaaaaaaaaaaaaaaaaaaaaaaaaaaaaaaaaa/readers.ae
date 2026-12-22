@@ -1,0 +1,14 @@
+reader r06 {
+  at = { min = [0, 0, 0] max = [0, 0, 0] }
+  data = "fixture.halls:stores/list.txt"
+}
+
+reader r07 {
+  at = { min = [0, 0, 0] max = [0, 0, 0] }
+  data = "fixture.halls:absent.txt"
+}
+
+reader r08 {
+  at = { min = [0, 0, 0] max = [0, 0, 0] }
+  data = "fixture.bridges:beams.txt"
+}

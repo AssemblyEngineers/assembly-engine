@@ -636,6 +636,7 @@ class IntegerListsConformanceTest {
             member,
             value,
             List.of(),
+            Map.of(),
             Map.of());
     String written = "  " + member + " = ";
     return switch (edit) {

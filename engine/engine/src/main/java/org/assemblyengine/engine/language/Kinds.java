@@ -29,11 +29,14 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 ///   directory relative to the site, `.ae/libraries/<digest>`, in code point order
 /// @param groups the group of settings each locked component declared, by component id, in code
 ///   point order; a component that declared none has no entry
+/// @param libraryIds the path of each locked library's directory relative to the site, by the
+///   library's id, in code point order, which a data member that names a library's file looks up
 public record Kinds(
     Map<String, Map<String, Map<String, Declared>>> components,
     Map<String, Set<String>> roles,
     Map<String, List<String>> libraries,
-    Map<String, Group> groups) {
+    Map<String, Group> groups,
+    Map<String, String> libraryIds) {
   /// A site that locks no component.
   public static final Kinds NONE = new Kinds(Map.of(), Map.of(), Map.of(), Map.of());
 
@@ -43,6 +46,15 @@ public record Kinds(
       Map<String, Set<String>> roles,
       Map<String, List<String>> libraries) {
     this(components, roles, libraries, Map.of());
+  }
+
+  /// The kinds of a site whose lock names no library by id.
+  public Kinds(
+      Map<String, Map<String, Map<String, Declared>>> components,
+      Map<String, Set<String>> roles,
+      Map<String, List<String>> libraries,
+      Map<String, Group> groups) {
+    this(components, roles, libraries, groups, Map.of());
   }
 
   /// A group of settings a component declared.
@@ -160,6 +172,10 @@ public record Kinds(
   /// Copies the components, roles, libraries and groups, ordering maps and sets by code point
   /// except for declared members.
   public Kinds {
+    var byId = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+    byId.putAll(libraryIds);
+    libraryIds = Collections.unmodifiableSortedMap(byId);
+
     var byComponent = new TreeMap<String, Group>(CodePointOrder.INSTANCE);
     byComponent.putAll(groups);
     groups = Collections.unmodifiableMap(byComponent);

@@ -1,0 +1,7 @@
+invalid
+Strings in the library form that name no file another file can read. `fixture.bridges` is not a
+library the site locks, so `r01` and `r08` get `unlocked_library`, although `fixture.halls` has a
+file at that path. `absent.txt` is not there, and `hall.txt` is the site's and not the library's,
+so `r02`, `r05` and `r07` get `missing`. The library has `solved/r09.grade` and
+`stores/list.txt`, which are not for others to read, so `r03`, `r04` and `r06` get `missing`,
+`r06` in the library's own file included. Verifies `R-LIBFILE-2`, `R-LIBFILE-3`.

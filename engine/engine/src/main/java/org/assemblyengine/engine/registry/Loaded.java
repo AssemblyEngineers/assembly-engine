@@ -15,6 +15,7 @@ import org.assemblyengine.engine.language.Kinds;
 import org.assemblyengine.engine.plan.core.Conditions;
 import org.assemblyengine.engine.plan.core.Reports;
 import org.assemblyengine.engine.plan.core.Rules;
+import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.SettingsDeclaration;
 
@@ -153,7 +154,21 @@ public record Loaded(
       groups.put(component, new Kinds.Group(declaration.group().text(), members));
     });
 
-    return new Kinds(byComponent, roles, libraries, groups);
+    return new Kinds(byComponent, roles, libraries, groups, libraryIds());
+  }
+
+  /// The directory of each locked library by its id, from the lock this load parsed.
+  private Map<String, String> libraryIds() {
+    var ids = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+    lockBytes
+        .map(bytes -> Lock.inspect(bytes).result())
+        .ifPresent(result -> {
+          if (result instanceof Reading.Accepted<Lock>(var lock)) {
+            lock.libraries()
+                .forEach((id, fingerprint) -> ids.put(id, LockedLibraries.path(fingerprint)));
+          }
+        });
+    return ids;
   }
 
   /// A member as binding and the editor see it.

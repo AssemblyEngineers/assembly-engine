@@ -1,0 +1,1 @@
+The site's `tablet` names `fixture.tablets:tablet.txt`, so the plan lists the file at its path inside the library's directory in `data_files`, and its model hash covers the library's bytes, not those of the site's `data/tablet.txt` (`R-LIBFILE-1`, `R-LIBFILE-4`).

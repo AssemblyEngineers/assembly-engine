@@ -26,7 +26,8 @@ public final class MemberPrinter {
       Map<String, MemberEdit.Declaration> members,
       Map<String, String> edits,
       List<EditorResult.Input> inputs,
-      Map<String, List<String>> libraries) {
+      Map<String, List<String>> libraries,
+      Map<String, String> libraryIds) {
     var parsed = SourceReader.read(path, source);
     if (!(parsed instanceof Outcome.Done<Parsed> done)) return new MemberEdit.UnknownBlock();
     Parsed file = done.value();
@@ -37,7 +38,7 @@ public final class MemberPrinter {
     if (found.isEmpty()) return new MemberEdit.UnknownBlock();
     Syntax.Block original = found.orElseThrow();
     Place.Position end = Positions.at(file.source(), original.end());
-    var kinds = new Kinds(Map.of(), Map.of(), libraries);
+    var kinds = kinds(libraries, libraryIds);
     List<String> data =
         inputs.stream()
             .filter(input -> input.kind().equals("data"))
@@ -83,7 +84,8 @@ public final class MemberPrinter {
       Map<String, MemberEdit.Declaration> members,
       Map<String, String> edits,
       List<EditorResult.Input> inputs,
-      Map<String, List<String>> libraries) {
+      Map<String, List<String>> libraries,
+      Map<String, String> libraryIds) {
     var parsed = SourceReader.read(path, source);
     if (!(parsed instanceof Outcome.Done<Parsed> done)) return new MemberEdit.UnknownBlock();
     String initial = kind + " " + name + " {}";
@@ -96,7 +98,15 @@ public final class MemberPrinter {
       return new MemberEdit.InvalidValue();
     }
     MemberEdit written =
-        proposal(path, block, new Place.Position(path, 1, 1), members, edits, inputs, libraries);
+        proposal(
+            path,
+            block,
+            new Place.Position(path, 1, 1),
+            members,
+            edits,
+            inputs,
+            libraries,
+            libraryIds);
     if (!(written instanceof MemberEdit.Edited edited)) return written;
     return append(done.value(), source, edited);
   }
@@ -156,7 +166,8 @@ public final class MemberPrinter {
       String name,
       JsonValue value,
       List<EditorResult.Input> inputs,
-      Map<String, List<String>> libraries) {
+      Map<String, List<String>> libraries,
+      Map<String, String> libraryIds) {
     var parsed = SourceReader.read(path, source);
     if (!(parsed instanceof Outcome.Done<Parsed> done)) {
       return new MemberEdit.UnknownBlock();
@@ -179,7 +190,7 @@ public final class MemberPrinter {
     }
     Optional<Syntax.Value> replacement = Optional.empty();
     if (!(value instanceof JsonNull)) {
-      var kinds = new Kinds(Map.of(), Map.of(), libraries);
+      var kinds = kinds(libraries, libraryIds);
       List<String> files =
           inputs.stream()
               .filter(input -> input.kind().equals("data"))
@@ -200,6 +211,11 @@ public final class MemberPrinter {
     var result = BlockEdit.edit(target, name, replacement.stream().toList());
     return new MemberEdit.Edited(
         start, Positions.at(file.source(), target.end()), result.block(), result.value());
+  }
+
+  /// What checking a value needs of the load: where each library is, by path and by id.
+  private static Kinds kinds(Map<String, List<String>> libraries, Map<String, String> libraryIds) {
+    return new Kinds(Map.of(), Map.of(), libraries, Map.of(), libraryIds);
   }
 
   /// Converts retained metadata to the binder's declaration.

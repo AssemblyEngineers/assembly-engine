@@ -331,9 +331,10 @@ final class MemberChecks {
     return accepted(valueOf.apply(word.text()));
   }
 
-  /// Checks that a value is a string holding the path of a data file: segments of a `Name` and an
-  /// optional extension, and a regular file under the `data/` of the site, or of the library whose
-  /// design file holds the member. A path that is malformed is not looked for.
+  /// Checks that a value is a string that names a data file. A path of segments, each a `Name` and
+  /// an optional extension, names a regular file under the `data/` of the site, or of the library
+  /// whose design file holds the member. A library's id and a colon before the path name a file of
+  /// that library instead. A string that is malformed is not looked for.
   ///
   /// @param isDataFile says whether a path relative to the site is a regular file of the site
   static Outcome<MemberValue> dataFile(
@@ -342,17 +343,49 @@ final class MemberChecks {
       return refused(wrongType(source, member));
     }
 
-    String path = string.text();
+    String written = string.text();
     Place place = Positions.at(source, string.offset());
-    if (!DATA_PATH_SYNTAX.matcher(path).matches()) {
-      return refused(new Finding.Named(Code.DATA_FILE, Cause.MALFORMED_PATH, place, path));
+    if (LibraryPath.meant(written)) {
+      return libraryFile(written, place, kinds, isDataFile);
+    }
+    if (!dataPath(written)) {
+      return refused(dataFileFinding(Cause.MALFORMED_PATH, place, written));
     }
 
-    String inSite = kinds.dataFile(source.path(), path);
+    String inSite = kinds.dataFile(source.path(), written);
     if (SiteDirectory.privateStore(inSite) || !isDataFile.test(inSite)) {
-      return refused(new Finding.Named(Code.DATA_FILE, Cause.MISSING, place, path));
+      return refused(dataFileFinding(Cause.MISSING, place, written));
     }
     return accepted(new MemberValue.DataFileValue(inSite));
+  }
+
+  /// Whether a string has the form of a path below `data/`.
+  static boolean dataPath(String path) {
+    return DATA_PATH_SYNTAX.matcher(path).matches();
+  }
+
+  /// Checks a string with a colon. An id the lock does not name has no directory to look in.
+  private static Outcome<MemberValue> libraryFile(
+      String written, Place place, Kinds kinds, Predicate<String> isDataFile) {
+    Optional<LibraryPath> named = LibraryPath.read(written);
+    if (named.isEmpty()) {
+      return refused(dataFileFinding(Cause.MALFORMED_PATH, place, written));
+    }
+    String directory = kinds.libraryIds().get(named.get().library());
+    if (directory == null) {
+      return refused(dataFileFinding(Cause.UNLOCKED_LIBRARY, place, written));
+    }
+
+    Optional<String> file = named.get().file(directory).filter(isDataFile);
+    if (file.isEmpty()) {
+      return refused(dataFileFinding(Cause.MISSING, place, written));
+    }
+    return accepted(new MemberValue.DataFileValue(file.get()));
+  }
+
+  /// A finding about the file a string names, which it names as written.
+  private static Finding dataFileFinding(Cause cause, Place place, String written) {
+    return new Finding.Named(Code.DATA_FILE, cause, place, written);
   }
 
   private static Outcome<MemberValue> accepted(MemberValue value) {

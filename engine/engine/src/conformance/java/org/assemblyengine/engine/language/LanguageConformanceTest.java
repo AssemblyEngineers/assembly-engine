@@ -111,21 +111,27 @@ class LanguageConformanceTest {
       }
       kinds.put(fields.get(1), members);
     }
-    return new Kinds(components, roles(directory), libraries(directory), Map.of());
+    var libraries = new TreeMap<String, List<String>>();
+    var libraryIds = new TreeMap<String, String>();
+    libraries(directory, libraries, libraryIds);
+    return new Kinds(components, roles(directory), libraries, Map.of(), libraryIds);
   }
 
   // The directory of each library the case's `libraries.txt` gives, relative to the site, with
-  // the components its `uses` lists, or none without the file.
-  private Map<String, List<String>> libraries(Path directory) throws IOException {
+  // the components its `uses` lists, and that directory by the library's id, or none without the
+  // file.
+  private void libraries(
+      Path directory, Map<String, List<String>> libraries, Map<String, String> libraryIds)
+      throws IOException {
     Path file = directory.resolve("libraries.txt");
-    var libraries = new TreeMap<String, List<String>>();
     if (Files.isRegularFile(file)) {
       for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
         List<String> fields = List.of(line.split(" "));
-        libraries.put(".ae/libraries/" + fields.get(1), fields.subList(2, fields.size()));
+        String path = ".ae/libraries/" + fields.get(1);
+        libraries.put(path, fields.subList(2, fields.size()));
+        libraryIds.put(fields.getFirst(), path);
       }
     }
-    return libraries;
   }
 
   // The roles the case's `roles.txt` gives each component, or none without the file.

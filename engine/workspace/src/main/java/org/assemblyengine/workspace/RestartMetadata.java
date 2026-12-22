@@ -43,16 +43,20 @@ final class RestartMetadata {
   static JsonValue write(EditorResult.Metadata metadata) {
     var libraries = new LinkedHashMap<String, JsonValue>();
     metadata.libraries().forEach((path, uses) -> libraries.put(path, strings(uses)));
-    return new JsonObject(
-        Map.of(
-            "kinds",
-            new JsonArray(metadata.kinds().stream().map(RestartMetadata::kind).toList()),
-            "groups",
-            new JsonArray(metadata.groups().stream().map(RestartMetadata::group).toList()),
-            "libraries",
-            new JsonObject(libraries),
-            "blocks",
-            strings(metadata.blockIds())));
+    var written = new LinkedHashMap<String, JsonValue>();
+    written.put(
+        "kinds", new JsonArray(metadata.kinds().stream().map(RestartMetadata::kind).toList()));
+    written.put(
+        "groups", new JsonArray(metadata.groups().stream().map(RestartMetadata::group).toList()));
+    written.put("libraries", new JsonObject(libraries));
+    written.put("blocks", strings(metadata.blockIds()));
+    // A site that locks no library has no ids to keep.
+    if (!metadata.libraryIds().isEmpty()) {
+      var ids = new LinkedHashMap<String, JsonValue>();
+      metadata.libraryIds().forEach((id, path) -> ids.put(id, new JsonString(path)));
+      written.put("libraryIds", new JsonObject(ids));
+    }
+    return new JsonObject(written);
   }
 
   /// Keeps member declarations in their declared order.
@@ -219,11 +223,18 @@ final class RestartMetadata {
     object(member(metadata, "libraries"))
         .members()
         .forEach((path, uses) -> libraries.put(path, texts(uses)));
+    var libraryIds = new LinkedHashMap<String, String>();
+    JsonValue ids = metadata.members().get("libraryIds");
+    if (ids != null) {
+      object(ids).members().forEach((id, path) -> libraryIds.put(id, string(path)));
+    }
     return new EditorResult.Metadata(
         array(member(metadata, "kinds")).stream().map(RestartMetadata::readKind).toList(),
         libraries,
         texts(member(metadata, "blocks")),
-        array(member(metadata, "groups")).stream().map(RestartMetadata::readGroup).toList());
+        array(member(metadata, "groups")).stream().map(RestartMetadata::readGroup).toList(),
+        EditorResult.BlockStates.NONE,
+        libraryIds);
   }
 
   /// The ordered shape of a kind or group.

@@ -824,6 +824,14 @@ public final class EditorQueries {
         .filter(owner -> !owner.equals("kernel") || block.kind().spelling().equals("cells"));
   }
 
+  /// The directory of the library a file is in, or empty for one of the site's own files.
+  Optional<String> library(String path) {
+    return result.metadata().stream()
+        .flatMap(metadata -> metadata.libraries().keySet().stream())
+        .filter(directory -> path.startsWith(directory + "/"))
+        .findFirst();
+  }
+
   /// The components visible to a file, including a library's own uses.
   List<String> used(String path) {
     return result.metadata().stream()

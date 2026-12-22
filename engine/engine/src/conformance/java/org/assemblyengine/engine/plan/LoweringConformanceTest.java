@@ -119,7 +119,7 @@ class LoweringConformanceTest {
           manifest.members().get("blocking"),
           "blocking");
       assertEquals(lines(plan), planLines(manifest, planDirectory), "the plan");
-      if (directory.getFileName().toString().equals("data-file-library")) {
+      if (directory.getFileName().toString().startsWith("data-file-library")) {
         replayLibrary(site, manifest);
       }
     } finally {

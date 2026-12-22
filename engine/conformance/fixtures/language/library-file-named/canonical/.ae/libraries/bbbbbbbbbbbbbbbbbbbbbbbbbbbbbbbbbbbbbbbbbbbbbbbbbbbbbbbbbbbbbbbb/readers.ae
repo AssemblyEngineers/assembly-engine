@@ -1,0 +1,4 @@
+reader r07 {
+  at = { min = [0, 0, 0] max = [0, 0, 0] }
+  data = "fixture.halls:beams.txt"
+}

@@ -16,6 +16,7 @@ import org.assemblyengine.engine.editor.EditorQuery.HoverSection;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.Explanation;
 import org.assemblyengine.engine.language.Binder;
+import org.assemblyengine.engine.language.LibraryPath;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Block;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Document;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Member;
@@ -338,7 +339,7 @@ final class HoverDocs {
         switch (type) {
           case "ELEMENT", "ELEMENTS" -> Optional.of(referenced(value, token.spelling()));
           case "RESOURCE_ID" -> Optional.of(resource(member.name().spelling(), value));
-          case "DATA_FILE" -> Optional.of(dataFile(value));
+          case "DATA_FILE" -> Optional.of(dataFile(path, value));
           default -> Optional.empty();
         };
     return doc.map(d -> new EditorQuery.Hover(d, range(path, token.start(), token.end())));
@@ -469,22 +470,37 @@ final class HoverDocs {
     return new HoverDoc("\"" + id + "\"", summary, List.of(), Optional.empty(), notes, List.of());
   }
 
-  /// A data file, and whether it exists.
-  private HoverDoc dataFile(String path) {
+  /// A data file a string in a design file names, and whether it exists. Only the file it names
+  /// counts, not one of the same path that belongs to another owner.
+  private HoverDoc dataFile(String design, String written) {
+    Optional<LibraryPath> named = LibraryPath.read(written);
+    String summary =
+        named
+            .map(this::libraryFile)
+            .orElseGet(() -> {
+              String owner = queries.library(design).map(directory -> directory + "/").orElse("");
+              return "The file `data/" + written + "`" + presence(owner + "data/" + written);
+            });
+    return new HoverDoc(
+        "\"" + written + "\"", summary, List.of(), Optional.empty(), List.of(), List.of());
+  }
+
+  /// What a string that names a library's file says of the file.
+  private String libraryFile(LibraryPath named) {
+    String said = "The file `data/" + named.path() + "` of the library `" + named.library() + "`";
+    Optional<String> directory =
+        result.metadata().map(metadata -> metadata.libraryIds().get(named.library()));
+    if (directory.isEmpty()) return said + ", which `ae.lock` does not lock.";
+    return said + presence(named.file(directory.orElseThrow()).orElse(""));
+  }
+
+  /// Ends the sentence about a file with what the compile captured at its path.
+  private String presence(String file) {
     boolean present =
         result.inputs().orElse(List.of()).stream()
             .anyMatch(
-                i -> i.kind().equals("data") && i.digest().isPresent() && i.path().endsWith(path));
-    return new HoverDoc(
-        "\"" + path + "\"",
-        "The file `data/"
-            + path
-            + "`"
-            + (present ? ", which the lowerer reads." : ", which does not exist."),
-        List.of(),
-        Optional.empty(),
-        List.of(),
-        List.of());
+                i -> i.kind().equals("data") && i.digest().isPresent() && i.path().equals(file));
+    return present ? ", which the lowerer reads." : ", which does not exist.";
   }
 
   /// An element's name in its header: its kind, and its cells when they are known.

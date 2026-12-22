@@ -419,6 +419,7 @@ class TunedSyntaxConformanceTest {
               member,
               value,
               List.of(),
+              Map.of(),
               Map.of());
 
       var edited = assertInstanceOf(MemberEdit.Edited.class, edit, line);

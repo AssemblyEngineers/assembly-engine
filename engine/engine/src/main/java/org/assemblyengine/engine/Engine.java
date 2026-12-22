@@ -323,8 +323,10 @@ public final class Engine {
       String name,
       JsonValue value,
       List<EditorResult.Input> inputs,
-      Map<String, List<String>> libraries) {
-    return MemberPrinter.edit(path, source, start, members, name, value, inputs, libraries);
+      Map<String, List<String>> libraries,
+      Map<String, String> libraryIds) {
+    return MemberPrinter.edit(
+        path, source, start, members, name, value, inputs, libraries, libraryIds);
   }
 
   /// Gives a single insertion for a new settings block.
@@ -341,8 +343,10 @@ public final class Engine {
       Map<String, MemberEdit.Declaration> members,
       Map<String, String> edits,
       List<EditorResult.Input> inputs,
-      Map<String, List<String>> libraries) {
-    return MemberPrinter.proposal(path, source, start, members, edits, inputs, libraries);
+      Map<String, List<String>> libraries,
+      Map<String, String> libraryIds) {
+    return MemberPrinter.proposal(
+        path, source, start, members, edits, inputs, libraries, libraryIds);
   }
 
   /// Gives a canonical insertion for a proposal of a new element.
@@ -354,8 +358,10 @@ public final class Engine {
       Map<String, MemberEdit.Declaration> members,
       Map<String, String> edits,
       List<EditorResult.Input> inputs,
-      Map<String, List<String>> libraries) {
-    return MemberPrinter.scratch(path, source, kind, name, members, edits, inputs, libraries);
+      Map<String, List<String>> libraries,
+      Map<String, String> libraryIds) {
+    return MemberPrinter.scratch(
+        path, source, kind, name, members, edits, inputs, libraries, libraryIds);
   }
 
   /// Writes every file of the site in canonical form, or in check mode refuses when a file is not

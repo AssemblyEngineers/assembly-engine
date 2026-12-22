@@ -218,6 +218,7 @@ final class GestureHandles {
             kind,
             proposal,
             List.of(),
+            Map.of(),
             Map.of());
     return assertInstanceOf(MemberEdit.Edited.class, printed).block();
   }

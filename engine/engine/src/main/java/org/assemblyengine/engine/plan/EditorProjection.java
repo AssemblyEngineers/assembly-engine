@@ -330,7 +330,8 @@ final class EditorProjection {
                     EditorPresentation.settings(
                         java.util.Objects.requireNonNull(components.settings().get(component))
                             .presentation()))));
-    return new EditorResult.Metadata(registered, kinds.libraries(), blockIds, groups, blockStates);
+    return new EditorResult.Metadata(
+        registered, kinds.libraries(), blockIds, groups, blockStates, kinds.libraryIds());
   }
 
   /// The kinds and groups of settings the editor sees for kinds declared with no registration
@@ -354,7 +355,13 @@ final class EditorProjection {
         .groups()
         .forEach((component, group) ->
             groups.add(group(component, group, EditorResult.Presentation.EMPTY)));
-    return new EditorResult.Metadata(declared, kinds.libraries(), List.of(), groups);
+    return new EditorResult.Metadata(
+        declared,
+        kinds.libraries(),
+        List.of(),
+        groups,
+        EditorResult.BlockStates.NONE,
+        kinds.libraryIds());
   }
 
   /// Retains the registered lock and the uses resolved by this binding.

@@ -1,0 +1,7 @@
+valid
+A string that starts with a library's id and a colon names a file under that library's `data/`.
+The site's `r01` and `r02` name a file of each locked library. In the libraries, `r04` of
+`fixture.halls` names a file of `fixture.posts` and `r07` of `fixture.posts` one of
+`fixture.halls`, and `r05` names a file of its own library by the library's id. A path with no
+colon keeps its meaning: `r03` finds the site's `hall.txt` and `r06` the library's `beams.txt`.
+Verifies `R-LIBFILE-1`.

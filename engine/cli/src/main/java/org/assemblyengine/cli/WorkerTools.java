@@ -554,7 +554,8 @@ final class WorkerTools implements Worker.Tools {
             current.kind(),
             proposal,
             current.binding().facts().inputs().orElseThrow(),
-            current.binding().metadata().orElseThrow().libraries());
+            current.binding().metadata().orElseThrow().libraries(),
+            current.binding().metadata().orElseThrow().libraryIds());
     if (!(printed instanceof MemberEdit.Edited edited)) {
       throw new ToolFailure();
     }

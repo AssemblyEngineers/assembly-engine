@@ -167,14 +167,19 @@ public record EditorResult(
 
   /// The kinds, the groups of settings and the registry available to editor queries for this
   /// generation.
+  ///
+  /// @param libraryIds the path of each locked library's directory by the library's id, which a
+  ///   data member that names a library's file looks up
   public record Metadata(
       List<Kind> kinds,
       Map<String, List<String>> libraries,
       List<String> blockIds,
       List<Group> groups,
-      BlockStates blockStates) {
+      BlockStates blockStates,
+      Map<String, String> libraryIds) {
     /// Copies the captured metadata, including each library's uses.
     public Metadata {
+      libraryIds = Map.copyOf(libraryIds);
       Objects.requireNonNull(blockStates, "blockStates");
       kinds = List.copyOf(kinds);
       var copy = new java.util.LinkedHashMap<String, List<String>>();
@@ -196,6 +201,16 @@ public record EditorResult(
         List<String> blockIds,
         List<Group> groups) {
       this(kinds, libraries, blockIds, groups, BlockStates.NONE);
+    }
+
+    /// Metadata of a site whose lock names no library by id.
+    public Metadata(
+        List<Kind> kinds,
+        Map<String, List<String>> libraries,
+        List<String> blockIds,
+        List<Group> groups,
+        BlockStates blockStates) {
+      this(kinds, libraries, blockIds, groups, blockStates, Map.of());
     }
   }
 

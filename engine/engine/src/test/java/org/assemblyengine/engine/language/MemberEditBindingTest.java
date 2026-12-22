@@ -60,6 +60,7 @@ class MemberEditBindingTest {
                 "member",
                 new JsonString("6/8"),
                 List.of(),
+                Map.of(),
                 Map.of());
     var edit = assertInstanceOf(MemberEdit.Edited.class, result);
     assertEquals(new Place.Position("design.ae", 2, 38), edit.end());
@@ -96,6 +97,7 @@ class MemberEditBindingTest {
               "member",
               new JsonString(absent),
               inputs,
+              Map.of(),
               Map.of()));
     }
     assertInstanceOf(
@@ -108,6 +110,7 @@ class MemberEditBindingTest {
             "member",
             new JsonString("file"),
             inputs,
+            Map.of(),
             Map.of()));
     String library = ".ae/libraries/locked";
     String path = library + "/design.ae";
@@ -123,7 +126,8 @@ class MemberEditBindingTest {
             "member",
             new JsonString("file"),
             List.of(libraryInput),
-            Map.of(library, List.of())));
+            Map.of(library, List.of()),
+            Map.of()));
     assertInstanceOf(
         MemberEdit.InvalidValue.class,
         engine.printMember(
@@ -134,6 +138,31 @@ class MemberEditBindingTest {
             "member",
             new JsonString("file"),
             inputs,
-            Map.of(library, List.of())));
+            Map.of(library, List.of()),
+            Map.of()));
+  }
+
+  @Test
+  void printsAStringThatNamesALibrarysFile() {
+    String library = ".ae/libraries/locked";
+    var input =
+        new EditorResult.Input("data", library + "/data/file", java.util.Optional.of("digest"));
+    var declaration = new MemberEdit.Declaration("DATA_FILE", true, List.of(), List.of());
+
+    var result =
+        new Engine(directory)
+            .printMember(
+                "design.ae",
+                "block name {}".getBytes(StandardCharsets.UTF_8),
+                new Place.Position("design.ae", 1, 1),
+                Map.of("member", declaration),
+                "member",
+                new JsonString("fixture.halls:file"),
+                List.of(input),
+                Map.of(library, List.of()),
+                Map.of("fixture.halls", library));
+
+    var edited = assertInstanceOf(MemberEdit.Edited.class, result);
+    assertEquals(java.util.Optional.of("\"fixture.halls:file\""), edited.text());
   }
 }
