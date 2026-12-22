@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Function;
 import org.assemblyengine.canonical.json.CodePointOrder;
@@ -21,15 +22,31 @@ import org.assemblyengine.lsp.SourcePositions.Encoding;
 import org.assemblyengine.lsp.SourcePositions.Position;
 
 /// Projects the Engine's captured editor query results into the selected LSP encoding.
+///
+/// Each document is indexed and named the first time a location lies in it, since an answer can
+/// hold one location for every use of a name. One instance answers one message and is not shared
+/// between threads.
 final class EditorProjection {
-  private final Map<String, Source> sources;
+  private final Function<String, Optional<Source>> sources;
   private final Function<String, String> uri;
   private final Encoding encoding;
+  private final Map<String, SourcePositions> positions = new LinkedHashMap<>();
+  private final Map<String, String> uris = new LinkedHashMap<>();
 
   EditorProjection(Map<String, Source> sources, Function<String, String> uri, Encoding encoding) {
-    this.sources = Map.copyOf(sources);
+    this(lookup(Map.copyOf(sources)), uri, encoding);
+  }
+
+  /// A projection that asks for each document's captured text as it needs it.
+  EditorProjection(
+      Function<String, Optional<Source>> sources, Function<String, String> uri, Encoding encoding) {
+    this.sources = sources;
     this.uri = uri;
     this.encoding = encoding;
+  }
+
+  private static Function<String, Optional<Source>> lookup(Map<String, Source> sources) {
+    return path -> Optional.ofNullable(sources.get(path));
   }
 
   /// Projects sorted, unique completions into the fixed completion-list shape.
@@ -71,7 +88,7 @@ final class EditorProjection {
         .sorted(locationOrder())
         .forEach(word ->
             changes
-                .computeIfAbsent(uri.apply(word.path()), _ -> new ArrayList<>())
+                .computeIfAbsent(uri(word.path()), _ -> new ArrayList<>())
                 .add(
                     new JsonObject(
                         Map.of("range", range(word), "newText", new JsonString(newName)))));
@@ -119,15 +136,22 @@ final class EditorProjection {
 
   /// Orders locations by URI and by the source offsets that preserve position order.
   private Comparator<EditorQuery.Range> locationOrder() {
-    return Comparator.comparing(
-            (EditorQuery.Range range) -> uri.apply(range.path()), CodePointOrder.INSTANCE)
+    Comparator<EditorQuery.Range> byDocument =
+        (first, second) ->
+            first.path().equals(second.path())
+                ? 0
+                : CodePointOrder.INSTANCE.compare(uri(first.path()), uri(second.path()));
+    return byDocument
         .thenComparingInt(EditorQuery.Range::start)
         .thenComparingInt(EditorQuery.Range::end);
   }
 
   private JsonValue location(EditorQuery.Range range) {
-    return new JsonObject(
-        Map.of("uri", new JsonString(uri.apply(range.path())), "range", range(range)));
+    return new JsonObject(Map.of("uri", new JsonString(uri(range.path())), "range", range(range)));
+  }
+
+  private String uri(String path) {
+    return uris.computeIfAbsent(path, uri);
   }
 
   /// Projects one named element with its complete location.
@@ -150,16 +174,17 @@ final class EditorProjection {
       JsonObject start = position(new Position(0, 0));
       return new JsonObject(Map.of("start", start, "end", start));
     }
-    String source = source(range.path());
-    var positions = new SourcePositions(source, encoding);
-    int start = source.offsetByCodePoints(0, range.start());
-    int end = source.offsetByCodePoints(0, range.end());
+    SourcePositions document =
+        positions.computeIfAbsent(
+            range.path(), path -> new SourcePositions(source(path), encoding));
+    int start = document.offsetOfCodePoint(range.start());
+    int end = document.offsetOfCodePoint(range.end());
     return new JsonObject(
         Map.of(
             "start",
-            position(positions.atOffset(start).orElseThrow()),
+            position(document.atOffset(start).orElseThrow()),
             "end",
-            position(positions.atOffset(end).orElseThrow())));
+            position(document.atOffset(end).orElseThrow())));
   }
 
   /// Projects a zero-based line and character pair.
@@ -174,10 +199,11 @@ final class EditorProjection {
 
   /// Reads the source captured by the compile that produced these query results.
   private String source(String path) {
-    Source source = sources.get(path);
-    if (source == null) {
-      throw new IllegalStateException("editor result has no captured source: " + path);
-    }
+    Source source =
+        sources
+            .apply(path)
+            .orElseThrow(
+                () -> new IllegalStateException("editor result has no captured source: " + path));
     return new String(source.bytes(), StandardCharsets.UTF_8);
   }
 }

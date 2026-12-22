@@ -1,10 +1,14 @@
 package org.assemblyengine.lsp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorQuery;
@@ -37,7 +41,7 @@ class EditorProjectionTest {
             "name: STRING (required)",
             "Takes a `string` in quotes.",
             List.of(new EditorQuery.HoverSection("Members", List.of("`a` (INTEGER)"))),
-            java.util.Optional.of("cells a {\n}"),
+            Optional.of("cells a {\n}"),
             List.of("A note."),
             List.of("contracts/language.ebnf"));
     var hover = new EditorQuery.Hover(doc, new EditorQuery.Range("a.ae", 2, 3));
@@ -84,6 +88,43 @@ class EditorProjectionTest {
     assertEquals(
         "[{\"newText\":\"canonical\",\"range\":{\"end\":{\"character\":1,\"line\":1},\"start\":{\"character\":0,\"line\":0}}}]",
         json(projection.format("a.ae", "canonical")));
+  }
+
+  /// A name used on every row of a kit answers with as many locations, so each document is read,
+  /// indexed and named once however many of them lie in it.
+  @Test
+  void aDocumentIsIndexedAndNamedOnceForAllItsLocations() {
+    var source = new Source("ab\n".repeat(1000).getBytes(StandardCharsets.UTF_8));
+    var reads = new AtomicInteger();
+    var names = new AtomicInteger();
+    var projection =
+        new EditorProjection(
+            path -> {
+              reads.incrementAndGet();
+              return Optional.of(source);
+            },
+            path -> {
+              names.incrementAndGet();
+              return "file:///site/" + path;
+            },
+            Encoding.UTF16);
+    var ranges =
+        IntStream.range(0, 2000)
+            .mapToObj(i -> {
+              int start = 3 * (i / 2);
+              return new EditorQuery.Range(i % 2 == 0 ? "b.ae" : "a.ae", start, start + 1);
+            })
+            .toList();
+
+    String locations = json(projection.locations(ranges));
+    projection.rename(ranges, "c");
+
+    assertTrue(
+        locations.startsWith(
+            "[{\"range\":{\"end\":{\"character\":1,\"line\":0},\"start\":{\"character\":0,\"line\":0}},\"uri\":\"file:///site/a.ae\"}"),
+        locations.substring(0, 200));
+    assertEquals(2, reads.get());
+    assertEquals(2, names.get());
   }
 
   private static EditorProjection projection(Encoding encoding) {
