@@ -15,10 +15,15 @@ import org.assemblyengine.engine.reader.Reading;
 /// The library a component's jar carries: its library files, which are the entries under
 /// `META-INF/assembly/library/` that are not directories and have a path a library may hold, each
 /// at the rest of its name. A path is made of runs of lowercase letters, digits, `_` and `-` joined
-/// by `.` and `/`, one of each at a time, and is no directory of another, so the paths name the
-/// same files on every file system and none leaves the library's directory.
+/// by `.` and `/`, one of each at a time, is at most 200 characters and is no directory of another,
+/// so the paths name different files on a file system that ignores case and none leaves the
+/// library's directory.
 public final class CarriedLibrary {
   private static final String PREFIX = "META-INF/assembly/library/";
+  // Below the 255 bytes common file systems allow one name, so that no name in a path is too long
+  // to
+  // store.
+  private static final int PATH_LIMIT = 200;
   private static final Pattern SEPARATOR = Pattern.compile("[./]");
   private static final Pattern RUN = Pattern.compile("[a-z0-9_-]+");
 
@@ -76,6 +81,9 @@ public final class CarriedLibrary {
   /// and a jar chooses how long its names are. An empty run is a leading, trailing or doubled
   /// separator, and a directory entry ends with one.
   private static boolean isPath(String path) {
+    if (path.length() > PATH_LIMIT) {
+      return false;
+    }
     for (String run : SEPARATOR.split(path, -1)) {
       if (!RUN.matcher(run).matches()) {
         return false;

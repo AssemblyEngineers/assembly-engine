@@ -50,6 +50,14 @@ class CarriedLibraryTest {
   }
 
   @Test
+  void aPathOfMoreThanTwoHundredCharactersIsNoLibraryFile() {
+    String longest = PREFIX + "kits/" + "a".repeat(195);
+    String longer = PREFIX + "kits/" + "b".repeat(196);
+
+    assertEquals(List.of(longest), List.copyOf(CarriedLibrary.entries(List.of(longest, longer))));
+  }
+
+  @Test
   void aJarWithOnlyDirectoryEntriesCarriesNoLibrary() throws IOException {
     var bytes = new ByteArrayOutputStream();
     try (var out = new ZipOutputStream(bytes)) {
