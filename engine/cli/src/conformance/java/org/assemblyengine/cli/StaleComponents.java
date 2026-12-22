@@ -38,6 +38,8 @@ final class StaleComponents {
   /// Has a component's descriptor require another: `requires ID REQUIRED`.
   private static final String REQUIRES = "requires ";
 
+  private static final String PEER_AREA = "PEER_AREA";
+
   private static final String ANNOUNCEMENT =
       """
         private static void announce(String stage) {
@@ -142,7 +144,11 @@ final class StaleComponents {
           reads = new ArrayList<>();
           solved = null;
         }
-        case "member" -> members.add(new Member(words[1], words[2], words[3].equals("required")));
+        case "member" -> {
+          // A fifth word marks a box as a peer area, which the type name alone cannot say.
+          String type = words.length > 4 && words[4].equals("peer") ? PEER_AREA : words[2];
+          members.add(new Member(words[1], type, words[3].equals("required")));
+        }
         case "read" -> reads.add(words[1]);
         case "solved" -> solved = words[1];
         case UNPAIRED, ANNOUNCE, DESIGNS -> {}
@@ -211,7 +217,7 @@ final class StaleComponents {
     String declared =
         switch (member.type()) {
           case "ELEMENTS" -> "Member.elements(" + name + ")";
-          case "PEER_AREA" -> "Member.peerArea(" + name + ")";
+          case PEER_AREA -> "Member.peerArea(" + name + ")";
           default -> "new Member(" + name + ", Member.Type." + member.type() + ")";
         };
     return member.required() ? declared : "Member.optional(" + declared + ")";
