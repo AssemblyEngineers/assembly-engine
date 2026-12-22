@@ -196,7 +196,7 @@ public final class SiteDirectory {
   }
 
   /// The effective designs and the disk bytes, or absence, of each accepted open design, and of
-  /// each open kit once [SiteDirectory#openKits] has added them.
+  /// each open kit once [SiteDirectory#captureOpen] has added them.
   public static final class Capture {
     private final Map<String, byte[]> effective;
     private final Map<String, byte[]> disk;
@@ -304,13 +304,16 @@ public final class SiteDirectory {
   }
 
   /// The bytes a compile reads for an open kit it captured no data for: the open text, unless the
-  /// kit's file is not UTF-8.
-  public static byte[] openKitText(Path site, String path, byte[] buffer) throws EngineIoException {
-    Optional<byte[]> file = readListed(site, path);
-    return file.isPresent()
-            && !(Utf8.decode(path, file.orElseThrow()) instanceof Utf8.Decoded.Valid)
-        ? file.orElseThrow()
-        : buffer.clone();
+  /// kit's file is not UTF-8. A path that no file can be read at, since nothing is there, a file
+  /// stands where a folder would or the name is too long, holds a kit that is not saved yet. No
+  /// inspection listed the path, so a failure here says nothing is wrong with the site.
+  public static byte[] openKitText(Path site, String path, byte[] buffer) {
+    try {
+      byte[] file = Files.readAllBytes(site.resolve(path));
+      return Utf8.decode(path, file) instanceof Utf8.Decoded.Valid ? buffer.clone() : file;
+    } catch (IOException notSaved) {
+      return buffer.clone();
+    }
   }
 
   /// Whether a path relative to the site names a kit of it or of one of its libraries, which an

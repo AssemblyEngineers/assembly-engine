@@ -1343,6 +1343,48 @@ class ServeCommandTest {
     }
   }
 
+  /// An open kit that no file can be read at is one that is not saved yet, so compiles go on.
+  @Test
+  void aCompileGoesOnWithOpenKitsAtPathsThatHoldNoFile() throws Exception {
+    copySite();
+    Path kits = Files.createDirectories(site.resolve("data/kits"));
+    Files.writeString(
+        kits.resolve("wall.aekit"), "kit wall { version = 1 roles = {} legend = {} }");
+    Path below = Files.createDirectories(kits.resolve("sub"));
+    Path moved = Files.writeString(below.resolve("a.aekit"), "section deck {}\n");
+    List<Path> unsaved =
+        List.of(
+            kits.resolve("wall.aekit").resolve("y.aekit"),
+            kits.resolve("n".repeat(300) + ".aekit"),
+            moved);
+    try (var session = new Session()) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      for (Path kit : unsaved) session.send(open(kit, 1, "section deck {}\n"));
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
+      var read = new ArrayList<>(session.until("\"id\":2"));
+
+      // The folder of an open kit gives way to a file of its name.
+      Files.delete(moved);
+      Files.delete(below);
+      Files.writeString(below, "");
+      session.send(changed(below));
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/elements\"}");
+      read.addAll(session.until("\"id\":3"));
+      String listed = read.getLast();
+
+      assertTrue(listed.contains("\"stale\":false"), listed);
+      assertTrue(listed.contains("\"data/kits/sub/a.aekit\":1"), listed);
+      assertTrue(
+          read.stream().noneMatch(frame -> frame.contains("ae/compile/stopped")), () -> "" + read);
+      for (Path kit : unsaved) {
+        String uri = "\"uri\":\"" + kit.toUri() + "\"";
+        assertTrue(read.stream().anyMatch(frame -> frame.contains(uri)), () -> uri + " in " + read);
+      }
+    }
+  }
+
   /// Copies a directory with its hidden files over what `to` holds.
   private static void copy(Path from, Path to) throws IOException {
     try (Stream<Path> paths = Files.walk(from)) {

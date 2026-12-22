@@ -130,6 +130,46 @@ class KitRefusalTest {
     }
   }
 
+  /// An open kit that no file can be read at is one that is not saved yet, so the server goes on
+  /// and judges its text.
+  @Test
+  void anEditorJudgesAnOpenKitAtAPathThatHoldsNoFile() throws Exception {
+    install(SOUND);
+    Path below = Files.createDirectories(site.resolve("data/kits/sub"));
+    Files.writeString(below.resolve("a.aekit"), SOUND);
+    List<String> unsaved =
+        List.of(
+            kit().resolve("y.aekit").toUri().toString(),
+            site.resolve("data/kits/" + "n".repeat(300) + ".aekit").toUri().toString(),
+            below.resolve("a.aekit").toUri().toString());
+
+    try (var session = LspContextProcessTest.Session.start(site, List.of())) {
+      session.initialize(false);
+      for (String kit : unsaved.subList(0, 2)) {
+        session.send(open(kit, 1, BROKEN));
+        publication(session, kit, "AE2602");
+      }
+      String moved = unsaved.get(2);
+      session.send(open(moved, 1, "section deck {}\n"));
+      publication(session, moved, "AE2600");
+
+      // The folder of the open kit gives way to a file of its name.
+      Files.delete(below.resolve("a.aekit"));
+      Files.delete(below);
+      Files.writeString(below, "");
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":"
+              + "{\"uri\":\""
+              + moved
+              + "\",\"version\":2},\"contentChanges\":[{\"text\":"
+              + quoted(BROKEN)
+              + "}]}}");
+
+      publication(session, moved, "AE2602");
+      session.shutdown();
+    }
+  }
+
   private static String open(String uri, int version, String text) {
     return "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":"
         + "{\"uri\":\""
