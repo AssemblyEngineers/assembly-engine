@@ -1,0 +1,1 @@
+A second row that is narrower than the section, after a first of the right width, is refused. Verifies `R-GRID-14`.

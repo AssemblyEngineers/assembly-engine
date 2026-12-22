@@ -1,0 +1,48 @@
+{
+  "kit": {
+    "name": "k",
+    "version": 1,
+    "roles": [
+      {
+        "name": "deck",
+        "block": {
+          "id": "minecraft:stone",
+          "properties": {}
+        }
+      },
+      {
+        "name": "lamp",
+        "block": {
+          "id": "minecraft:lantern",
+          "properties": {
+            "hanging": "true"
+          }
+        }
+      }
+    ],
+    "legend": [],
+    "braces": [],
+    "sections": [],
+    "parts": [
+      {
+        "name": "post",
+        "cells": [
+          {
+            "at": [0, 0, 0],
+            "role": "deck"
+          },
+          {
+            "at": [1, 2, -3],
+            "role": "lamp"
+          }
+        ],
+        "else": "stub"
+      },
+      {
+        "name": "stub",
+        "cells": []
+      }
+    ]
+  },
+  "findings": []
+}

@@ -1,0 +1,1 @@
+A kit with two parts, one with `else` and one without, and a cell that lies a different number of blocks forward, up and to the right, is read with each in its place. Verifies `R-GRID-5`.

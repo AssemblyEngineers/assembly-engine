@@ -137,6 +137,7 @@ row.
 | `read-findings` | `R-GRID-5`, `R-GRID-6` | Several findings in order, and no kit |
 | `read-syntax` | `R-GRID-6` | A syntax finding, whose name is null |
 | `read-unlisted-block` | `R-GRID-5` | A block no registry has, read with no finding |
+| `read-parts` | `R-GRID-5` | Parts with and without `else`, and a cell away by another amount each way |
 | `paint-one-cell` | `R-GRID-9`, `R-GRID-11` | One changed cell, one edit, and every other byte kept |
 | `paint-nothing` | `R-GRID-7`, `R-GRID-11` | The grid as it is and an empty list, both with no edits |
 | `paint-comments` | `R-GRID-11` | Comments between rows and in the legend, tabs, and rows that share a line |
@@ -148,4 +149,5 @@ row.
 | `paint-letter-order` | `R-GRID-10` | Two paints that want one letter, with the sections of the request in another order than the file |
 | `paint-empty-legend` | `R-GRID-12` | A legend with no letter, written `{}`, `{ }` and with a comment inside, a case each |
 | `paint-utf16` | `R-GRID-11` | Positions after a character outside the basic plane, in UTF-16 |
+| `paint-part-named-as-section` | `R-GRID-8`, `R-GRID-11` | A part with the painted section's name keeps its text |
 | `refuse-` cases | `R-GRID-14` | Each row of the table, and each pair of neighboring rows that can meet |
