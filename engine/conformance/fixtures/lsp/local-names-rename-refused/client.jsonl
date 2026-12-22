@@ -1,0 +1,16 @@
+{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-32"]},"textDocument":{"rename":{"prepareSupport":true}}},"rootUri":"file:///site"}}
+{"jsonrpc":"2.0","method":"initialized","params":{}}
+{"id":2,"jsonrpc":"2.0","method":"textDocument/prepareRename","params":{"position":{"character":22,"line":1},"textDocument":{"uri":"file:///site/.ae/libraries/acd748ff88e1b6590567e4500a7bd888b227f2020b682878555fc5c109d73ec2/stock.ae"}}}
+{"id":3,"jsonrpc":"2.0","method":"textDocument/rename","params":{"newName":"spine","position":{"character":22,"line":2},"textDocument":{"uri":"file:///site/.ae/libraries/acd748ff88e1b6590567e4500a7bd888b227f2020b682878555fc5c109d73ec2/stock.ae"}}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"languageId":"ae","text":"frame arch {\n  guides = [{ name = deck rise = 0 }, { name = rib rise = 4 }]\n  braces = [{ from = rib to = deck }]\n","uri":"file:///site/frame.ae","version":1}}}
+{"id":4,"jsonrpc":"2.0","method":"textDocument/prepareRename","params":{"position":{"character":22,"line":2},"textDocument":{"uri":"file:///site/frame.ae"}}}
+{"id":5,"jsonrpc":"2.0","method":"textDocument/rename","params":{"newName":"spine","position":{"character":22,"line":2},"textDocument":{"uri":"file:///site/frame.ae"}}}
+{"id":6,"jsonrpc":"2.0","method":"textDocument/rename","params":{"newName":"spine","position":{"character":22,"line":2},"textDocument":{"uri":"file:///site/loft.ae"}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"contentChanges":[{"text":"frame arch {\n  guides = [{ name = deck rise = 0 }, { name = rib rise = 4 }\n  braces = [{ from = rib to = deck }]\n}\n"}],"textDocument":{"uri":"file:///site/frame.ae","version":2}}}
+{"id":7,"jsonrpc":"2.0","method":"textDocument/prepareRename","params":{"position":{"character":22,"line":2},"textDocument":{"uri":"file:///site/frame.ae"}}}
+{"id":8,"jsonrpc":"2.0","method":"textDocument/rename","params":{"newName":"spine","position":{"character":22,"line":2},"textDocument":{"uri":"file:///site/frame.ae"}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"contentChanges":[{"text":"frame arch {\n  guides = [{ name = deck rise = 0 }, { name = rib rise = 4 }]\n  braces = [{ from = rib to = deck }]\n}\n\nframe bow {\n"}],"textDocument":{"uri":"file:///site/frame.ae","version":3}}}
+{"id":9,"jsonrpc":"2.0","method":"textDocument/prepareRename","params":{"position":{"character":22,"line":2},"textDocument":{"uri":"file:///site/frame.ae"}}}
+{"id":10,"jsonrpc":"2.0","method":"textDocument/rename","params":{"newName":"spine","position":{"character":22,"line":2},"textDocument":{"uri":"file:///site/frame.ae"}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"contentChanges":[{"text":"frame arch {\n  guides = [{ name = deck rise = 0 }, { name = rib rise = 4 }]\n  braces = [{ from = rib to = deck }]\n}\n"}],"textDocument":{"uri":"file:///site/frame.ae","version":4}}}
+{"id":11,"jsonrpc":"2.0","method":"textDocument/rename","params":{"newName":"spine","position":{"character":22,"line":2},"textDocument":{"uri":"file:///site/frame.ae"}}}

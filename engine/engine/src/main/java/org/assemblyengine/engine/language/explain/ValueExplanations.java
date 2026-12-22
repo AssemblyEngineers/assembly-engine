@@ -81,7 +81,12 @@ final class ValueExplanations {
 
   /// The value expected by the declaration and what the captured source shows at the finding.
   private record ValueContext(
-      String name, String owner, String type, String actual, Optional<EditorResult.Field> field) {}
+      String name,
+      String owner,
+      String type,
+      String actual,
+      Optional<EditorResult.Field> field,
+      Optional<EditorResult.LocalNames> names) {}
 
   /// Inside a record, the field's declaration supplies the type and any accepted choices.
   private static ValueContext context(Explainer explainer, Located at, String name) {
@@ -94,7 +99,13 @@ final class ValueExplanations {
             : at.block().map(Explainer::label).orElse("The block");
     String type =
         field.map(EditorResult.Field::type).orElseGet(() -> expectedType(explainer, at, name));
-    return new ValueContext(name, owner, type, actual(at), field);
+    Optional<EditorResult.LocalNames> names =
+        record.isPresent()
+            ? field.flatMap(EditorResult.Field::names)
+            : at.block()
+                .flatMap(block -> explainer.queries().registered(at.path(), block))
+                .map(kind -> kind.names().get(name));
+    return new ValueContext(name, owner, type, actual(at), field, names);
   }
 
   /// Whether the position is inside the braces of the `properties` member of a `cells` block, where
@@ -156,7 +167,7 @@ final class ValueExplanations {
                 + "` of "
                 + value.owner()
                 + " must be "
-                + Explainer.typeText(value.type())
+                + Explainer.typeText(value.type(), value.names().orElse(null))
                 + ", but it is "
                 + value.actual()
                 + ".")

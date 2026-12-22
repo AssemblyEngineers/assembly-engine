@@ -92,13 +92,17 @@ A place is `line:column`, both counted from 1. The queries of `editor.txt` are:
 | `bind-defined` | `R-NAMES-1`, `R-NAMES-5`, `R-NAMES-6`, `R-NAMES-7`, `R-NAMES-9` |
 | `bind-duplicate` | `R-NAMES-8` |
 | `bind-element-name` | `R-NAMES-6`, `R-NAMES-11` |
+| `bind-later-element` | `R-NAMES-10` |
 | `bind-not-a-word` | `R-NAMES-5`, `R-NAMES-10` |
 | `bind-other-element` | `R-NAMES-6`, `R-NAMES-7` |
+| `bind-top-level` | `R-NAMES-6`, `R-NAMES-7`, `R-NAMES-8`, `R-NAMES-9` |
 | `bind-undefined` | `R-NAMES-7`, `R-NAMES-9` |
 | `editor` | `R-NAMES-13`, `R-NAMES-14`, `R-NAMES-15`, `R-NAMES-16`, `R-NAMES-17` |
+| `editor-top-level` | `R-NAMES-13`, `R-NAMES-14`, `R-NAMES-15`, `R-NAMES-16` |
 | `reads` | `R-NAMES-12`, `R-NAMES-18` |
 | `register-accepted` | `R-NAMES-1`, `R-NAMES-4` |
 | `register-feature` | `R-NAMES-3` |
+| `register-order` | `R-NAMES-3`, `R-NAMES-4` |
 | `register-scope` | `R-NAMES-4` |
 | `register-setting` | `R-NAMES-2` |
 | `register-setting-field` | `R-NAMES-2` |

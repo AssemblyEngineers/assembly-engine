@@ -1,0 +1,4 @@
+frame loft {
+  guides = [{ name = beam rise = 0 }]
+  braces = [{ from = beam to = beam }]
+}

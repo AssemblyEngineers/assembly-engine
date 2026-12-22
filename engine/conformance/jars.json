@@ -30351,6 +30351,12 @@
       "sha256": "3b0937721a126cfc83b693100163c6d2fb657ed2a20c5b545313accec0a942ba"
     },
     {
+      "path": "lsp/local-names-rename-refused/site/.ae/components/3b0937721a126cfc83b693100163c6d2fb657ed2a20c5b545313accec0a942ba.jar",
+      "case": "lsp/local-names-rename-refused",
+      "archive": "lsp/local-names-rename/fixture.names/3b0937721a12",
+      "sha256": "3b0937721a126cfc83b693100163c6d2fb657ed2a20c5b545313accec0a942ba"
+    },
+    {
       "path": "plan/blocking-block-entity-no-payload/site/.ae/components/d53977bc2f0d8b8cb4be702b2e259700ae5d3ffbd139244e8eae0e7752d35f0f.jar",
       "case": "plan/blocking-block-entity-no-payload",
       "archive": "plan/blocking-block-entity-no-payload/fixture.chest/d53977bc2f0d",

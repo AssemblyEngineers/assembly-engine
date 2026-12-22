@@ -1,0 +1,12 @@
+gantry east {
+  title = boom
+  top = jib
+  masts = [{ name = jib rise = 4 }, { name = boom rise = 8 }]
+  ties = [{ at = boom like = boom }, { at = jib like = gaff }]
+}
+
+gantry west {
+  title = boom
+  top = gaff
+  ties = [{ at = boom like = gaff }]
+}

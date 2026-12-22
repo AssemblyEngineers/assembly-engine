@@ -128,13 +128,17 @@ final class LocalNameQueries {
         : List.of();
   }
 
-  /// Every value of a looked-up name in its scope. A name that is never looked up has none.
+  /// Every reference to a looked-up name in its scope, with its definition when asked for. An open
+  /// value refers to nothing, so it has no references and is never one of another value's.
   static List<EditorQuery.Range> references(Selected selected, EditorQuery.Declaration include) {
     if (selected.value().names().use() == EditorResult.NameUse.OPEN) return List.of();
     return selected.same().stream()
         .filter(value ->
-            include == EditorQuery.Declaration.INCLUDE
-                || value.names().use() != EditorResult.NameUse.DEFINES)
+            switch (value.names().use()) {
+              case DEFINES -> include == EditorQuery.Declaration.INCLUDE;
+              case REFERS -> true;
+              case OPEN -> false;
+            })
         .map(value -> range(selected.path(), value))
         .toList();
   }

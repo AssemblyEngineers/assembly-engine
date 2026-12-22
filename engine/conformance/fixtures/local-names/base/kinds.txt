@@ -13,3 +13,13 @@ field slots name NAME required defines slot
 field slots follows NAME optional refers guide
 kind span
 member type ELEMENT required
+kind gantry
+member title NAME required defines mast
+member top NAME optional refers mast
+member finish NAME optional open paint
+member masts RECORDS optional
+field masts name NAME optional defines mast
+field masts rise INTEGER required
+member ties RECORDS optional
+field ties at NAME required refers mast
+field ties like NAME optional open mast

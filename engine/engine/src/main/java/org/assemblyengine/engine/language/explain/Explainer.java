@@ -379,8 +379,17 @@ public final class Explainer {
                 .findFirst());
   }
 
+  /// What a value of a name member or field is called. An open name is never looked up and may name
+  /// a thing no element holds, so only a name is asked for there.
+  static String nameText(EditorResult.@Nullable LocalNames names) {
+    boolean open = names != null && names.use() == EditorResult.NameUse.OPEN;
+    return open ? "a name" : "a name of this element";
+  }
+
   /// How a member type is written, for a reader who has to write a value of it.
-  static String typeText(String type) {
+  ///
+  /// @param names the scope and use of a member or field of type `NAME`, and null for another type
+  static String typeText(String type, EditorResult.@Nullable LocalNames names) {
     return switch (type) {
       case "BOX" -> "a box, written `{ min = [x, y, z] max = [x, y, z] }`";
       case "POINT" -> "a position, written `[x, y, z]`";
@@ -398,7 +407,7 @@ public final class Explainer {
       case "LANGUAGE_VERSION" -> "the language version, `1`";
       case "STRING" -> "a string in quotes";
       case "SLOT" -> "the name of a slot, written as a word such as `left`";
-      case "NAME" -> "a name of this element, written as a word such as `deck`";
+      case "NAME" -> nameText(names) + ", written as a word such as `deck`";
       case "ADOPTION" -> "the word `in_place`";
       case "PROPERTIES" -> "a record of block properties, such as `{ facing = north }`";
       case "LOOK" -> "the word `top` or `iso`";

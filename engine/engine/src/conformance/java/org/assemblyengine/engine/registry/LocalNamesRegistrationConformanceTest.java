@@ -13,6 +13,8 @@ import java.util.Map;
 import java.util.stream.Stream;
 import org.assemblyengine.engine.language.LocalNameKinds;
 import org.assemblyengine.extension.api.ElementKind;
+import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.PartKind;
 import org.assemblyengine.extension.api.SettingsDeclaration;
@@ -45,6 +47,32 @@ class LocalNamesRegistrationConformanceTest {
         new PartKind(new Name("fitting"), declared.kinds().get("structure_type"), _ -> Map.of()));
 
     assertEquals(List.of(), List.copyOf(recorder.refused()));
+  }
+
+  @Test
+  void anUndefinedScopeIsRefusedBeforeADefaultIsChecked() {
+    var count = new Member(new Name("count"), Member.Type.INTEGER);
+    var main = Member.refersToName(new Name("main"), new Name("guide"));
+    var word = MemberPresentation.builder().defaultValue("north").build();
+    var presentation =
+        new MemberPresentation.Kind(List.of(count.withPresentation(word)), List.of());
+
+    // The default is one the kind would be refused for without the reference.
+    assertEquals(
+        List.of("invalid_member_default route.count"), refusals(presentation, List.of(count)));
+    assertEquals(List.of("undefined_scope route"), refusals(presentation, List.of(count, main)));
+  }
+
+  /// What a recorder refuses of one element kind, once registration ends.
+  private static List<String> refusals(MemberPresentation.Kind presentation, List<Member> members) {
+    var recorder = new Recorder("fixture");
+    recorder.elementKind(
+        new ElementKind(new Name("route"), members, List.of(), List.of(), _ -> List.of())
+            .withPresentation(presentation));
+    recorder.close();
+    return recorder.refused().stream()
+        .map(refusal -> refusal.cause().text() + " " + refusal.kind())
+        .toList();
   }
 
   private static List<Path> registrationCases() throws IOException {

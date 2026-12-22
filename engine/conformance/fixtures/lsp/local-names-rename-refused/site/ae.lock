@@ -1,0 +1,8 @@
+{
+  "components": {
+    "fixture.names": "sha256:3b0937721a126cfc83b693100163c6d2fb657ed2a20c5b545313accec0a942ba"
+  },
+  "libraries": {
+    "fixture.stock": "sha256:acd748ff88e1b6590567e4500a7bd888b227f2020b682878555fc5c109d73ec2"
+  }
+}

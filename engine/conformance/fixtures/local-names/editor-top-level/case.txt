@@ -1,0 +1,1 @@
+A member defines names of a scope beside a field, and a tie's `like` spells them as open values, which no query counts or changes. Rename is not offered on `top = gaff`, which nothing defines, and is refused for a new name that is only referred to, for an empty one and for one that starts with a digit. Verifies R-NAMES-13, R-NAMES-14, R-NAMES-15 and R-NAMES-16.

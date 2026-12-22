@@ -1,0 +1,8 @@
+This case verifies `R-LSP-174`, `R-LSP-175`, `R-LSP-176`, `R-LSP-177` and `R-NAMES-19`.
+
+The site locks a library whose design file defines and refers to a local name. In that file
+prepareRename answers null and rename is refused with code -32803.
+`frame.ae` is then open with a missing `}`, with a missing `]` and with an unfinished second block.
+In each, prepareRename answers null and rename is refused, although the word asked about is in a
+whole part of the file. A file that parses is renamed beside it, and `frame.ae` is renamed again
+once it parses.
