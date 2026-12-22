@@ -36,7 +36,10 @@ protection north_bore {
 
 A protection with `allows` therefore binds the plans of its own site. A plan made before the
 protection was added can still be applied, and another site on the same server is not bound by it.
-A box that must bind both needs a protection without the member.
+A plan made before a protection gained `allows` can also write in its box, even for an element the
+member does not name, once `ae plan` has written `.ae/protections.json` without the box: `ae apply`
+then neither publishes nor checks it. A box that must bind such plans or other sites needs a
+protection without the member.
 
 Because of `R-ALLOW-2`, a site stops binding when an element is deleted and a protection still names
 it. The finding is what tells the author that the protection was left behind.
