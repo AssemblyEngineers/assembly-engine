@@ -70,16 +70,16 @@ they do there, and with it which cells an element has. The answer can change in 
 `R-CARRY-6`. A cell of a span is carried when it lies in the box of a carrier that names the element
 and counts. A carrier counts when the element that returned it is another element, is in the plan and
 has a block of its own there: a cell it has by `R-CARRY-5` that holds a block other than air, or
-columns of a block other than air under a role its `owns` block keeps. Columns that stand set no
-cell, since their own blocks are ground, so such columns count whether or not they set a cell, even
-where the ground already fills their box. They do not count where the element sets blocks in their
-box and other elements replace every one. Once the replacing blocks stand, the columns stop on them
-and set no cell, which the plan cannot tell from columns that are built, so they count then. An
-element that only clears cells, by a guarded solid of air too, one whose `owns` block drops every
-part it builds and one whose every block another element replaces carry nothing, apart from what
-this rule says of columns. The cells of a span can be carried by several elements, each some of them,
-and a cell can be carried by more than one. The plan does not follow what a carrier stands on in
-turn, so two elements that carry each other both count.
+columns of a block other than air, under a role its `owns` block keeps, that set no cell. Columns
+that stand set none, since their own blocks are ground, so columns that set no cell count, even
+where the ground already fills their box. Columns that do set cells count only by those cells, so
+they do not count where other elements replace every one. Once the replacing blocks stand, the
+columns stop on them and set no cell, which the plan cannot tell from columns that are built, so
+they count then. An element that only clears cells, by a guarded solid of air too, one whose `owns`
+block drops every part it builds and one whose every block another element replaces carry nothing,
+apart from what this rule says of columns. The cells of a span can be carried by several elements,
+each some of them, and a cell can be carried by more than one. The plan does not follow what a
+carrier stands on in turn, so two elements that carry each other both count.
 
 `R-CARRY-7`. The spans of an element with one label are one stretch. For each label of an element
 under which some cell is not carried, the element has one finding of `AE4173` `uncarried`, placed at
