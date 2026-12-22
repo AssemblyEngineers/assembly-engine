@@ -50,6 +50,7 @@ bare, `null` for a null, and an index as an integer. The calls are:
 | `digest(<element>)` | The digest of the element's own members, as 64 lowercase hexadecimal digits |
 | `digestOf(<element>, <member>)` | The digest of the element a name in the member names, or the exception the call throws |
 | `digestOf(<element>, <member>, <index>)` | The same for the name at the index of a member of type `ELEMENTS` |
+| `dataFileDigest(<element>, <member>)` | The digest of the bytes of the file the member names, or the exception the call throws |
 
 The exception is named by its class, followed by `refused` when the engine refuses the element at
 that call. A lowerer's read can refuse the element. A rule or contributor read reports
@@ -69,6 +70,28 @@ The design test uses the engine's reader, binder and lowerer with
 the kinds registered in a test component, and compares the digests, the exceptions and the order of
 the lowerers with the case. It maps a registration case to registrations made through the engine's
 `Registry`.
+
+## The digest of a data file
+
+A solver records what it read, and its lowerer refuses the solved file once that has changed. For a
+data file that takes a digest of its bytes, which a lowerer has no way to work out inside the
+allow-list.
+
+`R-DIGEST-20`. `dataFileDigest(member)` gives the SHA-256 digest of exactly the bytes that
+`dataFile(member)` gives: the whole file for a member of kind `RAW`, and the solve payload for one of
+kind `SOLVED`. Each call gives a new read-only buffer at position 0 that holds 32 bytes.
+
+`R-DIGEST-21`. The digest covers nothing else. The path of the file, the element's other members and
+its name and kind change nothing, and `digest()` and `digestOf` cover what they covered without this
+read. It needs no declared read, because the file is the element's own.
+
+`R-DIGEST-22`. The read throws what `dataFile(member)` throws, for the same calls: a null name, a
+member of another type or one the kind does not declare, and a member the design left out.
+
+`R-DIGEST-23`. A lowerer, a rule, a report contributor and a solver that are given one element over
+one capture of the site read the same digest. The bytes are those the plan or the job captured, so a
+file that changes during a run changes no digest of that run, and an editor compile after the change
+reads the new one.
 
 ## Component loading cases
 
@@ -116,6 +139,8 @@ digest reads. Both use the jars materialized by `fixtureJars`.
 | `lower-self-cycle` | `R-DIGEST-14` | An element that reads its own name through a member gets `cycle` |
 | `lower-loop-unknown` | `R-DIGEST-13` | A loop through an element with `unknown_read` is no loop: the other element gets `dependency` |
 | `rule-and-contributor-reads` | `R-DIGEST-18` | A rule and a report contributor read the digests a lowerer would, and an absent member refuses nothing |
+| `file-digest-value` | `R-DIGEST-20`, `R-DIGEST-21`, `R-DIGEST-7` | The digest of a data file is the SHA-256 digest of its bytes, whatever its path and the element's other members are, and an empty file has one |
+| `file-digest-refused` | `R-DIGEST-22`, `R-DIGEST-23` | Each way the read is called wrongly throws the expected exception, and a rule and a report contributor read what a lowerer reads |
 | `register-digest-reads` | `R-DIGEST-16` | A digest read is accepted through required and optional element members and lists |
 | `register-not-element-member` | `R-DIGEST-16` | A digest read through another type or an undeclared member is refused |
 | `register-duplicate-read` | `R-DIGEST-17` | Two equal digest reads are refused as `duplicate_read` |
