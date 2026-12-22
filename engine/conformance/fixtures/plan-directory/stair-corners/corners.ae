@@ -1,0 +1,130 @@
+cells out_left {
+  box = { min = [1, 0, 11] max = [2, 0, 11] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = north }
+}
+
+cells out_left_front {
+  box = { min = [2, 0, 10] max = [2, 0, 10] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = west }
+}
+
+cells out_right {
+  box = { min = [5, 0, 11] max = [6, 0, 11] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = north }
+}
+
+cells out_right_front {
+  box = { min = [5, 0, 10] max = [5, 0, 10] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = east }
+}
+
+cells in_left {
+  box = { min = [11, 0, 10] max = [12, 0, 10] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = north }
+}
+
+cells in_left_back {
+  box = { min = [11, 0, 11] max = [11, 0, 11] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = west }
+}
+
+cells in_right {
+  box = { min = [13, 0, 10] max = [14, 0, 10] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = north }
+}
+
+cells in_right_back {
+  box = { min = [14, 0, 11] max = [14, 0, 11] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = east }
+}
+
+cells post {
+  box = { min = [10, 0, 10] max = [10, 0, 10] }
+  block = "minecraft:oak_fence"
+}
+
+cells high_out_left {
+  box = { min = [2, 0, 13] max = [3, 0, 13] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = south half = top }
+}
+
+cells high_out_left_front {
+  box = { min = [2, 0, 14] max = [2, 0, 14] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = east half = top }
+}
+
+cells high_out_right {
+  box = { min = [5, 0, 13] max = [6, 0, 13] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = south half = top }
+}
+
+cells high_out_right_front {
+  box = { min = [6, 0, 14] max = [6, 0, 14] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = west half = top }
+}
+
+cells high_in_left {
+  box = { min = [9, 0, 14] max = [10, 0, 14] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = south half = top }
+}
+
+cells high_in_left_back {
+  box = { min = [10, 0, 13] max = [10, 0, 13] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = east half = top }
+}
+
+cells high_in_right {
+  box = { min = [13, 0, 14] max = [14, 0, 14] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = south half = top }
+}
+
+cells high_in_right_back {
+  box = { min = [13, 0, 13] max = [13, 0, 13] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = west half = top }
+}
+
+cells beside_stored {
+  box = { min = [10, 0, 8] max = [10, 0, 8] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = east }
+}
+
+cells known {
+  box = { min = [12, 0, 3] max = [12, 0, 3] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = east }
+}
+
+cells known_back {
+  box = { min = [11, 0, 3] max = [11, 0, 3] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = north }
+}
+
+cells edge {
+  box = { min = [15, 0, 3] max = [15, 0, 3] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = east }
+}
+
+cells edge_back {
+  box = { min = [14, 0, 3] max = [14, 0, 3] }
+  block = "minecraft:oak_stairs"
+  properties = { facing = north }
+}

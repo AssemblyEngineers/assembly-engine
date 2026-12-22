@@ -2184,6 +2184,15 @@
       ],
       "compiler": "release25"
     },
+    "plan-directory/neighbor-states/fixture.neighbors": {
+      "sources": [
+        "engine/conformance/jar-inputs/plan-directory/neighbor-states/fixture.neighbors"
+      ],
+      "classpath": [
+        "extension-api"
+      ],
+      "compiler": "release25"
+    },
     "lowering/masked/engine/fixture.masks": {
       "sources": [
         "engine/conformance/fixtures/lowering/masked/sources/fixture.masks"
@@ -24827,6 +24836,77 @@
       ],
       "comment": ""
     },
+    "plan-directory/neighbor-states/fixture.neighbors/c27498310772": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/plan-directory/neighbor-states/fixture.neighbors/component.json"
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/neighbors/Entry.class",
+          "data": {
+            "class": {
+              "unit": "plan-directory/neighbor-states/fixture.neighbors",
+              "path": "fixture/neighbors/Entry.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "families.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/plan-directory/neighbor-states/fixture.neighbors/families.json"
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        }
+      ],
+      "comment": ""
+    },
     "lowering/masked/fixture.masks/58c04d282b2c": {
       "entries": [
         {
@@ -32134,6 +32214,18 @@
       "case": "plan/doorway-ground-read",
       "archive": "lowering/base/fixture.joins/8d4d3abaa239",
       "sha256": "8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f"
+    },
+    {
+      "path": "plan-directory/covered-walls/.ae/components/c27498310772d3562fee887cc3fc222ea96da484c462b34efb1e35e7af1324de.jar",
+      "case": "plan-directory/covered-walls",
+      "archive": "plan-directory/neighbor-states/fixture.neighbors/c27498310772",
+      "sha256": "c27498310772d3562fee887cc3fc222ea96da484c462b34efb1e35e7af1324de"
+    },
+    {
+      "path": "plan-directory/stair-corners/.ae/components/c27498310772d3562fee887cc3fc222ea96da484c462b34efb1e35e7af1324de.jar",
+      "case": "plan-directory/stair-corners",
+      "archive": "plan-directory/neighbor-states/fixture.neighbors/c27498310772",
+      "sha256": "c27498310772d3562fee887cc3fc222ea96da484c462b34efb1e35e7af1324de"
     },
     {
       "path": "lowering/base/site/.ae/components/762b97669624aa73da5323ff7c489f6a9824c19ab6e5c53b8fa0f00891ad3bef.jar",

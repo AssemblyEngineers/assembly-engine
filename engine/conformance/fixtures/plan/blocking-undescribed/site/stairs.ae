@@ -1,0 +1,10 @@
+cells bare {
+  box = { min = [2, 0, 12] max = [2, 0, 12] }
+  block = "minecraft:oak_stairs"
+}
+
+cells written {
+  box = { min = [4, 0, 12] max = [4, 0, 12] }
+  block = "minecraft:oak_stairs"
+  properties = { shape = straight }
+}

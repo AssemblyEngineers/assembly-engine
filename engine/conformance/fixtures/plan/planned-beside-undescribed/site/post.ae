@@ -1,0 +1,4 @@
+cells post {
+  box = { min = [8, 0, 8] max = [8, 0, 8] }
+  block = "minecraft:oak_fence"
+}

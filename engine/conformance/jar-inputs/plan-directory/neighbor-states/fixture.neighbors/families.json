@@ -1,0 +1,29 @@
+{
+  "minecraft:cobblestone_wall": {
+    "connections": {
+      "east": {"connected": "low", "covered": "tall", "direction": "east", "neighbors": [{"block": "minecraft:cobblestone_wall"}, {"sturdy": "west"}], "unconnected": "none"},
+      "north": {"connected": "low", "covered": "tall", "direction": "north", "neighbors": [{"block": "minecraft:cobblestone_wall"}, {"sturdy": "south"}], "unconnected": "none"},
+      "south": {"connected": "low", "covered": "tall", "direction": "south", "neighbors": [{"block": "minecraft:cobblestone_wall"}, {"sturdy": "north"}], "unconnected": "none"},
+      "west": {"connected": "low", "covered": "tall", "direction": "west", "neighbors": [{"block": "minecraft:cobblestone_wall"}, {"sturdy": "east"}], "unconnected": "none"}
+    },
+    "mask": {"fields": [], "properties": ["east", "north", "south", "west"], "transition": []},
+    "post": {"lowered": "false", "property": "up", "raised": "true"}
+  },
+  "minecraft:oak_fence": {
+    "connections": {
+      "east": {"connected": "true", "direction": "east", "neighbors": [{"block": "minecraft:oak_fence"}, {"sturdy": "west"}], "unconnected": "false"},
+      "north": {"connected": "true", "direction": "north", "neighbors": [{"block": "minecraft:oak_fence"}, {"sturdy": "south"}], "unconnected": "false"},
+      "south": {"connected": "true", "direction": "south", "neighbors": [{"block": "minecraft:oak_fence"}, {"sturdy": "north"}], "unconnected": "false"},
+      "west": {"connected": "true", "direction": "west", "neighbors": [{"block": "minecraft:oak_fence"}, {"sturdy": "east"}], "unconnected": "false"}
+    },
+    "mask": {"fields": [], "properties": ["east", "north", "south", "west"], "transition": []}
+  },
+  "minecraft:oak_stairs": {
+    "corner": {"facing": "facing", "half": "half", "inner_left": "inner_left", "inner_right": "inner_right", "outer_left": "outer_left", "outer_right": "outer_right", "property": "shape", "straight": "straight"},
+    "mask": {"fields": [], "properties": ["shape"], "transition": []}
+  },
+  "minecraft:torch": {
+    "mask": {"fields": [], "properties": [], "transition": []},
+    "raises_post": true
+  }
+}

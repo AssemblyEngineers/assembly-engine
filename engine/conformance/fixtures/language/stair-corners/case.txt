@@ -1,0 +1,6 @@
+valid
+Runs of oak stairs that turn corners, in both halves, a fence beside one of them, a stair beside
+one that the stored snapshot holds and stairs at the edge of the chunk. Each element writes the
+facing of its stairs, and the half where it is not the bottom, and no shape. Every file is already
+in canonical form, so formatting leaves it unchanged. Verifies `R-LANG-12`, `R-LANG-22`,
+`R-LANG-24`.
