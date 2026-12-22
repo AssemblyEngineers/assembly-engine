@@ -255,6 +255,10 @@ class FormatterTest {
         "section s {\n  deep = { rows = [\"ab\"] }\n}\n",
         formatted("k.aekit", "section s { deep = { rows = [\"ab\"] } }"));
     assertEquals("section s {\n  rows = []\n}\n", formatted("k.aekit", "section s { rows = [] }"));
+    // A nested record that takes several lines is still no section.
+    assertEquals(
+        "section s {\n  deep = {\n    # c\n    rows = [\"ab\", \"cd\"]\n  }\n}\n",
+        formatted("k.aekit", "section s { deep = { # c\nrows = [\"ab\",\"cd\"] } }"));
   }
 
   @Test
