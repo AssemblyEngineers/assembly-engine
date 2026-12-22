@@ -83,16 +83,19 @@ was, and its reports keep their bytes. One that reads `replaced` declares extens
 later.
 
 `R-REPORT-10`. `replaced` holds each cell the plan writes for the element: every cell of `planned`,
-and each cell of air or earth the element writes that has no owner, which `planned` leaves out. A
+and each cell of air that a clear or an `EARTH` part of the element writes, which no element owns and
+`planned` leaves out. An `EARTH` part of any other block owns its cells, so they are in both. A
 cell two elements co-own is in the `replaced` of both. A cell that is already in place, one the
-element lost to another element and one only another element writes are in neither.
+element lost to another element and one only another element writes are in neither. Of two elements
+that clear one cell, the first by name writes it.
 
 `R-REPORT-11`. The content of a cell of `replaced` is the block and the properties the plan's
 snapshot gives it, before anything is written. Air is a block like any other. A block entity's
 payload is left out, as it is in `planned`. The world as it is while the plan is made is not read.
 
 `R-REPORT-12`. Which elements a contributor is called for stays as it was: those with a cell in
-`planned`. An element whose only writes have no owner gets no report.
+`planned`. An element whose only writes have no owner gets no report, so what it clears is in no
+report, and neither is a cell it clears before another element that has one.
 
 `R-REPORT-13`. A component reads one property of a cell's state with `BlockState.property`, and gets
 the value it passed when the state does not hold that property. This is how a contributor counts
@@ -102,4 +105,5 @@ A case of the plan fixtures names the `base` site as its `base.txt`, adds its de
 plans it against the snapshot `bda5` and the registry dump `505d`. A case of the render fixtures
 names the `planned` site. The plan cases `report-replaced-water` (`R-REPORT-9` to `R-REPORT-11`
 and `R-REPORT-13`) and `report-replaced-none` (`R-REPORT-10` to `R-REPORT-12`) name the `piers`
-site instead, and plan it against the snapshot `5871` and the registry dump `4b69`.
+site instead, and plan it against the snapshot `5871` and the registry dump `4b69`. No case has a
+write without an owner. `ExtensionReportsTest` of the engine shows those.

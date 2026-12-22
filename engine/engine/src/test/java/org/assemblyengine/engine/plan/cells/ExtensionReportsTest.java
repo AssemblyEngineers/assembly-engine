@@ -848,19 +848,23 @@ class ExtensionReportsTest {
     return new Registry("1.20.1", Map.of("minecraft", "1.20.1", "test", "1"), blocks);
   }
 
-  // The element with one more set cell that no element owns, as a clear and an `EARTH` part are.
-  private static Lowered.Composed withUnowned(
-      Lowered.Composed element, Position at, String block, Lowered.Standing standing) {
-    var cells = new TreeMap<Position, Lowered.SetCell>(Coordinates.BOTTOM_UP);
-    cells.putAll(element.cells());
-    cells.put(
-        at, new Lowered.SetCell(block, Map.of(), Optional.empty(), standing, Optional.empty()));
-
-    return PlanData.composed(element.element(), cells, false);
+  // The element with one more set cell of air that no element owns, as a clear and the air of an
+  // `EARTH` part are.
+  private static Lowered.Composed withClear(Lowered.Composed element, Position at) {
+    return with(
+        element,
+        at,
+        new Lowered.SetCell(
+            "minecraft:air", Map.of(), Optional.empty(), Lowered.Standing.AIR, Optional.empty()));
   }
 
-  private static Lowered.Composed withClear(Lowered.Composed element, Position at) {
-    return withUnowned(element, at, "minecraft:air", Lowered.Standing.AIR);
+  private static Lowered.Composed with(
+      Lowered.Composed element, Position at, Lowered.SetCell cell) {
+    var cells = new TreeMap<Position, Lowered.SetCell>(Coordinates.BOTTOM_UP);
+    cells.putAll(element.cells());
+    cells.put(at, cell);
+
+    return PlanData.composed(element.element(), cells, false);
   }
 
   /// What the two facets of one call hold.
@@ -945,14 +949,20 @@ class ExtensionReportsTest {
   }
 
   @Test
-  void replacedHoldsAnUnownedEarthCellThatPlannedLeavesOut() {
-    var own = new Position(2, 1, 5);
-    var bank = withUnowned(element("a", "shelf", own), WATER_AT, DIRT, Lowered.Standing.FIRM_EARTH);
+  void aFillOfEarthIsInBothFacets() {
+    var fill =
+        new Lowered.SetCell(
+            DIRT,
+            Map.of(),
+            Optional.of(
+                new PlanCell.Owner("a", new PlanCell.Role("reports:earth", "earth", false))),
+            Lowered.Standing.FIRM_EARTH,
+            Optional.empty());
 
-    var seen = seenOverPool(bank).get("a");
+    var seen = seenOverPool(with(element("a", "shelf"), WATER_AT, fill)).get("a");
 
-    assertEquals(Map.of(own, PLANNED_DIRT), seen.planned());
-    assertEquals(Map.of(WATER_AT, SOURCE_WATER, own, OPEN_AIR), seen.replaced());
+    assertEquals(Map.of(WATER_AT, PLANNED_DIRT), seen.planned());
+    assertEquals(Map.of(WATER_AT, SOURCE_WATER), seen.replaced());
   }
 
   @Test

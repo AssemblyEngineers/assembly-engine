@@ -859,8 +859,8 @@ public final class CellPlanner {
   /// The two facets a contributor reads for one element.
   ///
   /// @param planned the cells the element owns or co-owns, each with what the plan writes there
-  /// @param replaced the cells the plan writes for the element, its unowned air and earth included,
-  ///   each with what the snapshot holds there
+  /// @param replaced the cells the plan writes for the element, its unowned air included, each with
+  ///   what the snapshot holds there
   private record Reported(ReportFacet planned, ReportFacet replaced) {}
 
   /// Reads an element's facets from the writes of a round. A write no element owns belongs to the
