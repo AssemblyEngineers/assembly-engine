@@ -364,6 +364,6 @@ the case names.
 | `kit-unturnable-section` | A `wall` sweeps a block that cannot be turned along a leg that runs south, so its lowerer's section is refused and the element gets `AE3003` `refused` | `R-KIT-33` |
 | `kit-unturnable-part` | A part with a block that cannot be turned is stamped facing south and gets `AE3003` `undeclared_direction` | `R-KIT-30` |
 | `kit-broken` | A kit member names a kit with a finding, so no lowerer runs and the member gets `AE2340` `unreadable_kit` | `R-KIT-23`, `R-KIT-25`, `R-KIT-26` |
-| `kit-not-a-kit` | A kit member names a data file whose path does not end in `.aekit`, though it holds a kit | `R-KIT-25` |
+| `kit-not-a-kit` | Kit members name a data file whose path does not end in `.aekit`, though it holds a kit, such a path of a library, and a malformed path that does not end in `.aekit` either. The first two get `AE2340` `not_a_kit` and the third `malformed_path` | `R-KIT-25` |
 | `composed-merged` | The `slab` elements `aa` and `bb` set the north and the east of a fence in one cell as overlays, which merge: `aa` owns the merged fence and `bb` co-owns it. The `echo` element `ra` reads the overlay facet of `aa` and gets the merged fence, and `rb`, which reads that of `bb`, gets an empty facet | `R-LOWER-310`, `R-READ-34`, `R-READ-35` |
 | `composed-refused` | The `slab` element `mm` refuses its `role` of 9, and the `echo` element `ec` reads its composed facet. `mm` gets `refused`, and `ec` is not ready and gets `dependency` | `R-READ-36` |

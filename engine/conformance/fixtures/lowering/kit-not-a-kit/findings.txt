@@ -1,1 +1,3 @@
 AE2340 not_a_kit kits.ae 2:9 kits/notes.txt
+AE2340 not_a_kit kits.ae 15:9 fixture.lamps:kits/notes.txt
+AE2340 malformed_path kits.ae 28:9 Kits/notes.txt
