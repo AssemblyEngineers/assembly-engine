@@ -1,0 +1,1 @@
+A part has the name of the painted section and stands before it. The section's row is edited and the part keeps its text. Verifies `R-GRID-8` and `R-GRID-11`.
