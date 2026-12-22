@@ -1,0 +1,4 @@
+AE2490 no_names guarded.ae 3:12
+AE2490 duplicate_name guarded.ae 8:26
+AE2490 unknown_element guarded.ae 13:20
+AE2490 unknown_element guarded.ae 13:26

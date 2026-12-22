@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -31,6 +32,7 @@ final class Sites {
     var extensions = new ArrayList<Site.Extension>();
     var protections = new ArrayList<Box>();
     var namedProtections = new TreeMap<String, Box>(CodePointOrder.INSTANCE);
+    var allows = new TreeMap<String, Set<String>>(CodePointOrder.INSTANCE);
     var roles = new TreeMap<String, Set<String>>(CodePointOrder.INSTANCE);
     var read = new ArrayList<Site.ModelFile>();
     var downgrades = new ArrayList<Site.Downgrade>();
@@ -61,7 +63,7 @@ final class Sites {
           case BoundFile.Classified.Kernel kernel -> {
             switch (kernel.kind()) {
               case PROTECTION -> {
-                Box box = members.get(Language.BOX).box();
+                Box box = protection(name, members, allows);
                 protections.add(box);
                 namedProtections.put(name, box);
               }
@@ -98,7 +100,8 @@ final class Sites {
 
     elements.sort(Comparator.comparing(Site.Element::name, CodePointOrder.INSTANCE));
     extensions.sort(Comparator.comparing(Site.Extension::name, CodePointOrder.INSTANCE));
-    // In a site that passes form checks the boxes are disjoint, so this order is total.
+    // In a site that passes form checks the boxes without `allows` are disjoint, so their order is
+    // total. Boxes that share a lowest corner keep the order of their files, which is stable.
     protections.sort(Comparator.comparing(Box::min, Coordinates.BOTTOM_UP));
 
     return new Site(
@@ -113,7 +116,18 @@ final class Sites {
         downgrades,
         views,
         settings,
-        namedProtections);
+        namedProtections,
+        allows);
+  }
+
+  /// The box of a `protection` block, keeping what its `allows` member holds when it has one. A
+  /// block without the member has no entry, which is what makes its box one a server is told of.
+  private static Box protection(String name, Members members, Map<String, Set<String>> allows) {
+    if (members.has(Language.ALLOWS)) {
+      allows.put(name, sorted(members.get(Language.ALLOWS).elements()));
+    }
+
+    return members.get(Language.BOX).box();
   }
 
   /// The downgrade a `downgrade` block makes, which is placed at its `code` value.
@@ -122,10 +136,10 @@ final class Sites {
     return new Site.Downgrade(element, code.text(), members.get(Language.REASON).text(), code.at());
   }
 
-  /// The roles in code point order.
-  private static Set<String> sorted(List<String> roles) {
+  /// The roles or element names of a list in code point order.
+  private static Set<String> sorted(List<String> names) {
     var sorted = new TreeSet<String>(CodePointOrder.INSTANCE);
-    sorted.addAll(roles);
+    sorted.addAll(names);
 
     return sorted;
   }

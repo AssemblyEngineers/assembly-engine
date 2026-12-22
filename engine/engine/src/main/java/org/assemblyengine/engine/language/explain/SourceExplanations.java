@@ -877,6 +877,44 @@ final class SourceExplanations {
             + " `.ae/components/`. If you did not mean to use it, remove it from `uses`.");
   }
 
+  /// `AE2490`: a name in `allows` that no element has. The finding names the protection, so the
+  /// name at fault is read from the token the finding is at.
+  static void allowedElement(Explainer explainer, Draft draft, Located at) {
+    if (draft.finding().cause() != Cause.UNKNOWN_ELEMENT
+        || at.block().isEmpty()
+        || at.token().isEmpty()) return;
+    Token token = at.token().orElseThrow();
+    String name = token.spelling();
+    String block = Explainer.label(at.block().orElseThrow());
+    Optional<String> near = Near.single(name, explainer.declarations().keySet());
+    draft
+        .summary(
+            block
+                + " lets `"
+                + name
+                + "` through, but no design file declares an element of that name.")
+        .fact("element", name);
+    if (near.isPresent()) {
+      String fixed = near.orElseThrow();
+      draft
+          .summary(
+              block
+                  + " lets `"
+                  + name
+                  + "` through, which no design file declares. Did you mean `"
+                  + fixed
+                  + "`?")
+          .fix(
+              new Explanation.Fix(
+                  "Change `" + name + "` to `" + fixed + "`",
+                  "The element `" + fixed + "` may write in the protection's box.",
+                  List.of(
+                      new Explanation.Edit(
+                          Explainer.range(at.path(), token.start(), token.end()), fixed)),
+                  true));
+    }
+  }
+
   /// `AE2320` and `AE2470`: an `owns` or `downgrade` block that names no element.
   static void namedElement(Explainer explainer, Draft draft, Located at) {
     if (draft.finding().cause() != Cause.UNKNOWN_ELEMENT) return;

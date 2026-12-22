@@ -23,6 +23,9 @@ public final class Language {
   /// The member of a `cells`, `protection` or `view` block that gives its box.
   static final String BOX = "box";
 
+  /// The optional member of a `protection` block that names the elements that may write in its box.
+  static final String ALLOWS = "allows";
+
   /// The member of a `cells` block that names the block that fills the box.
   static final String BLOCK = "block";
 

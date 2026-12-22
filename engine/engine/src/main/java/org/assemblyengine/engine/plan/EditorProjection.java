@@ -257,7 +257,11 @@ final class EditorProjection {
                     .equals(Set.copyOf(bound.protections()))
             ? Optional.of(
                 new EditorResult.SiteConstraints(
-                    box(bound.bounds()), protections, world(selection), registry(selection)))
+                    box(bound.bounds()),
+                    protections,
+                    world(selection),
+                    registry(selection),
+                    bound.allows()))
             : Optional.empty();
     return new EditorResult.AuthoringCapture(files, paths, own, named, constraints, texts);
   }

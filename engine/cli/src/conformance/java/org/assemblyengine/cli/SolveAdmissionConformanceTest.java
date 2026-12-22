@@ -219,7 +219,7 @@ class SolveAdmissionConformanceTest {
       assertEquals(
           Fingerprint.of(proposed).text(), operation.path("solutionFingerprint").asString());
       assertArrayEquals(
-          envelope(9), proposed, "the worker reads old data and replaces its stale context");
+          written(9), proposed, "the worker reads old data and replaces its stale context");
       assertArrayEquals(
           envelope(8),
           org.assemblyengine.engine.language.TestSites.reservedBytes(
@@ -322,12 +322,24 @@ class SolveAdmissionConformanceTest {
     return "[" + String.join(", ", names) + "]";
   }
 
-  /// Framing is real; the two canonical contexts differ only by the saved bounds.
+  /// Framing is real; two saved files differ only by the saved bounds. Their contexts list the
+  /// protections, as every context once did.
   private static byte[] envelope(int maxX) {
+    return envelope(maxX, ",\"protections\":[]");
+  }
+
+  /// What the worker writes, whose solver never asks for the protections.
+  private static byte[] written(int maxX) {
+    return envelope(maxX, "");
+  }
+
+  private static byte[] envelope(int maxX, String protections) {
     String context =
         "{\"bounds\":[[0,0,0],["
             + maxX
-            + ",9,9]],\"groups\":[],\"member\":\"answer\",\"protections\":[]}";
+            + ",9,9]],\"groups\":[],\"member\":\"answer\""
+            + protections
+            + "}";
     return Engine.solvedEnvelope(context.getBytes(StandardCharsets.UTF_8), new byte[] {42});
   }
 

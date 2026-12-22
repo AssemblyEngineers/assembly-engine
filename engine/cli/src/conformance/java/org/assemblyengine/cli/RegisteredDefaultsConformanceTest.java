@@ -319,7 +319,6 @@ class RegisteredDefaultsConformanceTest {
             + groups
             + ",\"member\":\"answer\""
             + memberDefaults
-            + ",\"protections\":[]"
             + settingDefaults
             + "}";
     var payload = ByteBuffer.allocate(values.length * Long.BYTES);

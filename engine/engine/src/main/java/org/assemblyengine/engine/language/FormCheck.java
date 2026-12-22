@@ -10,12 +10,18 @@ import org.assemblyengine.engine.space.Boxes;
 import org.assemblyengine.extension.api.space.Box;
 
 /// The form stage as far as the language goes: every `cells` element's box and every view's box
-/// lies inside the site's bounds, and no two protections share a cell. It checks no member of an
-/// extension element. It runs only on a site that bound without a finding, so every box it reads is
-/// one binding accepted.
+/// lies inside the site's bounds, and two protections share a cell only when both have `allows`. It
+/// checks no member of an extension element. It runs only on a site that bound without a finding,
+/// so every box it reads is one binding accepted.
 final class FormCheck {
-  /// The `box` member of a protection block, and where its name is.
-  private record Guarded(Box box, Place place) {}
+  /// The `box` member of a protection block, where its name is, and whether it has `allows`.
+  private record Guarded(Box box, Place place, boolean allows) {
+    /// Only the protections without `allows` are published as one list of disjoint boxes, so two
+    /// that both have it may share cells.
+    private boolean clashesWith(Guarded other) {
+      return !(allows && other.allows) && Boxes.overlaps(box, other.box);
+    }
+  }
 
   private FormCheck() {}
 
@@ -37,7 +43,8 @@ final class FormCheck {
         BoundFile.Accepted member = kernel.members().get(Language.BOX);
         if (kernel.kind() == BuiltIn.PROTECTION) {
           // A protection writes no cell, so the bounds do not limit it.
-          protections.add(new Guarded(member.box(), member.name()));
+          boolean allows = kernel.members().has(Language.ALLOWS);
+          protections.add(new Guarded(member.box(), member.name(), allows));
         } else if (!Boxes.contains(site.bounds(), member.box())) {
           // A view writes no cell either, but its box frames the scene `ae render` reads, which
           // the bounds keep no larger than a plan's own.
@@ -52,7 +59,7 @@ final class FormCheck {
       Guarded protection = protections.get(i);
       boolean shares = false;
       for (int j = 0; j < protections.size() && !shares; j++) {
-        shares = j != i && Boxes.overlaps(protections.get(j).box(), protection.box());
+        shares = j != i && protection.clashesWith(protections.get(j));
       }
       if (shares) {
         findings.add(

@@ -9,11 +9,13 @@ import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.world.Coordinates;
 
 /// A site that compiled without a finding: the name of its `site` block, the dimension it is in,
 /// its bounds, its `cells` elements, its extension elements, the boxes of its protections, the
@@ -27,8 +29,8 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param bounds the cells the site may write
 /// @param elements the `cells` elements of the design files, in code point order of their names
 /// @param extensions the extension elements of the design files, in code point order of their names
-/// @param protections the boxes of the design files' `protection` blocks, which share no cell, in
-///   ascending order of their `min` corner's y, then z, then x
+/// @param protections the boxes of the design files' `protection` blocks, two of which share a cell
+///   only when both have `allows`, in ascending order of their `min` corner's y, then z, then x
 /// @param files the files the site reads, in code point order of their paths
 /// @param roles the roles each element's `owns` block lists, by the element's name, for each
 ///   element that has one
@@ -38,6 +40,9 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param settings the site's `settings` blocks, by the name of the group each is for, in code
 ///   point order; a group the site writes no block for has none
 /// @param namedProtections the protection boxes by name, in code point order
+/// @param allows the elements each protection's `allows` names, by the protection's name, for each
+///   protection that has the member; a site that has any names every protection in
+///   `namedProtections`
 public record Site(
     String name,
     String dimension,
@@ -50,7 +55,8 @@ public record Site(
     List<Downgrade> downgrades,
     List<View> views,
     Map<String, Settings> settings,
-    Map<String, Box> namedProtections) {
+    Map<String, Box> namedProtections,
+    Map<String, Set<String>> allows) {
   private static final String UNNAMED = "site";
 
   /// A site constructed without named protection information.
@@ -78,6 +84,7 @@ public record Site(
         downgrades,
         views,
         settings,
+        Map.of(),
         Map.of());
   }
 
@@ -153,8 +160,8 @@ public record Site(
         List.of());
   }
 
-  /// Copies the elements, the protections, the files, the roles, the downgrades, the views and the
-  /// settings.
+  /// Copies the elements, the protections, the files, the roles, the downgrades, the views, the
+  /// settings and what the protections allow.
   public Site {
     var byProtection = new TreeMap<String, Box>(CodePointOrder.INSTANCE);
     byProtection.putAll(namedProtections);
@@ -178,13 +185,46 @@ public record Site(
                     .thenComparing(Downgrade::code, CodePointOrder.INSTANCE))
             .toList();
 
+    roles = sortedSets(roles);
+    allows = sortedSets(allows);
+  }
+
+  /// Copies a map of sets so that its keys and each set iterate in code point order.
+  private static SortedMap<String, Set<String>> sortedSets(Map<String, Set<String>> sets) {
     var sorted = new TreeMap<String, Set<String>>(CodePointOrder.INSTANCE);
-    for (var entry : roles.entrySet()) {
+    for (var entry : sets.entrySet()) {
       var copy = new TreeSet<String>(CodePointOrder.INSTANCE);
       copy.addAll(entry.getValue());
       sorted.put(entry.getKey(), Collections.unmodifiableSortedSet(copy));
     }
-    roles = Collections.unmodifiableSortedMap(sorted);
+
+    return Collections.unmodifiableSortedMap(sorted);
+  }
+
+  /// The boxes that hold an element out of a plan: those of every protection whose `allows` does
+  /// not name it.
+  ///
+  /// @param element the element's name
+  public List<Box> protectionsAgainst(String element) {
+    return allows.isEmpty()
+        ? protections
+        : protectionsExcept(name -> allows.getOrDefault(name, Set.of()).contains(element));
+  }
+
+  /// The boxes of the protections without `allows`, which are the ones a server is told of. It
+  /// cannot tell which element a cell belongs to, so it would refuse an allowed element's cells.
+  public List<Box> publishedProtections() {
+    return allows.isEmpty() ? protections : protectionsExcept(allows::containsKey);
+  }
+
+  /// The boxes of the named protections that a test does not leave out, in the order of
+  /// `protections`.
+  private List<Box> protectionsExcept(Predicate<String> leftOut) {
+    return namedProtections.entrySet().stream()
+        .filter(protection -> !leftOut.test(protection.getKey()))
+        .map(Map.Entry::getValue)
+        .sorted(Comparator.comparing(Box::min, Coordinates.BOTTOM_UP))
+        .toList();
   }
 
   /// Whether an element composes a role: it has no `owns` block, or its block lists the role.

@@ -36,6 +36,7 @@ public enum Code {
   RESERVED_PATH_SPELLING("AE2343", "Reserved path spelling is invalid: {name}."),
   DOWNGRADE("AE2470", "The downgrade for {name} cannot be used: {cause}."),
   VIEW("AE2480", "The view {name} cannot be declared: {cause}."),
+  PROTECTION("AE2490", "The protection {name} cannot be used: {cause}."),
   CHOICE("AE2500", "The value of {member} is not one of its choices: {cause}."),
   SETTINGS_BLOCK("AE2510", "The settings block {name} cannot be used: {cause}."),
   LOCAL_NAME("AE2520", "The name {name} cannot be used in this element: {cause}."),

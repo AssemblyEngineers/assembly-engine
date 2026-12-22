@@ -19,6 +19,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.Element;
+import org.assemblyengine.engine.editor.EditorResult.ProtectionsRead;
 import org.assemblyengine.engine.editor.EditorResult.SolvedBinding;
 import org.assemblyengine.engine.editor.EditorResult.Value;
 import org.assemblyengine.engine.language.syntax.Numbers;
@@ -33,18 +34,26 @@ public final class SolvedContext {
 
   private SolvedContext() {}
 
-  /// Encodes the effective settings and constraints for one solved member.
+  /// Encodes the effective settings and constraints for one solved member, as a solve records them
+  /// when it asked for the protections and observed nothing else.
   public static byte[] of(SolvedBinding binding, String element, String member) {
-    return CanonicalJson.write(object(binding, ownComponents(scope(binding, element)), member));
+    return of(binding, element, member, new JsonObject(Map.of()), ProtectionsRead.ASKED);
   }
 
-  /// Adds the input observations, preserving evidence of an empty set of fallback lookups.
+  /// Adds the input observations, preserving evidence of an empty set of fallback lookups. The
+  /// protections are such an input: a solve that never asked for them records none, so that a
+  /// protection added later cannot make it stale.
   public static byte[] of(
-      SolvedBinding binding, String element, String member, JsonObject observed) {
+      SolvedBinding binding,
+      String element,
+      String member,
+      JsonObject observed,
+      ProtectionsRead protectionsRead) {
     var base = object(binding, ownComponents(scope(binding, element)), member);
-    if (observed.members().isEmpty()) return CanonicalJson.write(base);
-
     var fields = new LinkedHashMap<>(base.members());
+    if (protectionsRead == ProtectionsRead.ASKED) {
+      fields.put("protections", protections(binding.constraints(), element));
+    }
     fields.putAll(observed.members());
     if (observed.members().get("settingDefaults") instanceof JsonArray(var rows)
         && rows.isEmpty()
@@ -60,18 +69,23 @@ public final class SolvedContext {
     if (!stored.worldMatches()) return false;
     var scope = scope(binding, element);
     var own = ownComponents(scope);
-    return stored.constraints().equals(object(binding, own, member))
+    var current = new LinkedHashMap<>(object(binding, own, member).members());
+    // A context without the rows is from a solve that never asked for them.
+    if (stored.constraints().members().containsKey("protections")) {
+      current.put("protections", protections(binding.constraints(), element));
+    }
+    return stored.constraints().equals(new JsonObject(current))
         && stored.memberDefaultsMatch(binding.metadata(), scope)
         && stored.settingDefaultsMatch(binding.metadata(), own)
         && stored.areas().map(areas -> areas.matches(binding, element)).orElse(true)
         && stored.areaIntersectionsMatch(binding, element);
   }
 
-  /// Constructs the constraints shared by all context shapes.
+  /// Constructs the constraints shared by all context shapes. The protections are not among them,
+  /// since a context holds them only for a solve that asked.
   private static JsonObject object(SolvedBinding binding, Set<String> own, String member) {
     var constraints = binding.constraints();
     var groups = groups(binding, own);
-    var protections = protections(constraints);
     return new JsonObject(
         Map.of(
             "bounds",
@@ -79,9 +93,7 @@ public final class SolvedContext {
             "groups",
             groups,
             "member",
-            new JsonString(member),
-            "protections",
-            protections));
+            new JsonString(member)));
   }
 
   /// Resolves a kind by both names, since components can declare the same local kind name.
@@ -207,13 +219,13 @@ public final class SolvedContext {
     }
   }
 
+  /// The rows of the protections that hold the element out, which are those its solver is given.
   /// Protection names are part of the context, so equal boxes under different names differ.
-  private static JsonArray protections(EditorResult.SiteConstraints constraints) {
-    var protections = new TreeMap<String, EditorResult.Box>(CodePointOrder.INSTANCE);
-    protections.putAll(constraints.protections());
+  private static JsonArray protections(EditorResult.SiteConstraints constraints, String element) {
     var boxes = new ArrayList<JsonValue>();
-    protections.forEach(
-        (name, box) -> boxes.add(new JsonArray(List.of(new JsonString(name), box(box)))));
+    constraints
+        .against(element)
+        .forEach((name, box) -> boxes.add(new JsonArray(List.of(new JsonString(name), box(box)))));
     return new JsonArray(boxes);
   }
 

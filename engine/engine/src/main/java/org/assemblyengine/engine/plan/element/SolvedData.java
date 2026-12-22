@@ -128,10 +128,13 @@ public final class SolvedData {
 
   /// The binding constraints share wire order with the optional lowering and member lookup
   /// evidence.
+  ///
+  /// @param tail the token after the last of them, since the last can be left out
   private record BoundConstraints(
       JsonObject constraints,
       Optional<Predicate<CapturedWorld>> loweredBlocks,
-      Optional<MemberDefaultObservations.Replay> memberDefaults) {}
+      Optional<MemberDefaultObservations.Replay> memberDefaults,
+      Token tail) {}
 
   /// Releases decoded registry and physical observations after replay, keeping only their verdict.
   private record Header(
@@ -240,7 +243,7 @@ public final class SolvedData {
 
       var candidates = new LinkedHashMap<SettingDefaults.Key, SettingDefaults.Candidate>();
       var bound = boundConstraints(input, candidates);
-      Token tail = input.next();
+      Token tail = bound.tail();
       Optional<Map<SettingDefaults.Key, JsonValue>> defaults = Optional.empty();
       if (tail == Token.KEY && input.string().equals("settingDefaults")) {
         defaults = Optional.of(SettingDefaults.read(input, candidates));
@@ -290,28 +293,25 @@ public final class SolvedData {
     field(input, "member", Token.STRING);
     JsonValue member = input.value();
     name(member);
-    require(input, Token.KEY);
+    Token tail = input.next();
     Optional<MemberDefaultObservations.Replay> memberDefaults = Optional.empty();
-    if (input.string().equals("memberDefaults")) {
+    if (tail == Token.KEY && input.string().equals("memberDefaults")) {
       memberDefaults = Optional.of(MemberDefaultObservations.read(input));
-      require(input, Token.KEY);
+      tail = input.next();
     }
-    field(input, "protections", Token.START_ARRAY);
-    JsonValue protectedBoxes = input.value();
-    protections(protectedBoxes);
-
     var constraints =
-        new JsonObject(
-            Map.of(
-                "bounds",
-                bounds,
-                "groups",
-                declarations,
-                "member",
-                member,
-                "protections",
-                protectedBoxes));
-    return new BoundConstraints(constraints, loweredBlocks, memberDefaults);
+        new LinkedHashMap<String, JsonValue>(
+            Map.of("bounds", bounds, "groups", declarations, "member", member));
+    // A solve that never asked for the protections leaves them out.
+    if (tail == Token.KEY && input.string().equals("protections")) {
+      require(input, Token.START_ARRAY);
+      JsonValue protectedBoxes = input.value();
+      protections(protectedBoxes);
+      constraints.put("protections", protectedBoxes);
+      tail = input.next();
+    }
+
+    return new BoundConstraints(new JsonObject(constraints), loweredBlocks, memberDefaults, tail);
   }
 
   private static void field(CanonicalStream input, String key, Token type) throws NotCanonical {

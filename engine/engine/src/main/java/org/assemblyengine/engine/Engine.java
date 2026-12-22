@@ -282,16 +282,22 @@ public final class Engine {
         : CapturedPhysics.prepare(generation.orElseThrow(), constraints);
   }
 
-  /// Encodes the settings and constraints retained for a solved-data member.
+  /// Encodes the settings and constraints retained for a solved-data member, for a solve that asked
+  /// for the protections and observed nothing else.
   public static byte[] solvedContext(
       EditorResult.SolvedBinding binding, String element, String member) {
     return SolvedContext.of(binding, element, member);
   }
 
-  /// Encodes the additional observations from the solver with its retained constraints.
+  /// Encodes the additional observations from the solver with its retained constraints. The
+  /// protections are recorded only when the solver asked for them.
   public static byte[] solvedContext(
-      EditorResult.SolvedBinding binding, String element, String member, JsonObject observed) {
-    return SolvedContext.of(binding, element, member, observed);
+      EditorResult.SolvedBinding binding,
+      String element,
+      String member,
+      JsonObject observed,
+      EditorResult.ProtectionsRead protectionsRead) {
+    return SolvedContext.of(binding, element, member, observed, protectionsRead);
   }
 
   /// Frames a solver's payload with the context retained for its solve.

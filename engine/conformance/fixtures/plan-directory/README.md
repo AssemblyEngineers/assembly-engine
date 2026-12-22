@@ -107,8 +107,8 @@ from its inputs.
   falling blocks being those the site's block pack families declare (`R-WATER-9`);
 - the case holds `.ae/protections.json` (`R-PLAN-43`), which is canonical JSON valid against
   `schemas/protections.schema.json` (`R-PLAN-44`), holds exactly the box of each `protection`
-  block in the site's dimension (`R-PLAN-45`), orders the boxes by their `min` (`R-PLAN-46`), and
-  names the site's `site` block (`R-PLAN-393`);
+  block without `allows` in the site's dimension (`R-PLAN-45`, `R-ALLOW-6`), orders the boxes by
+  their `min` (`R-PLAN-46`), and names the site's `site` block (`R-PLAN-393`);
 - the plan has `views.json` exactly when the site has a `view` block (`R-PLAN-390`), which is
   valid against `schemas/plan-views.schema.json` with its entries in strictly ascending code point
   order of `name` (`R-PLAN-391`), and holds one entry for each `view` block, with the block's name,

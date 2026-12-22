@@ -1,12 +1,15 @@
 package org.assemblyengine.engine.language;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
+import org.assemblyengine.engine.language.syntax.Syntax.Member;
 import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.extension.api.space.Box;
 
@@ -14,10 +17,11 @@ import org.assemblyengine.extension.api.space.Box;
 public final class CapturedConstraints {
   private CapturedConstraints() {}
 
-  /// Requires exactly the captured site bounds and named protection boxes.
+  /// Requires exactly the captured site bounds, named protection boxes and allowed names.
   public static boolean match(
       Map<String, EditorResult.Source> sources, EditorResult.SiteConstraints constraints) {
     var protections = new TreeMap<String, EditorResult.Box>(CodePointOrder.INSTANCE);
+    var allows = new TreeMap<String, Set<String>>(CodePointOrder.INSTANCE);
     Optional<EditorResult.Box> bounds = Optional.empty();
     for (var entry : sources.entrySet()) {
       if (!(SourceReader.read(entry.getKey(), entry.getValue().bytes())
@@ -28,17 +32,41 @@ public final class CapturedConstraints {
           if (bounds.isPresent()) return false;
           bounds = box(block, "bounds");
           if (bounds.isEmpty()) return false;
-        } else if (block.type().text().equals("protection")) {
-          Optional<EditorResult.Box> box = box(block, "box");
-          if (box.isEmpty()
-              || protections.putIfAbsent(block.name().text(), box.orElseThrow()) != null)
-            return false;
+        } else if (block.type().text().equals("protection")
+            && !protection(done.value(), block, protections, allows)) {
+          return false;
         }
       }
     }
     return bounds.isPresent()
         && constraints.bounds().equals(bounds.orElseThrow())
-        && constraints.protections().equals(protections);
+        && constraints.protections().equals(protections)
+        && constraints.allows().equals(allows);
+  }
+
+  /// Adds a protection's box and what it allows, and says whether both have a checked shape and no
+  /// protection before it has its name.
+  private static boolean protection(
+      Parsed parsed,
+      Block block,
+      Map<String, EditorResult.Box> protections,
+      Map<String, Set<String>> allows) {
+    String name = block.name().text();
+    Optional<EditorResult.Box> box = box(block, "box");
+    if (box.isEmpty() || protections.putIfAbsent(name, box.orElseThrow()) != null) return false;
+
+    List<Member> members =
+        Shapes.members(block.body()).stream()
+            .filter(member -> member.name().text().equals(Language.ALLOWS))
+            .toList();
+    if (members.isEmpty()) return true;
+    if (members.size() > 1
+        || !(MemberChecks.elements(parsed.source(), members.getFirst())
+            instanceof Outcome.Done<Site.MemberValue>(Site.MemberValue value))
+        || !(value instanceof Site.MemberValue.ElementsValue(List<String> names))) return false;
+
+    allows.put(name, Set.copyOf(names));
+    return true;
   }
 
   /// Reads the checked box shape in a block member.

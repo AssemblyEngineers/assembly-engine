@@ -7,7 +7,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
@@ -188,9 +190,24 @@ public final class CheckpointCodec {
                       new JsonObject(protections)));
           constraints.world().ifPresent(world -> held.put("world", world(world)));
           constraints.registry().ifPresent(registry -> held.put("registry", registry(registry)));
+          if (!constraints.allows().isEmpty()) held.put("allows", allows(constraints.allows()));
           result.put("constraints", new JsonObject(held));
         });
     return new JsonObject(result);
+  }
+
+  /// Writes the names each protection allows in code point order, so that equal bindings have equal
+  /// bytes.
+  private static JsonValue allows(Map<String, Set<String>> allows) {
+    var written = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
+    allows.forEach((protection, elements) -> {
+      var names = new TreeSet<String>(CodePointOrder.INSTANCE);
+      names.addAll(elements);
+      written.put(
+          protection, new JsonArray(names.stream().<JsonValue>map(JsonString::new).toList()));
+    });
+
+    return new JsonObject(written);
   }
 
   /// Writes the explicit selected or absent registry.
@@ -497,13 +514,15 @@ public final class CheckpointCodec {
             .map(CheckpointCodec::readConstraints));
   }
 
-  /// Restores the site's captured bounds and named protection boxes.
+  /// Restores the site's captured bounds, named protection boxes and allowed names. A checkpoint
+  /// without allowed names is of a site whose protections let nothing through.
   private static EditorResult.SiteConstraints readConstraints(JsonValue value) {
     JsonObject constraints = object(value);
     int size =
         2
             + (constraints.members().containsKey("world") ? 1 : 0)
-            + (constraints.members().containsKey("registry") ? 1 : 0);
+            + (constraints.members().containsKey("registry") ? 1 : 0)
+            + (constraints.members().containsKey("allows") ? 1 : 0);
     if (constraints.members().size() != size)
       throw new IllegalArgumentException("invalid site constraints");
     EditorResult.Box bounds = constraintBox(member(constraints, "bounds"));
@@ -520,7 +539,26 @@ public final class CheckpointCodec {
         protections,
         Optional.ofNullable(constraints.members().get("world")).map(CheckpointCodec::readWorld),
         Optional.ofNullable(constraints.members().get("registry"))
-            .map(CheckpointCodec::readRegistry));
+            .map(CheckpointCodec::readRegistry),
+        Optional.ofNullable(constraints.members().get("allows"))
+            .map(allows -> readAllows(allows, protections.keySet()))
+            .orElse(Map.of()));
+  }
+
+  /// Restores the allowed names, each set of which must belong to one of the protections.
+  private static Map<String, Set<String>> readAllows(JsonValue value, Set<String> protections) {
+    var allows = new TreeMap<String, Set<String>>(CodePointOrder.INSTANCE);
+    object(value)
+        .members()
+        .forEach((protection, names) -> {
+          var elements = new TreeSet<String>(CodePointOrder.INSTANCE);
+          for (JsonValue name : elements(names)) elements.add(string(name));
+          if (!protections.contains(protection) || elements.isEmpty())
+            throw new IllegalArgumentException("invalid allowed names");
+          allows.put(protection, elements);
+        });
+
+    return allows;
   }
 
   /// Restores the explicit selected or absent registry.

@@ -70,6 +70,7 @@ final class WorkerProblem implements Problem {
   private JsonValue areaObservation = JsonNull.NULL;
   private @Nullable SolverStore store;
   private boolean storeRead;
+  private EditorResult.ProtectionsRead protectionsRead = EditorResult.ProtectionsRead.NOT_ASKED;
 
   /// Holds only the values prepared for this solve.
   private WorkerProblem(
@@ -147,8 +148,6 @@ final class WorkerProblem implements Problem {
         named.put(name, value.orElseThrow().element(settings));
       }
     }
-    var protections = new TreeMap<String, EditorResult.Box>(CodePointOrder.INSTANCE);
-    protections.putAll(constraints.protections());
     return Optional.of(
         new WorkerProblem(
             targetValues.orElseThrow().element(settings),
@@ -158,7 +157,7 @@ final class WorkerProblem implements Problem {
             world,
             lowering,
             bounds,
-            protections.values().stream().map(WorkerProblem::box).toList(),
+            constraints.against(target.name()).values().stream().map(WorkerProblem::box).toList(),
             physicalCheck,
             new EditorResult.SolvedBinding(
                 metadata,
@@ -235,7 +234,8 @@ final class WorkerProblem implements Problem {
           "areaIntersections", PeerAreaIntersections.encode(solverKinds, areaIntersections));
     }
     strandedQueries.observation().ifPresent(value -> observed.put("strandedQueries", value));
-    return Engine.solvedContext(binding, target, member.text(), new JsonObject(observed));
+    return Engine.solvedContext(
+        binding, target, member.text(), new JsonObject(observed), protectionsRead);
   }
 
   @Override
@@ -349,7 +349,9 @@ final class WorkerProblem implements Problem {
   }
 
   @Override
-  public List<Box> protections() {
+  public synchronized List<Box> protections() {
+    // Whatever the solver does with the answer, its payload may now depend on it.
+    protectionsRead = EditorResult.ProtectionsRead.ASKED;
     return protections;
   }
 

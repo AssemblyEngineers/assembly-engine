@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.language;
 
 import static org.assemblyengine.engine.language.Language.ADOPT;
+import static org.assemblyengine.engine.language.Language.ALLOWS;
 import static org.assemblyengine.engine.language.Language.BLOCK;
 import static org.assemblyengine.engine.language.Language.BOUNDS;
 import static org.assemblyengine.engine.language.Language.BOX;
@@ -24,7 +25,7 @@ public enum BuiltIn {
   /// A block that fills a box with a block.
   CELLS("cells"),
 
-  /// A block whose box no plan may write.
+  /// A block whose box no plan may write, except for the elements it allows.
   PROTECTION("protection"),
 
   /// A block that names the roles an element composes.
@@ -125,7 +126,7 @@ public enum BuiltIn {
               new Field(BLOCK, Kind.RESOURCE_ID),
               Field.optional(ADOPT, Kind.ADOPTION),
               Field.optional(PROPERTIES, Kind.PROPERTIES));
-      case PROTECTION -> List.of(new Field(BOX, Kind.BOX));
+      case PROTECTION -> List.of(new Field(BOX, Kind.BOX), Field.optional(ALLOWS, Kind.ELEMENTS));
       case OWNS -> List.of(new Field(ROLES, Kind.ROLES));
       case DOWNGRADE -> List.of(new Field(CODE, Kind.STRING), new Field(REASON, Kind.STRING));
       case SETTINGS -> List.of();
