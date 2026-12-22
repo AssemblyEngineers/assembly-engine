@@ -1,5 +1,6 @@
 style tall_style
 height 4
+width 1
 notes dirt
 kit low
 written true true

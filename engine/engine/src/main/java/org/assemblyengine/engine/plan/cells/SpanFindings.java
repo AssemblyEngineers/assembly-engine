@@ -61,7 +61,7 @@ final class SpanFindings {
     var named = new TreeSet<String>(CodePointOrder.INSTANCE);
     for (Lowered element : lowered) {
       if (failed.contains(element.element().name())) {
-        namedBy(element.element().members(), named);
+        namedBy(element.element().effective(), named);
       }
     }
 

@@ -19,6 +19,7 @@ public final class Entry implements Authoring {
   private static final Member STYLE = Member.optional(new Name("style"), Member.Type.ELEMENT);
   private static final Member KIT = Member.optional(Member.kitFile(new Name("kit")));
   private static final Member NOTES = Member.optional(new Name("notes"), Member.Type.DATA_FILE);
+  private static final Member WIDTH = Member.optional(new Name("width"), Member.Type.INTEGER);
 
   @Override
   public void register(AuthoringRegistry registry) {
@@ -58,6 +59,8 @@ public final class Entry implements Authoring {
     var report = new StringBuilder();
     line(report, "style", style.text());
     line(report, "height", problem.named(style).integer(new Name("height")));
+    // The style leaves its own width out.
+    line(report, "width", problem.named(style).integerOrDefault(WIDTH));
     line(report, "notes", text(post.dataFileOrDefault(NOTES)));
     line(report, "kit", post.kitOrDefault(KIT).sections().get(0).text());
     line(report, "written", post.has(STYLE.name()) + " " + post.has(KIT.name()));

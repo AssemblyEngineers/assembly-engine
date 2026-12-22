@@ -30,7 +30,8 @@ import org.assemblyengine.extension.api.space.Position;
 /// its `style` says, one higher when the first section of its `kit` is `tall`, in the block its
 /// `notes` choose. All three have defaults, so a design can leave each of them out. A `pair` has
 /// two members that share one default element, and a `ring` reads through a member whose default is
-/// the ring named `loop`.
+/// the ring named `loop`. A `style` also has a `width` and a `finish` file, both with defaults. The
+/// kinds of [Placed] are registered beside these.
 ///
 /// A solved file of a `style` or a `post` starts with the digests its solver read, and lowering
 /// refuses it as stale when any differs from the element's now.
@@ -46,15 +47,10 @@ public final class Entry implements Component {
   @Override
   public void register(Registry registry) {
     registry.role(new RoleDeclaration(new Name("shell"), SpatialClass.BODY, Scope.UNSCOPED));
-    registry.elementKind(
-        new ElementKind(
-            new Name("style"),
-            List.of(HEIGHT, Member.solvedDataFile(ANSWER)),
-            List.of(HEIGHT),
-            List.of(),
-            new Style()));
+    registry.elementKind(style());
     registry.elementKind(pair());
     registry.elementKind(ring());
+    Placed.register(registry);
 
     var members =
         List.of(new Member(AT, Member.Type.BOX), STYLE, KIT, NOTES, Member.solvedDataFile(ANSWER));
@@ -80,6 +76,28 @@ public final class Entry implements Component {
             List.of());
     registry.elementKind(
         new ElementKind(new Name("post"), members, List.of(), reads, new Post(), presentation));
+  }
+
+  private static ElementKind style() {
+    var width = Member.optional(new Name("width"), Member.Type.INTEGER);
+    var finish = Member.optional(new Name("finish"), Member.Type.DATA_FILE);
+    var presentation =
+        new MemberPresentation.Kind(
+            List.of(
+                declared(width, MemberPresentation.builder().defaultValue(1).build()),
+                declared(
+                    finish,
+                    MemberPresentation.builder()
+                        .defaultDataFile("fixture.fallback:finishes/plain.txt")
+                        .build())),
+            List.of());
+    return new ElementKind(
+        new Name("style"),
+        List.of(HEIGHT, width, finish, Member.solvedDataFile(ANSWER)),
+        List.of(HEIGHT),
+        List.of(),
+        new Style(),
+        presentation);
   }
 
   private static ElementKind pair() {

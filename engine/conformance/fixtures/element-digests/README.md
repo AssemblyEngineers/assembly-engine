@@ -86,9 +86,10 @@ its name and kind change nothing, and `digest()` and `digestOf` cover what they 
 read. It needs no declared read, because the file is the element's own.
 
 `R-DIGEST-22`. The read throws what `dataFile(member)` throws, for the same calls: a null name, a
-member of another type or one the kind does not declare, and a member the design left out. A solver
-or tool that holds a solved file which is not valid gets the `IllegalStateException` that `dataFile`
-throws for it, and never a digest of the broken file.
+member of another type or one the kind does not declare, and a member the design left out. The
+exception is a member left out that has a default, whose digest is of the default file
+(`R-DEFAULT-5`). A solver or tool that holds a solved file which is not valid gets the
+`IllegalStateException` that `dataFile` throws for it, and never a digest of the broken file.
 
 `R-DIGEST-23`. A lowerer, a rule, a report contributor and a solver that are given one element over
 one capture of the site read the same digest. The bytes are those the plan or the job captured, so a

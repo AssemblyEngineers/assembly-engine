@@ -1,5 +1,6 @@
 style plain_style
 height 2
+width 1
 notes stone
 kit tall
 written true true
