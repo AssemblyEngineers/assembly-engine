@@ -28,6 +28,8 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.CanonicalText;
 import org.assemblyengine.engine.language.Formatter;
+import org.assemblyengine.engine.plan.core.FamilyDeclarations;
+import org.assemblyengine.engine.registry.DeclaredFamilies;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.sync.protocol.Parsed;
 import org.assemblyengine.sync.protocol.Registry;
@@ -60,7 +62,9 @@ class KitConformanceTest {
   private void run(Path directory) throws IOException {
     byte[] bytes = Files.readAllBytes(directory.resolve(KIT));
     Registry registry = registry(directory.resolve("registry.json"));
-    Outcome<Kit> read = KitReader.read(KIT, bytes, registry);
+    Path declared = directory.resolve("families.json");
+    FamilyDeclarations families = Files.exists(declared) ? DeclaredFamilies.read(declared) : null;
+    Outcome<Kit> read = KitReader.read(KIT, bytes, registry, families);
 
     Path findings = directory.resolve("findings.txt");
     if (Files.exists(findings)) {
@@ -76,7 +80,7 @@ class KitConformanceTest {
           "the kit the file reads as");
     }
 
-    assertEquals(read, underOtherLocale(() -> KitReader.read(KIT, bytes, registry)));
+    assertEquals(read, underOtherLocale(() -> KitReader.read(KIT, bytes, registry, families)));
     assertCanonicalForm(directory, bytes);
   }
 

@@ -6,8 +6,10 @@ solved in the worker. The rules are `R-KIT-26`, `R-KIT-28`, `R-KIT-33` and `R-KI
 
 From `engine/`, run `./gradlew :cli:conformance --tests '*SolverKitConformanceTest'`. The test
 builds the component `fixture.kitsolve` from `cli/src/conformance/java/fixture/kitsolve/`, lays the
-stored snapshot and registry dump of the lowering cases beside the case's files, and solves each
-`wall` with the solver `cells` unless a case says otherwise.
+stored snapshot and registry dump of the lowering cases beside the case's files, locks the block
+pack `fixture.follows` of those cases, whose jar each case holds at `.ae/components/`, so that
+the kits' stairs need no shape written, and solves each `wall` with the solver `cells` unless a
+case says otherwise.
 
 A `wall` sweeps the first section of its kit along a straight leg from `from.min` to `to.min`,
 turned and painted for the way the leg runs and climbs, and leaves out the paint `spare`. Its

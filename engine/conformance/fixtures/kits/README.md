@@ -462,6 +462,9 @@ fixture `not-checked-library-upgraded`, `DigestsTest` and `VerifierTest` of the 
 | `unread-names` | `R-KIT-6` | `roles` and `legend` that are not records leave roles and letters unjudged |
 | `blocks-malformed` | `R-KIT-10`, `R-KIT-12` | Strings that are not block strings, the longest id and words that are one, and an unlisted block that no registry judges |
 | `blocks-refused` | `R-KIT-12` | A block the registry does not list, a property a block does not have and a value a property does not take |
+| `undescribed` | `R-KIT-11`, `R-KIT-12`, `R-NEAR-10`, `R-NEAR-11`, `R-NEAR-12`, `R-NEAR-13` | A fence, a stair, a rail and bars whose sides or shape no family describes, beside blocks that a family describes and blocks the registry refuses |
+| `written-state` | `R-KIT-11`, `R-KIT-12`, `R-NEAR-12`, `R-NEAR-13` | The same kit with those sides and shapes written out |
+| `no-families` | `R-KIT-12`, `R-NEAR-13` | The same blocks read with a registry and no families |
 | `names` | `R-KIT-15`, `R-KIT-16`, `R-KIT-17` | Undeclared roles, letters and parts, with one finding for each letter of a section, and a row counted in code points |
 | `grids` | `R-KIT-16` | Rows of the wrong length, empty grids, an `at` outside the grid on each side and a `bay` of 0 |
 | `parts` | `R-KIT-17` | A repeated cell, a part that is its own `else`, loops of two and of three, and a part that leads into one |

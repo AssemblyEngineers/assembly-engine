@@ -28,6 +28,12 @@ file here is exact bytes, so `.gitattributes` turns off line-ending conversion f
 - `base/sources/fixture.shapes/` is the Java source of the classes in the jar, which no plan reads,
   `base/sources/fixture.merges/` is that of the jar the `merge` cases lock, and
   `base/sources/fixture.composed/` is that of the jar the `composed` cases lock.
+  `base/sources/fixture.follows/` and `base/sources/fixture.joins/` are those of two block packs
+  that say how the stairs, the rail and the fence follow their neighbors, so that a case that sets
+  them without their sides or shape is not stopped for an undescribed block. `fixture.follows`
+  gives the stairs and the rail a rule that no case's blocks meet, so each keeps the default shape,
+  and `fixture.joins` lists the fence's sides under `merge`. A case locks the packs it needs in its
+  own `ae.lock`, and holds their jars at `site/.ae/components/`.
 
 A case is a directory beside `base/` that holds:
 

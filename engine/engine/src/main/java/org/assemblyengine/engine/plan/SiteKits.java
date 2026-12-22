@@ -24,6 +24,7 @@ import org.assemblyengine.engine.language.Formatter;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.plan.core.FamilyDeclarations;
 import org.assemblyengine.sync.protocol.Registry;
 import org.jspecify.annotations.Nullable;
 
@@ -50,11 +51,14 @@ final class SiteKits {
   /// @param captured the data bytes the compile captured, by path relative to the site; a plan
   ///   captures only solved files, so it reads each kit here
   /// @param registry the dump the site is compiled with, or null for a compile with none
+  /// @param families what the site's block packs declare, which say how a kit's blocks follow their
+  ///   neighbors
   static Read read(
       Path site,
       SiteCheck.Inspection inspection,
       Map<String, byte[]> captured,
-      @Nullable Registry registry)
+      @Nullable Registry registry,
+      FamilyDeclarations families)
       throws EngineIoException {
     if (inspection.boundSite().isEmpty()) return new Read(inspection, captured, Map.of());
 
@@ -68,7 +72,7 @@ final class SiteKits {
         bytes = SiteDirectory.read(site, path);
         data.put(path, bytes);
       }
-      switch (KitReader.read(path, bytes, registry)) {
+      switch (KitReader.read(path, bytes, registry, families)) {
         case Outcome.Done<Kit> done -> kits.put(path, done.value());
         case Outcome.Refused<Kit> refused -> {
           findings.addAll(refused.findings());

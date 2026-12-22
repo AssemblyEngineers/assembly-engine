@@ -114,7 +114,13 @@ class SiteKitsTest {
             compiling.components().kinds(),
             path -> SiteDirectory.isDataFile(site, List.of(), path));
 
-    var read = SiteKits.read(site, inspection, Map.of(), compiling.stored().registry());
+    var read =
+        SiteKits.read(
+            site,
+            inspection,
+            Map.of(),
+            compiling.stored().registry(),
+            Planner.declarationsOf(compiling.components().families()));
 
     assertEquals(inspection, read.inspection());
     assertEquals(SOUND, new String(read.data().get(SHARED), StandardCharsets.UTF_8));

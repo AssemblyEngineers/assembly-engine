@@ -84,6 +84,7 @@ public enum Code {
   PLAN_FILL_SKIPPED("AE5008", "{name} skipped guarded fill cells: {cause}."),
   PLAN_STAGE("AE5260", "The plan cannot be split into stages with --stage {name}: {cause}."),
   PLAN_POST("AE5270", "The post of a wall {name} sets cannot be predicted: {cause}."),
+  PLAN_UNDESCRIBED("AE5271", "The state of {name} cannot be predicted: {cause}."),
   PLAN_MERGE("AE5380", "The merge of the block pack family {name} cannot be used: {cause}."),
   PLAN_DOWNGRADE("AE5470", "The downgrade for {name} names a code the plan does not raise for it."),
 

@@ -1,4 +1,5 @@
 AE3004 structure merge-conflicts.ae 1:5 ant
+AE5271 undescribed_state merge-conflicts.ae 1:5 minecraft:oak_stairs
 AE3004 structure merge-conflicts.ae 11:5 cat
 AE3004 structure merge-conflicts.ae 21:5 elk
 AE3004 structure merge-conflicts.ae 31:5 gnu
@@ -9,6 +10,7 @@ AE3004 structure merge-conflicts.ae 71:7 post
 AE3004 structure merge-conflicts.ae 80:7 rim
 AE3004 structure merge-conflicts.ae 89:7 road
 AE3004 structure rivals.ae 1:5 bee
+AE5271 undescribed_state rivals.ae 1:5 minecraft:oak_stairs
 AE3004 structure rivals.ae 11:5 dog
 AE3004 structure rivals.ae 21:5 fox
 AE3004 structure rivals.ae 31:5 hen

@@ -39,7 +39,7 @@ public final class KitGrids {
   public static KitPaint paint(String text, List<KitPaint.Section> sections) {
     byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
     if (SourceReader.read(PATH, bytes) instanceof Outcome.Done<Parsed> parsed
-        && KitReader.judge(parsed.value(), null) instanceof Outcome.Done<Kit> kit) {
+        && KitReader.judge(parsed.value(), null, null) instanceof Outcome.Done<Kit> kit) {
       return KitPainter.paint(
           parsed.value(), text.codePoints().toArray(), kit.value(), List.copyOf(sections));
     }

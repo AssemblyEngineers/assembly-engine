@@ -2166,6 +2166,24 @@
       ],
       "compiler": "release25"
     },
+    "lowering/base/engine/fixture.follows": {
+      "sources": [
+        "engine/conformance/fixtures/lowering/base/sources/fixture.follows"
+      ],
+      "classpath": [
+        "extension-api"
+      ],
+      "compiler": "release25"
+    },
+    "lowering/base/engine/fixture.joins": {
+      "sources": [
+        "engine/conformance/fixtures/lowering/base/sources/fixture.joins"
+      ],
+      "classpath": [
+        "extension-api"
+      ],
+      "compiler": "release25"
+    },
     "lowering/masked/engine/fixture.masks": {
       "sources": [
         "engine/conformance/fixtures/lowering/masked/sources/fixture.masks"
@@ -24667,6 +24685,148 @@
       ],
       "comment": ""
     },
+    "lowering/base/fixture.follows/1e1c0e8fc9cf": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/lowering/base/fixture.follows/component.json"
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/follows/Entry.class",
+          "data": {
+            "class": {
+              "unit": "lowering/base/engine/fixture.follows",
+              "path": "fixture/follows/Entry.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "families.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/lowering/base/fixture.follows/families.json"
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        }
+      ],
+      "comment": ""
+    },
+    "lowering/base/fixture.joins/8d4d3abaa239": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/lowering/base/fixture.joins/component.json"
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/joins/Entry.class",
+          "data": {
+            "class": {
+              "unit": "lowering/base/engine/fixture.joins",
+              "path": "fixture/joins/Entry.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "families.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/lowering/base/fixture.joins/families.json"
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        }
+      ],
+      "comment": ""
+    },
     "lowering/masked/fixture.masks/58c04d282b2c": {
       "entries": [
         {
@@ -31812,6 +31972,168 @@
       "case": "finding-positions/rule-problems",
       "archive": "finding-positions/refusal-reason/fixture.positioned/4d6468c56924",
       "sha256": "4d6468c56924ee4041abcf427046484e360fa41c72b3614593702e27772393e1"
+    },
+    {
+      "path": "lowering/kit-ask/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "case": "lowering/kit-ask",
+      "archive": "lowering/base/fixture.follows/1e1c0e8fc9cf",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af"
+    },
+    {
+      "path": "lowering/kit-braces/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "case": "lowering/kit-braces",
+      "archive": "lowering/base/fixture.follows/1e1c0e8fc9cf",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af"
+    },
+    {
+      "path": "lowering/kit-curve/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "case": "lowering/kit-curve",
+      "archive": "lowering/base/fixture.follows/1e1c0e8fc9cf",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af"
+    },
+    {
+      "path": "lowering/kit-headings/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "case": "lowering/kit-headings",
+      "archive": "lowering/base/fixture.follows/1e1c0e8fc9cf",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af"
+    },
+    {
+      "path": "lowering/kit-missing-entry/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "case": "lowering/kit-missing-entry",
+      "archive": "lowering/base/fixture.follows/1e1c0e8fc9cf",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af"
+    },
+    {
+      "path": "lowering/kit-report/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "case": "lowering/kit-report",
+      "archive": "lowering/base/fixture.follows/1e1c0e8fc9cf",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af"
+    },
+    {
+      "path": "lowering/kit-slopes/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "case": "lowering/kit-slopes",
+      "archive": "lowering/base/fixture.follows/1e1c0e8fc9cf",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af"
+    },
+    {
+      "path": "lowering/kit-stamps/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "case": "lowering/kit-stamps",
+      "archive": "lowering/base/fixture.follows/1e1c0e8fc9cf",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af"
+    },
+    {
+      "path": "lowering/owns-parts/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "case": "lowering/owns-parts",
+      "archive": "lowering/base/fixture.follows/1e1c0e8fc9cf",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af"
+    },
+    {
+      "path": "lowering/slot-corner/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "case": "lowering/slot-corner",
+      "archive": "lowering/base/fixture.follows/1e1c0e8fc9cf",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af"
+    },
+    {
+      "path": "lowering/slotted/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "case": "lowering/slotted",
+      "archive": "lowering/base/fixture.follows/1e1c0e8fc9cf",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af"
+    },
+    {
+      "path": "lowering/stamped/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "case": "lowering/stamped",
+      "archive": "lowering/base/fixture.follows/1e1c0e8fc9cf",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af"
+    },
+    {
+      "path": "lowering/undeclared/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "case": "lowering/undeclared",
+      "archive": "lowering/base/fixture.follows/1e1c0e8fc9cf",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af"
+    },
+    {
+      "path": "solver-kits/kit-solve-broken/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "case": "solver-kits/kit-solve-broken",
+      "archive": "lowering/base/fixture.follows/1e1c0e8fc9cf",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af"
+    },
+    {
+      "path": "solver-kits/kit-solve-library/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "case": "solver-kits/kit-solve-library",
+      "archive": "lowering/base/fixture.follows/1e1c0e8fc9cf",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af"
+    },
+    {
+      "path": "solver-kits/kit-solve-record/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "case": "solver-kits/kit-solve-record",
+      "archive": "lowering/base/fixture.follows/1e1c0e8fc9cf",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af"
+    },
+    {
+      "path": "solver-kits/kit-solve-unturnable/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "case": "solver-kits/kit-solve-unturnable",
+      "archive": "lowering/base/fixture.follows/1e1c0e8fc9cf",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af"
+    },
+    {
+      "path": "solver-kits/kit-solve-walls/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "case": "solver-kits/kit-solve-walls",
+      "archive": "lowering/base/fixture.follows/1e1c0e8fc9cf",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af"
+    },
+    {
+      "path": "lowering/anchor-failures/site/.ae/components/8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f.jar",
+      "case": "lowering/anchor-failures",
+      "archive": "lowering/base/fixture.joins/8d4d3abaa239",
+      "sha256": "8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f"
+    },
+    {
+      "path": "lowering/anchored/site/.ae/components/8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f.jar",
+      "case": "lowering/anchored",
+      "archive": "lowering/base/fixture.joins/8d4d3abaa239",
+      "sha256": "8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f"
+    },
+    {
+      "path": "lowering/hole/site/.ae/components/8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f.jar",
+      "case": "lowering/hole",
+      "archive": "lowering/base/fixture.joins/8d4d3abaa239",
+      "sha256": "8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f"
+    },
+    {
+      "path": "lowering/owns-cells/site/.ae/components/8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f.jar",
+      "case": "lowering/owns-cells",
+      "archive": "lowering/base/fixture.joins/8d4d3abaa239",
+      "sha256": "8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f"
+    },
+    {
+      "path": "lowering/owns-ground/site/.ae/components/8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f.jar",
+      "case": "lowering/owns-ground",
+      "archive": "lowering/base/fixture.joins/8d4d3abaa239",
+      "sha256": "8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f"
+    },
+    {
+      "path": "lowering/stamped/site/.ae/components/8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f.jar",
+      "case": "lowering/stamped",
+      "archive": "lowering/base/fixture.joins/8d4d3abaa239",
+      "sha256": "8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f"
+    },
+    {
+      "path": "lowering/unseen/site/.ae/components/8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f.jar",
+      "case": "lowering/unseen",
+      "archive": "lowering/base/fixture.joins/8d4d3abaa239",
+      "sha256": "8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f"
+    },
+    {
+      "path": "lowering/unsettled/site/.ae/components/8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f.jar",
+      "case": "lowering/unsettled",
+      "archive": "lowering/base/fixture.joins/8d4d3abaa239",
+      "sha256": "8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f"
+    },
+    {
+      "path": "plan/doorway-ground-read/site/.ae/components/8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f.jar",
+      "case": "plan/doorway-ground-read",
+      "archive": "lowering/base/fixture.joins/8d4d3abaa239",
+      "sha256": "8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f"
     },
     {
       "path": "lowering/base/site/.ae/components/762b97669624aa73da5323ff7c489f6a9824c19ab6e5c53b8fa0f00891ad3bef.jar",

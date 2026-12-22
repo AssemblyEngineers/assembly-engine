@@ -3330,6 +3330,168 @@
       "classification": "generated",
       "sha256": "d0fabafed8d1cc299331f760f8b42ea56822605cc621bd41adae5140035f40c2",
       "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/kit-ask/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "classification": "generated",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/kit-braces/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "classification": "generated",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/kit-curve/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "classification": "generated",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/kit-headings/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "classification": "generated",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/kit-missing-entry/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "classification": "generated",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/kit-report/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "classification": "generated",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/kit-slopes/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "classification": "generated",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/kit-stamps/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "classification": "generated",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/owns-parts/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "classification": "generated",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/slot-corner/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "classification": "generated",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/slotted/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "classification": "generated",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/stamped/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "classification": "generated",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/undeclared/site/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "classification": "generated",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/solver-kits/kit-solve-broken/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "classification": "generated",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/solver-kits/kit-solve-library/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "classification": "generated",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/solver-kits/kit-solve-record/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "classification": "generated",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/solver-kits/kit-solve-unturnable/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "classification": "generated",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/solver-kits/kit-solve-walls/.ae/components/1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af.jar",
+      "classification": "generated",
+      "sha256": "1e1c0e8fc9cf7abea648dfda882663e0b977792906cc93a492bc057e1d5ba0af",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/anchor-failures/site/.ae/components/8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f.jar",
+      "classification": "generated",
+      "sha256": "8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/anchored/site/.ae/components/8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f.jar",
+      "classification": "generated",
+      "sha256": "8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/hole/site/.ae/components/8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f.jar",
+      "classification": "generated",
+      "sha256": "8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/owns-cells/site/.ae/components/8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f.jar",
+      "classification": "generated",
+      "sha256": "8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/owns-ground/site/.ae/components/8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f.jar",
+      "classification": "generated",
+      "sha256": "8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/stamped/site/.ae/components/8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f.jar",
+      "classification": "generated",
+      "sha256": "8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/unseen/site/.ae/components/8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f.jar",
+      "classification": "generated",
+      "sha256": "8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/lowering/unsettled/site/.ae/components/8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f.jar",
+      "classification": "generated",
+      "sha256": "8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
+    },
+    {
+      "path": "engine/conformance/fixtures/plan/doorway-ground-read/site/.ae/components/8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f.jar",
+      "classification": "generated",
+      "sha256": "8d4d3abaa2393e0ea30134f2973aca843870efcb1da519f8b5c602ea1e6dd54f",
+      "reason": "Block pack of the lowering fixtures, built from its source, descriptor and families"
     }
   ]
 }

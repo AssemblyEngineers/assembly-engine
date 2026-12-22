@@ -21,6 +21,7 @@ import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.language.syntax.Syntax.StringValue;
 import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
 import org.assemblyengine.engine.plan.compose.Composition;
+import org.assemblyengine.engine.plan.core.FamilyDeclarations;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.sync.protocol.Registry;
 import org.jspecify.annotations.Nullable;
@@ -37,11 +38,13 @@ final class Judge {
 
   private final SourceText source;
   private final @Nullable Registry registry;
+  private final @Nullable FamilyDeclarations families;
   private final List<Finding.Named> found = new ArrayList<>();
 
-  Judge(SourceText source, @Nullable Registry registry) {
+  Judge(SourceText source, @Nullable Registry registry, @Nullable FamilyDeclarations families) {
     this.source = source;
     this.registry = registry;
+    this.families = families;
   }
 
   private static Place.Position position(Finding.Named finding) {
@@ -196,13 +199,17 @@ final class Judge {
     return block;
   }
 
-  /// A block the registry does not list has no states to judge its properties against.
+  /// A block the registry does not list has no states to judge its properties against, and one with
+  /// a state it does not take is not judged further.
   private void judge(Registry registry, BlockState block, int offset, String written) {
     Registry.Family family = registry.blocks().get(block.block());
     if (family == null) {
       fault(offset, Code.KIT_BLOCK, Cause.UNLISTED_BLOCK, written);
     } else if (!Composition.valid(block.properties(), family.states())) {
       fault(offset, Code.KIT_BLOCK, Cause.INVALID_STATE, written);
+    } else if (families != null
+        && families.leavesUndescribed(block.block(), family, block.properties().keySet())) {
+      fault(offset, Code.KIT_BLOCK, Cause.UNDESCRIBED_STATE, written);
     }
   }
 }

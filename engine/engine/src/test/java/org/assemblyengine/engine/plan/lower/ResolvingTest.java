@@ -370,9 +370,7 @@ class ResolvingTest {
     assertEquals(Map.of("facing", "south"), cells.get(new Position(8, 4, 0)).properties());
     assertEquals(Map.of("axis", "z"), cells.get(new Position(8, 4, 1)).properties());
     assertEquals(Map.of("rotation", "2"), cells.get(new Position(8, 4, 2)).properties());
-    assertEquals(
-        Map.of("north", "false", "east", "true", "south", "false", "west", "false"),
-        cells.get(new Position(8, 4, 3)).properties());
+    assertEquals(Map.of("east", "true"), cells.get(new Position(8, 4, 3)).properties());
     // A block the registry dump does not list is contributed as it is given.
     assertEquals(Map.of("facing", "east"), cells.get(new Position(8, 4, 4)).properties());
 

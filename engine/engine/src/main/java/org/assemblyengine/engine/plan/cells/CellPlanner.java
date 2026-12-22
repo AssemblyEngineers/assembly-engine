@@ -385,6 +385,7 @@ public final class CellPlanner {
     findings.addAll(conflictFindings(places));
     Set<String> failed = failed(lowered, causes);
     findings.addAll(spanFindings.findings(lowered, failed, held, places));
+    findings.addAll(undescribedFindings(places));
 
     // The round keeps writes and writers in element order for attribution.
     var planned =
@@ -533,6 +534,46 @@ public final class CellPlanner {
     });
 
     return findings;
+  }
+
+  /// A finding of `AE5271` for each block that an element sets with a property that follows its
+  /// neighbors, that no family describes and that the element does not give, once for each such
+  /// block of the element.
+  private List<Finding> undescribedFindings(Map<String, Place.Position> places) {
+    var used = new TreeMap<String, SortedSet<String>>(CodePointOrder.INSTANCE);
+    for (Site.Element element : elements) {
+      if (leavesUndescribed(element.block(), element.properties())) {
+        used.computeIfAbsent(element.name(), _ -> new TreeSet<>(CodePointOrder.INSTANCE))
+            .add(element.block());
+      }
+    }
+    for (Lowered.Composed element : Lowered.composed(input.lowered())) {
+      for (Lowered.SetCell cell : element.cells().values()) {
+        if (leavesUndescribed(cell.block(), cell.properties())) {
+          used.computeIfAbsent(
+                  element.element().name(), _ -> new TreeSet<>(CodePointOrder.INSTANCE))
+              .add(cell.block());
+        }
+      }
+    }
+
+    var findings = new ArrayList<Finding>();
+    used.forEach((name, blocks) -> {
+      Place.Position place = Objects.requireNonNull(places.get(name), () -> "the place of " + name);
+      blocks.forEach(block ->
+          findings.add(
+              new Finding.Named(Code.PLAN_UNDESCRIBED, Cause.UNDESCRIBED_STATE, place, block)));
+    });
+    return findings;
+  }
+
+  /// A block that the dump does not list, or a state it does not give, has the finding for that
+  /// alone.
+  private boolean leavesUndescribed(String block, Map<String, String> given) {
+    Registry.Family listed = registry.blocks().get(block);
+    return listed != null
+        && Composition.valid(given, listed.states())
+        && families.leavesUndescribed(block, listed, given.keySet());
   }
 
   /// A conflict cell for each cell whose contenders conflict, from the bottom up.

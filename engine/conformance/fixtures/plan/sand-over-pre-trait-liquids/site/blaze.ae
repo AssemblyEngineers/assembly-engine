@@ -4,4 +4,10 @@ cells blaze {
     max = [10, -1, 12]
   }
   block = "minecraft:fire"
+  properties = {
+    east = false
+    north = false
+    south = false
+    west = false
+  }
 }

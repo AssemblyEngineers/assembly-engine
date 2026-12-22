@@ -49,7 +49,10 @@ class KitFixturesTest {
     }
 
     assertEquals(
-        expected, KitReference.findings(reading.source(), registry(directory)), "findings");
+        expected,
+        KitReference.findings(
+            reading.source(), json(directory, "registry.json"), json(directory, "families.json")),
+        "findings");
     if (Files.exists(kit)) {
       JsonNode written = JSON.readTree(Files.readString(kit));
       // The text tells the order of the members apart, which the trees do not.
@@ -128,8 +131,8 @@ class KitFixturesTest {
         .read(file.getFileName().toString(), Files.readAllBytes(file));
   }
 
-  private static Optional<JsonNode> registry(Path directory) throws IOException {
-    Path file = directory.resolve("registry.json");
+  private static Optional<JsonNode> json(Path directory, String name) throws IOException {
+    Path file = directory.resolve(name);
     return Files.exists(file)
         ? Optional.of(JSON.readTree(Files.readString(file)))
         : Optional.empty();

@@ -95,19 +95,24 @@ final class BlockRotation {
     return new TurnedBlock(new BlockState(content.block(), properties), undeclared);
   }
 
-  /// Gives each side the value of the side `turns` before it in the order of `HORIZONTAL`.
+  /// Gives each side the value of the side `turns` before it in the order of `HORIZONTAL`. A side
+  /// whose value the part does not set stays unset where the default of the side it turns to says
+  /// the same, since a property a part sets is taken as its lowerer's word.
   private static void turnSides(
       Map<String, String> properties, BlockState content, Registry.Family family, int turns) {
-    var values = new TreeMap<String, String>(CodePointOrder.INSTANCE);
-    for (String side : HORIZONTAL) {
-      value(side, content, family).ifPresent(value -> values.put(side, value));
-    }
-
     for (int side = 0; side < HORIZONTAL.size(); side++) {
       String name = HORIZONTAL.get(side);
-      String value = values.get(HORIZONTAL.get(Math.floorMod(side - turns, HORIZONTAL.size())));
-      if (value != null) {
-        properties.put(name, value);
+      String from = HORIZONTAL.get(Math.floorMod(side - turns, HORIZONTAL.size()));
+      Optional<String> value = value(from, content, family);
+      if (value.isEmpty()) {
+        continue;
+      }
+
+      if (content.properties().containsKey(from)
+          || !value.get().equals(family.states().defaults().get(name))) {
+        properties.put(name, value.get());
+      } else {
+        properties.remove(name);
       }
     }
   }

@@ -470,6 +470,7 @@ class ComponentAdderTest {
               Cause.MASKED_DESIGN_SET,
               Cause.MASKED_MERGE,
               Cause.OVERLAPPING_DESIGN_SET,
+              Cause.PREDICTED_CORNER,
               Cause.PREDICTED_POST,
               Cause.REPEATED_MERGE,
               Cause.UNLINED_POST,

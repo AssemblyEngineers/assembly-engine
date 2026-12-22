@@ -1,0 +1,99 @@
+{
+  "name": "k",
+  "version": 1,
+  "roles": [
+    {
+      "name": "post",
+      "block": {
+        "id": "minecraft:oak_fence",
+        "properties": {}
+      }
+    },
+    {
+      "name": "half_post",
+      "block": {
+        "id": "minecraft:oak_fence",
+        "properties": {
+          "east": "true"
+        }
+      }
+    },
+    {
+      "name": "step",
+      "block": {
+        "id": "minecraft:oak_stairs",
+        "properties": {
+          "facing": "east"
+        }
+      }
+    },
+    {
+      "name": "track",
+      "block": {
+        "id": "minecraft:rail",
+        "properties": {}
+      }
+    },
+    {
+      "name": "bars",
+      "block": {
+        "id": "minecraft:iron_bars",
+        "properties": {}
+      }
+    },
+    {
+      "name": "parapet",
+      "block": {
+        "id": "minecraft:cobblestone_wall",
+        "properties": {}
+      }
+    },
+    {
+      "name": "pane",
+      "block": {
+        "id": "minecraft:glass_pane",
+        "properties": {}
+      }
+    },
+    {
+      "name": "turn",
+      "block": {
+        "id": "minecraft:stone_brick_stairs",
+        "properties": {}
+      }
+    },
+    {
+      "name": "arch",
+      "block": {
+        "id": "fixture:arch",
+        "properties": {}
+      }
+    }
+  ],
+  "legend": [],
+  "braces": [
+    {
+      "name": "web",
+      "flat": {
+        "id": "minecraft:rail",
+        "properties": {
+          "shape": "east_west"
+        }
+      },
+      "gentle": {
+        "id": "minecraft:glass_pane",
+        "properties": {}
+      },
+      "diagonal": {
+        "id": "minecraft:oak_stairs",
+        "properties": {}
+      },
+      "steep": {
+        "id": "minecraft:cobblestone_wall",
+        "properties": {}
+      }
+    }
+  ],
+  "sections": [],
+  "parts": []
+}

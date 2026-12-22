@@ -1,0 +1,1 @@
+The blocks of `undescribed` that the registry accepts, read against it with no families: no block is judged to be undescribed. Verifies `R-KIT-12`, `R-NEAR-13`.

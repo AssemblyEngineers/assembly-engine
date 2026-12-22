@@ -155,6 +155,7 @@ final class CodeCauses {
         Code.KIT_BLOCK,
         Cause.INVALID_STATE,
         Cause.MALFORMED_BLOCK,
+        Cause.UNDESCRIBED_STATE,
         Cause.UNLISTED_BLOCK);
     define(
         definitions,
@@ -294,6 +295,7 @@ final class CodeCauses {
         Cause.UNKNOWN_NEIGHBOR,
         Cause.UNKNOWN_SHAPE,
         Cause.UNSETTLED_NEIGHBOR);
+    define(definitions, Code.PLAN_UNDESCRIBED, Cause.UNDESCRIBED_STATE);
     define(
         definitions,
         Code.PLAN_MERGE,
