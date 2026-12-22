@@ -64,7 +64,9 @@ files and kits together. `total` and `files` count both, `rewritten` lists the p
 once, in the order of `R-FMT-3`. `--check` can stand before, between or after them. A file is named
 by the path the run with no file argument lists it by: relative to the site, with `/` between
 segments and no `.` or `..` segment. An argument that is no such path is the usage error
-`AE1003 invalid_value`, found before any event, and nothing is written.
+`AE1003 invalid_value`, found before any event, and nothing is written. A path that starts with a
+dash cannot be an argument, since it is read as an option, and a run with no file argument formats
+such a file.
 
 `R-FMT-5`. The language server formats a document whose URI's path ends in `.aekit` in the canonical
 form of a kit, from the text the client holds open. It does so for a kit that is a data file of the
