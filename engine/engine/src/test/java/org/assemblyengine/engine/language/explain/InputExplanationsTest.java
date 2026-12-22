@@ -15,7 +15,8 @@ import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.Explanation;
 import org.junit.jupiter.api.Test;
 
-/// The advice for an unreadable lock, a refused class scan and a component's invalid descriptor.
+/// The advice for an unreadable lock, a refused class scan, a component's invalid descriptor and a
+/// library that cannot be used.
 class InputExplanationsTest {
   private static final EditorResult.Status NOTHING_RAN =
       new EditorResult.Status(
@@ -80,6 +81,34 @@ class InputExplanationsTest {
     assertTrue(
         explanation.references().stream()
             .noneMatch(reference -> reference.equals("contracts/schemas/component.schema.json")));
+  }
+
+  // A library is a directory named by its digest, so none of its causes has a jar to replace or a
+  // lock to rewrite as JSON, and a change to its files is not kept by changing the digest alone.
+  @Test
+  void theAdviceForALibraryIsAboutItsDirectory() {
+    Map<Cause, String> advice =
+        Map.of(
+            Cause.FINGERPRINT_MISMATCH, "run `ae component add` again",
+            Cause.NOT_A_FILE, "Remove the symbolic link",
+            Cause.NO_LIBRARY_FILE, "Give the library a `library.json`",
+            Cause.NOT_A_VALUE, "Give the library a `library.json`",
+            Cause.INVALID_MEMBERS, "Give the library a `library.json`",
+            Cause.NOT_LOCKED, "Lock each component its `library.json` lists");
+
+    advice.forEach((cause, expected) -> {
+      Explanation explanation =
+          explain(
+              new Finding.Named(
+                  Code.LOCK_LIBRARY,
+                  cause,
+                  new Place.WholeFile(".ae/libraries/" + "0".repeat(64)),
+                  "example.roads"));
+
+      assertEquals(Explanation.Category.ENVIRONMENT, explanation.category(), cause.text());
+      String first = explanation.steps().getFirst().text();
+      assertTrue(first.contains(expected), cause.text() + ": " + first);
+    });
   }
 
   private static Explanation explain(Finding finding) {
