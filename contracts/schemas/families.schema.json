@@ -79,6 +79,10 @@
           "description": "The property that holds the block's post, which the post rule predicts from its sides and the cell above it.",
           "$ref": "#/$defs/Post"
         },
+        "corner": {
+          "description": "The property that holds how the block turns a corner, as a stair's shape does, which the corner rule predicts from the blocks in front, in back and beside it.",
+          "$ref": "#/$defs/Corner"
+        },
         "raises_post": {
           "description": "The block raises the post of a block with a post below it, as the game's wall post override tag does.",
           "const": true
@@ -108,6 +112,55 @@
         },
         "lowered": {
           "description": "The property's value when the post is lowered.",
+          "$ref": "#/$defs/Name"
+        }
+      }
+    },
+    "Corner": {
+      "description": "The property that holds how a block turns a corner, its five values, and the two properties the rule reads.",
+      "type": "object",
+      "required": [
+        "facing",
+        "half",
+        "inner_left",
+        "inner_right",
+        "outer_left",
+        "outer_right",
+        "property",
+        "straight"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "property": {
+          "description": "The property the corner rule predicts.",
+          "$ref": "#/$defs/Name"
+        },
+        "facing": {
+          "description": "The property whose value is the side the block faces, as north, south, west or east.",
+          "$ref": "#/$defs/Name"
+        },
+        "half": {
+          "description": "The property two blocks must agree on to form a corner.",
+          "$ref": "#/$defs/Name"
+        },
+        "straight": {
+          "description": "The property's value when the block forms no corner.",
+          "$ref": "#/$defs/Name"
+        },
+        "inner_left": {
+          "description": "The property's value when the block in back faces left.",
+          "$ref": "#/$defs/Name"
+        },
+        "inner_right": {
+          "description": "The property's value when the block in back faces right.",
+          "$ref": "#/$defs/Name"
+        },
+        "outer_left": {
+          "description": "The property's value when the block in front faces left.",
+          "$ref": "#/$defs/Name"
+        },
+        "outer_right": {
+          "description": "The property's value when the block in front faces right.",
           "$ref": "#/$defs/Name"
         }
       }
@@ -153,7 +206,20 @@
       "type": "object",
       "required": ["connected", "direction", "neighbors", "unconnected"],
       "additionalProperties": false,
+      "dependentSchemas": {
+        "covered": {
+          "properties": {
+            "direction": {
+              "enum": ["north", "south", "west", "east"]
+            }
+          }
+        }
+      },
       "properties": {
+        "covered": {
+          "description": "The property's value when the neighbor matches one of `neighbors` and the block above covers that side. Only a rule for a side has it. Without it the property takes `connected`.",
+          "$ref": "#/$defs/Name"
+        },
         "direction": {
           "description": "The neighbor the property follows, as the registry dump's support trait names a direction.",
           "enum": ["down", "up", "north", "south", "west", "east"]

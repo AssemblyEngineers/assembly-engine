@@ -14,6 +14,7 @@ Every directory is a case. A case is a directory holding:
 | `case.txt` | What the case shows, citing the requirements it verifies |
 | `kit.aekit` | The kit file |
 | `registry.json` | Optional. The registry dump the kit's blocks are judged against. Without it the kit is read with no registry |
+| `families.json` | Optional, beside `registry.json`. The families of the locked block packs, as a pack's `families.json` declares them. Without it the kit is read without them |
 | `kit.json` | The kit the file reads as, valid against `contracts/schemas/kit.schema.json`, for a case with no finding |
 | `findings.txt` | The findings, for a case that has any |
 | `canonical.aekit` | Optional. The canonical form of `kit.aekit`. Without it, a kit that matches the grammar is its own canonical form |
@@ -115,15 +116,20 @@ given twice. The properties can come in any order. Any other string is `AE2601` 
 placed at the string's opening quote and naming the string.
 
 `R-KIT-11`. A property the string leaves out takes the value of the block's default state. The sides
-of a block that connects to its neighbors, such as a wall, come from the finished run instead, as
-they do for any planned cell.
+of a block that connects to its neighbors, such as a wall, and the shape of a stair come from the
+finished run instead, as they do for any planned cell.
 
 `R-KIT-12`. A kit read with a registry has its blocks judged against it. A block the registry does
 not list is `AE2601` `unlisted_block`. A property the block does not have, or a value the property
 does not take, is `AE2601` `invalid_state`. Both are placed at the string's opening quote and name
 the string. A kit read with no registry, as a formatter reads one, gets neither.
 
-The registry is all a kit's blocks are judged against. A block with a block entity that no locked
+When the kit is read with the families of the site's locked block packs as well, a block whose
+sides or shape follow its neighbors in a way that no pack describes is `AE2601`
+`undescribed_state`, unless the string writes those properties out. `R-NEAR-10` to `R-NEAR-13` in
+`../neighbor-states/README.md` say which blocks those are.
+
+The registry and those families are all a kit's blocks are judged against. A block with a block entity that no locked
 block pack describes is refused with `AE5001` when a design places it, as any planned block is.
 
 `R-KIT-13`. A kit holds no block entity data in version 1. A block that has a block entity gets its
