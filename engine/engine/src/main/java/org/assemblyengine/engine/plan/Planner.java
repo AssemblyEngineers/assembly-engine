@@ -415,7 +415,7 @@ public final class Planner {
     var data = capture.bytes();
     Set<String> absentData = new TreeSet<>(CodePointOrder.INSTANCE);
 
-    SiteCheck.Inspection inspection =
+    SiteCheck.Inspection binding =
         SiteCheck.inspect(
             designs.effective(),
             kinds,
@@ -426,6 +426,8 @@ public final class Planner {
               return present;
             },
             capture.solved());
+    var registry = selection.registryInput().map(StoredInputs.RegistryInput::registry).orElse(null);
+    SiteCheck.Inspection inspection = SiteKits.read(site, binding, data, registry).inspection();
     List<EditorResult.Input> inputs =
         EditorProjection.inputs(
             designs, registryInputs, EditorProjection.stored(selection), data, absentData);
@@ -593,7 +595,7 @@ public final class Planner {
       Compiling compiling, SiteDirectory.Capture designs, SiteDirectory.Data capture)
       throws EngineIoException {
     var source = inspectSources(compiling, designs, capture);
-    Map<String, byte[]> capturedData = capture.bytes();
+    Map<String, byte[]> capturedData = source.data();
     var inspection = source.inspection();
     SiteCompilation result =
         switch (inspection.outcome()) {
@@ -620,15 +622,19 @@ public final class Planner {
         EditorProjection.registeredLoad(compiling.components(), inspection));
   }
 
-  /// The language inspection and its input evidence, also available when form checks refuse.
+  /// The language inspection and its input evidence, also available when form checks or a kit
+  /// refuse, and the captured data with whatever the kits added to it.
   private record InspectedSources(
       SiteCheck.Inspection inspection,
+      Map<String, byte[]> data,
       Optional<List<EditorResult.Input>> inputs,
       EditorResult.Metadata metadata) {}
 
-  /// Inspects the effective designs against the loaded kinds and records any editor data misses.
+  /// Inspects the effective designs against the loaded kinds, reads the kits they name and records
+  /// any editor data misses.
   private InspectedSources inspectSources(
-      Compiling compiling, SiteDirectory.Capture designs, SiteDirectory.Data capture) {
+      Compiling compiling, SiteDirectory.Capture designs, SiteDirectory.Data capture)
+      throws EngineIoException {
     boolean editor = compiling.mode() == CompileMode.EDITOR;
     Map<String, byte[]> capturedData = capture.bytes();
     Kinds kinds = compiling.components().kinds();
@@ -662,7 +668,8 @@ public final class Planner {
             compiling.components(),
             EditorProjection.blockIds(compiling.stored().registry()),
             EditorProjection.blockStates(compiling.stored().registry()));
-    return new InspectedSources(inspection, inputs, metadata);
+    var kits = SiteKits.read(site, inspection, capturedData, compiling.stored().registry());
+    return new InspectedSources(kits.inspection(), kits.data(), inputs, metadata);
   }
 
   /// The outcome and artifacts of planning, with solved facts even if source checks stop it.
@@ -1181,16 +1188,15 @@ public final class Planner {
   }
 
   /// The bytes of each data file that a member of the compiled site names, by path relative to the
-  /// site, in code point order. Each file is read once.
-  private Map<String, byte[]> readData(Site compiled, Map<String, byte[]> solved)
+  /// site, in code point order. Each file is read once: one the compile already holds, a solved
+  /// file or a kit, is not read again.
+  private Map<String, byte[]> readData(Site compiled, Map<String, byte[]> captured)
       throws EngineIoException {
     var data = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
     for (String path : compiled.dataFiles()) {
-      data.put(
-          path,
-          SolvedFiles.reserved(path)
-              ? java.util.Objects.requireNonNull(solved.get(path))
-              : SiteDirectory.read(site, path));
+      byte[] bytes = captured.get(path);
+      if (bytes == null && !SolvedFiles.reserved(path)) bytes = SiteDirectory.read(site, path);
+      data.put(path, java.util.Objects.requireNonNull(bytes));
     }
 
     return data;

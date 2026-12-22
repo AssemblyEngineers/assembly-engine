@@ -16,6 +16,7 @@ import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.Kinds;
 import org.assemblyengine.engine.language.Site;
@@ -86,14 +87,17 @@ final class EditorProjection {
                         .site()
                         .flatMap(site ->
                             captured.data().map(data -> authoring(site, data, selection)))));
+    Map<String, EditorResult.Source> sources =
+        captured.designs().map(EditorProjection::sources).orElse(Map.of());
     return new EditorResult(
         findings,
-        captured.designs().map(EditorProjection::sources).orElse(Map.of()),
+        sources,
         captured.registryInputs(),
         captured.inputs(),
         captured.metadata(),
         bound,
-        EditorStatus.sourceOnly(selection, compile));
+        EditorStatus.sourceOnly(selection, compile),
+        kits(findings, sources, captured.data().orElse(Map.of())));
   }
 
   /// Projects designs read with no compile: their sources and the lock and jars, and nothing a
@@ -192,7 +196,26 @@ final class EditorProjection {
         compilation.inputs(),
         compilation.metadata(),
         bound,
-        status);
+        status,
+        kits(findings, sources, compilation.data().orElse(Map.of())));
+  }
+
+  /// The captured bytes of each file that is no design and that a finding is placed in, which is a
+  /// kit with findings. An editor needs them to turn a finding's line and column into a range.
+  private static Map<String, EditorResult.Source> kits(
+      List<EditorResult.Diagnostic> findings,
+      Map<String, EditorResult.Source> sources,
+      Map<String, byte[]> data) {
+    var kits = new LinkedHashMap<String, EditorResult.Source>();
+    for (EditorResult.Diagnostic diagnostic : findings) {
+      if (diagnostic.finding().place() instanceof Place.Position position
+          && !sources.containsKey(position.path())
+          && data.containsKey(position.path())) {
+        kits.put(position.path(), new EditorResult.Source(data.get(position.path())));
+      }
+    }
+
+    return kits;
   }
 
   /// Captures only named data and the digests computed from this binding's values.

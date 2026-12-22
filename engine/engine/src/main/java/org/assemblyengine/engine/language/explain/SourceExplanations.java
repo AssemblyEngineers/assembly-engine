@@ -15,6 +15,7 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.Explanation;
 import org.assemblyengine.engine.editor.Explanation.Category;
@@ -893,10 +894,14 @@ final class SourceExplanations {
     }
   }
 
-  /// `AE2340`: a data file that is missing or named by a malformed path.
+  /// `AE2340`: a data file that is missing, named by a malformed path or a kit with findings.
   static void dataFile(Explainer explainer, Draft draft, Located at) {
     String path = ((Finding.Named) draft.finding()).name();
     draft.fact("data_file", path);
+    if (draft.finding().cause() == Cause.UNREADABLE_KIT) {
+      unreadableKit(explainer, draft, at, path);
+      return;
+    }
     if (draft.finding().cause() == Cause.MALFORMED_PATH) {
       draft
           .summary(
@@ -942,6 +947,34 @@ final class SourceExplanations {
       return;
     }
     draft.step("Create `data/" + path + "` in the site, or name a file that exists under `data/`.");
+  }
+
+  /// A kit with findings of its own. The first of them leads from the member that names the kit to
+  /// what to fix.
+  private static void unreadableKit(Explainer explainer, Draft draft, Located at, String named) {
+    String kit =
+        explainer.result().metadata().stream()
+            .flatMap(metadata -> metadata.libraries().keySet().stream())
+            .filter(directory -> at.path().startsWith(directory + "/"))
+            .findFirst()
+            .map(directory -> directory + "/data/" + named)
+            .orElse("data/" + named);
+    draft
+        .category(Category.ENVIRONMENT)
+        .summary(
+            "`"
+                + named
+                + "` names the kit `"
+                + kit
+                + "`, which has findings of its own, so nothing is built from the design.")
+        .fact("kit", kit)
+        .step("Fix the findings in `" + kit + "`.");
+    explainer.result().findings().stream()
+        .map(EditorResult.Diagnostic::finding)
+        .filter(
+            finding -> finding.place() instanceof Place.Position place && place.path().equals(kit))
+        .findFirst()
+        .ifPresent(draft::root);
   }
 
   /// Members as `name` (type), in declaration order.

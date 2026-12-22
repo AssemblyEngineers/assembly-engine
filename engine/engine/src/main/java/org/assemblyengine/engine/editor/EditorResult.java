@@ -26,6 +26,8 @@ import org.assemblyengine.engine.core.Place;
 /// @param metadata the immutable language and registry metadata captured by the compile
 /// @param bound the bound model, empty when binding did not succeed
 /// @param status which stored files the compile used and what each of its checks did
+/// @param kits the captured bytes of each kit a finding is placed in, by site-relative path; a kit
+///   is no design, so it is not among the sources
 public record EditorResult(
     List<Diagnostic> findings,
     Map<String, Source> sources,
@@ -33,13 +35,33 @@ public record EditorResult(
     Optional<List<Input>> inputs,
     Optional<Metadata> metadata,
     Optional<Bound> bound,
-    Status status) {
+    Status status,
+    Map<String, Source> kits) {
   /// Retains immutable copies of the captured results.
   public EditorResult {
     findings = List.copyOf(findings);
     sources = Map.copyOf(sources);
     registryInputs = List.copyOf(registryInputs);
     inputs = inputs.map(List::copyOf);
+    kits = Map.copyOf(kits);
+  }
+
+  /// A compile that found nothing in a kit.
+  public EditorResult(
+      List<Diagnostic> findings,
+      Map<String, Source> sources,
+      List<Input> registryInputs,
+      Optional<List<Input>> inputs,
+      Optional<Metadata> metadata,
+      Optional<Bound> bound,
+      Status status) {
+    this(findings, sources, registryInputs, inputs, metadata, bound, status, Map.of());
+  }
+
+  /// The bytes that a finding's line and column in a file are counted in: those of a design, or of
+  /// a kit a finding is placed in.
+  public Optional<Source> placed(String path) {
+    return Optional.ofNullable(sources.get(path)).or(() -> Optional.ofNullable(kits.get(path)));
   }
 
   /// The captured settings and constraints used to construct solve contexts.
