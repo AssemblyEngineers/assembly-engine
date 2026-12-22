@@ -1,0 +1,12 @@
+solver test.chain lay road
+accepted boundary
+accepted deeper
+accepted lists
+accepted huge
+accepted digest
+accepted value
+accepted component
+accepted file
+accepted guard
+accepted before
+accepted behind

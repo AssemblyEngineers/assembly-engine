@@ -1,0 +1,31 @@
+post pole {
+  height = 1
+}
+
+road other {
+  width = 5
+}
+
+road first {
+  width = 5
+}
+
+road second {
+  width = 5
+}
+
+road many {
+  width = 5
+}
+
+road new {
+  width = 5
+}
+
+road ordered {
+  width = 5
+}
+
+road rim {
+  width = 5
+}

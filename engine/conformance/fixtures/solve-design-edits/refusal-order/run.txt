@@ -1,0 +1,21 @@
+solve other
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, member edits of other: the solver saved digest(), which these edits change, and did not call digestWith with them
+solve first
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, new post spur: the kind declares no such member
+solve second
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, member edits of second: the solver saved digest(), which these edits change, and did not call digestWith with them
+solve many
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, member edits of many: a value does not fit the declaration of its member
+solve new
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, new post three: a value does not fit the declaration of its member
+solve ordered
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, new post four: AE2520 undefined_name: The name gone_new cannot be used in this element: undefined_name.
+solve rim
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, member edits of rim: AE2520 undefined_name: The name gone_alpha cannot be used in this element: undefined_name.

@@ -1,0 +1,11 @@
+kind post
+member height INTEGER required
+member piece NAME optional defines
+member to NAME optional refers
+kind road
+member width INTEGER required
+member piece NAME optional defines
+member zed NAME optional refers
+member alpha NAME optional refers
+solved solved
+designs

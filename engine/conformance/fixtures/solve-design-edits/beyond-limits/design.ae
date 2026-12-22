@@ -1,0 +1,43 @@
+road boundary {
+  width = 5
+}
+
+road deeper {
+  width = 5
+}
+
+road lists {
+  width = 5
+}
+
+road huge {
+  width = 5
+}
+
+road digest {
+  width = 5
+}
+
+road value {
+  width = 5
+}
+
+road component {
+  width = 5
+}
+
+road file {
+  width = 5
+}
+
+road guard {
+  width = 5
+}
+
+road before {
+  width = 5
+}
+
+road behind {
+  width = 5
+}

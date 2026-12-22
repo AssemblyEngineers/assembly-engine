@@ -41,6 +41,10 @@ final class StaleComponents {
 
   private static final String PEER_AREA = "PEER_AREA";
 
+  private static final String REFERS_NAME = "REFERS_NAME";
+
+  private static final String DEFINES_NAME = "DEFINES_NAME";
+
   private static final String DEFAULT = "default:";
 
   private static final String ANNOUNCEMENT =
@@ -149,10 +153,17 @@ final class StaleComponents {
           solved = null;
         }
         case "member" -> {
-          // A fifth word marks a box as a peer area, which the type name alone cannot say, or gives
-          // the element that stands for the member, as `default:NAME`.
+          // A fifth word marks a box as a peer area, or a name as one that the element defines or
+          // refers to, none of which the type name alone can say, or gives the element that stands
+          // for the member, as `default:NAME`.
           String fifth = words.length > 4 ? words[4] : "";
-          String type = fifth.equals("peer") ? PEER_AREA : words[2];
+          String type =
+              switch (fifth) {
+                case "peer" -> PEER_AREA;
+                case "refers" -> REFERS_NAME;
+                case "defines" -> DEFINES_NAME;
+                default -> words[2];
+              };
           Optional<String> standing =
               fifth.startsWith(DEFAULT)
                   ? Optional.of(fifth.substring(DEFAULT.length()))
@@ -252,6 +263,8 @@ final class StaleComponents {
         switch (member.type()) {
           case "ELEMENTS" -> "Member.elements(" + name + ")";
           case PEER_AREA -> "Member.peerArea(" + name + ")";
+          case REFERS_NAME -> "Member.refersToName(" + name + ", new Name(\"part\"))";
+          case DEFINES_NAME -> "Member.definesName(" + name + ", new Name(\"part\"))";
           default -> "new Member(" + name + ", Member.Type." + member.type() + ")";
         };
     return member.required() ? declared : "Member.optional(" + declared + ")";
