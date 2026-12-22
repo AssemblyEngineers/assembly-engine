@@ -95,6 +95,56 @@ class SourcePositionsTest {
     assertEquals(OptionalInt.of(0), empty.offsetAt(new SourcePositions.Position(0, 12)));
   }
 
+  /// The conversions read an index of the text, and give what walking it gives at every offset,
+  /// code point, engine place and place past a line's end.
+  @Test
+  void convertsFromItsIndexWhatAWalkOfTheTextGives() {
+    String source = "a😀b\r\n\n😀\rç d\n\r\n\ne😀";
+    var utf16 = new SourcePositions(source, SourcePositions.Encoding.UTF16);
+    var utf32 = new SourcePositions(source, SourcePositions.Encoding.UTF32);
+
+    for (int index = 0; index <= source.codePointCount(0, source.length()); index++) {
+      int offset = source.offsetByCodePoints(0, index);
+      assertEquals(offset, utf16.offsetOfCodePoint(index));
+      assertEquals(index, utf16.codePointAtOffset(offset));
+
+      int line = 0;
+      int lineStart = 0;
+      for (int at = 0; at < offset; at++) {
+        boolean ends =
+            source.charAt(at) == '\n'
+                || (source.charAt(at) == '\r' && !source.startsWith("\n", at + 1));
+        if (ends) {
+          line++;
+          lineStart = at + 1;
+        }
+      }
+      // An offset between a carriage return and its line feed is at the end of their line.
+      int end = source.startsWith("\r\n", offset - 1) ? offset - 1 : offset;
+      assertEquals(
+          new SourcePositions.Position(line, end - lineStart),
+          utf16.atOffset(offset).orElseThrow());
+      assertEquals(
+          new SourcePositions.Position(line, source.codePointCount(lineStart, end)),
+          utf32.atOffset(offset).orElseThrow());
+    }
+
+    String[] lines = source.split("\n", -1);
+    int lineStart = 0;
+    for (int line = 1; line <= lines.length; line++) {
+      String text = lines[line - 1];
+      int length = text.codePointCount(0, text.length());
+      for (int column = 1; column <= length + 1; column++) {
+        assertEquals(
+            OptionalInt.of(lineStart + text.offsetByCodePoints(0, column - 1)),
+            utf16.engineOffset(new Place.Position("site.ae", line, column)));
+      }
+      assertTrue(utf16.engineOffset(new Place.Position("site.ae", line, length + 2)).isEmpty());
+      lineStart += text.length() + 1;
+    }
+    assertTrue(utf16.engineOffset(new Place.Position("site.ae", lines.length + 1, 1)).isEmpty());
+  }
+
   @Test
   void rejectsNegativeOutOfRangeAndSurrogateSplitOffsets() {
     var positions = new SourcePositions("😀\r\n", SourcePositions.Encoding.UTF16);

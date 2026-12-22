@@ -2,7 +2,6 @@ package org.assemblyengine.lsp;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -17,8 +16,6 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.Code;
-import org.assemblyengine.engine.core.Place;
-import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.lsp.SourcePositions.Encoding;
 import org.assemblyengine.lsp.SourcePositions.Position;
@@ -250,27 +247,15 @@ final class EditorWorkspace implements AutoCloseable {
     var spans = new EditorProjection(result.sources(), this::uri, config.encoding());
     return new DiagnosticProjection(
         this::uri,
-        place -> diagnosticRange(result, place),
+        diagnosticRanges(result)::range,
         spans::range,
         new DiagnosticProjection.Stamp(ready.compile(), ready.result().context()));
   }
 
-  /// Converts a finding's place and the shared lexer's token end into a protocol range.
-  JsonObject diagnosticRange(EditorResult result, Place.Position place) {
-    EditorResult.Source captured =
-        result
-            .placed(place.path())
-            .orElseThrow(
-                () -> new IllegalStateException("finding has no captured source: " + place.path()));
-    String source = new String(captured.bytes(), StandardCharsets.UTF_8);
-    var positions = new SourcePositions(source, config.encoding());
-    int offset = positions.engineOffset(place).orElseThrow();
-    Position start = positions.atOffset(offset).orElseThrow();
-    int codePoints = source.codePointCount(0, offset);
-    Optional<EditorQuery.Range> token = engine().editorTokenRange(result, place.path(), codePoints);
-    int endOffset = token.map(value -> source.offsetByCodePoints(0, value.end())).orElse(offset);
-    Position end = positions.atOffset(endOffset).orElseThrow();
-    return new JsonObject(Map.of("start", position(start), "end", position(end)));
+  /// The converter of one result's finding places into protocol ranges, which reads each file once.
+  DiagnosticRanges diagnosticRanges(EditorResult result) {
+    return new DiagnosticRanges(
+        result, config.encoding(), path -> engine().editorTokenRanges(result, path));
   }
 
   /// Projects a zero-based line and character pair.

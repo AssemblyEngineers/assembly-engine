@@ -77,6 +77,7 @@ import org.assemblyengine.engine.editor.RestorationComparison;
 import org.assemblyengine.engine.editor.RetainedCompile;
 import org.assemblyengine.engine.editor.SceneReply;
 import org.assemblyengine.engine.editor.StoredResolution;
+import org.assemblyengine.engine.editor.TokenRanges;
 import org.assemblyengine.engine.editor.WatchedInput;
 import org.assemblyengine.engine.kit.KitGrids;
 import org.assemblyengine.engine.language.CanonicalText;
@@ -638,10 +639,10 @@ public final class Engine {
     return new EditorQueries(result).hover(path, offset);
   }
 
-  /// Returns the captured token containing a code-point offset, or empty when none contains it.
-  public Optional<EditorQuery.Range> editorTokenRange(
-      EditorResult result, String path, int offset) {
-    return EditorTokenRanges.containing(result, path, offset);
+  /// Scans a captured source once for the range of each of its tokens, so that any number of places
+  /// in it can be looked up.
+  public TokenRanges editorTokenRanges(EditorResult result, String path) {
+    return EditorTokenRanges.of(result, path);
   }
 
   /// Finds an unambiguous typed reference's declaration.

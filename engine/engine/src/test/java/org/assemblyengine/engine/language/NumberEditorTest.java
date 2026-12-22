@@ -113,8 +113,9 @@ class NumberEditorTest {
     String design = "route r { grade = -0.25 share = 3/12 }";
     EditorResult result = result(design);
 
-    var decimal = EditorTokenRanges.containing(result, "a.ae", design.indexOf("-0.25") + 3);
-    var fraction = EditorTokenRanges.containing(result, "a.ae", design.indexOf("3/12") + 2);
+    var tokens = EditorTokenRanges.of(result, "a.ae");
+    var decimal = tokens.containing(design.indexOf("-0.25") + 3);
+    var fraction = tokens.containing(design.indexOf("3/12") + 2);
 
     assertEquals(design.indexOf("-0.25"), decimal.orElseThrow().start());
     assertEquals(design.indexOf("-0.25") + 5, decimal.orElseThrow().end());
