@@ -297,6 +297,15 @@ public final class DistributionFixtures {
         id);
   }
 
+  private static Found unreadPack(String cause, String id, String jar) {
+    return new Found(
+        "AE8010",
+        cause,
+        jarPath(jar),
+        "The block pack " + id + " cannot be read: " + cause + ".",
+        id);
+  }
+
   private static Found family(String jar) {
     return new Found(
         "AE8011",
@@ -394,6 +403,7 @@ public final class DistributionFixtures {
             "kit-unlocked",
             "kit-uppercase",
             "kit-nested",
+            "kit-families",
             "twin")) {
       byte[] jar = built(served.resolve("components"), name);
       JARS.put(name, jar);
@@ -2388,6 +2398,17 @@ public final class DistributionFixtures {
         .site("kit.jar", JARS.get("kit-damaged"))
         .run("component", "add", "--file", "kit.jar")
         .refused(loaded("crc_mismatch", kit, "kit-damaged"));
+    new Case(
+            "library-families-refused",
+            "The same with a jar that has a sound library and a families.json that is not JSON."
+                + " The registry names the block pack it cannot read, and the library is neither"
+                + " stored nor locked.",
+            "R-DIST-45")
+        .site("ae.lock", lockOf(kit, fp("kit-families")))
+        .storedJar("kit-families")
+        .site("kit.jar", JARS.get("kit-families"))
+        .run("component", "add", "--file", "kit.jar")
+        .refused(unreadPack("not_a_value", kit, "kit-families"));
   }
 
   private static void lockedLibraryCases(String dist) throws Exception {
@@ -2710,7 +2731,7 @@ public final class DistributionFixtures {
 
       `R-DIST-44`. A run that adds a component whose jar carries a library locks the library in `libraries` under the component's id, by the fingerprint the registry gives a directory with those files, and stores the files in `.ae/libraries/<digest>/`. This holds for each component a run adds, a required one included, and for both forms of the command.
 
-      `R-DIST-45`. The registry's check of the new lock covers the carried libraries with the rules of a locked library, over the bytes in the jars, before anything is stored. A library with no `library.json`, one whose `library.json` is not valid and one that uses a component the new lock does not lock are refused as `AE8007` with the library's directory as the place, although that directory is not there yet. When that check finds fault with the parts or the bytes of a jar that carries a library, the run is refused, even when a load of the site as it was gives the same finding. The registry gives a component one finding, so a finding of its id or of another component that the site already had can stand in its place, and then the run is not refused for it.
+      `R-DIST-45`. The registry's check of the new lock covers the carried libraries with the rules of a locked library, over the bytes in the jars, before anything is stored. A library with no `library.json`, one whose `library.json` is not valid and one that uses a component the new lock does not lock are refused as `AE8007` with the library's directory as the place, although that directory is not there yet. A finding of a component whose jar carries a library, named by the component or placed at its jar, refuses the run even when a load of the site as it was gives the same finding. The exceptions are the findings of the component's id, of the lock or of another component: `missing`, `reserved_segment`, `shared_segment`, `shadows_component` and `unknown_requirement` of `AE8006`, and `asymmetric_transition` and `shared_family` of `AE8011`. The registry gives a component one finding, reads no `families.json` while a component or a library has a finding, and checks no family while a `families.json` cannot be read or two packs declare one block. So a finding the site already had can stand in the place of one that would refuse the run, and then the run is not refused for it.
 
       `R-DIST-46`. A run never changes an entry of `libraries` that the lock has. When the lock locks another library under the id of a component whose jar carries one, the run is refused as `AE8020 library_locked`, named by the component. So is a run that adds a component the lock does not name, whose jar carries no library, while the lock locks a library under its id. To change the version of a component, its author removes both entries and adds the component again. The check comes as soon as the jar is checked and before the components it requires are looked up.
 

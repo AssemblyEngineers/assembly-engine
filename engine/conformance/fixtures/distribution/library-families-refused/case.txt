@@ -1,0 +1,1 @@
+The same with a jar that has a sound library and a families.json that is not JSON. The registry names the block pack it cannot read, and the library is neither stored nor locked. Verifies R-DIST-45.

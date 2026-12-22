@@ -16,8 +16,11 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -27,8 +30,10 @@ import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.command.ComponentSource;
 import org.assemblyengine.engine.command.ComponentsAdded;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.registry.CarriedLibrary;
 import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.store.ForcedFileSystem;
@@ -325,8 +330,9 @@ class ComponentAdderTest {
     return JARS.resolve(digest + ".jar");
   }
 
-  // The jar with each of these entries given other bytes.
+  // The jar with each of these entries given other bytes, and those it lacks added.
   private static byte[] rewritten(byte[] jar, Map<String, byte[]> replaced) throws IOException {
+    var added = new TreeMap<>(replaced);
     var bytes = new ByteArrayOutputStream();
     try (var in = new ZipInputStream(new ByteArrayInputStream(jar));
         var out = new ZipOutputStream(bytes)) {
@@ -335,8 +341,177 @@ class ComponentAdderTest {
         out.putNextEntry(new ZipEntry(entry.getName()));
         out.write(replaced.getOrDefault(entry.getName(), held));
         out.closeEntry();
+        added.remove(entry.getName());
+      }
+      for (Map.Entry<String, byte[]> entry : added.entrySet()) {
+        out.putNextEntry(new ZipEntry(entry.getKey()));
+        out.write(entry.getValue());
+        out.closeEntry();
       }
     }
     return bytes.toByteArray();
+  }
+
+  // A lock that names the component with this jar and no library, as an engine that stored none
+  // left it, in a site that holds the jar.
+  private void lockedWithNoLibrary(byte[] jar) throws IOException {
+    Fingerprint fingerprint = Fingerprint.of(jar);
+    Files.write(site.resolve("kit.jar"), jar);
+    Files.createDirectories(site.resolve(".ae/components"));
+    Files.write(site.resolve(".ae/components/" + fingerprint.digits() + ".jar"), jar);
+    Files.writeString(
+        site.resolve("ae.lock"),
+        "{\"components\":{\"fixture.kit\":\"" + fingerprint.text() + "\"},\"libraries\":{}}");
+  }
+
+  // A family's finding names its block, so only its place says which component it is of.
+  @Test
+  void aBrokenFamilyRuleTheSiteAlreadyHasKeepsTheLibraryFromItsComponent() throws IOException {
+    String families =
+        "{\"minecraft:oak_fence\": {\"mask\": {\"properties\": [], \"fields\": [],"
+            + " \"transition\": []}, \"connections\": {\"north\": {\"direction\": \"north\","
+            + " \"connected\": \"true\", \"unconnected\": \"false\","
+            + " \"neighbors\": [{\"sturdy\": \"south\"}]}}}}";
+    lockedWithNoLibrary(
+        rewritten(
+            Files.readAllBytes(jar(KIT)),
+            Map.of("families.json", families.getBytes(StandardCharsets.UTF_8))));
+    byte[] lock = Files.readAllBytes(site.resolve("ae.lock"));
+
+    var refused = assertInstanceOf(Outcome.Refused.class, add("kit.jar"));
+
+    var finding = (Finding) refused.findings().getFirst();
+    assertEquals("AE8011", finding.code().text());
+    assertEquals(Cause.UNMASKED_CONNECTION, finding.cause());
+    assertArrayEquals(lock, Files.readAllBytes(site.resolve("ae.lock")));
+    assertFalse(Files.exists(site.resolve(".ae/libraries")));
+  }
+
+  // The component is locked and its jar held, so a run that took the jar for one with no library
+  // would answer that it is unchanged while a load refuses it.
+  @Test
+  void aJarWhoseLibraryEntriesAllBreakThePathRuleIsNotUnchanged() throws IOException {
+    var bytes = new ByteArrayOutputStream();
+    try (var in = new ZipInputStream(Files.newInputStream(jar(BEDROCK_DIGEST)));
+        var out = new ZipOutputStream(bytes)) {
+      for (ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
+        out.putNextEntry(new ZipEntry(entry.getName()));
+        in.transferTo(out);
+        out.closeEntry();
+      }
+      out.putNextEntry(new ZipEntry("META-INF/assembly/library/Posts.ae"));
+      out.write(1);
+      out.closeEntry();
+    }
+    byte[] jar = bytes.toByteArray();
+    Fingerprint fingerprint = Fingerprint.of(jar);
+    Files.write(site.resolve("bedrock.jar"), jar);
+    Files.createDirectories(site.resolve(".ae/components"));
+    Files.write(site.resolve(".ae/components/" + fingerprint.digits() + ".jar"), jar);
+    Files.writeString(
+        site.resolve("ae.lock"),
+        "{\"components\":{\"fixture.bedrock\":\"" + fingerprint.text() + "\"},\"libraries\":{}}");
+
+    var refused = assertInstanceOf(Outcome.Refused.class, add("bedrock.jar"));
+
+    List<?> findings = refused.findings();
+    assertTrue(
+        findings.stream().anyMatch(finding -> ((Finding) finding).cause() == Cause.UNDECLARED_PART),
+        findings.toString());
+  }
+
+  // The causes of each code a read of a site gives, on the side of a finding that refuses a run
+  // although the site gives it already. A new cause is on neither until someone puts it on one.
+  private static final Map<Code, Set<Cause>> OF_WHAT_IS_HELD =
+      Map.of(
+          Code.LOCK_COMPONENT,
+          EnumSet.of(
+              Cause.CLASS_PATH,
+              Cause.CRC_MISMATCH,
+              Cause.DUPLICATE_CLASS,
+              Cause.DUPLICATE_ENTRY,
+              Cause.ENTRIES_TOO_LARGE,
+              Cause.FINGERPRINT_MISMATCH,
+              Cause.INVALID_ENTRY,
+              Cause.INVALID_MANIFEST,
+              Cause.INVALID_MEMBERS,
+              Cause.NAME_MISMATCH,
+              Cause.NO_COMPONENT_FILE,
+              Cause.NOT_A_CLASS,
+              Cause.NOT_A_VALUE,
+              Cause.NOT_A_ZIP,
+              Cause.RUN_DEPENDENT,
+              Cause.SHADOWS_API,
+              Cause.UNKNOWN_ENTRY,
+              Cause.UNKNOWN_EXPORT,
+              Cause.UNLISTED_CLASS,
+              Cause.UNLISTED_MEMBER,
+              Cause.UNLISTED_SUPERTYPE,
+              Cause.UNSUPPORTED_API,
+              Cause.VERSIONED_CLASSES,
+              Cause.WRONG_ID),
+          Code.LOCK_PART,
+          EnumSet.of(Cause.MISSING_PART, Cause.UNDECLARED_PART),
+          Code.LOCK_LIBRARY,
+          EnumSet.of(
+              Cause.FINGERPRINT_MISMATCH,
+              Cause.INVALID_MEMBERS,
+              Cause.MISSING,
+              Cause.NO_LIBRARY_FILE,
+              Cause.NOT_A_FILE,
+              Cause.NOT_A_VALUE,
+              Cause.NOT_LOCKED),
+          Code.BLOCK_PACK_FILE,
+          EnumSet.of(Cause.INVALID_MEMBERS, Cause.NOT_A_VALUE),
+          Code.BLOCK_PACK_FAMILY,
+          EnumSet.of(
+              Cause.EMPTY_DESIGN_SET,
+              Cause.EMPTY_MERGE,
+              Cause.MASKED_DESIGN_SET,
+              Cause.MASKED_MERGE,
+              Cause.OVERLAPPING_DESIGN_SET,
+              Cause.PREDICTED_POST,
+              Cause.REPEATED_MERGE,
+              Cause.UNLINED_POST,
+              Cause.UNMASKED_CONNECTION,
+              Cause.UNSAMPLED_DESIGN_SET));
+  private static final Map<Code, Set<Cause>> OF_THE_SITE =
+      Map.of(
+          Code.LOCK_COMPONENT,
+          EnumSet.of(
+              Cause.MISSING,
+              Cause.RESERVED_SEGMENT,
+              Cause.SHADOWS_COMPONENT,
+              Cause.SHARED_SEGMENT,
+              Cause.UNKNOWN_REQUIREMENT),
+          Code.BLOCK_PACK_FAMILY,
+          EnumSet.of(Cause.ASYMMETRIC_TRANSITION, Cause.SHARED_FAMILY));
+
+  @Test
+  void everyCauseOfAReadIsOnOneSideOfWhetherItRefusesARunAnyway() {
+    var jar = new Place.WholeFile(".ae/components/" + KIT + ".jar");
+    var other = new Place.WholeFile(".ae/components/" + LEFT + ".jar");
+
+    OF_WHAT_IS_HELD.forEach((code, held) -> {
+      Set<Cause> site = OF_THE_SITE.getOrDefault(code, Set.of());
+      var listed = EnumSet.copyOf(held);
+      listed.addAll(site);
+      assertEquals(Set.copyOf(code.causes()), listed, code.text());
+      assertEquals(code.causes().size(), held.size() + site.size(), code.text());
+
+      for (Cause cause : code.causes()) {
+        String what = code.text() + " " + cause.text();
+        boolean refuses = held.contains(cause);
+        assertEquals(refuses, refuses(code, cause, other, "fixture.kit", jar), what + " by name");
+        assertEquals(refuses, refuses(code, cause, jar, "minecraft:chest", jar), what + " by jar");
+        assertFalse(refuses(code, cause, other, "fixture.left", jar), what + " of another");
+      }
+    });
+  }
+
+  // Whether a finding refuses the run of a component `fixture.kit` whose jar is at `carried`.
+  private static boolean refuses(Code code, Cause cause, Place at, String name, Place carried) {
+    return ComponentAdder.refusesAnyway(
+        new Finding.Named(code, cause, at, name), Set.of("fixture.kit"), Set.of(carried));
   }
 }

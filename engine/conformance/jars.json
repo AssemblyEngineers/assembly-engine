@@ -28392,6 +28392,47 @@
         {"type": "distribution-comment", "comment": "617373656d626c7920656e67696e6520646973747269627574696f6e2066697874757265206b69742d64616d61676564"}
       ]
     },
+    "distribution/kit-families": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/fixture.kit/component.json"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "families.json",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/families-not-json.json"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "fixture/kit/Entry.class",
+          "data": {"class": {"unit": "distribution/libraries", "path": "fixture/kit/Entry.class"}},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "META-INF/assembly/library/data/spacing.txt",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/spacing.txt"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "META-INF/assembly/library/library.json",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/library.json"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        },
+        {
+          "name": "META-INF/assembly/library/posts.ae",
+          "data": {"file": "engine/conformance/jar-inputs/distribution/libraries/files/posts.ae"},
+          "metadata": {"madeBy": 20, "needed": 10, "flags": 0, "method": 0, "dosTime": 0, "dosDate": 33, "localExtra": "", "centralExtra": "", "comment": "", "internalAttributes": 0, "externalAttributes": 384, "descriptor": "none"},
+          "transformations": []
+        }
+      ],
+      "comment": "617373656d626c7920656e67696e6520646973747269627574696f6e2066697874757265206b69742d66616d696c696573"
+    },
     "distribution/twin": {
       "entries": [
         {
@@ -30495,6 +30536,12 @@
       "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
     },
     {
+      "path": "distribution/base/served/components/f5a57ab95e455355ec36304c95026af8b40acadcb16e8ce58ddb16e57011b897.jar",
+      "case": "distribution/base",
+      "archive": "distribution/kit-families",
+      "sha256": "f5a57ab95e455355ec36304c95026af8b40acadcb16e8ce58ddb16e57011b897"
+    },
+    {
       "path": "distribution/base/served/components/b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19.jar",
       "case": "distribution/base",
       "archive": "distribution/twin",
@@ -30619,6 +30666,18 @@
       "case": "distribution/library-edited",
       "archive": "distribution/kit",
       "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036"
+    },
+    {
+      "path": "distribution/library-families-refused/site/.ae/components/f5a57ab95e455355ec36304c95026af8b40acadcb16e8ce58ddb16e57011b897.jar",
+      "case": "distribution/library-families-refused",
+      "archive": "distribution/kit-families",
+      "sha256": "f5a57ab95e455355ec36304c95026af8b40acadcb16e8ce58ddb16e57011b897"
+    },
+    {
+      "path": "distribution/library-families-refused/site/kit.jar",
+      "case": "distribution/library-families-refused",
+      "archive": "distribution/kit-families",
+      "sha256": "f5a57ab95e455355ec36304c95026af8b40acadcb16e8ce58ddb16e57011b897"
     },
     {
       "path": "distribution/library-hand-locked/site/kit.jar",
