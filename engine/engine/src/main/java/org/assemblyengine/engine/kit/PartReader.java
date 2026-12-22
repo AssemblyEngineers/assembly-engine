@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.kit;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -102,22 +103,35 @@ final class PartReader {
       }
     }
 
+    Set<String> looped = looped(next);
     next.forEach((part, word) -> {
-      if (returns(next, part)) {
+      if (looped.contains(part)) {
         judge.fault(word.offset(), Code.KIT_PART, Cause.ELSE_LOOP, part);
       }
     });
   }
 
-  /// Whether following `else` from a part comes back to it. A part that only leads into a loop does
-  /// not.
-  private static boolean returns(Map<String, WordValue> next, String part) {
+  /// The parts that following `else` comes back to, which a part that only leads into a loop is not
+  /// among. A walk stops at a part an earlier walk passed, so each part is passed once however long
+  /// the chains are.
+  private static Set<String> looped(Map<String, WordValue> next) {
+    var looped = new LinkedHashSet<String>();
     var passed = new LinkedHashSet<String>();
-    WordValue word = next.get(part);
-    while (word != null && passed.add(word.text())) {
-      word = next.get(word.text());
+    for (String start : next.keySet()) {
+      var walk = new ArrayList<String>();
+      String part = start;
+      while (part != null && passed.add(part)) {
+        walk.add(part);
+        WordValue word = next.get(part);
+        part = word == null ? null : word.text();
+      }
+
+      // A walk that stops at one of its own parts has gone round a loop from there on. One that
+      // stops at an earlier walk's part has not, because that walk has already taken any loop.
+      int closes = walk.indexOf(part);
+      if (closes >= 0) looped.addAll(walk.subList(closes, walk.size()));
     }
 
-    return passed.contains(part);
+    return looped;
   }
 }
