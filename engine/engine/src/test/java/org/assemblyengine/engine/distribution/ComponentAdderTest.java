@@ -6,12 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -19,12 +23,14 @@ import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.command.ComponentSource;
 import org.assemblyengine.engine.command.ComponentsAdded;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.registry.CarriedLibrary;
+import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.store.ForcedFileSystem;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -48,6 +54,11 @@ class ComponentAdderTest {
   private static final String BEDROCK_DIGEST = BEDROCK.substring("sha256:".length());
   private static final String KIT =
       "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036";
+  // fixture.kit at a version whose library differs, and fixture.twin, which requires it.
+  private static final String KIT2 =
+      "accb9d68d0cb57886e6ae51d9ec95d297221d66846bdfef2dd7d9fea176d905e";
+  private static final String TWIN =
+      "b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19";
 
   @TempDir Path site;
 
@@ -118,10 +129,10 @@ class ComponentAdderTest {
     Path library = site.resolve(".ae/libraries/" + kitLibrary().fingerprint().digits());
     Files.createSymbolicLink(library.resolve("linked.ae"), library.resolve("posts.ae"));
 
-    assertNotAFile(add("kit.jar"));
+    assertRefused(Cause.NOT_A_FILE, add("kit.jar"));
 
     Files.delete(site.resolve("ae.lock"));
-    assertNotAFile(add("kit.jar"));
+    assertRefused(Cause.NOT_A_FILE, add("kit.jar"));
     assertFalse(Files.exists(site.resolve("ae.lock")));
     assertTrue(Files.isSymbolicLink(library.resolve("linked.ae")));
   }
@@ -179,27 +190,153 @@ class ComponentAdderTest {
     }
   }
 
-  private static void assertNotAFile(Outcome<ComponentsAdded> outcome) {
+  // The finding of the library, which is the first a run gives here.
+  private static void assertRefused(Cause cause, Outcome<ComponentsAdded> outcome) {
     var refused = assertInstanceOf(Outcome.Refused.class, outcome);
     var finding = (Finding) refused.findings().getFirst();
     assertEquals("AE8007", finding.code().text());
-    assertEquals(Cause.NOT_A_FILE, finding.cause());
+    assertEquals(cause, finding.cause());
   }
 
-  // The jar of this component requires a component the lock lacks, so the new lock would not load.
+  // The second jar requires a component the lock lacks, so the new lock would not load, and the
+  // first, whose jar and library are sound, is not stored either.
   @Test
   void aRefusedRunStoresNoJarAndWritesNoLock() throws IOException {
+    give("kit.jar", KIT);
     give("left.jar", LEFT);
 
-    var outcome = add("left.jar");
+    var outcome = add("kit.jar", "left.jar");
 
     assertInstanceOf(Outcome.Refused.class, outcome);
     assertFalse(Files.exists(site.resolve("ae.lock")));
+    assertFalse(Files.exists(site.resolve(".ae/libraries")));
     try (Stream<Path> walk = Files.walk(site)) {
-      assertTrue(
-          walk.noneMatch(path ->
-              path.getFileName().toString().endsWith(".jar")
-                  && !path.equals(site.resolve("left.jar"))));
+      assertEquals(
+          List.of(site.resolve("kit.jar"), site.resolve("left.jar")),
+          walk.filter(path -> path.getFileName().toString().endsWith(".jar")).sorted().toList());
     }
+  }
+
+  // What is stored is told apart by the name below its scratch name and by its bytes, so the order
+  // of the jars, of the libraries, of their files and of the lock is one list.
+  @Test
+  void jarsAreWrittenBeforeLibrariesInTheOrderTheirComponentsWereMet() throws IOException {
+    give("twin.jar", TWIN);
+    give("kit.jar", KIT2);
+    var written = new ArrayList<Written>();
+
+    var outcome =
+        new ComponentAdder(site, Duration.ofSeconds(1), recording(written))
+            .add(new ComponentSource.Files(List.of("twin.jar", "kit.jar")));
+
+    assertInstanceOf(Outcome.Done.class, outcome);
+    var expected = new ArrayList<Written>();
+    for (String jar : List.of(TWIN, KIT2)) {
+      expected.add(new Written("jar", Fingerprint.of(Files.readAllBytes(jar(jar)))));
+    }
+    for (String jar : List.of(TWIN, KIT2)) {
+      CarriedLibrary.of(Files.readAllBytes(jar(jar)))
+          .orElseThrow()
+          .files()
+          .forEach((path, bytes) -> expected.add(new Written(path, Fingerprint.of(bytes))));
+    }
+    expected.add(
+        new Written("ae.lock", Fingerprint.of(Files.readAllBytes(site.resolve("ae.lock")))));
+    assertEquals(expected, written);
+  }
+
+  /// One write: the kind or name of the file and the fingerprint of the bytes written to it.
+  private record Written(String what, Fingerprint bytes) {}
+
+  private FileDurability recording(List<Written> written) {
+    return new FileDurability() {
+      @Override
+      public void force(Path path, FileChannel channel) throws IOException {
+        FileDurability.SYSTEM.force(path, channel);
+      }
+
+      @Override
+      public void write(Path path, byte[] bytes, StandardOpenOption... options) throws IOException {
+        written.add(new Written(what(site.relativize(path)), Fingerprint.of(bytes)));
+        FileDurability.SYSTEM.write(path, bytes, options);
+      }
+    };
+  }
+
+  // A jar is written in `.ae/components/` and the lock in `.ae/`, each under a scratch name, and a
+  // library's file below the scratch name of its directory.
+  private static String what(Path written) {
+    if (written.startsWith(".ae/components")) {
+      return "jar";
+    }
+    if (written.startsWith(".ae/libraries")) {
+      return written.subpath(3, written.getNameCount()).toString();
+    }
+    return "ae.lock";
+  }
+
+  // No fixture can hold a symbolic link. Neither one is a directory, so nothing can be stored over
+  // it, and the run must say so before it stores the jar.
+  @Test
+  void aLinkToNoDirectoryInTheLibrarysPlaceIsRefusedAndNothingIsStored() throws IOException {
+    give("kit.jar", KIT);
+    Path place = site.resolve(".ae/libraries/" + kitLibrary().fingerprint().digits());
+    Files.createDirectories(place.getParent());
+
+    for (Path target : List.of(site.resolve("nowhere"), site.resolve("kit.jar"))) {
+      Files.createSymbolicLink(place, target);
+
+      assertRefused(Cause.MISSING, add("kit.jar"));
+
+      assertFalse(Files.exists(site.resolve(".ae/components")));
+      assertFalse(Files.exists(site.resolve("ae.lock")));
+      assertEquals(target, Files.readSymbolicLink(place));
+      Files.delete(place);
+    }
+  }
+
+  // The site gives the finding of the requirement before the run and after it, and it says nothing
+  // of the jar's bytes, so the library the site lacks is still stored.
+  @Test
+  void aMissingRequirementTheSiteAlreadyLacksDoesNotKeepALibraryFromIt() throws IOException {
+    byte[] jar =
+        rewritten(
+            Files.readAllBytes(jar(KIT)),
+            Map.of(
+                "component.json",
+                ("{\"id\": \"fixture.kit\", \"api\": \"0.5.24\", \"requires\": [\"fixture.ghost\"],"
+                        + " \"exports\": [], \"entry\": \"fixture.kit.Entry\"}")
+                    .getBytes(StandardCharsets.UTF_8)));
+    Fingerprint fingerprint = Fingerprint.of(jar);
+    Files.write(site.resolve("kit.jar"), jar);
+    Files.createDirectories(site.resolve(".ae/components"));
+    Files.write(site.resolve(".ae/components/" + fingerprint.digits() + ".jar"), jar);
+    Files.writeString(
+        site.resolve("ae.lock"),
+        "{\"components\":{\"fixture.kit\":\"" + fingerprint.text() + "\"},\"libraries\":{}}");
+
+    assertInstanceOf(Outcome.Done.class, add("kit.jar"));
+
+    String library = CarriedLibrary.of(jar).orElseThrow().fingerprint().digits();
+    assertTrue(Files.isDirectory(site.resolve(".ae/libraries/" + library)));
+  }
+
+  private static Path jar(String digest) {
+    return JARS.resolve(digest + ".jar");
+  }
+
+  // The jar with each of these entries given other bytes.
+  private static byte[] rewritten(byte[] jar, Map<String, byte[]> replaced) throws IOException {
+    var bytes = new ByteArrayOutputStream();
+    try (var in = new ZipInputStream(new ByteArrayInputStream(jar));
+        var out = new ZipOutputStream(bytes)) {
+      for (ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
+        byte[] held = in.readAllBytes();
+        out.putNextEntry(new ZipEntry(entry.getName()));
+        out.write(replaced.getOrDefault(entry.getName(), held));
+        out.closeEntry();
+      }
+    }
+    return bytes.toByteArray();
   }
 }

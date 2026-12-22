@@ -80,14 +80,17 @@ final class Library {
     }
   }
 
-  /// Checks a locked library that a jar carries. A directory that is at its place is judged as it
-  /// is, whatever the jar holds, and one that is not there yet is judged from the carried files.
+  /// Checks a locked library that a jar carries. Whatever is at its place is the author's and is
+  /// judged as a load judges it, whatever the jar holds: a directory by its files, and a file or a
+  /// link to no directory as a missing library, since nothing can be stored over it. Only a place
+  /// with nothing at it is judged from the carried files.
   ///
   /// @throws EngineIoException when reading the directory fails
   static Reading<Kept> check(
       Path site, Fingerprint fingerprint, Set<String> locked, CarriedLibrary carried)
       throws EngineIoException {
-    if (Files.isDirectory(site.resolve(LockedLibraries.path(fingerprint)))) {
+    // Without following the link, so that a link to nothing is something at the place.
+    if (Files.exists(site.resolve(LockedLibraries.path(fingerprint)), LinkOption.NOFOLLOW_LINKS)) {
       return check(site, fingerprint, locked);
     }
 

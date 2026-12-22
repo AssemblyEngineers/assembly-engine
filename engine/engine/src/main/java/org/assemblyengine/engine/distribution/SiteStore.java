@@ -109,10 +109,14 @@ final class SiteStore {
       return;
     }
 
+    // The scratch name holds the digest, so it is no shorter than the name the directory is moved
+    // to, and a path too long for the system fails this run and not every load after it.
     Path temporary;
     try {
       Files.createDirectories(site.resolve(LIBRARIES));
-      temporary = SiteDirectory.createScratchDirectory(site.resolve(LIBRARIES), "add");
+      temporary =
+          SiteDirectory.createScratchDirectory(
+              site.resolve(LIBRARIES), "add" + library.fingerprint().digits());
     } catch (IOException e) {
       throw new EngineIoException(path, WRITING_LIBRARY, e);
     }
