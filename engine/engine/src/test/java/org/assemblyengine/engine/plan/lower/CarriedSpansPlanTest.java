@@ -580,17 +580,69 @@ class CarriedSpansPlanTest {
   }
 
   @Test
-  void aCarrierWhoseColumnsAnotherElementReplacesCountsOnlyOnceTheReplacingBlocksStand() {
+  void aCarrierOfColumnsCountsThoughAnotherElementTakesEveryCellOfThem() {
     // A body takes every cell of the pier's envelope columns.
     var forms = new TreeMap<>(deckOnColumns(DIRT_SHELL));
     forms.put("hole", List.of(new Form.Solid(box(9, 1, 0, 9, 3, 0), STONE)));
 
-    CellPlanner.Planned before = World.PLAIN.plan(forms);
-    CellPlanner.Planned after = World.PLAIN.after(before).plan(forms);
+    assertEquals(List.of(), beforeAndAfter(forms));
+  }
 
-    assertEquals(OPEN, open(before));
-    // The columns stop on the stone, which the plan cannot tell from columns that stand.
-    assertEquals(List.of(), open(after));
+  @Test
+  void aCarrierOfColumnsCountsThoughAnotherElementClearsTheirTopCell() {
+    // A clear takes a cell of yielding earth, and the columns under it stand.
+    var forms = new TreeMap<>(deckOnColumns(yielding("dirt")));
+    forms.put("hole", List.of(new Form.Clear(pierCell(3))));
+
+    assertEquals(List.of(), beforeAndAfter(forms));
+  }
+
+  @Test
+  void aCarrierOfColumnsCountsThoughItsOwnAirTakesTheirTopCell() {
+    var columns = pierColumns(part(SHELL, "stone"));
+    var top = new Form.Solid(pierCell(3), part(BODY, "air"));
+    var pier = List.of(columns, top, CARRIES);
+
+    assertEquals(
+        List.of(), beforeAndAfter(Map.of("deck", List.of(DECK_CELLS, DECK_SPAN), "pier", pier)));
+  }
+
+  @Test
+  void aCarrierOfColumnsCountsUnderAnotherElementsBlockThatTheyPass() {
+    var passes = List.of("minecraft:grass_block");
+    var columns = new Form.Columns(box(9, 1, 0, 9, 3, 0), DIRT_SHELL, passes);
+    var forms = new TreeMap<>(deckBeside(columns));
+    forms.put("turf", List.of(new Form.Solid(pierCell(3), part(BODY, "grass_block"))));
+
+    assertEquals(List.of(), beforeAndAfter(forms));
+  }
+
+  @Test
+  void aCarrierOfTwoColumnsCountsThoughAnotherElementClearsOneWhole() {
+    var columns = new Form.Columns(box(9, 1, 0, 10, 3, 0), yielding("dirt"), List.of());
+    var forms = new TreeMap<>(deckBeside(columns));
+    forms.put("hole", List.of(new Form.Clear(box(10, 1, 0, 10, 3, 0))));
+
+    assertEquals(List.of(), beforeAndAfter(forms));
+  }
+
+  @Test
+  void aCarrierWhoseBoxCoversTheSpansBoxHoldsCellsThatComeAndGo() {
+    // The deck gains the cells of its envelope once it and the lane's body both skip them.
+    Box cells = box(2, 1, 0, 5, 1, 0);
+    var deck = List.of(shellGuard(cells), DECK_SPAN);
+    var lane = List.<Form>of(new Form.GuardedSolid(cells, DIRT, List.of("minecraft:air")));
+    var bare = Map.of("deck", deck, "lane", lane);
+    CellPlanner.Planned before = World.PLAIN.plan(bare);
+
+    assertEquals(List.of(), open(before));
+    assertEquals(OPEN, open(World.PLAIN.after(before).plan(bare)));
+
+    // The box of `CARRIES` is the span's, for a carrier of columns and for one of a solid.
+    var columns = List.of(pierColumns(STONE), CARRIES);
+    var solid = List.of(new Form.Solid(pierCell(1), STONE), CARRIES);
+    assertEquals(List.of(), beforeAndAfter(Map.of("deck", deck, "lane", lane, "pier", columns)));
+    assertEquals(List.of(), beforeAndAfter(Map.of("deck", deck, "lane", lane, "pier", solid)));
   }
 
   @Test
@@ -823,7 +875,7 @@ class CarriedSpansPlanTest {
             false,
             Lowered.GuardedFill.NONE,
             false,
-            Lowered.Carrying.of(List.of(forms), List.of(), empty)));
+            Lowered.Carrying.of(List.of(forms), _ -> true, empty)));
 
     return lowered;
   }

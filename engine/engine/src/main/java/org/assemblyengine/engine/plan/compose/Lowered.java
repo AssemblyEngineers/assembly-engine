@@ -10,11 +10,14 @@ import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Finding.Propagation;
 import org.assemblyengine.engine.language.Site;
+import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -118,40 +121,44 @@ public sealed interface Lowered permits Lowered.Unresolved, Lowered.Composed {
   /// against the cells of every element, and the labels of the spans with a box that holds no cell
   /// the forms can set.
   ///
-  /// @param standingColumns the columns of a block other than air, under a role the element owns,
-  ///   that set no cell, as columns that stand do
+  /// @param columns whether the element returned columns of a block other than air under a role it
+  ///   owns, which let it carry whatever cells they set
   record Carrying(
       List<Form.Span> spans,
       List<Form.Carrier> carriers,
-      List<Form.Columns> standingColumns,
+      boolean columns,
       SortedSet<String> empty) {
     /// No span, no carrier and no columns.
     public static final Carrying NONE =
-        new Carrying(List.of(), List.of(), List.of(), Collections.emptySortedSet());
+        new Carrying(List.of(), List.of(), false, Collections.emptySortedSet());
 
     /// Copies the lists and the labels.
     public Carrying {
       spans = List.copyOf(spans);
       carriers = List.copyOf(carriers);
-      standingColumns = List.copyOf(standingColumns);
       empty = Collections.unmodifiableSortedSet(new TreeSet<>(empty));
     }
 
-    /// The spans and carriers of the forms, in their order, with the standing columns and the
-    /// labels of the empty spans.
-    public static Carrying of(
-        List<Form> forms, List<Form.Columns> standingColumns, SortedSet<String> empty) {
+    /// The spans and carriers of the forms, in their order, with whether there are columns that let
+    /// the element carry and the labels of the empty spans.
+    ///
+    /// @param owned whether the element owns a role
+    public static Carrying of(List<Form> forms, Predicate<Role> owned, SortedSet<String> empty) {
       var spans = new ArrayList<Form.Span>();
       var carriers = new ArrayList<Form.Carrier>();
+      boolean columns = false;
       for (Form form : forms) {
         if (form instanceof Form.Span span) {
           spans.add(span);
         } else if (form instanceof Form.Carrier carrier) {
           carriers.add(carrier);
+        } else if (form instanceof Form.Columns filled) {
+          Part part = filled.part();
+          columns |= owned.test(part.role()) && !part.content().block().equals("minecraft:air");
         }
       }
 
-      return new Carrying(spans, carriers, standingColumns, empty);
+      return new Carrying(spans, carriers, columns, empty);
     }
   }
 
