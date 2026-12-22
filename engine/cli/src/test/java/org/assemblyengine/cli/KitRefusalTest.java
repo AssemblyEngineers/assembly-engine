@@ -1,0 +1,153 @@
+package org.assemblyengine.cli;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.Collectors;
+import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/// Checks what a broken kit does to the commands and the editor of a site that names one.
+class KitRefusalTest {
+  private static final String BROKEN =
+      """
+      kit plain {
+        version = 1
+        roles = { deck = "minecraft:stone" }
+        legend = { d = dekc }
+      }
+      """;
+  private static final String SOUND =
+      """
+      kit plain {
+        version = 1
+        roles = { deck = "minecraft:stone" }
+        legend = { d = deck }
+      }
+      """;
+  private static final List<String> SOLVE =
+      List.of("--json", "solve", "track", "--component", "fixture.transport", "--solver", "route");
+  private static final List<String> STALE = List.of("--json", "solve", "--stale");
+
+  @TempDir Path site;
+
+  @Test
+  void solveIsRefusedByABrokenKitWithNoJobStarted() throws Exception {
+    install(BROKEN);
+    refused(SOLVE);
+
+    // The same command runs its solver once the kit is repaired, so the kit alone refused it.
+    Files.writeString(kit(), SOUND);
+    Files.writeString(site.resolve("solve-done"), "");
+    var out = new ByteArrayOutputStream();
+    assertEquals(0, run(SOLVE, out), out.toString(StandardCharsets.UTF_8));
+    assertTrue(Files.exists(site.resolve(".ae/jobs")));
+  }
+
+  @Test
+  void solvingWhatIsStaleIsRefusedByABrokenKitWithNoJobStarted() throws Exception {
+    install(BROKEN);
+    refused(STALE);
+
+    Files.writeString(kit(), SOUND);
+    var out = new ByteArrayOutputStream();
+    assertEquals(0, run(STALE, out), out.toString(StandardCharsets.UTF_8));
+  }
+
+  @Test
+  void anEditorClearsAKitsFindingsWhenTheKitIsRepaired() throws Exception {
+    install(BROKEN);
+    String design = site.resolve("track.ae").toUri().toString();
+    String kit = kit().toUri().toString();
+
+    try (var session = LspContextProcessTest.Session.start(site, List.of())) {
+      session.initialize(false);
+      JsonObject inKit = publication(session, kit, "AE2602");
+      // The word `dekc`, from its first character to the one past its last.
+      assertTrue(
+          text(inKit)
+              .contains(
+                  "\"range\":{\"end\":{\"character\":21,\"line\":3},"
+                      + "\"start\":{\"character\":17,\"line\":3}}"),
+          text(inKit));
+      JsonObject atMember = publication(session, design, "AE2340");
+      assertTrue(text(atMember).contains("\"relatedInformation\""), text(atMember));
+      assertTrue(text(atMember).contains(kit), text(atMember));
+
+      Files.writeString(kit(), SOUND);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"method\":\"workspace/didChangeWatchedFiles\",\"params\":"
+              + "{\"changes\":[{\"uri\":\""
+              + kit
+              + "\",\"type\":2}]}}");
+      publication(session, kit, "\"diagnostics\":[]");
+      session.shutdown();
+    }
+  }
+
+  /// Waits for the diagnostics of one document that hold a given text.
+  private static JsonObject publication(
+      LspContextProcessTest.Session session, String uri, String holding) throws Exception {
+    return session.notification(
+        "textDocument/publishDiagnostics",
+        value -> text(value).contains("\"uri\":\"" + uri + "\"") && text(value).contains(holding));
+  }
+
+  private static String text(JsonObject value) {
+    return new String(CanonicalJson.write(value), StandardCharsets.UTF_8);
+  }
+
+  private void refused(List<String> command) throws IOException {
+    var out = new ByteArrayOutputStream();
+    assertEquals(1, run(command, out));
+    String events = out.toString(StandardCharsets.UTF_8);
+    assertTrue(events.contains("\"event\":\"refused\""), events);
+    assertTrue(events.contains("unreadable_kit"), events);
+    assertTrue(events.contains("undeclared_role"), events);
+    assertTrue(Files.notExists(site.resolve(".ae/jobs")), "no job");
+  }
+
+  private int run(List<String> command, ByteArrayOutputStream out) {
+    var err = new ByteArrayOutputStream();
+    return Ae.run(command, site, new PrintStream(out), new PrintStream(err));
+  }
+
+  private Path kit() {
+    return site.resolve("data/kits/lamp.aekit");
+  }
+
+  /// A site whose one element has a solver and names a kit by its raw data member.
+  private void install(String kit) throws Exception {
+    var mapping = WorkerListFixtures.install(site, WorkerListFixtures.Variant.SOLVE);
+    String components =
+        mapping.entrySet().stream()
+            .filter(entry -> !entry.getKey().equals("fixture.roads"))
+            .map(entry -> "\"" + entry.getKey() + "\":\"" + entry.getValue() + "\"")
+            .collect(Collectors.joining(","));
+    Files.writeString(
+        site.resolve("ae.lock"), "{\"components\":{" + components + "},\"libraries\":{}}");
+    Files.writeString(
+        site.resolve("site.ae"),
+        """
+        site town {
+          language = 1
+          dimension = "minecraft:overworld"
+          bounds = { min = [0, 0, 0] max = [9, 9, 9] }
+          uses = ["fixture.transport"]
+        }
+        """);
+    Files.writeString(
+        site.resolve("track.ae"), "transport track {\n  raw = \"kits/lamp.aekit\"\n}\n");
+    Files.createDirectories(kit().getParent());
+    Files.writeString(kit(), kit);
+  }
+}

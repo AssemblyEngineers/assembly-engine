@@ -13,9 +13,10 @@ public final class EditorTokenRanges {
   /// Returns the token containing a code-point offset, or empty when none contains it.
   public static Optional<EditorQuery.Range> containing(
       EditorResult result, String path, int offset) {
-    EditorResult.Source source = result.sources().get(path);
-    if (source == null) return Optional.empty();
-    Document document = EditorSyntax.read(path, source.bytes());
+    Optional<EditorResult.Source> source = result.placed(path);
+    if (source.isEmpty()) return Optional.empty();
+    // A kit has the grammar of a design, so its tokens are the same.
+    Document document = EditorSyntax.read(path, source.orElseThrow().bytes());
     return document.tokens().stream()
         .filter(token -> token.start() <= offset && offset < token.end())
         .findFirst()

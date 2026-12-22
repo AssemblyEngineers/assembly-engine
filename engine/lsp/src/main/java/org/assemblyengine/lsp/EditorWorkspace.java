@@ -253,9 +253,11 @@ final class EditorWorkspace implements AutoCloseable {
 
   /// Converts a finding's place and the shared lexer's token end into a protocol range.
   private JsonObject diagnosticRange(EditorResult result, Place.Position place) {
-    EditorResult.Source captured = result.sources().get(place.path());
-    if (captured == null)
-      throw new IllegalStateException("finding has no captured source: " + place.path());
+    EditorResult.Source captured =
+        result
+            .placed(place.path())
+            .orElseThrow(
+                () -> new IllegalStateException("finding has no captured source: " + place.path()));
     String source = new String(captured.bytes(), StandardCharsets.UTF_8);
     var positions = new SourcePositions(source, config.encoding());
     int offset = positions.engineOffset(place).orElseThrow();

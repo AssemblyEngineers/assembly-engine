@@ -164,7 +164,7 @@ class LspContextProcessTest {
   }
 
   /// One `ae lsp` process and the messages it has sent so far.
-  private static final class Session implements AutoCloseable {
+  static final class Session implements AutoCloseable {
     private final Process process;
     private final OutputStream input;
     private final Path site;

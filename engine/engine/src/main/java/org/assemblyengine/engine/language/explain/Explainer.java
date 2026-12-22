@@ -63,6 +63,11 @@ public final class Explainer {
   /// Only findings with advice specific to the captured compile need a handler. All findings
   /// receive the catalog's advice after any handler runs.
   private void explainInContext(Draft draft, Located at) {
+    if (KitExplanations.explains(draft.finding(), at.path())) {
+      KitExplanations.explain(draft, at.path());
+      return;
+    }
+
     switch (draft.finding().code()) {
       case SYNTAX -> SourceExplanations.syntax(this, draft, at);
       case NUMBER_SYNTAX -> SourceExplanations.number(draft, at);
