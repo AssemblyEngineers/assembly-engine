@@ -103,6 +103,18 @@ class MemberDefaultsConformanceTest {
   }
 
   @Test
+  void theDefaultStyleCanBeSolvedWhileThePostsThatLeaveItOutAreStale() throws Exception {
+    laySolvable();
+    acceptAll();
+    var files = library();
+    files.put(PLAIN_NOTES, "other stone\n".getBytes(StandardCharsets.UTF_8));
+    lock(files);
+
+    // Admitted only because the two stale posts read this style.
+    done("plain_style", "survey");
+  }
+
+  @Test
   void writingADefaultOutChangesNoSolve() throws Exception {
     laySolvable();
     acceptAll();
