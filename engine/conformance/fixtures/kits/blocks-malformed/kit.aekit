@@ -15,6 +15,9 @@ kit k {
     long_value = "minecraft:oak_log[axis=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]"
     long_id = "minecraft:abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefg"
     long_property = "minecraft:oak_log[abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcde=y]"
+    longest_id = "minecraft:abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdef"
+    longest_words = "minecraft:oak_log[abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcd=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]"
+    cut_short = "minecraft:oak_log[axis=yy"
     unlisted = "minecraft:no_such_block"
   }
   legend = { b = bare }

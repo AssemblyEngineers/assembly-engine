@@ -248,12 +248,14 @@ final class KitReference {
       }
     }
 
+    // A letter the legend leaves out is raised once for the section, whichever rows hold it.
+    var raised = new HashSet<String>();
     for (Ebnf.Symbol rows : values(section.record(), "rows")) {
       List<Ebnf.Symbol> words = unquoted(rows);
       if (!words.isEmpty()) {
         words.forEach(word -> fault(word.start(), "AE2004", "wrong_type", "rows"));
       } else if (listed(rows, "rows", "String")) {
-        grid(section, scalars(rows), rows.start());
+        grid(section, scalars(rows), rows.start(), raised);
       }
     }
 
@@ -297,13 +299,12 @@ final class KitReference {
     return string(text, row).codePointCount(0, string(text, row).length());
   }
 
-  private void grid(Entry section, List<Ebnf.Symbol> rows, int list) {
+  private void grid(Entry section, List<Ebnf.Symbol> rows, int list, Set<String> raised) {
     if (blank(rows)) {
       fault(list, "AE2603", "empty_grid", section.name());
       return;
     }
 
-    var seen = new HashSet<String>();
     for (Ebnf.Symbol row : rows) {
       if (width(row) != width(rows.getFirst())) {
         fault(row.start(), "AE2603", "row_length", section.name());
@@ -317,7 +318,7 @@ final class KitReference {
         if (!character.equals(".")
             && letters.isPresent()
             && !letters.get().contains(character)
-            && seen.add(character)) {
+            && raised.add(character)) {
           fault(cell, "AE2602", "undeclared_letter", character);
         }
       }
@@ -326,9 +327,10 @@ final class KitReference {
 
   private void part(Entry part) {
     keys(part.record(), KEYS.get("part"), part.symbol().start());
+    // A place is taken in the part, whichever list of cells takes it.
+    var places = new HashSet<List<String>>();
     for (Ebnf.Symbol cells : values(part.record(), "cells")) {
       if (listed(cells, "cells", "record")) {
-        var places = new HashSet<List<String>>();
         ShapeSyntax.items(cells).forEach(cell -> cell(part, cell, places));
       }
     }

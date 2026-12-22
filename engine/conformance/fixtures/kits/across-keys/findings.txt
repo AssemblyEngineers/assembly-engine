@@ -1,0 +1,7 @@
+AE2003 duplicate kit.aekit 10:3 rows
+AE2602 undeclared_letter kit.aekit 11:7 x
+AE2003 duplicate kit.aekit 13:3 rows
+AE2602 undeclared_letter kit.aekit 14:7 y
+AE2003 duplicate kit.aekit 19:3 cells
+AE2003 duplicate kit.aekit 23:3 cells
+AE2604 duplicate_cell kit.aekit 25:12 lamp

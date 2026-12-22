@@ -85,6 +85,10 @@ repeated name for those others:
 - `duplicate_cell` looks at the first `at` of each cell and at no other.
 - `else_loop` follows the first `else` of the first part of each name, and is raised at no other.
 
+Judging each value does not start two of the comparisons again. `undeclared_letter` is raised once
+for each character of a section over all the `rows` it writes, and `duplicate_cell` compares a cell
+with every earlier cell of the part over all the `cells` it writes.
+
 `R-KIT-8`. `version` is the version of this format. An integer other than 1 is `AE2600`
 `unsupported_version`, placed at the integer and naming the kit. A file with such a finding has
 findings of no other kind, because the rules of another version are not known.
@@ -118,6 +122,9 @@ they do for any planned cell.
 not list is `AE2601` `unlisted_block`. A property the block does not have, or a value the property
 does not take, is `AE2601` `invalid_state`. Both are placed at the string's opening quote and name
 the string. A kit read with no registry, as a formatter reads one, gets neither.
+
+The registry is all a kit's blocks are judged against. A block with a block entity that no locked
+block pack describes is refused with `AE5001` when a design places it, as any planned block is.
 
 `R-KIT-13`. A kit holds no block entity data in version 1. A block that has a block entity gets its
 default payload.
@@ -239,13 +246,14 @@ so no case here shows them. `R-KIT-22` to `R-KIT-24` need a site, and the plan f
 | `several-kits` | `R-KIT-4` | A second and a third `kit` entry, with nothing inside them judged |
 | `entries` | `R-KIT-3`, `R-KIT-7`, `R-KIT-9` | An unknown entry, repeated names and a brace with a role's name |
 | `repeats` | `R-KIT-7`, `R-KIT-9` | Which of a repeated key's values and a repeated name's entries the others are judged against |
+| `across-keys` | `R-KIT-5`, `R-KIT-7`, `R-KIT-16`, `R-KIT-17` | One finding for a letter over two `rows` of a section, and a place taken across two `cells` of a part |
 | `version` | `R-KIT-8` | Other versions are the file's only findings |
 | `keys` | `R-KIT-5`, `R-KIT-7`, `R-KIT-15`, `R-KIT-19` | Unknown and repeated keys, and missing keys of a brace, a section, a part and a cell |
 | `missing` | `R-KIT-5`, `R-KIT-19` | A kit with none of its keys, and a cell with no role |
 | `values` | `R-KIT-6` | A value of the wrong type for each key, quoted words and unquoted rows |
 | `unread-names` | `R-KIT-6` | `roles` and `legend` that are not records leave roles and letters unjudged |
-| `blocks-malformed` | `R-KIT-10`, `R-KIT-12` | Strings that are not block strings, and an unlisted block that no registry judges |
+| `blocks-malformed` | `R-KIT-10`, `R-KIT-12` | Strings that are not block strings, the longest id and words that are one, and an unlisted block that no registry judges |
 | `blocks-refused` | `R-KIT-12` | A block the registry does not list, a property a block does not have and a value a property does not take |
-| `names` | `R-KIT-15`, `R-KIT-16`, `R-KIT-17` | Undeclared roles, letters and parts, with one finding for each letter of a section |
+| `names` | `R-KIT-15`, `R-KIT-16`, `R-KIT-17` | Undeclared roles, letters and parts, with one finding for each letter of a section, and a row counted in code points |
 | `grids` | `R-KIT-16` | Rows of the wrong length, empty grids, an `at` outside the grid on each side and a `bay` of 0 |
 | `parts` | `R-KIT-17` | A repeated cell, a part that is its own `else`, loops of two and of three, and a part that leads into one |
