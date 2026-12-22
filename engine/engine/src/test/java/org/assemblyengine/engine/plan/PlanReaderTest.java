@@ -687,15 +687,6 @@ class PlanReaderTest {
   }
 
   @Test
-  void acceptsAnEntryForEachOfAnElementsFindingsOfAnUncarriedSpan() throws IOException {
-    // An element has a finding for each label, so two entries can have one element and code.
-    String entry = downgrade("floor", "AE4173", "r");
-    String id = reseal("downgrades.json", "{\"downgrades\":[" + entry + "," + entry + "]}");
-
-    assertInstanceOf(PlanReading.Accepted.class, read(id));
-  }
-
-  @Test
   void refusesDowngradesThatBreakTheSchemaOrItsOrderAtTheSchemaStage() throws IOException {
     String entry = downgrade("floor", "AE4171", "r");
     for (String downgrades :
@@ -715,6 +706,12 @@ class PlanReaderTest {
                 + "\"reason\":\"r\"}]}",
             // Two entries of one element and code, and two out of order by code and by element.
             "{\"downgrades\":[" + entry + "," + entry + "]}",
+            // An element can have several findings of `AE4173`, which share one entry.
+            "{\"downgrades\":["
+                + downgrade("floor", "AE4173", "r")
+                + ","
+                + downgrade("floor", "AE4173", "r")
+                + "]}",
             "{\"downgrades\":[" + entry + "," + downgrade("floor", "AE4170", "r") + "]}",
             "{\"downgrades\":[" + downgrade("floor_b", "AE4170", "r") + "," + entry + "]}")) {
       String id = reseal("downgrades.json", downgrades);
