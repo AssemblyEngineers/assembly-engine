@@ -25,6 +25,9 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.apply.ScriptedMod.Reply;
 import org.assemblyengine.engine.command.ApplyMode;
 import org.assemblyengine.engine.command.ApplyOutcome;
@@ -771,6 +774,95 @@ class VerifierTest {
 
     assertEquals(
         List.of("AE6010 designs_changed"), reasons(checkReceipt(landing, landing.receiptId())));
+  }
+
+  // Lays the version of the library `fixture.tablets` that ships the files beside its
+  // `library.json`, locks it in place of any other, and returns its directory relative to the site.
+  // The directory of another version stays where it is. No version holds a design file, so none
+  // changes the designs the check hashes.
+  private String lockTablets(Map<String, String> shipped) throws IOException {
+    var files = new TreeMap<String, String>(shipped);
+    files.put("library.json", "{\"uses\": []}\n");
+    List<JsonValue> manifest =
+        files.entrySet().stream()
+            .<JsonValue>map(file ->
+                new JsonArray(
+                    List.of(
+                        new JsonString(file.getKey()),
+                        new JsonString(
+                            Fingerprint.of(file.getValue().getBytes(StandardCharsets.UTF_8))
+                                .text()))))
+            .toList();
+    Fingerprint version = Fingerprint.of(new JsonArray(manifest));
+    String directory = ".ae/libraries/" + version.digits();
+    for (var file : files.entrySet()) {
+      write(directory + "/" + file.getKey(), file.getValue());
+    }
+    lockLibraries("\"fixture.tablets\": \"" + version.text() + "\"");
+    return directory;
+  }
+
+  private void lockLibraries(String libraries) throws IOException {
+    write(
+        "ae.lock",
+        Files.readString(SHAPES_BASE.resolve("ae.lock"))
+            .replace("\"libraries\": {}", "\"libraries\": {" + libraries + "}"));
+  }
+
+  // Lands the reader site with its tablet naming `data/tablet.txt` of the locked library, and
+  // returns the landing once the check of it answers that it landed.
+  private Landing landLibraryTablet() throws IOException {
+    readerSite("a file of the site that no member names\n");
+    write(
+        "reader.ae",
+        Files.readString(site.resolve("reader.ae"))
+            .replace("\"tablet.txt\"", "\"fixture.tablets:tablet.txt\""));
+    String directory = lockTablets(Map.of("data/tablet.txt", "a tablet that picks stone\n"));
+    Landing landing = land();
+
+    assertEquals(List.of(directory + "/data/tablet.txt"), read(landing.planId()).dataFiles());
+    assertEquals(
+        new Verification.Landed(landing.planId(), List.of()),
+        checkReceipt(landing, landing.receiptId()));
+    return landing;
+  }
+
+  // The check answers that the designs changed, although the file the plan lists is still on disk.
+  private void assertDesignsChangedWithTheFileInPlace(Landing landing) throws IOException {
+    assertTrue(Files.isRegularFile(site.resolve(read(landing.planId()).dataFiles().getFirst())));
+    assertEquals(
+        List.of("AE6010 designs_changed"), reasons(checkReceipt(landing, landing.receiptId())));
+  }
+
+  @Test
+  void aPlanIsOutOfDateOnceItsLibraryIsLockedWithOtherBytes() throws IOException {
+    Landing landing = landLibraryTablet();
+
+    lockTablets(Map.of("data/tablet.txt", "a tablet that still picks stone\n"));
+
+    assertDesignsChangedWithTheFileInPlace(landing);
+  }
+
+  @Test
+  void aPlanIsOutOfDateOnceItsLibraryIsLockedAtAnotherDirectoryWithTheSameBytes()
+      throws IOException {
+    Landing landing = landLibraryTablet();
+
+    lockTablets(
+        Map.of(
+            "data/tablet.txt", "a tablet that picks stone\n",
+            "data/notes.txt", "added in this version\n"));
+
+    assertDesignsChangedWithTheFileInPlace(landing);
+  }
+
+  @Test
+  void aPlanIsOutOfDateOnceTheLockDropsItsLibrary() throws IOException {
+    Landing landing = landLibraryTablet();
+
+    lockLibraries("");
+
+    assertDesignsChangedWithTheFileInPlace(landing);
   }
 
   @Test

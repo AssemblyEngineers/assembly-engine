@@ -1,0 +1,1 @@
+[{"at":[2,0,2],"from":{"block":"minecraft:air","properties":{}},"kind":"write","owner":{"element":"tablet","role":"shapes:body"},"to":{"block":"minecraft:stone","properties":{}}},{"at":[3,0,2],"from":{"block":"minecraft:air","properties":{}},"kind":"write","owner":{"element":"tablet","role":"shapes:body"},"to":{"block":"minecraft:stone","properties":{}}}]

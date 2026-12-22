@@ -61,8 +61,8 @@ public final class ModelHash {
   /// `ae.lock` locks among them, with the data files whose paths `dataFiles` lists, each read as
   /// raw bytes. Nothing when the lock is refused, a library is missing, a design has no canonical
   /// form, a reserved read is unsafe (including a failed open), the reserved inventory differs, or
-  /// a listed data path is not a regular file. An unreadable regular raw file is an I/O error. No
-  /// component is loaded.
+  /// a listed data path is not a regular file of the site or of a library the lock names now. An
+  /// unreadable regular raw file is an I/O error. No component is loaded.
   ///
   /// @param dataFiles the paths relative to the site that an accepted plan's `data_files` lists,
   ///   each the path of a data file

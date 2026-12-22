@@ -90,7 +90,7 @@ public final class SolvedFiles {
 
   /// Whether a manifest path belongs to a site's or locked library's reserved directory.
   public static boolean reserved(String path) {
-    String libraries = ".ae/libraries/";
+    String libraries = SiteDirectory.LIBRARIES;
     int start = path.startsWith(libraries) ? path.indexOf('/', libraries.length()) + 1 : 0;
     return path.startsWith(RESERVED + "/", start);
   }
