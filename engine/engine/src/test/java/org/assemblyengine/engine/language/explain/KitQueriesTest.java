@@ -70,15 +70,6 @@ class KitQueriesTest {
   }
 
   @Test
-  void offersTheKeysOfACellThatIsStillOpenWithoutThoseOfTheNext() {
-    String next = "\n    { at = [0, 1, 0] role = rail }\n  ]\n}\n";
-    assertEquals(List.of("at", "role"), labels("part a {\n  cells = [\n    { |" + next));
-    assertEquals(List.of("at"), labels("part a {\n  cells = [\n    { a|" + next));
-    assertEquals(
-        List.of("role"), labels("part a {\n  cells = [\n    { at = [0, 0, 0] ro|" + next));
-  }
-
-  @Test
   void offersTheNamesOfTheKitWhereEachCanStand() {
     assertEquals(List.of("deck", "rail", "web"), labels(KIT.replace("d = deck", "d = |")));
     assertEquals(List.of("deck", "rail"), labels(KIT.replace("role = rail", "role = |")));
@@ -199,6 +190,65 @@ class KitQueriesTest {
     assertEquals(List.of(), named("kits/wall.aekit\" |"));
   }
 
+  @Test
+  void offersTheKeysAndNamesOfACellAfterTheFirst() {
+    String cells = "part a { cells = [ { at = [0, 0, 0] role = rail } { at = [0, 0, 1] | } ] }";
+    assertEquals(List.of("role"), labels(cells));
+    assertEquals(
+        List.of("deck", "rail"),
+        labels(KIT.replace("role = rail }", "role = rail } { role = | }")));
+  }
+
+  @Test
+  void offersTheKeysOfACellThatIsStillOpenWithoutThoseOfTheNext() {
+    String next = "\n    { at = [0, 1, 0] role = rail }\n  ]\n}\n";
+    assertEquals(List.of("at", "role"), labels("part a {\n  cells = [\n    { |" + next));
+    assertEquals(List.of("at"), labels("part a {\n  cells = [\n    { a|" + next));
+    assertEquals(List.of("role"), labels("part a {\n  cells = [\n    { at = [0, 0, 0] ro|" + next));
+  }
+
+  @Test
+  void offersNoNameInsideTheQuotesOfARoleOrAnElse() {
+    assertEquals(List.of(), labels(KIT.replace("role = rail", "role = \"ra|\"")));
+    assertEquals(List.of(), labels(KIT.replace("else = post", "else = \"po|\"")));
+  }
+
+  @Test
+  void offersNoPropertyThatIsGivenAfterTheCursor() {
+    assertEquals(
+        List.of("waterlogged"), labels("brace a { flat = \"minecraft:lantern[|,hanging=true]\" }"));
+  }
+
+  @Test
+  void aRepeatedRoleLeadsToItsFirstDeclaration() {
+    String kit =
+        "kit a { roles = { r = \"minecraft:stone\" r = \"minecraft:stone\" } legend = { d = r } }";
+
+    assertEquals(List.of(kit.indexOf("r = ")), starts(kit.replace("d = r }", "d = |r }")));
+  }
+
+  @Test
+  void referencesOfAPartLeaveOutTheRoleAndTheBraceOfItsName() {
+    String kit =
+        """
+        kit a { roles = { w = "minecraft:stone" } legend = { d = w } }
+        brace w { flat = "minecraft:stone" }
+        part w { cells = [ { at = [0, 0, 0] role = w } ] }
+        part arm { cells = [] else = w }
+        """;
+
+    assertEquals(
+        List.of(kit.indexOf("w { cells"), kit.lastIndexOf('w')),
+        references(kit.replace("part w", "part |w"), EditorQuery.Declaration.INCLUDE));
+  }
+
+  @Test
+  void hoverOverARoleGivesEveryLetterThatPaintsIt() {
+    assertEquals(
+        List.of("role deck", "Block `minecraft:stone`", "Letters `d`", "Letters `e`"),
+        hover(KIT.replace("d = deck", "d = de|ck e = deck")));
+  }
+
   /// A kit can have a finding on every row, and a hover looks for its own among them all. Going
   /// through the text or its tokens once for each finding takes many minutes on this kit.
   @Test
@@ -213,8 +263,7 @@ class KitQueriesTest {
                     Cause.UNLISTED_BLOCK,
                     new Place.Position(PATH, row + 3, 5),
                     "x"))
-            .map(found ->
-                new EditorResult.Diagnostic(found, Finding.Standing.of(found, Set.of())))
+            .map(found -> new EditorResult.Diagnostic(found, Finding.Standing.of(found, Set.of())))
             .toList();
     var queries =
         new EditorQueries(result(kit, metadata()).withKits(Map.of(PATH, source(kit)), findings));

@@ -270,6 +270,76 @@ class SiteKitsTest {
     assertTrue(compiled.outcome() instanceof Outcome.Done<?>, compiled.outcome().toString());
   }
 
+  @Test
+  void anOpenKitWhoseLibraryLeftTheLockIsNoLongerJudged() throws Exception {
+    write("site.ae", SITE_DESIGN);
+    String kit = LIBRARY + "/" + SHARED;
+    // A kit with no version, which a reader without a registry refuses too.
+    String broken = "kit plain { roles = {} legend = {} }\n";
+    write(kit, broken);
+    write(
+        "ae.lock",
+        "{\"components\": {}, \"libraries\": {\"fixture.halls\": \"sha256:"
+            + "c".repeat(64)
+            + "\"}}");
+    var buffers = Map.of(kit, broken.getBytes(StandardCharsets.UTF_8));
+    var inputs = new EditorInputs(Optional.empty(), Optional.empty());
+    assertEquals(1, planner().editor(inputs, buffers).kitFindings().size());
+
+    write("ae.lock", "{\"components\": {}, \"libraries\": {}}");
+
+    EditorResult unlocked = planner().editor(inputs, buffers);
+    assertEquals(List.of(), unlocked.kitFindings());
+    assertTrue(unlocked.placed(kit).isEmpty());
+  }
+
+  @Test
+  void aSavedKitThatIsNotUtf8KeepsItsBytesAndItsFindingWhetherItIsOpenOrNot() throws Exception {
+    writeTwoElements(SOUND);
+    Files.write(site.resolve(SHARED), new byte[] {(byte) 0xff});
+    var buffers = Map.of(SHARED, SOUND.getBytes(StandardCharsets.UTF_8));
+    Finding encoding =
+        new Finding.Plain(
+            Code.SYNTAX, Cause.INVALID_ENCODING, new Place.Position(SHARED, 1, 1), "");
+    var mode = Planner.CompileMode.EDITOR;
+
+    for (Map<String, byte[]> open : List.of(Map.<String, byte[]>of(), buffers)) {
+      var captured = SiteDirectory.captureOpen(site, List.of(), open);
+      var compiled =
+          planner().compile(compiling(mode, Map.of()), captured.designs(), captured.data());
+
+      assertEquals(encoding, findings(compiled.outcome()).getFirst(), open.keySet().toString());
+    }
+
+    // A compile that stops before it reads data takes the saved bytes of an open kit as well.
+    write("site.ae", "site yard {");
+    EditorResult stopped =
+        planner().editor(new EditorInputs(Optional.empty(), Optional.empty()), buffers);
+    assertEquals(
+        List.of(encoding),
+        stopped.kitFindings().stream().map(EditorResult.Diagnostic::finding).toList());
+  }
+
+  @Test
+  void aCaptureWithoutACompileReadsTheOpenTextOfAKit() throws Exception {
+    writeTwoElements(SOUND);
+    byte[] open = BROKEN.getBytes(StandardCharsets.UTF_8);
+
+    var capture =
+        planner()
+            .capture(new EditorInputs(Optional.empty(), Optional.empty()), Map.of(SHARED, open));
+
+    assertEquals(
+        BROKEN,
+        new String(capture.parsed().placed(SHARED).orElseThrow().bytes(), StandardCharsets.UTF_8));
+    assertEquals(
+        List.of(Optional.of(Fingerprint.of(open).digits())),
+        capture.inputs().stream()
+            .filter(input -> input.kind().equals("data") && input.path().equals(SHARED))
+            .map(EditorResult.Input::digest)
+            .toList());
+  }
+
   private void writeTwoElements(String kit) throws IOException {
     write("site.ae", SITE_DESIGN);
     write("first.ae", "lamp first {\n  look = \"kits/shared.aekit\"\n}\n");
