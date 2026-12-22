@@ -44,19 +44,27 @@ final class OpenKits {
     Map<String, byte[]> open = texts(site, buffers, captured);
     if (open.isEmpty()) return result;
 
-    var findings = new ArrayList<EditorResult.Diagnostic>();
+    var found = new ArrayList<Finding>();
     open.forEach((path, bytes) -> {
       if (KitReader.read(path, bytes, registry) instanceof Outcome.Refused<Kit> refused) {
-        refused.findings().stream()
-            .filter(finding ->
-                result.findings().stream().noneMatch(held -> held.finding().equals(finding)))
-            .map(finding ->
-                new EditorResult.Diagnostic(finding, Finding.Standing.of(finding, Set.of())))
-            .forEach(findings::add);
+        found.addAll(refused.findings());
       }
     });
+    List<EditorResult.Diagnostic> findings =
+        unheld(result.findings().stream().map(EditorResult.Diagnostic::finding).toList(), found)
+            .stream()
+            .map(finding ->
+                new EditorResult.Diagnostic(finding, Finding.Standing.of(finding, Set.of())))
+            .toList();
 
     return held(result, open, findings);
+  }
+
+  /// What was found that is not held already, in the order it was found. A kit can have a finding
+  /// on every row, so each is looked up in a set rather than searched for among those held.
+  static <T> List<T> unheld(List<T> held, List<T> found) {
+    Set<T> known = Set.copyOf(held);
+    return found.stream().filter(item -> !known.contains(item)).toList();
   }
 
   /// The compile with the bytes of each open kit held and none of them judged, for inputs that are
