@@ -35,10 +35,14 @@ import org.assemblyengine.extension.api.read.Facet;
 import org.assemblyengine.extension.api.report.Report;
 import org.assemblyengine.extension.api.report.ReportContributor;
 import org.assemblyengine.extension.api.rule.Rule;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.ChunkPos;
+import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.sync.protocol.RegistryFixtures;
+import org.assemblyengine.sync.protocol.SnapshotChunk;
 import org.assemblyengine.world.Coordinates;
 import org.assemblyengine.world.snapshot.StoredSnapshot;
 import org.junit.jupiter.api.Test;
@@ -72,9 +76,18 @@ class ExtensionReportsTest {
       Registry registry,
       Map<String, List<String>> merges,
       Lowered... lowered) {
+    return plan(reports, rules, new CellPlanner.Stored(FLOOR, registry), merges, lowered);
+  }
+
+  private static CellPlanner.Planned plan(
+      Reports reports,
+      Rules rules,
+      CellPlanner.Stored stored,
+      Map<String, List<String>> merges,
+      Lowered... lowered) {
     return CellPlanner.plan(
         siteInput(List.of(lowered)),
-        new CellPlanner.Stored(FLOOR, registry),
+        stored,
         new FamilyDeclarations(Map.of(), Map.of(), Map.of(), Map.of(), Set.of(), merges, Map.of()),
         new CellPlanner.Declared(Conditions.NONE, rules, reports));
   }
@@ -785,13 +798,249 @@ class ExtensionReportsTest {
     assertEquals("{\"a\":\"a\"}", text(planned, "reports/reports.look.json"));
   }
 
+  private static final String WATER = "minecraft:water";
+  private static final String SLAB = "test:slab";
+
+  private static final BlockState PLANNED_DIRT = new BlockState(DIRT, Map.of());
+  private static final BlockState OPEN_AIR = new BlockState("minecraft:air", Map.of());
+  private static final BlockState SOURCE_WATER = new BlockState(WATER, Map.of("level", "0"));
+  private static final BlockState WET_SLAB =
+      new BlockState(SLAB, Map.of("type", "bottom", "waterlogged", "true"));
+
+  // The cells of the lowest layer of the pool that are not stone.
+  private static final Position WATER_AT = new Position(1, 0, 5);
+  private static final Position SLAB_AT = new Position(2, 0, 5);
+  private static final Position MORE_WATER_AT = new Position(4, 0, 5);
+
+  // The floor with water at two cells of its stone layer and a waterlogged slab at a third.
+  private static StoredSnapshot pool() {
+    // A palette lists its entries in the order the runs first use them.
+    var palette = List.of(PlanData.STONE, content(SOURCE_WATER), content(WET_SLAB), PlanData.AIR);
+    var runs =
+        List.of(
+            new SnapshotChunk.Run(0, 81),
+            new SnapshotChunk.Run(1, 1),
+            new SnapshotChunk.Run(2, 1),
+            new SnapshotChunk.Run(0, 1),
+            new SnapshotChunk.Run(1, 1),
+            new SnapshotChunk.Run(0, 171),
+            new SnapshotChunk.Run(3, 256 * 15));
+
+    return PlanData.snapshot(
+        0, 0, 1, 1, List.of(new SnapshotChunk.Ok(new ChunkPos(0, 0), palette, runs)));
+  }
+
+  private static Content content(BlockState state) {
+    return new Content.Plain(state.block(), state.properties());
+  }
+
+  // The registry of `withLamp()` with the blocks the pool holds.
+  private static Registry withPool() {
+    var blocks = new LinkedHashMap<>(withLamp().blocks());
+    var level = new Registry.States(Map.of("level", List.of("0", "1")), Map.of("level", "0"));
+    var half =
+        new Registry.States(
+            Map.of("type", List.of("bottom", "top"), "waterlogged", List.of("true", "false")),
+            Map.of("type", "bottom", "waterlogged", "false"));
+    blocks.put(WATER, new Registry.Family("minecraft", level, RegistryFixtures.plain()));
+    blocks.put(SLAB, new Registry.Family("test", half, RegistryFixtures.plain()));
+
+    return new Registry("1.20.1", Map.of("minecraft", "1.20.1", "test", "1"), blocks);
+  }
+
+  // The element with one more set cell that no element owns, as a clear and an `EARTH` part are.
+  private static Lowered.Composed withUnowned(
+      Lowered.Composed element, Position at, String block, Lowered.Standing standing) {
+    var cells = new TreeMap<Position, Lowered.SetCell>(Coordinates.BOTTOM_UP);
+    cells.putAll(element.cells());
+    cells.put(
+        at, new Lowered.SetCell(block, Map.of(), Optional.empty(), standing, Optional.empty()));
+
+    return PlanData.composed(element.element(), cells, false);
+  }
+
+  private static Lowered.Composed withClear(Lowered.Composed element, Position at) {
+    return withUnowned(element, at, "minecraft:air", Lowered.Standing.AIR);
+  }
+
+  /// What the two facets of one call hold.
+  private record Seen(Map<Position, BlockState> planned, Map<Position, BlockState> replaced) {}
+
+  // The cells of a facet with their content, walked by position as a component reads one.
+  private static Map<Position, BlockState> walked(Facet facet) {
+    var cells = new TreeMap<Position, BlockState>(Coordinates.BOTTOM_UP);
+    Box box = facet.bounds();
+
+    for (long y = box.min().y(); y <= box.max().y(); y++) {
+      for (long z = box.min().z(); z <= box.max().z(); z++) {
+        for (long x = box.min().x(); x <= box.max().x(); x++) {
+          var at = new Position(x, y, z);
+          if (facet.sets(at)) {
+            cells.put(at, facet.content(at));
+          }
+        }
+      }
+    }
+
+    return cells;
+  }
+
+  // Plans over the pool and gives what a contributor that reads the replaced cells saw, by element.
+  private static Map<String, Seen> seenOverPool(Lowered... lowered) {
+    var seen = new TreeMap<String, Seen>();
+    var contributor =
+        new ReportContributor() {
+          @Override
+          public Report contribute(Element element, Facet planned) {
+            throw new AssertionError("the plan calls the method of three arguments");
+          }
+
+          @Override
+          public Report contribute(Element element, Facet planned, Facet replaced) {
+            seen.put(element.name().text(), new Seen(walked(planned), walked(replaced)));
+
+            return Report.Bool.TRUE;
+          }
+        };
+
+    plan(
+        new Reports(List.of(registered("shelf", "look", contributor)), Map.of()),
+        Rules.NONE,
+        new CellPlanner.Stored(pool(), withPool()),
+        Map.of(LAMP, List.of("north", "east")),
+        lowered);
+
+    return seen;
+  }
+
+  @Test
+  void replacedHoldsEachOwnedCellWithTheBlockAndPropertiesOfTheSnapshot() {
+    // The stone at [3, 0, 5] is in place already, so it is in neither facet.
+    var open = new Position(2, 1, 5);
+
+    var seen =
+        seenOverPool(withStoneInPlace(element("a", "shelf", WATER_AT, SLAB_AT, open))).get("a");
+
+    assertEquals(
+        Map.of(WATER_AT, PLANNED_DIRT, SLAB_AT, PLANNED_DIRT, open, PLANNED_DIRT), seen.planned());
+    assertEquals(
+        Map.of(WATER_AT, SOURCE_WATER, SLAB_AT, WET_SLAB, open, OPEN_AIR), seen.replaced());
+  }
+
+  @Test
+  void replacedHoldsTheUnownedClearsOfTheElementThatWritesThem() {
+    // The writes are attributed before they are sorted from the bottom up, where the clear of `b`
+    // lies between the two writes of `a`. The clear of a cell that is air already is in neither.
+    var ofA = new Position(2, 1, 5);
+    var ofB = new Position(8, 1, 0);
+    var a = withClear(withClear(element("a", "shelf", ofA), WATER_AT), new Position(6, 1, 5));
+    var b = withClear(element("b", "shelf", ofB), MORE_WATER_AT);
+
+    var seen = seenOverPool(a, b);
+
+    assertEquals(Map.of(ofA, PLANNED_DIRT), seen.get("a").planned());
+    assertEquals(Map.of(WATER_AT, SOURCE_WATER, ofA, OPEN_AIR), seen.get("a").replaced());
+    assertEquals(Map.of(ofB, PLANNED_DIRT), seen.get("b").planned());
+    assertEquals(Map.of(MORE_WATER_AT, SOURCE_WATER, ofB, OPEN_AIR), seen.get("b").replaced());
+  }
+
+  @Test
+  void replacedHoldsAnUnownedEarthCellThatPlannedLeavesOut() {
+    var own = new Position(2, 1, 5);
+    var bank = withUnowned(element("a", "shelf", own), WATER_AT, DIRT, Lowered.Standing.FIRM_EARTH);
+
+    var seen = seenOverPool(bank).get("a");
+
+    assertEquals(Map.of(own, PLANNED_DIRT), seen.planned());
+    assertEquals(Map.of(WATER_AT, SOURCE_WATER, own, OPEN_AIR), seen.replaced());
+  }
+
+  @Test
+  void replacedHoldsACoOwnedCellForTheOwnerAndTheCoOwner() {
+    var seen =
+        seenOverPool(
+            lamp("beta", WATER_AT, Map.of("east", "true")),
+            lamp("alpha", WATER_AT, Map.of("north", "true")));
+
+    assertEquals(Map.of(WATER_AT, SOURCE_WATER), seen.get("alpha").replaced());
+    assertEquals(Map.of(WATER_AT, SOURCE_WATER), seen.get("beta").replaced());
+  }
+
+  @Test
+  void replacedLeavesOutACellTheElementLostAndOneOnlyAnotherElementWrites() {
+    // `wall` takes the cell `hill` sets at envelope standing and the one `hill` clears, and of the
+    // two elements that clear one cell the first by name writes it.
+    var ofHill = new Position(2, 1, 5);
+    var envelope =
+        new Lowered.SetCell(
+            "minecraft:stone",
+            Map.of(),
+            Optional.of(
+                new PlanCell.Owner("hill", new PlanCell.Role("reports:body", "envelope", false))),
+            Lowered.Standing.ENVELOPE,
+            Optional.empty());
+    var cells = new TreeMap<Position, Lowered.SetCell>(Coordinates.BOTTOM_UP);
+    cells.putAll(element("hill", "shelf", ofHill).cells());
+    cells.put(WATER_AT, envelope);
+    var hill =
+        withClear(
+            withClear(
+                PlanData.composed(extension("hill", COMPONENT, "shelf"), cells, false), SLAB_AT),
+            MORE_WATER_AT);
+    var wall = withClear(element("wall", "shelf", WATER_AT, SLAB_AT), MORE_WATER_AT);
+
+    var seen = seenOverPool(wall, hill);
+
+    assertEquals(
+        Map.of(ofHill, OPEN_AIR, MORE_WATER_AT, SOURCE_WATER), seen.get("hill").replaced());
+    assertEquals(Map.of(WATER_AT, SOURCE_WATER, SLAB_AT, WET_SLAB), seen.get("wall").replaced());
+  }
+
+  @Test
+  void anElementWhoseOnlyWritesHaveNoOwnerGetsNoReport() {
+    var calls = new ArrayList<String>();
+    Lowered.Composed cut = withClear(element("a", "shelf"), WATER_AT);
+
+    CellPlanner.Planned planned =
+        plan(
+            new Reports(List.of(registered("shelf", "look", recording(calls, "look"))), Map.of()),
+            Rules.NONE,
+            new CellPlanner.Stored(pool(), withPool()),
+            Map.of(),
+            cut);
+
+    assertEquals(1, planned.cells().size());
+    assertEquals(List.of(), calls);
+    assertEquals(Map.of(), planned.reports());
+  }
+
+  @Test
+  void aContributorOfTwoArgumentsIsGivenThePlannedCellsAndKeepsItsBytes() {
+    // The unowned clear is replaced but not planned, so this contributor does not see it.
+    ReportContributor contributor =
+        (element, planned) ->
+            new Report.Arr(
+                List.of(
+                    number(planned.bounds().min().x()),
+                    number(planned.bounds().max().x()),
+                    planned.sets(WATER_AT) ? Report.Bool.TRUE : Report.Bool.FALSE));
+
+    CellPlanner.Planned planned =
+        plan(
+            new Reports(List.of(registered("shelf", "look", contributor)), Map.of()),
+            Rules.NONE,
+            new CellPlanner.Stored(pool(), withPool()),
+            Map.of(),
+            withClear(element("a", "shelf", new Position(2, 1, 5)), WATER_AT));
+
+    assertEquals(2, planned.cells().size());
+    assertEquals("{\"a\":[2,2,false]}", text(planned, "reports/reports.look.json"));
+  }
+
   @Test
   void theFacetOfAnEmptyPlanHasNoBounds() {
     // The facet reads as the API says of an empty facet.
-    var facet =
-        new PlannedFacet(
-            new TreeMap<Position, org.assemblyengine.extension.api.space.BlockState>(
-                Coordinates.BOTTOM_UP));
+    var facet = new ReportFacet(new TreeMap<Position, BlockState>(Coordinates.BOTTOM_UP));
     Facet empty = facet;
 
     assertTrue(empty.isEmpty());

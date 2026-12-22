@@ -856,6 +856,37 @@ public final class CellPlanner {
         && partnerOf(other).filter(CellPrediction.opposite(direction)::equals).isPresent();
   }
 
+  /// The two facets a contributor reads for one element.
+  ///
+  /// @param planned the cells the element owns or co-owns, each with what the plan writes there
+  /// @param replaced the cells the plan writes for the element, its unowned air and earth included,
+  ///   each with what the snapshot holds there
+  private record Reported(ReportFacet planned, ReportFacet replaced) {}
+
+  /// Reads an element's facets from the writes of a round. A write no element owns belongs to the
+  /// element that the parallel list of writers names.
+  private static Reported reported(Round round, String name) {
+    var planned = new TreeMap<Position, BlockState>(BOTTOM_UP);
+    var replaced = new TreeMap<Position, BlockState>(BOTTOM_UP);
+
+    for (int i = 0; i < round.cells().size(); i++) {
+      WriteCell cell = round.cells().get(i);
+      boolean owns =
+          cell.owner().filter(owner -> owner.element().equals(name)).isPresent()
+              || cell.coOwners().contains(name);
+      boolean writesUnowned = cell.owner().isEmpty() && round.writers().get(i).name().equals(name);
+
+      if (owns) {
+        planned.put(cell.at(), new BlockState(cell.to().block(), cell.to().properties()));
+      }
+      if (owns || writesUnowned) {
+        replaced.put(cell.at(), new BlockState(cell.from().block(), cell.from().properties()));
+      }
+    }
+
+    return new Reported(new ReportFacet(planned), new ReportFacet(replaced));
+  }
+
   /// Calls contributors for eligible elements with at least one owned or co-owned write. Calls are
   /// ordered by element name, then contributor name, in code point order. Each contributor that
   /// runs gets a file, even if every call ends with a missing-setting exception. A successful call
@@ -896,16 +927,9 @@ public final class CellPlanner {
         continue;
       }
 
-      var planned = new TreeMap<Position, BlockState>(BOTTOM_UP);
-      for (WriteCell cell : placement.preliminary.cells()) {
-        boolean owns = cell.owner().filter(owner -> owner.element().equals(name)).isPresent();
-        if (owns || cell.coOwners().contains(name)) {
-          planned.put(cell.at(), new BlockState(cell.to().block(), cell.to().properties()));
-        }
-      }
-
+      Reported cells = reported(placement.round, name);
       // A planned facet with no cell has no bounds, so a contributor is not called for it.
-      if (planned.isEmpty()) {
+      if (cells.planned().isEmpty()) {
         continue;
       }
 
@@ -924,7 +948,7 @@ public final class CellPlanner {
         SortedMap<String, JsonValue> members =
             written.computeIfAbsent(
                 contributor.path(), _ -> new TreeMap<>(CodePointOrder.INSTANCE));
-        contribution(contributor, given, planned, name, refusals)
+        contribution(contributor, given, cells, name, refusals)
             .ifPresent(report -> members.put(name, Reports.json(report)));
       }
     }
@@ -940,14 +964,14 @@ public final class CellPlanner {
   private static Optional<Report> contribution(
       Reports.Registered contributor,
       ElementBlock given,
-      SortedMap<Position, BlockState> planned,
+      Reported cells,
       String name,
       SettingRefusals refusals) {
     refusals.begin();
     try {
       return Optional.of(
           Objects.requireNonNull(
-              contributor.contributor().contribute(given, new PlannedFacet(planned)),
+              contributor.contributor().contribute(given, cells.planned(), cells.replaced()),
               () -> contributor.name() + " gave null for " + name));
     } catch (IllegalStateException thrown) {
       if (refusals.threw(thrown)) {
