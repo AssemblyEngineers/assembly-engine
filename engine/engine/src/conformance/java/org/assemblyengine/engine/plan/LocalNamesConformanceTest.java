@@ -319,6 +319,7 @@ class LocalNamesConformanceTest {
         "main",
         value,
         List.of(),
+        Map.of(),
         Map.of());
   }
 
