@@ -97,4 +97,5 @@ The rest is pinned by module tests, since it needs a running editor, solver or s
 | `ElementsEditorTest`, `ProtectionExplanationsTest` | `R-ALLOW-7` |
 | `WorkerProblemTest` | `R-ALLOW-8`, `R-ALLOW-9`, `R-ALLOW-12` |
 | `ApplyAllowedElementTest` | `R-ALLOW-6` |
+| `ProtectionAllowancePlanningTest` | `R-ALLOW-3` for an element an extension composes |
 | `SettingsProtectionsConformanceTest` | `R-ALLOW-10`, `R-ALLOW-13` |
