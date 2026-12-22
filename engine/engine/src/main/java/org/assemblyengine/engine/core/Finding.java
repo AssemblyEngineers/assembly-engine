@@ -11,8 +11,9 @@ import java.util.Set;
 /// is a bug in the engine and throws [EngineFault].
 ///
 /// A finding may also be about cells of the world, which it keeps beside its message because a
-/// message holds no coordinate. A refused element may show the reason its lowerer gave, and a
-/// refused class scan shows examples of the rules the jar breaks.
+/// message holds no coordinate. A refused element may show the reason its lowerer gave, a refused
+/// class scan shows examples of the rules the jar breaks, and a span nothing carries shows its
+/// label.
 public sealed interface Finding {
   /// The finding's code.
   Code code();
@@ -122,7 +123,8 @@ public sealed interface Finding {
   /// A finding whose message names a member, a block type or an element.
   ///
   /// @param cells the cells the finding is about, none unless the code is one that has cells
-  /// @param reason the detail of a refused lowerer or class scan, empty for other findings
+  /// @param reason the detail of a refused lowerer or class scan, or the label of a span nothing
+  ///   carries, empty for other findings
   /// @param propagation what gave a lowering dependency finding its cause, [Propagation#NONE] for
   ///   every other finding
   record Named(
@@ -143,8 +145,8 @@ public sealed interface Finding {
             Cause.RUN_DEPENDENT);
 
     /// Checks that the code takes the cause and names a part, that only a code with cells has any,
-    /// that only a refused element or class scan has a reason, and that only a lowering dependency
-    /// was propagated.
+    /// that only a refused element, a class scan or a span has a reason, and that only a lowering
+    /// dependency was propagated.
     public Named {
       if (!code.named() || !code.causes().contains(cause)) {
         throw new EngineFault(
@@ -158,7 +160,8 @@ public sealed interface Finding {
 
       if (!reason.isEmpty()
           && !(code == Code.LOWERING && cause == Cause.REFUSED)
-          && !(code == Code.LOCK_COMPONENT && CLASS_SCAN_CAUSES.contains(cause))) {
+          && !(code == Code.LOCK_COMPONENT && CLASS_SCAN_CAUSES.contains(cause))
+          && code != Code.PHYSICAL_UNCARRIED_SPAN) {
         throw new EngineFault(
             "finding-reason-matches-refusal",
             code.text() + " with cause " + cause.text() + " has no refusal");

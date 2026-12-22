@@ -14,6 +14,7 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Finding.Propagation;
 import org.assemblyengine.engine.language.Site;
+import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.space.Position;
 
 /// What one extension element lowered to: the causes it was refused for, or the cells it sets.
@@ -102,6 +103,34 @@ public sealed interface Lowered permits Lowered.Unresolved, Lowered.Composed {
     public static final GuardedFill NONE = new GuardedFill(false, false);
   }
 
+  /// The spans and carriers among an element's forms, which set no cell and which the plan judges
+  /// against the cells of every element.
+  record Carrying(List<Form.Span> spans, List<Form.Carrier> carriers) {
+    /// No span and no carrier.
+    public static final Carrying NONE = new Carrying(List.of(), List.of());
+
+    /// Copies the lists.
+    public Carrying {
+      spans = List.copyOf(spans);
+      carriers = List.copyOf(carriers);
+    }
+
+    /// The spans and carriers of the forms, in their order.
+    public static Carrying of(List<Form> forms) {
+      var spans = new ArrayList<Form.Span>();
+      var carriers = new ArrayList<Form.Carrier>();
+      for (Form form : forms) {
+        if (form instanceof Form.Span span) {
+          spans.add(span);
+        } else if (form instanceof Form.Carrier carrier) {
+          carriers.add(carrier);
+        }
+      }
+
+      return new Carrying(spans, carriers);
+    }
+  }
+
   /// The cells the element's forms set.
   ///
   /// @param element the element
@@ -115,6 +144,7 @@ public sealed interface Lowered permits Lowered.Unresolved, Lowered.Composed {
   /// @param guardedFill what the retained guarded fills found
   /// @param dataOnly whether the element's kind is declared data-only, so it sets no cell and gets
   ///   no finding for writing nothing
+  /// @param carrying the spans and carriers of the element's forms
   record Composed(
       Site.Extension element,
       SortedMap<Position, SetCell> cells,
@@ -122,7 +152,8 @@ public sealed interface Lowered permits Lowered.Unresolved, Lowered.Composed {
       SortedSet<Position> seams,
       boolean seamOutside,
       GuardedFill guardedFill,
-      boolean dataOnly)
+      boolean dataOnly,
+      Carrying carrying)
       implements Lowered {
     /// Whether the element is of the kind the component declared.
     public boolean isOfKind(String component, String kind) {

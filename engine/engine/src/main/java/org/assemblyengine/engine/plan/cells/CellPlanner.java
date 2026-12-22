@@ -174,6 +174,7 @@ public final class CellPlanner {
 
   private final CellPrediction prediction;
   private final CellFindings cellFindings;
+  private final SpanFindings spanFindings;
 
   /// A planner of one site's elements against what the snapshot and the registry dump give.
   private CellPlanner(
@@ -208,6 +209,7 @@ public final class CellPlanner {
             Rules.NONE,
             new Digests(List.of(), Map.of()),
             new SettingRefusals());
+    this.spanFindings = new SpanFindings(setting);
   }
 
   /// Plans the site's cells against the stored snapshot, then evaluates rules and reports.
@@ -255,14 +257,20 @@ public final class CellPlanner {
   public final class Placement {
     private final Round round;
     private final Set<String> held;
+    private final Set<String> failed;
     private final Map<String, Place.Position> places;
     private final Planned preliminary;
 
     /// Takes ownership of the completed round and its attribution for read-only evaluation.
     private Placement(
-        Round round, Set<String> held, Map<String, Place.Position> places, Planned preliminary) {
+        Round round,
+        Set<String> held,
+        Set<String> failed,
+        Map<String, Place.Position> places,
+        Planned preliminary) {
       this.round = round;
       this.held = held;
+      this.failed = failed;
       this.places = places;
       this.preliminary = preliminary;
     }
@@ -325,12 +333,26 @@ public final class CellPlanner {
       // Both rules and contributors can refuse a required setting read. The first refusal wins.
       SortedMap<String, byte[]> files = reports(this, reports, refusals);
       refuseSettingElements(findings, places, refusals);
+      judgeSpansAgain(findings, refusals);
       return new Planned(
           preliminary.cells(),
           preliminary.confirms(),
           preliminary.conflicts(),
           SiteCheck.orderedByMessage(findings),
           files);
+    }
+
+    /// An element a rule or a report refused has failed too, after its spans and carriers were
+    /// judged, so the spans are judged again with it among the failed elements.
+    private void judgeSpansAgain(List<Finding> findings, SettingRefusals refusals) {
+      if (refusals.all().isEmpty()) {
+        return;
+      }
+
+      var refused = new TreeSet<>(failed);
+      refused.addAll(refusals.all().keySet());
+      findings.removeIf(finding -> finding.code() == Code.PHYSICAL_UNCARRIED_SPAN);
+      findings.addAll(spanFindings.uncarried(input.lowered(), refused, held, places));
     }
   }
 
@@ -361,6 +383,8 @@ public final class CellPlanner {
     findings.addAll(cellFindings.physical(round, places));
     findings.addAll(cellFindings.conditions(elements, lowered, round, held, places));
     findings.addAll(conflictFindings(places));
+    Set<String> failed = failed(lowered, causes);
+    findings.addAll(spanFindings.uncarried(lowered, failed, held, places));
 
     // The round keeps writes and writers in element order for attribution.
     var planned =
@@ -371,7 +395,25 @@ public final class CellPlanner {
             SiteCheck.orderedByMessage(findings),
             Collections.emptySortedMap());
 
-    return new Placement(round, held, places, planned);
+    return new Placement(round, held, failed, places, planned);
+  }
+
+  /// The elements with a finding of `AE3003`, `AE3005`, `AE3510` or `AE5001`: those that lowered to
+  /// nothing and those placement holds for a cause of their cells.
+  private static Set<String> failed(List<Lowered> lowered, Map<String, List<Cause>> causes) {
+    var failed = new TreeSet<String>(CodePointOrder.INSTANCE);
+    for (Lowered element : lowered) {
+      if (element instanceof Lowered.Unresolved) {
+        failed.add(element.element().name());
+      }
+    }
+    causes.forEach((name, found) -> {
+      if (!found.isEmpty()) {
+        failed.add(name);
+      }
+    });
+
+    return failed;
   }
 
   /// Locates a refused write without indexing all writes on the successful planning path.

@@ -242,7 +242,8 @@ public final class PlanData {
         new TreeSet<>(Coordinates.BOTTOM_UP),
         false,
         Lowered.GuardedFill.NONE,
-        false);
+        false,
+        Lowered.Carrying.NONE);
   }
 
   /// An element of a kind declared data-only, which sets no cell.
@@ -254,7 +255,8 @@ public final class PlanData {
         new TreeSet<>(Coordinates.BOTTOM_UP),
         false,
         Lowered.GuardedFill.NONE,
-        true);
+        true,
+        Lowered.Carrying.NONE);
   }
 
   /// A site in the overworld with the elements, no extension element, no protection and no files.

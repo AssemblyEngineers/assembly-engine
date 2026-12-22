@@ -91,6 +91,19 @@ final class SettingElements {
     return Optional.empty();
   }
 
+  /// Whether an extension element that is in the plan owns a cell it sets once the elements are
+  /// composed, as [#ownerAfter] tells it. Only a cell that several elements set asks who else sets
+  /// it, so judging each cell of a large element does not search every element for it.
+  boolean owns(Lowered.Composed element, Position at, Set<String> held) {
+    if (composition.shared().containsKey(at)) {
+      String name = element.element().name();
+      return ownerAfter(at, held).filter(owner -> owner.element().equals(name)).isPresent();
+    }
+
+    Lowered.SetCell set = element.cells().get(at);
+    return set != null && set.owner().isPresent();
+  }
+
   /// The element and role that own a cell once the elements are composed, empty when no element
   /// that is in the plan sets it or its contenders conflict. A cell is owned whether or not the
   /// plan writes it, since one that is in place already is still its source's.

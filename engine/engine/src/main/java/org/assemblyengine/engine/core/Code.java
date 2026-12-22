@@ -65,6 +65,7 @@ public enum Code {
   PHYSICAL_SEAM("AE4170", "The cells of {name} leave a seam with nothing to meet."),
   PHYSICAL_SUPPORT("AE4171", "The cells of {name} leave a cell with nothing to lean on."),
   PHYSICAL_MISSING_SEAM("AE4172", "{name} has a seam condition and no seam to test."),
+  PHYSICAL_UNCARRIED_SPAN("AE4173", "No element carries this span of {name}."),
   RULE_EXTENSION("AE4360", "{name}"),
 
   // Planning cells, reading a plan, and the ownership index (AE5xxx).
@@ -192,7 +193,7 @@ public enum Code {
   /// Whether the catalog marks the code `downgradable`, so a `downgrade` block can make a finding
   /// of it a warning.
   public boolean downgradable() {
-    return this == PHYSICAL_SEAM || this == PHYSICAL_SUPPORT;
+    return this == PHYSICAL_SEAM || this == PHYSICAL_SUPPORT || this == PHYSICAL_UNCARRIED_SPAN;
   }
 
   /// Whether the message names a member, a block type or an element, which a finding of this code

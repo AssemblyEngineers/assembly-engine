@@ -1,0 +1,150 @@
+package org.assemblyengine.engine.plan.cells;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCells;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.language.Site;
+import org.assemblyengine.engine.plan.compose.Lowered;
+import org.assemblyengine.engine.space.CellTree;
+import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+
+/// Finds the spans nothing carries, once every element is placed. An element's span cells are the
+/// cells inside its span boxes that it owns in the plan, and each must lie in the box of a carrier
+/// that names it, returned by another element that is in the plan and sets a cell. No block of the
+/// world is read, since a carrier the design no longer has can leave its blocks standing.
+///
+/// A failed element is one the plan cannot take at its word: its own spans are not judged, its
+/// carriers do not count, and every element that a member of it names is left unjudged, since it
+/// may be that element's carrier.
+final class SpanFindings {
+  private final SettingElements setting;
+
+  /// Spans judged against the ownership of the elements that set cells.
+  SpanFindings(SettingElements setting) {
+    this.setting = setting;
+  }
+
+  /// A finding of `AE4173` for each label of each element under which some cell is not carried,
+  /// with those cells.
+  ///
+  /// @param lowered what the extension elements lowered to
+  /// @param failed the elements with a finding of `AE3003`, `AE3005`, `AE3510` or `AE5001`
+  /// @param held the elements that are kept out of the plan
+  /// @param places the place of each element, by name
+  List<Finding> uncarried(
+      List<Lowered> lowered,
+      Set<String> failed,
+      Set<String> held,
+      Map<String, Place.Position> places) {
+    List<Lowered.Composed> composed = Lowered.composed(lowered);
+    Set<String> unjudged = new TreeSet<>(CodePointOrder.INSTANCE);
+    unjudged.addAll(failed);
+    unjudged.addAll(held);
+    Map<String, List<Box>> carriers = carriers(composed, unjudged);
+    for (Lowered element : lowered) {
+      if (failed.contains(element.element().name())) {
+        namedBy(element.element().members(), unjudged);
+      }
+    }
+
+    var findings = new ArrayList<Finding>();
+    for (Lowered.Composed element : composed) {
+      String name = element.element().name();
+      if (element.carrying().spans().isEmpty() || unjudged.contains(name)) {
+        continue;
+      }
+
+      Place place = Objects.requireNonNull(places.get(name), "the place of " + name);
+      List<Position> open = uncarriedCells(element, carriers.getOrDefault(name, List.of()), held);
+      judge(element.carrying().spans(), open, findings, place, name);
+    }
+
+    return findings;
+  }
+
+  /// The boxes of the carriers that count, by the element they carry.
+  private static Map<String, List<Box>> carriers(
+      List<Lowered.Composed> composed, Set<String> absent) {
+    var carriers = new TreeMap<String, List<Box>>(CodePointOrder.INSTANCE);
+    for (Lowered.Composed element : composed) {
+      String name = element.element().name();
+      if (absent.contains(name) || element.cells().isEmpty()) {
+        continue;
+      }
+
+      for (Form.Carrier carrier : element.carrying().carriers()) {
+        String carried = carrier.element().text();
+        if (!carried.equals(name)) {
+          carriers.computeIfAbsent(carried, _ -> new ArrayList<>()).add(carrier.box());
+        }
+      }
+    }
+
+    return carriers;
+  }
+
+  /// Adds the elements that the members hold, those inside records included.
+  private static void namedBy(Map<String, Site.MemberValue> members, Set<String> names) {
+    for (Site.MemberValue value : members.values()) {
+      if (value instanceof Site.MemberValue.ElementValue(String name)) {
+        names.add(name);
+      } else if (value instanceof Site.MemberValue.ElementsValue(List<String> listed)) {
+        names.addAll(listed);
+      } else if (value instanceof Site.MemberValue.RecordsValue(var records)) {
+        records.forEach(record -> namedBy(record, names));
+      }
+    }
+  }
+
+  /// The cells the element owns that no carrier's box holds, from the bottom up.
+  private List<Position> uncarriedCells(
+      Lowered.Composed element, List<Box> carriers, Set<String> held) {
+    List<Position> owned =
+        element.cells().keySet().stream().filter(at -> setting.owns(element, at, held)).toList();
+    var tree = new CellTree(owned);
+    carriers.forEach(tree::take);
+    return tree.left();
+  }
+
+  /// Adds the finding of each label whose boxes hold one of the uncarried cells.
+  private static void judge(
+      List<Form.Span> spans,
+      List<Position> open,
+      List<Finding> findings,
+      Place place,
+      String name) {
+    SortedMap<String, List<Box>> stretches = new TreeMap<>(CodePointOrder.INSTANCE);
+    for (Form.Span span : spans) {
+      stretches.computeIfAbsent(span.label(), _ -> new ArrayList<>()).add(span.box());
+    }
+
+    var tree = new CellTree(open);
+    stretches.forEach((label, boxes) -> {
+      boxes.forEach(tree::take);
+      if (tree.taken() > 0) {
+        List<FindingCells.Cell> listed =
+            tree.firstTaken(FindingCells.CAP).stream()
+                .map(at -> new FindingCells.Cell(at.x(), at.y(), at.z()))
+                .toList();
+        var cells = new FindingCells(listed, tree.taken() - listed.size());
+        findings.add(
+            new Finding.Named(
+                Code.PHYSICAL_UNCARRIED_SPAN, Cause.UNCARRIED, place, name, cells, label));
+      }
+      tree.release();
+    });
+  }
+}

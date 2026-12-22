@@ -143,7 +143,13 @@ public record SolverLowering(
       case Form.Stamp stamp -> read(stamp.origin());
       case Form.Sweep sweep ->
           sweep.path().stream().map(SolverLowering::read).flatMap(Optional::stream).findFirst();
-      case Form.Solid _, Form.Clear _, Form.Cells _, Form.Terminal _, Form.Feature _ ->
+      case Form.Solid _,
+          Form.Clear _,
+          Form.Cells _,
+          Form.Terminal _,
+          Form.Feature _,
+          Form.Span _,
+          Form.Carrier _ ->
           Optional.empty();
     };
   }
@@ -178,7 +184,14 @@ public record SolverLowering(
       case Form.Cells cells -> cells.parts().values();
       case Form.Stamp stamp -> stamp.parts().values();
       case Form.Sweep sweep -> LoweringChecks.parts(sweep);
-      case Form.Clear _, Form.Removal _, Form.Mark _, Form.Terminal _, Form.Feature _ -> List.of();
+      case Form.Clear _,
+          Form.Removal _,
+          Form.Mark _,
+          Form.Terminal _,
+          Form.Feature _,
+          Form.Span _,
+          Form.Carrier _ ->
+          List.of();
     };
   }
 

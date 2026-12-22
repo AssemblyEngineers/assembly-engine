@@ -142,7 +142,9 @@ final class Elements {
           Form.Columns _,
           Form.Removal _,
           Form.Terminal _,
-          Form.Feature _ -> {}
+          Form.Feature _,
+          Form.Span _,
+          Form.Carrier _ -> {}
     }
   }
 

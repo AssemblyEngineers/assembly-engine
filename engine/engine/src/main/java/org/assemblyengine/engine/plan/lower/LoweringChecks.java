@@ -44,7 +44,8 @@ final class LoweringChecks {
           switch (form) {
             case Form.Solid solid -> breach(List.of(solid.part()), roles, payloads);
             case Form.GuardedSolid solid -> breach(List.of(solid.part()), roles, payloads);
-            case Form.Clear _, Form.Removal _, Form.Terminal _ -> Optional.empty();
+            case Form.Clear _, Form.Removal _, Form.Terminal _, Form.Span _, Form.Carrier _ ->
+                Optional.empty();
             case Form.Cells cells -> breach(cells.parts().values(), roles, payloads);
             case Form.Mark mark ->
                 marks.add(mark.name().text())

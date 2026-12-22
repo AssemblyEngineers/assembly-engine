@@ -15,7 +15,8 @@ import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.extension.api.space.Side;
 
 /// What a lowerer turns an element into: a shape of cells and what it gives them, a mark that other
-/// elements' anchors name, or a feature that their reads read.
+/// elements' anchors name, a feature that their reads read, or a stretch of the element that needs
+/// carrying and one that it carries.
 public sealed interface Form {
   /// Gives every cell of a box one part.
   ///
@@ -310,6 +311,65 @@ public sealed interface Form {
     public Feature {
       Objects.requireNonNull(name, "a feature needs a name");
       Objects.requireNonNull(value, "a feature needs a value");
+    }
+  }
+
+  /// Says that the element's cells inside a box stand on nothing of their own, so another element
+  /// has to carry them. It sets no cell and takes none from another form.
+  ///
+  /// The box must hold at least one cell that the element's other forms set, counted before an
+  /// `owns` block drops any role and whether or not the cell is inside the site. Otherwise the
+  /// element is refused. In the plan, each cell of the box that the element sets and owns must lie
+  /// in the box of a [Carrier] that names the element. The plan reports the cells that do not, once
+  /// for each label, so boxes with one label are one stretch and their order changes nothing.
+  ///
+  /// Decide where the element needs carrying from its solved data or its members, never from what
+  /// stands in the world. Deleting an element from a design releases its cells and leaves their
+  /// blocks standing, so a carrier that the design no longer has can still look like support. The
+  /// plan reads no block to judge a span for the same reason.
+  ///
+  /// @param box where the element needs carrying
+  /// @param label which stretch it is, in the component's words, printed after the finding's
+  ///   message: 1 to 200 code points with no line break
+  record Span(Box box, String label) implements Form {
+    /// Checks the box and the label.
+    ///
+    /// @throws NullPointerException when either is null
+    /// @throws IllegalArgumentException when the label is empty, over 200 code points or has a line
+    ///   break
+    public Span {
+      Objects.requireNonNull(box, "a span needs a box");
+      Objects.requireNonNull(label, "a span needs a label");
+
+      if (label.isEmpty()
+          || label.codePointCount(0, label.length()) > 200
+          || label.indexOf('\n') >= 0
+          || label.indexOf('\r') >= 0) {
+        throw new IllegalArgumentException(
+            "a span's label has 1 to 200 code points and no line break");
+      }
+    }
+  }
+
+  /// Says that this element carries another inside a box. It sets no cell and takes none from
+  /// another form, and the named element reads nothing from it.
+  ///
+  /// The cells of the named element's spans that lie in the box are carried, as long as this
+  /// element is in the plan and sets a cell after its `owns` block. An element does not carry
+  /// itself, and a name that no element of the site has carries nothing.
+  ///
+  /// Decide what the element carries from its solved data or its members, never from what stands in
+  /// the world, which can still hold the blocks of an element that the design no longer has.
+  ///
+  /// @param element the name of the element carried
+  /// @param box where it is carried
+  record Carrier(Name element, Box box) implements Form {
+    /// Checks the name and the box.
+    ///
+    /// @throws NullPointerException when either is null
+    public Carrier {
+      Objects.requireNonNull(element, "a carrier needs an element");
+      Objects.requireNonNull(box, "a carrier needs a box");
     }
   }
 
