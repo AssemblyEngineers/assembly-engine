@@ -20,6 +20,7 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.lsp.StandaloneCapture;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
@@ -33,6 +34,7 @@ class SolveDesignEditsConformanceTest {
   private static final Path ROOT =
       Path.of(System.getProperty("assembly.fixtureRoot"), "solve-design-edits");
   private static final String SERVED = "served";
+  private static final List<String> MODIFIED = List.of("refused content_modified");
   @TempDir Path temp;
 
   @TestFactory
@@ -49,9 +51,89 @@ class SolveDesignEditsConformanceTest {
     }
   }
 
+  /// An open document's version and a file on disk are what the offer of a served job is guarded
+  /// by, so a change to any of them after the solve refuses the result.
+  @Test
+  void refusesAServedResultWhenADesignFileItEditsHasChanged() throws Exception {
+    var c = StaleCase.read(ROOT.resolve(SERVED));
+    Path site = site(c, temp.resolve(SERVED));
+    Path walls = site.resolve("walls.ae");
+    Path fresh = site.resolve("fresh.ae");
+    String captured = Files.readString(walls);
+    var inputs = StaleRun.inputs(site);
+    var stored =
+        List.of(
+            "--snapshot",
+            inputs.snapshot().orElseThrow().digits(),
+            "--registry",
+            inputs.registry().orElseThrow().digits());
+
+    try (var session = PendingSolveSession.start(site, stored, temp.resolve("served.stderr"))) {
+      session.status();
+      var start = JSON.createObjectNode().put("component", "test.chain").put("solver", "lay");
+      var design = Files.readAllLines(site.resolve("design.ae"));
+      start
+          .putObject("target")
+          .put("path", "design.ae")
+          .putObject("start")
+          .put("line", design.indexOf("road trunk {"))
+          .put("character", 0);
+      String directory = session.request("ae/job/start", start).path("directory").asString();
+      var job =
+          JSON.createObjectNode()
+              .put("job", directory.substring(".ae/jobs/".length(), directory.length() - 1));
+
+      var offered = List.of("fresh.ae null create", "walls.ae null edit");
+      assertEquals(offered, offeredFiles(session.request("ae/job/result", job)));
+
+      Files.writeString(walls, captured + "\n// changed\n");
+      assertEquals(MODIFIED, offeredFiles(session.request("ae/job/result", job)));
+      Files.writeString(walls, captured);
+      assertEquals(offered, offeredFiles(session.request("ae/job/result", job)));
+      Files.writeString(fresh, "");
+      assertEquals(MODIFIED, offeredFiles(session.request("ae/job/result", job)));
+      Files.delete(fresh);
+
+      var open = JSON.createObjectNode();
+      open.putObject("textDocument")
+          .put("uri", walls.toUri().toString())
+          .put("languageId", "ae")
+          .put("version", 7)
+          .put("text", captured);
+      session.notify("textDocument/didOpen", open);
+      var versioned = List.of("fresh.ae null create", "walls.ae 7 edit");
+      assertEquals(versioned, offeredFiles(session.request("ae/job/result", job)));
+
+      var change = JSON.createObjectNode();
+      change.putObject("textDocument").put("uri", walls.toUri().toString()).put("version", 8);
+      change.putArray("contentChanges").addObject().put("text", captured + "\n// open\n");
+      session.notify("textDocument/didChange", change);
+      assertEquals(MODIFIED, offeredFiles(session.request("ae/job/result", job)));
+      session.shutdown();
+    }
+  }
+
+  /// The path, version and guard of each design file a result offers, or why it offers none.
+  private static List<String> offeredFiles(JsonNode result) {
+    if (result.path("edit").isNull()) {
+      return List.of("refused " + result.path("refused").path("reason").stringValue());
+    }
+    var files = new ArrayList<String>();
+    for (JsonNode change : result.path("edit").path("documentChanges")) {
+      if (!change.path("kind").stringValue().equals("designFile")) continue;
+      String uri = change.path("uri").stringValue();
+      files.add(
+          uri.substring(uri.lastIndexOf('/') + 1)
+              + " "
+              + change.path("version")
+              + (change.path("fingerprint").isNull() ? " create" : " edit"));
+    }
+    return files;
+  }
+
   /// A case's site with its other design files and the edits its solvers propose.
-  private Path site(StaleCase c) throws Exception {
-    Path site = SolveStaleConformanceTest.prepare(temp, c, temp.resolve(c.name()));
+  private Path site(StaleCase c, Path root) throws Exception {
+    Path site = SolveStaleConformanceTest.prepare(temp, c, root);
     try (var walk = Files.walk(c.directory())) {
       for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
         Path relative = c.directory().relativize(file);
@@ -93,7 +175,7 @@ class SolveDesignEditsConformanceTest {
   /// not a step is what an earlier step printed.
   private void check(Path directory) throws Exception {
     var c = StaleCase.read(directory);
-    Path site = site(c);
+    Path site = site(c, temp.resolve(c.name()));
     var actual = new ArrayList<String>();
     var offers = new ArrayList<StaleAcceptance.Offer>();
     for (String line : c.run()) {
@@ -119,6 +201,19 @@ class SolveDesignEditsConformanceTest {
       }
     }
     assertEquals(c.run(), actual);
+    if (Files.exists(directory.resolve("stdout.txt"))) text(c);
+  }
+
+  /// The text a run prints, with each job's id left out.
+  private void text(StaleCase c) throws Exception {
+    Path site = site(c, temp.resolve(c.name() + "-text"));
+    var arguments = new ArrayList<>(command(site, "--stale"));
+    arguments.remove("--json");
+    var run = CaseFiles.run(arguments, site);
+    assertEquals("", run.err());
+    assertEquals(
+        Files.readString(c.directory().resolve("stdout.txt")),
+        run.out().replaceAll("[0-9a-f]{64}", "JOB"));
   }
 
   /// The files a person's design and solves live in, by path and content.

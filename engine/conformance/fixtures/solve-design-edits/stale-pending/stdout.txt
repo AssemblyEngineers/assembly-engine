@@ -1,0 +1,4 @@
+solved: alley, proposal in .ae/jobs/JOB/result.json
+solved: trunk, proposal in .ae/jobs/JOB/result.json
+review set: accept or refuse these proposals together in a client
+pending: alley, spur; run `ae solve --stale` again once the set is accepted
