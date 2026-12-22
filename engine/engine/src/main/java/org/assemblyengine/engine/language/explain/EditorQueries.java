@@ -768,11 +768,7 @@ public final class EditorQueries {
 
   /// Finds a finding's code-point offset in its source.
   static int offset(Document document, Place.Position position) {
-    for (int i = 0; i <= document.source().length(); i++) {
-      var point = document.source().lineColumn(i);
-      if (point.line() == position.line() && point.column() == position.column()) return i;
-    }
-    return document.source().length();
+    return document.source().offset(position.line(), position.column());
   }
 
   static Optional<Token> tokenAt(Document document, int offset) {

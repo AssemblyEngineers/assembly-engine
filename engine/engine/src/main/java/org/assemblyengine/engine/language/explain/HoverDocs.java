@@ -66,12 +66,16 @@ final class HoverDocs {
 
   /// A finding's explanation, when the offset is on the token a finding is placed at.
   Optional<EditorQuery.Hover> finding(Document document, String path, int offset) {
+    // A finding's token holds the offset only when it is the token under it, which is looked up
+    // once however many findings there are.
+    Optional<Token> under = EditorQueries.tokenAt(document, offset);
+    if (under.isEmpty()) return Optional.empty();
+    int end = under.orElseThrow().end();
     for (EditorResult.Diagnostic diagnostic : result.diagnostics()) {
       if (!(diagnostic.finding().place() instanceof Place.Position position)
           || !position.path().equals(path)) continue;
       int start = EditorQueries.offset(document, position);
-      int end = EditorQueries.tokenAt(document, start).map(Token::end).orElse(start);
-      if (offset < start || offset >= end) continue;
+      if (start < under.orElseThrow().start() || start > offset) continue;
 
       Explanation explanation = new Explainer(result).explain(diagnostic.finding());
       var steps = new ArrayList<String>();

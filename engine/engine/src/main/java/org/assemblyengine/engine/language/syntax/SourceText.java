@@ -51,6 +51,16 @@ public final class SourceText {
     return new LineColumn(line + 1, offset - lineStarts[line] + 1);
   }
 
+  /// The offset of a line and column counted from 1, or the end of the file for a place the file
+  /// does not have.
+  public int offset(int line, int column) {
+    if (line < 1 || line > lineStarts.length) return codePoints.length;
+    int start = lineStarts[line - 1];
+    // A line ends at its line feed, and the last at the end of the file.
+    int end = line < lineStarts.length ? lineStarts[line] - 1 : codePoints.length;
+    return column >= 1 && column - 1 <= end - start ? start + column - 1 : codePoints.length;
+  }
+
   /// The offset each line starts at. Only a line feed ends a line: a carriage return, even before a
   /// line feed, is a column.
   private static int[] lineStarts(int[] codePoints) {

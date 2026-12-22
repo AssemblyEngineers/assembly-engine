@@ -1,15 +1,22 @@
 package org.assemblyengine.engine.language.explain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.jspecify.annotations.Nullable;
@@ -181,6 +188,33 @@ class KitQueriesTest {
     assertEquals(List.of(), named("fixture.none:de|ck.aekit"));
     assertEquals(List.of(), named("heights|.json"));
     assertEquals(List.of(), named("kits/wall.aekit\" |"));
+  }
+
+  /// A kit can have a finding on every row, and a hover looks for its own among them all. Going
+  /// through the text or its tokens once for each finding takes many minutes on this kit.
+  @Test
+  void aHoverAmongManyFindingsGoesThroughTheKitOnce() {
+    int rows = 200_000;
+    String kit = "section s {\n  rows = [\n" + "    \"x\"\n".repeat(rows) + "  ]\n}\n";
+    List<EditorResult.Diagnostic> findings =
+        IntStream.range(0, rows)
+            .<Finding>mapToObj(row ->
+                new Finding.Named(
+                    Code.KIT_BLOCK,
+                    Cause.UNLISTED_BLOCK,
+                    new Place.Position(PATH, row + 3, 5),
+                    "x"))
+            .map(found ->
+                new EditorResult.Diagnostic(found, Finding.Standing.of(found, Set.of())))
+            .toList();
+    var queries =
+        new EditorQueries(result(kit, metadata()).withKits(Map.of(PATH, source(kit)), findings));
+    int last = kit.lastIndexOf("\"x\"");
+
+    Optional<EditorQuery.Hover> hover =
+        assertTimeoutPreemptively(Duration.ofSeconds(30), () -> queries.hover(PATH, last));
+
+    assertEquals("AE2601 unlisted_block", hover.orElseThrow().doc().title());
   }
 
   /// Where definition leads at the cursor in the string of a reader's data member.
