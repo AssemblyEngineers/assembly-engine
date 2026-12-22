@@ -48,7 +48,12 @@ final class WorkerLowering {
     };
   }
 
-  /// What the lowerings read, for the solved context.
+  /// Records a block that a kit of the solve turns, which its solver may never lower.
+  void turned(String block) {
+    observations.turned(block);
+  }
+
+  /// What the lowerings and the kits read, for the solved context.
   Optional<JsonValue> observation() {
     return observations.observation();
   }

@@ -12,9 +12,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.kit.Kit;
 import org.assemblyengine.engine.kit.KitReader;
+import org.assemblyengine.engine.solve.CapturedWorld;
+import org.assemblyengine.engine.solve.LoweredBlockObservations;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.RoleName;
@@ -298,8 +301,26 @@ class KitViewTest {
   }
 
   @Test
+  void aNullArgumentIsRefused() {
+    var view = view();
+    var column = new Name("column");
+
+    assertThrows(NullPointerException.class, () -> view.hasRole(null));
+    assertThrows(NullPointerException.class, () -> view.role(null));
+    assertThrows(NullPointerException.class, () -> view.brace(new Name("slant"), null));
+    assertThrows(NullPointerException.class, () -> view.part(new Name("peg"), null));
+    assertThrows(NullPointerException.class, () -> view.section(column, Side.EAST, 0, 1, null));
+    assertThrows(NullPointerException.class, () -> view.section(null, Side.EAST, 0, 1, TAGGED));
+    assertThrows(NullPointerException.class, () -> view.section(column, null, 0, 1, TAGGED));
+    assertThrows(
+        NullPointerException.class,
+        () -> view.section(column, Side.EAST, 0, 1, (paint, block) -> null));
+  }
+
+  @Test
   void aSiteWithNoRegistryGivesOnlyBlocksThatStayAsWritten() throws LoweringRefusal {
-    var view = new KitView(kit("k"), null);
+    var turned = new ArrayList<String>();
+    var view = new KitView(kit("k"), null, turned::add);
 
     assertEquals(
         "t:flat",
@@ -308,15 +329,63 @@ class KitViewTest {
             .part()
             .content()
             .block());
+    assertEquals(List.of(), turned);
+
     assertThrows(
         IllegalStateException.class,
         () -> view.section(new Name("cell"), Side.SOUTH, 0, 1, TAGGED));
+    assertEquals(List.of("t:flat"), turned);
+  }
+
+  @Test
+  void aSolveWithNoRegistryRecordsThatThereWasNone() {
+    var observations = new LoweredBlockObservations(new NoRegistry());
+    var view = new KitView(kit("k"), null, observations::turned);
+
+    assertThrows(
+        IllegalStateException.class,
+        () -> view.section(new Name("cell"), Side.SOUTH, 0, 1, TAGGED));
+
+    assertEquals(Optional.of(JsonNull.NULL), observations.observation());
+  }
+
+  @Test
+  void eachBlockTheViewTurnsIsToldAndNoOther() throws LoweringRefusal {
+    var turned = new ArrayList<String>();
+    var view = new KitView(kit("k"), registry(), turned::add);
+
+    view.role(new Name("stair"));
+    view.brace(new Name("slant"), TAGGED);
+    view.part(new Name("peg"), TAGGED);
+    view.section(new Name("column"), Side.EAST, 0, 1, TAGGED);
+    assertEquals(List.of(), turned);
+
+    // A falling brace on an east path is turned to face west.
+    view.section(new Name("cell"), Side.EAST, -1, 4, TAGGED);
+    assertEquals(List.of("t:gentle"), turned);
+
+    turned.clear();
+    assertThrows(
+        LoweringRefusal.class, () -> view.section(new Name("stuck"), Side.SOUTH, 0, 1, TAGGED));
+    assertEquals(List.of("t:fixed"), turned);
+  }
+
+  @Test
+  void aBlockThatCannotBeTurnedWorksEastExceptInABraceOnAFallingSlope() throws LoweringRefusal {
+    var view = view();
+    var stuck = new Name("stuck");
+
+    assertEquals(1, view.section(stuck, Side.EAST, 1, 4, TAGGED).size());
+    var refused =
+        assertThrows(LoweringRefusal.class, () -> view.section(stuck, Side.EAST, -1, 4, TAGGED));
+    assertEquals(
+        "cannot turn to west the block t:fixed of the section stuck", refused.getMessage());
   }
 
   @Test
   void aRefusalThatNamesALongSectionIsCutToTheLengthAMessageMayHave() {
     String section = "s".repeat(300);
-    var view = new KitView(read(KIT.replace("section stuck", "section " + section)), registry());
+    var view = view(read(KIT.replace("section stuck", "section " + section)));
 
     var refused =
         assertThrows(
@@ -326,6 +395,29 @@ class KitViewTest {
     assertEquals(
         "cannot turn to south the block t:fixed of the section s",
         refused.getMessage().substring(0, 55));
+  }
+
+  /// A captured world with no registry, which no cell of is read.
+  private static final class NoRegistry implements CapturedWorld {
+    @Override
+    public String block(int x, int y, int z) {
+      throw CapturedWorld.unknown(x, y, z);
+    }
+
+    @Override
+    public Optional<CapturedWorld.State> state(int x, int y, int z) {
+      return Optional.empty();
+    }
+
+    @Override
+    public Optional<Boolean> entity(int x, int y, int z) {
+      return Optional.empty();
+    }
+
+    @Override
+    public Optional<String> biome(int x, int y, int z) {
+      return Optional.empty();
+    }
   }
 
   private static String missing(Runnable asked) {
@@ -355,7 +447,11 @@ class KitViewTest {
   }
 
   private static KitView view() {
-    return new KitView(kit("k"), registry());
+    return view(kit("k"));
+  }
+
+  private static KitView view(Kit kit) {
+    return new KitView(kit, registry(), _ -> {});
   }
 
   private static Kit kit(String name) {

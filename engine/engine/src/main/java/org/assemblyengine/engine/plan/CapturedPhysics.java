@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeSet;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.assemblyengine.engine.core.EngineIoException;
@@ -225,14 +226,15 @@ public final class CapturedPhysics {
   /// finding under the captured registry selection.
   ///
   /// @param path the data file's path among the captured data
+  /// @param turning is told each block the kit turns, as [KitView] tells it
   public static Optional<org.assemblyengine.extension.api.kit.Kit> kit(
-      EditorResult.AuthoringCapture capture, String path) {
+      EditorResult.AuthoringCapture capture, String path, Consumer<String> turning) {
     var registry =
         capturedRegistry(
             capture.constraints().flatMap(EditorResult.SiteConstraints::registry).orElse(null));
     byte[] bytes = Objects.requireNonNull(capture.data().get(path)).bytes();
     return switch (KitReader.read(path, bytes, registry)) {
-      case Outcome.Done<Kit> done -> Optional.of(new KitView(done.value(), registry));
+      case Outcome.Done<Kit> done -> Optional.of(new KitView(done.value(), registry, turning));
       case Outcome.Refused<Kit> _ -> Optional.empty();
     };
   }

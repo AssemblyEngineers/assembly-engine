@@ -1,2 +1,3 @@
+fixture.kitsolve pair beside:element from:box
 fixture.kitsolve probe kit:data_file from:box to:box
 fixture.kitsolve wall kit:data_file from:box to:box

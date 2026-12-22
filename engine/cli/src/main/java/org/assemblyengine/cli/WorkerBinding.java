@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 import org.assemblyengine.authoring.ElementValues;
 import org.assemblyengine.authoring.SiteSettings;
 import org.assemblyengine.canonical.json.CodePointOrder;
@@ -61,7 +62,8 @@ final class WorkerBinding {
 
   /// Gives an element when the checkpoint retained all data needed by an authoring call.
   static Optional<Element> element(ToolBinding binding, EditorResult.Element element) {
-    return values(binding, element)
+    // A tool saves no solved file, so the blocks its kits turn are recorded nowhere.
+    return values(binding, element, _ -> {})
         .map(values ->
             values.element(
                 settings(
@@ -71,7 +73,10 @@ final class WorkerBinding {
   }
 
   /// Gives the captured values so one solve can share its settings across all its elements.
-  static Optional<ElementValues> values(ToolBinding binding, EditorResult.Element element) {
+  ///
+  /// @param turning is told each block that one of the element's kits turns
+  static Optional<ElementValues> values(
+      ToolBinding binding, EditorResult.Element element, Consumer<String> turning) {
     var facts = binding.facts();
     if (binding.metadata().isEmpty() || facts.load().isEmpty() || facts.authoring().isEmpty()) {
       return Optional.empty();
@@ -98,7 +103,7 @@ final class WorkerBinding {
           if (kind.solved().orElse(Set.of()).contains(member))
             values.put(member, new JsonString(path));
           if (kind.kits().contains(member)) {
-            Engine.capturedKit(capture, path).ifPresent(kit -> kits.put(member, kit));
+            Engine.capturedKit(capture, path, turning).ifPresent(kit -> kits.put(member, kit));
           }
         });
     var digests = new TreeMap<String, List<ByteBuffer>>(CodePointOrder.INSTANCE);

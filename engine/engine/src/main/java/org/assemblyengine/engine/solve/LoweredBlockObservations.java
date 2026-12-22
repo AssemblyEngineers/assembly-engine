@@ -42,6 +42,17 @@ public final class LoweredBlockObservations {
     return observing(given).lower(component, kind, bounds, given);
   }
 
+  /// Records a block that is turned for the solver outside a lowering, as [#lower] records a block
+  /// of its forms. With no registry it records that there was none, and the turn is the caller's to
+  /// refuse.
+  public synchronized void turned(String block) {
+    registryObserved = true;
+    var selected = lowering;
+    if (selected != null) {
+      record(selected, block);
+    }
+  }
+
   /// The selected lowering, once every block the forms name is recorded.
   private synchronized FormLowering observing(List<Form> forms) {
     registryObserved = true;
@@ -50,12 +61,17 @@ public final class LoweredBlockObservations {
       throw new IllegalStateException("No stored block registry");
     }
     for (String block : selected.blocks(forms)) {
-      // A name that is no block id is in no registry, so there is nothing about it to replay.
-      if (BlockDefaultObservations.isBlockId(block) && !observed.containsKey(block)) {
-        observed.put(block, selected.fingerprint(block).orElse(null));
-      }
+      record(selected, block);
     }
     return selected;
+  }
+
+  /// Keeps what the registry says of a block. A name that is no block id is in no registry, so
+  /// there is nothing about it to replay.
+  private void record(FormLowering selected, String block) {
+    if (BlockDefaultObservations.isBlockId(block) && !observed.containsKey(block)) {
+      observed.put(block, selected.fingerprint(block).orElse(null));
+    }
   }
 
   /// Records null for an unavailable registry and true when the forms named no block. In the map of

@@ -245,8 +245,10 @@ public final class Engine {
   /// registry dump captured with it, or empty for a file with a finding.
   ///
   /// @param path the data file's path among the captured data
-  public static Optional<Kit> capturedKit(EditorResult.AuthoringCapture capture, String path) {
-    return CapturedPhysics.kit(capture, path);
+  /// @param turning is told the id of each block before the kit turns it, for a solve to record
+  public static Optional<Kit> capturedKit(
+      EditorResult.AuthoringCapture capture, String path, Consumer<String> turning) {
+    return CapturedPhysics.kit(capture, path, turning);
   }
 
   /// Reads the locked components and their authoring parts without running component code.

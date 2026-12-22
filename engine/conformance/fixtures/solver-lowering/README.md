@@ -64,7 +64,8 @@ solver in the worker and compares its answer with the plan's cell files.
   lowering reads of the block, or null when the registry does not list it.
   It is null as a whole when there was no registry, and true when the calls named no block. A saved
   solve is stale when any of these changes. A solver that catches a refusal or an exception still
-  has the read recorded.
+  has the read recorded. A block that a kit turns for a solver is recorded here too, as `R-KIT-35` of
+  the [kit fixtures](../kits/README.md) says.
 - `R-FORMS-13`: The fingerprint is that of the canonical array of whether the block has a block
   entity, its properties with their values, its default properties, its default payload or null, and
   its design set. A change to any other block leaves the solve current. The site's bounds are part

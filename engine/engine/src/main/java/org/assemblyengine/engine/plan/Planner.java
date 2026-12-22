@@ -870,7 +870,8 @@ public final class Planner {
   private static Map<String, org.assemblyengine.extension.api.kit.Kit> views(
       Map<String, Kit> kits, Registry registry) {
     var views = new LinkedHashMap<String, org.assemblyengine.extension.api.kit.Kit>();
-    kits.forEach((path, kit) -> views.put(path, new KitView(kit, registry)));
+    // A plan records no solve, so it has no use for the blocks a view turns.
+    kits.forEach((path, kit) -> views.put(path, new KitView(kit, registry, _ -> {})));
     return views;
   }
 
