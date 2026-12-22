@@ -47,9 +47,10 @@ public final class Explainer {
             (path, source) -> texts.put(path, new String(source.bytes(), StandardCharsets.UTF_8)));
   }
 
-  /// One explanation for each finding of the compile, in the compile's order.
+  /// One explanation for each diagnostic of the compile, in the order of
+  /// [EditorResult#diagnostics()].
   public List<Explanation> explainAll() {
-    return result.findings().stream().map(diagnostic -> explain(diagnostic.finding())).toList();
+    return result.diagnostics().stream().map(diagnostic -> explain(diagnostic.finding())).toList();
   }
 
   /// The explanation of one finding of the compile.

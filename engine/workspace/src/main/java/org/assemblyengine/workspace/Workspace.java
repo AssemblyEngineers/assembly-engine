@@ -221,12 +221,11 @@ public final class Workspace implements AutoCloseable {
   }
 
   /// Accepts an open overlay and invalidates the old compile in the same critical section, and
-  /// tells whether it was accepted. A kit's text is held for [#buffer] alone and invalidates
-  /// nothing.
+  /// tells whether it was accepted.
   public boolean open(String path, OpenBuffers.Buffer buffer) {
     synchronized (scheduler) {
       boolean accepted = buffers.open(path, buffer);
-      if (accepted && !Engine.isKit(path)) {
+      if (accepted) {
         changed();
       }
       return accepted;
@@ -234,13 +233,11 @@ public final class Workspace implements AutoCloseable {
   }
 
   /// Accepts a newer full-text overlay and resumes after the last resynchronizing change, and tells
-  /// whether it was accepted. A kit's text matters to a compile only while one waits for text,
-  /// since it can be the last that was missing.
+  /// whether it was accepted.
   public boolean change(String path, OpenBuffers.Buffer buffer) {
     synchronized (scheduler) {
-      boolean waited = buffers.awaitingResynchronization();
       boolean accepted = buffers.change(path, buffer);
-      if (accepted && (waited || !Engine.isKit(path))) {
+      if (accepted) {
         changed();
       }
       return accepted;
@@ -251,20 +248,18 @@ public final class Workspace implements AutoCloseable {
   /// the path was open.
   public boolean close(String path) {
     synchronized (scheduler) {
-      boolean waited = buffers.awaitingResynchronization();
       boolean accepted = buffers.close(path);
-      if (accepted && (waited || !Engine.isKit(path))) {
+      if (accepted) {
         changed();
       }
       return accepted;
     }
   }
 
-  /// Schedules a compile after saving an open buffer that a compile reads, without replacing its
-  /// text.
+  /// Schedules a compile after saving an open buffer, without replacing its text.
   public void save(String path) {
     synchronized (scheduler) {
-      if (buffers.capture().containsKey(path) && !Engine.isKit(path)) {
+      if (buffers.capture().containsKey(path)) {
         changed();
       }
     }
@@ -403,8 +398,6 @@ public final class Workspace implements AutoCloseable {
     var bytes = new LinkedHashMap<String, byte[]>();
     var versions = new LinkedHashMap<String, Integer>();
     captured.forEach((path, buffer) -> {
-      // A compile reads a kit from disk, so its open text has no version of a compile.
-      if (Engine.isKit(path)) return;
       bytes.put(path, buffer.text().getBytes(StandardCharsets.UTF_8));
       versions.put(path, buffer.version());
     });

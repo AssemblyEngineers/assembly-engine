@@ -77,7 +77,7 @@ final class ServeSession {
 
   private record Diagnostics(String path, Integer version, boolean any) implements Expected {}
 
-  private record Buffer(String text, int version) {}
+  record Buffer(String text, int version) {}
 
   // A result or an error of a request.
   private record Reply(Optional<JsonNode> result, Optional<ObjectNode> error) {
@@ -511,7 +511,7 @@ final class ServeSession {
               new Bound(
                   compiles,
                   identity(sources, data),
-                  versions(),
+                  versions(buffers),
                   sources,
                   data,
                   protections(sources)));
@@ -645,13 +645,21 @@ final class ServeSession {
     return Language.spelling(source.text(), block.all("Name").get(index));
   }
 
-  // A compile reads a kit from disk, so an open kit has no version of a compile.
-  private ObjectNode versions() {
+  // The open versions a compile holds, a kit's among them.
+  static ObjectNode versions(Map<String, Buffer> buffers) {
     ObjectNode versions = JSON.createObjectNode();
-    buffers.forEach((file, buffer) -> {
-      if (!LspFixtures.isKit(file)) versions.put(file, buffer.version());
-    });
+    buffers.forEach((file, buffer) -> versions.put(file, buffer.version()));
     return versions;
+  }
+
+  // The bytes a compile reads for a data file, which for an open kit are its text.
+  static Optional<byte[]> dataBytes(Map<String, Buffer> buffers, Path site, String file)
+      throws IOException {
+    Optional<byte[]> held = FixtureInputBytes.read(site.resolve(file), file);
+    Buffer buffer = buffers.get(file);
+    return buffer != null && LspFixtures.isKit(file)
+        ? held.map(bytes -> LspFixtures.openKitBytes(bytes, buffer.text()))
+        : held;
   }
 
   // The snapshot identity the language server gives a bound compile, for one with no stored file
@@ -675,7 +683,7 @@ final class ServeSession {
     }
     record(records, "lock", "ae.lock", disk.resolve("ae.lock"));
     for (String file : data) {
-      record(records, "data", file, disk.resolve(file));
+      recordBytes(records, "data", file, dataBytes(buffers, disk, file));
     }
     for (String file : files()) {
       if (selected && file.startsWith(".ae/snapshots/")) {
@@ -696,7 +704,7 @@ final class ServeSession {
 
     ObjectNode identity = JSON.createObjectNode();
     identity.set("inputs", JSON.valueToTree(records.values()));
-    identity.set("versions", versions());
+    identity.set("versions", versions(buffers));
     return ReferenceJson.fingerprint(
             ServeValues.canonical(identity).getBytes(StandardCharsets.UTF_8))
         .substring("sha256:".length());

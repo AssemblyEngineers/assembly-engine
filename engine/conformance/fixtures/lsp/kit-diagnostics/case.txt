@@ -1,0 +1,9 @@
+This case verifies `R-LSP-178`, `R-LSP-179`, `R-LSP-180` and `R-LSP-181`.
+
+A kit is a document by its path: one opened with the `languageId` of a design file is read as a kit,
+and one outside `data/` is no document. Opening, changing, saving and closing a kit starts a compile,
+whose diagnostics carry its version. A member that names a broken kit has `unreadable_kit` beside the
+kit's own finding, and both clear when the text is mended or the kit is closed. A kit no member names
+has its findings and refuses nothing. A kit that is open and not on disk has its findings while the
+member that names it is `missing`, and a kit keeps its findings in a site whose compile stops before
+kits are read.

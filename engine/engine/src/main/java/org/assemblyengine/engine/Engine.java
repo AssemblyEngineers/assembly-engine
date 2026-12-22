@@ -566,7 +566,8 @@ public final class Engine {
         .capture(inputs, buffers);
   }
 
-  /// Explains every finding of an editor compile from what that compile captured, in its order.
+  /// Explains every diagnostic of an editor compile from what that compile captured, in the order
+  /// of [EditorResult#diagnostics()].
   public List<Explanation> editorExplanations(EditorResult result) {
     return new Explainer(result).explainAll();
   }
@@ -594,16 +595,11 @@ public final class Engine {
   }
 
   /// Returns the identity of an absolute editor document path that is a kit among the data files of
-  /// the site or of a locked library, or empty. A kit is no design document, so no compile reads an
-  /// editor's text of it.
+  /// the site or of a locked library, or empty. A kit is no design document, so it is not among a
+  /// compile's sources, though a compile reads an editor's text of it.
   public Optional<String> editorKitPath(Path path) throws EngineIoException {
     List<String> libraries = LockedLibraries.paths(site).orElse(List.of());
     return SiteDirectory.editorKitPath(site, libraries, path);
-  }
-
-  /// Whether a path names a kit.
-  public static boolean isKit(String path) {
-    return Formatter.isKit(path);
   }
 
   /// Whether a path relative to the site is a file of a locked library, which an editor request may

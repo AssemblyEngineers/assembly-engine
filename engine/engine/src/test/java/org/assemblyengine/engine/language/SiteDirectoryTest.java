@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.assemblyengine.engine.core.EngineIoException;
@@ -76,6 +77,44 @@ class SiteDirectoryTest {
     assertArrayEquals("buffer".getBytes(StandardCharsets.UTF_8), captured.get(root + "/old.ae"));
     assertArrayEquals("new".getBytes(StandardCharsets.UTF_8), captured.get(root + "/new.ae"));
     assertEquals("disk", Files.readString(library.resolve("old.ae")));
+  }
+
+  @Test
+  void capturesTheTextOfOpenKitsAsItDoesThatOfDesigns() throws IOException {
+    String library = ".ae/libraries/locked";
+    file("data/wall.aekit");
+    file(library + "/data/deck.aekit");
+    file("notes.aekit");
+    Files.write(site.resolve("data/broken.aekit"), new byte[] {(byte) 0xff});
+    byte[] open = "open".getBytes(StandardCharsets.UTF_8);
+
+    var opened =
+        SiteDirectory.captureOpen(
+            site,
+            List.of(library),
+            Map.of(
+                "data/wall.aekit",
+                open,
+                library + "/data/deck.aekit",
+                open,
+                "data/broken.aekit",
+                open,
+                "data/new.aekit",
+                open,
+                "notes.aekit",
+                open));
+    var data = opened.data().bytes();
+    var disk = opened.designs().disk();
+
+    assertArrayEquals(open, data.get("data/wall.aekit"));
+    assertArrayEquals(open, data.get(library + "/data/deck.aekit"));
+    assertArrayEquals(new byte[] {(byte) 0xff}, data.get("data/broken.aekit"));
+    assertArrayEquals("x".getBytes(StandardCharsets.UTF_8), disk.get("data/wall.aekit"));
+    // A kit with no file is no data, and a file outside the data directories is no kit.
+    assertFalse(data.containsKey("data/new.aekit"));
+    assertEquals(Set.of("data/new.aekit"), opened.designs().absent());
+    assertFalse(disk.containsKey("notes.aekit"));
+    assertTrue(opened.designs().effective().isEmpty());
   }
 
   @Test

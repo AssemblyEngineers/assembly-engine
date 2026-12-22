@@ -22,14 +22,13 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/// A kit is formatted from the text the client holds open, and is otherwise no document of the
-/// server's: it starts no compile and answers no other request. No file of a locked library, kit or
-/// design, is formatted.
+/// A kit is formatted from the text the client holds open, and a compile reads that text. No file
+/// of a locked library, kit or design, is formatted.
 class KitDocumentTest {
   @TempDir Path site;
 
   @Test
-  void anOpenKitIsFormattedAndStartsNoCompile() throws Exception {
+  void anOpenKitIsFormattedAndStartsACompileAtEachStep() throws Exception {
     JsonString kit = install();
 
     try (var client = new FramedEditorClient(EditorWorkspaceTest.BOTH)) {
@@ -41,13 +40,14 @@ class KitDocumentTest {
       int compiles = client.scheduledCompiles();
 
       client.write(notification("textDocument/didOpen", opened(kit, text)));
+      client.write(notification("textDocument/didChange", changed(kit, text)));
       client.write(notification("textDocument/didSave", uri(kit)));
       client.write(formatting(3, kit));
 
       assertEquals(
           new JsonString("section deck {\n  rows = [\n    \"ab\",\n    \"cd\"\n  ]\n}\n"),
           newText(response(client, 3)));
-      assertEquals(compiles, client.scheduledCompiles());
+      assertEquals(compiles + 3, client.scheduledCompiles());
 
       client.write(request(4, "textDocument/documentSymbol", uri(kit)));
       assertEquals(invalid(4), response(client, 4));
@@ -55,7 +55,7 @@ class KitDocumentTest {
       client.write(notification("textDocument/didClose", uri(kit)));
       client.write(formatting(5, kit));
       assertEquals(invalid(5), response(client, 5));
-      assertEquals(compiles, client.scheduledCompiles());
+      assertEquals(compiles + 4, client.scheduledCompiles());
 
       stop(client, 6);
     }

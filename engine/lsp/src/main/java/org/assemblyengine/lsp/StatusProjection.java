@@ -42,7 +42,7 @@ final class StatusProjection {
     members.put("versions", versions(versions));
     members.put("snapshot", stored(status.snapshot()));
     members.put("registry", stored(status.registry()));
-    members.put("counts", counts(result.findings()));
+    members.put("counts", counts(result.diagnostics()));
     members.put(
         "checks",
         new JsonArray(status.checks().stream().<JsonValue>map(StatusProjection::check).toList()));

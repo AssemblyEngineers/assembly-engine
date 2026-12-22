@@ -249,6 +249,7 @@ public final class Planner {
     StoredInputs.Selection selection =
         StoredInputs.select(new SnapshotStore(site, editorSnapshots), selected);
 
+    var registry = selection.registryInput().map(StoredInputs.RegistryInput::registry).orElse(null);
     Optional<StoredInputs.Loaded> loaded = selection.loaded();
     if (loaded.isPresent()) {
       Compilation compilation =
@@ -257,10 +258,17 @@ public final class Planner {
               loaded.orElseThrow(),
               captured,
               CompileMode.EDITOR);
-      return EditorProjection.of(
-          compilation, EditorStatus.planned(selection, compilation), selection);
+      EditorResult planned =
+          EditorProjection.of(compilation, EditorStatus.planned(selection, compilation), selection);
+      return OpenKits.read(site, planned, captured, compilation.data().orElse(Map.of()), registry);
     }
-    return EditorProjection.of(sourceOnly(selection, captured), selection);
+    SourceOnly checked = sourceOnly(selection, captured);
+    return OpenKits.read(
+        site,
+        EditorProjection.of(checked, selection),
+        captured,
+        checked.captured().data().orElse(Map.of()),
+        registry);
   }
 
   /// Reads what an editor compile of the buffers with the selected stored files would read, without
@@ -272,8 +280,9 @@ public final class Planner {
     var captured = new LinkedHashMap<String, byte[]>();
     buffers.forEach((path, bytes) -> captured.put(path, bytes.clone()));
     List<String> libraries = LockedLibraries.paths(site).orElse(List.of());
-    SiteDirectory.Capture designs = SiteDirectory.captureWithDisk(site, libraries, captured);
-    var data = SiteDirectory.captureData(site, libraries).bytes();
+    var opened = SiteDirectory.captureOpen(site, libraries, captured);
+    var designs = opened.designs();
+    var data = opened.data().bytes();
     List<EditorResult.Input> registryInputs =
         EditorProjection.registryInputs(LockedJars.read(site));
     StoredInputs.Selection selection =
@@ -412,8 +421,9 @@ public final class Planner {
     var findings = new ArrayList<Finding>(before.findings());
     Kinds kinds = components.kinds();
     List<String> libraries = List.copyOf(kinds.libraries().keySet());
-    SiteDirectory.Capture designs = SiteDirectory.captureWithDisk(site, libraries, buffers);
-    var capture = SiteDirectory.captureData(site, libraries);
+    var opened = SiteDirectory.captureOpen(site, libraries, buffers);
+    SiteDirectory.Capture designs = opened.designs();
+    var capture = opened.data();
     var data = capture.bytes();
     Set<String> absentData = new TreeSet<>(CodePointOrder.INSTANCE);
 
@@ -582,13 +592,13 @@ public final class Planner {
   private Compilation compile(Compiling compiling) throws EngineIoException {
     Kinds kinds = compiling.components().kinds();
     List<String> libraries = List.copyOf(kinds.libraries().keySet());
+    if (compiling.mode() == CompileMode.EDITOR) {
+      var opened = SiteDirectory.captureOpen(site, libraries, compiling.buffers());
+      return compile(compiling, opened.designs(), opened.data());
+    }
     SiteDirectory.Capture designs =
         SiteDirectory.captureWithDisk(site, libraries, compiling.buffers());
-    SiteDirectory.Data data =
-        compiling.mode() == CompileMode.EDITOR
-            ? SiteDirectory.captureData(site, libraries)
-            : SolvedFiles.capture(site, libraries);
-    return compile(compiling, designs, data);
+    return compile(compiling, designs, SolvedFiles.capture(site, libraries));
   }
 
   /// Binds and lowers using the captured designs and solved bytes. An editor compile also captures

@@ -195,7 +195,8 @@ public final class SiteDirectory {
         : Optional.empty();
   }
 
-  /// The effective designs and the disk bytes, or absence, of each accepted open design.
+  /// The effective designs and the disk bytes, or absence, of each accepted open design, and of
+  /// each open kit once [SiteDirectory#openKits] has added them.
   public static final class Capture {
     private final Map<String, byte[]> effective;
     private final Map<String, byte[]> disk;
@@ -212,12 +213,12 @@ public final class SiteDirectory {
       return copyBytes(effective);
     }
 
-    /// The disk bytes of open designs that exist.
+    /// The disk bytes of open designs and kits that exist.
     public Map<String, byte[]> disk() {
       return copyBytes(disk);
     }
 
-    /// The paths of open designs absent from disk.
+    /// The paths of open designs and kits absent from disk.
     public Set<String> absent() {
       return absent;
     }
@@ -231,7 +232,8 @@ public final class SiteDirectory {
 
   /// Captures the design files with open buffers overlaid, preserving invalid disk UTF-8, and the
   /// disk view beside it, in one read, so a later disk change cannot alter the open-file record. An
-  /// open design that is not yet on disk participates when no symbolic link leads to its path.
+  /// open design that is not yet on disk participates when no symbolic link leads to its path. A
+  /// buffer of another kind of file is left to [#captureOpen].
   public static Capture captureWithDisk(
       Path site, List<String> libraries, Map<String, byte[]> buffers) throws EngineIoException {
     List<String> disk = list(site, libraries);
@@ -268,6 +270,55 @@ public final class SiteDirectory {
     }
 
     return new Capture(captured, diskBytes, absent);
+  }
+
+  /// The designs and the data of an editor compile.
+  public record Opened(Capture designs, Data data) {}
+
+  /// Captures the designs as [#captureWithDisk] does and the data as [#captureData] does, with the
+  /// text of each open kit in place of its file, by the rule for a design: invalid disk UTF-8 is
+  /// kept. The disk view gets what disk holds of each open kit. A kit that is not on disk adds no
+  /// data, so a member that names it is still missing.
+  public static Opened captureOpen(Path site, List<String> libraries, Map<String, byte[]> buffers)
+      throws EngineIoException {
+    Capture designs = captureWithDisk(site, libraries, buffers);
+    Data data = captureData(site, libraries);
+    var bytes = new LinkedHashMap<>(data.bytes());
+    var disk = new LinkedHashMap<>(designs.disk);
+    var absent = new java.util.LinkedHashSet<>(designs.absent);
+    for (var buffer : buffers.entrySet()) {
+      String path = buffer.getKey();
+      if (!isKitOf(site, libraries, path)) continue;
+      byte[] file = data.bytes().get(path);
+      if (file == null) {
+        absent.add(path);
+        continue;
+      }
+      disk.put(path, file);
+      if (Utf8.decode(path, file) instanceof Utf8.Decoded.Valid) {
+        bytes.put(path, buffer.getValue().clone());
+      }
+    }
+
+    return new Opened(new Capture(designs.effective, disk, absent), new Data(bytes, data.solved()));
+  }
+
+  /// The bytes a compile reads for an open kit it captured no data for: the open text, unless the
+  /// kit's file is not UTF-8.
+  public static byte[] openKitText(Path site, String path, byte[] buffer) throws EngineIoException {
+    Optional<byte[]> file = readListed(site, path);
+    return file.isPresent()
+            && !(Utf8.decode(path, file.orElseThrow()) instanceof Utf8.Decoded.Valid)
+        ? file.orElseThrow()
+        : buffer.clone();
+  }
+
+  /// Whether a path relative to the site names a kit of it or of one of its libraries, which an
+  /// open document can stop doing when its library leaves the lock.
+  public static boolean isKitOf(Path site, List<String> libraries, String path)
+      throws EngineIoException {
+    Path file = site.toAbsolutePath().normalize().resolve(path);
+    return editorKitPath(site, libraries, file).filter(path::equals).isPresent();
   }
 
   /// Whether an absent design path stays beneath its site or locked library without a link.

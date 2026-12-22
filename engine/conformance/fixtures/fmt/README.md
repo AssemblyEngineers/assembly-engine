@@ -72,11 +72,10 @@ such a file.
 form of a kit, from the text the client holds open. It does so for a kit that is a data file of the
 site. A kit that is not open, or does not have a canonical form, gets no edit: the first is `-32602`
 and the second an empty list. No file of a locked library is edited, since its lock entry holds the
-digest of its files: formatting one, design file or kit, open or not, answers an empty list. An open
-kit is no source of a compile. A
-change to it starts none, and the findings of the kit are of its saved file and are published with
-no version. Every other request for a kit is answered as for a document the server does not read.
-After a parse error the text of an open kit is asked for again, as that of any open document is.
+digest of its files: formatting one, design file or kit, open or not, answers an empty list. A
+compile reads the open text of a kit (`R-LSP-179`), and "A kit in an editor" in the kits README says
+what else the server does with one. After a parse error the text of an open kit is asked for again,
+as that of any open document is.
 
 ## Help
 

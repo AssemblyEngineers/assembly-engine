@@ -249,6 +249,8 @@ final class LspFixtures {
     private final Set<String> resync = new TreeSet<>(ORDER);
     private JsonNode retained;
     private JsonNode currentFindings = JSON.createArrayNode();
+    // The findings of the compile, then those of open kits it does not hold.
+    private JsonNode shownFindings = JSON.createArrayNode();
     private JsonNode currentLowered = JSON.createObjectNode();
     private JsonNode downgraded = JSON.createArrayNode();
     private JsonNode retainedLowered = JSON.createObjectNode();
@@ -468,21 +470,18 @@ final class LspFixtures {
             errors.put(id, error(-32800, "Request cancelled"));
           }
         }
-        case "textDocument/didOpen" -> {
-          JsonNode doc = params.path("textDocument");
-          String path = path(doc.path("uri").asString());
-          buffers.put(path, new Buffer(doc.path("text").asString(), doc.path("version").asInt()));
-          stale |= !isKit(path);
-        }
+        case "textDocument/didOpen" -> open(params.path("textDocument"));
         case "textDocument/didChange" -> change(params);
         case "textDocument/didClose" -> {
           String path = path(params.path("textDocument").path("uri").asString());
-          buffers.remove(path);
+          boolean held = buffers.remove(path) != null;
           resync.remove(path);
-          stale |= !isKit(path);
+          stale |= held || !isKit(path);
         }
-        case "textDocument/didSave" ->
-            stale |= !isKit(path(params.path("textDocument").path("uri").asString()));
+        case "textDocument/didSave" -> {
+          String path = path(params.path("textDocument").path("uri").asString());
+          stale |= buffers.containsKey(path) || !isKit(path);
+        }
         case "workspace/didChangeWatchedFiles" -> stale = true;
         default -> {}
       }
@@ -518,6 +517,25 @@ final class LspFixtures {
       return !context.path(input).isNull();
     }
 
+    /// Holds an opened document's text, except that of a kit the server does not accept.
+    private void open(JsonNode document) throws IOException {
+      String path = path(document.path("uri").asString());
+      if (isKit(path) && !isDataKit(path)) return;
+      buffers.put(
+          path, new Buffer(document.path("text").asString(), document.path("version").asInt()));
+      stale = true;
+    }
+
+    /// Whether a kit is a data file of the site or of a locked library, which makes it a document.
+    private boolean isDataKit(String path) throws IOException {
+      Optional<String> library = libraryOf(path);
+      String below = library.map(root -> path.substring(root.length() + 1)).orElse(path);
+      return isKit(path)
+          && below.startsWith("data/")
+          && !below.startsWith("data/solved/")
+          && (library.isPresent() || !below.startsWith("data/stores/"));
+    }
+
     /// Rejects ranged and non-increasing changes without changing the accepted version map.
     private void change(JsonNode params) {
       String path = path(params.path("textDocument").path("uri").asString());
@@ -533,7 +551,7 @@ final class LspFixtures {
       }
       buffers.put(path, new Buffer(changes.get(0).path("text").asString(), version));
       resync.remove(path);
-      stale |= !isKit(path);
+      stale = true;
     }
 
     /// Plans exactly the disk exception and accepted overlay bytes of the current version set.
@@ -546,9 +564,9 @@ final class LspFixtures {
       remove(effective);
       copy(disk, effective, CopyMode.ALL);
       for (var entry : buffers.entrySet()) {
-        // A compile reads a kit from disk, whatever an editor holds open.
-        if (isKit(entry.getKey())) continue;
         Path target = inside(effective, entry.getKey());
+        // A kit that is not on disk has no file for a member to name.
+        if (isKit(entry.getKey()) && !Files.exists(target)) continue;
         if (!Files.exists(target) || validUtf8(Files.readAllBytes(target))) {
           Files.createDirectories(target.getParent());
           Files.writeString(target, entry.getValue().text(), StandardCharsets.UTF_8);
@@ -581,6 +599,72 @@ final class LspFixtures {
         downgraded = JSON.createArrayNode();
       }
       stale = !currentFindings.isEmpty();
+      shownFindings = withOpenKits();
+    }
+
+    /// The findings an editor shows: the compile's, then those of each open kit the plan has none
+    /// of, which is a kit no member names or one in a site whose plan stopped before reading kits.
+    private ArrayNode withOpenKits() throws IOException {
+      ArrayNode shown = JSON.createArrayNode();
+      var planned = new TreeSet<String>(ORDER);
+      for (JsonNode finding : currentFindings) {
+        shown.add(finding);
+        planned.add(finding.path("path").asString("site.ae"));
+      }
+      for (var entry : buffers.entrySet()) {
+        String path = entry.getKey();
+        if (!isKit(path) || planned.contains(path) || !isDataKit(path)) continue;
+        kitFindings(path, entry.getValue()).forEach(shown::add);
+      }
+      return shown;
+    }
+
+    /// What the kit fixtures' reading of one open kit finds, in the shape the planner gives.
+    private List<ObjectNode> kitFindings(String path, Buffer buffer) throws IOException {
+      var reading = contracts.language().read(path, kitBytes(path, buffer));
+      List<String> lines = KitSyntax.findings(reading);
+      if (lines.isEmpty()) lines = KitReference.findings(reading.source(), registry());
+      JsonNode catalog =
+          JSON.readTree(Files.readAllBytes(repository.resolve("contracts/findings.json")));
+
+      var found = new ArrayList<ObjectNode>();
+      for (String line : lines) {
+        String[] parts = line.split(" ", 5);
+        String name = parts.length == 5 ? parts[4] : "";
+        int colon = parts[3].indexOf(':');
+        String message = catalog.path(parts[0]).path("message").asString();
+        ObjectNode finding = JSON.createObjectNode().put("code", parts[0]).put("cause", parts[1]);
+        finding.put("path", path);
+        finding.put("line", Integer.parseInt(parts[3].substring(0, colon)));
+        finding.put("column", Integer.parseInt(parts[3].substring(colon + 1)));
+        if (!name.isEmpty()) finding.put("name", name);
+        for (String slot : List.of("{member}", "{type}", "{name}")) {
+          message = message.replace(slot, name);
+        }
+        finding.put("message", message.replace("{cause}", parts[1]));
+        found.add(finding);
+      }
+      return found;
+    }
+
+    /// The bytes a compile reads for an open kit: its effective file, or its text when it has none.
+    private byte[] kitBytes(String path, Buffer buffer) throws IOException {
+      Path file = inside(effective, path);
+      return Files.exists(file)
+          ? Files.readAllBytes(file)
+          : buffer.text().getBytes(StandardCharsets.UTF_8);
+    }
+
+    /// The registry dump the compile judges a kit against, when one is selected.
+    private Optional<JsonNode> registry() throws IOException {
+      Path store = effective.resolve(ContextInput.REGISTRY.store);
+      if (!selectsRegistry || !Files.isDirectory(store)) return Optional.empty();
+      try (Stream<Path> dumps = Files.list(store)) {
+        Optional<Path> dump = dumps.findFirst();
+        return dump.isPresent()
+            ? Optional.of(JSON.readTree(Files.readAllBytes(dump.get())))
+            : Optional.empty();
+      }
     }
 
     /// Checks canonical server bytes, dispatch relationships, custom schemas and editor shapes.
@@ -828,7 +912,7 @@ final class LspFixtures {
     private JsonNode diagnosticHover(JsonNode params) throws IOException {
       String path = path(params.path("textDocument").path("uri").asString());
       String cursor = positionKey(params.path("position"));
-      for (JsonNode finding : currentFindings) {
+      for (JsonNode finding : shownFindings) {
         if (!finding.path("path").asString("site.ae").equals(path)) {
           continue;
         }
@@ -1016,16 +1100,10 @@ final class LspFixtures {
     /// A kit is only formatted, and only when it is a data file of the site or of a locked library.
     /// A library's kit is answered open or not, the site's own only while its text is open.
     private JsonNode kitError(String method, String path) throws IOException {
-      Optional<String> library = libraryOf(path);
-      String below = library.map(root -> path.substring(root.length() + 1)).orElse(path);
-      boolean data =
-          below.startsWith("data/")
-              && !below.startsWith("data/solved/")
-              && (library.isPresent() || !below.startsWith("data/stores/"));
       boolean formats =
           method.equals("textDocument/formatting")
-              && data
-              && (library.isPresent() || buffers.containsKey(path));
+              && isDataKit(path)
+              && (libraryOf(path).isPresent() || buffers.containsKey(path));
       return formats ? null : error(-32602, "Invalid params");
     }
 
@@ -1460,7 +1538,7 @@ final class LspFixtures {
       var next = new TreeMap<String, JsonNode>(ORDER);
       JsonNode catalog =
           JSON.readTree(Files.readAllBytes(repository.resolve("contracts/findings.json")));
-      for (JsonNode finding : currentFindings) {
+      for (JsonNode finding : shownFindings) {
         String path = finding.path("path").asString("site.ae");
         ObjectNode params = (ObjectNode) next.computeIfAbsent(path, this::publication);
         ObjectNode diagnostic = ((ArrayNode) params.path("diagnostics")).addObject();
@@ -1523,7 +1601,11 @@ final class LspFixtures {
       if (!finding.has("line") || !finding.has("column")) {
         return span("", 0, 0);
       }
-      byte[] bytes = Files.readAllBytes(inside(effective, path));
+      // Only a kit that is not on disk has findings and no effective file.
+      byte[] bytes =
+          isKit(path) && buffers.containsKey(path)
+              ? kitBytes(path, buffers.get(path))
+              : Files.readAllBytes(inside(effective, path));
       if (!validUtf8(bytes)) {
         return span("", 0, 0);
       }
@@ -1573,7 +1655,7 @@ final class LspFixtures {
           new LspEditorFixtures(
               new LspEditorFixtures.Inputs(repository, effective, contracts.language(), utf32));
       for (String path : editor.dataFiles()) {
-        input(records, "data", path, disk);
+        input(records, "data", path, dataRoot(path));
       }
       ObjectNode identity = JSON.createObjectNode();
       identity.set("inputs", JSON.valueToTree(records.values()));
@@ -1629,7 +1711,7 @@ final class LspFixtures {
       if (!LspEditorFixtures.excludedInput(path)
           && (path.startsWith("data/")
               || libraries.stream().anyMatch(library -> path.startsWith(library + "/data/")))) {
-        input(records, "data", path, disk);
+        input(records, "data", path, dataRoot(path));
       } else if (path.startsWith(ContextInput.SNAPSHOT.store + "/") && selectsSnapshot) {
         input(records, "snapshot", path, disk);
       } else if (path.startsWith(ContextInput.REGISTRY.store + "/") && selectsRegistry) {
@@ -1637,11 +1719,14 @@ final class LspFixtures {
       }
     }
 
+    /// Where a data file's compiled bytes are: a kit's open text is in the effective site.
+    private Path dataRoot(String path) {
+      return isKit(path) ? effective : disk;
+    }
+
     private ObjectNode versions() {
       ObjectNode versions = JSON.createObjectNode();
-      buffers.forEach((path, buffer) -> {
-        if (!isKit(path)) versions.put(path, buffer.version());
-      });
+      buffers.forEach((path, buffer) -> versions.put(path, buffer.version()));
       return versions;
     }
 
@@ -1756,6 +1841,12 @@ final class LspFixtures {
 
   static boolean isKit(String path) {
     return path.endsWith(".aekit");
+  }
+
+  /// The bytes a compile reads for an open kit that has a file: its text, unless the file is not
+  /// UTF-8.
+  static byte[] openKitBytes(byte[] file, String text) {
+    return validUtf8(file) ? text.getBytes(StandardCharsets.UTF_8) : file;
   }
 
   private static String relative(Path root, Path file) {

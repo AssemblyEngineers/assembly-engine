@@ -203,7 +203,7 @@ final class EditorWorkspace implements AutoCloseable {
     var publications =
         projection(ready)
             .project(
-                compile.result().findings(),
+                compile.result().diagnostics(),
                 ready.explanations(),
                 compile.versions(),
                 publishedPaths);

@@ -15,7 +15,6 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.Engine;
 import org.assemblyengine.workspace.CheckpointCodec;
 import org.jspecify.annotations.Nullable;
 
@@ -201,13 +200,10 @@ final class RetainedPublication {
     return new Delivery.Retained(Optional.of(bound.snapshot()), blocked(), load);
   }
 
-  /// The versions of the open documents a compile reads, which leaves kits out as the versions of a
-  /// compile do. A kit's text is still retained for [#seed].
+  /// The versions of the open documents, which are those of a compile of them.
   JsonObject bufferVersions() {
     var versions = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
-    buffers.forEach((path, buffer) -> {
-      if (!Engine.isKit(path)) versions.put(path, new JsonInteger(buffer.version()));
-    });
+    buffers.forEach((path, buffer) -> versions.put(path, new JsonInteger(buffer.version())));
     return new JsonObject(versions);
   }
 

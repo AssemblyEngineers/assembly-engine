@@ -357,29 +357,25 @@ class WorkspaceTest {
   }
 
   @Test
-  void anOpenKitIsNoSourceOfACompile() throws Exception {
+  void openingChangingSavingAndClosingAKitEachStartACompileThatHoldsItsVersion() throws Exception {
     String kit = "data/wall.aekit";
     try (var workspace = new Workspace(site, NOTHING_STORED, threads(), ready -> {})) {
       workspace.open("floor.ae", floor(4));
       workspace.start();
-      Workspace.Stage first = workspace.currentView().get(10, TimeUnit.SECONDS).stage();
+      assertEquals(1, compile(workspace));
 
       workspace.open(kit, new OpenBuffers.Buffer(1, "section a {}"));
+      assertEquals(2, compile(workspace));
       workspace.change(kit, new OpenBuffers.Buffer(2, "section b {}"));
+      assertEquals(3, compile(workspace));
+      assertEquals(
+          Map.of("floor.ae", 4, kit, 2), workspace.current().get(10, TimeUnit.SECONDS).versions());
       workspace.save(kit);
-
-      assertEquals("section b {}", workspace.buffer(kit).orElseThrow().text());
-      assertEquals(first, workspace.view().stage());
+      assertEquals(4, compile(workspace));
 
       workspace.close(kit);
 
-      assertEquals(Optional.empty(), workspace.buffer(kit));
-      assertEquals(first, workspace.view().stage());
-
-      // The next compile has no version of the kit that is open when it starts.
-      workspace.open(kit, new OpenBuffers.Buffer(1, "section a {}"));
-      workspace.save("floor.ae");
-
+      assertEquals(5, compile(workspace));
       assertEquals(Map.of("floor.ae", 4), workspace.current().get(10, TimeUnit.SECONDS).versions());
     }
   }
