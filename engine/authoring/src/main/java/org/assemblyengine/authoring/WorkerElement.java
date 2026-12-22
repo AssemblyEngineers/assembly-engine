@@ -235,6 +235,11 @@ final class WorkerElement implements KernelElement {
   }
 
   @Override
+  public ByteBuffer dataFileDigest(Name member) {
+    return ByteBuffer.wrap(Engine.dataFileDigest(dataFile(member))).asReadOnlyBuffer();
+  }
+
+  @Override
   public ByteBuffer digest() {
     return values.digest().duplicate();
   }

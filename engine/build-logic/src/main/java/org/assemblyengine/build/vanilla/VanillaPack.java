@@ -46,7 +46,7 @@ public final class VanillaPack {
   // The engine's API level, which a component is built against. A test in the engine holds the
   // checked-in jar to exactly that level, so any move of the engine's level fails the build until
   // this value and the jar follow.
-  private static final String API_LEVEL = "0.5.23";
+  private static final String API_LEVEL = "0.5.24";
   private static final Pattern BLOCK_ID = Pattern.compile("minecraft:[a-z0-9_]+");
   private static final List<String> SIDES = List.of("east", "north", "south", "west");
   private static final Set<String> BOOLEANS = Set.of("false", "true");

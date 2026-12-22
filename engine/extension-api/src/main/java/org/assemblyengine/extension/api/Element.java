@@ -219,6 +219,27 @@ public interface Element {
   /// @throws IllegalStateException when the design left the member out
   ByteBuffer dataFile(Name member);
 
+  /// The SHA-256 digest of exactly the bytes that [#dataFile(Name)] gives for the member: the whole
+  /// file for a member of kind [Member.DataFileKind#RAW], and the solve payload for one of kind
+  /// [Member.DataFileKind#SOLVED]. The path of the file and the element's other members, name and
+  /// kind change nothing, and it needs no declared read, since the file is the element's own. Each
+  /// call gives a new read-only buffer at position 0 that holds 32 bytes.
+  ///
+  /// A lowerer, a rule, a report contributor and a solver that are given one element over one
+  /// capture of the site read the same digest. A solver can therefore save the digest of a file it
+  /// read in its solve payload, and the lowerer can compare the two and refuse with
+  /// `stale_solution` once the file has changed. A lowerer compares them byte by byte, with `get`
+  /// and `remaining`.
+  ///
+  /// A component that calls this declares extension API 0.5.24 or later.
+  ///
+  /// @param member the member's name
+  /// @return the digest
+  /// @throws NullPointerException when the name is null
+  /// @throws IllegalArgumentException when the kind declares no member of that name and type
+  /// @throws IllegalStateException when the design left the member out
+  ByteBuffer dataFileDigest(Name member);
+
   /// The digest of this element's own members: a SHA-256 digest of the text the design gives each
   /// member except the members of type [Member.Type#DATA_FILE], which it leaves out, name, path and
   /// bytes. Comments, layout, the order of the members, the element's name and its kind change

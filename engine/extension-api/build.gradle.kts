@@ -4,7 +4,7 @@ plugins {
     id("assembly.java")
 }
 
-version = "0.5.23"
+version = "0.5.24"
 description = "Assembly Engine extension API for deterministic component lowering"
 apply(from = rootProject.file("gradle/api-publication.gradle"))
 // The runtime launcher uses fixed module names independent of publication versions.

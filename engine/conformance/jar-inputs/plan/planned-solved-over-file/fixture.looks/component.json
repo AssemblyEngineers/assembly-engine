@@ -1,0 +1,7 @@
+{
+  "id": "fixture.looks",
+  "api": "0.5.24",
+  "requires": [],
+  "exports": [],
+  "entry": "fixture.looks.Entry"
+}

@@ -296,6 +296,14 @@ public final class Engine {
     return Digests.named(memberTexts, files);
   }
 
+  /// The digest that `dataFileDigest` gives for a data file member whose `dataFile` gives the bytes
+  /// left in the buffer.
+  ///
+  /// @return the 32 bytes of the digest
+  public static byte[] dataFileDigest(ByteBuffer bytes) {
+    return Digests.file(bytes);
+  }
+
   /// Reads the payload of a structurally valid solved-data file.
   ///
   /// @throws IllegalStateException when the file is not a valid envelope

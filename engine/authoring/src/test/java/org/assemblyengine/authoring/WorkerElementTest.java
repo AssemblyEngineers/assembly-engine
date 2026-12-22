@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -340,6 +341,26 @@ class WorkerElementTest {
     assertEquals(
         bytes(PAYLOAD_FIRST_BYTE, PAYLOAD_SECOND_BYTE, PAYLOAD_THIRD_BYTE),
         element.dataFile(new Name("answer")));
+  }
+
+  @Test
+  void theDigestOfASolvedMemberCoversItsPayloadInANewReadOnlyBufferOnEachCall() throws Exception {
+    byte[] context =
+        "{\"bounds\":[[0,0,0],[1,1,1]],\"groups\":[],\"member\":\"other\",\"protections\":[]}"
+            .getBytes(StandardCharsets.UTF_8);
+    byte[] payload = {1, 2, 3};
+    Element element =
+        dataFileElement(
+            Member.solvedDataFile(new Name("answer")),
+            Engine.solvedEnvelope(context, payload),
+            AnswerFilePresence.HELD);
+    ByteBuffer digest = ByteBuffer.wrap(MessageDigest.getInstance("SHA-256").digest(payload));
+
+    ByteBuffer first = element.dataFileDigest(new Name("answer"));
+    assertTrue(first.isReadOnly());
+    assertEquals(digest, first);
+    first.get();
+    assertEquals(digest, element.dataFileDigest(new Name("answer")));
   }
 
   @Test

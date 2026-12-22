@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.plan.element;
 
+import java.nio.ByteBuffer;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -82,6 +83,18 @@ public final class Digests {
     }
 
     return digest(Map.of(MEMBERS, texts, DATA_FILES, new JsonObject(fingerprints)));
+  }
+
+  /// The SHA-256 digest of the bytes left in a buffer, as a data file member gives them to an
+  /// element. It covers no path and no other member, and the buffer's position stays where it was.
+  ///
+  /// @param bytes the bytes of the file, or of the solve payload of a solved file
+  /// @return the 32 bytes of the digest
+  public static byte[] file(ByteBuffer bytes) {
+    byte[] copy = new byte[bytes.remaining()];
+    bytes.duplicate().get(copy);
+
+    return HexFormat.of().parseHex(Fingerprint.of(copy).digits());
   }
 
   private Site.Extension element(String name) {
