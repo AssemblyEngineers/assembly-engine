@@ -1,6 +1,7 @@
 package org.assemblyengine.lsp;
 
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,11 +45,14 @@ final class EditorRequests {
     if (method.equals("textDocument/formatting") && Engine.isLibraryFile(query.path())) {
       return noEdit();
     }
-    Source source = result.sources().get(query.path());
-    if (source == null) {
+    Optional<Source> placed = result.placed(query.path());
+    if (placed.isEmpty()) {
       return invalid();
     }
-    var projection = new EditorProjection(result.sources(), workspace::uri, workspace.encoding());
+    Source source = placed.orElseThrow();
+    var held = new LinkedHashMap<>(result.sources());
+    held.putAll(result.kits());
+    var projection = new EditorProjection(held, workspace::uri, workspace.encoding());
     Engine engine = workspace.engine();
     if (method.equals("textDocument/documentSymbol")) {
       return new Success(projection.symbols(engine.editorSymbols(result, query.path())));
@@ -113,9 +117,8 @@ final class EditorRequests {
     };
   }
 
-  /// Formats the open text of a kit. No compile holds a kit's text, so this takes it from the
-  /// buffer, and a kit that is not open has none to format. A locked library's kit has no edit,
-  /// open or not.
+  /// Formats the open text of a kit. This takes it from the buffer, which needs no compile, and a
+  /// kit that is not open has none to format. A locked library's kit has no edit, open or not.
   static Reply formatKit(String path, EditorWorkspace workspace) {
     if (Engine.isLibraryFile(path)) {
       return noEdit();

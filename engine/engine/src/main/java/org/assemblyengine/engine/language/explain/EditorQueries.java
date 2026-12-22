@@ -84,6 +84,7 @@ public final class EditorQueries {
 
   /// Offers names appropriate to the cursor's recovered header, member or value.
   public List<EditorQuery.Completion> completion(String path, int offset) {
+    if (result.kits().containsKey(path)) return new KitQueries(result, path).completion(offset);
     Document document = documents.get(path);
     if (document == null || offset < 0 || offset > document.source().length()) return List.of();
     var cursor = new Cursor(document, offset, tokenAt(document, offset));
@@ -536,7 +537,7 @@ public final class EditorQueries {
   }
 
   /// Reads the part of a token before the cursor, excluding a string's opening quote.
-  private static String prefix(Document document, int offset, Tokens.Kind kind) {
+  static String prefix(Document document, int offset, Tokens.Kind kind) {
     return document.tokens().stream()
         .filter(token -> token.kind() == kind && token.start() <= offset && offset <= token.end())
         .findFirst()

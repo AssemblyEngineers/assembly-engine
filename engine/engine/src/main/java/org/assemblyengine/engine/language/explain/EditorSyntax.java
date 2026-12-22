@@ -83,7 +83,7 @@ final class EditorSyntax {
   }
 
   /// Finds a matching delimiter, or encodes a mismatch as its negated index minus two.
-  private static int closing(List<Token> tokens, int open) {
+  static int closing(List<Token> tokens, int open) {
     var openers = new ArrayList<String>();
     for (int i = open; i < tokens.size(); i++) {
       String text = tokens.get(i).spelling();
@@ -98,8 +98,8 @@ final class EditorSyntax {
     return -1;
   }
 
-  /// Reads members at the block's outermost body level, including an unfinished value.
-  private static List<Member> members(List<Token> tokens, int at, int limit) {
+  /// Reads members at one level of a block's or a record's body, including an unfinished value.
+  static List<Member> members(List<Token> tokens, int at, int limit) {
     var members = new ArrayList<Member>();
     while (at < limit) {
       Token name = tokens.get(at);

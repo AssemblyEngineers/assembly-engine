@@ -50,7 +50,8 @@ class KitDocumentTest {
       assertEquals(compiles + 3, client.scheduledCompiles());
 
       client.write(request(4, "textDocument/documentSymbol", uri(kit)));
-      assertEquals(invalid(4), response(client, 4));
+      assertEquals(
+          JsonRpc.result(new JsonInteger(4), new JsonArray(List.of())), response(client, 4));
 
       client.write(notification("textDocument/didClose", uri(kit)));
       client.write(formatting(5, kit));

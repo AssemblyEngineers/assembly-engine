@@ -1,0 +1,143 @@
+package org.assemblyengine.engine.language.explain;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.assemblyengine.engine.editor.EditorQuery;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+
+/// Pins what the editor offers in the open text of a kit, including one the kit reader refuses.
+class KitQueriesTest {
+  private static final String PATH = "data/kits/wall.aekit";
+
+  /// A kit with two roles, two letters, a brace and two parts.
+  private static final String KIT =
+      """
+      kit wall {
+        version = 1
+        roles = { deck = "minecraft:stone" rail = "minecraft:lantern[hanging=true]" }
+        legend = { d = deck w = web }
+      }
+      brace web {
+        flat = "minecraft:stone"
+      }
+      part post {
+        cells = [ { at = [0, 0, 0] role = rail } ]
+      }
+      part arm {
+        cells = []
+        else = post
+      }
+      """;
+
+  @Test
+  void offersTheEntryTypesBetweenEntriesWithoutKitWhenTheFileHasOne() {
+    assertEquals(List.of("brace", "kit", "part", "section"), labels("|"));
+    assertEquals(List.of("brace", "part", "section"), labels(KIT + "|"));
+    assertEquals(List.of("section"), labels(KIT + "se|"));
+    assertEquals(List.of("kit"), labels("ki|t a { }"));
+    assertEquals(List.of(), labels(KIT + "# se|"));
+  }
+
+  @Test
+  void offersTheKeysThatAreNotWrittenWhereAKeyBelongs() {
+    assertEquals(List.of("legend", "roles"), labels("kit a { version = 1 | }"));
+    assertEquals(List.of("bay"), labels("section a { at = [0, 0] rows = [] b| }"));
+    assertEquals(List.of("diagonal", "flat", "gentle", "steep"), labels("brace a {|}"));
+    assertEquals(List.of("cells", "else"), labels("part a {\n  |\n"));
+    assertEquals(List.of("role"), labels("part a { cells = [ { at = [0, 0, 0] | } ] }"));
+    // The keys of `roles` and `legend` are the author's.
+    assertEquals(List.of(), labels("kit a { roles = { | } }"));
+    assertEquals(List.of(), labels("kit a { legend = { d| } }"));
+    assertEquals(List.of(), labels("kit a { version = | }"));
+    assertEquals(List.of(), labels("part a { cells = [ | ] }"));
+  }
+
+  @Test
+  void offersTheNamesOfTheKitWhereEachCanStand() {
+    assertEquals(List.of("deck", "rail", "web"), labels(KIT.replace("d = deck", "d = |")));
+    assertEquals(List.of("deck", "rail"), labels(KIT.replace("role = rail", "role = |")));
+    assertEquals(List.of("rail"), labels(KIT.replace("role = rail", "role = ra|")));
+    assertEquals(List.of("post"), labels(KIT.replace("else = post", "else = |")));
+    assertEquals(List.of(), labels(KIT.replace("d = deck", "d = \"de|\"")));
+    assertEquals(List.of(), labels(KIT.replace("version = 1", "version = 1|")));
+  }
+
+  @Test
+  void offersTheIdsAndPropertiesOfTheRegistryInABlockString() {
+    assertEquals(
+        List.of("minecraft:lantern", "minecraft:stone"),
+        labels("kit a { roles = { r = \"mine|\" } }"));
+    assertEquals(List.of("minecraft:lantern"), labels("brace a { flat = \"minecraft:l|"));
+    assertEquals(
+        List.of("hanging", "waterlogged"), labels("brace a { flat = \"minecraft:lantern[|]\" }"));
+    assertEquals(
+        List.of("waterlogged"), labels("brace a { flat = \"minecraft:lantern[hanging=true,|]\" }"));
+    assertEquals(
+        List.of("waterlogged"),
+        labels("brace a { flat = \"minecraft:lantern[w|,hanging=true]\" }"));
+    assertEquals(
+        List.of("false", "true"), labels("brace a { flat = \"minecraft:lantern[hanging=t|]\" }"));
+    assertEquals(List.of(), labels("brace a { flat = \"minecraft:lantern[hanging=true]|\" }"));
+    assertEquals(List.of(), labels("brace a { flat = \"minecraft:nothing[|]\" }"));
+    assertEquals(List.of(), labels("brace a { flat = \"minecraft:stone\"| }"));
+    assertEquals(List.of(), labels("brace a { flat = |\"minecraft:stone\" }"));
+  }
+
+  @Test
+  void offersNoBlockWithoutARegistry() {
+    var cursor = new Marked("kit a { roles = { r = \"|\" } }");
+
+    var result = result(cursor.text(), null);
+
+    assertEquals(List.of(), new EditorQueries(result).completion(PATH, cursor.offset()));
+  }
+
+  private static List<String> labels(String marked) {
+    var cursor = new Marked(marked);
+    var result = result(cursor.text(), metadata());
+    return new EditorQueries(result)
+        .completion(PATH, cursor.offset()).stream().map(EditorQuery.Completion::label).toList();
+  }
+
+  /// A text with the cursor where `|` stands.
+  private record Marked(String text, int offset) {
+    Marked(String marked) {
+      this(marked.replaceFirst("\\|", ""), marked.indexOf('|'));
+    }
+  }
+
+  private static EditorResult.Metadata metadata() {
+    var lantern = new LinkedHashMap<String, List<String>>();
+    lantern.put("hanging", List.of("false", "true"));
+    lantern.put("waterlogged", List.of("false", "true"));
+    return new EditorResult.Metadata(
+        List.of(),
+        Map.of(),
+        List.of("minecraft:lantern", "minecraft:stone"),
+        List.of(),
+        new EditorResult.BlockStates(Map.of("minecraft:lantern", lantern)));
+  }
+
+  private static EditorResult result(String kit, EditorResult.@Nullable Metadata metadata) {
+    var status =
+        new EditorResult.Status(
+            new EditorResult.Stored.Unselected(), new EditorResult.Stored.Unselected(), List.of());
+    var held = new EditorResult.Source(kit.getBytes(StandardCharsets.UTF_8));
+    return new EditorResult(
+            List.of(),
+            Map.of(),
+            List.of(),
+            Optional.empty(),
+            Optional.ofNullable(metadata),
+            Optional.empty(),
+            status)
+        .withKits(Map.of(PATH, held), List.of());
+  }
+}

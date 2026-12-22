@@ -290,7 +290,8 @@ public final class Planner {
     List<EditorResult.Input> inputs =
         EditorProjection.inputs(
             designs, registryInputs, EditorProjection.stored(selection), data, Set.of());
-    return new EditorCapture(inputs, EditorProjection.parsed(designs, registryInputs, inputs));
+    EditorResult parsed = EditorProjection.parsed(designs, registryInputs, inputs);
+    return new EditorCapture(inputs, OpenKits.unjudged(site, parsed, captured, data));
   }
 
   /// Judges a selector of a stored file of a kind without compiling, by the rules of `ae plan`.

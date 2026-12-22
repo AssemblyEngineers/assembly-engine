@@ -1,0 +1,8 @@
+This case verifies `R-LSP-180`, `R-LSP-182`, `R-LSP-183` and `R-LSP-184`.
+
+The open kit is half written, so the grammar refuses it and its one diagnostic is the syntax finding,
+and completion answers all the same. It offers the entry types between entries, without `kit` since
+the file has one, and nothing in a comment. Where a key belongs it offers the keys an entry or a cell
+does not write yet. A word takes the roles and braces at a value of `legend`, the roles at the `role`
+of a cell and the other parts at an `else`. In a block string it offers the registry's block ids, the
+properties the string does not give and a property's values.

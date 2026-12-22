@@ -123,6 +123,13 @@ final class LspEditorFixtures {
     }
 
     int cursor = offset(text, params.path("position"));
+    if (LspFixtures.isKit(path)) {
+      var kit = new KitEditorFixtures(site, text);
+      return switch (method) {
+        case "textDocument/completion" -> kit.completion(cursor);
+        default -> throw new IOException("unsupported kit fixture method " + method);
+      };
+    }
     return switch (method) {
       case "textDocument/completion" -> completion(text, cursor);
       case "textDocument/hover" -> hover(text, cursor);

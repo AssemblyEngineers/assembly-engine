@@ -24,8 +24,8 @@ import org.jspecify.annotations.Nullable;
 /// A value that reads as nothing has raised a finding, so a kit that is given holds every entry and
 /// value of its file.
 public final class KitReader {
-  private static final List<String> KIT_KEYS = List.of("version", "roles", "legend");
-  private static final List<String> BRACE_KEYS = List.of("flat", "gentle", "diagonal", "steep");
+  static final List<String> KIT_KEYS = List.of("version", "roles", "legend");
+  static final List<String> BRACE_KEYS = List.of("flat", "gentle", "diagonal", "steep");
 
   private KitReader() {}
 

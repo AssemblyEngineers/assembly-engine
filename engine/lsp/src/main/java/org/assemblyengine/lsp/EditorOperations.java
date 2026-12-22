@@ -3,6 +3,7 @@ package org.assemblyengine.lsp;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -10,6 +11,7 @@ import java.util.concurrent.CompletionException;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
@@ -19,6 +21,7 @@ import org.assemblyengine.engine.editor.RetainedCompile;
 import org.assemblyengine.engine.editor.SceneReply;
 import org.assemblyengine.lsp.LspSession.Call;
 import org.assemblyengine.lsp.LspSession.Reply;
+import org.assemblyengine.lsp.LspSession.Success;
 import org.assemblyengine.workspace.BoundSnapshot;
 import org.assemblyengine.workspace.EditorContext;
 import org.assemblyengine.workspace.OpenBuffers;
@@ -254,6 +257,11 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
       return invalid();
     }
     QueryParameters.Ranged target = range.orElseThrow();
+    Optional<String> kit = kitPath(workspace, target.uri());
+    if (kit.filter(held -> workspace.buffer(held).isPresent()).isPresent()) {
+      // No finding of a kit has a fix that needs no decision.
+      return CompletableFuture.completedFuture(new Success(new JsonArray(List.of())));
+    }
     var path = documentPath(workspace, target.uri());
     if (path.isEmpty()) {
       return invalid();
@@ -275,15 +283,16 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
       return Optional.of(invalid());
     }
     var document = target.orElseThrow();
-    Optional<String> kit =
-        method == DocumentQueryMethod.FORMATTING
-            ? kitPath(active.workspace(), document.uri())
-            : Optional.empty();
-    if (kit.isPresent()) {
+    Optional<String> kit = kitPath(active.workspace(), document.uri());
+    if (method == DocumentQueryMethod.FORMATTING && kit.isPresent()) {
       Reply reply = EditorRequests.formatKit(kit.orElseThrow(), active.workspace());
       return Optional.of(CompletableFuture.completedFuture(reply));
     }
-    var path = documentPath(active.workspace(), document.uri());
+    // Every other query answers from a compile, which holds a kit only while its text is open.
+    var path =
+        kit.isPresent()
+            ? kit.filter(held -> active.workspace().buffer(held).isPresent())
+            : documentPath(active.workspace(), document.uri());
     if (path.isEmpty()) {
       return Optional.of(invalid());
     }
@@ -433,8 +442,8 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
     return path.isEmpty() ? Optional.empty() : workspace.engine().editorKitPath(path.orElseThrow());
   }
 
-  /// The identity of a document whose text the client may open for synchronization: a design, or a
-  /// kit, which the server only formats.
+  /// The identity of a document whose text the client may open for synchronization: a design or a
+  /// kit.
   private static Optional<String> synchronizedPath(EditorWorkspace workspace, String uri)
       throws IOException {
     Optional<String> design = documentPath(workspace, uri);

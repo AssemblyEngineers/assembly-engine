@@ -16,9 +16,9 @@ import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
 
 /// Reads the `part` entries, small stamps that name one another with `else`.
 final class PartReader {
-  private static final List<String> REQUIRED = List.of("cells");
-  private static final List<String> OPTIONAL = List.of("else");
-  private static final List<String> CELL_KEYS = List.of("at", "role");
+  static final List<String> REQUIRED = List.of("cells");
+  static final List<String> OPTIONAL = List.of("else");
+  static final List<String> CELL_KEYS = List.of("at", "role");
   private static final int AT_AXES = 3;
 
   private PartReader() {}

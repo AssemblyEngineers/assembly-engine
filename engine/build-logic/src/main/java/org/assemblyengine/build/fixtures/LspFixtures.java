@@ -1075,7 +1075,7 @@ final class LspFixtures {
         return error(-32602, "Invalid params");
       }
       if (isKit(path(uri))) {
-        return kitError(method, path(uri));
+        return kitError(method, params, path(uri));
       }
       Path document = inside(effective == null ? disk : effective, path(uri));
       if (!Files.isRegularFile(document)) {
@@ -1086,25 +1086,32 @@ final class LspFixtures {
           .contains(method)) {
         return null;
       }
-      JsonNode position = params.path("position");
-      if (!nonnegativeIntegers(position.path("line"), position.path("character"))) {
-        return error(-32602, "Invalid params");
-      }
-      String text = Files.readString(document, StandardCharsets.UTF_8);
-      return validPosition(
-              text, position.path("line").asLong(), position.path("character").asLong())
-          ? null
-          : error(-32602, "Invalid params");
+      return positionError(
+          Files.readString(document, StandardCharsets.UTF_8), params.path("position"));
     }
 
-    /// A kit is only formatted, and only when it is a data file of the site or of a locked library.
-    /// A library's kit is answered open or not, the site's own only while its text is open.
-    private JsonNode kitError(String method, String path) throws IOException {
-      boolean formats =
-          method.equals("textDocument/formatting")
-              && isDataKit(path)
-              && (libraryOf(path).isPresent() || buffers.containsKey(path));
-      return formats ? null : error(-32602, "Invalid params");
+    /// A kit is answered when it is a data file of the site or of a locked library and its text is
+    /// open. Formatting a library's kit is answered open or not, since it has no edit either way.
+    private JsonNode kitError(String method, JsonNode params, String path) throws IOException {
+      boolean open = isDataKit(path) && buffers.containsKey(path);
+      if (method.equals("textDocument/formatting")) {
+        boolean answered = open || (isDataKit(path) && libraryOf(path).isPresent());
+        return answered ? null : error(-32602, "Invalid params");
+      }
+      if (!open) return error(-32602, "Invalid params");
+      if (method.equals("textDocument/documentSymbol")
+          || method.equals("textDocument/codeAction")) {
+        return null;
+      }
+      return positionError(buffers.get(path).text(), params.path("position"));
+    }
+
+    private JsonNode positionError(String text, JsonNode position) {
+      boolean valid =
+          nonnegativeIntegers(position.path("line"), position.path("character"))
+              && validPosition(
+                  text, position.path("line").asLong(), position.path("character").asLong());
+      return valid ? null : error(-32602, "Invalid params");
     }
 
     /// The directory of the locked library that holds a path, or empty for a path of the site.

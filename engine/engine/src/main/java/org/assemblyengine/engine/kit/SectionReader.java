@@ -16,7 +16,7 @@ import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
 
 /// Reads a `section` entry, whose rows draw a cross-section one character to a cell.
 final class SectionReader {
-  private static final List<String> KEYS = List.of("bay", "at", "rows");
+  static final List<String> KEYS = List.of("bay", "at", "rows");
   private static final String EMPTY = ".";
   private static final int AT_AXES = 2;
 

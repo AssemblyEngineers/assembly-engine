@@ -41,21 +41,11 @@ final class OpenKits {
       Map<String, byte[]> captured,
       @Nullable Registry registry)
       throws EngineIoException {
-    var open = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
-    buffers.forEach((path, bytes) -> {
-      if (Formatter.isKit(path)) open.put(path, bytes);
-    });
+    Map<String, byte[]> open = texts(site, buffers, captured);
     if (open.isEmpty()) return result;
 
-    List<String> libraries = LockedLibraries.paths(site).orElse(List.of());
-    var sources = new LinkedHashMap<>(result.kits());
     var findings = new ArrayList<EditorResult.Diagnostic>();
-    for (var kit : open.entrySet()) {
-      String path = kit.getKey();
-      if (!SiteDirectory.isKitOf(site, libraries, path)) continue;
-      byte[] bytes = captured.get(path);
-      if (bytes == null) bytes = SiteDirectory.openKitText(site, path, kit.getValue());
-      sources.put(path, new EditorResult.Source(bytes));
+    open.forEach((path, bytes) -> {
       if (KitReader.read(path, bytes, registry) instanceof Outcome.Refused<Kit> refused) {
         refused.findings().stream()
             .filter(finding ->
@@ -64,8 +54,47 @@ final class OpenKits {
                 new EditorResult.Diagnostic(finding, Finding.Standing.of(finding, Set.of())))
             .forEach(findings::add);
       }
+    });
+
+    return held(result, open, findings);
+  }
+
+  /// The compile with the bytes of each open kit held and none of them judged, for inputs that are
+  /// read without being compiled.
+  static EditorResult unjudged(
+      Path site, EditorResult result, Map<String, byte[]> buffers, Map<String, byte[]> captured)
+      throws EngineIoException {
+    return held(result, texts(site, buffers, captured), List.of());
+  }
+
+  /// Adds the open texts to the kits the compile holds, and the findings to those beside it.
+  private static EditorResult held(
+      EditorResult result, Map<String, byte[]> open, List<EditorResult.Diagnostic> findings) {
+    var sources = new LinkedHashMap<>(result.kits());
+    open.forEach((path, bytes) -> sources.put(path, new EditorResult.Source(bytes)));
+    return result.withKits(sources, findings);
+  }
+
+  /// The bytes a compile reads of each open document that is a kit, in path order.
+  private static Map<String, byte[]> texts(
+      Path site, Map<String, byte[]> buffers, Map<String, byte[]> captured)
+      throws EngineIoException {
+    var open = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
+    buffers.forEach((path, bytes) -> {
+      if (Formatter.isKit(path)) open.put(path, bytes);
+    });
+    if (open.isEmpty()) return open;
+
+    List<String> libraries = LockedLibraries.paths(site).orElse(List.of());
+    var texts = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
+    for (var kit : open.entrySet()) {
+      String path = kit.getKey();
+      if (!SiteDirectory.isKitOf(site, libraries, path)) continue;
+      byte[] bytes = captured.get(path);
+      if (bytes == null) bytes = SiteDirectory.openKitText(site, path, kit.getValue());
+      texts.put(path, bytes);
     }
 
-    return result.withKits(sources, findings);
+    return texts;
   }
 }
