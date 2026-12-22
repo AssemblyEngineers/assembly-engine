@@ -4,10 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
@@ -19,7 +22,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /// A kit is formatted from the text the client holds open, and is otherwise no document of the
-/// server's: it starts no compile and answers no other request.
+/// server's: it starts no compile and answers no other request. No file of a locked library, kit or
+/// design, is formatted.
 class KitDocumentTest {
   @TempDir Path site;
 
@@ -69,6 +73,81 @@ class KitDocumentTest {
           JsonRpc.result(new JsonInteger(2), new JsonArray(List.of())), response(client, 2));
       stop(client, 3);
     }
+  }
+
+  @Test
+  void aKitOfALockedLibraryHasNoEditOpenOrNot() throws Exception {
+    OneBoxEditorSite.copyTo(site);
+    Path library = installLibrary();
+    var kit = new JsonString(library.resolve("data/kits/deck.aekit").toUri().toString());
+
+    try (var client = new FramedEditorClient(EditorWorkspaceTest.BOTH)) {
+      initialize(client);
+      client.write(
+          notification("textDocument/didOpen", opened(kit, "section deck { rows = [\"ab\"] }\n")));
+      client.write(formatting(2, kit));
+      assertEquals(noEdit(2), response(client, 2));
+
+      client.write(notification("textDocument/didClose", uri(kit)));
+      client.write(formatting(3, kit));
+      assertEquals(noEdit(3), response(client, 3));
+      stop(client, 4);
+    }
+  }
+
+  @Test
+  void aDesignFileOfALockedLibraryHasNoEdit() throws Exception {
+    OneBoxEditorSite.copyTo(site);
+    Path library = installLibrary();
+    var design = new JsonString(library.resolve("shared.ae").toUri().toString());
+
+    try (var client = new FramedEditorClient(EditorWorkspaceTest.BOTH)) {
+      initialize(client);
+      client.write(formatting(2, design));
+
+      // A file the compile did not read is refused instead, so this shows the library loaded.
+      assertEquals(noEdit(2), response(client, 2));
+      stop(client, 3);
+    }
+  }
+
+  /// Locks one library that holds a design file and a kit, neither in canonical form, and returns
+  /// its directory.
+  private Path installLibrary() throws IOException {
+    var files = new TreeMap<String, byte[]>();
+    files.put("data/kits/deck.aekit", bytes("section saved {rows=[\"ab\"]}\n"));
+    files.put("library.json", bytes("{\"uses\": []}\n"));
+    files.put(
+        "shared.ae",
+        bytes("cells slab {box={min=[4,0,4] max=[5,0,4]} block=\"minecraft:stone\"}\n"));
+    var listed =
+        files.entrySet().stream()
+            .<JsonValue>map(file -> listed(file.getKey(), file.getValue()))
+            .toList();
+    var digest = Fingerprint.of(new JsonArray(listed));
+    Path library = site.resolve(".ae/libraries/" + digest.digits());
+
+    for (var file : files.entrySet()) {
+      Path target = library.resolve(file.getKey());
+      Files.createDirectories(target.getParent());
+      Files.write(target, file.getValue());
+    }
+    Files.writeString(
+        site.resolve("ae.lock"),
+        "{\"components\": {}, \"libraries\": {\"fixture.halls\": \"sha256:"
+            + digest.digits()
+            + "\"}}");
+    return library;
+  }
+
+  private static byte[] bytes(String text) {
+    return text.getBytes(StandardCharsets.UTF_8);
+  }
+
+  /// One file of a library as its digest lists it.
+  private static JsonValue listed(String path, byte[] bytes) {
+    return new JsonArray(
+        List.of(new JsonString(path), new JsonString(Fingerprint.of(bytes).text())));
   }
 
   /// The one-box site with one kit among its data files, and that kit's address.
@@ -128,6 +207,10 @@ class KitDocumentTest {
     var edits = assertInstanceOf(JsonArray.class, response.members().get("result"));
     var edit = assertInstanceOf(JsonObject.class, edits.elements().getFirst());
     return edit.members().get("newText");
+  }
+
+  private static JsonObject noEdit(int id) {
+    return JsonRpc.result(new JsonInteger(id), new JsonArray(List.of()));
   }
 
   private static JsonObject invalid(int id) {

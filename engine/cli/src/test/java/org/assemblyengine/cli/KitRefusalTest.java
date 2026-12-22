@@ -1,6 +1,7 @@
 package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -91,6 +93,45 @@ class KitRefusalTest {
               + kit
               + "\",\"type\":2}]}}");
       publication(session, kit, "\"diagnostics\":[]");
+      session.shutdown();
+    }
+  }
+
+  @Test
+  void theFindingsOfAnOpenKitAreOfItsSavedFileAndHaveNoVersion() throws Exception {
+    install(BROKEN);
+    String kit = kit().toUri().toString();
+
+    try (var session = LspContextProcessTest.Session.start(site, List.of())) {
+      session.initialize(false);
+      publication(session, kit, "AE2602");
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":"
+              + "{\"uri\":\""
+              + kit
+              + "\",\"languageId\":\"aekit\",\"version\":7,\"text\":"
+              + new String(CanonicalJson.write(new JsonString(SOUND)), StandardCharsets.UTF_8)
+              + "}}}");
+      // The request shows that the server holds the open text, which has no mistake.
+      String formatted =
+          text(
+              session.request(
+                  "textDocument/formatting",
+                  "{\"textDocument\":{\"uri\":\""
+                      + kit
+                      + "\"},\"options\":{\"tabSize\":2,\"insertSpaces\":true}}"));
+      assertTrue(formatted.contains("legend = { d = deck }"), formatted);
+
+      // The saved kit gets its mistake a line lower.
+      Files.writeString(kit(), "\n" + BROKEN);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"method\":\"workspace/didChangeWatchedFiles\",\"params\":"
+              + "{\"changes\":[{\"uri\":\""
+              + kit
+              + "\",\"type\":2}]}}");
+      JsonObject inKit = publication(session, kit, "\"end\":{\"character\":21,\"line\":4}");
+
+      assertFalse(inKit.members().containsKey("version"), text(inKit));
       session.shutdown();
     }
   }
