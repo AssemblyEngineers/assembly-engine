@@ -84,7 +84,9 @@ public record Kinds(
     INTEGERS,
     /// A record of block properties, each a word or a whole number. Only the kernel `cells` kind
     /// declares it.
-    PROPERTIES
+    PROPERTIES,
+    /// A string holding a name local to the element.
+    NAME
   }
 
   /// A member an element kind declares, as binding and the editor see it.
@@ -96,12 +98,25 @@ public record Kinds(
   /// @param fields the fields of each record of a member of type `RECORDS`, in the order declared,
   ///   and none for a member of another type
   /// @param solved whether this member holds a solved-data envelope
+  /// @param names the scope and use of a member of type `NAME`, which a declaration made only to
+  ///   print a value leaves empty
   public record Declared(
-      Type type, boolean optional, List<String> choices, List<Field> fields, boolean solved) {
+      Type type,
+      boolean optional,
+      List<String> choices,
+      List<Field> fields,
+      boolean solved,
+      Optional<org.assemblyengine.extension.api.Member.LocalNames> names) {
     /// Copies the choices and the fields.
     public Declared {
       choices = List.copyOf(choices);
       fields = List.copyOf(fields);
+    }
+
+    /// A member that holds no local name.
+    public Declared(
+        Type type, boolean optional, List<String> choices, List<Field> fields, boolean solved) {
+      this(type, optional, choices, fields, solved, Optional.empty());
     }
 
     /// A member a block must give, whose type has no choices and no fields.
@@ -115,14 +130,25 @@ public record Kinds(
   ///
   /// @param name the field's name
   /// @param type the type of the field's value: a box, an integer, a number, a resource id, a
-  ///   choice or an element name
+  ///   choice, an element name or a local name
   /// @param optional whether a record may leave the field out
   /// @param choices the words of a field of type `CHOICE`, in the order declared, and none for a
   ///   field of another type
-  public record Field(String name, Type type, boolean optional, List<String> choices) {
+  /// @param names the scope and use of a field of type `NAME`, as for [Declared#names()]
+  public record Field(
+      String name,
+      Type type,
+      boolean optional,
+      List<String> choices,
+      Optional<org.assemblyengine.extension.api.Member.LocalNames> names) {
     /// Copies the choices.
     public Field {
       choices = List.copyOf(choices);
+    }
+
+    /// A field that holds no local name.
+    public Field(String name, Type type, boolean optional, List<String> choices) {
+      this(name, type, optional, choices, Optional.empty());
     }
 
     /// A field every record must hold.

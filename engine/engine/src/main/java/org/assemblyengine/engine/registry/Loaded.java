@@ -168,9 +168,11 @@ public record Loaded(
                     field.name().text(),
                     type(field),
                     field.presence() == Member.Presence.OPTIONAL,
-                    field.choices()))
+                    field.choices(),
+                    field.names()))
             .toList(),
-        member.dataFileKind() == Member.DataFileKind.SOLVED);
+        member.dataFileKind() == Member.DataFileKind.SOLVED,
+        member.names());
   }
 
   /// The type of a member's value as binding and the editor name it.
@@ -187,6 +189,7 @@ public record Loaded(
       case NUMBER -> Kinds.Type.NUMBER;
       case ELEMENTS -> Kinds.Type.ELEMENTS;
       case INTEGERS -> Kinds.Type.INTEGERS;
+      case NAME -> Kinds.Type.NAME;
     };
   }
 }

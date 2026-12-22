@@ -9,9 +9,9 @@ import java.util.Objects;
 /// [Element#setting(Name)].
 ///
 /// Registration requires unique setting names and rejects [Member.Type#DATA_FILE],
-/// [Member.Type#ELEMENT] and [Member.Type#ELEMENTS]. Fields of a records setting must be required
-/// and use [Member.Type#BOX], [Member.Type#INTEGER], [Member.Type#RESOURCE_ID] or
-/// [Member.Type#CHOICE].
+/// [Member.Type#ELEMENT], [Member.Type#ELEMENTS] and [Member.Type#NAME], which is local to an
+/// element. Fields of a records setting must be required and use [Member.Type#BOX],
+/// [Member.Type#INTEGER], [Member.Type#RESOURCE_ID] or [Member.Type#CHOICE].
 ///
 /// A setting can declare display text, a group, numeric units and bounds, choice text or a scalar
 /// default, subject to its type. Setting records have no field presentation.

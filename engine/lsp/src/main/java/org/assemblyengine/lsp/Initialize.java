@@ -112,28 +112,24 @@ final class Initialize {
                 JsonBoolean.TRUE));
     var capabilities =
         new JsonObject(
-            Map.of(
-                "positionEncoding",
-                new JsonString(name),
-                "textDocumentSync",
-                sync,
-                "completionProvider",
-                new JsonObject(Map.of()),
-                "hoverProvider",
-                JsonBoolean.TRUE,
-                "definitionProvider",
-                JsonBoolean.TRUE,
-                "referencesProvider",
-                JsonBoolean.TRUE,
-                "documentSymbolProvider",
-                JsonBoolean.TRUE,
-                "documentFormattingProvider",
-                JsonBoolean.TRUE,
-                "codeActionProvider",
-                new JsonObject(
-                    Map.of("codeActionKinds", new JsonArray(List.of(new JsonString("quickfix"))))),
-                "experimental",
-                new JsonObject(Map.of("ae", extensions()))));
+            Map.ofEntries(
+                Map.entry("positionEncoding", new JsonString(name)),
+                Map.entry("textDocumentSync", sync),
+                Map.entry("completionProvider", new JsonObject(Map.of())),
+                Map.entry("hoverProvider", JsonBoolean.TRUE),
+                Map.entry("definitionProvider", JsonBoolean.TRUE),
+                Map.entry("referencesProvider", JsonBoolean.TRUE),
+                Map.entry(
+                    "renameProvider", new JsonObject(Map.of("prepareProvider", JsonBoolean.TRUE))),
+                Map.entry("documentSymbolProvider", JsonBoolean.TRUE),
+                Map.entry("documentFormattingProvider", JsonBoolean.TRUE),
+                Map.entry(
+                    "codeActionProvider",
+                    new JsonObject(
+                        Map.of(
+                            "codeActionKinds",
+                            new JsonArray(List.of(new JsonString("quickfix")))))),
+                Map.entry("experimental", new JsonObject(Map.of("ae", extensions())))));
     return new JsonObject(Map.of("capabilities", capabilities));
   }
 

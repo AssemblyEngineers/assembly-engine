@@ -241,6 +241,7 @@ public record EditorResult(
   /// @param solved the solved-data member names, or empty when the declaration was not captured
   /// @param peerAreas marked box members, mapped to an empty list for a top-level box or a list of
   ///   marked field names for a records member
+  /// @param names the scope and use of each member of type `NAME`
   public record Kind(
       String component,
       String name,
@@ -253,7 +254,8 @@ public record EditorResult(
       Map<String, List<Field>> fields,
       Optional<Set<String>> solved,
       Map<String, List<String>> peerAreas,
-      Presentation presentation) {
+      Presentation presentation,
+      Map<String, LocalNames> names) {
     /// Copies the parts, keeping the members in declaration order.
     public Kind {
       members = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(members));
@@ -266,6 +268,37 @@ public record EditorResult(
           java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(copyLists(fields)));
       solved = solved.map(Set::copyOf);
       peerAreas = Map.copyOf(copyLists(peerAreas));
+      names = Map.copyOf(names);
+    }
+
+    /// A kind with no member of type `NAME`.
+    public Kind(
+        String component,
+        String name,
+        Map<String, String> members,
+        List<Feature> features,
+        List<KindRead> reads,
+        Optional<KindDocs> docs,
+        Set<String> optional,
+        Map<String, List<String>> choices,
+        Map<String, List<Field>> fields,
+        Optional<Set<String>> solved,
+        Map<String, List<String>> peerAreas,
+        Presentation presentation) {
+      this(
+          component,
+          name,
+          members,
+          features,
+          reads,
+          docs,
+          optional,
+          choices,
+          fields,
+          solved,
+          peerAreas,
+          presentation,
+          Map.of());
     }
 
     /// A kind with no member presentation.
@@ -293,7 +326,8 @@ public record EditorResult(
           fields,
           solved,
           peerAreas,
-          Presentation.EMPTY);
+          Presentation.EMPTY,
+          Map.of());
     }
 
     /// Members an author can write, in declaration order.
@@ -329,7 +363,8 @@ public record EditorResult(
           fields,
           solved,
           Map.of(),
-          Presentation.EMPTY);
+          Presentation.EMPTY,
+          Map.of());
     }
 
     /// A kind whose solved-data declarations were not captured.
@@ -355,7 +390,8 @@ public record EditorResult(
           fields,
           Optional.empty(),
           Map.of(),
-          Presentation.EMPTY);
+          Presentation.EMPTY,
+          Map.of());
     }
   }
 
@@ -450,15 +486,45 @@ public record EditorResult(
   /// @param optional whether a record may leave the field out
   /// @param choices the words of a field of type `CHOICE`, in the order declared, and none for a
   ///   field of another type
-  public record Field(String name, String type, boolean optional, List<String> choices) {
+  public record Field(
+      String name,
+      String type,
+      boolean optional,
+      List<String> choices,
+      Optional<LocalNames> names) {
     /// Copies the choices.
     public Field {
       choices = List.copyOf(choices);
+      Objects.requireNonNull(names, "names");
     }
 
-    /// A field every record must hold.
+    /// A field that holds no local name.
+    public Field(String name, String type, boolean optional, List<String> choices) {
+      this(name, type, optional, choices, Optional.empty());
+    }
+
+    /// A field every record must hold, which holds no local name.
     public Field(String name, String type, List<String> choices) {
       this(name, type, false, choices);
+    }
+  }
+
+  /// What an element does with the name a member or a field of type `NAME` holds.
+  public enum NameUse {
+    /// The value defines the name in its scope.
+    DEFINES,
+    /// The value refers to a name the same element defines in the scope.
+    REFERS,
+    /// The value is in the scope and nothing looks it up.
+    OPEN
+  }
+
+  /// The scope and use of a member or a field of type `NAME`, whose names are local to an element.
+  public record LocalNames(String scope, NameUse use) {
+    /// Requires both.
+    public LocalNames {
+      Objects.requireNonNull(scope, "scope");
+      Objects.requireNonNull(use, "use");
     }
   }
 

@@ -1,0 +1,4 @@
+frame arch {
+  guides = [{ name = deck rise = 0 }, { name = rib rise = 4 }]
+  braces = [{ from = rib to = deck }]
+}

@@ -7,6 +7,7 @@ import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorQuery.Declaration;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.Source;
@@ -19,8 +20,14 @@ import org.assemblyengine.lsp.SourcePositions.Position;
 final class EditorRequests {
   private EditorRequests() {}
 
-  /// A validated document path and optional position or reference context.
-  record Query(String path, Optional<Position> position, Declaration declaration) {}
+  /// A validated document path and optional position, reference context or new name.
+  record Query(
+      String path, Optional<Position> position, Declaration declaration, Optional<String> newName) {
+    /// A query that asks for no new name.
+    Query(String path, Optional<Position> position, Declaration declaration) {
+      this(path, position, declaration, Optional.empty());
+    }
+  }
 
   /// Runs a validated request on the exact source and metadata captured by the compile, writing a
   /// hover in the markup the client prefers.
@@ -72,7 +79,30 @@ final class EditorRequests {
           new Success(
               projection.locations(
                   engine.editorReferences(result, query.path(), codePoints, query.declaration())));
+      case "textDocument/prepareRename" ->
+          new Success(
+              engine
+                  .editorPrepareRename(result, query.path(), codePoints)
+                  .<JsonValue>map(projection::range)
+                  .orElse(JsonNull.NULL));
+      case "textDocument/rename" ->
+          rename(engine, result, query, codePoints, query.newName().orElseThrow(), projection);
       default -> throw new IllegalArgumentException("unrecognized editor method: " + method);
+    };
+  }
+
+  /// A refused rename is an error with the reason as its message.
+  private static Reply rename(
+      Engine engine,
+      EditorResult result,
+      Query query,
+      int codePoints,
+      String newName,
+      EditorProjection projection) {
+    return switch (engine.editorRename(result, query.path(), codePoints, newName)) {
+      case EditorQuery.Rename.Changes changes ->
+          new Success(projection.rename(changes.words(), newName));
+      case EditorQuery.Rename.Refused refused -> new Failure(-32803, refused.reason());
     };
   }
 

@@ -2,6 +2,7 @@ package org.assemblyengine.extension.api;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /// The declaration of a writable member, record field, site setting or published feature.
 ///
@@ -25,6 +26,8 @@ import java.util.Objects;
 /// @param dataFileKind how a data file is read. Only an optional [Type#DATA_FILE] can use
 ///   [DataFileKind#SOLVED]
 /// @param peerArea whether a box marks an area visible to peer solvers
+/// @param names the scope and use of a member of type [Type#NAME], and empty for a member of
+///   another type
 public record Member(
     Name name,
     Type type,
@@ -32,7 +35,33 @@ public record Member(
     List<String> choices,
     List<Member> fields,
     DataFileKind dataFileKind,
-    boolean peerArea) {
+    boolean peerArea,
+    Optional<LocalNames> names) {
+  /// How a member of type [Type#NAME] takes part in its element's names. Names are local to one
+  /// element, and each scope of that element holds its own.
+  ///
+  /// @param scope the group of names the value belongs to
+  /// @param use whether the value defines a name of the scope, refers to one or is never looked up
+  public record LocalNames(Name scope, Use use) {
+    /// What an element does with the name a value holds.
+    public enum Use {
+      /// The value defines the name in its scope, where an element defines each name once.
+      DEFINES,
+      /// The value refers to a name the same element defines in the scope.
+      REFERS,
+      /// The value is in the scope and nothing looks it up.
+      OPEN
+    }
+
+    /// Checks that both parts are given.
+    ///
+    /// @throws NullPointerException if the scope or the use is null
+    public LocalNames {
+      Objects.requireNonNull(scope, "local names need a scope");
+      Objects.requireNonNull(use, "local names need a use");
+    }
+  }
+
   /// The interpretation of a data file member.
   public enum DataFileKind {
     /// The file is read as supplied.
@@ -59,8 +88,8 @@ public record Member(
     /// One of the declared words, read as a zero-based index in declaration order.
     CHOICE,
     /// An ordered list of records. Element and part fields may be required or optional and use
-    /// [Type#BOX], [Type#INTEGER], [Type#NUMBER], [Type#RESOURCE_ID], [Type#CHOICE] or
-    /// [Type#ELEMENT]. [SettingsDeclaration] defines the narrower rules for settings fields. Read
+    /// [Type#BOX], [Type#INTEGER], [Type#NUMBER], [Type#RESOURCE_ID], [Type#CHOICE], [Type#ELEMENT]
+    /// or [Type#NAME]. [SettingsDeclaration] defines the narrower rules for settings fields. Read
     /// each record through [Element#record(Name, int)] or [Setting#record(int)].
     RECORDS,
     /// An exact number a design writes as an integer, a decimal such as `6.25` or a fraction such
@@ -71,7 +100,11 @@ public record Member(
     ELEMENTS,
     /// A list of integers, each in the signed 64-bit range, which may be empty and may repeat an
     /// integer. A lowerer reads it through [Element#integers(Name)].
-    INTEGERS
+    INTEGERS,
+    /// A bare word that names something local to its element, with the scope and use of
+    /// [Member#names()]. It never refers to an element, so it gives no read, dependency or wait.
+    /// Element and part kinds may declare it. A lowerer reads it through [Element#name(Name)].
+    NAME
   }
 
   /// Whether a written element, record or settings block must supply a value.
@@ -87,13 +120,17 @@ public record Member(
   ///
   /// @throws NullPointerException when a part, a choice or a field is null
   /// @throws IllegalArgumentException for choices on a non-choice member, fields on a non-records
-  ///   member, solved data on anything other than an optional data file, or a peer-area role on a
-  ///   non-box member
+  ///   member, solved data on anything other than an optional data file, a peer-area role on a
+  ///   non-box member, a name member without local names or local names on another type
   public Member {
     Objects.requireNonNull(name, "a member needs a name");
     Objects.requireNonNull(type, "a member needs a type");
     Objects.requireNonNull(presence, "a member needs a presence");
     Objects.requireNonNull(dataFileKind, "a member needs a data file kind");
+    Objects.requireNonNull(names, "a member needs its local names or none");
+    if ((type == Type.NAME) != names.isPresent()) {
+      throw new IllegalArgumentException("exactly a member of type NAME has local names");
+    }
     choices = List.copyOf(Objects.requireNonNull(choices, "a member needs its choices"));
     fields = List.copyOf(Objects.requireNonNull(fields, "a member needs its fields"));
     if (type != Type.CHOICE && !choices.isEmpty()) {
@@ -118,6 +155,29 @@ public record Member(
   /// @throws NullPointerException if the facts are null
   public MemberPresentation.Declaration withPresentation(MemberPresentation facts) {
     return new MemberPresentation.Declaration(this, facts, List.of());
+  }
+
+  /// Creates a member that holds no local name, so of any type but [Type#NAME].
+  ///
+  /// @param name the name used in the enclosing declaration
+  /// @param type the shape of the value
+  /// @param presence whether the design must supply the value
+  /// @param choices design words in index order for a choice, otherwise empty
+  /// @param fields declarations in field order for a records member, otherwise empty
+  /// @param dataFileKind how a data file is read, [DataFileKind#RAW] for other types
+  /// @param peerArea whether a box marks an area visible to peer solvers
+  /// @throws NullPointerException if any argument or list entry is null
+  /// @throws IllegalArgumentException for the type [Type#NAME], and as the canonical constructor
+  ///   throws it
+  public Member(
+      Name name,
+      Type type,
+      Presence presence,
+      List<String> choices,
+      List<Member> fields,
+      DataFileKind dataFileKind,
+      boolean peerArea) {
+    this(name, type, presence, choices, fields, dataFileKind, peerArea, Optional.empty());
   }
 
   /// Creates a member with no peer-area role.
@@ -216,7 +276,52 @@ public record Member(
         member.choices,
         member.fields,
         member.dataFileKind,
-        member.peerArea);
+        member.peerArea,
+        member.names);
+  }
+
+  /// A required member of type [Type#NAME] whose value defines a name in a scope.
+  ///
+  /// @param name the member's name
+  /// @param scope the scope the name is defined in
+  /// @return the member
+  /// @throws NullPointerException when the name or the scope is null
+  public static Member definesName(Name name, Name scope) {
+    return localName(name, new LocalNames(scope, LocalNames.Use.DEFINES));
+  }
+
+  /// A required member of type [Type#NAME] whose value refers to a name its element defines in a
+  /// scope.
+  ///
+  /// @param name the member's name
+  /// @param scope the scope the name is looked up in
+  /// @return the member
+  /// @throws NullPointerException when the name or the scope is null
+  public static Member refersToName(Name name, Name scope) {
+    return localName(name, new LocalNames(scope, LocalNames.Use.REFERS));
+  }
+
+  /// A required member of type [Type#NAME] whose value is in a scope and is never looked up.
+  ///
+  /// @param name the member's name
+  /// @param scope the scope the name belongs to
+  /// @return the member
+  /// @throws NullPointerException when the name or the scope is null
+  public static Member openName(Name name, Name scope) {
+    return localName(name, new LocalNames(scope, LocalNames.Use.OPEN));
+  }
+
+  /// The required name member the three factories share.
+  private static Member localName(Name name, LocalNames names) {
+    return new Member(
+        name,
+        Type.NAME,
+        Presence.REQUIRED,
+        List.of(),
+        List.of(),
+        DataFileKind.RAW,
+        false,
+        Optional.of(names));
   }
 
   /// A required box visible to peer solvers, as a member or a record field.

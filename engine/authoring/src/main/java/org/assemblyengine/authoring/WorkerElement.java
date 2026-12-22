@@ -211,6 +211,11 @@ final class WorkerElement implements KernelElement {
   }
 
   @Override
+  public Name name(Name member) {
+    return read(member, Member.Type.NAME, Values::name);
+  }
+
+  @Override
   public Name element(Name member, int index) {
     Member declared = typed(member, Member.Type.ELEMENTS);
     List<JsonValue> names = Values.array(declared, held(declared));

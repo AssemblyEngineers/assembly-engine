@@ -3,6 +3,7 @@ package org.assemblyengine.engine.registry;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -13,6 +14,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
@@ -68,7 +70,8 @@ final class Recorder implements Registry {
               Member.Type.NUMBER,
               Member.Type.RESOURCE_ID,
               Member.Type.CHOICE,
-              Member.Type.ELEMENT),
+              Member.Type.ELEMENT,
+              Member.Type.NAME),
           true);
   private static final FieldRules SETTING_FIELDS =
       new FieldRules(
@@ -275,10 +278,11 @@ final class Recorder implements Registry {
   }
 
   /// The first rule about the shape of a member or a feature that a kind breaks, in the order of
-  /// the rules: a feature that is a choice, records, an element list, an integer list or optional,
-  /// then a choice, of a member or of a field, with no value, a value twice, or a value that is no
-  /// name, then a records member with no field, a disallowed field type, an optional field where
-  /// only required fields are allowed, or two fields alike.
+  /// the rules: a feature that is a choice, records, an element list, an integer list, a local name
+  /// or optional, then a choice, of a member or of a field, with no value, a value twice, or a
+  /// value that is no name, then a records member with no field, a disallowed field type, an
+  /// optional field where only required fields are allowed, or two fields alike, and last a local
+  /// name that refers to a scope nothing defines.
   private static Optional<Cause> memberShape(
       List<Member> members, List<Member> features, FieldRules rules) {
     var records = members.stream().filter(member -> member.type() == Member.Type.RECORDS).toList();
@@ -290,6 +294,7 @@ final class Recorder implements Registry {
         .or(() -> recordsFeature(features))
         .or(() -> elementsFeature(features))
         .or(() -> integersFeature(features))
+        .or(() -> nameFeature(features))
         .or(() -> optionalFeature(features))
         .or(() -> choiceValues(choices, List::isEmpty, Cause.EMPTY_CHOICE))
         .or(() ->
@@ -320,7 +325,27 @@ final class Recorder implements Registry {
             recordFields(
                 records,
                 fields -> repeated(fields, Cause.DUPLICATE_FIELD).isPresent(),
-                Cause.DUPLICATE_FIELD));
+                Cause.DUPLICATE_FIELD))
+        .or(() -> undefinedScope(members, records));
+  }
+
+  /// A member or a field that refers to a local name of a scope that no member or field of the kind
+  /// defines, so that no element of the kind could bind it.
+  private static Optional<Cause> undefinedScope(List<Member> members, List<Member> records) {
+    var names =
+        Stream.concat(members.stream(), records.stream().flatMap(rows -> rows.fields().stream()))
+            .flatMap(member -> member.names().stream())
+            .toList();
+    var defined =
+        names.stream()
+            .filter(local -> local.use() == Member.LocalNames.Use.DEFINES)
+            .map(Member.LocalNames::scope)
+            .collect(Collectors.toCollection(LinkedHashSet::new));
+    return names.stream()
+            .anyMatch(local ->
+                local.use() == Member.LocalNames.Use.REFERS && !defined.contains(local.scope()))
+        ? Optional.of(Cause.UNDEFINED_SCOPE)
+        : Optional.empty();
   }
 
   /// A feature of type `CHOICE`, whose value would be one of a design's words.
@@ -348,6 +373,13 @@ final class Recorder implements Registry {
   private static Optional<Cause> integersFeature(List<Member> features) {
     return features.stream().anyMatch(feature -> feature.type() == Member.Type.INTEGERS)
         ? Optional.of(Cause.INTEGERS_FEATURE)
+        : Optional.empty();
+  }
+
+  /// A feature of type `NAME`, whose value would be a word local to one element's design.
+  private static Optional<Cause> nameFeature(List<Member> features) {
+    return features.stream().anyMatch(feature -> feature.type() == Member.Type.NAME)
+        ? Optional.of(Cause.NAME_FEATURE)
         : Optional.empty();
   }
 
@@ -515,8 +547,8 @@ final class Recorder implements Registry {
 
   /// Registers the component's group of settings, or refuses it for the first rule it breaks: a
   /// group registered before by this component whatever that group's refusal, two settings alike, a
-  /// setting that names a data file or an element, or a rule of the member shapes, which is the one
-  /// a choice, a records member or a field of one breaks first.
+  /// setting that names a data file, an element or a local name, or a rule of the member shapes,
+  /// which is the one a choice, a records member or a field of one breaks first.
   @Override
   public void settings(SettingsDeclaration declaration) {
     open();
@@ -533,6 +565,7 @@ final class Recorder implements Registry {
                     members,
                     Cause.ELEMENT_SETTING,
                     Set.of(Member.Type.ELEMENT, Member.Type.ELEMENTS)))
+            .or(() -> settingOfType(members, Cause.NAME_SETTING, Set.of(Member.Type.NAME)))
             .or(() -> memberShape(members, List.of(), SETTING_FIELDS));
     boolean first = !grouped;
     grouped = true;

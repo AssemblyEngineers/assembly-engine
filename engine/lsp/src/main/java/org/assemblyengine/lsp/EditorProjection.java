@@ -1,9 +1,12 @@
 package org.assemblyengine.lsp;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Function;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonArray;
@@ -60,6 +63,23 @@ final class EditorProjection {
     return new JsonArray(locations);
   }
 
+  /// Projects the replacement of each word as a workspace edit, by URI and in position order.
+  JsonObject rename(List<EditorQuery.Range> words, String newName) {
+    var changes = new TreeMap<String, List<JsonValue>>(CodePointOrder.INSTANCE);
+    words.stream()
+        .distinct()
+        .sorted(locationOrder())
+        .forEach(word ->
+            changes
+                .computeIfAbsent(uri.apply(word.path()), _ -> new ArrayList<>())
+                .add(
+                    new JsonObject(
+                        Map.of("range", range(word), "newText", new JsonString(newName)))));
+    var byUri = new LinkedHashMap<String, JsonValue>();
+    changes.forEach((document, edits) -> byUri.put(document, new JsonArray(edits)));
+    return new JsonObject(Map.of("changes", new JsonObject(byUri)));
+  }
+
   /// Projects named top-level symbols in source order.
   JsonArray symbols(List<EditorQuery.Symbol> symbols) {
     List<JsonValue> values = symbols.stream().map(this::symbol).toList();
@@ -85,6 +105,7 @@ final class EditorProjection {
           case ELEMENT -> 18;
           case RESOURCE_ID -> 12;
           case CHOICE -> 20;
+          case LOCAL_NAME -> 6;
         };
     return new JsonObject(
         Map.of(

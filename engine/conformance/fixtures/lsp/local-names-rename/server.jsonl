@@ -1,0 +1,5 @@
+{"id":1,"jsonrpc":"2.0","result":{"capabilities":{"codeActionProvider":{"codeActionKinds":["quickfix"]},"completionProvider":{},"definitionProvider":true,"documentFormattingProvider":true,"documentSymbolProvider":true,"experimental":{"ae":{"context":true,"diagnosticDetails":true,"protocol":1,"status":true}},"hoverProvider":true,"positionEncoding":"utf-32","referencesProvider":true,"renameProvider":{"prepareProvider":true},"textDocumentSync":{"change":1,"openClose":true,"save":true}}}}
+{"id":2,"jsonrpc":"2.0","result":{"end":{"character":24,"line":2},"start":{"character":21,"line":2}}}
+{"id":3,"jsonrpc":"2.0","result":{"changes":{"file:///site/frame.ae":[{"newText":"spine","range":{"end":{"character":50,"line":1},"start":{"character":47,"line":1}}},{"newText":"spine","range":{"end":{"character":24,"line":2},"start":{"character":21,"line":2}}}]}}}
+{"id":4,"jsonrpc":"2.0","result":null}
+{"error":{"code":-32803,"message":"This element already uses `deck` in the scope `guide`."},"id":5,"jsonrpc":"2.0"}

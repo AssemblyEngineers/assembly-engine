@@ -230,12 +230,17 @@ public final class EditorQueries {
           .getOrDefault(member.name().spelling(), List.of())
           // A choice offers every one of its words, whatever of one is typed.
           .forEach(word -> add(items, "", word, EditorQuery.CompletionKind.CHOICE, "CHOICE"));
+    } else if ("NAME".equals(type)) {
+      registered(path, block)
+          .map(kind -> kind.names().get(member.name().spelling()))
+          .ifPresent(names -> offerNames(names, localNames(path, block), prefix, items));
     } else if ("RECORDS".equals(type)) {
       recordCompletion(
           document,
           member,
           offset,
           recordFields(path, block).getOrDefault(member.name().spelling(), List.of()),
+          localNames(path, block),
           items);
     } else if ("PROPERTIES".equals(type)) {
       propertiesCompletion(document, block, member, offset, items);
@@ -374,14 +379,28 @@ public final class EditorQueries {
     return depth > 0;
   }
 
+  /// Offers a reference the names its element defines in the scope. A value that defines a name or
+  /// is never looked up is the author's to choose, so it is offered none.
+  private static void offerNames(
+      EditorResult.LocalNames names,
+      List<LocalNameQueries.Written> element,
+      String prefix,
+      Map<String, EditorQuery.Completion> items) {
+    if (names.use() != EditorResult.NameUse.REFERS) return;
+    LocalNameQueries.defined(element, names.scope())
+        .forEach(
+            word -> add(items, prefix, word, EditorQuery.CompletionKind.LOCAL_NAME, names.scope()));
+  }
+
   /// Offers, inside a record of a member of type `RECORDS`, the fields the record does not hold
-  /// yet, or the words of a field of type `CHOICE` whose value the cursor is in. A cursor anywhere
-  /// else in the value, such as between two records or inside a box field, offers nothing.
+  /// yet, or the words of a field of type `CHOICE` or `NAME` whose value the cursor is in. A cursor
+  /// anywhere else in the value, such as between two records or inside a box field, offers nothing.
   private static void recordCompletion(
       Document document,
       Member member,
       int offset,
       List<EditorResult.Field> declared,
+      List<LocalNameQueries.Written> element,
       Map<String, EditorQuery.Completion> items) {
     List<Token> before = member.value().stream().filter(token -> token.start() < offset).toList();
 
@@ -392,8 +411,15 @@ public final class EditorQueries {
       String field = active.get();
       declared.stream()
           .filter(candidate -> candidate.name().equals(field))
-          .flatMap(candidate -> candidate.choices().stream())
-          .forEach(word -> add(items, "", word, EditorQuery.CompletionKind.CHOICE, "CHOICE"));
+          .forEach(candidate -> {
+            candidate
+                .choices()
+                .forEach(word -> add(items, "", word, EditorQuery.CompletionKind.CHOICE, "CHOICE"));
+            candidate
+                .names()
+                .ifPresent(
+                    names -> offerNames(names, element, valuePrefix(document, offset), items));
+          });
       return;
     }
 
@@ -524,8 +550,39 @@ public final class EditorQueries {
         .orElse("");
   }
 
-  /// Returns the unique declaration for a typed element reference.
+  /// The values of type `NAME` a block writes, when its kind declares any.
+  List<LocalNameQueries.Written> localNames(String path, Block block) {
+    return registered(path, block)
+        .map(kind -> LocalNameQueries.written(kind, block))
+        .orElse(List.of());
+  }
+
+  /// The word at a code point offset that a rename would change, when rename is offered there.
+  public Optional<EditorQuery.Range> prepareRename(String path, int offset) {
+    return LocalNameQueries.selected(this, path, offset).flatMap(LocalNameQueries::renamable);
+  }
+
+  /// Renames the name local to an element at a code point offset.
+  public EditorQuery.Rename rename(String path, int offset, String name) {
+    Optional<LocalNameQueries.Selected> local = LocalNameQueries.selected(this, path, offset);
+    if (local.isPresent()) return LocalNameQueries.rename(local.orElseThrow(), name);
+
+    boolean header =
+        elementHeaders().stream()
+            .filter(element -> element.path().equals(path))
+            .map(element -> element.block().name())
+            .anyMatch(token -> token.start() <= offset && offset < token.end());
+    return new EditorQuery.Rename.Refused(
+        header
+            ? "A renamed element is a new element, so an element cannot be renamed."
+            : "Only a name that is local to an element can be renamed.");
+  }
+
+  /// Returns the unique declaration for a typed element reference, or the definition of a local
+  /// name.
   public List<EditorQuery.Range> definition(String path, int offset) {
+    Optional<LocalNameQueries.Selected> local = LocalNameQueries.selected(this, path, offset);
+    if (local.isPresent()) return LocalNameQueries.definition(local.orElseThrow());
     Optional<Declaration> declaration = selected(path, offset, EditorQuery.Declaration.OMIT);
     return declaration
         .map(value ->
@@ -533,9 +590,12 @@ public final class EditorQueries {
         .orElse(List.of());
   }
 
-  /// Returns all typed references to the selected unambiguous declaration.
+  /// Returns all typed references to the selected unambiguous declaration, or every value of the
+  /// selected local name within its element.
   public List<EditorQuery.Range> references(
       String path, int offset, EditorQuery.Declaration include) {
+    Optional<LocalNameQueries.Selected> local = LocalNameQueries.selected(this, path, offset);
+    if (local.isPresent()) return LocalNameQueries.references(local.orElseThrow(), include);
     Optional<Declaration> selected = selected(path, offset, EditorQuery.Declaration.INCLUDE);
     if (selected.isEmpty()) return List.of();
 

@@ -342,7 +342,13 @@ public final class Binder {
       }
     }
 
-    return checkMembers(source, block.body(), fields, block.type().offset(), held);
+    int before = findings.size();
+    Members members = checkMembers(source, block.body(), fields, block.type().offset(), held);
+    // A refused value may be the missing definition, so only a block that bound is checked.
+    if (findings.size() == before) {
+      findings.addAll(LocalNameChecks.check(source, block.body(), fields));
+    }
+    return members;
   }
 
   /// The fields of an element kind: each member it declares, optional or not. The caller found a
@@ -376,8 +382,10 @@ public final class Binder {
                             kind(field.type()),
                             field.optional(),
                             field.choices(),
-                            List.of()))
-                    .toList())));
+                            List.of(),
+                            field.names()))
+                    .toList(),
+                member.names())));
 
     return fields;
   }
@@ -398,6 +406,7 @@ public final class Binder {
       case ELEMENTS -> Kind.ELEMENTS;
       case INTEGERS -> Kind.INTEGERS;
       case PROPERTIES -> Kind.PROPERTIES;
+      case NAME -> Kind.NAME;
     };
   }
 
@@ -467,6 +476,7 @@ public final class Binder {
       case RESOURCE_ID -> taken(MemberChecks.resourceId(source, member));
       case ELEMENT -> taken(MemberChecks.name(source, member, Site.MemberValue.ElementValue::new));
       case SLOT -> taken(MemberChecks.name(source, member, Site.MemberValue.SlotValue::new));
+      case NAME -> taken(MemberChecks.name(source, member, Site.MemberValue.NameValue::new));
       case DATA_FILE -> taken(MemberChecks.dataFile(source, member, kinds, dataFile));
       case SOLVED_DATA_FILE -> {
         findings.add(

@@ -388,7 +388,8 @@ final class EditorProjection {
       Map<String, String> members,
       Set<String> optional,
       Map<String, List<String>> choices,
-      Map<String, List<EditorResult.Field>> fields) {}
+      Map<String, List<EditorResult.Field>> fields,
+      Map<String, EditorResult.LocalNames> names) {}
 
   /// The shape of members as binding sees them, in the order they are given.
   private static Shape shape(Map<String, Kinds.Declared> declared) {
@@ -396,6 +397,7 @@ final class EditorProjection {
     var optional = new LinkedHashSet<String>();
     var choices = new LinkedHashMap<String, List<String>>();
     var fields = new LinkedHashMap<String, List<EditorResult.Field>>();
+    var names = new LinkedHashMap<String, EditorResult.LocalNames>();
     declared.forEach((member, shape) -> {
       members.put(member, shape.type().name());
       if (shape.optional()) {
@@ -404,17 +406,33 @@ final class EditorProjection {
       if (shape.type() == Kinds.Type.CHOICE) {
         choices.put(member, shape.choices());
       }
+      shape.names().ifPresent(local -> names.put(member, localNames(local)));
       if (shape.type() == Kinds.Type.RECORDS) {
         fields.put(
             member,
             shape.fields().stream()
                 .map(field ->
                     new EditorResult.Field(
-                        field.name(), field.type().name(), field.optional(), field.choices()))
+                        field.name(),
+                        field.type().name(),
+                        field.optional(),
+                        field.choices(),
+                        field.names().map(EditorProjection::localNames)))
                 .toList());
       }
     });
-    return new Shape(members, optional, choices, fields);
+    return new Shape(members, optional, choices, fields, names);
+  }
+
+  /// The scope and use of a name member as the editor keeps them.
+  private static EditorResult.LocalNames localNames(Member.LocalNames local) {
+    var use =
+        switch (local.use()) {
+          case DEFINES -> EditorResult.NameUse.DEFINES;
+          case REFERS -> EditorResult.NameUse.REFERS;
+          case OPEN -> EditorResult.NameUse.OPEN;
+        };
+    return new EditorResult.LocalNames(local.scope().text(), use);
   }
 
   /// The group of settings a component declared, with the members it holds.
@@ -481,7 +499,8 @@ final class EditorProjection {
         shape.fields(),
         Optional.of(solved),
         annotations.peerAreas(),
-        annotations.presentation());
+        annotations.presentation(),
+        shape.names());
   }
 
   /// Retains only the declarations explicitly marked for other solvers.

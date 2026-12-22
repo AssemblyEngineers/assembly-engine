@@ -504,7 +504,7 @@ class ApiValuesTest {
   }
 
   @Test
-  void theMemberTypesAddChoiceAndRecordsAfterPositionsThenNumberElementsAndIntegers() {
+  void theMemberTypesAddChoiceAndRecordsAfterPositionsThenNumberElementsIntegersAndName() {
     // The list keeps the existing types in place, since a component stores their ordinals.
     assertEquals(
         List.of(
@@ -518,7 +518,8 @@ class ApiValuesTest {
             "RECORDS",
             "NUMBER",
             "ELEMENTS",
-            "INTEGERS"),
+            "INTEGERS",
+            "NAME"),
         Arrays.stream(Member.Type.values()).map(Member.Type::name).toList());
     assertEquals(
         List.of("REQUIRED", "OPTIONAL"),
@@ -600,6 +601,77 @@ class ApiValuesTest {
 
     assertEquals(true, Modifier.isPublic(constructor.getModifiers()));
     assertEquals(Member.optional(Member.choice(AREA, "tunnel", "surface")), made);
+  }
+
+  // A jar built against level 0.5.23 links to these constructors by their descriptors, so each
+  // stays
+  // public and gives a member that holds no local name.
+  @Test
+  void aComponentBuiltBeforeLocalNamesStillLinksToEveryConstructor()
+      throws ReflectiveOperationException {
+    List<Class<?>> all =
+        List.of(
+            Name.class,
+            Member.Type.class,
+            Member.Presence.class,
+            List.class,
+            List.class,
+            Member.DataFileKind.class,
+            boolean.class);
+    var arguments =
+        List.<Object>of(
+            AREA,
+            Member.Type.BOX,
+            Member.Presence.REQUIRED,
+            List.of(),
+            List.of(),
+            Member.DataFileKind.RAW,
+            false);
+
+    // The constructors of level 0.5.23 took two parts, or the first four to seven of them.
+    for (int parts : List.of(2, 4, 5, 6, 7)) {
+      List<Class<?>> types = new ArrayList<>(all.subList(0, parts));
+      List<Object> values = new ArrayList<>(arguments.subList(0, parts));
+
+      Member made =
+          Member.class.getConstructor(types.toArray(Class<?>[]::new)).newInstance(values.toArray());
+
+      assertEquals(Optional.empty(), made.names(), "of " + parts);
+    }
+  }
+
+  @Test
+  void aNameMemberHoldsItsScopeAndUseAndNoOtherMemberDoes() {
+    var scope = new Name("guide");
+    Member defines = Member.definesName(AREA, scope);
+
+    assertEquals(Member.Type.NAME, defines.type());
+    assertEquals(Member.Presence.REQUIRED, defines.presence());
+    assertEquals(
+        Optional.of(new Member.LocalNames(scope, Member.LocalNames.Use.DEFINES)), defines.names());
+    assertEquals(
+        Optional.of(new Member.LocalNames(scope, Member.LocalNames.Use.REFERS)),
+        Member.refersToName(AREA, scope).names());
+    assertEquals(
+        Optional.of(new Member.LocalNames(scope, Member.LocalNames.Use.OPEN)),
+        Member.openName(AREA, scope).names());
+    assertEquals(defines.names(), Member.optional(defines).names());
+    assertEquals(Member.Presence.OPTIONAL, Member.optional(defines).presence());
+
+    assertThrows(IllegalArgumentException.class, () -> new Member(AREA, Member.Type.NAME));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new Member(
+                AREA,
+                Member.Type.ELEMENT,
+                Member.Presence.REQUIRED,
+                List.of(),
+                List.of(),
+                Member.DataFileKind.RAW,
+                false,
+                defines.names()));
+    assertThrows(NullPointerException.class, () -> Member.definesName(AREA, null));
   }
 
   @Test

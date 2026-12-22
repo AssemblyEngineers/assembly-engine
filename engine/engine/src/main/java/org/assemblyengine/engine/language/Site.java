@@ -320,6 +320,12 @@ public record Site(
     /// @param name the slot's name
     record SlotValue(String name) implements MemberValue {}
 
+    /// A name local to the element that holds it, which binding checked is a `Name`. It names no
+    /// element of the site.
+    ///
+    /// @param name the word the design wrote
+    record NameValue(String name) implements MemberValue {}
+
     /// A data file, which binding checked is a well-formed path to a regular file.
     ///
     /// @param path the file's path relative to the site directory: `data/` and the member's value

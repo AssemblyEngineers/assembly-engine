@@ -278,6 +278,12 @@ public record ElementBlock(
   }
 
   @Override
+  public Name name(Name member) {
+    // The binder gives a name member only a well-formed name.
+    return new Name(value(member, Member.Type.NAME, Site.MemberValue.NameValue.class).name());
+  }
+
+  @Override
   public Name element(Name member, int index) {
     Member declared = declared(member, Member.Type.ELEMENTS);
 

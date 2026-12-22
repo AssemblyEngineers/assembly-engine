@@ -23,6 +23,7 @@ import org.assemblyengine.engine.editor.EditorResult.Element;
 import org.assemblyengine.engine.editor.EditorResult.Field;
 import org.assemblyengine.engine.editor.EditorResult.Group;
 import org.assemblyengine.engine.editor.EditorResult.Kind;
+import org.assemblyengine.engine.editor.EditorResult.LocalNames;
 import org.assemblyengine.engine.editor.EditorResult.MemberPresentation;
 import org.assemblyengine.engine.editor.EditorResult.Presentation;
 import org.assemblyengine.engine.editor.EditorResult.Setting;
@@ -122,6 +123,7 @@ final class SnapshotProjection {
             kind.optional(),
             kind.choices(),
             kind.fields(),
+            kind.names(),
             element.members(),
             kind.presentation(),
             Mode.MEMBERS,
@@ -231,6 +233,8 @@ final class SnapshotProjection {
             group.optional(),
             group.choices(),
             group.fields(),
+            // A group of settings holds no local name.
+            Map.of(),
             values,
             group.presentation(),
             mode,
@@ -250,6 +254,7 @@ final class SnapshotProjection {
       Set<String> optional,
       Map<String, List<String>> choices,
       Map<String, List<Field>> fields,
+      Map<String, LocalNames> names,
       Map<String, Value> values,
       Presentation presentation,
       Mode mode,
@@ -266,6 +271,7 @@ final class SnapshotProjection {
               result.put("type", new JsonString(type));
               result.put(
                   "presence", new JsonString(optional.contains(name) ? "optional" : "required"));
+              Optional.ofNullable(names.get(name)).ifPresent(local -> describe(result, local));
               result.put(
                   "words",
                   type.equals("CHOICE")
@@ -310,11 +316,24 @@ final class SnapshotProjection {
     if (field.optional()) {
       result.put("presence", new JsonString("optional"));
     }
+    field.names().ifPresent(local -> describe(result, local));
     result.put("words", field.type().equals("CHOICE") ? strings(field.choices()) : JsonNull.NULL);
     JsonObject presentation = facts.get(field.name());
     if (presentation != null) result.putAll(presentation.members());
     inheritance(result, inherited);
     return new JsonObject(result);
+  }
+
+  /// Adds the scope and use of a member or a field that holds a local name.
+  private static void describe(Map<String, JsonValue> result, LocalNames local) {
+    result.put(
+        "names",
+        new JsonObject(
+            Map.of(
+                "scope",
+                new JsonString(local.scope()),
+                "use",
+                new JsonString(local.use().name().toLowerCase(Locale.ROOT)))));
   }
 
   private static JsonValue fallback(JsonObject facts) {

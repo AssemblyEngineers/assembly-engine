@@ -97,6 +97,15 @@ public interface RecordValue {
   /// @throws IllegalStateException when the field is optional and the record leaves it out
   Name element(Name field);
 
+  /// The value of a field of type [Member.Type#NAME], a name local to the element.
+  ///
+  /// @param field the field's name
+  /// @return the name the design wrote
+  /// @throws NullPointerException when the name is null
+  /// @throws IllegalArgumentException when the member declares no field of that name and type
+  /// @throws IllegalStateException when the field is optional and the record leaves it out
+  Name name(Name field);
+
   /// The value of a field of type [Member.Type#BOX].
   ///
   /// @param field the field's name

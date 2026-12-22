@@ -19,7 +19,23 @@ public final class EditorQuery {
     MEMBER,
     ELEMENT,
     RESOURCE_ID,
-    CHOICE
+    CHOICE,
+    /// A name the element defines.
+    LOCAL_NAME
+  }
+
+  /// What a rename of a name local to an element gives.
+  public sealed interface Rename {
+    /// The words to replace with the new name, in order of place.
+    record Changes(List<Range> words) implements Rename {
+      /// Copies the words.
+      public Changes {
+        words = List.copyOf(words);
+      }
+    }
+
+    /// Why nothing is renamed, in one sentence.
+    record Refused(String reason) implements Rename {}
   }
 
   /// Hover content and the token it describes.

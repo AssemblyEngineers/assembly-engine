@@ -100,7 +100,7 @@ public final class Explainer {
       case NOT_CANONICAL, COMMAND_LINE -> {}
       case WRITTEN_SOLVED_MEMBER, ORPHAN_SOLVED_FILE, RESERVED_PATH_SPELLING, VIEW -> {}
       case KIT_ENTRY, KIT_BLOCK, KIT_NAME, KIT_SECTION, KIT_PART -> {}
-      case OVERLAPPING_PROTECTIONS, CONFLICT, VIEW_OUTSIDE_BOUNDS -> {}
+      case OVERLAPPING_PROTECTIONS, CONFLICT, VIEW_OUTSIDE_BOUNDS, LOCAL_NAME -> {}
       case PHYSICAL_COMPONENT, PHYSICAL_FALLING, PHYSICAL_LEAF, ORIGINAL_GRAVITY_ORDER -> {}
       case PHYSICAL_SEAM, PHYSICAL_SUPPORT, PHYSICAL_MISSING_SEAM, RULE_EXTENSION -> {}
       case PLAN_APPLY, PLAN_UNREADABLE, PLAN_SUPPORT, PLAN_UNCHANGED, PLAN_FILL_SKIPPED -> {}
@@ -398,6 +398,7 @@ public final class Explainer {
       case "LANGUAGE_VERSION" -> "the language version, `1`";
       case "STRING" -> "a string in quotes";
       case "SLOT" -> "the name of a slot, written as a word such as `left`";
+      case "NAME" -> "a name of this element, written as a word such as `deck`";
       case "ADOPTION" -> "the word `in_place`";
       case "PROPERTIES" -> "a record of block properties, such as `{ facing = north }`";
       case "LOOK" -> "the word `top` or `iso`";
@@ -423,6 +424,7 @@ public final class Explainer {
       case "PROPERTIES" -> "{ facing = north }";
       case "LOOK" -> "top";
       case "CHOICE", "SLOT" -> "<word>";
+      case "NAME" -> "<name>";
       case "USES", "ROLES", "RECORDS", "ELEMENTS", "INTEGERS" -> "[]";
       default -> "\"<value>\"";
     };
