@@ -10,3 +10,29 @@ wall eastward {
   }
   runs = 4
 }
+
+wall shared {
+  kit = "fixture.lamps:kits/notes.txt"
+  from = {
+    min = [1, 0, 4]
+    max = [1, 0, 4]
+  }
+  to = {
+    min = [5, 0, 4]
+    max = [5, 0, 4]
+  }
+  runs = 4
+}
+
+wall spelled {
+  kit = "Kits/notes.txt"
+  from = {
+    min = [1, 0, 6]
+    max = [1, 0, 6]
+  }
+  to = {
+    min = [5, 0, 6]
+    max = [5, 0, 6]
+  }
+  runs = 4
+}
