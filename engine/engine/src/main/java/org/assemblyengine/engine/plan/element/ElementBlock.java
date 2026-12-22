@@ -55,8 +55,9 @@ public record ElementBlock(
     implements Element {
   /// What a lowerer is given of the elements its reads are of. A read goes through a member that
   /// names one element or a list of them, and is given one value for each name, in the order of the
-  /// names. A read through an optional member the design left out has no publisher, so it has no
-  /// value, and a lowerer that makes it is refused.
+  /// names. A read through a member the design left out is of the member's default element, and one
+  /// through such a member with no default has no publisher, so it has no value, and a lowerer that
+  /// makes it is refused.
   ///
   /// @param declared the reads its kind declares
   /// @param features the value of each feature read
@@ -194,6 +195,50 @@ public record ElementBlock(
   }
 
   @Override
+  public Name elementOrDefault(Member member) {
+    DeclaredDefaults.check(members, member, Member.Type.ELEMENT);
+    return new Name(orDefault(member, Site.MemberValue.ElementValue.class).name());
+  }
+
+  @Override
+  public ByteBuffer dataFileOrDefault(Member member) {
+    DeclaredDefaults.check(members, member, Member.Type.DATA_FILE);
+    String path = orDefault(member, Site.MemberValue.DataFileValue.class).path();
+    return data.read(path, member.dataFileKind());
+  }
+
+  @Override
+  public Kit kitOrDefault(Member member) {
+    DeclaredDefaults.check(members, member, Member.Type.DATA_FILE);
+    requireKit(member);
+    return data.kit(orDefault(member, Site.MemberValue.DataFileValue.class).path());
+  }
+
+  /// What the element names through a member, written or by default, or a refusal of the read.
+  private <V extends Site.MemberValue> V orDefault(Member member, Class<V> variant) {
+    String name = member.name().text();
+    return variant.cast(
+        extension
+            .effective(name)
+            .orElseThrow(() -> new IllegalArgumentException(name + " has no registered default")));
+  }
+
+  /// The value of a member as the element names it, which declared reads and digests follow: the
+  /// default for a member left out that has one, and otherwise what [#value] gives or refuses.
+  private <V extends Site.MemberValue> V followed(Member declared, Class<V> variant) {
+    Site.Default standing = extension.defaults().get(declared.name().text());
+    return standing == null ? value(declared, variant) : variant.cast(standing.value());
+  }
+
+  /// Refuses a kit read through a data file member that names no kit.
+  private void requireKit(Member declared) {
+    if (declared.dataFileKind() != Member.DataFileKind.KIT) {
+      throw new IllegalArgumentException(
+          extension.kind() + " declares no kit member " + declared.name().text());
+    }
+  }
+
+  @Override
   public long integerOrSetting(Member member) {
     DeclaredDefaults.check(members, member, Member.Type.INTEGER);
     return extension.members().get(member.name().text())
@@ -302,17 +347,15 @@ public record ElementBlock(
 
   @Override
   public ByteBuffer dataFileDigest(Name member) {
-    // The read of the bytes makes every check of the member, so both calls throw alike.
-    return readOnly(Digests.file(dataFile(member)));
+    Member declared = declared(member, Member.Type.DATA_FILE);
+    String path = followed(declared, Site.MemberValue.DataFileValue.class).path();
+    return readOnly(Digests.file(data.read(path, declared.dataFileKind())));
   }
 
   @Override
   public Kit kit(Name member) {
     Member declared = declared(member, Member.Type.DATA_FILE);
-    if (declared.dataFileKind() != Member.DataFileKind.KIT) {
-      throw new IllegalArgumentException(
-          extension.kind() + " declares no kit member " + member.text());
-    }
+    requireKit(declared);
     return data.kit(value(declared, Site.MemberValue.DataFileValue.class).path());
   }
 
@@ -326,7 +369,7 @@ public record ElementBlock(
     Member declared = digested(member, Member.Type.ELEMENT);
 
     // The member comes first, so an absent one throws before anything else is looked at.
-    String named = value(declared, Site.MemberValue.ElementValue.class).name();
+    String named = followed(declared, Site.MemberValue.ElementValue.class).name();
     return readOnly(digests.named(named));
   }
 

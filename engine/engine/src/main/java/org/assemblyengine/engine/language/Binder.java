@@ -153,6 +153,7 @@ public final class Binder {
     binder.owns();
     binder.downgrades();
     binder.allowances();
+    var defaults = new Defaults(binder.elements, kinds, dataFile, binder.findings).of(bound);
     for (String path : binder.unclaimed.keySet()) {
       binder.findings.add(
           new Finding.Named(
@@ -163,7 +164,7 @@ public final class Binder {
     }
 
     return binder.findings.isEmpty()
-        ? new Outcome.Done<>(binder.boundSite(bound))
+        ? new Outcome.Done<>(binder.boundSite(bound, defaults))
         : new Outcome.Refused<>(binder.findings);
   }
 
@@ -172,13 +173,15 @@ public final class Binder {
   }
 
   /// The site the files bind to, once no finding is left.
-  private BoundSite boundSite(List<BoundFile> files) {
+  private BoundSite boundSite(
+      List<BoundFile> files, Map<String, Map<String, Site.Default>> defaults) {
     return new BoundSite(
         siteName,
         siteMembers.get(Language.DIMENSION).resourceId(),
         siteMembers.get(Language.BOUNDS).box(),
         files,
-        used);
+        used,
+        defaults);
   }
 
   /// Binds `site.ae`, whose blocks must be `site` blocks, exactly one of them.

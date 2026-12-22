@@ -6,11 +6,15 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.language.Formatter;
+import org.assemblyengine.engine.language.LibraryPath;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.MemberPresentation.ChoiceValue;
 import org.assemblyengine.extension.api.MemberPresentation.Condition;
+import org.assemblyengine.extension.api.MemberPresentation.DataFileValue;
 import org.assemblyengine.extension.api.MemberPresentation.Declaration;
+import org.assemblyengine.extension.api.MemberPresentation.ElementValue;
 import org.assemblyengine.extension.api.MemberPresentation.Group;
 import org.assemblyengine.extension.api.MemberPresentation.IntegerValue;
 import org.assemblyengine.extension.api.MemberPresentation.NumberValue;
@@ -99,7 +103,7 @@ final class PresentationChecks {
       Scope scope,
       List<Member> settings) {
     // Default shape has its own cause. The other facts share a cause on this declaration.
-    if (facts.defaultValue().filter(value -> !validDefault(member, value)).isPresent()) {
+    if (facts.defaultValue().filter(value -> !validDefault(member, value, scope)).isPresent()) {
       return Optional.of(Cause.INVALID_MEMBER_DEFAULT);
     }
     if (invalidText(facts)
@@ -201,15 +205,30 @@ final class PresentationChecks {
         || type == Member.Type.INTEGERS;
   }
 
-  /// Accepts a default only for an optional scalar of the same type.
-  private static boolean validDefault(Member member, Scalar value) {
+  /// Accepts a default only for an optional member of the same type. An element or a data file is a
+  /// default only for a member of a kind, since a record field and a setting name nothing that a
+  /// site could follow.
+  private static boolean validDefault(Member member, Scalar value, Scope scope) {
     if (member.presence() != Member.Presence.OPTIONAL) return false;
     return switch (value) {
       case IntegerValue _ -> member.type() == Member.Type.INTEGER;
       case NumberValue _ -> member.type() == Member.Type.NUMBER;
       case ChoiceValue(String word) ->
           member.type() == Member.Type.CHOICE && member.choices().contains(word);
+      case ElementValue _ -> scope == Scope.KIND && member.type() == Member.Type.ELEMENT;
+      case DataFileValue(String file) ->
+          scope == Scope.KIND
+              && member.type() == Member.Type.DATA_FILE
+              && validDefaultFile(member.dataFileKind(), file);
     };
+  }
+
+  /// A default file is one of a library, since a path alone would mean another file for each owner
+  /// of a design file. A solved file is found by element name, so it has no default.
+  private static boolean validDefaultFile(Member.DataFileKind kind, String file) {
+    return kind != Member.DataFileKind.SOLVED
+        && LibraryPath.read(file).filter(named -> !named.reserved()).isPresent()
+        && (kind != Member.DataFileKind.KIT || Formatter.isKit(file));
   }
 
   /// Distinguishes numeric bounds from choice defaults and from the other numeric type. An integer
@@ -218,7 +237,7 @@ final class PresentationChecks {
     return switch (value) {
       case IntegerValue _ -> type == Member.Type.INTEGER || type == Member.Type.INTEGERS;
       case NumberValue _ -> type == Member.Type.NUMBER;
-      case ChoiceValue _ -> false;
+      case ChoiceValue _, ElementValue _, DataFileValue _ -> false;
     };
   }
 
@@ -229,7 +248,8 @@ final class PresentationChecks {
       case IntegerValue(long low) -> low > ((IntegerValue) facts.maximum().orElseThrow()).value();
       case NumberValue(Rational low) ->
           greater(low, ((NumberValue) facts.maximum().orElseThrow()).value());
-      case ChoiceValue _ -> throw new IllegalStateException("a choice cannot be a numeric limit");
+      case ChoiceValue _, ElementValue _, DataFileValue _ ->
+          throw new IllegalStateException("only a number can be a numeric limit");
     };
   }
 

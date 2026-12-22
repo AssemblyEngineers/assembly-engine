@@ -23,7 +23,7 @@ final class StaleOrder {
   }
 
   /// The graph of the extension elements of a bound design. A name that is no extension element
-  /// adds no edge, and neither does a member the block leaves out.
+  /// adds no edge, and neither does a member the block leaves out that has no default.
   static StaleOrder of(List<EditorResult.Element> bound, EditorResult.Metadata metadata) {
     var elements = new TreeMap<String, EditorResult.Element>(CodePointOrder.INSTANCE);
     for (var element : bound) {
@@ -36,21 +36,20 @@ final class StaleOrder {
       metadata.kinds().stream()
           .filter(kind -> kind.component().equals(element.component()))
           .filter(kind -> kind.name().equals(element.kind()))
-          .flatMap(kind -> kind.reads().stream())
-          .filter(read -> read.read() == EditorResult.ReadKind.DIGEST)
-          .forEach(read -> names(element, read.member(), elements.keySet(), targets));
+          .forEach(kind ->
+              kind.reads().stream()
+                  .filter(read -> read.read() == EditorResult.ReadKind.DIGEST)
+                  .forEach(read ->
+                      kind.named(element, read.member())
+                          .ifPresent(named -> names(named, elements.keySet(), targets))));
       edges.put(element.name(), targets);
     }
     return new StaleOrder(edges);
   }
 
   /// Adds the extension elements a member names to the targets.
-  private static void names(
-      EditorResult.Element element, String member, Set<String> known, Set<String> targets) {
-    var value = element.members().get(member);
-    if (value == null) return;
-    List<JsonValue> items =
-        value.value() instanceof JsonArray array ? array.elements() : List.of(value.value());
+  private static void names(JsonValue named, Set<String> known, Set<String> targets) {
+    List<JsonValue> items = named instanceof JsonArray array ? array.elements() : List.of(named);
     for (JsonValue item : items) {
       if (item instanceof JsonString(String name) && known.contains(name)) targets.add(name);
     }

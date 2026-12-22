@@ -114,6 +114,13 @@ final class CodeCauses {
     define(definitions, Code.RESERVED_PATH_SPELLING, Cause.NOT_ACCEPTED);
     define(
         definitions,
+        Code.MEMBER_DEFAULT,
+        Cause.MISSING,
+        Cause.UNKNOWN_ELEMENT,
+        Cause.UNLOCKED_LIBRARY,
+        Cause.UNREADABLE_KIT);
+    define(
+        definitions,
         Code.DOWNGRADE,
         Cause.BLANK_REASON,
         Cause.DUPLICATE_CODE,

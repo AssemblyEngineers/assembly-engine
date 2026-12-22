@@ -63,6 +63,55 @@ final class WorkerElement implements KernelElement {
   }
 
   @Override
+  public Name elementOrDefault(Member member) {
+    Values.checkDeclaration(values.members(), member, Member.Type.ELEMENT);
+    return Values.name(member, namedOrDefault(member));
+  }
+
+  @Override
+  public ByteBuffer dataFileOrDefault(Member member) {
+    Values.checkDeclaration(values.members(), member, Member.Type.DATA_FILE);
+    namedOrDefault(member);
+    return file(member);
+  }
+
+  @Override
+  public Kit kitOrDefault(Member member) {
+    Values.checkDeclaration(values.members(), member, Member.Type.DATA_FILE);
+    requireKit(member);
+    namedOrDefault(member);
+    return heldKit(member);
+  }
+
+  /// What the element names through a member: what it holds, or else the registered default.
+  private JsonValue namedOrDefault(Member member) {
+    String name = member.name().text();
+    JsonValue written = values.values().get(name);
+    if (written != null) {
+      return written;
+    }
+    var facts = values.presentation().member(name).facts();
+    // A lookup is recorded before it can be refused, since a solver can catch the refusal.
+    observeDefault(member, null, facts);
+    return Values.defaultValue(member, facts);
+  }
+
+  /// Makes way for a digest through a member, which covers the default of one left out. A member
+  /// with no default is refused as one left out. A solved file has none to record.
+  private void follow(Member member) {
+    String name = member.name().text();
+    if (values.values().containsKey(name) || member.dataFileKind() == Member.DataFileKind.SOLVED) {
+      held(member);
+      return;
+    }
+    var facts = values.presentation().member(name).facts();
+    observeDefault(member, null, facts);
+    if (!facts.members().containsKey("default")) {
+      held(member);
+    }
+  }
+
+  @Override
   public long integerOrSetting(Member member) {
     Values.checkDeclaration(values.members(), member, Member.Type.INTEGER);
     JsonValue written = values.values().get(member.name().text());
@@ -227,34 +276,55 @@ final class WorkerElement implements KernelElement {
   public ByteBuffer dataFile(Name member) {
     Member declared = typed(member, Member.Type.DATA_FILE);
     held(declared);
-    ByteBuffer bytes = values.dataFiles().get(member.text());
+    return file(declared);
+  }
+
+  @Override
+  public ByteBuffer dataFileDigest(Name member) {
+    Member declared = typed(member, Member.Type.DATA_FILE);
+    follow(declared);
+    return ByteBuffer.wrap(Engine.dataFileDigest(file(declared))).asReadOnlyBuffer();
+  }
+
+  /// The bytes the worker was given for a data file member, or for its default.
+  private ByteBuffer file(Member member) {
+    String name = member.name().text();
+    ByteBuffer bytes = values.dataFiles().get(name);
     if (bytes == null) {
-      throw new IllegalStateException("the worker was not given the file of " + member.text());
+      throw new IllegalStateException("the worker was not given the file of " + name);
     }
-    if (declared.dataFileKind() == Member.DataFileKind.SOLVED) {
+    if (member.dataFileKind() == Member.DataFileKind.SOLVED) {
       ByteBuffer copy = bytes.duplicate();
       byte[] file = new byte[copy.remaining()];
       copy.get(file);
-      return Engine.solvedPayload(file, member.text());
+      return Engine.solvedPayload(file, name);
     }
     return bytes.duplicate();
   }
 
   @Override
-  public ByteBuffer dataFileDigest(Name member) {
-    return ByteBuffer.wrap(Engine.dataFileDigest(dataFile(member))).asReadOnlyBuffer();
-  }
-
-  @Override
   public Kit kit(Name member) {
     Member declared = typed(member, Member.Type.DATA_FILE);
-    if (declared.dataFileKind() != Member.DataFileKind.KIT) {
-      throw new IllegalArgumentException(
-          "the kind of " + values.name().text() + " declares no kit member " + member.text());
-    }
+    requireKit(declared);
     held(declared);
-    // The values of an element are given only with the kit of each kit member it holds.
-    return Objects.requireNonNull(values.kits().get(member.text()), "a held kit member has a kit");
+    return heldKit(declared);
+  }
+
+  /// Refuses a kit read through a data file member that names no kit.
+  private void requireKit(Member member) {
+    if (member.dataFileKind() != Member.DataFileKind.KIT) {
+      throw new IllegalArgumentException(
+          "the kind of "
+              + values.name().text()
+              + " declares no kit member "
+              + member.name().text());
+    }
+  }
+
+  /// The values of an element are given only with the kit of each kit member it names.
+  private Kit heldKit(Member member) {
+    return Objects.requireNonNull(
+        values.kits().get(member.name().text()), "a named kit member has a kit");
   }
 
   @Override
@@ -268,7 +338,7 @@ final class WorkerElement implements KernelElement {
     if (declared.type() != Member.Type.ELEMENT) {
       throw new IllegalArgumentException(member.text() + " holds a list of names");
     }
-    held(declared);
+    follow(declared);
     return digests(member).getFirst().duplicate();
   }
 

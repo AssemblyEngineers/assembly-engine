@@ -54,7 +54,8 @@ final class Sites {
         // An extension block keeps its kind's members; a kernel block goes to the list of its type.
         switch (classified) {
           case BoundFile.Classified.Extension extension ->
-              extensions.add(extension(extension, place));
+              extensions.add(
+                  extension(extension, place, bound.defaults().getOrDefault(name, Map.of())));
           case BoundFile.Classified.Settings held -> {
             var values = new TreeMap<String, Site.MemberValue>(CodePointOrder.INSTANCE);
             members.byName().forEach((member, accepted) -> values.put(member, accepted.value()));
@@ -147,7 +148,9 @@ final class Sites {
   /// The extension element a block of an element kind makes, which exactly one used component
   /// registers.
   private static Site.Extension extension(
-      BoundFile.Classified.Extension extension, Place.Position place) {
+      BoundFile.Classified.Extension extension,
+      Place.Position place,
+      Map<String, Site.Default> defaults) {
     var values = new TreeMap<String, Site.MemberValue>(CodePointOrder.INSTANCE);
     extension.members().byName().forEach((name, member) -> values.put(name, member.value()));
 
@@ -159,6 +162,12 @@ final class Sites {
         texts.put(name, Canonical.memberText(member));
       }
     }
+    // A digest reads a default element as if the block had written it.
+    defaults.forEach((name, standing) -> {
+      if (standing.value() instanceof Site.MemberValue.ElementValue(String element)) {
+        texts.put(name, Canonical.wordText(name, element));
+      }
+    });
 
     return new Site.Extension(
         extension.block().name().text(),
@@ -166,6 +175,7 @@ final class Sites {
         extension.component(),
         extension.kind(),
         values,
-        texts);
+        texts,
+        defaults);
   }
 }

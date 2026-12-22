@@ -108,7 +108,7 @@
           "if": {"required": ["default"]},
           "then": {
             "required": ["presence"],
-            "properties": {"presence": {"const": "optional"}, "type": {"enum": ["INTEGER", "NUMBER", "CHOICE"]}}
+            "properties": {"presence": {"const": "optional"}, "type": {"enum": ["INTEGER", "NUMBER", "CHOICE", "ELEMENT", "DATA_FILE"]}}
           }
         },
         {
@@ -155,8 +155,21 @@
         {
           "if": {"properties": {"type": {"const": "CHOICE"}}},
           "then": {"properties": {"default": {"$ref": "#/$defs/name"}, "inheritedValue": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/name"}]}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "ELEMENT"}}},
+          "then": {"properties": {"default": {"$ref": "#/$defs/name"}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "DATA_FILE"}}},
+          "then": {"properties": {"default": {"$ref": "#/$defs/libraryFile"}}}
         }
       ]
+    },
+    "libraryFile": {
+      "description": "A library's id, a colon and a path under that library's data directory.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*:[^:]+$"
     },
     "words": {"oneOf": [{"type": "null"}, {"type": "array", "minItems": 1, "items": {"type": "string"}}]},
     "position": {
@@ -240,6 +253,12 @@
         "inheritedValue": {"type": ["integer", "string", "null"]}
       },
       "$ref": "#/$defs/presentationTypes",
+      "allOf": [
+        {
+          "if": {"required": ["default"]},
+          "then": {"properties": {"type": {"enum": ["INTEGER", "NUMBER", "CHOICE"]}}}
+        }
+      ],
       "if": {"required": ["footprint"]},
       "then": {"properties": {"type": {"const": "BOX"}}}
     },

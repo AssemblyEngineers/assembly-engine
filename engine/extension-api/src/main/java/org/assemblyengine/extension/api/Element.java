@@ -12,9 +12,13 @@ import org.assemblyengine.extension.api.space.Position;
 /// reads also give access to named elements' results when available.
 ///
 /// A member the kind declares as [Member.Presence#OPTIONAL] may be absent. An ordinary value read
-/// of an absent member throws [IllegalStateException]. Scalar fallback reads match the supplied
-/// [Member] by record equality, check its type, then look for a written value before consulting the
+/// of an absent member throws [IllegalStateException]. Fallback reads match the supplied [Member]
+/// by record equality, check its type, then look for a written value before consulting the
 /// registered default or inherited setting. A fallback leaves [#has(Name)] unchanged.
+///
+/// An element that leaves out a member with a default element or data file names that element or
+/// file. The reads the kind declares through the member are of the default element, and the digests
+/// are those the element would have with the default written out.
 public interface Element {
   /// Reads the written integer, or the kind's declared default if the member is unset.
   ///
@@ -72,6 +76,43 @@ public interface Element {
   /// @throws IllegalArgumentException if the declaration fails to match, or the member is unset and
   ///   has no inherited value
   int choiceOrSetting(Member member);
+
+  /// Reads the name a member of type [Member.Type#ELEMENT] holds, or the kind's default element if
+  /// the member is unset.
+  ///
+  /// A component that calls this declares extension API 0.5.24 or later.
+  ///
+  /// @param member a declaration equal to an element member of this kind
+  /// @return the written name or the default's
+  /// @throws NullPointerException if the declaration is null
+  /// @throws IllegalArgumentException if the declaration fails to match, or the member is unset and
+  ///   has no default
+  Name elementOrDefault(Member member);
+
+  /// Reads the bytes of a data file member, as [#dataFile(Name)] gives them, or those of the kind's
+  /// default file if the member is unset.
+  ///
+  /// A component that calls this declares extension API 0.5.24 or later.
+  ///
+  /// @param member a declaration equal to a data file member of this kind
+  /// @return a read-only buffer over the bytes, with its own cursor at position zero
+  /// @throws NullPointerException if the declaration is null
+  /// @throws IllegalArgumentException if the declaration fails to match, or the member is unset and
+  ///   has no default
+  /// @throws IllegalStateException when a solver or tool holds a solved file that is not valid
+  ByteBuffer dataFileOrDefault(Member member);
+
+  /// The kit that a member declared with [Member#kitFile(Name)] names, or the kit of the kind's
+  /// default file if the member is unset.
+  ///
+  /// A component that calls this declares extension API 0.5.24 or later.
+  ///
+  /// @param member a declaration equal to a member of this kind that names a kit
+  /// @return the kit
+  /// @throws NullPointerException if the declaration is null
+  /// @throws IllegalArgumentException if the declaration fails to match or names no kit, or the
+  ///   member is unset and has no default
+  Kit kitOrDefault(Member member);
 
   /// The element's name, the block's second name.
   ///
@@ -244,13 +285,17 @@ public interface Element {
   /// `stale_solution` once the file has changed. A lowerer compares them byte by byte, with `get`
   /// and `remaining`.
   ///
+  /// For a member the element leaves out, this is the digest of the default file, which
+  /// [#dataFileOrDefault(Member)] gives.
+  ///
   /// A component that calls this declares extension API 0.5.24 or later.
   ///
   /// @param member the member's name
   /// @return the digest
   /// @throws NullPointerException when the name is null
   /// @throws IllegalArgumentException when the kind declares no member of that name and type
-  /// @throws IllegalStateException when [#dataFile(Name)] throws it for the member
+  /// @throws IllegalStateException when the design left out a member that has no default, or when a
+  ///   solver or tool holds a solved file that is not valid
   ByteBuffer dataFileDigest(Name member);
 
   /// The kit that a member declared with [Member#kitFile(Name)] names.
@@ -272,8 +317,9 @@ public interface Element {
   /// The digest of this element's own members: a SHA-256 digest of the text the design gives each
   /// member except the members of type [Member.Type#DATA_FILE], which it leaves out, name, path and
   /// bytes. Comments, layout, the order of the members, the element's name and its kind change
-  /// nothing, and it needs no declared read. Each call gives a new read-only buffer at position 0
-  /// that holds 32 bytes.
+  /// nothing, and it needs no declared read. A default element counts as if the design had written
+  /// it, so the digest covers its name. Each call gives a new read-only buffer at position 0 that
+  /// holds 32 bytes.
   ///
   /// @return the digest
   ByteBuffer digest();
@@ -281,13 +327,15 @@ public interface Element {
   /// The digest of the element that an element member names: a SHA-256 digest of the text of the
   /// named element's members and of the bytes of the files its data file members name, which makes
   /// it differ from [#digest()] of the same element. Moving a file to another path changes nothing.
-  /// Each call gives a new read-only buffer at position 0 that holds 32 bytes.
+  /// The named element's default elements and files count as if its design had written them. A
+  /// member this element leaves out reads its default element. Each call gives a new read-only
+  /// buffer at position 0 that holds 32 bytes.
   ///
   /// @param member the element member's name
   /// @return the digest
   /// @throws NullPointerException when the name is null
   /// @throws IllegalArgumentException when the kind declares no `Read.OfDigest` through that member
-  /// @throws IllegalStateException when the design left the member out
+  /// @throws IllegalStateException when the design left out a member that has no default
   ByteBuffer digestOf(Name member);
 
   /// The digest of the element that the name at an index of a member that holds a list of names

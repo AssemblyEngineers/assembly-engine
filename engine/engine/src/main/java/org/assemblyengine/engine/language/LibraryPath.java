@@ -30,10 +30,15 @@ public record LibraryPath(String library, String path) {
     return Optional.of(new LibraryPath(parts[0], parts[1]));
   }
 
+  /// Whether the path is of a solved file or a store, which a library keeps from other files.
+  public boolean reserved() {
+    return path.startsWith("solved/") || path.startsWith("stores/");
+  }
+
   /// The path relative to the site of the file in the library's directory, or empty for a solved
   /// file or a store, which a library keeps from other files whatever is there.
   public Optional<String> file(String directory) {
-    if (path.startsWith("solved/") || path.startsWith("stores/")) {
+    if (reserved()) {
       return Optional.empty();
     }
 

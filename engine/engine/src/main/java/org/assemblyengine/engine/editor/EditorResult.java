@@ -409,6 +409,25 @@ public record EditorResult(
           Set.of());
     }
 
+    /// The element's name or the library's file string that an element or data file member stands
+    /// for when a block leaves it out, as the kind declares it.
+    public Optional<String> namedDefault(String member) {
+      String type = members.get(member);
+      return "ELEMENT".equals(type) || "DATA_FILE".equals(type)
+          ? presentation.member(member).text("default")
+          : Optional.empty();
+    }
+
+    /// What an element of this kind names through a member: what its block writes, or else the
+    /// default. All that follows the names of captured elements asks this, so that a default counts
+    /// as named.
+    public Optional<JsonValue> named(Element element, String member) {
+      Value written = element.members().get(member);
+      return written == null
+          ? namedDefault(member).map(JsonString::new)
+          : Optional.of(written.value());
+    }
+
     /// Members an author can write, in declaration order.
     public Map<String, String> editableMembers() {
       Set<String> files = solved.orElse(Set.of());

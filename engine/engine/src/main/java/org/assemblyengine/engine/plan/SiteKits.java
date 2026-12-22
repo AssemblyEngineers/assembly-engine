@@ -3,9 +3,11 @@ package org.assemblyengine.engine.plan;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonString;
@@ -73,7 +75,7 @@ final class SiteKits {
           for (Naming naming : kit.getValue()) {
             findings.add(
                 new Finding.Named(
-                    Code.DATA_FILE, Cause.UNREADABLE_KIT, naming.place(), naming.written()));
+                    naming.code(), Cause.UNREADABLE_KIT, naming.place(), naming.written()));
           }
         }
       }
@@ -90,31 +92,44 @@ final class SiteKits {
     return new Read(refused, data, kits);
   }
 
-  /// A member that names a kit: where its string is and the path as it is written.
-  private record Naming(Place.Position place, String written) {}
+  /// What names a kit: a member's string, placed at the string and naming the path as written, or
+  /// an element that uses it by default, placed at its name and naming the default as declared.
+  private record Naming(Code code, Place.Position place, String written) {}
 
-  /// The members naming each kit, by the kit's path relative to the site in code point order.
-  private static Map<String, List<Naming>> named(SiteCheck.Inspection inspection) {
+  /// What names each kit, by the kit's path relative to the site in code point order. An element
+  /// whose members share a default names its kit once.
+  private static Map<String, Set<Naming>> named(SiteCheck.Inspection inspection) {
     var members = new LinkedHashMap<String, Map<String, EditorResult.Value>>();
     for (SiteCheck.BoundElement element : inspection.elements().orElseThrow()) {
       members.put(element.name(), element.members());
     }
 
-    var named = new TreeMap<String, List<Naming>>(CodePointOrder.INSTANCE);
+    var named = new TreeMap<String, Set<Naming>>(CodePointOrder.INSTANCE);
     for (Site.Extension extension : inspection.boundSite().orElseThrow().extensions()) {
       var held = Objects.requireNonNull(members.get(extension.name()), "a bound element");
-      for (var member : extension.members().entrySet()) {
+      for (var member : extension.effective().entrySet()) {
+        if (!(member.getValue() instanceof Site.MemberValue.DataFileValue(String path))
+            || !Formatter.isKit(path)) continue;
         // A solved member holds a path too, but no design writes it, so it has no value here.
-        EditorResult.Value written = held.get(member.getKey());
-        if (written != null
-            && member.getValue() instanceof Site.MemberValue.DataFileValue(String path)
-            && Formatter.isKit(path)) {
-          var naming = new Naming(written.start(), ((JsonString) written.value()).value());
-          named.computeIfAbsent(path, _ -> new ArrayList<>()).add(naming);
-        }
+        naming(extension, member.getKey(), held.get(member.getKey()))
+            .ifPresent(
+                naming -> named.computeIfAbsent(path, _ -> new LinkedHashSet<>()).add(naming));
       }
     }
 
     return named;
+  }
+
+  /// How one data file member of an element names its file, if a finding about the file can name
+  /// the member.
+  private static Optional<Naming> naming(
+      Site.Extension extension, String member, EditorResult.@Nullable Value written) {
+    Site.Default standing = extension.defaults().get(member);
+    if (standing != null) {
+      return Optional.of(new Naming(Code.MEMBER_DEFAULT, extension.place(), standing.declared()));
+    }
+    return Optional.ofNullable(written)
+        .map(value ->
+            new Naming(Code.DATA_FILE, value.start(), ((JsonString) value.value()).value()));
   }
 }

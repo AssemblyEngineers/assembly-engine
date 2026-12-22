@@ -36,12 +36,12 @@ record Bound(Site.Extension extension, Registration registration) {
     return false;
   }
 
-  /// The reads of the kind that the block can make: those through an element member it holds. An
-  /// optional element member the block leaves out has no publisher, so a read through it adds no
-  /// dependency and waits for nothing.
+  /// The reads of the kind that the block can make: those through an element member it holds or
+  /// that has a default. An optional element member the block leaves out with no default has no
+  /// publisher, so a read through it adds no dependency and waits for nothing.
   List<Read> reads() {
     return registration.reads().stream()
-        .filter(read -> extension.members().containsKey(read.member().text()))
+        .filter(read -> extension.effective(read.member().text()).isPresent())
         .toList();
   }
 
@@ -49,7 +49,7 @@ record Bound(Site.Extension extension, Registration registration) {
   /// `ELEMENT` and the names of a member of type `ELEMENTS`, which may repeat or be none. Each is a
   /// publisher of the read, binding having given them as elements' names.
   List<String> publishers(Read read) {
-    Site.MemberValue value = extension.members().get(read.member().text());
+    Site.MemberValue value = extension.effective(read.member().text()).orElse(null);
     if (value instanceof Site.MemberValue.ElementValue(String name)) {
       return List.of(name);
     }

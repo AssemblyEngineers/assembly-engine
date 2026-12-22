@@ -119,10 +119,12 @@ public final class SolvedContext {
     scope.add(target);
     for (var member : kind.members().entrySet()) {
       if (!member.getValue().equals("ELEMENT") && !member.getValue().equals("ELEMENTS")) continue;
-      var value = target.members().get(member.getKey());
-      if (value == null) continue;
+      var value = kind.named(target, member.getKey());
+      if (value.isEmpty()) continue;
       List<JsonValue> names =
-          value.value() instanceof JsonArray array ? array.elements() : List.of(value.value());
+          value.orElseThrow() instanceof JsonArray array
+              ? array.elements()
+              : List.of(value.orElseThrow());
       for (JsonValue named : names) {
         String name = ((JsonString) named).value();
         elements.stream().filter(e -> e.name().equals(name)).findFirst().ifPresent(scope::add);

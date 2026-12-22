@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.SortedSet;
@@ -248,18 +249,21 @@ public record Site(
   /// @param place where the element's name is, for a finding about the element
   /// @param component the id of the component whose kind it is, one the site uses
   /// @param kind the element kind's name, the block's type
-  /// @param members the value of each member its kind declares, by name in code point order
+  /// @param members the value of each member its block holds, by name in code point order
   /// @param texts the text of each member that is no data file, by name in code point order: the
   ///   lines canonical form writes for the member with no comment in them, which is what the
-  ///   element's digest covers
+  ///   element's digest covers. A default element has the text it would have written out
+  /// @param defaults the element or file of each member the block leaves out whose kind declares
+  ///   one, by name in code point order
   public record Extension(
       String name,
       Place.Position place,
       String component,
       String kind,
       Map<String, MemberValue> members,
-      Map<String, String> texts) {
-    /// Copies the members and the texts in code point order of their names.
+      Map<String, String> texts,
+      Map<String, Default> defaults) {
+    /// Copies the members, the texts and the defaults in code point order of their names.
     public Extension {
       var sorted = new TreeMap<String, MemberValue>(CodePointOrder.INSTANCE);
       sorted.putAll(members);
@@ -268,8 +272,46 @@ public record Site(
       var written = new TreeMap<String, String>(CodePointOrder.INSTANCE);
       written.putAll(texts);
       texts = Collections.unmodifiableMap(written);
+
+      var standing = new TreeMap<String, Default>(CodePointOrder.INSTANCE);
+      standing.putAll(defaults);
+      defaults = Collections.unmodifiableMap(standing);
+    }
+
+    /// An element that uses no default.
+    public Extension(
+        String name,
+        Place.Position place,
+        String component,
+        String kind,
+        Map<String, MemberValue> members,
+        Map<String, String> texts) {
+      this(name, place, component, kind, members, texts, Map.of());
+    }
+
+    /// What the element names through a member: what its block holds, or else the default. All that
+    /// follows what an element names asks this, so that a default counts as named.
+    public Optional<MemberValue> effective(String member) {
+      Default standing = defaults.get(member);
+      return standing == null
+          ? Optional.ofNullable(members.get(member))
+          : Optional.of(standing.value());
+    }
+
+    /// The members the block holds and those that stand for a default, by name in code point order.
+    public Map<String, MemberValue> effective() {
+      var all = new TreeMap<String, MemberValue>(CodePointOrder.INSTANCE);
+      all.putAll(members);
+      defaults.forEach((member, standing) -> all.put(member, standing.value()));
+      return Collections.unmodifiableMap(all);
     }
   }
+
+  /// The element or file a member stands for when its block leaves it out.
+  ///
+  /// @param declared the element's name or the file string, as the kind declares it
+  /// @param value the element, or the file by its path relative to the site
+  public record Default(String declared, MemberValue value) {}
 
   /// The `settings` block a site holds for the group of one of its components. The engine keeps the
   /// value of every group by the group's name, so what reads a group's values needs no component.
@@ -394,12 +436,12 @@ public record Site(
     }
   }
 
-  /// The data files that the members of the site's extension elements name: the path of each
-  /// relative to the site directory, once, in code point order.
+  /// The data files that the members of the site's extension elements name, written or by default:
+  /// the path of each relative to the site directory, once, in code point order.
   public SortedSet<String> dataFiles() {
     var paths = new TreeSet<String>(CodePointOrder.INSTANCE);
     for (Extension extension : extensions) {
-      for (MemberValue value : extension.members().values()) {
+      for (MemberValue value : extension.effective().values()) {
         if (value instanceof MemberValue.DataFileValue(String path)) {
           paths.add(path);
         }

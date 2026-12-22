@@ -21,7 +21,7 @@ import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
 import org.jspecify.annotations.Nullable;
 
-/// The registered scalar fallbacks consulted through a solve's target and named elements.
+/// The registered fallbacks consulted through a solve's target and named elements.
 public final class MemberDefaultObservations {
   private final Map<Slot, Fallback> observed = new ConcurrentSkipListMap<>();
 
@@ -31,7 +31,7 @@ public final class MemberDefaultObservations {
   /// Called only after declaration checking and only on the omitted branch of a default read. Every
   /// record in a records member shares its field registration, regardless of index.
   public void observe(Slot slot, String declaredType, List<String> choices, JsonObject facts) {
-    var type = ScalarType.valueOf(declaredType);
+    var type = FallbackType.valueOf(declaredType);
     observed.computeIfAbsent(slot, _ -> new Fallback(type, effective(type, choices, facts)));
   }
 
@@ -132,7 +132,7 @@ public final class MemberDefaultObservations {
       var row = encoded.elements();
       if (row.size() != 3) throw SolveInputs.invalid();
       var slot = Slot.read((JsonArray) row.getFirst());
-      var type = ScalarType.valueOf(((JsonString) row.get(1)).value());
+      var type = FallbackType.valueOf(((JsonString) row.get(1)).value());
       return new Lookup(slot, new Fallback(type, row.getLast()));
     }
 
@@ -175,15 +175,18 @@ public final class MemberDefaultObservations {
   }
 
   /// These are the only member types with a registered default.
-  private enum ScalarType {
+  private enum FallbackType {
     INTEGER,
     CHOICE,
-    NUMBER
+    NUMBER,
+    ELEMENT,
+    DATA_FILE
   }
 
   /// Null retains a caught missing-default refusal. A choice's index is the value read by Java, so
-  /// reordering the words can matter even when the registered default word stays the same.
-  private record Fallback(ScalarType type, JsonValue value) {
+  /// reordering the words can matter even when the registered default word stays the same. An
+  /// element or a data file is the name or the file string as the kind declares it.
+  private record Fallback(FallbackType type, JsonValue value) {
     /// A typed outcome has one wire representation.
     private Fallback {
       boolean valid =
@@ -195,6 +198,7 @@ public final class MemberDefaultObservations {
                         && index >= 0
                         && index <= Integer.MAX_VALUE);
             case NUMBER -> value == JsonNull.NULL || reducedFraction(value);
+            case ELEMENT, DATA_FILE -> value == JsonNull.NULL || value instanceof JsonString;
           };
       if (!valid) throw SolveInputs.invalid();
     }
@@ -214,11 +218,11 @@ public final class MemberDefaultObservations {
   }
 
   /// Projects presentation to the value the accessor exposes, independent of its display facts.
-  private static JsonValue effective(ScalarType type, List<String> choices, JsonObject facts) {
+  private static JsonValue effective(FallbackType type, List<String> choices, JsonObject facts) {
     var registered = facts.members().get("default");
     if (registered == null) return JsonNull.NULL;
     return switch (type) {
-      case INTEGER -> registered;
+      case INTEGER, ELEMENT, DATA_FILE -> registered;
       case CHOICE -> new JsonInteger(choices.indexOf(((JsonString) registered).value()));
       case NUMBER -> {
         var fraction = Numbers.reduced(((JsonString) registered).value()).orElseThrow();

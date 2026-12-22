@@ -238,7 +238,7 @@ final class EditorProjection {
         .forEach(element -> {
           var members = new TreeMap<String, String>(CodePointOrder.INSTANCE);
           element
-              .members()
+              .effective()
               .forEach((name, value) -> {
                 if (value instanceof Site.MemberValue.DataFileValue file) {
                   members.put(name, file.path());

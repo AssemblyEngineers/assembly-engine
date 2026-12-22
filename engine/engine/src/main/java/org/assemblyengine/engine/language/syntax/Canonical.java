@@ -113,6 +113,12 @@ public final class Canonical {
     return out.toString();
   }
 
+  /// The text [#memberText(Member)] gives a member whose value is a word, so that a digest covers a
+  /// default element as it covers one a design writes.
+  public static String wordText(String name, String word) {
+    return INDENT + name + " = " + word + "\n";
+  }
+
   /// The value as written for a member in a top-level block, without its final line feed.
   public static String valueText(Member member) {
     var out = new StringBuilder();
