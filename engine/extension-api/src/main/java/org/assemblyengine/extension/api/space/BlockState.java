@@ -30,6 +30,27 @@ public record BlockState(String block, Map<String, String> properties) {
     properties = Collections.unmodifiableSortedMap(new TreeMap<>(ordered));
   }
 
+  /// What the state gives a property, or the given value when it does not set that property. This
+  /// is how a component reads one property, since the classes it may name give it no way to look
+  /// one up in [#properties()].
+  ///
+  /// A state a lowerer builds holds only the properties it sets, so a property it leaves to the
+  /// block's default gives `otherwise`. A state read from a plan or a snapshot holds the properties
+  /// recorded there.
+  ///
+  /// A component that calls this declares extension API 0.5.24 or later.
+  ///
+  /// @param name the property's name
+  /// @param otherwise the value to give when the state does not set the property
+  /// @return the property's value, or `otherwise`
+  /// @throws NullPointerException when the name or `otherwise` is null
+  public String property(String name, String otherwise) {
+    Objects.requireNonNull(name, "a property needs a name");
+    Objects.requireNonNull(otherwise, "a property needs a value");
+
+    return properties.getOrDefault(name, otherwise);
+  }
+
   /// Orders strings by code point, as the rest of the engine orders names. `String.compareTo`
   /// orders by UTF-16 code unit, which puts a supplementary character before U+FF61. This module
   /// requires no other, so it cannot share the engine's comparator.

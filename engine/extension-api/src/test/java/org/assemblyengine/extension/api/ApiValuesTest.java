@@ -916,6 +916,24 @@ class ApiValuesTest {
   }
 
   @Test
+  void aBlockStateGivesAPropertyItHoldsAndTheOtherValueForOneItDoesNot() {
+    var slab = new BlockState("minecraft:oak_slab", Map.of("waterlogged", "true"));
+
+    assertEquals("true", slab.property("waterlogged", "false"));
+    assertEquals("bottom", slab.property("type", "bottom"));
+    assertEquals("", STONE.property("waterlogged", ""));
+  }
+
+  @Test
+  void aBlockStateRefusesANullPropertyNameAndANullOtherValue() {
+    var slab = new BlockState("minecraft:oak_slab", Map.of("waterlogged", "true"));
+
+    assertThrows(NullPointerException.class, () -> slab.property(null, "false"));
+    assertThrows(NullPointerException.class, () -> slab.property("waterlogged", null));
+    assertThrows(NullPointerException.class, () -> STONE.property("waterlogged", null));
+  }
+
+  @Test
   void aRationalRefusesADenominatorThatIsNotPositive() {
     assertThrows(IllegalArgumentException.class, () -> new Rational(1, 0));
     assertThrows(IllegalArgumentException.class, () -> new Rational(1, -2));

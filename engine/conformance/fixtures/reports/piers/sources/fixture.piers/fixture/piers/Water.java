@@ -5,11 +5,12 @@ import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.read.Facet;
 import org.assemblyengine.extension.api.report.Report;
 import org.assemblyengine.extension.api.report.ReportContributor;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 
-/// The report contributor of a `pier`: an object whose `water` counts the cells of water the plan
-/// replaces for the element.
+/// The report contributor of a `pier`: an object whose `water` counts the cells the plan replaces
+/// for the element that hold water.
 final class Water implements ReportContributor {
   @Override
   public Report contribute(Element element, Facet planned) {
@@ -27,7 +28,7 @@ final class Water implements ReportContributor {
         for (long x = bounds.min().x(); x <= bounds.max().x(); x++) {
           Position at = new Position(x, y, z);
 
-          if (replaced.sets(at) && replaced.content(at).block().equals("minecraft:water")) {
+          if (replaced.sets(at) && holdsWater(replaced.content(at))) {
             water++;
           }
         }
@@ -35,5 +36,11 @@ final class Water implements ReportContributor {
     }
 
     return new Report.Obj(Map.of("water", new Report.Int(water)));
+  }
+
+  /// Whether a cell holds water: as its block, or in a block that is waterlogged.
+  private static boolean holdsWater(BlockState state) {
+    return state.block().equals("minecraft:water")
+        || state.property("waterlogged", "false").equals("true");
   }
 }
