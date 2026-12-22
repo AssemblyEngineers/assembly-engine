@@ -341,8 +341,12 @@ class CarriedSpansPlanTest {
   // The uncarried spans of a design with no span over no cell, which must be the same over the
   // plain world and once the plan is applied to it.
   private static List<String> beforeAndAfter(Map<String, List<Form>> forms) {
-    CellPlanner.Planned before = World.PLAIN.plan(forms);
-    CellPlanner.Planned after = World.PLAIN.after(before).plan(forms);
+    return beforeAndAfter(World.PLAIN, forms);
+  }
+
+  private static List<String> beforeAndAfter(World world, Map<String, List<Form>> forms) {
+    CellPlanner.Planned before = world.plan(forms);
+    CellPlanner.Planned after = world.after(before).plan(forms);
 
     assertNotEquals(List.of(), before.cells());
     assertEquals(List.of(), empty(before));
@@ -574,8 +578,76 @@ class CarriedSpansPlanTest {
     var lowered = assertInstanceOf(Lowered.Composed.class, deck(World.PLAIN, guard));
 
     assertEquals(
-        new Lowered.GuardedFill(false, true, List.of(new Lowered.Guard(skipped, "minecraft:dirt"))),
+        new Lowered.GuardedFill(
+            false,
+            true,
+            List.of(new Lowered.Guard(skipped, "minecraft:dirt", Lowered.Standing.STRUCTURE))),
         lowered.guardedFill());
+  }
+
+  // An envelope guard of dirt, which fills air.
+  private static Form shellGuard(Box box) {
+    return new Form.GuardedSolid(box, DIRT_SHELL, List.of("minecraft:air"));
+  }
+
+  // The deck beside a `pier` that is a guard of envelope dirt and carries it, and a `wall` of the
+  // part in the pier's cell.
+  private static Map<String, List<Form>> besideAWall(Part part) {
+    return Map.of(
+        "deck",
+        List.of(DECK_CELLS, DECK_SPAN),
+        "pier",
+        List.of(shellGuard(pierCell(1)), CARRIES),
+        "wall",
+        List.of(new Form.Solid(pierCell(1), part)));
+  }
+
+  @Test
+  void aSpanCellSetAboveItsGuardsStandingIsNotAskedBeforeOrAfterItsBlocksStand() {
+    // Another element's body of the same dirt stands over two cells of the deck's envelope.
+    var lane = List.<Form>of(new Form.Solid(box(3, 1, 0, 4, 1, 0), DIRT));
+    var deck = List.of(shellGuard(box(2, 1, 0, 5, 1, 0)), DECK_SPAN);
+
+    assertEquals(
+        List.of("deck the middle [2, 5]"), beforeAndAfter(Map.of("deck", deck, "lane", lane)));
+  }
+
+  @Test
+  void aGuardedCarrierWhoseCellStandsAboveItCarriesNeitherBeforeNorAfterItsBlocksStand() {
+    assertEquals(OPEN, beforeAndAfter(besideAWall(DIRT)));
+  }
+
+  @Test
+  void aGuardedCarrierWhoseCellStandsLevelWithItCarriesBeforeAndAfterItsBlocksStand() {
+    assertEquals(List.of(), beforeAndAfter(besideAWall(DIRT_SHELL)));
+  }
+
+  // The world with a `cells` element of dirt over the box.
+  private static World withDirt(Box box) {
+    var slab =
+        new Site.Element("slab", new Place.Position("slab.ae", 1, 7), box, "minecraft:dirt", false);
+
+    return new World(BOUNDS, List.of(slab), Map.of(), PlanData.registry());
+  }
+
+  @Test
+  void aSpanCellThatACellsElementSetsAboveItsGuardIsNotAsked() {
+    var deck = Map.of("deck", List.of(shellGuard(box(2, 1, 0, 5, 1, 0)), DECK_SPAN));
+
+    assertEquals(
+        List.of("deck the middle [2, 5]"), beforeAndAfter(withDirt(box(3, 1, 0, 4, 1, 0)), deck));
+  }
+
+  @Test
+  void aGuardedCarrierWhoseCellACellsElementSetsAboveItDoesNotCarry() {
+    var forms =
+        Map.of(
+            "deck",
+            List.of(DECK_CELLS, DECK_SPAN),
+            "pier",
+            List.of(shellGuard(pierCell(1)), CARRIES));
+
+    assertEquals(OPEN, beforeAndAfter(withDirt(pierCell(1)), forms));
   }
 
   @Test

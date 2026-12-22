@@ -156,7 +156,7 @@ final class Resolver {
   }
 
   /// The standing of a part, including unowned air of an `EARTH` part.
-  private static Standing standing(Part part) {
+  static Standing standing(Part part) {
     return switch (part.role().spatialClass()) {
       case EARTH -> {
         if (part.content().block().equals(AIR)) {

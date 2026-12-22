@@ -65,26 +65,32 @@ final class SettingElements {
   /// What the design sets a cell to, before its own prediction, when it is a set cell, or none. A
   /// cell several elements set is set to its source's content, and a conflict sets none.
   Optional<Content> contentAt(Position at) {
+    return setterAt(at).map(Composition.Setter::content);
+  }
+
+  /// Who sets a cell and how: its one setter, or the source of a cell several elements set. A cell
+  /// in conflict has neither.
+  private Optional<Composition.Setter> setterAt(Position at) {
     var cell = new Box(at, at);
 
     switch (composition.shared().get(at)) {
       case Outcome.Won won -> {
         if (names.contains(won.source().name())) {
-          return Optional.of(won.source().content());
+          return Optional.of(won.source());
         }
       }
       case Outcome.Conflict _ -> {}
       case null -> {
         for (Site.Element element : cellsElements) {
           if (Boxes.contains(element.box(), cell)) {
-            return Optional.of(composition.block(element).at(element.box().min().y(), at.y()));
+            return Optional.of(composition.setter(element, at));
           }
         }
 
         for (Lowered.Composed element : extensions) {
           Lowered.SetCell set = element.cells().get(at);
           if (set != null) {
-            return Optional.of(composition.composed(set));
+            return Optional.of(composition.setter(element.element().name(), set));
           }
         }
       }
@@ -123,19 +129,22 @@ final class SettingElements {
     return element.cells().entrySet().stream()
             .anyMatch(set -> holds(element, set.getKey(), set.getValue().block(), held))
         || element.guardedFill().guards().stream()
-            .anyMatch(guard ->
-                Boxes.cells(guard.box()).anyMatch(at -> leaves(element, at, guard.block())));
+            .anyMatch(guard -> Boxes.cells(guard.box()).anyMatch(at -> leaves(element, at, guard)));
   }
 
-  /// Whether the element has a cell of the box of a guarded solid of the block because the solid
-  /// leaves it as it stands: none of the element's cells, set to no other block and in no conflict.
-  /// A solid of air leaves none. The cells a plan filled answer this the same once it is applied,
-  /// when the guard skips them.
-  boolean leaves(Lowered.Composed element, Position at, String block) {
-    return !block.equals(AIR)
+  /// Whether the element has a cell of a guarded solid's box because the solid leaves it as it
+  /// stands: none of the element's cells, set to no other block, at no standing above the solid's
+  /// part and in no conflict. A solid of air leaves none. So a cell that would take the fill from
+  /// the solid's element before a plan is applied is not the element's afterwards either.
+  boolean leaves(Lowered.Composed element, Position at, Lowered.Guard guard) {
+    return !guard.block().equals(AIR)
         && !element.cells().containsKey(at)
         && !(composition.shared().get(at) instanceof Outcome.Conflict)
-        && contentAt(at).map(content -> content.block().equals(block)).orElse(true);
+        && setterAt(at)
+            .map(setter ->
+                setter.content().block().equals(guard.block())
+                    && setter.standing().compareTo(guard.standing()) <= 0)
+            .orElse(true);
   }
 
   /// Whether the cell holds, once the elements are composed, the block the element sets it to,

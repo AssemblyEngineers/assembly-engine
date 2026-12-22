@@ -98,8 +98,8 @@ public sealed interface Lowered permits Lowered.Unresolved, Lowered.Composed {
     }
   }
 
-  /// The box of a retained guarded solid and the block it fills with.
-  record Guard(Box box, String block) {}
+  /// The box of a retained guarded solid, the block it fills with and the standing of its part.
+  record Guard(Box box, String block, Standing standing) {}
 
   /// What the retained guarded fills found: uncaptured content, a known block they left as it
   /// stands, and their boxes. No position is kept, since a cell of a guard's box that the element's

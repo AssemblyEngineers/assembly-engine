@@ -137,7 +137,7 @@ final class SpanFindings {
     List<Box> spans = element.carrying().spans().stream().map(Form.Span::box).toList();
     for (Lowered.Guard guard : element.guardedFill().guards()) {
       Boxes.cells(guard.box(), spans)
-          .filter(at -> setting.leaves(element, at, guard.block()))
+          .filter(at -> setting.leaves(element, at, guard))
           .forEach(has::add);
     }
 
