@@ -39,7 +39,8 @@ files too, as a store a fetch made does, so the lock
 a plan takes creates no file there.
 Every case that plans uses the `one-box` site of the plan directory fixtures, but `planned-payload`,
 which uses their `chest-payload` site, `planned-released-extension`, `planned-data-file`,
-`planned-data-file-changed`, `planned-data-file-unnamed`, `planned-claim`,
+`planned-data-file-changed`, `planned-data-file-unnamed`, `planned-kit`, `refused-kit`,
+`refused-kit-unbound`, `planned-claim`,
 `planned-released-claim`, `planned-released-claimed`, `blocking-claimed`, `blocking-claimed-merge` and `doorway-ground-read`, which use the base site of the lowering fixtures,
 `blocking-lone-half` and `blocking-lone-half-shifted`, which use their
 `tall-grass-stacked` site, `blocking-cells-invalid-state`, `blocking-lone-half-properties` and `door-half-cut`, which
@@ -201,6 +202,9 @@ Cases with blocking findings include:
 | `planned-data-file-unnamed` | The same design over changed and added files that no member names: the plan id is `planned-data-file`'s (`R-LANG-130`, `R-LOWER-372`) |
 | `planned-solved-over-file` | An element of the component `fixture.looks` names a raw data file `look` and a solved file whose payload starts with that file's digest. Its lowerer compares the two with `dataFileDigest` and no hash of its own, and they agree, so the plan is written and does not block (`R-DIGEST-20`, `R-DIGEST-23`) |
 | `refused-solved-over-file` | The same site with one byte of the `look` file changed: the lowerer refuses with `stale_solution`, so the element is `AE3005` `stale`, the run is refused and nothing is written (`R-DIGEST-20`) |
+| `planned-kit` | A kit without a finding that a `reader` element names is planned as any data file is, and a kit with findings that no member names is not read (`R-KIT-22`) |
+| `refused-kit` | A kit with findings that two elements name: the run is refused with the kit's findings, each once and in the kit, and `AE2340` `unreadable_kit` at each member that names it (`R-KIT-22`, `R-KIT-23`) |
+| `refused-kit-unbound` | A finding of binding stops the compile before the kits are read (`R-KIT-24`) |
 | `planned-claim` | A `piece` element of the lowering fixtures' base site whose scoped overlay under `shapes:glaze` sets a cell where the index fixture `merged-claim` holds a live record of an element the site no longer has under `core:base` has no finding: the claim retains the record of another role (`R-INDEX-180`) and the plan releases the element (`R-INDEX-190`); the plan is written with its write cell and does not block |
 | `planned-released-claim` | The same element, at a cell where the index also holds a live record of a removed element under `shapes:glaze`, the claim's own role, has no finding either: both elements are released (`R-INDEX-190`, `R-INDEX-180`), so the plan is written and does not block |
 | `blocking-claimed` | A scoped surface under `shapes:surface` at that cell, which holds the active claim of `shapes:glaze`, is `AE5001` `claimed`, since the claim retains the records of both other roles (`R-INDEX-179`, `R-INDEX-181`) and the element that holds the active claim, `paint`, is one the site still has (a `cells` element the case's `site/` adds), so the plan does not release it; the plan is written without cells and blocks |
