@@ -378,6 +378,19 @@ public final class SiteDirectory {
       bytes = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(bytes));
       solved = List.copyOf(solved);
     }
+
+    /// The capture with proposed solved files standing in place of those on disk.
+    ///
+    /// @param proposed the bytes of each proposed file, by its path under the site
+    public Data with(Map<String, byte[]> proposed) {
+      if (proposed.isEmpty()) return this;
+      var merged = new LinkedHashMap<>(bytes);
+      merged.putAll(proposed);
+      var entries = new TreeMap<String, SolvedFiles.Entry>(CodePointOrder.INSTANCE);
+      solved.forEach(entry -> entries.put(entry.path(), entry));
+      proposed.keySet().forEach(path -> entries.put(path, new SolvedFiles.Entry(path, true, "")));
+      return new Data(merged, List.copyOf(entries.values()));
+    }
   }
 
   /// Captures regular data files other than private stores under the site and locked libraries,

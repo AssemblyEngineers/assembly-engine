@@ -184,8 +184,9 @@ final class StaleSchedule {
     return new Selection(List.of(), Optional.of(finding));
   }
 
-  /// The elements the compile reports as pending whose kind declares a solved member.
-  private static Set<String> toSolve(
+  /// The elements the compile reports as pending whose kind declares a solved member, in code point
+  /// order.
+  static Set<String> toSolve(
       List<Finding> blocking, List<EditorResult.Element> elements, EditorResult.Metadata metadata) {
     var solvable = new TreeSet<String>(CodePointOrder.INSTANCE);
     for (var element : elements) {

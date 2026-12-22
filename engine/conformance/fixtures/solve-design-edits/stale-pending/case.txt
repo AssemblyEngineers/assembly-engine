@@ -1,0 +1,1 @@
+A run solves `alley` and then `trunk`, whose solver adds a protection that does not allow `alley` and a road of its own. The last event lists both as pending, and a second run solves them. Verifies `R-SOLVEEDIT-18`.

@@ -1,0 +1,21 @@
+carried bridge {
+  on = trunk
+}
+
+road trunk {
+  width = 5
+}
+
+protection wall {
+  box = { min = [0, 70, 0] max = [3, 72, 3] }
+  allows = [trunk]
+}
+
+post spur {
+  height = 2
+}
+
+protection deck {
+  box = { min = [4, 70, 4] max = [5, 71, 5] }
+  allows = [bridge]
+}

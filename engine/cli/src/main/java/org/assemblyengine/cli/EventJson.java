@@ -103,7 +103,7 @@ final class EventJson {
               refused.result().<JsonValue>map(value -> value).orElse(JsonNull.NULL));
       case Event.StaleSolveStarted _ -> started("solve", "stale", JsonBoolean.TRUE);
       case Event.StaleSolveJob job -> staleSolveJob(job);
-      case Event.StaleSolveFinished finished -> staleSolveFinished(finished.review());
+      case Event.StaleSolveFinished finished -> staleSolveFinished(finished);
       case Event.StaleSolveRefused refused ->
           solveRefused(
               findings(refused.findings()),
@@ -424,17 +424,22 @@ final class EventJson {
             "solver", text(job.solver())));
   }
 
-  /// The review set retains the order in which its jobs ran.
-  private static JsonValue staleSolveFinished(List<Event.StaleSolveFinished.Reviewed> review) {
-    return object(
-        Map.of(
-            "event",
-            text("finished"),
-            "review",
-            new JsonArray(
-                review.stream()
-                    .<JsonValue>map(Event.StaleSolveFinished.Reviewed::result)
-                    .toList())));
+  /// The review set retains the order in which its jobs ran. The pending elements are given only
+  /// when there are some.
+  private static JsonValue staleSolveFinished(Event.StaleSolveFinished finished) {
+    var members = new LinkedHashMap<String, JsonValue>();
+    members.put("event", text("finished"));
+    members.put(
+        "review",
+        new JsonArray(
+            finished.review().stream()
+                .<JsonValue>map(Event.StaleSolveFinished.Reviewed::result)
+                .toList()));
+    if (!finished.pending().isEmpty()) {
+      var names = finished.pending().stream().map(EventJson::text).toList();
+      members.put("pending", new JsonArray(names));
+    }
+    return object(members);
   }
 
   /// Both solve modes expose a retained result on refusal, or null when no result was saved.

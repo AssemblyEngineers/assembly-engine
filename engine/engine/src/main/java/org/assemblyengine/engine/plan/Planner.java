@@ -101,6 +101,7 @@ public final class Planner {
   private final String engineBuild;
   private final ComponentRegistry.Session editorComponents;
   private final SnapshotCache editorSnapshots;
+  private Map<String, byte[]> proposed = Map.of();
 
   /// A planner for the site directory, run by the engine build `engineBuild`
   /// ([EngineBuild#current]).
@@ -124,6 +125,21 @@ public final class Planner {
     this.engineBuild = engineBuild;
     this.editorComponents = editorComponents;
     this.editorSnapshots = editorSnapshots;
+  }
+
+  /// Has editor compiles read these solved files in place of those on disk, as the site would hold
+  /// them once proposals are accepted.
+  public Planner proposing(Map<String, byte[]> solved) {
+    proposed = Map.copyOf(solved);
+    return this;
+  }
+
+  /// The designs and data files of an editor compile, with the text of each open kit and any
+  /// proposed solved files in place of those on disk.
+  private SiteDirectory.Opened editorSources(List<String> libraries, Map<String, byte[]> buffers)
+      throws EngineIoException {
+    var opened = SiteDirectory.captureOpen(site, libraries, buffers);
+    return new SiteDirectory.Opened(opened.designs(), opened.data().with(proposed));
   }
 
   /// Plans the site against the stored snapshot and the stored registry dump the prefixes name,
@@ -437,7 +453,7 @@ public final class Planner {
     var findings = new ArrayList<Finding>(before.findings());
     Kinds kinds = components.kinds();
     List<String> libraries = List.copyOf(kinds.libraries().keySet());
-    var opened = SiteDirectory.captureOpen(site, libraries, buffers);
+    var opened = editorSources(libraries, buffers);
     SiteDirectory.Capture designs = opened.designs();
     var capture = opened.data();
     var data = capture.bytes();
@@ -612,7 +628,7 @@ public final class Planner {
     Kinds kinds = compiling.components().kinds();
     List<String> libraries = List.copyOf(kinds.libraries().keySet());
     if (compiling.mode() == CompileMode.EDITOR) {
-      var opened = SiteDirectory.captureOpen(site, libraries, compiling.buffers());
+      var opened = editorSources(libraries, compiling.buffers());
       return compile(compiling, opened.designs(), opened.data());
     }
     SiteDirectory.Capture designs =
