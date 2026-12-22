@@ -22,10 +22,10 @@ public final class KitGrids {
   private KitGrids() {}
 
   /// Gives the kit a text reads as, or its findings in the order of their places. With no registry,
-  /// no block is unlisted and no state invalid.
+  /// no block is unlisted or undescribed and no state invalid, so the block packs have no say.
   public static KitRead read(String text) {
     byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
-    return switch (KitReader.read(PATH, bytes, null)) {
+    return switch (KitReader.read(PATH, bytes, null, null)) {
       case Outcome.Done<Kit> done ->
           new KitRead(Optional.of(KitJson.of(done.value())), found(bytes, List.of()));
       case Outcome.Refused<Kit> refused ->

@@ -31,20 +31,15 @@ public final class KitReader {
   private KitReader() {}
 
   /// Gives the kit a file holds, or its findings by line, then column, then code, cause and name.
-  /// The same bytes and registry give the same result.
+  /// The same bytes, registry and families give the same result. The families are always passed, so
+  /// that a caller that judges a kit for a person cannot leave them out by accident.
   ///
   /// @param path where the file is, relative to the site, which its findings are placed in
   /// @param registry the dump its blocks are judged against; with none, no block is unlisted and no
   ///   state invalid
-  public static Outcome<Kit> read(String path, byte[] bytes, @Nullable Registry registry) {
-    return read(path, bytes, registry, null);
-  }
-
-  /// Reads the kit as [#read(String, byte[], Registry)] does, and finds as well each block whose
-  /// sides or shape follow its neighbors in a way that no family describes.
-  ///
-  /// @param families what the locked block packs declare; with none, or with no registry, no block
-  ///   is undescribed
+  /// @param families what the locked block packs declare, which finds each block whose sides or
+  ///   shape follow its neighbors in a way that no family describes; with none, or with no
+  ///   registry, no block is undescribed
   public static Outcome<Kit> read(
       String path,
       byte[] bytes,

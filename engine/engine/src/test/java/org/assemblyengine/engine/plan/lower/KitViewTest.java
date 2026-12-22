@@ -459,7 +459,7 @@ class KitViewTest {
   }
 
   private static Kit read(String text) {
-    var read = KitReader.read("kit.aekit", text.getBytes(StandardCharsets.UTF_8), null);
+    var read = KitReader.read("kit.aekit", text.getBytes(StandardCharsets.UTF_8), null, null);
     return (Kit) assertInstanceOf(Outcome.Done.class, read, read::toString).value();
   }
 

@@ -16,6 +16,7 @@ import org.assemblyengine.engine.kit.Kit;
 import org.assemblyengine.engine.kit.KitReader;
 import org.assemblyengine.engine.language.Formatter;
 import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.plan.core.FamilyDeclarations;
 import org.assemblyengine.engine.registry.LockedLibraries;
 import org.assemblyengine.sync.protocol.Registry;
 import org.jspecify.annotations.Nullable;
@@ -34,19 +35,22 @@ final class OpenKits {
   /// @param captured the data bytes the compile captured, with the open kits in them, none when it
   ///   stopped before it read any
   /// @param registry the dump the compile judged blocks against, or null for a compile with none
+  /// @param families what the block packs the compile loaded declare, or null when it loaded none
+  ///   because its lock does not load
   static EditorResult read(
       Path site,
       EditorResult result,
       Map<String, byte[]> buffers,
       Map<String, byte[]> captured,
-      @Nullable Registry registry)
+      @Nullable Registry registry,
+      @Nullable FamilyDeclarations families)
       throws EngineIoException {
     Map<String, byte[]> open = texts(site, buffers, captured);
     if (open.isEmpty()) return result;
 
     var found = new ArrayList<Finding>();
     open.forEach((path, bytes) -> {
-      if (KitReader.read(path, bytes, registry) instanceof Outcome.Refused<Kit> refused) {
+      if (KitReader.read(path, bytes, registry, families) instanceof Outcome.Refused<Kit> refused) {
         found.addAll(refused.findings());
       }
     });

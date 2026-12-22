@@ -265,7 +265,9 @@ public final class CapturedPhysics {
         registry = parse.get();
         parsed = true;
       }
-      return switch (KitReader.read(path, bytes, registry)) {
+      // No families: a solver or a tool gets a kit only of a bound site, so the compile has
+      // already judged these bytes against them, and they add findings without changing a kit.
+      return switch (KitReader.read(path, bytes, registry, null)) {
         case Outcome.Done<Kit> done -> Optional.of(new KitView(done.value(), registry, turning));
         case Outcome.Refused<Kit> _ -> Optional.empty();
       };

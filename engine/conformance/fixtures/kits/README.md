@@ -129,8 +129,9 @@ sides or shape follow its neighbors in a way that no pack describes is `AE2601`
 `undescribed_state`, unless the string writes those properties out. `R-NEAR-10` to `R-NEAR-13` in
 `../neighbor-states/README.md` say which blocks those are.
 
-The registry and those families are all a kit's blocks are judged against. A block with a block entity that no locked
-block pack describes is refused with `AE5001` when a design places it, as any planned block is.
+The registry and those families are all a kit's blocks are judged against. A block with a block
+entity that no locked block pack describes is refused with `AE5001` when a design places it, as any
+planned block is.
 
 `R-KIT-13`. A kit holds no block entity data in version 1. A block that has a block entity gets its
 default payload.
@@ -258,8 +259,9 @@ which file it names, in which library, and whether it is there.
 
 `R-KIT-22`. A compile of a site reads each kit the site names: each file whose name ends in `.aekit`
 that a raw data member of a bound element names, an element of a locked library included. It reads
-the file once, however many members name it, and judges it against the registry the site is compiled
-with. A kit that no member names is not read. A kit without a finding changes nothing about the
+the file once, however many members name it, and judges it as `R-KIT-12` does, against the registry
+the site is compiled with and the families of the site's locked block packs. A kit that no member
+names is not read. A kit without a finding changes nothing about the
 plan: the member still gives the lowerer the bytes, and `data_files` and the model hash hold the
 file as they hold any other data file.
 
@@ -364,10 +366,12 @@ saved. The lock is checked against the saved files, so an open file of a locked 
 as the editor holds it and the library is not refused for what has not been saved.
 
 `R-LSP-180`. An open kit gets every finding of its reader as diagnostics at their places in the open
-text, judged against the registry of the compile. This holds for a kit no member names, and for one
-in a site whose compile stops at an earlier stage (`R-KIT-24`), since a person who edits a kit has to
-see what is wrong with it either way. A kit that no member names refuses nothing: the site compiles
-and plans as it would with the kit closed.
+text, judged as `R-KIT-12` judges it: against the registry of the compile and the families of the
+locked block packs that the compile reads. A compile whose lock does not load reads no family, so it
+finds no block undescribed. This holds for a kit no member names, and for one in a site whose
+compile stops at an earlier stage (`R-KIT-24`), since a person who edits a kit has to see what is
+wrong with it either way. A kit that no member names refuses nothing: the site compiles and plans as
+it would with the kit closed.
 
 `R-LSP-181`. Each member that names a kit with a finding gets the diagnostic `AE2340`
 `unreadable_kit` in its design file (`R-KIT-23`), from the same compile that gives the kit its own.
