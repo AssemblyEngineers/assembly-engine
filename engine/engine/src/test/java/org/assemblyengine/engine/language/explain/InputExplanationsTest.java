@@ -16,8 +16,8 @@ import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.Explanation;
 import org.junit.jupiter.api.Test;
 
-/// The advice for an unreadable lock, a refused class scan, a component's invalid descriptor and a
-/// library that cannot be used.
+/// The advice for an unreadable lock, a refused class scan, a component's invalid descriptor, a
+/// library that cannot be used and a member that names no kit.
 class InputExplanationsTest {
   private static final EditorResult.Status NOTHING_RAN =
       new EditorResult.Status(
@@ -129,6 +129,22 @@ class InputExplanationsTest {
         cause,
         new Place.WholeFile(".ae/libraries/" + "0".repeat(64)),
         "example.roads");
+  }
+
+  @Test
+  void aPathThatNamesNoKitIsToldWhatAKitFileIsCalled() {
+    var finding =
+        new Finding.Named(
+            Code.DATA_FILE, Cause.NOT_A_KIT, new Place.Position("kits.ae", 2, 9), "kits/notes.txt");
+
+    Explanation explanation = explain(finding);
+
+    assertEquals(
+        "`kits/notes.txt` is not a kit. This member names a kit, a file under `data/` whose name"
+            + " ends in `.aekit`.",
+        explanation.summary());
+    assertEquals(
+        "Name a kit file, whose name ends in `.aekit`.", explanation.steps().getFirst().text());
   }
 
   private static Explanation explain(Finding finding) {
