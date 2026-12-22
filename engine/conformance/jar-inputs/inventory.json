@@ -2972,6 +2972,12 @@
       "reason": "Reports component source and exact descriptor"
     },
     {
+      "path": "engine/conformance/fixtures/reports/piers/site/.ae/components/95c64c119ac0743b672dcd62697d5d51f3b6099c8c0c6ffce996d9d0ea30da1d.jar",
+      "classification": "generated",
+      "sha256": "95c64c119ac0743b672dcd62697d5d51f3b6099c8c0c6ffce996d9d0ea30da1d",
+      "reason": "Component whose report counts the water cells its element replaces"
+    },
+    {
       "path": "engine/conformance/fixtures/reports/planned/site/.ae/components/55e8a376edd6be002efdf4807a381a3f53a471a2e1d58dde17ed97fd9fc56b39.jar",
       "classification": "generated",
       "sha256": "55e8a376edd6be002efdf4807a381a3f53a471a2e1d58dde17ed97fd9fc56b39",

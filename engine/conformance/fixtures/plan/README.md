@@ -77,7 +77,9 @@ whose run writes its own. The `rule-` cases use the site of the extension rule f
 same snapshot and dump, and leave its `.ae/protections.json` as it is. The `report-` cases use the
 site of the report fixtures (`engine/conformance/fixtures/reports`), whose component registers the
 report contributors they show, with the same snapshot and dump, and leave its
-`.ae/protections.json` as it is, but `report-written`, whose run writes its own.
+`.ae/protections.json` as it is, but `report-written`, whose run writes its own. The two
+`report-replaced-` cases use the `piers` site of the report fixtures instead, whose stored snapshot
+`e33c...` holds water and whose stored registry dump is `4b69...`.
 
 `ae plan` loads the components a site locks before it compiles the site,
 so the jar of a case whose load is accepted holds an
@@ -186,6 +188,8 @@ Cases with blocking findings include:
 | `report-in-plan-id` | The manifest lists the report files with the fingerprint of their bytes, so the plan id covers them (`R-LOWER-335`, `R-PLAN-6`, `R-PLAN-7`, `R-PLAN-9`) |
 | `report-throws` | A contributor that throws an `IllegalStateException` aborts the compile with no plan: an engine fault, exit status 3 (`R-LOWER-336`, `R-LOWER-337`) |
 | `report-too-large` | A report that makes its file larger than 1 MiB aborts the compile with no plan: an engine fault, exit status 3 (`R-LOWER-339`) |
+| `report-replaced-water` | A `pier` of stone over the edge of a pool, whose contributor reads the replaced cells, counts the four cells of water it replaces in `reports/piers.water.json`: the water and the air it writes are replaced, and its cells that hold stone already are not (`R-REPORT-9`, `R-REPORT-10`, `R-REPORT-11`) |
+| `report-replaced-none` | A `pier` on the bank beside the same water replaces none, and its report counts no cell (`R-REPORT-10`, `R-REPORT-11`, `R-REPORT-12`) |
 | `blocking-support-replaced` | The site of `blocking-support-removed` with an element that sets dirt in the stone instead of air: replacing the support of a block the plan does not write is `AE5004` `unwritten_dependent` as removing it is (`R-PLAN-72`); the plan is written and blocks |
 | `blocking-support-removed-adopted` | The site of `blocking-support-removed` with an element that adopts the door in place: a `confirm` cell is not written, so the element under it is still `AE5004` `unwritten_dependent` (`R-PLAN-72`); the door floats, and the element that adopts it owns it, so that element is `AE4090` `newly_floating` (`R-PLAN-122`); the plan is written and blocks |
 | `blocking-lone-half-removed` | Air in the upper cell of the snapshot's oak door and not in its lower cell would leave the lower half beside air, so the element is `AE5001` `lone_half` (`R-PLAN-70`, `R-PLAN-71`); the plan is written without cells and blocks |
