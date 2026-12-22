@@ -1,0 +1,1 @@
+A served result asked for while the job runs is judged by the design as it was asked, and one asked for later by the design as it is then. Verifies `R-SOLVEEDIT-13`.

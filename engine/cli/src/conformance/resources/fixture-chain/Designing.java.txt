@@ -24,12 +24,21 @@ import org.assemblyengine.extension.api.space.Position;
 /// - `protections` asks for the protections before anything is proposed.
 /// - `areas` asks for the peer areas before anything is proposed.
 /// - `members NAME=TEXT ...` sets members of the element.
-/// - `digest-with` records the digest the element will have with those members.
+/// - `digest-with [NAME=TEXT ...]` records the digest the element will have with those members, or
+///   with others that the line gives.
 /// - `guard NAME X,Y,Z X,Y,Z [file=PATH]` guards a box.
 /// - `remove NAME` deletes a guard.
 /// - `new COMPONENT KIND NAME [NAME=TEXT ...] [file=PATH]` adds an element.
+/// - `hold` waits, before anything is proposed, until the file `release` is there.
+///
+/// In a component, value or path, `~` stands for a space, which would split a word, and `^` for
+/// half of a surrogate pair, which a text file cannot hold. A value `nest:N` is N records, each
+/// inside the last.
 final class Designing {
   private static final Path CONTROL = Path.of(".ae/chain-control");
+  private static final String NEST = "nest:";
+  private static final int POLL_MILLIS = 10;
+  private static final int WAIT_ATTEMPTS = 6000;
   private final Solving solving;
 
   Designing(Solving solving) {
@@ -42,9 +51,12 @@ final class Designing {
     if (lines.contains("areas")) problem.otherAreas();
     Outcome outcome = solving.solve(problem, job);
     if (!(outcome instanceof Solution solution)) return outcome;
+    if (lines.contains("hold")) hold();
 
     var edits = new ArrayList<DesignEdit>();
     var members = new ArrayList<Edit>();
+    var digested = new ArrayList<Edit>();
+    boolean digest = false;
     for (String line : lines) {
       String[] words = line.split(" ", -1);
       switch (words[0]) {
@@ -62,14 +74,24 @@ final class Designing {
         case "new" ->
             edits.add(
                 new DesignEdit.NewElement(
-                    words[1], new Name(words[2]), new Name(words[3]), values(words, 4), file(words)));
-        case "protections", "areas", "digest-with" -> {}
+                    text(words[1]),
+                    new Name(words[2]),
+                    new Name(words[3]),
+                    values(words, 4),
+                    file(words)));
+        case "digest-with" -> {
+          digest = true;
+          digested.addAll(values(words, 1));
+        }
+        case "protections", "areas", "hold" -> {}
         default -> throw new IllegalArgumentException(line);
       }
     }
 
     ByteBuffer payload = solution.data();
-    if (lines.contains("digest-with")) payload = withDigest(payload, problem.digestWith(members));
+    if (digest) {
+      payload = withDigest(payload, problem.digestWith(digested.isEmpty() ? members : digested));
+    }
     return new Solution(
         solution.member(),
         payload,
@@ -87,20 +109,43 @@ final class Designing {
     return ByteBuffer.wrap(bytes);
   }
 
-  /// The member values among the words. A `~` stands for a space, which would split a value.
+  private static void hold() {
+    try {
+      Files.createFile(CONTROL.resolve("holding"));
+      for (int attempt = 0; attempt < WAIT_ATTEMPTS; attempt++) {
+        if (Files.exists(CONTROL.resolve("release"))) return;
+        Thread.sleep(POLL_MILLIS);
+      }
+      throw new IllegalStateException("nothing released the solver");
+    } catch (IOException failure) {
+      throw new UncheckedIOException(failure);
+    } catch (InterruptedException failure) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(failure);
+    }
+  }
+
   private static List<Edit> values(String[] words, int from) {
     var values = new ArrayList<Edit>();
     for (int index = from; index < words.length; index++) {
       if (words[index].startsWith("file=")) continue;
       String[] parts = words[index].split("=", 2);
-      values.add(new Edit(new Name(parts[0]), parts[1].replace('~', ' ')));
+      values.add(new Edit(new Name(parts[0]), text(parts[1])));
     }
     return values;
   }
 
+  private static String text(String word) {
+    if (word.startsWith(NEST)) {
+      int levels = Integer.parseInt(word.substring(NEST.length()));
+      return "{ a = ".repeat(levels) + "1" + " }".repeat(levels);
+    }
+    return word.replace('~', ' ').replace('^', Character.MIN_HIGH_SURROGATE);
+  }
+
   private static Optional<String> file(String[] words) {
     for (String word : words) {
-      if (word.startsWith("file=")) return Optional.of(word.substring("file=".length()));
+      if (word.startsWith("file=")) return Optional.of(text(word.substring("file=".length())));
     }
     return Optional.empty();
   }

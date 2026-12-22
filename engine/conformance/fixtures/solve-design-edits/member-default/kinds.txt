@@ -1,0 +1,8 @@
+kind post
+member height INTEGER required
+kind road
+member width INTEGER required
+member style ELEMENT optional default:plain
+member trim ELEMENT optional default:other
+solved solved
+designs

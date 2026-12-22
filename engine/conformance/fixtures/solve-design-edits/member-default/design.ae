@@ -1,0 +1,11 @@
+post other {
+  height = 2
+}
+
+post plain {
+  height = 1
+}
+
+road trunk {
+  width = 5
+}

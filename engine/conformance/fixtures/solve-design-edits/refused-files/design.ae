@@ -1,0 +1,47 @@
+road below {
+  width = 5
+}
+
+road capital {
+  width = 5
+}
+
+road folder {
+  width = 5
+}
+
+road limit {
+  width = 5
+}
+
+road long {
+  width = 5
+}
+
+road nested {
+  width = 5
+}
+
+road nesting {
+  width = 5
+}
+
+road pair {
+  width = 5
+}
+
+road sharp {
+  width = 5
+}
+
+road sharper {
+  width = 5
+}
+
+road under {
+  width = 5
+}
+
+road wide {
+  width = 5
+}

@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -40,6 +41,8 @@ final class StaleComponents {
 
   private static final String PEER_AREA = "PEER_AREA";
 
+  private static final String DEFAULT = "default:";
+
   private static final String ANNOUNCEMENT =
       """
         private static void announce(String stage) {
@@ -61,8 +64,9 @@ final class StaleComponents {
     return "fixture.chain." + id.replace('.', '_');
   }
 
-  /// One member of a kind, with its type name and whether the design must give it.
-  private record Member(String name, String type, boolean required) {}
+  /// One member of a kind, with its type name, whether the design must give it, and the element
+  /// that stands for it when the design does not.
+  private record Member(String name, String type, boolean required, Optional<String> standing) {}
 
   /// One kind: its members, the members it reads the digest of, and its solved member if any.
   private record Kind(String name, List<Member> members, List<String> reads, String solved) {}
@@ -145,9 +149,15 @@ final class StaleComponents {
           solved = null;
         }
         case "member" -> {
-          // A fifth word marks a box as a peer area, which the type name alone cannot say.
-          String type = words.length > 4 && words[4].equals("peer") ? PEER_AREA : words[2];
-          members.add(new Member(words[1], type, words[3].equals("required")));
+          // A fifth word marks a box as a peer area, which the type name alone cannot say, or gives
+          // the element that stands for the member, as `default:NAME`.
+          String fifth = words.length > 4 ? words[4] : "";
+          String type = fifth.equals("peer") ? PEER_AREA : words[2];
+          Optional<String> standing =
+              fifth.startsWith(DEFAULT)
+                  ? Optional.of(fifth.substring(DEFAULT.length()))
+                  : Optional.empty();
+          members.add(new Member(words[1], type, words[3].equals("required"), standing));
         }
         case "read" -> reads.add(words[1]);
         case "solved" -> solved = words[1];
@@ -182,7 +192,9 @@ final class StaleComponents {
           .append(String.join(", ", reads))
           .append("), new L")
           .append(index)
-          .append("()));\n");
+          .append("())")
+          .append(presentation(kind))
+          .append(");\n");
       lowerers.append(lowerer(index, kind, refusal));
       index++;
     }
@@ -210,6 +222,28 @@ final class StaleComponents {
     %s}
     """
         .formatted(pack, registrations, lowerers);
+  }
+
+  /// What registers the default elements of a kind, or nothing when no member declares one, so that
+  /// a jar asked for none stays the same bytes.
+  private static String presentation(Kind kind) {
+    var facts = new ArrayList<String>();
+    for (Member member : kind.members()) {
+      member
+          .standing()
+          .ifPresent(element ->
+              facts.add(
+                  declaration(member)
+                      + ".withPresentation(org.assemblyengine.extension.api.MemberPresentation"
+                      + ".builder().defaultElement(new Name(\""
+                      + element
+                      + "\")).build())"));
+    }
+    return facts.isEmpty()
+        ? ""
+        : ".withPresentation(new org.assemblyengine.extension.api.MemberPresentation.Kind(List.of("
+            + String.join(", ", facts)
+            + "), List.of()))";
   }
 
   private static String declaration(Member member) {

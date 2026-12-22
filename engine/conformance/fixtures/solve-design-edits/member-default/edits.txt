@@ -1,0 +1,6 @@
+kerb members width=7
+kerb digest-with
+lane members style=other
+lane digest-with
+trunk members width=7
+trunk digest-with
