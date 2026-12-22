@@ -687,6 +687,15 @@ class PlanReaderTest {
   }
 
   @Test
+  void acceptsAnEntryForEachOfAnElementsFindingsOfAnUncarriedSpan() throws IOException {
+    // An element has a finding for each label, so two entries can have one element and code.
+    String entry = downgrade("floor", "AE4173", "r");
+    String id = reseal("downgrades.json", "{\"downgrades\":[" + entry + "," + entry + "]}");
+
+    assertInstanceOf(PlanReading.Accepted.class, read(id));
+  }
+
+  @Test
   void refusesDowngradesThatBreakTheSchemaOrItsOrderAtTheSchemaStage() throws IOException {
     String entry = downgrade("floor", "AE4171", "r");
     for (String downgrades :

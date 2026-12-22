@@ -826,6 +826,15 @@
       ],
       "compiler": "release25"
     },
+    "carried-spans/engine/fixture.spans": {
+      "sources": [
+        "engine/conformance/fixtures/carried-spans/components/fixture.spans"
+      ],
+      "classpath": [
+        "extension-api"
+      ],
+      "compiler": "release25"
+    },
     "components/conditions-declared/engine/fixture.conditions_declared": {
       "sources": [
         "engine/conformance/fixtures/components/conditions-declared/sources/fixture.conditions_declared"
@@ -24205,6 +24214,104 @@
       ],
       "comment": ""
     },
+    "plan/span-carried/fixture.spans/088bbb4548cd": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/carried-spans/fixture.spans/component.json"
+          },
+          "metadata": {
+            "madeBy": 10,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/spans/Bridge.class",
+          "data": {
+            "class": {
+              "unit": "carried-spans/engine/fixture.spans",
+              "path": "fixture/spans/Bridge.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 10,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/spans/Deck.class",
+          "data": {
+            "class": {
+              "unit": "carried-spans/engine/fixture.spans",
+              "path": "fixture/spans/Deck.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 10,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/spans/Entry.class",
+          "data": {
+            "class": {
+              "unit": "carried-spans/engine/fixture.spans",
+              "path": "fixture/spans/Entry.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 10,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        }
+      ],
+      "comment": ""
+    },
     "lsp/local-names-rename/fixture.names/3b0937721a12": {
       "entries": [
         {
@@ -31013,6 +31120,24 @@
       "case": "lowering/unsettled-unread",
       "archive": "lowering/unsettled-unread/fixture.shapes/be4fc660b85b",
       "sha256": "be4fc660b85b58567fc622aeca47780e4ffa3923df2a660fc7e4e4e23d650c49"
+    },
+    {
+      "path": "plan/downgrade-span/site/.ae/components/088bbb4548cdcf007eaa48ac740aefa295f48af17d8c6dcff7caad6f843e5205.jar",
+      "case": "plan/downgrade-span",
+      "archive": "plan/span-carried/fixture.spans/088bbb4548cd",
+      "sha256": "088bbb4548cdcf007eaa48ac740aefa295f48af17d8c6dcff7caad6f843e5205"
+    },
+    {
+      "path": "plan/span-carried/site/.ae/components/088bbb4548cdcf007eaa48ac740aefa295f48af17d8c6dcff7caad6f843e5205.jar",
+      "case": "plan/span-carried",
+      "archive": "plan/span-carried/fixture.spans/088bbb4548cd",
+      "sha256": "088bbb4548cdcf007eaa48ac740aefa295f48af17d8c6dcff7caad6f843e5205"
+    },
+    {
+      "path": "plan/span-uncarried/site/.ae/components/088bbb4548cdcf007eaa48ac740aefa295f48af17d8c6dcff7caad6f843e5205.jar",
+      "case": "plan/span-uncarried",
+      "archive": "plan/span-carried/fixture.spans/088bbb4548cd",
+      "sha256": "088bbb4548cdcf007eaa48ac740aefa295f48af17d8c6dcff7caad6f843e5205"
     },
     {
       "path": "lsp/local-names-rename/site/.ae/components/3b0937721a126cfc83b693100163c6d2fb657ed2a20c5b545313accec0a942ba.jar",

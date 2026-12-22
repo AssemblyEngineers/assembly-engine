@@ -14,8 +14,8 @@ import org.assemblyengine.world.physics.GroundScan;
 
 /// The cells the forms of one element set as its lowerer returned them: before the parts under a
 /// role the element's `owns` block does not list are dropped, before the site's bounds clip them,
-/// and counting a cell the element loses to another element. A `Mark`, a `Feature` and a `Terminal`
-/// set none.
+/// and counting a cell the element loses to another element. A `Mark`, a `Feature`, a `Terminal`, a
+/// `Span` and a `Carrier` set none.
 ///
 /// It answers for one cell at a time instead of listing the cells, since a form may reach far
 /// outside the bounds, where a lowering visits no cell.
@@ -53,6 +53,29 @@ final class FormedCells {
     return indeterminate ? Membership.INDETERMINATE : Membership.UNSET;
   }
 
+  /// Whether the forms set a cell of the box, asked cell by cell up to the first one they set.
+  boolean holds(Box box) {
+    // Each loop ends at its last value itself, which can be the greatest a `long` holds.
+    for (long y = box.min().y(); ; y++) {
+      for (long z = box.min().z(); ; z++) {
+        for (long x = box.min().x(); ; x++) {
+          if (membership(new Position(x, y, z)) == Membership.SET) {
+            return true;
+          }
+          if (x == box.max().x()) {
+            break;
+          }
+        }
+        if (z == box.max().z()) {
+          break;
+        }
+      }
+      if (y == box.max().y()) {
+        return false;
+      }
+    }
+  }
+
   /// A guard cannot tell whether it fills an uncaptured cell or one in a refused box.
   private Membership guarded(Form.GuardedSolid solid, Position cell) {
     if (!in(solid.box(), cell)) {
@@ -84,7 +107,8 @@ final class FormedCells {
               : Membership.UNSET;
       case Form.Removal removal ->
           in(removal.box(), cell) && cleared(removal, cell) ? Membership.SET : Membership.UNSET;
-      case Form.Mark _, Form.Feature _, Form.Terminal _ -> Membership.UNSET;
+      case Form.Mark _, Form.Feature _, Form.Terminal _, Form.Span _, Form.Carrier _ ->
+          Membership.UNSET;
     };
   }
 

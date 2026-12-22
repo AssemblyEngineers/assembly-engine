@@ -28,10 +28,14 @@ record Resolution(
     SortedSet<Position> seams,
     boolean seamOutside,
     GuardedFill guardedFill) {
-  /// Geometry is usable during settlement when there are no causes or the only causes are terminal
-  /// failures. An invalid terminal still withholds the element's final cells.
+  /// Geometry is usable during settlement when there are no causes or the only causes are a
+  /// terminal's or a span's failure, each judged once the geometry is complete. Either still
+  /// withholds the element's final cells.
   boolean resolved() {
     return causes.stream()
-        .allMatch(cause -> cause == Cause.TERMINAL_OUTSIDE || cause == Cause.TERMINAL_INWARD);
+        .allMatch(cause ->
+            cause == Cause.TERMINAL_OUTSIDE
+                || cause == Cause.TERMINAL_INWARD
+                || cause == Cause.SPAN_OUTSIDE);
   }
 }

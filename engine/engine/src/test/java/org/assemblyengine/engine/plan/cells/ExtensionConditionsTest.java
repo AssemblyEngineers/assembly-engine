@@ -130,7 +130,14 @@ class ExtensionConditionsTest {
   private static Lowered.Composed composed(
       Site.Extension extension, Map<Position, Lowered.SetCell> cells, SortedSet<Position> seams) {
     return new Lowered.Composed(
-        extension, cells(cells), false, seams, false, Lowered.GuardedFill.NONE, false);
+        extension,
+        cells(cells),
+        false,
+        seams,
+        false,
+        Lowered.GuardedFill.NONE,
+        false,
+        Lowered.Carrying.NONE);
   }
 
   // A port of the kind `port`, a block of dirt at the cell.
@@ -286,7 +293,8 @@ class ExtensionConditionsTest {
             seams(),
             true,
             Lowered.GuardedFill.NONE,
-            false);
+            false,
+            Lowered.Carrying.NONE);
     var unread =
         composed(
             extension("lane", "lane"),

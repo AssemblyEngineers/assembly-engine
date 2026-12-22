@@ -25,6 +25,7 @@ import org.assemblyengine.engine.plan.lower.CellGeometry.Seams;
 import org.assemblyengine.engine.plan.lower.CellGeometry.SlotPoints;
 import org.assemblyengine.engine.plan.lower.FormedCells.Membership;
 import org.assemblyengine.engine.space.Boxes;
+import org.assemblyengine.engine.space.CellTree;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.Anchor;
@@ -130,15 +131,24 @@ final class FormResolver {
       this.owned = owned;
     }
 
-    /// Resolves the forms in their order.
-    Formed resolve() {
+    /// Adds the contributions of the forms in their order.
+    private void addAll() {
       for (int index = 0; index < forms.size(); index++) {
         add(forms.get(index), index);
       }
+    }
+
+    /// Resolves the forms in their order.
+    Formed resolve() {
+      addAll();
 
       // A terminal can be checked only against successfully resolved forms.
       if (causes.isEmpty()) {
         terminals();
+      }
+      // `span_outside` comes after every other cause, the two of a terminal included.
+      if (causes.isEmpty()) {
+        spans();
       }
 
       GuardedFill guardedFill =
@@ -178,8 +188,9 @@ final class FormResolver {
         case Form.Sweep sweep -> sweep(sweep, (Form.Sweep) given, index);
         case Form.Columns columns -> columns(columns, index);
         case Form.Removal removal -> removal(removal, index);
-        // Features are published during lowering. Terminals need the completed geometry.
-        case Form.Feature _, Form.Terminal _ -> {}
+        // Features are published during lowering. Terminals and spans need the completed geometry,
+        // and the planner reads spans and carriers from the forms.
+        case Form.Feature _, Form.Terminal _, Form.Span _, Form.Carrier _ -> {}
       }
     }
 
@@ -217,6 +228,54 @@ final class FormResolver {
       }
     }
 
+    /// Records `span_outside` when the box of a span holds no cell the forms set, counted before
+    /// the role filter and wherever the bounds are. Nothing is judged while a guard cannot read a
+    /// cell of its box, since the forms' cells are then not all known.
+    private void spans() {
+      List<Box> boxes = new ArrayList<>();
+      for (Form form : forms) {
+        if (form instanceof Form.Span span) {
+          boxes.add(span.box());
+        }
+      }
+      List<Box> missed = missed(boxes, highest);
+      if (missed.isEmpty()) {
+        return;
+      }
+
+      // A span over cells of dropped roles alone is sound, so the forms are resolved again with
+      // every role.
+      var whole = new Pass(forms, named, content, _ -> true);
+      whole.addAll();
+      if (whole.unknownFill || forms.stream().anyMatch(this::refusedGuard)) {
+        return;
+      }
+
+      missed = missed(missed, whole.highest);
+      // A form that reaches outside the site may have given the pass none of its cells, so the
+      // boxes that are still missed are then asked cell by cell, as a terminal is judged.
+      boolean complete = whole.causes.isEmpty() && !whole.outside;
+      var formed = new FormedCells(forms, whole.anchored, context);
+      if (missed.stream().anyMatch(box -> complete || !formed.holds(box))) {
+        causes.add(Cause.SPAN_OUTSIDE);
+      }
+    }
+
+    private boolean refusedGuard(Form form) {
+      return form instanceof Form.GuardedSolid solid
+          && !Boxes.contains(context.bounds(), solid.box());
+    }
+
+    /// The boxes that hold none of the cells.
+    private static List<Box> missed(List<Box> boxes, SortedMap<Position, Contribution> cells) {
+      if (boxes.isEmpty()) {
+        return boxes;
+      }
+
+      var tree = new CellTree(List.copyOf(cells.keySet()));
+      return boxes.stream().filter(box -> !tree.any(box)).toList();
+    }
+
     /// Drops contributions from unowned roles. Sweep paths and slots remain available for part
     /// elements.
     private Optional<Form> kept(Form form) {
@@ -242,7 +301,13 @@ final class FormResolver {
                     sweep.slots(),
                     sweep.keys(),
                     sweep.braces()));
-        case Form.Clear _, Form.Removal _, Form.Mark _, Form.Feature _, Form.Terminal _ ->
+        case Form.Clear _,
+            Form.Removal _,
+            Form.Mark _,
+            Form.Feature _,
+            Form.Terminal _,
+            Form.Span _,
+            Form.Carrier _ ->
             Optional.of(form);
       };
     }

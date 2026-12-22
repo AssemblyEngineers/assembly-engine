@@ -34,6 +34,7 @@ import org.assemblyengine.extension.api.report.ReportContributor;
 import org.assemblyengine.extension.api.rule.PositionedRule;
 import org.assemblyengine.extension.api.rule.Rule;
 import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.extension.api.space.Side;
@@ -888,6 +889,32 @@ class ApiValuesTest {
 
     assertEquals(ORIGIN, terminal.at());
     assertEquals(Side.EAST, terminal.facing());
+  }
+
+  @Test
+  void aSpanAndACarrierRefuseANull() {
+    var box = new Box(ORIGIN, ORIGIN);
+
+    assertThrows(NullPointerException.class, () -> new Form.Span(null, "the middle"));
+    assertThrows(NullPointerException.class, () -> new Form.Span(box, null));
+    assertThrows(NullPointerException.class, () -> new Form.Carrier(null, box));
+    assertThrows(NullPointerException.class, () -> new Form.Carrier(BEAM, null));
+  }
+
+  @Test
+  void aSpansLabelHasOneToTwoHundredCodePointsAndNoLineBreak() {
+    var box = new Box(ORIGIN, ORIGIN);
+    for (String refused : List.of("", "x".repeat(201), "a\nb", "a\rb", "\n", "\r")) {
+      assertThrows(IllegalArgumentException.class, () -> new Form.Span(box, refused));
+    }
+
+    // The limit counts code points: 200 characters outside the basic plane are 400 chars.
+    String supplementary = "😀";
+    for (String label : List.of("x", "x".repeat(200), supplementary.repeat(200))) {
+      assertEquals(label, new Form.Span(box, label).label());
+    }
+    assertThrows(
+        IllegalArgumentException.class, () -> new Form.Span(box, supplementary.repeat(201)));
   }
 
   @Test

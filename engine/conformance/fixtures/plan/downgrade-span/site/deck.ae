@@ -1,0 +1,19 @@
+deck deck {
+  at = {
+    min = [2, 0, 4]
+    max = [9, 0, 5]
+  }
+  span = {
+    min = [4, 0, 4]
+    max = [7, 0, 5]
+  }
+  second_span = {
+    min = [8, 0, 4]
+    max = [9, 0, 5]
+  }
+}
+
+downgrade deck {
+  code = "AE4173"
+  reason = "The deck rests on the floor here until the next stage builds its bridge."
+}

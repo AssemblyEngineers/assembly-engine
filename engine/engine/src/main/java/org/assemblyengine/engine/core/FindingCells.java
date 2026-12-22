@@ -22,6 +22,7 @@ public record FindingCells(List<Cell> listed, long omitted) implements Comparabl
           Code.PLAN_SUPPORT,
           Code.PHYSICAL_FALLING,
           Code.PHYSICAL_LEAF,
+          Code.PHYSICAL_UNCARRIED_SPAN,
           Code.RULE_EXTENSION);
 
   /// A finding about no cell.
@@ -69,8 +70,8 @@ public record FindingCells(List<Cell> listed, long omitted) implements Comparabl
   }
 
   /// Whether a finding of the code can have cells: the physical rules of the component, the support
-  /// of a block the plan does not write, a falling block and a leaf, and a rule an extension
-  /// registered.
+  /// of a block the plan does not write, a falling block and a leaf, a span nothing carries, and a
+  /// rule an extension registered.
   public static boolean takenBy(Code code) {
     return HAVE_CELLS.contains(code);
   }

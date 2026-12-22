@@ -20,6 +20,7 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.compose.Lowered;
+import org.assemblyengine.engine.plan.compose.Lowered.Carrying;
 import org.assemblyengine.engine.plan.compose.Lowered.Composed;
 import org.assemblyengine.engine.plan.compose.Lowered.SetCell;
 import org.assemblyengine.engine.plan.compose.Lowered.Unresolved;
@@ -334,7 +335,8 @@ final class Settler {
                 resolution.seams(),
                 resolution.seamOutside(),
                 resolution.guardedFill(),
-                elements.bound(name).registration().isDataOnly()));
+                elements.bound(name).registration().isDataOnly(),
+                Carrying.of(elements.given(name).forms().orElseThrow())));
   }
 
   /// Preserves the lowerer's refusal message for `refused`, or the setting and group name for
@@ -643,7 +645,8 @@ final class Settler {
                 resolution.seams(),
                 resolution.seamOutside(),
                 resolution.guardedFill(),
-                elements.bound(name).registration().isDataOnly())));
+                elements.bound(name).registration().isDataOnly(),
+                Carrying.NONE)));
     return Composition.of(
         context.registry(),
         context.payloads(),
