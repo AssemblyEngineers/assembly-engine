@@ -1,0 +1,1 @@
+A served job writes a `post` to a design file of the site and a guard to a new one. Asking for the result offers both, with the version of the open document once one is opened. It refuses with `content_modified` while a file it edits differs on disk or in the editor, or a file it creates exists. Verifies `R-SOLVEEDIT-12` and `R-SOLVEEDIT-13`.

@@ -1,0 +1,2 @@
+trunk new test.chain post spur height=2 file=walls.ae
+trunk guard wall 0,70,0 3,72,3 file=fresh.ae
