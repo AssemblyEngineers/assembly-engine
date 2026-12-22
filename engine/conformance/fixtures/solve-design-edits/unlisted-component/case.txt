@@ -1,0 +1,1 @@
+The solver adds an element of a component that its own requires and that the `site` block does not list. The job fails. Verifies `R-SOLVEEDIT-2`.

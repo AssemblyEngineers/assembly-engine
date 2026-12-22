@@ -1,0 +1,7 @@
+trunk protections
+trunk members width=7
+trunk digest-with
+trunk new test.chain post spur height=2
+trunk guard keep 9,70,0 9,70,0
+trunk new test.chain post extra height=3 file=notes.ae
+trunk new test.chain post more height=4 file=notes.ae

@@ -1,0 +1,6 @@
+solve trunk
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, protection wall: .ae/libraries/f44c768fd92587a0636289c3a60caef56a97e3b7d72deccefee190bd024cd4c5/wall.ae is a file of a locked library
+solve lane
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, removal of protection wall: .ae/libraries/f44c768fd92587a0636289c3a60caef56a97e3b7d72deccefee190bd024cd4c5/wall.ae is a file of a locked library

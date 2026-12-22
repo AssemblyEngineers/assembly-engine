@@ -1,0 +1,1 @@
+A protection of a locked library allows the solved element. Moving it and removing it are both refused. Verifies `R-SOLVEEDIT-1`.

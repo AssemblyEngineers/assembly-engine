@@ -1,0 +1,12 @@
+# 𝔸𝔹 heading
+post pole {
+  height = 1
+}
+
+road trunk {
+  width = 7
+}
+
+post spur {
+  height = 2
+}

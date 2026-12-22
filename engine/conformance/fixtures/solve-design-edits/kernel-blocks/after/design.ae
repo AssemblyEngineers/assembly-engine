@@ -1,0 +1,12 @@
+road trunk {
+  width = 7
+}
+
+owns trunk {
+  roles = ["core:base"]
+}
+
+downgrade trunk {
+  code = "AE4170"
+  reason = "The grade is as the road means it to be."
+}
