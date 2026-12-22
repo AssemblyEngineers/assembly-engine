@@ -32,7 +32,7 @@ gives such a span has a mistake in it, so no `downgrade` block can name the code
 sets a cell outside the site has none of these findings, since `AE5001` reports it, and neither do
 the forms a solver lowers, which need not be all of the element's. Nor does an element with a sweep
 that leaves the site under a role its `owns` block drops, since the cells of that sweep are not
-known.
+known, nor does one held out of the plan for a conflict, which `AE3004` reports.
 
 `R-CARRY-5`. The cells of a span are the cells inside its box that the element has in the plan. The
 element has a cell that its forms set, once its `owns` block has dropped the roles it does not list,
@@ -45,19 +45,41 @@ whose block is another element's, such as a lane laid over a deck, still stands 
 stands on. A cell with no owner is not one of them. A cell in conflict belongs to nobody, so a guarded
 solid that leaves it does not make it the element's. A span with no cells left asks for nothing. The
 cells of columns that were built are not known to a later plan, so a span over columns alone is judged
-only while they are not there. Since applying a plan can change what a removal or a guarded solid
-does at a cell, the answers before and after can still differ where another form or element meets a
-removal, meets a guarded solid at the solid's standing or a lower one (as a lane laid over a guarded
-deck does), or sets the cell through a guarded solid of the same block at a higher standing, which
-leaves the cell to the lower solid's element only once the plan is applied.
+only while they are not there.
+
+A removal, a guarded solid and columns read the block at a cell, so applying a plan can change what
+they do there, and with it which cells an element has. The answer can change in these cases.
+
+- Another element's guarded solid, of any block and a higher standing than the element's own guarded
+  solid. The element gains the cell once both solids skip it. It loses the cell where the higher
+  solid lists the lower one's block in `over` and fills it in turn.
+- Another element's columns of a higher standing than the element's guarded solid. The element gains
+  the cell once the columns stop on the block there.
+- The element's own clear or removal under its own guarded solid, of yielding earth or any other
+  part. The element loses the cell: the solid skips what it filled, and the clear or removal empties
+  it.
+- Another form or element that sets the cell at the standing of the element's guarded solid or a
+  lower one. The element loses a cell whose block is not the solid's, such as one under a lane laid
+  over its guarded deck, and gains one that another element of the same content, written later in the
+  same file, took by its name alone. The other element gains a cell it lost to the solid, and the
+  solid's element gains a cell that it can fill only once a clear has emptied it.
+- A removal that meets another form or element. Yielding earth that the removal cleared over gains the
+  cell once the listed block is gone, and an element loses a cell once the plan lays a listed block
+  there for the removal to clear.
 
 `R-CARRY-6`. A cell of a span is carried when it lies in the box of a carrier that names the element
 and counts. A carrier counts when the element that returned it is another element, is in the plan and
-has a block of its own there: a cell it has by `R-CARRY-5` that holds a block other than air. An
+has a block of its own there: a cell it has by `R-CARRY-5` that holds a block other than air, or
+columns of a block other than air under a role its `owns` block keeps. Columns that stand set no
+cell, since their own blocks are ground, so such columns count whether or not they set a cell, even
+where the ground already fills their box. They do not count where the element sets blocks in their
+box and other elements replace every one. Once the replacing blocks stand, the columns stop on them
+and set no cell, which the plan cannot tell from columns that are built, so they count then. An
 element that only clears cells, by a guarded solid of air too, one whose `owns` block drops every
-part it builds and one whose every block another element replaces carry nothing. The cells of a span
-can be carried by several elements, each some of them, and a cell can be carried by more than one. The plan does not follow what a carrier stands on in turn, so two elements that carry
-each other both count.
+part it builds and one whose every block another element replaces carry nothing, apart from what
+this rule says of columns. The cells of a span can be carried by several elements, each some of them,
+and a cell can be carried by more than one. The plan does not follow what a carrier stands on in
+turn, so two elements that carry each other both count.
 
 `R-CARRY-7`. The spans of an element with one label are one stretch. For each label of an element
 under which some cell is not carried, the element has one finding of `AE4173` `uncarried`, placed at
@@ -151,10 +173,10 @@ From `engine/`, run `./gradlew :engine:conformance --tests '*CarriedSpansConform
 
 `R-CARRY-1`'s refusals are in `ApiValuesTest` of `extension-api`. Engine tests show what the layout
 cannot state: forms other than solids and clears (`R-CARRY-4`), cells that elements share and that a
-guarded solid leaves as they stand (`R-CARRY-5`), carriers that another element replaces or whose
-cells a guard leaves (`R-CARRY-6`), a failed element that names the deck through a record and through
-a list, one failed by each code of `R-CARRY-8`, an element held for a conflict (`R-CARRY-9`) and the
-entry of `downgrades.json` (`R-CARRY-11`). The plan fixtures `span-carried`,
+guarded solid leaves as they stand (`R-CARRY-5`), carriers that another element replaces, whose
+cells a guard leaves or that are columns (`R-CARRY-6`), a failed element that names the deck through
+a record and through a list, one failed by each code of `R-CARRY-8`, an element held for a conflict
+(`R-CARRY-4`, `R-CARRY-5`) and the entry of `downgrades.json` (`R-CARRY-11`). The plan fixtures `span-carried`,
 `span-uncarried` and `downgrade-span` show the rules on a site with the component `fixture.spans`,
 where the floor the deck stands on is solid stone and still does not count (`R-CARRY-10`,
 `R-CARRY-11`).
