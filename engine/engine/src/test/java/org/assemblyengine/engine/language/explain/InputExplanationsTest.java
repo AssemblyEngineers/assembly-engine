@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
@@ -89,26 +90,45 @@ class InputExplanationsTest {
   void theAdviceForALibraryIsAboutItsDirectory() {
     Map<Cause, String> advice =
         Map.of(
-            Cause.FINGERPRINT_MISMATCH, "run `ae component add` again",
+            Cause.MISSING, "First remove any file, link or other entry",
+            Cause.FINGERPRINT_MISMATCH, "Put back the exact files",
             Cause.NOT_A_FILE, "Remove the symbolic link",
             Cause.NO_LIBRARY_FILE, "Give the library a `library.json`",
             Cause.NOT_A_VALUE, "Give the library a `library.json`",
             Cause.INVALID_MEMBERS, "Give the library a `library.json`",
             Cause.NOT_LOCKED, "Lock each component its `library.json` lists");
 
+    assertEquals(Set.copyOf(Code.LOCK_LIBRARY.causes()), advice.keySet());
     advice.forEach((cause, expected) -> {
-      Explanation explanation =
-          explain(
-              new Finding.Named(
-                  Code.LOCK_LIBRARY,
-                  cause,
-                  new Place.WholeFile(".ae/libraries/" + "0".repeat(64)),
-                  "example.roads"));
+      Explanation explanation = explain(library(cause));
 
       assertEquals(Explanation.Category.ENVIRONMENT, explanation.category(), cause.text());
       String first = explanation.steps().getFirst().text();
       assertTrue(first.contains(expected), cause.text() + ": " + first);
     });
+  }
+
+  // Without the version a newer one of the index is chosen, which the lock refuses, and an edited
+  // copy beside the component's library has elements of the same names unless they are renamed.
+  @Test
+  void theAdviceThatRestoresALibraryNamesItsComponentAndItsVersion() {
+    for (Cause cause : List.of(Cause.MISSING, Cause.FINGERPRINT_MISMATCH)) {
+      String first = explain(library(cause)).steps().getFirst().text();
+
+      assertTrue(
+          first.contains("`ae component add example.roads --distribution <file> --version"), first);
+    }
+
+    var steps = explain(library(Cause.FINGERPRINT_MISMATCH)).steps();
+    assertTrue(steps.get(1).text().contains("give its elements other names"), steps.toString());
+  }
+
+  private static Finding library(Cause cause) {
+    return new Finding.Named(
+        Code.LOCK_LIBRARY,
+        cause,
+        new Place.WholeFile(".ae/libraries/" + "0".repeat(64)),
+        "example.roads");
   }
 
   private static Explanation explain(Finding finding) {
