@@ -626,9 +626,12 @@ final class ServeSession {
     return Language.spelling(source.text(), block.all("Name").get(index));
   }
 
+  // A compile reads a kit from disk, so an open kit has no version of a compile.
   private ObjectNode versions() {
     ObjectNode versions = JSON.createObjectNode();
-    buffers.forEach((file, buffer) -> versions.put(file, buffer.version()));
+    buffers.forEach((file, buffer) -> {
+      if (!LspFixtures.isKit(file)) versions.put(file, buffer.version());
+    });
     return versions;
   }
 

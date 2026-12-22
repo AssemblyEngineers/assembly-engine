@@ -145,6 +145,37 @@ class LspFixturesTest {
   }
 
   @Test
+  void aKitFormatsOnlyWhenItIsADataFileOfTheSite() throws IOException {
+    Path fixture = copy("format-kit");
+    assertEquals(List.of(), LspFixtures.checkCase(REPOSITORY, fixture, _ -> clean()));
+    String transcript = Files.readString(fixture.resolve("client.jsonl"));
+
+    for (String other : List.of("drafts/x.aekit", "data/solved/x.aekit", "data/stores/x.aekit")) {
+      Files.writeString(
+          fixture.resolve("client.jsonl"), transcript.replace("data/kits/wall.aekit", other));
+      assertReported(LspFixtures.checkCase(REPOSITORY, fixture, _ -> clean()), "request error");
+    }
+  }
+
+  @Test
+  void aLockedLibrarysKitHasNoEdit() throws IOException {
+    Path fixture = copy("format-kit");
+    String digest = "a".repeat(64);
+    Files.writeString(
+        fixture.resolve("site/ae.lock"),
+        "{\"components\": {}, \"libraries\": {\"fixture.halls\": \"sha256:" + digest + "\"}}");
+    String transcript = Files.readString(fixture.resolve("client.jsonl"));
+    Files.writeString(
+        fixture.resolve("client.jsonl"),
+        transcript.replace("data/kits/wall.aekit", ".ae/libraries/" + digest + "/data/wall.aekit"));
+    assertReported(
+        LspFixtures.checkCase(REPOSITORY, fixture, _ -> clean()), "library's kit has no edit");
+
+    mutate(fixture, "2", node -> ((ObjectNode) node).putArray("result"));
+    assertEquals(List.of(), LspFixtures.checkCase(REPOSITORY, fixture, _ -> clean()));
+  }
+
+  @Test
   void realTokenExamplePassesAndChangedCodeMessageOrMemberFails() throws IOException {
     Path fixture = copy("token-range");
     LspFixtures.Planner planner =

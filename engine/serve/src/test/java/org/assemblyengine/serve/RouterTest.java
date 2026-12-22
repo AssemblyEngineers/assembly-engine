@@ -1284,6 +1284,31 @@ class RouterTest {
   }
 
   @Test
+  void aStopNamesNoOpenKitAmongTheBuffersAccepted() throws Exception {
+    var front = Front.initialized(BOUND);
+    var first = front.compile();
+    first.channel().accepted(buffer("a.ae", 6));
+    first.channel().accepted(buffer("data/kits/wall.aekit", 4));
+
+    first.exit();
+    assertEquals(List.of(compileStopped("exited", 120, "{\"a.ae\":6}")), front.await(1));
+
+    // A successor that cannot read its start is named the versions captured for that start.
+    front.send(request("1", "textDocument/hover", "{}"));
+    var second = front.compile();
+    var seed = ((Delivery.Begin) front.delivery(second)).seed();
+    second.report(Controls.inputResourceFailed());
+    second.awaitOutputHandled();
+
+    // The successor still takes the kit's text, which formatting answers from.
+    var seeded = new String(CanonicalJson.write(seed), StandardCharsets.UTF_8);
+    assertTrue(seeded.contains("data/kits/wall.aekit"), seeded);
+    assertTrue(
+        front.waiting().contains(compileStopped("resource", 120, "{\"a.ae\":6}")),
+        front.waiting()::toString);
+  }
+
+  @Test
   void aStopNamesACompileStillRunningAheadOfALaterOneThatEnded() throws Exception {
     var front = Front.initialized(BOUND);
     // Run 1 is superseded and still in a lowerer; run 2 started after it and has ended.

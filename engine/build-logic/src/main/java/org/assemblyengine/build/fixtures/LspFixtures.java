@@ -14,6 +14,7 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -990,9 +991,7 @@ final class LspFixtures {
         return error(-32602, "Invalid params");
       }
       if (isKit(path(uri))) {
-        boolean formats =
-            method.equals("textDocument/formatting") && buffers.containsKey(path(uri));
-        return formats ? null : error(-32602, "Invalid params");
+        return kitError(method, path(uri));
       }
       Path document = inside(effective == null ? disk : effective, path(uri));
       if (!Files.isRegularFile(document)) {
@@ -1012,6 +1011,27 @@ final class LspFixtures {
               text, position.path("line").asLong(), position.path("character").asLong())
           ? null
           : error(-32602, "Invalid params");
+    }
+
+    /// A kit is only formatted, and only when it is a data file of the site or of a locked library.
+    /// A library's kit is answered open or not, the site's own only while its text is open.
+    private JsonNode kitError(String method, String path) throws IOException {
+      Optional<String> library = libraryOf(path);
+      String below = library.map(root -> path.substring(root.length() + 1)).orElse(path);
+      boolean data =
+          below.startsWith("data/")
+              && !below.startsWith("data/solved/")
+              && (library.isPresent() || !below.startsWith("data/stores/"));
+      boolean formats =
+          method.equals("textDocument/formatting")
+              && data
+              && (library.isPresent() || buffers.containsKey(path));
+      return formats ? null : error(-32602, "Invalid params");
+    }
+
+    /// The directory of the locked library that holds a path, or empty for a path of the site.
+    private Optional<String> libraryOf(String path) throws IOException {
+      return lockedLibraries().stream().filter(root -> path.startsWith(root + "/")).findFirst();
     }
 
     /// Lines must exist. A character beyond the end of an existing line is clamped by the editor.
@@ -1264,6 +1284,10 @@ final class LspFixtures {
     /// Computes canonical formatting with the grammar reader rather than a server formatter.
     private void formatting(JsonNode params, JsonNode result) throws IOException {
       String path = path(params.path("textDocument").path("uri").asString());
+      if (isKit(path) && libraryOf(path).isPresent()) {
+        equal(JSON.createArrayNode(), result, "a locked library's kit has no edit");
+        return;
+      }
       byte[] bytes =
           isKit(path)
               ? buffers.get(path).text().getBytes(StandardCharsets.UTF_8)
@@ -1559,20 +1583,29 @@ final class LspFixtures {
 
     /// The disk lock selects the library roots and names component jars even when they are absent.
     private List<String> recordLockedInputs(Map<String, JsonNode> records) throws IOException {
-      var libraries = new ArrayList<String>();
+      List<String> libraries = lockedLibraries();
       Path lock = disk.resolve("ae.lock");
       if (Files.isRegularFile(lock)) {
         JsonNode locked = JSON.readTree(Files.readAllBytes(lock));
-        for (var library : locked.path("libraries").properties()) {
-          libraries.add(
-              ".ae/libraries/" + library.getValue().asString().substring("sha256:".length()));
-        }
         for (var component : locked.path("components").properties()) {
           String path =
               ".ae/components/"
                   + component.getValue().asString().substring("sha256:".length())
                   + ".jar";
           input(records, "jar", path, disk);
+        }
+      }
+      return libraries;
+    }
+
+    /// The directory of each library the disk lock names, relative to the site.
+    private List<String> lockedLibraries() throws IOException {
+      var libraries = new ArrayList<String>();
+      Path lock = disk.resolve("ae.lock");
+      if (Files.isRegularFile(lock)) {
+        for (var library : JSON.readTree(Files.readAllBytes(lock)).path("libraries").properties()) {
+          libraries.add(
+              ".ae/libraries/" + library.getValue().asString().substring("sha256:".length()));
         }
       }
       return libraries;
@@ -1721,7 +1754,7 @@ final class LspFixtures {
     return uri.startsWith(URI) ? uri.substring(URI.length()) : "unsupported-uri";
   }
 
-  private static boolean isKit(String path) {
+  static boolean isKit(String path) {
     return path.endsWith(".aekit");
   }
 
