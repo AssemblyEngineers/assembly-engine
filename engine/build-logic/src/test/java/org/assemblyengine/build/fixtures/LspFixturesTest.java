@@ -164,10 +164,14 @@ class LspFixturesTest {
     Files.writeString(
         fixture.resolve("site/ae.lock"),
         "{\"components\": {}, \"libraries\": {\"fixture.halls\": \"sha256:" + digest + "\"}}");
-    String transcript = Files.readString(fixture.resolve("client.jsonl"));
-    Files.writeString(
-        fixture.resolve("client.jsonl"),
-        transcript.replace("data/kits/wall.aekit", ".ae/libraries/" + digest + "/data/wall.aekit"));
+    // The server's side moves too, since it publishes what an open kit has wrong with it.
+    for (String side : List.of("client.jsonl", "server.jsonl")) {
+      String transcript = Files.readString(fixture.resolve(side));
+      Files.writeString(
+          fixture.resolve(side),
+          transcript.replace(
+              "data/kits/wall.aekit", ".ae/libraries/" + digest + "/data/wall.aekit"));
+    }
     assertReported(
         LspFixtures.checkCase(REPOSITORY, fixture, _ -> clean()), "library's kit has no edit");
 

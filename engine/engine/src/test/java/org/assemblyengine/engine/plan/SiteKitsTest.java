@@ -243,6 +243,33 @@ class SiteKitsTest {
     }
   }
 
+  @Test
+  void aMemberIsRefusedForWhatTheOpenTextOfItsKitHasAndNoLongerOnceItIsMended() throws Exception {
+    var mode = Planner.CompileMode.EDITOR;
+    writeTwoElements(SOUND);
+    var broken =
+        SiteDirectory.captureOpen(
+            site, List.of(), Map.of(SHARED, BROKEN.getBytes(StandardCharsets.UTF_8)));
+
+    var refused = planner().compile(compiling(mode, Map.of()), broken.designs(), broken.data());
+
+    assertEquals(
+        List.of(
+            unlisted(SHARED),
+            unreadable("first.ae", 2, 10, "kits/shared.aekit"),
+            unreadable("second.ae", 2, 10, "kits/shared.aekit")),
+        findings(refused.outcome()));
+
+    write(SHARED, BROKEN);
+    var mended =
+        SiteDirectory.captureOpen(
+            site, List.of(), Map.of(SHARED, SOUND.getBytes(StandardCharsets.UTF_8)));
+
+    var compiled = planner().compile(compiling(mode, Map.of()), mended.designs(), mended.data());
+
+    assertTrue(compiled.outcome() instanceof Outcome.Done<?>, compiled.outcome().toString());
+  }
+
   private void writeTwoElements(String kit) throws IOException {
     write("site.ae", SITE_DESIGN);
     write("first.ae", "lamp first {\n  look = \"kits/shared.aekit\"\n}\n");
