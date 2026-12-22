@@ -284,6 +284,44 @@ class TurnedStairTest {
     receiptFiles.assertStoreReads();
   }
 
+  // A live rollback compares the shape of a stair the apply turned, so it leaves one that someone
+  // reshaped, where a unit sent for it would fail the whole request.
+  @Test
+  void leavesATurnedStairThatSomeoneReshapedSinceTheApply() throws IOException {
+    Position apart = new Position(12, 1, 12);
+    var cells = new ArrayList<>(cornerOnAir("oak"));
+    cells.add(
+        new Cell(
+            apart,
+            stair("oak", "north", "bottom", "straight"),
+            stair("oak", "east", "bottom", "straight")));
+    apply(cells);
+    siteFiles.liveRecord();
+
+    var now = new LinkedHashMap<Position, Content>();
+    now.put(BASE, cells.get(0).write());
+    now.put(CORNER, cells.get(1).write());
+    now.put(apart, stair("oak", "east", "bottom", "outer_left"));
+    var game = new StairGame(now);
+    String key = keyOf("r-000000000002");
+
+    try (var live = siteFiles.liveMod()) {
+      live.on("GET /v1/snapshot", world(json(now)));
+      live.on("POST /v1/transactions", queued(key, 2));
+      live.on(lookupRoute(key), done(key, 2));
+
+      RollbackOutcome outcome = siteFiles.rollBack("r-000000000001");
+      assertInstanceOf(RollbackOutcome.RolledBack.class, outcome, outcome.toString());
+
+      TransactionRequest rollback = sent(live);
+      assertEquals(
+          List.of(CORNER, BASE), rollback.units().stream().map(unit -> unit.get(0).at()).toList());
+      assertEquals(Optional.empty(), game.run(rollback));
+    }
+
+    assertEquals(Map.of(apart, stair("oak", "east", "bottom", "outer_left")), game.world());
+  }
+
   // Eight stairs around one cell, each facing inward.
   private static Map<Position, Content> ring(String half) {
     var stairs = new LinkedHashMap<Position, Content>();
