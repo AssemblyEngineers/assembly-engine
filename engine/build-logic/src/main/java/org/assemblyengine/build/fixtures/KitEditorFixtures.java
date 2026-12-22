@@ -413,12 +413,15 @@ final class KitEditorFixtures {
     while (before < tokens.size() && tokens.get(before).start() < cursor) before++;
     Token under =
         before > 0 && tokens.get(before - 1).end() >= cursor ? tokens.get(before - 1) : null;
-    String written = inString(under, cursor) ? text.substring(under.start() + 1, cursor) : null;
-    boolean typing = under != null && under.shape() == Shape.WORD;
-    String prefix = typing ? text.substring(under.start(), cursor) : "";
+    String written = null;
+    String prefix = "";
+    if (under != null) {
+      if (inString(under, cursor)) written = text.substring(under.start() + 1, cursor);
+      if (under.shape() == Shape.WORD) prefix = text.substring(under.start(), cursor);
+    }
 
     var walk = new Walk();
-    List<Token> code = code(written != null || typing ? before - 1 : before);
+    List<Token> code = code(written != null || !prefix.isEmpty() ? before - 1 : before);
     for (int i = 0; i < code.size(); i++) {
       // The token after a word says whether the word is a key, so the whole text is looked at.
       step(walk, code(tokens.size()), i);
@@ -428,7 +431,7 @@ final class KitEditorFixtures {
 
   /// Whether a cursor that touches a token is inside a string, before its closing quote.
   private static boolean inString(Token under, int cursor) {
-    if (under == null || under.shape() != Shape.STRING) return false;
+    if (under.shape() != Shape.STRING) return false;
     boolean closed = under.text().length() > 1 && under.text().endsWith("\"");
     return !closed || cursor < under.end();
   }
