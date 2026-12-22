@@ -19,7 +19,12 @@ import org.assemblyengine.extension.api.space.Box;
 ///
 /// A design file is named by its path relative to the site, with `/` between the parts. It is a
 /// design file of the site, or a path at which the site could have one and has nothing, which the
-/// edit creates. `site.ae` and the files of a locked library are refused.
+/// edit creates. `site.ae` and the files of a locked library are refused. A file to create has
+/// names of at most 200 bytes of UTF-8, and its path is not that of another file, below one or a
+/// folder on the way to one, with letter case left out of the comparison.
+///
+/// A value nests at most 64 levels of lists and records, and every text of an edit is valid
+/// Unicode. A solution beyond that is refused like any other.
 public sealed interface DesignEdit {
   /// Sets members of the solved element, as a tool's [Proposal] does. The members that the edits
   /// leave out keep their values. A solver that saves the digest of its element uses

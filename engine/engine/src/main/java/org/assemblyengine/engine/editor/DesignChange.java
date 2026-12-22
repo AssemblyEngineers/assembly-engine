@@ -1,8 +1,10 @@
 package org.assemblyengine.engine.editor;
 
+import java.util.Collections;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 
 /// One change to the design that a solve proposes beside its solved file. A member value is in
 /// design file syntax. A design file is named relative to the site, and none means the file that
@@ -19,10 +21,16 @@ public sealed interface DesignChange {
   String label(String solved);
 
   /// Sets members of the solved element.
-  record Members(Map<String, String> values) implements DesignChange {
-    /// Copies the values.
+  ///
+  /// @param values the values, by member
+  /// @param refusal why the caller already refuses these values, or nothing; a reason found in the
+  ///   values themselves comes first
+  record Members(Map<String, String> values, String refusal) implements DesignChange {
+    /// Copies the values in code point order of member, since member names are ASCII, so that which
+    /// of several reasons a refusal gives does not change from run to run.
     public Members {
-      values = Map.copyOf(values);
+      Objects.requireNonNull(refusal, "member edits need their refusal, which can be empty");
+      values = Collections.unmodifiableMap(new TreeMap<>(values));
     }
 
     /// The solved element's block.
@@ -47,8 +55,8 @@ public sealed interface DesignChange {
       Objects.requireNonNull(component, "a new element needs its component");
       Objects.requireNonNull(kind, "a new element needs its kind");
       Objects.requireNonNull(name, "a new element needs its name");
-      values = Map.copyOf(values);
       Objects.requireNonNull(file, "a new element needs its file, which can be empty");
+      values = Collections.unmodifiableMap(new TreeMap<>(values));
     }
 
     /// The new element's block.
