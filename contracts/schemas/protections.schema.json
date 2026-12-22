@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Protections",
-  "description": "The content of .ae/protections.json in a site directory: the site's protections, the boxes no plan may write, as apply publishes them with PUT /v1/protections, and the name of the site's site block, which names the list there.",
+  "description": "The content of .ae/protections.json in a site directory: the site's protections that let no element through, the boxes no plan may write, as apply publishes them with PUT /v1/protections, and the name of the site's site block, which names the list there.",
   "type": "object",
   "required": ["protections", "site"],
   "additionalProperties": false,
   "properties": {
     "protections": {
-      "description": "One box for each protection block of the site's design files, in ascending order of the y, then the z, then the x of `min`.",
+      "description": "One box for each protection block of the site's design files that has no allows member, in ascending order of the y, then the z, then the x of `min`.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/Box"

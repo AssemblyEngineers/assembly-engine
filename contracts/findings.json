@@ -190,6 +190,17 @@
     "explanation": "A view block declares a view that ae render can draw, by the block's name. ae render builds in the views top and iso, so kernel_name is a view block named top or iso, which would make --view mean two views. The finding names the view and is placed at the block's name.",
     "example": "view top {\n  look = iso\n  box = {\n    min = [0, 64, 0]\n    max = [15, 70, 15]\n  }\n}\n"
   },
+  "AE2490": {
+    "name": "bind.protection",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["duplicate_name", "no_names", "unknown_element"],
+    "message": "The protection {name} cannot be used: {cause}.",
+    "remedy": "List in allows each cells or extension element that may write in the protection's box, once. If the element was deleted or renamed, correct the name, or delete the protection if nothing there needs a guard. To let no element through, leave allows out.",
+    "explanation": "A protection's allows member names the elements that may write in its box, and every other element is held out. unknown_element is a name that is no cells element or extension element of the site. An element that is deleted leaves the protections that name it behind, and this finding is what says so. duplicate_name is a name the list already holds. no_names is an empty list, which reads as if it let something through. The finding names the protection. It is placed at the name in the list for unknown_element and duplicate_name, and at the list for no_names.",
+    "example": "protection north_bore {\n  box = {\n    min = [0, 40, 0]\n    max = [80, 52, 14]\n  }\n  allows = [north_tunel]\n}\n"
+  },
   "AE2500": {
     "name": "bind.choice",
     "owner": "kernel",
@@ -296,8 +307,8 @@
     "downgradable": false,
     "causes": ["overlap"],
     "message": "The protection's box shares a cell with another protection's box.",
-    "remedy": "Shrink, move or join the protections so that no cell lies in two of them.",
-    "explanation": "The site's protections are published to the server as one list of disjoint boxes, so a cell in two protections has no single box that guards it. The finding is placed at the box of each protection that shares a cell with another, and the site is refused before any cell is planned or any protection is published.",
+    "remedy": "Shrink, move or join the protections so that no cell lies in two of them. Two protections that both have allows may share cells.",
+    "explanation": "The site's protections without an allows member are published to the server as one list of disjoint boxes, so a cell in two protections has no single box that guards it. A protection with allows is not published, and may share cells with another that has it, but not with one that has none. The finding is placed at the box of each protection that shares a cell it may not share, and the site is refused before any cell is planned or any protection is published.",
     "example": "protection hall {\n  box = {\n    min = [0, 64, 0]\n    max = [15, 80, 15]\n  }\n}\n\nprotection tower {\n  box = {\n    min = [10, 64, 10]\n    max = [20, 120, 20]\n  }\n}\n"
   },
   "AE3003": {

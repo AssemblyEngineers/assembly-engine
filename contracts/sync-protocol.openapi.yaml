@@ -305,6 +305,8 @@ paths:
         A protection is a box of cells no transaction may write. `ae apply`
         publishes the complete list of the site it applies before it sends a transaction. Each site that shares a server has a list and a version of its
         own, named by the body's `site`, so one site's request never replaces another's list.
+        A design's protection that lets named elements through is not in the list, because the
+        mod cannot tell which element a cell belongs to.
 
         - The server MUST hold one protection list and its version for each site. Until a
           site's first request, its list MUST be empty and its version 0. [R-SYNC-106]
