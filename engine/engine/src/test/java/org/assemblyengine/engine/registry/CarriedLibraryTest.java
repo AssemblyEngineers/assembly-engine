@@ -69,4 +69,17 @@ class CarriedLibraryTest {
 
     assertTrue(CarriedLibrary.of(bytes.toByteArray()).isEmpty());
   }
+
+  // The registry refuses such a jar, so a run must not take its component for one with no library.
+  @Test
+  void aJarWhoseEntriesAllBreakThePathRuleCarriesALibraryWithNoFile() throws IOException {
+    var bytes = new ByteArrayOutputStream();
+    try (var out = new ZipOutputStream(bytes)) {
+      out.putNextEntry(new ZipEntry(PREFIX + "Posts.ae"));
+      out.write(1);
+      out.closeEntry();
+    }
+
+    assertTrue(CarriedLibrary.of(bytes.toByteArray()).orElseThrow().files().isEmpty());
+  }
 }

@@ -12,12 +12,12 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.reader.Reading;
 
-/// The library a component's jar carries: its library files, which are the entries under
-/// `META-INF/assembly/library/` that are not directories and have a path a library may hold, each
-/// at the rest of its name. A path is made of runs of lowercase letters, digits, `_` and `-` joined
-/// by `.` and `/`, one of each at a time, is at most 200 characters and is no directory of another,
-/// so the paths name different files on a file system that ignores case and none leaves the
-/// library's directory.
+/// The library a component's jar carries, when it has an entry under `META-INF/assembly/library/`
+/// that is not a directory. Its files are those of these entries with a path a library may hold,
+/// each at the rest of its name, so it has no file when every path breaks the rule. A path is made
+/// of runs of lowercase letters, digits, `_` and `-` joined by `.` and `/`, one of each at a time,
+/// is at most 200 characters and is no directory of another, so the paths name different files on a
+/// file system that ignores case and none leaves the library's directory.
 public final class CarriedLibrary {
   private static final String PREFIX = "META-INF/assembly/library/";
   // Below the 255 bytes common file systems allow one name, so no name in a path is too long.
@@ -37,9 +37,9 @@ public final class CarriedLibrary {
     this.fingerprint = Library.fingerprint(digests);
   }
 
-  /// The library of a jar, or nothing when it has no library file or does not read as a zip file.
-  /// The jar is read only through the steps that make it a zip file, as [JarDeclaration] reads it,
-  /// so what else is wrong with it is left to the registry's check.
+  /// The library of a jar, or nothing when it carries none or does not read as a zip file. The jar
+  /// is read only through the steps that make it a zip file, as [JarDeclaration] reads it, so what
+  /// else is wrong with it is left to the registry's check.
   public static Optional<CarriedLibrary> of(byte[] jar) {
     if (!(Zip.steps(jar) instanceof Reading.Accepted<Zip.Entries> entries)) {
       return Optional.empty();
@@ -48,7 +48,9 @@ public final class CarriedLibrary {
     var data = entries.value().data();
     var files = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
     paths(data.keySet()).forEach(path -> files.put(path, data.get(PREFIX + path)));
-    return files.isEmpty() ? Optional.empty() : Optional.of(new CarriedLibrary(files));
+    boolean carries =
+        data.keySet().stream().anyMatch(name -> name.startsWith(PREFIX) && !name.endsWith("/"));
+    return carries ? Optional.of(new CarriedLibrary(files)) : Optional.empty();
   }
 
   /// The paths of the library files among the names of a jar's entries.
