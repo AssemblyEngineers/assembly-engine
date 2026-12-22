@@ -85,9 +85,9 @@ repeated name for those others:
 - `duplicate_cell` looks at the first `at` of each cell and at no other.
 - `else_loop` follows the first `else` of the first part of each name, and is raised at no other.
 
-Judging each value does not start two of the comparisons again. `undeclared_letter` is raised once
-for each character of a section over all the `rows` it writes, and `duplicate_cell` compares a cell
-with every earlier cell of the part over all the `cells` it writes.
+Two findings look across every value of a repeated key. `undeclared_letter` is raised once for each
+character of a section over all the `rows` it writes, and `duplicate_cell` compares a cell with
+every earlier cell of the part over all the `cells` it writes.
 
 `R-KIT-8`. `version` is the version of this format. An integer other than 1 is `AE2600`
 `unsupported_version`, placed at the integer and naming the kit. A file with such a finding has
