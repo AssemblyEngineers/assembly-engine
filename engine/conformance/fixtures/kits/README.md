@@ -207,7 +207,40 @@ under the path rules of `AE2340`, and `data/kits/` is only the usual place. A li
 its own `data/` directory. A component's lowerer reads nothing but the data files its element names,
 so a component ships a kit in a library too, not as a resource of its jar. A member names a data
 file by those path rules, which look under the `data/` of the site or library whose design file
-names it.
+names it, or of a library whose id starts the string, as the next section says.
+
+## Data files of a library
+
+A path alone names a file of the site or library whose design file holds the member, so it gives
+a site no way to name what a library ships. A string that starts with a library's id and a colon
+does, as in `"urban_infrastructure:kits/modern_concrete.aekit"`. These rules hold for every data
+file, a kit or not.
+
+`R-LIBFILE-1`. The string of a raw data member can be a library's id, a colon and a path. The id is
+a key of the lock's `libraries`, in the form a component id has, and the path has the form `AE2340`
+gives. It names the file at that path under the `data/` of that library's directory. It means the
+same in a design file of the site and in one of any locked library, the named library itself
+included. A string with no colon keeps its meaning.
+
+`R-LIBFILE-2`. A string with a colon whose id or path does not have its form, or that has a second
+colon, is `AE2340` `malformed_path`. An id that `ae.lock` does not name under `libraries` is
+`AE2340` `unlocked_library`, and the file is then not looked for. A file that is not there is
+`missing`. Each finding is placed at the opening quote and names the string as written.
+
+`R-LIBFILE-3`. A path under `solved/` or `stores/` of a library is `missing` in this form, whatever
+is there. A library's solved files and stores are not for others to read.
+
+`R-LIBFILE-4`. The file's bytes are covered as those of a site's own data file: by the digest of the
+member's file, by the digest of the element that others take, and by the plan's `data_files` and
+model hash, at its path relative to the site inside the library's directory. The digests take the
+bytes and neither the id nor the path, so a new version of a library that keeps the bytes of a file
+leaves the elements that name it current, and one that changes them makes those elements stale.
+
+`R-LIBFILE-5`. A kit named in this form is read and judged as any other, and its findings are placed
+in the library's file.
+
+`R-LIBFILE-6`. In an editor, a string in this form gets what one without a colon gets: hover says
+which file it names, in which library, and whether it is there.
 
 ## Kits a site names
 
