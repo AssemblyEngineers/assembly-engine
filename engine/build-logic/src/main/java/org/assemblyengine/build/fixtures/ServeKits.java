@@ -61,7 +61,8 @@ final class ServeKits {
 
     // A syntax finding has a message of the grammar, which the model does not give.
     if (!KitSyntax.findings(reading).isEmpty()) return Optional.empty();
-    for (String line : KitReference.findings(reading.source(), Optional.empty())) {
+    for (String line :
+        KitReference.findings(reading.source(), Optional.empty(), Optional.empty())) {
       String[] parts = line.split(" ", 5);
       if (!parts[1].equals("malformed_block")) return Optional.empty();
       findings.add(finding(reading.source().text(), parts));

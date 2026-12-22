@@ -74,7 +74,7 @@ final class KitPaintReference {
   /// Whether the file has no finding when it is read with no registry.
   static boolean readable(Language.Reading reading) {
     return KitSyntax.findings(reading).isEmpty()
-        && KitReference.findings(reading.source(), Optional.empty()).isEmpty();
+        && KitReference.findings(reading.source(), Optional.empty(), Optional.empty()).isEmpty();
   }
 
   /// Answers a paint of `sections` in a file, once the rest of the params have their form.

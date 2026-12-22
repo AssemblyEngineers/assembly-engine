@@ -53,7 +53,7 @@ class KitGridsFixturesTest {
     Language.Reading reading = reading(directory);
     List<String> expected = KitSyntax.findings(reading);
     if (expected.isEmpty()) {
-      expected = KitReference.findings(reading.source(), Optional.empty());
+      expected = KitReference.findings(reading.source(), Optional.empty(), Optional.empty());
     }
 
     var listed = new ArrayList<String>();
