@@ -462,11 +462,6 @@ class WorkerElementTest {
                 Kit.class.getClassLoader(), new Class<?>[] {Kit.class}, (_, _, _) -> null);
 
     assertSame(kit, kitElement(Member.kitFile(name), Map.of("answer", kit)).kit(name));
-    var withFinding = kitElement(Member.kitFile(name), Map.of());
-    assertEquals(
-        "the worker has no kit for answer, since its file has a finding or was not given to the"
-            + " worker",
-        assertThrows(IllegalStateException.class, () -> withFinding.kit(name)).getMessage());
     var raw = kitElement(new Member(name, Member.Type.DATA_FILE), Map.of("answer", kit));
     assertEquals(
         "the kind of route3 declares no kit member answer",

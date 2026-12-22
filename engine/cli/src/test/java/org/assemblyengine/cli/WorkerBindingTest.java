@@ -298,19 +298,42 @@ class WorkerBindingTest {
 
   @Test
   void aRetainedKitMemberGivesTheKitOfItsCapturedFile() {
+    var element = kitMemberElement();
+    var binding =
+        kitMemberBinding(element, "kit plain {\n  version = 1\n  roles = {}\n  legend = {}\n}\n");
+
+    var value = WorkerBinding.element(binding, element).orElseThrow();
+
+    assertEquals(new Name("plain"), value.kit(new Name("kit")).name());
+    // The member is still a data file, whose bytes are the kit file's.
+    assertEquals('k', value.dataFile(new Name("kit")).get());
+  }
+
+  @Test
+  void aCapturedKitWithAFindingLeavesItsElementIncomplete() {
+    var element = kitMemberElement();
+    var binding = kitMemberBinding(element, "kit plain {}\n");
+
+    assertTrue(WorkerBinding.element(binding, element).isEmpty());
+  }
+
+  private static EditorResult.Element kitMemberElement() {
     var at = new Place.Position("road.ae", 1, 1);
-    var element =
-        new EditorResult.Element(
-            "r",
-            "road",
-            "fixture.road",
-            at,
-            at,
-            at,
-            at,
-            Optional.empty(),
-            Optional.empty(),
-            Map.of("kit", new EditorResult.Value(new JsonString("r.aekit"), at, at)));
+    return new EditorResult.Element(
+        "r",
+        "road",
+        "fixture.road",
+        at,
+        at,
+        at,
+        at,
+        Optional.empty(),
+        Optional.empty(),
+        Map.of("kit", new EditorResult.Value(new JsonString("r.aekit"), at, at)));
+  }
+
+  /// A binding of one element whose kit member names a captured file of the given text.
+  private static ToolBinding kitMemberBinding(EditorResult.Element element, String kit) {
     var kind =
         new EditorResult.Kind(
             "fixture.road",
@@ -333,26 +356,16 @@ class WorkerBindingTest {
             List.of(),
             Optional.of(List.of()),
             Optional.of(registeredRoad()),
-            Optional.of(retainedKit()));
+            Optional.of(retainedKit(kit)));
     var metadata = new EditorResult.Metadata(List.of(kind), Map.of(), List.of(), List.of());
-    var binding =
-        new ToolBinding(
-            "snapshot", Optional.of(1), Map.of(), Map.of(), Optional.of(metadata), facts);
-
-    var value = WorkerBinding.element(binding, element).orElseThrow();
-
-    assertEquals(new Name("plain"), value.kit(new Name("kit")).name());
-    // The member is still a data file, whose bytes are the kit file's.
-    assertEquals('k', value.dataFile(new Name("kit")).get());
+    return new ToolBinding(
+        "snapshot", Optional.of(1), Map.of(), Map.of(), Optional.of(metadata), facts);
   }
 
-  private static EditorResult.AuthoringCapture retainedKit() {
-    byte[] kit =
-        "kit plain {\n  version = 1\n  roles = {}\n  legend = {}\n}\n"
-            .getBytes(StandardCharsets.UTF_8);
+  private static EditorResult.AuthoringCapture retainedKit(String kit) {
     var digests = Map.of("r", digest((byte) 2));
     return new EditorResult.AuthoringCapture(
-        Map.of("data/r.aekit", new EditorResult.Source(kit)),
+        Map.of("data/r.aekit", new EditorResult.Source(kit.getBytes(StandardCharsets.UTF_8))),
         Map.of("r", Map.of("kit", "data/r.aekit")),
         digests,
         digests);

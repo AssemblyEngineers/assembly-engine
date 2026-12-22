@@ -27,8 +27,7 @@ import org.assemblyengine.extension.api.kit.Kit;
 /// @param digests for each element member whose digest the kind reads, the digest of each element
 ///   it names, in the order of its names, by member name
 /// @param presentation the kind's captured presentation, including member and field defaults
-/// @param kits the kit that each held kit member names, by member name, none for a file with a
-///   finding
+/// @param kits the kit that each held kit member names, by member name
 public record ElementValues(
     String component,
     Name name,

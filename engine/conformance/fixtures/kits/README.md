@@ -276,11 +276,11 @@ string, since nothing else would read, format or check that file as a kit. It na
 library's kit as `R-LIBFILE-1` says, and a path of that form is refused the same way. `R-KIT-22` to
 `R-KIT-24` hold for it as they do for a raw member that names a kit.
 
-`R-KIT-26`. `Element.kit` gives a lowerer, a part lowerer, a rule, a report contributor and a solver
-the kit such a member names. They are given an element over one capture of the site, so they get the
-same kit. None of them runs over a kit with a finding (`R-KIT-23`). A tool, which can run on a site
-that does not compile, gets an `IllegalStateException` for a kit with a finding, as it does for a
-solved file that is not valid.
+`R-KIT-26`. `Element.kit` gives a lowerer, a part lowerer, a rule, a report contributor, a solver
+and a tool the kit such a member names. They are given an element over one capture of the site, so
+they get the same kit. None of them runs over a kit with a finding (`R-KIT-23`): no element is
+lowered, no solver starts and a tool does not begin, since the finding refuses the site as any other
+finding of its sources does.
 
 `R-KIT-27`. A kit gives its name and the names of its roles, braces, sections and parts, each list in
 the order of the file. Each kind of entry has a question that says whether the kit has one of a name.
@@ -352,7 +352,7 @@ under `components/`.
 | Requirement | Cases that show it |
 |---|---|
 | `R-KIT-25` | `kit-not-a-kit`, `kit-headings`, `kit-broken`, `kit-member`, `kit-solve-library` (a library's kit) |
-| `R-KIT-26` | `kit-headings` (a lowerer and a part lowerer), `kit-ask` (a rule), `kit-report` (a report contributor), `kit-solve-walls` and `kit-solve-library` (a solver), `kit-broken` and `kit-solve-broken` (neither runs) |
+| `R-KIT-26` | `kit-headings` (a lowerer and a part lowerer), `kit-ask` (a rule), `kit-report` (a report contributor), `kit-solve-walls` and `kit-solve-library` (a solver), `kit-broken` and `kit-solve-broken` (neither runs), and `ServeCommandTest` of the CLI (a tool does not begin) |
 | `R-KIT-27` | `kit-ask`, `kit-missing-entry` |
 | `R-KIT-28` | `kit-headings` (a paint left out), `kit-ask` (the order, and the blocks as given), `kit-solve-walls` |
 | `R-KIT-29` | `kit-braces`, `kit-ask` |

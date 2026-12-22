@@ -109,6 +109,7 @@ import org.assemblyengine.engine.render.scene.DesignCellsRequest;
 import org.assemblyengine.engine.render.scene.ScenePruner;
 import org.assemblyengine.engine.render.scene.SceneStore;
 import org.assemblyengine.engine.render.scene.TilesRequest;
+import org.assemblyengine.engine.solve.CapturedKits;
 import org.assemblyengine.engine.solve.CapturedSolverInputs;
 import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.engine.solve.LockedComponent;
@@ -122,7 +123,6 @@ import org.assemblyengine.engine.store.SnapshotPruner;
 import org.assemblyengine.engine.store.SnapshotStore;
 import org.assemblyengine.engine.store.StoredKind;
 import org.assemblyengine.engine.sync.ServerInfoReader;
-import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.world.snapshot.SnapshotView;
 
 /// The engine, on one site directory: one method for each operation the command line runs.
@@ -241,14 +241,11 @@ public final class Engine {
     };
   }
 
-  /// The kit a tool or a solver reads from a captured data file, judged and turned with the
-  /// registry dump captured with it, or empty for a file with a finding.
-  ///
-  /// @param path the data file's path among the captured data
-  /// @param turning is told the id of each block before the kit turns it, for a solve to record
-  public static Optional<Kit> capturedKit(
-      EditorResult.AuthoringCapture capture, String path, Consumer<String> turning) {
-    return CapturedPhysics.kit(capture, path, turning);
+  /// The reading of the kits a tool or a solver is given from a capture, judged and turned with the
+  /// registry dump captured with it. The dump is parsed at the first kit read through this, and not
+  /// before.
+  public static CapturedKits capturedKits(EditorResult.AuthoringCapture capture) {
+    return CapturedPhysics.kits(capture);
   }
 
   /// Reads the locked components and their authoring parts without running component code.

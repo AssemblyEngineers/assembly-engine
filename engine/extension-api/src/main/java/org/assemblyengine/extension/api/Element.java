@@ -255,10 +255,9 @@ public interface Element {
 
   /// The kit that a member declared with [Member#kitFile(Name)] names.
   ///
-  /// A lowerer, a rule, a report contributor and a solver that are given one element over one
-  /// capture of the site get the same kit. None of them runs over a kit with a finding, since it
-  /// refuses the compile. A tool can run on a site that does not compile, and gets an exception for
-  /// such a kit.
+  /// A lowerer, a rule, a report contributor, a solver and a tool that are given one element over
+  /// one capture of the site get the same kit. None of them runs over a kit with a finding, since
+  /// it refuses the site: nothing is lowered, no solver starts and no tool begins.
   ///
   /// A component that calls this declares extension API 0.5.24 or later.
   ///
@@ -267,8 +266,7 @@ public interface Element {
   /// @throws NullPointerException when the name is null
   /// @throws IllegalArgumentException when the kind declares no member of that name that names a
   ///   kit
-  /// @throws IllegalStateException when the design left the member out, or a tool holds a kit with
-  ///   a finding, or a solver or a tool has no kit for the member
+  /// @throws IllegalStateException when the design left the member out
   Kit kit(Name member);
 
   /// The digest of this element's own members: a SHA-256 digest of the text the design gives each

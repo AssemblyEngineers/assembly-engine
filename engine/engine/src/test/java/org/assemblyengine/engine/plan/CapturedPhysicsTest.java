@@ -2,7 +2,9 @@ package org.assemblyengine.engine.plan;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -10,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.assemblyengine.engine.solve.CapturedWorld.State;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
@@ -203,6 +206,27 @@ class CapturedPhysicsTest {
                     List.of(FAR_UNKNOWN_REMOVAL),
                     Map.of(NEAR_UNKNOWN_REMOVAL, stone)));
     assertEquals("Unknown cell at 40,1,0", error.getMessage());
+  }
+
+  @Test
+  void theKitsOfOneSolveShareOneParseOfTheRegistry() throws Exception {
+    var registry = registry();
+    var parses = new AtomicInteger();
+    var kits =
+        CapturedPhysics.kits(() -> {
+          parses.incrementAndGet();
+          return registry;
+        });
+    assertEquals(0, parses.get(), "no kit was read");
+
+    byte[] sound =
+        "kit plain { version = 1 roles = {} legend = {} }\n".getBytes(StandardCharsets.UTF_8);
+    byte[] broken = "kit plain {}\n".getBytes(StandardCharsets.UTF_8);
+    assertTrue(kits.kit("data/a.aekit", sound, _ -> {}).isPresent());
+    assertTrue(kits.kit("data/b.aekit", broken, _ -> {}).isEmpty());
+    assertTrue(kits.kit("data/c.aekit", sound, _ -> {}).isPresent());
+
+    assertEquals(1, parses.get());
   }
 
   private static Content block(String name) {
