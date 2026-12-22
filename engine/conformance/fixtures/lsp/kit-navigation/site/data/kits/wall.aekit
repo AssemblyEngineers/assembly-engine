@@ -2,7 +2,7 @@ kit wall {
   version = 1
   roles = {
     deck = "minecraft:stone"
-    rail = "minecraft:oak_fence"
+    rail = "minecraft:oak_fence[east=false,north=false,south=false,west=false]"
   }
   legend = {
     d = deck
