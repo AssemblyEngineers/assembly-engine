@@ -1,0 +1,1 @@
+Two guides named `rib` each get a finding, and the brace that names it gets none. Verifies R-NAMES-8.

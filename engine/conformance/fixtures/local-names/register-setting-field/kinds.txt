@@ -1,0 +1,3 @@
+group city
+member rows RECORDS required
+field rows part NAME required open role

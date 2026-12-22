@@ -14,6 +14,18 @@ line, `name|requirements|declaration|output|finding`, in ascending order of name
 An element of a data-only kind sets no cell, so its output is always `none`. Each case is one
 element on its own, since the finding is the element's, whichever elements are beside it.
 
+## Names inside an element
+
+A data-only kind often holds records that name each other: a guide has a name, and a brace runs from
+one guide to another. Its component declares those members as local names, with
+`Member.definesName` where a name is given and `Member.refersToName` where it is used, and the Engine
+then reports a use with no definition when it binds the design. A name that the element cannot
+define, such as a role of a kit, is declared with `Member.openName` and is checked by the solver that
+reads the kit. The [local names fixtures](../local-names/README.md) give the rules, which hold for
+every element kind.
+
+An `ELEMENT` member is only for the name of an element of the site.
+
 ## Cases
 
 | Case | Requirements | What it shows |

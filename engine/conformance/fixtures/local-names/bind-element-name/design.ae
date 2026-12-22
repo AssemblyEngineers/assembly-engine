@@ -1,0 +1,11 @@
+structure_type arch {
+  guides = [{ name = deck rise = 0 part = deck }]
+}
+
+structure_type deck {
+  guides = [{ name = arch rise = 0 part = arch }]
+}
+
+span crossing {
+  type = deck
+}

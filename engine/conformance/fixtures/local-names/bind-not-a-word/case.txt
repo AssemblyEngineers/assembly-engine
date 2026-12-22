@@ -1,0 +1,1 @@
+A quoted name and a number are refused, and the brace gets no finding for `rib` or `deck` while they are. Verifies R-NAMES-5 and R-NAMES-10.

@@ -1,0 +1,1 @@
+Each use of a guide the type does not define gets a finding at the word, a slot named `parapet` defines no guide, and the part `hanger` is not looked up. Verifies R-NAMES-7 and R-NAMES-9.

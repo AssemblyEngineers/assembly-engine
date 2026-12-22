@@ -1,0 +1,2 @@
+group city
+member part NAME required open role

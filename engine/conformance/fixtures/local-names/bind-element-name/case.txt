@@ -1,0 +1,1 @@
+Two types each define a guide with the name of the other. The guides are not references to the elements, and neither type depends on the other. Verifies R-NAMES-6 and R-NAMES-11.

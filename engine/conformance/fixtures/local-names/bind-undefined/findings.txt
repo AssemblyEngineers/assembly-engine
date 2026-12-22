@@ -1,0 +1,4 @@
+AE2520 undefined_name spine 2:10
+AE2520 undefined_name rib 5:14
+AE2520 undefined_name rib 6:24
+AE2520 undefined_name parapet 8:39

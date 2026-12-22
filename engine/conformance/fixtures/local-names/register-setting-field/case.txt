@@ -1,0 +1,1 @@
+A record of a setting holds no local name. Verifies R-NAMES-2.

@@ -1,0 +1,1 @@
+A guide of one type is not defined in another. Verifies R-NAMES-6 and R-NAMES-7.

@@ -1,0 +1,1 @@
+A lowerer and a solver read a name as a Name, and an absent or mistyped read fails as it does for an integer. `ae/members` gives the scope and the use of each name. Verifies R-NAMES-12 and R-NAMES-18.
