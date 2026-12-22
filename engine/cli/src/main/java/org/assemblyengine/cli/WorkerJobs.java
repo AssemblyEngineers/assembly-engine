@@ -18,6 +18,7 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
 import org.assemblyengine.authoring.Catalog;
 import org.assemblyengine.authoring.JobEnd;
 import org.assemblyengine.authoring.OfferedSolver;
@@ -52,8 +53,7 @@ final class WorkerJobs implements Worker.Jobs {
   private final WorkerLog log;
   // Listing the pending solves decodes the captured snapshot, too slow for the reader, and takes
   // nothing a job holds, so it does not wait behind one on the authoring executor.
-  private final ExecutorService listings =
-      Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("ae-pending").factory());
+  private final ExecutorService listings;
   // The reader and the authoring executor access job state under this worker's monitor.
   private final Map<String, Running> running = new LinkedHashMap<>();
   private final Map<String, JsonObject> completed = new LinkedHashMap<>();
@@ -105,6 +105,18 @@ final class WorkerJobs implements Worker.Jobs {
     this.tools = tools;
     this.authoring = authoring;
     this.log = log;
+    listings = Executors.newSingleThreadExecutor(listingThreads(log));
+  }
+
+  /// Threads for listings. A listing registers authoring parts while a job's log may be open, and
+  /// what they print is no part of that job's output.
+  private static ThreadFactory listingThreads(WorkerLog log) {
+    var threads = Thread.ofPlatform().daemon().name("ae-pending").factory();
+    return task ->
+        threads.newThread(() -> {
+          log.keepApart();
+          task.run();
+        });
   }
 
   @Override
@@ -232,7 +244,7 @@ final class WorkerJobs implements Worker.Jobs {
     }
   }
 
-  /// Lets an asynchronous listing failure end the worker.
+  /// Lets a listing that cannot be sent end the worker.
   private void listUnchecked(ChildChannel channel, JsonObject message, Delivery.Retained retained) {
     try {
       WorkerPending.answer(site, channel, message, retained);

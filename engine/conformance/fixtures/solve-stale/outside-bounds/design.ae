@@ -1,0 +1,8 @@
+cells floor {
+  box = { min = [0, 64, 0] max = [16, 64, 0] }
+  block = "minecraft:stone"
+}
+
+road trunk {
+  width = 5
+}

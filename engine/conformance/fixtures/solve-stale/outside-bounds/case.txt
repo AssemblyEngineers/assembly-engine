@@ -1,0 +1,1 @@
+A `cells` block reaches outside the site's bounds, so the compile stops before it lowers and the road `trunk`, which has no solved file, is not reported as pending. The run refuses with the finding, starts no job and writes nothing. A listing answers a null `pending` with the finding in `refused`. Verifies `R-SOLVE-23` and `R-SOLVE-25`.

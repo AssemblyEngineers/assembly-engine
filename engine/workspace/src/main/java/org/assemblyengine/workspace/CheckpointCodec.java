@@ -114,6 +114,8 @@ public final class CheckpointCodec {
         Map.of(
             "lowered",
             blocking.lowered() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
+            "selected",
+            blocking.selected() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
             "findings",
             new JsonArray(blocking.findings().stream().map(CheckpointCodec::finding).toList())));
   }
@@ -125,22 +127,32 @@ public final class CheckpointCodec {
     members.put("cause", new JsonString(finding.cause().name()));
     switch (finding.place()) {
       case Place.None _ -> {}
-      case Place.WholeFile file -> members.put("path", new JsonString(file.path()));
+      case Place.WholeFile file -> members.put("path", scalarString(file.path()));
       case Place.Position at -> {
-        members.put("path", new JsonString(at.path()));
+        members.put("path", scalarString(at.path()));
         members.put("line", new JsonInteger(at.line()));
         members.put("column", new JsonInteger(at.column()));
       }
     }
     switch (finding) {
-      case Finding.Plain plain -> members.put("expectation", new JsonString(plain.expectation()));
+      case Finding.Plain plain -> members.put("expectation", scalarString(plain.expectation()));
       case Finding.Named named -> {
-        members.put("name", new JsonString(named.name()));
-        members.put("reason", new JsonString(named.reason()));
+        members.put("name", scalarString(named.name()));
+        members.put("reason", scalarString(named.reason()));
         members.put("propagation", new JsonString(named.propagation().name()));
       }
     }
     return new JsonObject(members);
+  }
+
+  /// A text of a finding as a JSON string can hold it, each unpaired surrogate as U+FFFD. A
+  /// lowerer's reason is whatever its component gives, so it can hold half of a pair.
+  private static JsonString scalarString(String text) {
+    var held =
+        text.codePoints()
+            .map(point -> Character.getType(point) == Character.SURROGATE ? 0xFFFD : point)
+            .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append);
+    return new JsonString(held.toString());
   }
 
   /// The files and digests held for authoring calls.
@@ -412,11 +424,9 @@ public final class CheckpointCodec {
   /// Restores what the compile found.
   private static EditorResult.Blocking readBlocking(JsonValue value) {
     JsonObject blocking = object(value);
-    if (!(member(blocking, "lowered") instanceof JsonBoolean lowered)) {
-      throw refused("holds something other than a boolean at `lowered`");
-    }
     return new EditorResult.Blocking(
-        lowered == JsonBoolean.TRUE,
+        flag(blocking, "lowered"),
+        flag(blocking, "selected"),
         array(blocking, "findings").stream().map(held -> readFinding(object(held))).toList());
   }
 
@@ -820,6 +830,14 @@ public final class CheckpointCodec {
       return (int) number;
     }
     throw refused("holds something other than a 32-bit integer where one belongs");
+  }
+
+  /// A member that must be a boolean.
+  private static boolean flag(JsonObject object, String name) {
+    if (member(object, name) instanceof JsonBoolean held) {
+      return held == JsonBoolean.TRUE;
+    }
+    throw refused("holds something other than a boolean at `" + name + "`");
   }
 
   /// A member that must be an integer.
