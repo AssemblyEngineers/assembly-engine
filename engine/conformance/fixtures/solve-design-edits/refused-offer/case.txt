@@ -1,0 +1,1 @@
+The `accepted` offer, which the client refuses. Nothing in the design or the solved data changes, and the road is still pending. Verifies `R-SOLVEEDIT-15`.

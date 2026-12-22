@@ -1,0 +1,1 @@
+A solver of `test.other` adds an element of a kind of `test.chain`, which its component does not require. The job fails. Verifies `R-SOLVEEDIT-2`.

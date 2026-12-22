@@ -1,0 +1,5 @@
+solve trunk
+outcome done
+change trunk solvedFile
+accept
+plan

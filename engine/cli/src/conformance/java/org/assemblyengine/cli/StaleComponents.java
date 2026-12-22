@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.tools.JavaFileObject;
 import javax.tools.SimpleJavaFileObject;
@@ -29,6 +30,13 @@ final class StaleComponents {
   /// Has the authoring part print when it registers and when it solves, both from the calling
   /// thread and from one it starts.
   static final String ANNOUNCE = "announce";
+
+  /// Has the authoring part propose design edits, which `Designing.java.txt` reads from the case's
+  /// control files.
+  static final String DESIGNS = "designs";
+
+  /// Has a component's descriptor require another: `requires ID REQUIRED`.
+  private static final String REQUIRES = "requires ";
 
   private static final String ANNOUNCEMENT =
       """
@@ -70,13 +78,20 @@ final class StaleComponents {
             Map.of(
                 engineName.replace('.', '/') + "/Entry.java",
                 engine(engineName, id.equals(OWNER) ? parsed : List.of(), refusal)));
-    Path authoring =
-        compile(
-            Map.of(
-                authoringName.replace('.', '/') + "/Entry.java",
-                authoring(authoringName, parsed, solvers, asked.contains(ANNOUNCE)),
-                authoringName.replace('.', '/') + "/Solving.java",
-                template().replace("@PACKAGE@", authoringName)));
+    boolean designs = asked.contains(DESIGNS);
+    var sources = new TreeMap<String, String>();
+    sources.put(
+        authoringName.replace('.', '/') + "/Entry.java",
+        authoring(authoringName, parsed, solvers, asked.contains(ANNOUNCE), designs));
+    sources.put(
+        authoringName.replace('.', '/') + "/Solving.java",
+        template("Solving").replace("@PACKAGE@", authoringName));
+    if (designs) {
+      sources.put(
+          authoringName.replace('.', '/') + "/Designing.java",
+          template("Designing").replace("@PACKAGE@", authoringName));
+    }
+    Path authoring = compile(sources);
     try {
       var nested = new ArrayList<FixtureZip.Entry>(classes(authoring));
 
@@ -84,13 +99,21 @@ final class StaleComponents {
       entries.add(
           new FixtureZip.Entry(
               "META-INF/assembly/authoring.jar", new FixtureZip.Bytes(FixtureZip.write(nested))));
+      String required =
+          asked.stream()
+              .filter(line -> line.startsWith(REQUIRES + id + " "))
+              .map(line -> "\"" + line.substring(line.lastIndexOf(' ') + 1) + "\"")
+              .collect(Collectors.joining(","));
       String descriptor =
           "{\"id\":\""
               + id
-              + "\",\"api\":\"0.5.15\",\"requires\":[],\"exports\":[],"
-              + "\"entry\":\""
+              + "\",\"api\":\"0.5.15\",\"requires\":["
+              + required
+              + "],\"exports\":[],\"entry\":\""
               + engineName
-              + ".Entry\",\"authoring\":{\"api\":\"0.2.1\",\"entry\":\""
+              + ".Entry\",\"authoring\":{\"api\":\""
+              + (designs ? "0.2.4" : "0.2.1")
+              + "\",\"entry\":\""
               + authoringName
               + ".Entry\",\"exports\":[]}}";
       entries.add(
@@ -122,8 +145,10 @@ final class StaleComponents {
         case "member" -> members.add(new Member(words[1], words[2], words[3].equals("required")));
         case "read" -> reads.add(words[1]);
         case "solved" -> solved = words[1];
-        case UNPAIRED, ANNOUNCE -> {}
-        default -> throw new IllegalArgumentException(line);
+        case UNPAIRED, ANNOUNCE, DESIGNS -> {}
+        default -> {
+          if (!line.startsWith(REQUIRES)) throw new IllegalArgumentException(line);
+        }
       }
     }
     if (name != null) kinds.add(new Kind(name, members, reads, solved));
@@ -184,9 +209,11 @@ final class StaleComponents {
   private static String declaration(Member member) {
     String name = "new Name(\"" + member.name() + "\")";
     String declared =
-        member.type().equals("ELEMENTS")
-            ? "Member.elements(" + name + ")"
-            : "new Member(" + name + ", Member.Type." + member.type() + ")";
+        switch (member.type()) {
+          case "ELEMENTS" -> "Member.elements(" + name + ")";
+          case "PEER_AREA" -> "Member.peerArea(" + name + ")";
+          default -> "new Member(" + name + ", Member.Type." + member.type() + ")";
+        };
     return member.required() ? declared : "Member.optional(" + declared + ")";
   }
 
@@ -253,11 +280,14 @@ final class StaleComponents {
   }
 
   private static String authoring(
-      String pack, List<Kind> kinds, List<String> solvers, boolean announce) {
+      String pack, List<Kind> kinds, List<String> solvers, boolean announce, boolean designs) {
+    String solving = designs ? "new Designing(solving)" : "solving";
     String solve =
         announce
-            ? "(problem, job) -> { announce(\"solving\"); return solving.solve(problem, job); }"
-            : "solving::solve";
+            ? "(problem, job) -> { announce(\"solving\"); return "
+                + solving
+                + ".solve(problem, job); }"
+            : solving + "::solve";
     var elements = new TreeSet<String>();
     var reads = new TreeSet<String>();
     var solved = new ArrayList<String>();
@@ -366,12 +396,12 @@ final class StaleComponents {
     return entries;
   }
 
-  /// The source of the solver of a component, with a marker for its package.
-  private static String template() throws IOException {
+  /// The source of a class of the solver of a component, with a marker for its package.
+  private static String template(String name) throws IOException {
     try (var input =
         StaleComponents.class
             .getClassLoader()
-            .getResourceAsStream("fixture-chain/Solving.java.txt")) {
+            .getResourceAsStream("fixture-chain/" + name + ".java.txt")) {
       if (input == null) throw new IOException("missing the source of the fixture solver");
       return new String(input.readAllBytes(), StandardCharsets.UTF_8);
     }

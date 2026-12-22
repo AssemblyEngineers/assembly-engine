@@ -1,0 +1,1 @@
+A solver of the road `trunk` asks for the protections, proposes a `protection` box that allows `trunk` and a new `post`, and the client accepts the offer. The design holds both, nothing is left pending, and solving the road again proposes its solved file only. Verifies `R-SOLVEEDIT-2`, `R-SOLVEEDIT-5`, `R-SOLVEEDIT-7`, `R-SOLVEEDIT-9`, `R-SOLVEEDIT-12` and `R-SOLVEEDIT-14`.

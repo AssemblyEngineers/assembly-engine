@@ -1,0 +1,1 @@
+The solver guards a box under the name of a `protection` that allows another element only. The job fails. Verifies `R-SOLVEEDIT-4` and `R-SOLVEEDIT-11`.

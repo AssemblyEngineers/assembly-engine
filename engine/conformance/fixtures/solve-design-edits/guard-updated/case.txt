@@ -1,0 +1,1 @@
+The solver gives a new box to a guard that allows it and another element, removes a second guard and removes a name the site does not have. The block keeps its names and its place, and solving again proposes no design edit. Verifies `R-SOLVEEDIT-4`, `R-SOLVEEDIT-5`, `R-SOLVEEDIT-7` and `R-SOLVEEDIT-9`.

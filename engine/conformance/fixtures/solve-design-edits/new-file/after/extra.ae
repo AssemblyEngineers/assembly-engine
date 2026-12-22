@@ -1,0 +1,7 @@
+post pole {
+  height = 1
+}
+
+post far {
+  height = 3
+}

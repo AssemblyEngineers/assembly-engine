@@ -156,9 +156,15 @@ final class StandaloneWorker {
     members.put("edit", JsonNull.NULL);
     members.put("refused", JsonNull.NULL);
     if (end instanceof JobEnd.Done done) {
-      var acceptance =
+      var offered =
           WorkerResult.done(
-              site, job, selected.binding(), element, selected.problem(), done.solution());
+              site,
+              job,
+              selected.binding(),
+              element,
+              selected.solver().component(),
+              selected.problem(),
+              done.solution());
       var initialization =
           new JsonObject(
               Map.of(
@@ -182,9 +188,10 @@ final class StandaloneWorker {
                       0,
                       new Delivery.Current(initialization, List.of()))));
       var base = new LinkedHashMap<>(members);
-      base.put("acceptance", acceptance);
+      base.put("acceptance", offered.acceptance());
       var projected =
-          WorkerResult.response(site, new JsonObject(base), retained, selected.binding(), staged);
+          WorkerResult.response(
+              site, new JsonObject(base), retained, selected.binding(), staged, Map.of());
       members.put("edit", projected.members().get("edit"));
       if (projected.members().get("refused") instanceof JsonObject refusal) {
         members.put("refused", refusal.members().get("reason"));

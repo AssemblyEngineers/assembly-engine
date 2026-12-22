@@ -24,6 +24,23 @@ final class ToolText {
   /// Reads an accepted buffer first, or the current closed file at a bound source path.
   static Optional<Current> read(Path site, String path, Delivery.Current current)
       throws IOException {
+    var open = open(path, current);
+    if (open.isPresent()) return open;
+    Path relative = Path.of(path);
+    if (relative.isAbsolute() || relative.normalize().startsWith("..")) {
+      throw new IllegalArgumentException("a bound source path escapes the site");
+    }
+    try {
+      return Optional.of(
+          new Current(
+              new EditorResult.Source(Files.readAllBytes(site.resolve(relative))), JsonNull.NULL));
+    } catch (NoSuchFileException missing) {
+      return Optional.empty();
+    }
+  }
+
+  /// The accepted buffer of a path, when its document is open.
+  static Optional<Current> open(String path, Delivery.Current current) {
     for (JsonObject buffer : current.buffers()) {
       if (!(buffer.members().get("path") instanceof JsonString(String name))
           || !(buffer.members().get("text") instanceof JsonString(String text))
@@ -39,16 +56,6 @@ final class ToolText {
                 new JsonInteger(version)));
       }
     }
-    Path relative = Path.of(path);
-    if (relative.isAbsolute() || relative.normalize().startsWith("..")) {
-      throw new IllegalArgumentException("a bound source path escapes the site");
-    }
-    try {
-      return Optional.of(
-          new Current(
-              new EditorResult.Source(Files.readAllBytes(site.resolve(relative))), JsonNull.NULL));
-    } catch (NoSuchFileException missing) {
-      return Optional.empty();
-    }
+    return Optional.empty();
   }
 }

@@ -1,0 +1,7 @@
+post pole {
+  height = 1
+}
+
+road trunk {
+  width = 5
+}

@@ -93,7 +93,10 @@ final class WorkerJobs implements Worker.Jobs {
 
   /// A result request and the editor state retained when the worker took it.
   private record ResultRequest(
-      JsonObject message, Delivery.Retained retained, Optional<ToolText.Current> text) {}
+      JsonObject message,
+      Delivery.Retained retained,
+      Optional<ToolText.Current> text,
+      Map<String, ToolText.Current> designs) {}
 
   WorkerJobs(Path site, WorkerTools tools, ExecutorService authoring) {
     this(site, tools, authoring, new WorkerLog(OutputStream.nullOutputStream()));
@@ -208,7 +211,8 @@ final class WorkerJobs implements Worker.Jobs {
         } else {
           var start = active.start();
           var text = WorkerResult.current(site, start.binding(), start.element(), retained);
-          active.results().add(new ResultRequest(message, retained, text));
+          var designs = WorkerResult.designs(site, start.binding(), retained);
+          active.results().add(new ResultRequest(message, retained, text, designs));
         }
       }
       case "ae/job/cancel", "ae/job/discard" -> {
@@ -438,7 +442,7 @@ final class WorkerJobs implements Worker.Jobs {
               start.binding(),
               WorkerSolveTarget.orderedMembers(admitted.members()));
     }
-    finish(channel, job, end, pinned);
+    finish(channel, job, end, registered.solver().component(), pinned);
   }
 
   /// Keeps registration and directory reuse ordered with discard under the jobs monitor.
@@ -500,21 +504,23 @@ final class WorkerJobs implements Worker.Jobs {
 
   /// Retains the end before releasing waiting requests and the front's job barrier.
   private synchronized void finish(
-      ChildChannel channel, String job, JobEnd end, WorkerProblem problem) throws IOException {
+      ChildChannel channel, String job, JobEnd end, String component, WorkerProblem problem)
+      throws IOException {
     Running active = Objects.requireNonNull(running.get(job));
     if (!active.cancels().isEmpty()) end = new JobEnd.Ended();
     Optional<JsonObject> acceptance = Optional.empty();
     if (end instanceof JobEnd.Done done) {
       try {
-        acceptance =
-            Optional.of(
-                WorkerResult.done(
-                    site,
-                    job,
-                    active.start().binding(),
-                    active.start().element(),
-                    problem,
-                    done.solution()));
+        var offered =
+            WorkerResult.done(
+                site,
+                job,
+                active.start().binding(),
+                active.start().element(),
+                component,
+                problem,
+                done.solution());
+        acceptance = Optional.of(offered.acceptance());
       } catch (IllegalArgumentException invalid) {
         remove(directory(job));
         Files.createDirectories(directory(job));
@@ -561,7 +567,12 @@ final class WorkerJobs implements Worker.Jobs {
           WorkerResult.response(
               site,
               record,
-              new WorkerResult.Request(request.retained(), Optional.empty(), request.text())));
+              new WorkerResult.Request(
+                  request.retained(),
+                  Optional.empty(),
+                  request.text(),
+                  Map.of(),
+                  request.designs())));
     boolean discarded = false;
     for (JsonObject request : active.cancels()) {
       if (!discarded

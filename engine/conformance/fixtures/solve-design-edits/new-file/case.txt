@@ -1,0 +1,1 @@
+The solver writes a guard and a `post` to a design file that the site does not have, and a `post` to one it has, and also stages a store file. The offer lists the solved file, the store and then each design file in code point order of path, and new blocks keep the order of the solution. Verifies `R-SOLVEEDIT-1`, `R-SOLVEEDIT-12` and `R-SOLVEEDIT-14`.

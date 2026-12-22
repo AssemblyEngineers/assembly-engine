@@ -1,0 +1,8 @@
+protection wall {
+  box = { min = [0, 70, 0] max = [3, 72, 3] }
+  allows = [trunk]
+}
+
+post spur {
+  height = 2
+}

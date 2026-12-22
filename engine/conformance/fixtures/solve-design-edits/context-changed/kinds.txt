@@ -1,0 +1,5 @@
+kind road
+member width INTEGER required
+member lane PEER_AREA optional
+solved solved
+designs

@@ -1,0 +1,1 @@
+The solver names a design file of a locked library for a new element. The job fails. Verifies `R-SOLVEEDIT-1`.

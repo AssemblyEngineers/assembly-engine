@@ -1,0 +1,1 @@
+The solver proposes a `post` that the design already holds with another height. The edit does nothing and the offer has the solved file only. Verifies `R-SOLVEEDIT-3`.

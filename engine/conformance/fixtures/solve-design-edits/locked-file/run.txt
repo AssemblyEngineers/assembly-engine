@@ -1,0 +1,3 @@
+solve trunk
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, new post spur: .ae/libraries/8d317920a117d897480c03d867bcb933eb5cb6012096a82500e066c6fe48ebbe/pole.ae is no design file that the site has or could have

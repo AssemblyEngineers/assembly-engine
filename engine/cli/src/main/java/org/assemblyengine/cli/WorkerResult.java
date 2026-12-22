@@ -51,17 +51,30 @@ final class WorkerResult {
 
   /// The retained generation, its binding when already read, and the effective text at one result
   /// request's take. Acceptance reads an absent binding from the retained checkpoint when needed.
+  ///
+  /// @param designs the text of design files read at the take, by path; a design file that is not
+  ///   among them is read when the request is answered
   record Request(
       Delivery.Retained retained,
       Optional<ToolBinding> binding,
       Optional<ToolText.Current> current,
-      Map<String, byte[]> staged) {
+      Map<String, byte[]> staged,
+      Map<String, ToolText.Current> designs) {
     /// A request against the store as it is on disk.
     Request(
         Delivery.Retained retained,
         Optional<ToolBinding> binding,
         Optional<ToolText.Current> current) {
-      this(retained, binding, current, Map.of());
+      this(retained, binding, current, Map.of(), Map.of());
+    }
+  }
+
+  /// What a job's success leaves: the facts acceptance needs and the design files its edits
+  /// rewrite.
+  record Done(JsonObject acceptance, List<DesignOffer> designs) {
+    /// Copies the files.
+    Done {
+      designs = List.copyOf(designs);
     }
   }
 
@@ -159,11 +172,16 @@ final class WorkerResult {
   }
 
   /// Stages the complete envelope, retaining the destination precondition from the pinned binding.
-  static JsonObject done(
+  /// The design edits are checked first, so that a refused solution stages nothing.
+  ///
+  /// @param component the solver's component
+  /// @throws IllegalArgumentException when the solution is refused, with why
+  static Done done(
       Path site,
       String job,
       ToolBinding binding,
       String name,
+      String component,
       WorkerProblem problem,
       Solution solution)
       throws IOException {
@@ -191,6 +209,7 @@ final class WorkerResult {
             .filter(input -> input.kind().equals("data") && input.path().equals(destination))
             .findFirst()
             .flatMap(EditorResult.Input::digest);
+    var designs = DesignOffer.of(site, binding, problem, name, component, solution, envelope);
     List<Companion> staged = stageGuarded(site, file, envelope, companions);
 
     var accepted = new LinkedHashMap<String, JsonValue>();
@@ -216,7 +235,11 @@ final class WorkerResult {
               staged);
       accepted.put("store", guard.wire());
     }
-    return new JsonObject(accepted);
+    if (!designs.isEmpty()) {
+      var files = designs.stream().<JsonValue>map(DesignOffer::retained).toList();
+      accepted.put(DesignOffer.ACCEPTANCE, new JsonArray(files));
+    }
+    return new Done(new JsonObject(accepted), designs);
   }
 
   /// Writes staged artifacts through directory handles so a changed path cannot redirect bytes.
@@ -335,20 +358,26 @@ final class WorkerResult {
   static JsonObject response(
       Path site, JsonObject record, Delivery.Retained retained, ToolBinding binding)
       throws IOException {
-    return response(site, record, retained, binding, Map.of());
+    return response(site, record, retained, binding, Map.of(), Map.of());
   }
 
-  /// Re-evaluates a solve of a run that solves every pending element, whose store is the one on
-  /// disk with the files that earlier jobs of the run staged standing in place.
+  /// Re-evaluates a solve of a run that solves every pending element, whose store and design files
+  /// are those on disk with what earlier jobs of the run staged standing in place.
   static JsonObject response(
       Path site,
       JsonObject record,
       Delivery.Retained retained,
       ToolBinding binding,
-      Map<String, byte[]> staged)
+      Map<String, byte[]> staged,
+      Map<String, ToolText.Current> designs)
       throws IOException {
-    var current = takenText(site, record, retained);
-    return response(site, record, new Request(retained, Optional.of(binding), current, staged));
+    Optional<ToolText.Current> current =
+        record.members().get("acceptance") instanceof JsonObject facts
+            ? Optional.ofNullable(designs.get(text(facts, "path")))
+            : Optional.empty();
+    if (current.isEmpty()) current = takenText(site, record, retained);
+    return response(
+        site, record, new Request(retained, Optional.of(binding), current, staged, designs));
   }
 
   /// The effective text of the accepted element's file at this take, when the record has
@@ -362,12 +391,14 @@ final class WorkerResult {
   }
 
   /// Projects a waiting result using text captured at take, even if the solve ends later.
-  static JsonObject response(Path site, JsonObject record, Request request) {
+  static JsonObject response(Path site, JsonObject record, Request request) throws IOException {
     var result = new LinkedHashMap<>(record.members());
     JsonValue value = result.remove("acceptance");
     if (!(value instanceof JsonObject acceptance)) return new JsonObject(result);
     String refusal = refusal(acceptance, request);
     if (!refusal.isEmpty()) return refused(result, refusal);
+    var files = designFiles(site, acceptance, request);
+    if (files.isEmpty()) return refused(result, "content_modified");
     var store = StoreAcceptance.read(acceptance);
     if (store.isPresent()) {
       String storeRefusal = store.orElseThrow().refusal(site, request.staged());
@@ -397,8 +428,74 @@ final class WorkerResult {
                 "solutionFingerprint",
                 Objects.requireNonNull(acceptance.members().get("solutionFingerprint")))));
     store.ifPresent(guard -> changes.add(guard.edit(site, text(acceptance, "file"))));
+    changes.addAll(files.orElseThrow());
     result.put("edit", new JsonObject(Map.of("documentChanges", new JsonArray(changes))));
     return new JsonObject(result);
+  }
+
+  /// The `designFile` entries of an offer, in code point order of path, or empty when the text of
+  /// one of the files is no longer the captured one or a file to create exists.
+  private static Optional<List<JsonValue>> designFiles(
+      Path site, JsonObject acceptance, Request request) throws IOException {
+    var entries = new ArrayList<JsonValue>();
+    for (var file : DesignOffer.Retained.read(acceptance)) {
+      String path = file.path();
+      var load = request.retained().load();
+      JsonValue version = JsonNull.NULL;
+      if (file.fingerprint().isEmpty()) {
+        boolean open =
+            load.isPresent() && ToolText.open(path, load.orElseThrow().current()).isPresent();
+        if (open || Files.exists(site.resolve(path), LinkOption.NOFOLLOW_LINKS)) {
+          return Optional.empty();
+        }
+      } else {
+        var taken = Optional.ofNullable(request.designs().get(path));
+        if (taken.isEmpty() && load.isPresent()) {
+          taken = designText(site, path, load.orElseThrow().current());
+        }
+        if (taken.isEmpty()
+            || !Fingerprint.of(taken.orElseThrow().source().bytes())
+                .text()
+                .equals(file.fingerprint().orElseThrow())) return Optional.empty();
+        version = taken.orElseThrow().version();
+      }
+      entries.add(
+          new JsonObject(
+              Map.of(
+                  "kind",
+                  new JsonString("designFile"),
+                  "uri",
+                  fileUri(site.resolve(path)),
+                  "version",
+                  version,
+                  "fingerprint",
+                  file.fingerprint().<JsonValue>map(JsonString::new).orElse(JsonNull.NULL),
+                  "edits",
+                  file.edits())));
+    }
+    return Optional.of(entries);
+  }
+
+  /// The effective text of a design file, or none when no document is open for it and there is no
+  /// file.
+  private static Optional<ToolText.Current> designText(
+      Path site, String path, Delivery.Current current) throws IOException {
+    var open = ToolText.open(path, current);
+    if (open.isPresent() || !Files.isRegularFile(site.resolve(path))) return open;
+    return ToolText.read(site, path, current);
+  }
+
+  /// The effective text of every captured design file at a result request's take, since the files
+  /// that a running solve will edit are not known until it ends.
+  static Map<String, ToolText.Current> designs(
+      Path site, ToolBinding binding, Delivery.Retained retained) throws IOException {
+    var texts = new LinkedHashMap<String, ToolText.Current>();
+    if (retained.load().isEmpty()) return texts;
+    for (String path : binding.sources().keySet()) {
+      designText(site, path, retained.load().orElseThrow().current())
+          .ifPresent(text -> texts.put(path, text));
+    }
+    return texts;
   }
 
   /// Encodes the named file, without consulting the entry currently occupying its path.
