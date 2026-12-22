@@ -269,10 +269,11 @@ class KitQueriesTest {
         new EditorQueries(result(kit, metadata()).withKits(Map.of(PATH, source(kit)), findings));
     int last = kit.lastIndexOf("\"x\"");
 
-    Optional<EditorQuery.Hover> hover =
-        assertTimeoutPreemptively(Duration.ofSeconds(30), () -> queries.hover(PATH, last));
-
-    assertEquals("AE2601 unlisted_block", hover.orElseThrow().doc().title());
+    assertTimeoutPreemptively(
+        Duration.ofSeconds(30),
+        () ->
+            assertEquals(
+                "AE2601 unlisted_block", queries.hover(PATH, last).orElseThrow().doc().title()));
   }
 
   /// Where definition leads at the cursor in the string of a reader's data member.
