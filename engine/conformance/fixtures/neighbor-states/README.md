@@ -156,12 +156,22 @@ over the same block it also compares the shape of every stair of that block in t
 comparisons the Engine makes before it sends a request, of the cells a plan confirms and of the
 supports of earlier stages, use the packs' masks, since they write nothing.
 
-The limit of the rule: a request that writes a stair over the same block and, in an earlier unit or
-an earlier stage, changes the shape of another stair of that block by writing beside it fails with
-`EXPECTATION_FAILED` when it reaches that stair, and the mod restores what it wrote. A ring of
-eight stairs written upside down over itself is such a request. So is a rollback that takes down a
-corner and turns a stair of the same block back. Removing the limit needs the mod to work out the
-cells it writes, which this rule does not ask for.
+The limits of the rule. A request that writes a stair over the same block compares the shape of
+every stair of that block that it reaches. When the game has reshaped one since its content was
+planned or recorded, the request fails with `EXPECTATION_FAILED` at that stair. Two things reshape
+one:
+
+- An earlier unit of the same request that writes beside it. A ring of eight stairs written upside
+  down over itself is such a request. So is a rollback that takes down a stair of any kind and then
+  turns the stair it shaped back.
+- The rollback of a later stage, when the shape that an earlier stage wrote comes from a stair that
+  the later stage built. On a sandbox the rollback of the earlier stage then fails. A live rollback
+  reads the world first, takes the reshaped stair for one that someone changed, and leaves it.
+
+A failed request restores the cells it wrote, except one that the game reshaped while it was
+restoring: the mod takes that one for changed by someone else, and lists it as skipped. Removing
+these limits needs the mod to tell a property that a comparison ignores from one that a write keeps,
+which this rule does not ask for.
 
 ## The vanilla pack
 
