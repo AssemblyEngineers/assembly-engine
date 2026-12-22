@@ -586,7 +586,7 @@ public final class Engine {
   /// in place of those on disk, so that a run can say what its proposals would leave to solve.
   ///
   /// @param solved the bytes of each proposed solved file, by its path under the site
-  public EditorResult compileForEditor(
+  public EditorResult compileWithProposals(
       EditorInputs inputs, Map<String, byte[]> buffers, Map<String, byte[]> solved)
       throws EngineIoException {
     return new Planner(site, EngineBuild.current(), editorComponents, editorSnapshots)
