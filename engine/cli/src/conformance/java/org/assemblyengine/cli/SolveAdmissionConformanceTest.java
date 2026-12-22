@@ -302,7 +302,14 @@ class SolveAdmissionConformanceTest {
               .filter(input -> input.startsWith("+"))
               .map(input -> input.substring(1))
               .toList();
-      var plain = named.stream().filter(input -> !input.startsWith("+")).toList();
+      var labels =
+          named.stream()
+              .filter(input -> input.startsWith("~"))
+              .map(input -> input.substring(1))
+              .toList();
+      var plain =
+          named.stream().filter(input -> !input.startsWith("+") && !input.startsWith("~")).toList();
+      for (String label : labels) source.append(" label = ").append(label);
       if (!digest.isEmpty()) source.append(" digest = ").append(names(digest));
       if (!plain.isEmpty()) source.append(" input = ").append(plain.getFirst());
       if (plain.size() > 1)
@@ -327,7 +334,7 @@ class SolveAdmissionConformanceTest {
   /// Installs the isolated engine and authoring entry classes in a real locked component jar.
   private static void installComponent(Path site) throws IOException {
     String descriptor =
-        "{\"id\":\"fixture.solveadmission\",\"api\":\"0.5.11\",\"requires\":[],\"exports\":[],"
+        "{\"id\":\"fixture.solveadmission\",\"api\":\"0.5.24\",\"requires\":[],\"exports\":[],"
             + "\"entry\":\"fixture.solveadmission.engine.Entry\",\"authoring\":{\"api\":\"0.2.0\","
             + "\"entry\":\"fixture.solveadmission.authoring.Entry\",\"exports\":[]}}";
     byte[] authoring =

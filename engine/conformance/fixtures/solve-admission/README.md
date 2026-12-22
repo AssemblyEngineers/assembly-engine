@@ -17,6 +17,8 @@ The extensions field is a semicolon-separated list of `name:state:inputs` entrie
 prefixed with `+` is declared as a lowering digest read; an input without `+` is named by
 an element member but has no lowering read. Inputs are separated by commas; `-` means none.
 A `+` edge to a name with no declaration gives a lowering `unknown_read`.
+An input prefixed with `~` is a local name spelled as that element (`R-NAMES-11`). It names no
+element, so it makes no dependency and gives a solver no access.
 The generated design declares elements in name order, one per line of the same file.
 
 | State | Captured condition |

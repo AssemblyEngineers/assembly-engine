@@ -27,7 +27,8 @@ public final class Entry implements Component, Lowerer {
                 Member.optional(Member.elements(new Name("inputs"))),
                 Member.optional(new Name("input"), Member.Type.ELEMENT),
                 Member.optional(Member.elements(digest)),
-                Member.optional(omitted, Member.Type.ELEMENT)),
+                Member.optional(omitted, Member.Type.ELEMENT),
+                Member.optional(Member.openName(new Name("label"), new Name("tag")))),
             List.of(),
             List.of(new Read.OfDigest(digest), new Read.OfDigest(omitted)),
             this));

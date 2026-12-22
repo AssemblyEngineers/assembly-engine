@@ -18,3 +18,5 @@ legacy-other-name|R-SOLVEADMIT-2,R-SOLVEADMIT-4|grade|grade:wrong-name:-|AE3003:
 mixed|R-SOLVEADMIT-3,R-SOLVEADMIT-4|road|road:stale:-;gate:refused:-;grade:fresh:+road|AE3003:refused:gate,AE3003:dependency:grade,AE3005:stale:road
 mixed-unknown|R-SOLVEADMIT-2,R-SOLVEADMIT-3,R-SOLVEADMIT-4|road|grade:legacy:+road;road:fresh:-;wall:fresh:+missing|AE3003:refused:grade,AE3003:unknown_read:wall
 absent-read|R-SOLVEADMIT-3,R-SOLVEADMIT-4|road|road:stale:-;grade:absent-read:road|AE3003:dependency:grade,AE3005:stale:road
+local-name-reader|R-NAMES-11,R-SOLVEADMIT-3,R-SOLVEADMIT-4|road|road:stale:-;grade:stale:~road|AE3005:stale:grade,AE3005:stale:road
+local-name-target|R-NAMES-11,R-SOLVEADMIT-3|road|road:stale:~grade;grade:fresh:-|start
