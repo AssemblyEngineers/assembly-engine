@@ -2,6 +2,7 @@ package org.assemblyengine.engine.plan.cells;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -12,6 +13,7 @@ import org.assemblyengine.engine.plan.compose.Composition.Outcome;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.space.Boxes;
+import org.assemblyengine.engine.space.CellTree;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
@@ -123,13 +125,34 @@ final class SettingElements {
   }
 
   /// Whether an extension element that is in the plan has a block of its own there: a cell it has,
-  /// one it owns or one a guard of it leaves, that holds a block other than air. It stops at the
-  /// first such cell.
+  /// one it owns or one a guard of it leaves, that holds a block other than air, or columns that no
+  /// other element has replaced. It stops at the first such cell.
   boolean builds(Lowered.Composed element, Set<String> held) {
     return element.cells().entrySet().stream()
             .anyMatch(set -> holds(element, set.getKey(), set.getValue().block(), held))
         || element.guardedFill().guards().stream()
-            .anyMatch(guard -> Boxes.cells(guard.box()).anyMatch(at -> leaves(element, at, guard)));
+            .anyMatch(guard -> Boxes.cells(guard.box()).anyMatch(at -> leaves(element, at, guard)))
+        || keepsColumns(element);
+  }
+
+  /// Whether the element has columns in whose box it sets no cell of a block other than air.
+  /// Columns that stand set no cell, since their own blocks are ground, so no cell can be asked of
+  /// them. This is asked only once no cell of the element holds its block, so a cell it still sets
+  /// there is one that another element took.
+  private static boolean keepsColumns(Lowered.Composed element) {
+    List<Box> columns = element.carrying().columns();
+    if (columns.isEmpty()) {
+      return false;
+    }
+
+    var taken =
+        new CellTree(
+            element.cells().entrySet().stream()
+                .filter(set -> !set.getValue().block().equals(AIR))
+                .map(Map.Entry::getKey)
+                .toList());
+
+    return columns.stream().anyMatch(box -> !taken.any(box));
   }
 
   /// Whether the element has a cell of a guarded solid's box because the solid leaves it as it
