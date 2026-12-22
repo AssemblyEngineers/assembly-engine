@@ -69,6 +69,18 @@ class SolverKitConformanceTest {
   }
 
   @Test
+  void theSolverAndTheLowererReadTheKitOfALockedLibrary() throws Exception {
+    lay("kit-solve-library");
+    Map<String, String> told = new TreeMap<>();
+    for (String element : List.of("eastward", "southward")) {
+      told.put(element, solved(element));
+      assertEquals(expected("kit-solve-library", element + ".txt"), told.get(element), element);
+    }
+
+    assertEquals(told, planned());
+  }
+
+  @Test
   void aSolverCatchesTheRefusalOfABlockItsKitCannotTurn() throws Exception {
     lay("kit-solve-unturnable");
 
@@ -282,12 +294,15 @@ class SolverKitConformanceTest {
     Fingerprint print = Fingerprint.of(jar);
     Path components = Files.createDirectories(site.resolve(".ae/components"));
     Files.write(components.resolve(print.digits() + ".jar"), jar);
+    // A case with a library names it here, since the component's digest is known only now.
+    Path locked = site.resolve("libraries.json");
+    String libraries = Files.exists(locked) ? Files.readString(locked).strip() : "{}";
     Files.writeString(
         site.resolve("ae.lock"),
         """
-        {"components":{"%s":"%s"},"libraries":{}}
+        {"components":{"%s":"%s"},"libraries":%s}
         """
-            .formatted(COMPONENT, print.text()));
+            .formatted(COMPONENT, print.text(), libraries));
   }
 
   private static List<FixtureZip.Entry> entries(List<String> classes) throws IOException {

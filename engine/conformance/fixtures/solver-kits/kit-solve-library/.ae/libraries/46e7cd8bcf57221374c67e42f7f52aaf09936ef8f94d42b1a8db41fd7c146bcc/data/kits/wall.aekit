@@ -1,0 +1,22 @@
+kit walls {
+  version = 1
+  roles = {
+    stone = "minecraft:stone"
+    cap = "minecraft:oak_stairs[facing=east]"
+    left_edge = "minecraft:oak_stairs[facing=south,half=top]"
+    right_edge = "minecraft:oak_log[axis=x]"
+    spare = "minecraft:dirt"
+  }
+  legend = { s = stone t = cap l = left_edge r = right_edge x = spare }
+}
+
+section wall {
+  bay = 1
+  at = [1, 3]
+  rows = [
+    ".t.",
+    "xs.",
+    ".s.",
+    "lsr"
+  ]
+}

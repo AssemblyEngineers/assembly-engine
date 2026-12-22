@@ -23,7 +23,8 @@ Two solvers lower nothing, so a solve with one records only what its kits turned
 `pair`, does the same for the element its `beside` member names.
 
 A case holds `site.ae`, `walls.ae`, its kits under `data/kits/`, `kinds.txt`, which names the
-members the designs write, and what the run gives:
+members the designs write, and what the run gives. A case whose kit is a library's holds the library
+under `.ae/libraries/` and the `libraries` of its lock in `libraries.json`:
 
 | Entry | Holds |
 |---|---|
@@ -33,6 +34,7 @@ members the designs write, and what the run gives:
 | Case | Shows | Requirements |
 |---|---|---|
 | `kit-solve-walls` | Walls that run and climb different ways, the walls of the lowering cases `kit-headings` and `kit-slopes`: the solver is told the cells a plan of the site gives the same elements | `R-KIT-26`, `R-KIT-28`, `R-KIT-33` |
+| `kit-solve-library` | Walls whose kit a locked library ships, named as `fixture.walls:kits/wall.aekit`: the solver and the lowerer read the same kit | `R-KIT-25`, `R-KIT-26`, `R-LIBFILE-1` |
 | `kit-solve-unturnable` | A wall that runs south with a block that cannot be turned: the solver catches the kit's refusal and saves its message. The solved file goes stale when the dump changes so that the block turns | `R-KIT-33`, `R-KIT-35` |
 | `kit-solve-record` | A `probe` solved with `turns` and a `pair` solved with `beside`, which reads the kit of a `wall` it names: both solved files go stale when the dump changes a turned block, and stay current when it changes a block no kit names | `R-KIT-35` |
 | `kit-solve-broken` | A kit with a finding: the run reports the kit's findings and no solver starts | `R-KIT-26` |

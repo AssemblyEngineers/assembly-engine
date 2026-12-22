@@ -351,8 +351,8 @@ under `components/`.
 
 | Requirement | Cases that show it |
 |---|---|
-| `R-KIT-25` | `kit-not-a-kit`, `kit-headings`, `kit-broken`, `kit-member` |
-| `R-KIT-26` | `kit-headings` (a lowerer and a part lowerer), `kit-ask` (a rule), `kit-report` (a report contributor), `kit-solve-walls` (a solver), `kit-broken` and `kit-solve-broken` (neither runs) |
+| `R-KIT-25` | `kit-not-a-kit`, `kit-headings`, `kit-broken`, `kit-member`, `kit-solve-library` (a library's kit) |
+| `R-KIT-26` | `kit-headings` (a lowerer and a part lowerer), `kit-ask` (a rule), `kit-report` (a report contributor), `kit-solve-walls` and `kit-solve-library` (a solver), `kit-broken` and `kit-solve-broken` (neither runs) |
 | `R-KIT-27` | `kit-ask`, `kit-missing-entry` |
 | `R-KIT-28` | `kit-headings` (a paint left out), `kit-ask` (the order, and the blocks as given), `kit-solve-walls` |
 | `R-KIT-29` | `kit-braces`, `kit-ask` |
