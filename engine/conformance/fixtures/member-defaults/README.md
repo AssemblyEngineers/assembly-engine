@@ -1,0 +1,92 @@
+# Default elements and data files
+
+An element kind can say which element or which data file an optional member stands for when a design
+leaves it out: a structure with no `type` has the plain type its extension ships, and a bridge with
+no `kit` is built with the plain kit. The Engine has to know the default. A lowerer cannot fetch one
+itself, since it reads only what its element names, and a solver that picked one alone would leave
+every element that relies on it looking current after the default changed.
+
+The defaults of integers, exact numbers and choices are the subject of the member presentation
+fixtures. The rules here are those of a default that is an element or a data file.
+
+## What a kind declares
+
+`R-DEFAULT-1`. The presentation of an optional member of type `ELEMENT` can give the name of an
+element as its default. The presentation of an optional member of type `DATA_FILE` whose file is raw
+or a kit can give a string as its default, in the form of `R-LIBFILE-1`: a library's id, a colon and
+a path. A path alone is refused, because it would mean a different file for each owner of a design
+file. The member belongs to an element kind or to a part kind.
+
+`R-DEFAULT-2`. These are `AE8014` `invalid_member_default`: a default on a required member, on a
+member of another type, on a list of elements, on a solved data file, on a record field or on a
+setting; an element's name for a data file and the reverse; a string that has not the form of
+`R-LIBFILE-1`; a path under `solved/` or `stores/`; and, for a member that names a kit, a path that
+does not end in `.aekit`. A declaration that inherits a setting has no default, as before.
+
+`R-DEFAULT-3`. The registry judges the form of a default and nothing else. Whether the site has the
+element or the file is a question for each site.
+
+## What a site makes of it
+
+`R-DEFAULT-4`. An element that leaves out a member with such a default uses the default. It counts as
+named by the element wherever the Engine follows what an element names:
+
+- every read the kind declares through the member, of a feature, a facet, a composed facet or a
+  digest, is of the default element, which is lowered first, and a loop through it is a `cycle`;
+- the default file is one of the plan's `data_files`, is covered by the model hash, is read once with
+  the others, and is an input an editor watches;
+- a default file whose name ends in `.aekit` is read and judged as a kit the element names;
+- `ae solve --stale` and every other listing of pending solves put the element after its default
+  element when the kind reads a digest through the member;
+- a solve captures the default element and the default file as it captures named ones.
+
+`R-DEFAULT-5`. `Element.has` stays false for the member. `Element.element`, `Element.dataFile` and
+`Element.kit` read what the design wrote, so they throw for it as for any member left out.
+`Element.elementOrDefault`, `Element.dataFileOrDefault` and `Element.kitOrDefault` take the member's
+declaration and give what the design wrote, or else the default. Without either they throw
+`IllegalArgumentException`, as `integerOrDefault` does. `dataFileDigest` gives the digest of the
+bytes that `dataFileOrDefault` gives. The reads of `R-DEFAULT-4` need no other call.
+
+`R-DEFAULT-6`. The digests of an element are those it would have with its default elements and default
+files written out. So `digest` covers the name of a default element, `digestOf` covers that and the
+bytes of a default file, and writing a default into the design, or taking it out again, changes no
+digest. Defaults of integers, numbers and choices stay outside the digests, as they were.
+
+`R-DEFAULT-7`. A new version of a component that names another default changes the digests of the
+elements that rely on it, and of no others. So does an edit to the bytes of a default file. An edit
+to a default element changes what `digestOf` gives through the member. An element that writes the
+member is touched by none of these.
+
+`R-DEFAULT-8`. A lowerer, a part lowerer, a rule, a report contributor, a solver and a tool that are
+given one element over one capture of the site get the same defaults.
+
+`R-DEFAULT-9`. The context of an accepted solve records a default that the solver looked up, by
+`elementOrDefault`, `dataFileOrDefault`, `kitOrDefault` or a read through the member, as a row of
+`memberDefaults`: the type is `element` or `data_file` and the value is the name or the string as
+the kind declares it. The solve is stale once the row no longer holds. A solve that looks up none
+keeps its context's bytes.
+
+## When the site does not have it
+
+`R-DEFAULT-10`. A default the site does not have is `AE2344`, one finding for each member of each
+element that relies on it, placed at the element's name. It names the default as declared. The cause
+is `unknown_element` when no element of the design files has the name, `unlocked_library` when
+`ae.lock` names no library of the id, `missing` when the library has no such file, and
+`unreadable_kit` when the file is a kit with findings, which are reported in the kit. The first three
+are findings of binding. The last comes when kits are read (`R-KIT-23`).
+
+`R-DEFAULT-11`. The finding's explanation names the library to add. For a file it is the library of
+the string. For an element it is the library with the id of the component that declares the kind,
+because a component carries its library under its own id (`R-DIST-44`).
+
+`R-DEFAULT-12`. An element that writes the member gets no such finding, whatever the default is. A
+kind that no element of the site uses gives none either.
+
+## What an editor shows
+
+`R-DEFAULT-13`. The members reply gives the default as `default`: the element's name, or the string
+of the file. Hover shows it where it shows the default of a number. Printing a member with the value
+of its default writes it, as for any other value.
+
+`R-DEFAULT-14`. Renaming an element changes the members that name it and no default. When the renamed
+element was a default, the elements that relied on it get `AE2344`.
