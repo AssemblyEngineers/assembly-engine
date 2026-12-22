@@ -128,8 +128,8 @@ final class SiteKits {
     if (standing != null) {
       return Optional.of(new Naming(Code.MEMBER_DEFAULT, extension.place(), standing.declared()));
     }
-    return Optional.ofNullable(written)
-        .map(value ->
-            new Naming(Code.DATA_FILE, value.start(), ((JsonString) value.value()).value()));
+    if (written == null) return Optional.empty();
+    var named = (JsonString) written.value();
+    return Optional.of(new Naming(Code.DATA_FILE, written.start(), named.value()));
   }
 }
