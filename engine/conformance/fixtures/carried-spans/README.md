@@ -45,10 +45,11 @@ whose block is another element's, such as a lane laid over a deck, still stands 
 stands on. A cell with no owner is not one of them. A cell in conflict belongs to nobody, so a guarded
 solid that leaves it does not make it the element's. A span with no cells left asks for nothing. The
 cells of columns that were built are not known to a later plan, so a span over columns alone is judged
-only while they are not there. The answers before and after a plan is applied can still differ for a
-cell where another form or element meets a removal, or meets a guarded solid at the solid's standing
-or a lower one, such as a lane laid over a guarded deck, since applying the plan can change what the
-removal or the solid does there.
+only while they are not there. Since applying a plan can change what a removal or a guarded solid
+does at a cell, the answers before and after can still differ where another form or element meets a
+removal, meets a guarded solid at the solid's standing or a lower one (as a lane laid over a guarded
+deck does), or sets the cell through a guarded solid of the same block at a higher standing, which
+leaves the cell to the lower solid's element only once the plan is applied.
 
 `R-CARRY-6`. A cell of a span is carried when it lies in the box of a carrier that names the element
 and counts. A carrier counts when the element that returned it is another element, is in the plan and
