@@ -911,6 +911,45 @@ class CheckpointCodecTest {
   }
 
   @Test
+  void allowedNamesAreCarriedAndACheckpointWithoutThemStillReads() {
+    var box = new EditorResult.Box(SITE_ORIGIN, SITE_ORIGIN, SITE_ORIGIN, UNIT, UNIT, UNIT);
+    var allowing = constraintsSnapshot(box, Map.of("bore", Set.of("shaft", "floor")));
+    var plain = constraintsSnapshot(box, Map.of());
+
+    var encoded = CheckpointCodec.write(allowing);
+    String bytes = new String(CanonicalJson.write(encoded), StandardCharsets.UTF_8);
+    assertTrue(bytes.contains("\"allows\":{\"bore\":[\"floor\",\"shaft\"]}"), bytes);
+    assertEquals(allowing, CheckpointCodec.read(encoded));
+
+    var before = CheckpointCodec.write(plain);
+    assertFalse(new String(CanonicalJson.write(before), StandardCharsets.UTF_8).contains("allows"));
+    assertEquals(plain, CheckpointCodec.read(before));
+  }
+
+  private static BoundSnapshot constraintsSnapshot(
+      EditorResult.Box box, Map<String, Set<String>> allows) {
+    var constraints =
+        new EditorResult.SiteConstraints(
+            box, Map.of("bore", box), Optional.empty(), Optional.empty(), allows);
+    var capture =
+        new EditorResult.AuthoringCapture(
+            Map.of(), Map.of(), Map.of(), Map.of(), Optional.of(constraints));
+
+    return new BoundSnapshot(
+        "snap",
+        Map.of(),
+        Map.of(),
+        List.of(),
+        Optional.of(CHECKPOINT_SCHEMA_VERSION),
+        Optional.empty(),
+        List.of(),
+        Optional.of(List.of()),
+        new BoundSnapshot.Unknown(),
+        Optional.empty(),
+        Optional.of(capture));
+  }
+
+  @Test
   void registeredLoadRetainsCheckedJarBytesAndRejectsDifferentBytes() {
     byte[] jar = {1, 2, 3};
     String digest = Fingerprint.of(jar).digits();

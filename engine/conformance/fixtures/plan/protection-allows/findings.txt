@@ -1,0 +1,2 @@
+AE5001 protected floor.ae 1:7
+AE5001 protected guarded.ae 32:7

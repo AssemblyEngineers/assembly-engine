@@ -36,6 +36,7 @@ lowering engine
 member-presentation lsp
 member-shapes engine
 positions engine
+protection-exceptions engine
 original-gravity-order engine
 index cli
 pending-solve cli
