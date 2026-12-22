@@ -8,6 +8,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
 import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.jspecify.annotations.Nullable;
@@ -168,6 +170,71 @@ class KitQueriesTest {
         List.of(), references(kit.replace("version", "vers|ion"), EditorQuery.Declaration.INCLUDE));
   }
 
+  @Test
+  void definitionLeadsFromTheStringOfADataMemberToTheStartOfTheKitItNames() {
+    assertEquals(List.of(new EditorQuery.Range(PATH, 0, 0)), named("kits/wa|ll.aekit"));
+    String library = ".ae/libraries/locked";
+    assertEquals(
+        List.of(new EditorQuery.Range(library + "/data/deck.aekit", 0, 0)),
+        named("fixture.halls:de|ck.aekit"));
+    assertEquals(List.of(), named("kits/no|ne.aekit"));
+    assertEquals(List.of(), named("fixture.none:de|ck.aekit"));
+    assertEquals(List.of(), named("heights|.json"));
+    assertEquals(List.of(), named("kits/wall.aekit\" |"));
+  }
+
+  /// Where definition leads at the cursor in the string of a reader's data member.
+  private static List<EditorQuery.Range> named(String marked) {
+    var cursor = new Marked("reader tablet {\n  data = \"" + marked + "\"\n}\n");
+    var kind =
+        new EditorResult.Kind(
+            "fixture.shapes",
+            "reader",
+            Map.of("data", "DATA_FILE"),
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            Set.of(),
+            Map.of(),
+            Map.of(),
+            Optional.empty());
+    String library = ".ae/libraries/locked";
+    var metadata =
+        new EditorResult.Metadata(
+            List.of(kind),
+            Map.of(),
+            List.of(),
+            List.of(),
+            EditorResult.BlockStates.NONE,
+            Map.of("fixture.halls", library));
+    var sources = new LinkedHashMap<String, EditorResult.Source>();
+    sources.put("site.ae", source("site yard {\n  uses = [\"fixture.shapes\"]\n}\n"));
+    sources.put("reader.ae", source(cursor.text()));
+    var files =
+        Stream.of(PATH, "data/heights.json", library + "/data/deck.aekit")
+            .map(path -> new EditorResult.Input("data", path, Optional.of("0".repeat(64))))
+            .toList();
+    var result =
+        new EditorResult(
+            List.of(),
+            sources,
+            List.of(),
+            Optional.of(files),
+            Optional.of(metadata),
+            Optional.empty(),
+            status());
+    return new EditorQueries(result).definition("reader.ae", cursor.offset());
+  }
+
+  private static EditorResult.Source source(String text) {
+    return new EditorResult.Source(text.getBytes(StandardCharsets.UTF_8));
+  }
+
+  private static EditorResult.Status status() {
+    return new EditorResult.Status(
+        new EditorResult.Stored.Unselected(), new EditorResult.Stored.Unselected(), List.of());
+  }
+
   /// The words a definition at the cursor leads to.
   private static List<String> definition(String marked) {
     var cursor = new Marked(marked);
@@ -236,10 +303,6 @@ class KitQueriesTest {
   }
 
   private static EditorResult result(String kit, EditorResult.@Nullable Metadata metadata) {
-    var status =
-        new EditorResult.Status(
-            new EditorResult.Stored.Unselected(), new EditorResult.Stored.Unselected(), List.of());
-    var held = new EditorResult.Source(kit.getBytes(StandardCharsets.UTF_8));
     return new EditorResult(
             List.of(),
             Map.of(),
@@ -247,7 +310,7 @@ class KitQueriesTest {
             Optional.empty(),
             Optional.ofNullable(metadata),
             Optional.empty(),
-            status)
-        .withKits(Map.of(PATH, held), List.of());
+            status())
+        .withKits(Map.of(PATH, source(kit)), List.of());
   }
 }

@@ -761,10 +761,14 @@ final class LspFixtures {
         case "textDocument/documentSymbol" -> locations(result, "location");
         case "textDocument/definition", "textDocument/references" -> locations(result, "");
         case "textDocument/prepareRename" -> {
+          if (ofKit(request)) equal(true, result.isNull(), "a kit offers no rename");
           if (!result.isNull()) range(result);
         }
         case "textDocument/rename" -> rename(request.path("params"), result);
-        case "textDocument/codeAction" -> codeActions(result);
+        case "textDocument/codeAction" -> {
+          if (ofKit(request)) equal(0, result.size(), "a kit has no quick fix");
+          codeActions(result);
+        }
         case "ae/context" -> context(result);
         case "ae/setContext" -> {
           context(result);
@@ -1103,7 +1107,14 @@ final class LspFixtures {
           || method.equals("textDocument/codeAction")) {
         return null;
       }
-      return positionError(buffers.get(path).text(), params.path("position"));
+      JsonNode invalid = positionError(buffers.get(path).text(), params.path("position"));
+      if (invalid != null || !method.equals("textDocument/rename")) return invalid;
+      // A rename of a kit answers as one at a place with no name does.
+      return error(-32803, "Only a name that is local to an element can be renamed.");
+    }
+
+    private static boolean ofKit(JsonNode request) {
+      return isKit(request.path("params").path("textDocument").path("uri").asString());
     }
 
     private JsonNode positionError(String text, JsonNode position) {

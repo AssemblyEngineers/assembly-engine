@@ -63,6 +63,38 @@ class KitDocumentTest {
   }
 
   @Test
+  void anOpenKitHasNoQuickFixAndNoRename() throws Exception {
+    JsonString kit = install();
+
+    try (var client = new FramedEditorClient(EditorWorkspaceTest.BOTH)) {
+      initialize(client);
+      client.write(notification("textDocument/didOpen", opened(kit, "section deck {}\n")));
+      var start =
+          new JsonObject(Map.of("line", new JsonInteger(0), "character", new JsonInteger(0)));
+      var at = object("textDocument", object("uri", kit), "position", start);
+      var whole =
+          object("textDocument", object("uri", kit), "range", object("start", start, "end", start));
+      var members = new TreeMap<>(whole.members());
+      members.put("context", object("diagnostics", new JsonArray(List.of())));
+
+      client.write(request(2, "textDocument/codeAction", new JsonObject(members)));
+      assertEquals(noEdit(2), response(client, 2));
+      client.write(request(3, "textDocument/prepareRename", at));
+      assertEquals(JsonRpc.result(new JsonInteger(3), JsonNull.NULL), response(client, 3));
+      var renaming = new TreeMap<>(at.members());
+      renaming.put("newName", new JsonString("other"));
+      client.write(request(4, "textDocument/rename", new JsonObject(renaming)));
+      assertEquals(
+          JsonRpc.error(
+              new JsonInteger(4),
+              -32803,
+              "Only a name that is local to an element can be renamed."),
+          response(client, 4));
+      stop(client, 5);
+    }
+  }
+
+  @Test
   void anOpenKitThatMatchesNoGrammarHasNoEdit() throws Exception {
     JsonString kit = install();
 

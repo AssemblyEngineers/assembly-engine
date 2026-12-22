@@ -1,0 +1,9 @@
+kit deck {
+  version = 1
+  roles = {
+    top = "minecraft:stone"
+  }
+  legend = {
+    t = top
+  }
+}

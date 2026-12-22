@@ -19,6 +19,7 @@ import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.Explanation;
 import org.assemblyengine.engine.language.Kinds;
@@ -209,6 +210,37 @@ class SiteKitsTest {
     List<Finding> unbound = findings(bound.outcome());
     assertTrue(
         unbound.stream().allMatch(finding -> finding.code() == Code.MEMBER), unbound.toString());
+  }
+
+  @Test
+  void anOpenKitHasItsFindingsThoughNoMemberNamesItAndTheSiteStopsEarlier() throws Exception {
+    write(SHARED, SOUND);
+    String open = "kit plain { version = 1 }\n";
+    var buffers = Map.of(SHARED, open.getBytes(StandardCharsets.UTF_8));
+    var inputs = new EditorInputs(Optional.empty(), Optional.empty());
+
+    for (String design :
+        List.of("site yard {", SITE_DESIGN.replace("fixture.kits", "fixture.no"))) {
+      write("site.ae", design);
+
+      EditorResult result = planner().editor(inputs, buffers);
+
+      assertEquals(
+          List.of("legend", "roles"),
+          result.kitFindings().stream()
+              .map(found -> ((Finding.Named) found.finding()).name())
+              .toList(),
+          design);
+      // What a kit no member names has refuses nothing.
+      assertTrue(
+          result.findings().stream()
+              .noneMatch(found -> ((Place.Position) found.finding().place()).path().equals(SHARED)),
+          design);
+      assertEquals(
+          open,
+          new String(result.placed(SHARED).orElseThrow().bytes(), StandardCharsets.UTF_8),
+          design);
+    }
   }
 
   private void writeTwoElements(String kit) throws IOException {

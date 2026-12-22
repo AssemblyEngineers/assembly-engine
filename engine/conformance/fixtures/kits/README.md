@@ -411,7 +411,8 @@ so no case here shows them. `R-KIT-22` to `R-KIT-24` need a site, and the plan f
 `refused-kit` and `refused-kit-unbound` show them. `R-KIT-25` to `R-KIT-35` need a component, and the
 lowering and solver fixtures whose names start with `kit-` show them, as this table lists them. The
 lowering cases are under `lowering/`, the `kit-solve-` cases under `solver-kits/` and `kit-member`
-under `components/`.
+under `components/`. The rules of a kit in an editor need a server, and the cases under `lsp/`
+whose names start with `kit-` show them.
 
 | Requirement | Cases that show it |
 |---|---|

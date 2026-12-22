@@ -217,11 +217,9 @@ final class LspEditorFixtures {
         String name = Language.spelling(text, Language.all(member, "Name").getFirst());
         List<Ebnf.Symbol> strings = Language.all(member, "String");
         if ("DATA_FILE".equals(kind.members().get(name)) && strings.size() == 1) {
-          String path =
-              dataPath(
-                  block.path(),
-                  JSON.readTree(Language.spelling(text, strings.getFirst())).asString());
-          if (!excludedInput(path)) paths.add(path);
+          named(block.path(), JSON.readTree(Language.spelling(text, strings.getFirst())).asString())
+              .filter(path -> !excludedInput(path))
+              .ifPresent(paths::add);
         }
       }
     }

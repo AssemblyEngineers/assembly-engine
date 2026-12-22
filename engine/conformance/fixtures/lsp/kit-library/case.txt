@@ -1,0 +1,6 @@
+This case verifies `R-LSP-189` and `R-FMT-5`.
+
+A kit has no document symbols and no quick fix, which are empty lists, and no rename: preparing one
+gives nothing and a rename is refused as at a place with no name, whether the cursor is on a role or
+on nothing, and whether or not the kit has a finding. A kit of a locked library gets completion, hover,
+definition and references in its open text, and no edit from formatting.
