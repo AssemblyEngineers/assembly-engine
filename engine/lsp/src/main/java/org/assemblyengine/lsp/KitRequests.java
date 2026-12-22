@@ -48,11 +48,19 @@ final class KitRequests {
     if (text.isEmpty()) return EditorRequests.invalid();
 
     KitRead read = Engine.readKit(text.orElseThrow());
+    EditorResult result = read.findings();
+    JsonArray findings =
+        findings(
+            result,
+            workspace.engine().editorExplanations(result),
+            workspace.diagnosticRanges(result));
     return new Success(
         new JsonObject(
             Map.of(
-                "kit", read.kit().<JsonValue>map(kit -> kit).orElse(JsonNull.NULL),
-                "findings", findings(workspace, read.findings()))));
+                "kit",
+                read.kit().<JsonValue>map(kit -> kit).orElse(JsonNull.NULL),
+                "findings",
+                findings)));
   }
 
   /// Answers `ae/workspace/paint` with the edits that paint its sections, or with why it cannot.
@@ -85,8 +93,11 @@ final class KitRequests {
   }
 
   /// Each finding with the message and range that its published diagnostic has.
-  private static JsonArray findings(EditorWorkspace workspace, EditorResult result) {
-    List<Explanation> explanations = workspace.engine().editorExplanations(result);
+  ///
+  /// @param explanations one for each finding of the result, in its order
+  /// @param ranges the converter of this result's places, one for all its findings
+  static JsonArray findings(
+      EditorResult result, List<Explanation> explanations, DiagnosticRanges ranges) {
     var findings = new ArrayList<JsonValue>();
     for (int i = 0; i < explanations.size(); i++) {
       Finding finding = result.findings().get(i).finding();
@@ -104,27 +115,25 @@ final class KitRequests {
                   "message",
                   new JsonString(DiagnosticProjection.message(explanations.get(i))),
                   "range",
-                  workspace.diagnosticRange(result, (Place.Position) finding.place()))));
+                  ranges.range((Place.Position) finding.place()))));
     }
 
     return new JsonArray(findings);
   }
 
-  /// Converts the edits' code point offsets, which ascend, to positions of the given text.
+  /// Converts the edits' code point offsets to positions of the given text.
   private static Reply edits(
       String text, List<KitPaint.Edit> edits, SourcePositions.Encoding encoding) {
     var positions = new SourcePositions(text, encoding);
     var projected = new ArrayList<JsonValue>();
-    int codePoint = 0;
-    int offset = 0;
     for (KitPaint.Edit edit : edits) {
-      int start = text.offsetByCodePoints(offset, edit.start() - codePoint);
-      offset = text.offsetByCodePoints(start, edit.end() - edit.start());
-      codePoint = edit.end();
-
       var range =
           new JsonObject(
-              Map.of("start", position(positions, start), "end", position(positions, offset)));
+              Map.of(
+                  "start",
+                  position(positions, positions.offsetOfCodePoint(edit.start())),
+                  "end",
+                  position(positions, positions.offsetOfCodePoint(edit.end()))));
       projected.add(
           new JsonObject(Map.of("range", range, "newText", new JsonString(edit.newText()))));
     }

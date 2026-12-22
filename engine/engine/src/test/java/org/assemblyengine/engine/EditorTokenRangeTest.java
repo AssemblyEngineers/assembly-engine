@@ -34,7 +34,7 @@ class EditorTokenRangeTest {
   }
 
   private Optional<EditorQuery.Range> range(EditorResult result, int offset) {
-    return new Engine(site).editorTokenRange(result, "a.ae", offset);
+    return new Engine(site).editorTokenRanges(result, "a.ae").containing(offset);
   }
 
   @Test

@@ -428,7 +428,7 @@ class ExactNumbersConformanceTest {
             points,
             Integer.parseInt(place.substring(0, colon)),
             Integer.parseInt(place.substring(colon + 1)));
-    var token = EditorTokenRanges.containing(result, "design.ae", offset).orElseThrow();
+    var token = EditorTokenRanges.of(result, "design.ae").containing(offset).orElseThrow();
     int[] end = lineColumn(points, token.end());
     return place + "-" + end[0] + ":" + end[1];
   }

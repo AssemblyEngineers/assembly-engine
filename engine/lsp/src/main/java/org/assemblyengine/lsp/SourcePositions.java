@@ -1,21 +1,43 @@
 package org.assemblyengine.lsp;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.stream.IntStream;
 import org.assemblyengine.engine.core.Place;
 
 /// Converts between source offsets and LSP line and character positions.
+///
+/// The text is indexed once, so converting a finding's place or an edit's end costs no walk along
+/// the text, or along a line however long it is.
 final class SourcePositions {
   private final String source;
   private final Encoding encoding;
   private final List<Line> lines;
+  // The source offset of each code point, and then the length of the source.
+  private final int[] codePoints;
+  // The code point each of the engine's lines starts at, which only a line feed ends.
+  private final int[] engineLines;
 
+  /// Indexes a text for conversions in one encoding.
   SourcePositions(String source, Encoding encoding) {
     this.source = source;
     this.encoding = encoding;
     this.lines = findLines(source);
+    this.codePoints = codePointOffsets(source);
+    this.engineLines = engineLineStarts(source, codePoints);
+  }
+
+  /// The source offset of a code point index, which may be the end of the text.
+  int offsetOfCodePoint(int index) {
+    return codePoints[index];
+  }
+
+  /// The code point index of a source offset that does not split a Unicode scalar.
+  int codePointAtOffset(int sourceOffset) {
+    return Arrays.binarySearch(codePoints, sourceOffset);
   }
 
   /// Maps a source offset to its LSP position, refusing offsets inside a Unicode scalar.
@@ -26,14 +48,26 @@ final class SourcePositions {
       return Optional.empty();
     }
 
-    for (int lineNumber = 0; lineNumber < lines.size(); lineNumber++) {
-      Line line = lines.get(lineNumber);
-      if (sourceOffset < line.nextStart() || lineNumber == lines.size() - 1) {
-        int offset = Math.min(sourceOffset, line.contentEnd());
-        return Optional.of(new Position(lineNumber, encodedLength(line.start(), offset)));
+    int lineNumber = lineOf(sourceOffset);
+    Line line = lines.get(lineNumber);
+    int offset = Math.min(sourceOffset, line.contentEnd());
+    return Optional.of(new Position(lineNumber, encodedLength(line.start(), offset)));
+  }
+
+  /// The first line that the offset comes before the next one of, or else the last line.
+  private int lineOf(int sourceOffset) {
+    int low = 0;
+    int high = lines.size() - 1;
+    while (low < high) {
+      int middle = (low + high) >>> 1;
+      if (sourceOffset < lines.get(middle).nextStart()) {
+        high = middle;
+      } else {
+        low = middle + 1;
       }
     }
-    throw new IllegalStateException("the source offset was not assigned to a line");
+
+    return low;
   }
 
   /// Maps an LSP position to a source offset, clamping a long character to the line end.
@@ -65,23 +99,20 @@ final class SourcePositions {
 
   /// Finds the raw source offset of an engine place without collapsing CRLF boundaries.
   OptionalInt engineOffset(Place.Position position) {
-    int line = 1;
-    int offset = 0;
-    while (line < position.line() && offset < source.length()) {
-      if (source.charAt(offset++) == '\n') {
-        line++;
-      }
-    }
-    if (line != position.line()) {
+    if (position.line() < 1 || position.line() > engineLines.length) {
       return OptionalInt.empty();
     }
 
-    int remaining = position.column() - 1;
-    while (remaining > 0 && offset < source.length() && source.charAt(offset) != '\n') {
-      offset += Character.charCount(source.codePointAt(offset));
-      remaining--;
-    }
-    return remaining == 0 ? OptionalInt.of(offset) : OptionalInt.empty();
+    int start = engineLines[position.line() - 1];
+    // A line ends at its line feed, and the last at the end of the text.
+    int end =
+        position.line() < engineLines.length
+            ? engineLines[position.line()] - 1
+            : codePoints.length - 1;
+    int column = position.column() - 1;
+    return column >= 0 && column <= end - start
+        ? OptionalInt.of(codePoints[start + column])
+        : OptionalInt.empty();
   }
 
   /// Counts the source span in the selected LSP encoding.
@@ -89,7 +120,30 @@ final class SourcePositions {
     if (encoding == Encoding.UTF16) {
       return end - start;
     }
-    return source.codePointCount(start, end);
+    return codePointAtOffset(end) - codePointAtOffset(start);
+  }
+
+  /// The offset of each code point, and then the length of the text.
+  private static int[] codePointOffsets(String source) {
+    int[] offsets = new int[source.codePointCount(0, source.length()) + 1];
+    int offset = 0;
+    for (int index = 0; index < offsets.length - 1; index++) {
+      offsets[index] = offset;
+      offset += Character.charCount(source.codePointAt(offset));
+    }
+    offsets[offsets.length - 1] = offset;
+    return offsets;
+  }
+
+  /// The code point index each of the engine's lines starts at.
+  private static int[] engineLineStarts(String source, int[] codePoints) {
+    var starts = IntStream.builder().add(0);
+    for (int index = 0; index < codePoints.length - 1; index++) {
+      if (source.charAt(codePoints[index]) == '\n') {
+        starts.add(index + 1);
+      }
+    }
+    return starts.build().toArray();
   }
 
   /// Finds line ranges using the line separators recognized by LSP.
