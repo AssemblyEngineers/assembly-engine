@@ -1,0 +1,6 @@
+kind post
+member height INTEGER required
+kind road
+member width INTEGER required
+solved solved
+designs

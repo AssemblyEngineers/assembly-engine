@@ -1,0 +1,1 @@
+The solver adds a `post` without its required member, which does not bind. The job fails. Verifies `R-SOLVEEDIT-8` and `R-SOLVEEDIT-11`.

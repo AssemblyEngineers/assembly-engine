@@ -1,0 +1,7 @@
+post spur {
+  height = 9
+}
+
+road trunk {
+  width = 5
+}

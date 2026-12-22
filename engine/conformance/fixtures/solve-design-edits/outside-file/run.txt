@@ -1,0 +1,3 @@
+solve trunk
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, new post spur: walls/../out.ae is no design file that the site has or could have

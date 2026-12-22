@@ -1,0 +1,1 @@
+trunk new test.chain post spur height=2

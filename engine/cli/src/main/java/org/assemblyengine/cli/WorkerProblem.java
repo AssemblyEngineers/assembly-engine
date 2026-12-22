@@ -10,8 +10,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.assemblyengine.authoring.SiteSettings;
+import org.assemblyengine.authoring.api.DesignEdit;
+import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.authoring.api.ElementArea;
 import org.assemblyengine.authoring.api.ElementAreaPath;
 import org.assemblyengine.authoring.api.Lowering;
@@ -32,6 +37,7 @@ import org.assemblyengine.engine.solve.BlockDefaultObservations;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.Cell;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.solve.CapturedWorld;
+import org.assemblyengine.engine.solve.LockedComponent;
 import org.assemblyengine.engine.solve.MemberDefaultObservations;
 import org.assemblyengine.engine.solve.PeerAreaIntersections;
 import org.assemblyengine.engine.solve.SolveInputs;
@@ -71,6 +77,19 @@ final class WorkerProblem implements Problem {
   private @Nullable SolverStore store;
   private boolean storeRead;
   private EditorResult.ProtectionsRead protectionsRead = EditorResult.ProtectionsRead.NOT_ASKED;
+  private final Printing printing;
+  private final AtomicBoolean digestRead;
+  private final List<Set<Edit>> digested = new ArrayList<>();
+  private List<LockedComponent> parts = List.of();
+
+  /// What working out the digest of the target with other member values reads.
+  private record Printing(
+      EditorResult.Element target,
+      EditorResult.Kind kind,
+      EditorResult.Source source,
+      List<EditorResult.Input> inputs,
+      Map<String, List<String>> libraries,
+      Map<String, String> libraryIds) {}
 
   /// Holds only the values prepared for this solve.
   private WorkerProblem(
@@ -84,7 +103,10 @@ final class WorkerProblem implements Problem {
       List<Box> protections,
       PhysicalCheck physicalCheck,
       EditorResult.SolvedBinding binding,
-      EditorResult.Element target) {
+      Printing printing,
+      AtomicBoolean digestRead) {
+    this.printing = printing;
+    this.digestRead = digestRead;
     this.element = element;
     this.named = Map.copyOf(named);
     this.settings = settings;
@@ -97,7 +119,7 @@ final class WorkerProblem implements Problem {
     this.physicalCheck = physicalCheck;
 
     this.binding = binding;
-    this.target = target.name();
+    this.target = printing.target().name();
   }
 
   /// Adapts all available directly named extension elements before a callback starts.
@@ -148,9 +170,18 @@ final class WorkerProblem implements Problem {
         named.put(name, value.orElseThrow().element(settings));
       }
     }
+    var printing =
+        new Printing(
+            target,
+            kind.orElseThrow(),
+            Objects.requireNonNull(binding.sources().get(target.start().path())),
+            binding.facts().inputs().orElse(List.of()),
+            metadata.libraries(),
+            metadata.libraryIds());
+    var digestRead = new AtomicBoolean();
     return Optional.of(
         new WorkerProblem(
-            targetValues.orElseThrow().element(settings),
+            targetValues.orElseThrow().element(settings, () -> digestRead.set(true)),
             named,
             settings,
             memberDefaults,
@@ -165,7 +196,53 @@ final class WorkerProblem implements Problem {
                 constraints,
                 binding.facts().elements(),
                 binding.facts().settings()),
-            target));
+            printing,
+            digestRead));
+  }
+
+  /// Keeps the components of the capture, whose closures say what a solver's new element can be.
+  WorkerProblem within(List<LockedComponent> components) {
+    parts = List.copyOf(components);
+    return this;
+  }
+
+  /// The components whose kinds a solver of the given component may add: its own and those it
+  /// requires, directly or through another.
+  Set<String> reach(String component) {
+    var reach = new TreeSet<String>(CodePointOrder.INSTANCE);
+    reach.add(component);
+    parts.stream()
+        .filter(part -> part.id().equals(component))
+        .forEach(part -> reach.addAll(part.closure()));
+    return reach;
+  }
+
+  /// Whether the solver saved a digest that member edits would leave out of date: it read the
+  /// target's digest and did not ask for the digest with these edits.
+  synchronized boolean digestOutdated(List<Edit> edits) {
+    return digestRead.get() && !digested.contains(Set.copyOf(edits));
+  }
+
+  @Override
+  public synchronized ByteBuffer digestWith(List<Edit> edits) {
+    var members = new DesignEdit.Members(edits).edits();
+    var values = new LinkedHashMap<String, String>();
+    members.forEach(edit -> values.put(edit.member().text(), edit.text()));
+    var digest =
+        Engine.editedDigest(
+                printing.target().start().path(),
+                printing.source().bytes(),
+                printing.target().start(),
+                printing.kind(),
+                values,
+                printing.inputs(),
+                printing.libraries(),
+                printing.libraryIds())
+            .orElseThrow(() ->
+                new IllegalArgumentException(
+                    "an edit does not fit the declaration of " + printing.target().name()));
+    digested.add(Set.copyOf(members));
+    return ByteBuffer.wrap(digest).asReadOnlyBuffer();
   }
 
   /// Lists the names in direct element members, written or by default, without traversing unrelated
@@ -312,7 +389,8 @@ final class WorkerProblem implements Problem {
         .toList();
   }
 
-  private static EditorResult.Box boundBox(Box box) {
+  /// The engine's box of an API box.
+  static EditorResult.Box boundBox(Box box) {
     var min = box.min();
     var max = box.max();
     return new EditorResult.Box(min.x(), min.y(), min.z(), max.x(), max.y(), max.z());

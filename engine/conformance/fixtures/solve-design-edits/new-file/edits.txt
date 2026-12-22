@@ -1,0 +1,3 @@
+trunk guard wall 0,70,0 3,72,3 file=walls/guard.ae
+trunk new test.chain post spur height=2 file=walls/guard.ae
+trunk new test.chain post far height=3 file=extra.ae

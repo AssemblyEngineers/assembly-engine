@@ -1,0 +1,3 @@
+solve trunk
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, removal of protection wall: wall names a block that is no protection allowing trunk

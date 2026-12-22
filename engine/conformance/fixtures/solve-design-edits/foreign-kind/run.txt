@@ -1,0 +1,3 @@
+solve trunk
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, new post spur: test.chain is neither the solver's component nor one that it requires

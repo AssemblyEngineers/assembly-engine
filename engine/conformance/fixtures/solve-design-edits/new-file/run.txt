@@ -1,0 +1,8 @@
+solve trunk
+outcome done
+change trunk solvedFile
+change trunk solverStore
+change trunk designFile extra.ae edit
+change trunk designFile walls/guard.ae create
+accept
+plan

@@ -186,6 +186,7 @@ record WorkerSolve(
   /// Adapts the selected element and its directly named elements from this capture.
   static Optional<WorkerProblem> problem(Capture capture, EditorResult.Element target) {
     var inputs = capture.inputs();
-    return WorkerProblem.create(capture.binding(), target, inputs.world(), inputs.physicalCheck());
+    return WorkerProblem.create(capture.binding(), target, inputs.world(), inputs.physicalCheck())
+        .map(problem -> problem.within(inputs.parts()));
   }
 }

@@ -1,0 +1,1 @@
+The solver asks for the peer areas and then adds a road with one. The solved file would be stale in the edited design, so the job fails. Verifies `R-SOLVEEDIT-9` and `R-SOLVEEDIT-11`.

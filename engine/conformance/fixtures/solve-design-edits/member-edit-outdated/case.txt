@@ -1,0 +1,1 @@
+The solver sets a member of its road and saves the digest the road had. The job fails. Verifies `R-SOLVEEDIT-10` and `R-SOLVEEDIT-11`.

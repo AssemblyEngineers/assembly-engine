@@ -1,0 +1,1 @@
+The solver removes a `protection` that allows no element. The job fails. Verifies `R-SOLVEEDIT-4`.

@@ -1,0 +1,12 @@
+post pole {
+  height = 1
+}
+
+protection keep {
+  box = { min = [0, 70, 0] max = [2, 72, 2] }
+  allows = [trunk, pole]
+}
+
+road trunk {
+  width = 5
+}

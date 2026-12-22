@@ -1,0 +1,122 @@
+package @PACKAGE@;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import org.assemblyengine.authoring.api.DesignEdit;
+import org.assemblyengine.authoring.api.Edit;
+import org.assemblyengine.authoring.api.Job;
+import org.assemblyengine.authoring.api.Outcome;
+import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+
+/// Solves as `Solving` does, then proposes the design edits of the case's control file for the
+/// element, one a line:
+///
+/// - `protections` asks for the protections before anything is proposed.
+/// - `areas` asks for the peer areas before anything is proposed.
+/// - `members NAME=TEXT ...` sets members of the element.
+/// - `digest-with` records the digest the element will have with those members.
+/// - `guard NAME X,Y,Z X,Y,Z [file=PATH]` guards a box.
+/// - `remove NAME` deletes a guard.
+/// - `new COMPONENT KIND NAME [NAME=TEXT ...] [file=PATH]` adds an element.
+final class Designing {
+  private static final Path CONTROL = Path.of(".ae/chain-control");
+  private final Solving solving;
+
+  Designing(Solving solving) {
+    this.solving = solving;
+  }
+
+  Outcome solve(Problem problem, Job job) {
+    var lines = lines(problem.element().name().text());
+    if (lines.contains("protections")) problem.protections();
+    if (lines.contains("areas")) problem.otherAreas();
+    Outcome outcome = solving.solve(problem, job);
+    if (!(outcome instanceof Solution solution)) return outcome;
+
+    var edits = new ArrayList<DesignEdit>();
+    var members = new ArrayList<Edit>();
+    for (String line : lines) {
+      String[] words = line.split(" ", -1);
+      switch (words[0]) {
+        case "members" -> {
+          members.addAll(values(words, 1));
+          edits.add(new DesignEdit.Members(members));
+        }
+        case "guard" ->
+            edits.add(
+                new DesignEdit.GuardBox(
+                    new Name(words[1]),
+                    new Box(position(words[2]), position(words[3])),
+                    file(words)));
+        case "remove" -> edits.add(new DesignEdit.RemoveGuard(new Name(words[1])));
+        case "new" ->
+            edits.add(
+                new DesignEdit.NewElement(
+                    words[1], new Name(words[2]), new Name(words[3]), values(words, 4), file(words)));
+        case "protections", "areas", "digest-with" -> {}
+        default -> throw new IllegalArgumentException(line);
+      }
+    }
+
+    ByteBuffer payload = solution.data();
+    if (lines.contains("digest-with")) payload = withDigest(payload, problem.digestWith(members));
+    return new Solution(
+        solution.member(),
+        payload,
+        solution.summary(),
+        solution.stops(),
+        solution.storeFiles(),
+        edits);
+  }
+
+  /// The payload with the element's digest, which leads it, replaced.
+  private static ByteBuffer withDigest(ByteBuffer payload, ByteBuffer digest) {
+    var bytes = new byte[payload.remaining()];
+    payload.duplicate().get(bytes);
+    digest.duplicate().get(bytes, 0, digest.remaining());
+    return ByteBuffer.wrap(bytes);
+  }
+
+  /// The member values among the words. A `~` stands for a space, which would split a value.
+  private static List<Edit> values(String[] words, int from) {
+    var values = new ArrayList<Edit>();
+    for (int index = from; index < words.length; index++) {
+      if (words[index].startsWith("file=")) continue;
+      String[] parts = words[index].split("=", 2);
+      values.add(new Edit(new Name(parts[0]), parts[1].replace('~', ' ')));
+    }
+    return values;
+  }
+
+  private static Optional<String> file(String[] words) {
+    for (String word : words) {
+      if (word.startsWith("file=")) return Optional.of(word.substring("file=".length()));
+    }
+    return Optional.empty();
+  }
+
+  private static Position position(String text) {
+    String[] parts = text.split(",", -1);
+    return new Position(
+        Long.parseLong(parts[0]), Long.parseLong(parts[1]), Long.parseLong(parts[2]));
+  }
+
+  private static List<String> lines(String element) {
+    Path path = CONTROL.resolve("edits." + element);
+    try {
+      return Files.exists(path) ? Files.readAllLines(path) : List.of();
+    } catch (IOException failure) {
+      throw new UncheckedIOException(failure);
+    }
+  }
+}

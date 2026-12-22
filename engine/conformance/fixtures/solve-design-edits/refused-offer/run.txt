@@ -1,0 +1,7 @@
+solve trunk
+outcome done
+change trunk solvedFile
+change trunk designFile design.ae edit
+reject
+plan
+AE3005 absent trunk pending

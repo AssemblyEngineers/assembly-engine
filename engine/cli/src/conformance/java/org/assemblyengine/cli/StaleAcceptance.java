@@ -2,6 +2,7 @@ package org.assemblyengine.cli;
 
 import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -37,23 +38,51 @@ final class StaleAcceptance {
   /// One saved result of the set, with the element it solved.
   record Offer(String element, JsonNode result) {}
 
+  /// What the offers checked so far leave: the store files they move, by component, and the text of
+  /// the design files they edit.
+  private record Left(Map<String, Map<String, byte[]>> stores, Map<Path, byte[]> designs) {
+    Left() {
+      this(new LinkedHashMap<>(), new LinkedHashMap<>());
+    }
+
+    /// The bytes of a design file once the earlier offers are applied, or none when there is no
+    /// file.
+    Optional<byte[]> design(Path file) throws IOException {
+      byte[] held = designs.get(file);
+      if (held != null) return Optional.of(held);
+      return Files.exists(file) ? Optional.of(Files.readAllBytes(file)) : Optional.empty();
+    }
+  }
+
   /// The first refusal the checks give over the whole set, in solve order.
   static Optional<Refusal> refusal(Path site, List<Offer> set) throws IOException {
-    var staged = new LinkedHashMap<String, Map<String, byte[]>>();
+    var left = new Left();
     for (Offer offer : set) {
-      var reason = check(site, offer.result().path("edit").path("documentChanges"), staged);
+      var reason = check(site, offer.result().path("edit").path("documentChanges"), left);
       if (reason.isPresent())
         return Optional.of(new Refusal(reason.orElseThrow(), offer.element()));
     }
     return Optional.empty();
   }
 
-  /// The checks of one offer, which also add the store files it moves to what later offers see.
-  private static Optional<String> check(
-      Path site, JsonNode changes, Map<String, Map<String, byte[]>> staged) throws IOException {
+  /// The checks of one offer, which also add what it moves and edits to what later offers see.
+  private static Optional<String> check(Path site, JsonNode changes, Left left) throws IOException {
     JsonNode solved = changes.get(0);
+    JsonNode store = null;
+    var files = new ArrayList<JsonNode>();
+    for (int index = 1; index < changes.size(); index++) {
+      JsonNode change = changes.get(index);
+      switch (text(change, "kind")) {
+        case "solverStore" -> store = change;
+        case "designFile" -> files.add(change);
+        default -> {
+          return Optional.of("unknown_change");
+        }
+      }
+    }
+
     Path design = path(solved.path("designUri").stringValue());
-    if (!Fingerprint.of(Files.readAllBytes(design))
+    if (!Fingerprint.of(left.design(design).orElseThrow())
         .text()
         .equals(text(solved, "designFingerprint"))) {
       return Optional.of("design_modified");
@@ -70,11 +99,10 @@ final class StaleAcceptance {
                     .equals(previous.stringValue());
     if (!unchanged) return Optional.of("destination_modified");
 
-    JsonNode store = changes.size() > 1 ? changes.get(1) : null;
     if (store != null) {
       String component = text(store, "directory").substring("data/stores/".length());
       String actual =
-          SolverStore.fingerprint(site, component, staged.getOrDefault(component, Map.of()));
+          SolverStore.fingerprint(site, component, left.stores().getOrDefault(component, Map.of()));
       if (!actual.equals(text(store, "fingerprint"))) return Optional.of("store_modified");
       if (!text(store, "designFingerprint").equals(text(solved, "designFingerprint"))
           || !text(store, "solutionFingerprint").equals(text(solved, "solutionFingerprint"))) {
@@ -87,37 +115,95 @@ final class StaleAcceptance {
         .equals(text(solved, "solutionFingerprint"))) {
       return Optional.of("staged_modified");
     }
-    if (store != null) {
-      var moved =
-          staged.computeIfAbsent(
-              text(store, "directory").substring("data/stores/".length()),
-              _ -> new LinkedHashMap<>());
-      for (JsonNode move : store.path("files")) {
-        byte[] bytes = Files.readAllBytes(path(text(move, "oldUri")));
-        if (!Fingerprint.of(bytes).text().equals(text(move, "fingerprint"))) {
-          return Optional.of("staged_modified");
-        }
-        moved.put(text(move, "path"), bytes);
+    var refusal = checkStore(store, left);
+    return refusal.isPresent() ? refusal : checkDesigns(files, left);
+  }
+
+  private static Optional<String> checkStore(JsonNode store, Left left) throws IOException {
+    if (store == null) return Optional.empty();
+    var moved =
+        left.stores()
+            .computeIfAbsent(
+                text(store, "directory").substring("data/stores/".length()),
+                _ -> new LinkedHashMap<>());
+    for (JsonNode move : store.path("files")) {
+      byte[] bytes = Files.readAllBytes(path(text(move, "oldUri")));
+      if (!Fingerprint.of(bytes).text().equals(text(move, "fingerprint"))) {
+        return Optional.of("staged_modified");
       }
+      moved.put(text(move, "path"), bytes);
     }
     return Optional.empty();
   }
 
-  /// Replaces every destination of the set at once. A store file moved by several offers is written
-  /// once, with the staged bytes of the last offer that moves it.
+  /// Holds each design file to its guard and applies its edits to what the next offer sees.
+  private static Optional<String> checkDesigns(List<JsonNode> files, Left left) throws IOException {
+    for (JsonNode change : files) {
+      Path file = path(text(change, "uri"));
+      var held = left.design(file);
+      JsonNode fingerprint = change.path("fingerprint");
+      boolean unchanged =
+          fingerprint.isNull()
+              ? held.isEmpty()
+              : held.isPresent()
+                  && Fingerprint.of(held.orElseThrow()).text().equals(fingerprint.stringValue());
+      if (!unchanged) return Optional.of("design_modified");
+      var before = new String(held.orElse(new byte[0]), StandardCharsets.UTF_8);
+      left.designs()
+          .put(file, applied(before, change.path("edits")).getBytes(StandardCharsets.UTF_8));
+    }
+    return Optional.empty();
+  }
+
+  /// The text with ascending edits that do not overlap applied, their positions counted in UTF-16
+  /// code units.
+  static String applied(String text, JsonNode edits) {
+    var result = new StringBuilder();
+    int end = 0;
+    for (JsonNode edit : edits) {
+      int start = offset(text, edit.path("range").path("start"));
+      if (start < end) throw new AssertionError("edits overlap or are out of order: " + edits);
+      result.append(text, end, start).append(text(edit, "newText"));
+      end = offset(text, edit.path("range").path("end"));
+    }
+    return result.append(text.substring(end)).toString();
+  }
+
+  private static int offset(String text, JsonNode position) {
+    int offset = 0;
+    for (int line = 0; line < position.path("line").intValue(); line++) {
+      offset = text.indexOf('\n', offset) + 1;
+      if (offset == 0) throw new AssertionError("a position past the last line: " + position);
+    }
+    return offset + position.path("character").intValue();
+  }
+
+  /// Replaces every destination of the set at once. A store file moved by several offers, or a
+  /// design file several edit, is written once, with what the last of them leaves.
   static Undo commit(List<Offer> set) throws IOException {
     var writes = new LinkedHashMap<Path, byte[]>();
+    var left = new Left();
     for (Offer offer : set) {
       JsonNode changes = offer.result().path("edit").path("documentChanges");
       writes.put(
           path(text(changes.get(0), "newUri")),
           Files.readAllBytes(path(text(changes.get(0), "oldUri"))));
-      if (changes.size() > 1) {
-        for (JsonNode move : changes.get(1).path("files")) {
+      var files = new ArrayList<JsonNode>();
+      for (int index = 1; index < changes.size(); index++) {
+        JsonNode change = changes.get(index);
+        if (text(change, "kind").equals("designFile")) {
+          files.add(change);
+          continue;
+        }
+        for (JsonNode move : change.path("files")) {
           writes.put(path(text(move, "newUri")), Files.readAllBytes(path(text(move, "oldUri"))));
         }
       }
+      if (checkDesigns(files, left).isPresent()) {
+        throw new AssertionError("a set is committed only once its checks pass");
+      }
     }
+    writes.putAll(left.designs());
 
     var replaced = new LinkedHashMap<Path, byte[]>();
     var created = new LinkedHashSet<Path>();
