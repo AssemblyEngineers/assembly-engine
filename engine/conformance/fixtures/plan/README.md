@@ -72,7 +72,10 @@ but with no `replaceable`, as a dump fetched before the trait gave it. The `cond
 the site of the extension condition fixtures (`engine/conformance/fixtures/conditions`), whose
 component declares the conditions they show, with the snapshot `bda5...` and the dump `505d...`,
 and they leave its `.ae/protections.json` as it is, `{"protections":[],"site":"yard"}`, but `condition-held`,
-whose run writes its own. The `rule-` cases use the site of the extension rule fixtures
+whose run writes its own. `span-carried`, `span-uncarried` and `downgrade-span` use that site too,
+with the snapshot and dump of the `condition-` cases, and lay over it a `site.ae` and an `ae.lock`
+that use the component `fixture.spans` of the carried spans fixtures alone
+(`engine/conformance/fixtures/carried-spans`). The `rule-` cases use the site of the extension rule fixtures
 (`engine/conformance/fixtures/rules`), whose component registers the rules they show, with the
 same snapshot and dump, and leave its `.ae/protections.json` as it is. The `report-` cases use the
 site of the report fixtures (`engine/conformance/fixtures/reports`), whose component registers the
@@ -173,6 +176,9 @@ Cases with blocking findings include:
 | `downgrade-seam-open` | The site of `condition-seam-open` with a `downgrade` block for the `lane` that names `AE4170`: the finding is printed as before but downgraded, so the plan is written and does not block, and its `downgrades.json` holds the finding's code, cause and element and the block's reason with its escapes undone (`R-PLAN-380`, `R-PLAN-381`, `R-PLAN-383` to `R-PLAN-385`) |
 | `downgrade-not-raised` | The site of `condition-seam-met` with a `downgrade` block for the `lane` and one for a `cells` element, neither of whose codes the plan raises: each is `AE5470` `not_raised` at its code, a warning, so the plan is written, does not block and has no `downgrades.json` (`R-PLAN-381` to `R-PLAN-383`) |
 | `downgrade-support-partial` | The site of `condition-support-unmet` with `downgrade` blocks for two of its three `AE4171` elements and one for the third that names `AE4170`, which is `AE5470` `not_raised`: the third's finding is not downgraded, so the plan is written and blocks, and `downgrades.json` lists the two downgraded findings in order of element (`R-PLAN-380` to `R-PLAN-385`) |
+| `span-carried` | A `deck` that lies on the stone floor has a span over part of it, and a `bridge` that names it in `carries` carries the whole span, so there is no finding (`R-CARRY-6`); the plan is written, does not block and its identity holds no `rule_margin` |
+| `span-uncarried` | The site of `span-carried` without the `bridge`: the `deck` is `AE4173` `uncarried` with the span's label in the message, though the cells under the span are solid stone (`R-CARRY-7`, `R-CARRY-10`); the plan is written and blocks |
+| `downgrade-span` | The site of `span-uncarried` with a second span, whose label is another, and a `downgrade` block for the `deck` that names `AE4173`: both findings are printed as before but downgraded, so the plan is written and does not block, and `downgrades.json` lists both (`R-CARRY-11`, `R-PLAN-380` to `R-PLAN-385`) |
 | `rule-fires` | A `slab` with stone one step east of its box, where its rule `east` looks, is `AE4360` `failed` once, placed at the element, with the message `fixture.rules/east: stone to the east`; the `slab` beside it, and two `plain` elements side by side, whose kind has no rule, get none (`R-PLAN-340`, `R-PLAN-342`, `R-EXTRULE-6`, `R-PLAN-346`); the plan is written and blocks, and its identity holds `rule_margin` 3 |
 | `rule-two-elements` | Three slabs in a row, of which the first two fail: the findings are in the order of `R-LANG-2` and then of their messages, not of the calls, which go by element name, and not of the order a rule returned its texts in (`R-PLAN-340`, `R-PLAN-343`); the plan is written and blocks |
 | `rule-margin-3` | A rule registered with margin 3 reads the cell three steps east of a slab and finds stone, so the slab is `AE4360` `failed` for each of its two texts; the identity of the plan holds `rule_margin` 3, the largest margin of a rule the component registered (`R-PLAN-341`, `R-PLAN-342`, `R-PLAN-125`, `R-PLAN-345`); the plan is written and blocks |

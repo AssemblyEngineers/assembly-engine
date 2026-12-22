@@ -1,0 +1,7 @@
+arch|solid|3,2,0|6,2,1
+arch|carrier|bridge|3,3,0|6,3,1
+bridge|span|3,3,0|6,3,1|the beam
+bridge|carrier|deck|3,4,0|6,4,1
+bridge|solid|3,3,0|6,3,1
+deck|span|3,4,0|6,4,1|cells 3 to 6
+deck|solid|0,4,0|9,4,1

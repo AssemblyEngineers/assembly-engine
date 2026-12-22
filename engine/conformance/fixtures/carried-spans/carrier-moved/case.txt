@@ -1,0 +1,1 @@
+Two decks lie side by side, each with a span. The bridge names other_deck and carries it over a box that holds the spans of both, and the pier carries an element called old_deck, which the site does not have. A carrier carries the element it names and no other, so deck has the finding and other_deck has none. Verifies R-CARRY-2 and R-CARRY-6.

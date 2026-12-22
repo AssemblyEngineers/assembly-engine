@@ -1,0 +1,1 @@
+The bridge carries the span of the deck and has a span of its own over the box of its cells, which the arch carries. An element can have a span and be a carrier. Verifies R-CARRY-3 and R-CARRY-6.

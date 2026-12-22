@@ -1,0 +1,4 @@
+bridge|other_deck|-|bridge.ae:1:6
+deck|-|-|deck.ae:1:6
+other_deck|-|-|other_deck.ae:1:6
+pier|-|-|pier.ae:1:6

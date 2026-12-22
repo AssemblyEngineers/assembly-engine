@@ -1,0 +1,4 @@
+blocking: true
+deck|0|AE3003 span_outside
+rail|10|-
+sketch|0|AE3003 span_outside

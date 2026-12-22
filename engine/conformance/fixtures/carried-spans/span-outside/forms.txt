@@ -1,0 +1,6 @@
+deck|solid|0,4,0|9,4,1
+deck|span|3,4,0|6,4,1|cells 3 to 6
+deck|span|3,5,0|6,5,1|one row up
+rail|solid|0,3,0|9,3,0
+rail|carrier|deck|0,0,0|9,9,9
+sketch|span|0,0,0|9,9,9|everything

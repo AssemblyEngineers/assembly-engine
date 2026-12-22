@@ -1,0 +1,1 @@
+The deck sets 20 cells and has one span over some of them and one over a box a row above them. The sketch has a span and sets no cell. Both are AE3003 span_outside and set nothing. The rail carries the deck, and a carrier of an element that has a finding changes nothing about it. Verifies R-CARRY-4 and R-CARRY-9.

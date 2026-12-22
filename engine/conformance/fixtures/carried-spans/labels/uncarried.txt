@@ -1,0 +1,2 @@
+deck|far side|7,4,1;8,4,1
+deck|north side|1,4,0;2,4,0;3,4,0;4,4,0

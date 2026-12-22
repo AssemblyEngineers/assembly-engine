@@ -1,0 +1,4 @@
+deck|solid|0,4,0|9,4,1
+deck|span|3,4,0|6,4,1|cells 3 to 6
+deck|carrier|deck|0,0,0|9,9,9
+ghost|carrier|deck|0,0,0|9,9,9

@@ -1,0 +1,7 @@
+blocking: true
+a_bridge|0|AE3003 refused
+a_deck|10|-
+b_bridge|10|AE5001 outside_bounds
+b_deck|10|-
+c_bridge|0|AE3003 refused
+c_deck|10|AE4173 uncarried

@@ -1,0 +1,5 @@
+deck|solid|0,4,0|9,4,1
+deck|span|1,4,0|3,4,0|north side
+deck|span|7,4,1|8,4,1|far side
+deck|span|3,4,0|4,4,0|north side
+deck|span|2,4,0|2,4,0|north side

@@ -1,0 +1,1 @@
+The bridge carries the deck from x 3 to 5 and the wall carries it from x 5 to 6. Neither covers the span alone and both cover x 5. Together they cover it, so there is no finding. Verifies R-CARRY-6.

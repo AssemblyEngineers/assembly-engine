@@ -1,0 +1,1 @@
+The deck of carried on a site with no bridge. Its span has one finding, whose cells are the 8 cells of the span and none of the 12 beside it, and the deck keeps all its cells. Verifies R-CARRY-6, R-CARRY-7 and R-CARRY-11.

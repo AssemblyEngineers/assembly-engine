@@ -1,0 +1,1 @@
+A deck of 20 cells has a span over the 8 cells from x 3 to 6, and the bridge under them names the deck and carries it over a box that is a cell larger on every side. Every cell of the span is carried, so neither element has a finding. The span and the carrier set no cell. Verifies R-CARRY-1, R-CARRY-2, R-CARRY-3 and R-CARRY-6.

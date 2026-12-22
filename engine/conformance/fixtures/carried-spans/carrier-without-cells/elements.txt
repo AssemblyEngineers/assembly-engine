@@ -1,0 +1,2 @@
+deck|-|-|deck.ae:1:6
+ghost|deck|-|ghost.ae:1:6

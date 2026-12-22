@@ -1,0 +1,2 @@
+bridge|deck|-|bridge.ae:1:6
+deck|-|-|deck.ae:1:6
