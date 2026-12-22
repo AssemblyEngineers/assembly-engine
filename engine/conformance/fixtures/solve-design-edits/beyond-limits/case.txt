@@ -1,0 +1,1 @@
+A value nests at most 64 levels of lists and records, and a text in an edit is valid Unicode. A value of 64 levels is judged by the member's type, and one level more is refused before anything parses it, as is one of 6000 that would exhaust the worker's stack, in an edit and in `digestWith`. Verifies `R-SOLVEEDIT-11` and `R-SOLVEEDIT-20`.

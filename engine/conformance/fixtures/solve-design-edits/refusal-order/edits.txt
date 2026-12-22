@@ -1,0 +1,13 @@
+other members width=7
+other digest-with width=8
+first new test.chain post spur nope=1
+first members width=7
+second members width=7
+second new test.chain post two nope=1
+many members width="x" x01=1 x02=1 x03=1 x04=1 x05=1 x06=1 x07=1 x08=1 x09=1 x10=1 x11=1 x12=1
+new new test.chain post three height="x" x01=1 x02=1 x03=1 x04=1 x05=1 x06=1 x07=1 x08=1 x09=1 x10=1 x11=1 x12=1
+ordered new test.chain post four height=1 to=gone_new
+ordered members zed=gone_member
+ordered digest-with
+rim members zed=gone_zed alpha=gone_alpha
+rim digest-with

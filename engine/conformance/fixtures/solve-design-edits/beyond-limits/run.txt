@@ -1,0 +1,33 @@
+solve boundary
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, new post spur: a value does not fit the declaration of its member
+solve deeper
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, new post spur: a value nests more than 64 levels
+solve lists
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, new post spur: a value nests more than 64 levels
+solve huge
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, member edits of huge: a value nests more than 64 levels
+solve digest
+outcome failed
+summary java.lang.IllegalArgumentException: an edit does not fit the declaration of digest
+solve value
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, new post spur: a text is not valid Unicode
+solve component
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, new post spur: a text is not valid Unicode
+solve file
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, new post spur: a text is not valid Unicode
+solve guard
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, protection wall: a text is not valid Unicode
+solve before
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, new post spur: a value does not fit the declaration of its member
+solve behind
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, new post spur: a value nests more than 64 levels

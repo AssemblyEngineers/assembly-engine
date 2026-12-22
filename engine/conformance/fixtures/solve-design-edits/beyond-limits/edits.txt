@@ -1,0 +1,12 @@
+boundary new test.chain post spur height=nest:64
+deeper new test.chain post spur height=nest:65
+lists new test.chain post spur height=[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+huge members width=nest:6000
+digest members width=nest:6000
+digest digest-with
+value new test.chain post spur height=1^
+component new test.chain^ post spur height=1
+file new test.chain post spur height=1 file=a^.ae
+guard guard wall 0,70,0 1,70,1 file=a^.ae
+before new test.chain post spur height="x" width=nest:65
+behind new test.chain post spur height=nest:65 width="x"

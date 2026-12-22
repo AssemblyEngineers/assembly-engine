@@ -1,0 +1,8 @@
+solver test.chain lay road
+accepted other
+accepted first
+accepted second
+accepted many
+accepted new
+accepted ordered
+accepted rim
