@@ -68,7 +68,7 @@ class KitPaintRandomTest {
   }
 
   private static Kit read(String text, String context) {
-    var outcome = KitReader.read("kit.aekit", text.getBytes(StandardCharsets.UTF_8), null);
+    var outcome = KitReader.read("kit.aekit", text.getBytes(StandardCharsets.UTF_8), null, null);
     if (outcome instanceof Outcome.Done<Kit> done) return done.value();
     throw new AssertionError(context + "\n" + outcome);
   }

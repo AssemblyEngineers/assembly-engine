@@ -76,6 +76,7 @@ import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.world.Coordinates;
 import org.assemblyengine.world.physics.Physics;
 import org.assemblyengine.world.snapshot.SnapshotTiles;
+import org.jspecify.annotations.Nullable;
 
 /// Compiles a site against a stored snapshot, or a manifest and its tiles, and a stored registry
 /// dump, and publishes the plan in the site's `.ae/plans/`. It reads the site, the stored files,
@@ -206,7 +207,8 @@ public final class Planner {
       Optional<List<EditorResult.Input>> inputs,
       Optional<EditorResult.Metadata> metadata,
       List<EditorResult.Input> registryInputs,
-      Optional<EditorResult.RegisteredLoad> registeredLoad) {}
+      Optional<EditorResult.RegisteredLoad> registeredLoad,
+      Optional<FamilyDeclarations> families) {}
 
   /// Compiles the site as [#plan(DigestPrefix, DigestPrefix)] does, and writes nothing: no plan and
   /// no protections.
@@ -261,7 +263,13 @@ public final class Planner {
               CompileMode.EDITOR);
       EditorResult planned =
           EditorProjection.of(compilation, EditorStatus.planned(selection, compilation), selection);
-      return OpenKits.read(site, planned, captured, compilation.data().orElse(Map.of()), registry);
+      return OpenKits.read(
+          site,
+          planned,
+          captured,
+          compilation.data().orElse(Map.of()),
+          registry,
+          compilation.families().orElse(null));
     }
     SourceOnly checked = sourceOnly(selection, captured);
     return OpenKits.read(
@@ -269,7 +277,8 @@ public final class Planner {
         EditorProjection.of(checked, selection),
         captured,
         checked.captured().data().orElse(Map.of()),
-        registry);
+        registry,
+        checked.families().orElse(null));
   }
 
   /// Reads what an editor compile of the buffers with the selected stored files would read, without
@@ -305,14 +314,14 @@ public final class Planner {
   ///
   /// @param findings the findings in pipeline order: unreadable stored files, components, merges,
   ///   binding and reads
-  /// @param components whether the components loaded
+  /// @param families what the block packs declare, when the components loaded
   /// @param merges the merge findings, when a registry dump was read and the components loaded
   /// @param site the bound site, when binding succeeded
   /// @param unknownReads the bound extension elements whose reads cannot be read
   /// @param captured the designs, bound elements, inputs and kinds the checks captured
   record SourceOnly(
       List<Finding> findings,
-      boolean components,
+      Optional<FamilyDeclarations> families,
       Optional<List<Finding>> merges,
       Optional<Site> site,
       List<Site.Extension> unknownReads,
@@ -321,6 +330,11 @@ public final class Planner {
       findings = List.copyOf(findings);
       merges = merges.map(List::copyOf);
       unknownReads = List.copyOf(unknownReads);
+    }
+
+    /// Whether the components loaded.
+    boolean components() {
+      return families.isPresent();
     }
   }
 
@@ -372,7 +386,7 @@ public final class Planner {
                 Optional.empty(),
                 Optional.empty());
         return new SourceOnly(
-            findings, false, Optional.empty(), Optional.empty(), List.of(), captured);
+            findings, Optional.empty(), Optional.empty(), Optional.empty(), List.of(), captured);
       }
 
       Loaded components = ((Outcome.Done<Loaded>) inspection.outcome()).value();
@@ -441,9 +455,9 @@ public final class Planner {
             },
             capture.solved());
     var registry = selection.registryInput().map(StoredInputs.RegistryInput::registry).orElse(null);
+    FamilyDeclarations families = declarationsOf(components.families());
     SiteCheck.Inspection inspection =
-        SiteKits.read(site, binding, data, registry, declarationsOf(components.families()))
-            .inspection();
+        SiteKits.read(site, binding, data, registry, families).inspection();
     List<EditorResult.Input> inputs =
         EditorProjection.inputs(
             designs, registryInputs, EditorProjection.stored(selection), data, absentData);
@@ -475,7 +489,8 @@ public final class Planner {
             registryInputs,
             EditorProjection.registeredLoad(components, inspection),
             Optional.of(data));
-    return new SourceOnly(findings, true, before.merges(), bound, unknownReads, captured);
+    return new SourceOnly(
+        findings, Optional.of(families), before.merges(), bound, unknownReads, captured);
   }
 
   /// Compiles with the input capture required by the selected consumer.
@@ -539,7 +554,7 @@ public final class Planner {
             ? compile(
                 new Compiling(
                     name, inputs, loaded, OptionalInt.empty(), buffers, mode, registryInputs))
-            : refused(merges, registryInputs);
+            : refused(merges, registryInputs, declarationsOf(loaded.families()));
       }
     };
   }
@@ -642,7 +657,8 @@ public final class Planner {
         source.inputs(),
         Optional.of(source.metadata()),
         compiling.registryInputs(),
-        EditorProjection.registeredLoad(compiling.components(), inspection));
+        EditorProjection.registeredLoad(compiling.components(), inspection),
+        Optional.of(declarationsOf(compiling.components().families())));
   }
 
   /// The language inspection and its input evidence, also available when form checks or a kit
@@ -774,6 +790,15 @@ public final class Planner {
   /// A refusal that retains the registry inputs read before it.
   private static Compilation refused(
       List<Finding> findings, List<EditorResult.Input> registryInputs) {
+    return refused(findings, registryInputs, (FamilyDeclarations) null);
+  }
+
+  /// A refusal that retains the registry inputs, and what the block packs declare when the
+  /// components loaded before it.
+  private static Compilation refused(
+      List<Finding> findings,
+      List<EditorResult.Input> registryInputs,
+      @Nullable FamilyDeclarations families) {
     return new Compilation(
         new Outcome.Refused<>(findings),
         Optional.empty(),
@@ -789,7 +814,8 @@ public final class Planner {
         Optional.empty(),
         Optional.empty(),
         registryInputs,
-        Optional.empty());
+        Optional.empty(),
+        Optional.ofNullable(families));
   }
 
   /// The plan outcome and the extension cells produced by this compile's single lowering pass, and

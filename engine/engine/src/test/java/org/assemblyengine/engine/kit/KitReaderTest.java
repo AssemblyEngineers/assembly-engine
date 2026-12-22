@@ -71,6 +71,6 @@ class KitReaderTest {
   }
 
   private static Outcome<Kit> read(StringBuilder kit) {
-    return KitReader.read("kit.aekit", kit.toString().getBytes(StandardCharsets.UTF_8), null);
+    return KitReader.read("kit.aekit", kit.toString().getBytes(StandardCharsets.UTF_8), null, null);
   }
 }

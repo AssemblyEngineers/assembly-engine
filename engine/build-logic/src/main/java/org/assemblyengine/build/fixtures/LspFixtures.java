@@ -20,6 +20,8 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import org.assemblyengine.build.findings.Finding;
 import org.assemblyengine.build.reference.Ebnf;
 import org.assemblyengine.build.reference.Language;
@@ -249,6 +251,7 @@ final class LspFixtures {
     private final Set<String> resync = new TreeSet<>(ORDER);
     private JsonNode retained;
     private JsonNode currentFindings = JSON.createArrayNode();
+    private Optional<JsonNode> currentFamilies = Optional.empty();
     // The findings of the compile, then those of open kits it does not hold.
     private JsonNode shownFindings = JSON.createArrayNode();
     private JsonNode currentLowered = JSON.createObjectNode();
@@ -564,6 +567,8 @@ final class LspFixtures {
       currentSnapshot = snapshot();
       JsonNode planned = planner.plan(effective);
       currentFindings = planned.path("findings");
+      // Before the findings are narrowed below, since one of them can say the lock does not load.
+      currentFamilies = families(currentFindings);
       currentLowered = planned.path("lowered");
       downgraded = planned.path("downgraded");
       if (!selectsSnapshot || !selectsRegistry) {
@@ -628,7 +633,9 @@ final class LspFixtures {
     private List<ObjectNode> kitFindings(String path, Buffer buffer) throws IOException {
       var reading = contracts.language().read(path, kitBytes(path, buffer));
       List<String> lines = KitSyntax.findings(reading);
-      if (lines.isEmpty()) lines = KitReference.findings(reading.source(), registry());
+      if (lines.isEmpty()) {
+        lines = KitReference.findings(reading.source(), registry(), currentFamilies);
+      }
       JsonNode catalog =
           JSON.readTree(Files.readAllBytes(repository.resolve("contracts/findings.json")));
 
@@ -658,6 +665,48 @@ final class LspFixtures {
       return Files.exists(file)
           ? Files.readAllBytes(file)
           : buffer.text().getBytes(StandardCharsets.UTF_8);
+    }
+
+    /// What the block packs of the lock declare, by block id, as the compile reads them for a kit,
+    /// or none when a finding of the lock or of a jar says that the lock does not load.
+    private Optional<JsonNode> families(JsonNode findings) throws IOException {
+      for (JsonNode finding : findings) {
+        String path = finding.path("path").asString("");
+        if (finding.path("code").asString().startsWith("AE8")
+            && (path.equals("ae.lock")
+                || path.startsWith(".ae/components/")
+                || path.startsWith(".ae/libraries/"))) {
+          return Optional.empty();
+        }
+      }
+
+      ObjectNode families = JSON.createObjectNode();
+      for (String jar : lockedJars(effective)) {
+        try (var archive = new ZipFile(effective.resolve(jar).toFile())) {
+          ZipEntry entry = archive.getEntry("families.json");
+          if (entry == null) continue;
+          try (var declared = archive.getInputStream(entry)) {
+            families.setAll((ObjectNode) JSON.readTree(declared.readAllBytes()));
+          }
+        }
+      }
+      return Optional.of(families);
+    }
+
+    /// The path of each component jar that a site's lock names, relative to the site.
+    private List<String> lockedJars(Path site) throws IOException {
+      var jars = new ArrayList<String>();
+      Path lock = site.resolve("ae.lock");
+      if (Files.isRegularFile(lock)) {
+        for (var component :
+            JSON.readTree(Files.readAllBytes(lock)).path("components").properties()) {
+          jars.add(
+              ".ae/components/"
+                  + component.getValue().asString().substring("sha256:".length())
+                  + ".jar");
+        }
+      }
+      return jars;
     }
 
     /// The registry dump the compile judges a kit against, when one is selected.
@@ -1690,16 +1739,8 @@ final class LspFixtures {
     /// The disk lock selects the library roots and names component jars even when they are absent.
     private List<String> recordLockedInputs(Map<String, JsonNode> records) throws IOException {
       List<String> libraries = lockedLibraries();
-      Path lock = disk.resolve("ae.lock");
-      if (Files.isRegularFile(lock)) {
-        JsonNode locked = JSON.readTree(Files.readAllBytes(lock));
-        for (var component : locked.path("components").properties()) {
-          String path =
-              ".ae/components/"
-                  + component.getValue().asString().substring("sha256:".length())
-                  + ".jar";
-          input(records, "jar", path, disk);
-        }
+      for (String jar : lockedJars(disk)) {
+        input(records, "jar", jar, disk);
       }
       return libraries;
     }
