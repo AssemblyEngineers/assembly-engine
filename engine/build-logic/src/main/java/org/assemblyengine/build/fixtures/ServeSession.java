@@ -114,6 +114,7 @@ final class ServeSession {
   private boolean utf32;
   private boolean initialized;
   private boolean changed;
+  private boolean resynchronizing;
   private boolean selected;
   // The edits print offered for a document since its last change, which a client may apply.
   private final Map<String, List<JsonNode>> offered =
@@ -280,6 +281,13 @@ final class ServeSession {
 
   private boolean receive(int number, String line, List<Expected> expected, boolean barrier)
       throws IOException {
+    // A lone surrogate is a body no reader accepts, which starts a resynchronization.
+    if (line.contains("\\ud800") && !buffers.isEmpty()) {
+      resynchronizing = true;
+      expected.add(response(JSON.nullNode(), Reply.error(-32700, "Parse error"), ""));
+      expected.add(new Line("{\"jsonrpc\":\"2.0\",\"method\":\"ae/resync\"}", ""));
+      return true;
+    }
     if (!canonical(line)) {
       fail("client.jsonl", "line " + number + " is not canonical JSON");
       return false;
@@ -297,6 +305,17 @@ final class ServeSession {
       case "textDocument/didOpen", "textDocument/didChange" -> change(params);
       case "textDocument/didClose" -> close(params);
       case "ae/tool/move" -> facts.add("tool-move-ignored");
+      // These two are answered in every state, so they can stand in any turn.
+      case "ae/workspace/kit", "ae/workspace/paint" -> {
+        Optional<ServeKits.Answer> answer =
+            new ServeKits(contracts.language(), utf32, facts).answer(method, params);
+        if (answer.isEmpty()) {
+          fail("client.jsonl", "line " + number + " has a kit the serve model does not answer");
+          return false;
+        }
+        var reply = new Reply(answer.get().result(), answer.get().error());
+        expected.add(response(id, reply, method));
+      }
       default -> {
         if (barrier || changed) {
           fail(
@@ -754,7 +773,8 @@ final class ServeSession {
     return switch (method) {
       case "ae/workspace/members" -> Optional.of(members(params));
       case "ae/workspace/settings" -> Optional.of(settings(params));
-      case "ae/workspace/print" -> Optional.of(print(params));
+      case "ae/workspace/print" ->
+          Optional.of(resynchronizing ? Reply.error(-32801, "Content modified") : print(params));
       case "ae/tool/list" -> Optional.of(list("tools", "tool-list-empty"));
       case "ae/job/list" -> Optional.of(list("jobs", "job-list-empty"));
       case "ae/tool/begin" -> Optional.of(targeted(TargetedOperation.BEGIN, params));

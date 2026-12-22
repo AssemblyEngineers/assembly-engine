@@ -1,0 +1,1 @@
+A kit is read and painted before the session is initialized, so before its first compile, and again while the server waits for its open document after a body it cannot read, when a print gets `Content modified`. Verifies `R-GRID-2`.

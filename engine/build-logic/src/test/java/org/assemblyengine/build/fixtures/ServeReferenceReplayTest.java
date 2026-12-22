@@ -68,7 +68,19 @@ class ServeReferenceReplayTest {
                     "settings-protections-older-binding",
                     "settings-invalid-params",
                     "settings-other-snapshot",
-                    "stale-retained")))
+                    "stale-retained")),
+            new Coverage(
+                "kits",
+                Set.of(
+                    "kit-read",
+                    "kit-findings",
+                    "paint-edits",
+                    "paint-new-letter",
+                    "paint-unchanged",
+                    "paint-refused Unknown section",
+                    "paint-refused Unreadable kit",
+                    "position-utf16-differs")),
+            new Coverage("kits-any-state", Set.of("kit-read", "paint-new-letter")))
         .map(sample -> dynamicTest(sample.name(), () -> replaySession(sample, contracts)));
   }
 
@@ -93,6 +105,7 @@ class ServeReferenceReplayTest {
                     "target-refused-while-blocked",
                     "tolerant-while-blocked",
                     "unblocked-by-change")),
+            new Coverage("kits-compile-stopped", Set.of("tolerant-while-blocked")),
             new Coverage("change-during-stuck", Set.of("scheduled-after-change-during-stuck")),
             new Coverage(
                 "compile-exited",
@@ -120,7 +133,9 @@ class ServeReferenceReplayTest {
         Map.of(
             "ae/workspace/members", schema("serve-members.schema.json"),
             "ae/workspace/settings", schema("serve-settings.schema.json"),
-            "ae/workspace/print", schema("serve-print.schema.json")));
+            "ae/workspace/print", schema("serve-print.schema.json"),
+            "ae/workspace/kit", schema("serve-kit.schema.json"),
+            "ae/workspace/paint", schema("serve-paint.schema.json")));
   }
 
   private static ContractSchemas.Loaded schema(String name) throws IOException {

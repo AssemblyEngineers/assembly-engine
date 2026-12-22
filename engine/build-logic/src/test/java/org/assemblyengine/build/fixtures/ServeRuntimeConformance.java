@@ -26,6 +26,8 @@ public final class ServeRuntimeConformance {
       List.of(
           "before-bound",
           "initialize-options",
+          "kits",
+          "kits-any-state",
           "members",
           "members-utf16",
           "no-authoring",

@@ -1,0 +1,1 @@
+After a compile ran past its limit, a request that needs one is refused, while a read and a paint of a kit are queued for the compile process, which answers them, and neither schedules a compile. Verifies `R-GRID-2`.
