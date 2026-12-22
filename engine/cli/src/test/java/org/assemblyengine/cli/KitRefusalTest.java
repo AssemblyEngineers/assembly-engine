@@ -98,20 +98,16 @@ class KitRefusalTest {
   }
 
   @Test
-  void theFindingsOfAnOpenKitAreOfItsSavedFileAndHaveNoVersion() throws Exception {
+  void anOpenKitsTextIsJudgedInPlaceOfItsSavedFileUntilItCloses() throws Exception {
     install(BROKEN);
     String kit = kit().toUri().toString();
 
     try (var session = LspContextProcessTest.Session.start(site, List.of())) {
       session.initialize(false);
       publication(session, kit, "AE2602");
-      session.send(
-          "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":"
-              + "{\"uri\":\""
-              + kit
-              + "\",\"languageId\":\"aekit\",\"version\":7,\"text\":"
-              + new String(CanonicalJson.write(new JsonString(SOUND)), StandardCharsets.UTF_8)
-              + "}}}");
+      session.send(open(kit, 7, SOUND));
+      JsonObject opened = publication(session, kit, "\"diagnostics\":[]");
+      assertTrue(text(opened).contains("\"version\":7"), text(opened));
       // The request shows that the server holds the open text, which has no mistake.
       String formatted =
           text(
@@ -122,18 +118,31 @@ class KitRefusalTest {
                       + "\"},\"options\":{\"tabSize\":2,\"insertSpaces\":true}}"));
       assertTrue(formatted.contains("legend = { d = deck }"), formatted);
 
-      // The saved kit gets its mistake a line lower.
-      Files.writeString(kit(), "\n" + BROKEN);
       session.send(
-          "{\"jsonrpc\":\"2.0\",\"method\":\"workspace/didChangeWatchedFiles\",\"params\":"
-              + "{\"changes\":[{\"uri\":\""
+          "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didClose\",\"params\":{\"textDocument\":"
+              + "{\"uri\":\""
               + kit
-              + "\",\"type\":2}]}}");
-      JsonObject inKit = publication(session, kit, "\"end\":{\"character\":21,\"line\":4}");
+              + "\"}}}");
+      JsonObject closed = publication(session, kit, "AE2602");
 
-      assertFalse(inKit.members().containsKey("version"), text(inKit));
+      assertFalse(closed.members().containsKey("version"), text(closed));
       session.shutdown();
     }
+  }
+
+  private static String open(String uri, int version, String text) {
+    return "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":"
+        + "{\"uri\":\""
+        + uri
+        + "\",\"languageId\":\"aekit\",\"version\":"
+        + version
+        + ",\"text\":"
+        + quoted(text)
+        + "}}}";
+  }
+
+  private static String quoted(String text) {
+    return new String(CanonicalJson.write(new JsonString(text)), StandardCharsets.UTF_8);
   }
 
   @Test
