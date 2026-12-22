@@ -358,6 +358,11 @@ class CarriedSpansPlanTest {
     assertEquals(OPEN, beside(guard, new Form.Clear(pierCell(0))));
     var hole = Map.of("hole", List.<Form>of(new Form.Solid(pierCell(0), DIRT)));
     assertEquals(OPEN, beside(World.PLAIN, List.of(guard), hole));
+    // Nor where its own form sets the cell and loses it to an element held out of the plan.
+    var outside = new Form.Solid(box(20, 0, 0, 20, 0, 0), STONE);
+    var far = Map.of("far", List.<Form>of(new Form.Solid(pierCell(0), STONE), outside));
+    var shell = new Form.Solid(pierCell(0), DIRT_SHELL);
+    assertEquals(OPEN, beside(World.PLAIN, List.of(guard, shell), far));
   }
 
   // The findings where a second element, whose members are those given, is refused.

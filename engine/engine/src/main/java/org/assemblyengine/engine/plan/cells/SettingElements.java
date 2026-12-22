@@ -129,7 +129,6 @@ final class SettingElements {
   /// Whether the cell holds, once the elements are composed, the block the element sets it to,
   /// which is not air, and the element owns it.
   private boolean holds(Lowered.Composed element, Position at, String block, Set<String> held) {
-
     return !block.equals(AIR)
         && owns(element, at, held)
         && (!(composition.shared().get(at) instanceof Outcome.Won won)
