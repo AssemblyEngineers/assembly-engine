@@ -1,0 +1,3 @@
+arch|bridge|-|arch.ae:1:8
+bridge|deck|-|bridge.ae:1:6
+deck|-|-|deck.ae:1:6

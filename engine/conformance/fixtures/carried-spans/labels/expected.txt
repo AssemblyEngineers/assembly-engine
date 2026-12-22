@@ -1,0 +1,2 @@
+blocking: true
+deck|20|AE4173 uncarried;AE4173 uncarried

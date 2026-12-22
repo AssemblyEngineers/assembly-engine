@@ -1,0 +1,4 @@
+blocking: false
+arch|8|-
+bridge|8|-
+deck|20|-

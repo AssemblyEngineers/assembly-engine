@@ -1,0 +1,3 @@
+blocking: true
+deck|20|AE4173 uncarried
+slab|0|-

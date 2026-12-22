@@ -1,0 +1,3 @@
+blocking: true
+bridge|8|-
+deck|20|AE4173 uncarried

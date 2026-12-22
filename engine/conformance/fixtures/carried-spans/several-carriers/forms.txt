@@ -1,0 +1,6 @@
+bridge|solid|3,3,0|5,3,1
+bridge|carrier|deck|3,4,0|5,4,1
+deck|solid|0,4,0|9,4,1
+deck|span|3,4,0|6,4,1|cells 3 to 6
+wall|solid|6,3,0|6,3,1
+wall|carrier|deck|5,4,0|6,4,1
