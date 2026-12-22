@@ -60,10 +60,10 @@ public final class EditorQueries {
     return result;
   }
 
-  /// Formats a captured source without writing it.
+  /// Formats a captured source without writing it, or gives nothing for a file of a locked library.
   public Optional<String> format(String path) {
     EditorResult.Source source = result.sources().get(path);
-    if (source == null) return Optional.empty();
+    if (source == null || isLibraryFile(path)) return Optional.empty();
     return switch (Formatter.format(path, source.bytes())) {
       case Outcome.Done<CanonicalText> done -> Optional.of(done.value().text());
       case Outcome.Refused<CanonicalText> _ -> Optional.empty();
@@ -584,15 +584,20 @@ public final class EditorQueries {
             : "Only a name that is local to an element can be renamed.");
   }
 
-  /// Why no name of a file can be renamed, in one sentence. A locked library's lock entry holds the
-  /// digest of its files, and the values of a name cannot all be found in a file that does not
-  /// parse, which the queries otherwise read as far as they can.
+  /// Whether a path relative to the site is a file of a locked library, which no editor request may
+  /// change: the library's lock entry holds the digest of its files. The path alone says so, so the
+  /// answer is the same when no compile has loaded the library.
+  public static boolean isLibraryFile(String path) {
+    return path.startsWith(".ae/libraries/");
+  }
+
+  /// Why no name of a file can be renamed, in one sentence. A locked library's files cannot be
+  /// changed, and the values of a name cannot all be found in a file that does not parse, which the
+  /// queries otherwise read as far as they can.
   private Optional<String> unrenamable(String path) {
     EditorResult.Source source = result.sources().get(path);
     if (source == null) return Optional.empty();
-    if (result.metadata().stream()
-        .flatMap(metadata -> metadata.libraries().keySet().stream())
-        .anyMatch(root -> path.startsWith(root + "/"))) {
+    if (isLibraryFile(path)) {
       return Optional.of("A file of a locked library cannot be changed, so rename is not offered.");
     }
     boolean parses =

@@ -110,8 +110,12 @@ final class EditorRequests {
   }
 
   /// Formats the open text of a kit. No compile holds a kit's text, so this takes it from the
-  /// buffer, and a kit that is not open has none to format.
+  /// buffer, and a kit that is not open has none to format. A locked library's kit has no edit,
+  /// open or not.
   static Reply formatKit(String path, EditorWorkspace workspace) {
+    if (Engine.isLibraryFile(path)) {
+      return new Success(new JsonArray(List.of()));
+    }
     Optional<OpenBuffers.Buffer> buffer = workspace.buffer(path);
     if (buffer.isEmpty()) {
       return invalid();

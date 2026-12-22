@@ -588,6 +588,12 @@ public final class Engine {
     return Formatter.isKit(path);
   }
 
+  /// Whether a path relative to the site is a file of a locked library, which an editor request may
+  /// read and never change.
+  public static boolean isLibraryFile(String path) {
+    return EditorQueries.isLibraryFile(path);
+  }
+
   /// Classifies an absolute watched path without reading archives or loading components.
   public Optional<WatchedInput> editorWatchedPath(Path path) throws EngineIoException {
     if (!path.isAbsolute()) {
@@ -660,7 +666,8 @@ public final class Engine {
     return EditorQueries.kernelMemberType(kind, member);
   }
 
-  /// Returns canonical text without writing a captured document, or empty on syntax refusal.
+  /// Returns canonical text without writing a captured document, or empty on syntax refusal and for
+  /// a file of a locked library.
   public Optional<String> editorFormat(EditorResult result, String path) {
     return new EditorQueries(result).format(path);
   }
