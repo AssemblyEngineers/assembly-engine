@@ -29,7 +29,7 @@ import org.assemblyengine.engine.language.syntax.Utf8;
 /// the range of every integer, decimal and fraction. The stages run in that order and stop at the
 /// first that fails, so a file gets one finding for bad encoding or bad grammar, and a finding for
 /// each number out of range only when the file otherwise parses.
-final class SourceReader {
+public final class SourceReader {
   // A signed 64-bit integer has at most 63 bits besides its sign, and BigInteger's bit length
   // counts those.
   private static final int MAGNITUDE_BITS = 63;
@@ -38,7 +38,7 @@ final class SourceReader {
 
   /// Reads one file's bytes. The place of invalid UTF-8 is the first byte of the bad sequence,
   /// which is the end of the text decoded before it.
-  static Outcome<Parsed> read(String path, byte[] bytes) {
+  public static Outcome<Parsed> read(String path, byte[] bytes) {
     return switch (Utf8.decode(path, bytes)) {
       case Utf8.Decoded.Invalid invalid ->
           unreadable(invalid.source(), Cause.INVALID_ENCODING, invalid.source().length(), "");
