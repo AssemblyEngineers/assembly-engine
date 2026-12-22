@@ -2,7 +2,7 @@
   "format": 1,
   "components": {
     "fixture.twin": {
-      "1.0.0": {"fingerprint": "sha256:05f259e05eafa7750bbac1a4f827f5be2bdf52a16102b767a633b51fffa8ca2e", "size": 1244}
+      "1.0.0": {"fingerprint": "sha256:b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19", "size": 1244}
     }
   }
 }

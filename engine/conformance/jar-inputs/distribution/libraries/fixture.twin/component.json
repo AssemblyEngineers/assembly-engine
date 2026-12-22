@@ -1,6 +1,6 @@
 {
   "id": "fixture.twin",
-  "api": "0.5.23",
+  "api": "0.5.24",
   "requires": ["fixture.kit"],
   "exports": [],
   "entry": "fixture.twin.Entry"
