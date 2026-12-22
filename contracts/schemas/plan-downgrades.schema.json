@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "properties": {
     "downgrades": {
-      "description": "One entry for each downgraded finding.",
+      "description": "One entry for each element and code with a downgraded finding. An element can have several findings of AE4173, one for each label of its spans, and they share one entry.",
       "type": "array",
       "minItems": 1,
       "items": {

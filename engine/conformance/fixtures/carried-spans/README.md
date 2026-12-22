@@ -22,19 +22,28 @@ carries nothing.
 to read. An element can return any number of both, and an element can have spans and be a carrier.
 The order of the forms changes no cell and no finding.
 
-`R-CARRY-4`. The box of a span holds at least one cell that the element's forms set, before an `owns`
-block drops any and whatever the site's bounds are. An element with a span that does not is `AE3003`
-`span_outside` and sets no cell. The cause comes after every other cause of `AE3003`. A span of an
-element whose cells are not all known is not judged.
+`R-CARRY-4`. The box of a span holds at least one cell that the element's forms set, or that a guarded
+form of the element fills where its guard allows it, before an `owns` block drops any. An element with
+a span that does not is `AE3003` `span_outside` and sets no cell. The cause comes after every other
+cause of `AE3003`, those found while elements are settled included. A guarded cell counts whatever
+stands in it, so the world decides nothing here. Three kinds of span are not judged: one of an element
+whose cells are not all known, one of an element that sets a cell outside the site, which `AE5001`
+reports, and one among the forms a solver lowers, which need not be all of the element's.
 
 `R-CARRY-5`. The cells of a span are the cells inside its box that the element sets, once its `owns`
-block has dropped the roles it does not list, and that it owns in the plan. A cell that another
-element takes in composition is not one of them. A span with no cells left asks for nothing.
+block has dropped the roles it does not list, and that it owns in the plan, alone or with another
+element. A cell whose block is another element's, such as a lane laid over a deck, still stands on
+what the deck stands on. A cell with no owner is not one of them. A span with no cells left asks for
+nothing.
 
 `R-CARRY-6`. A cell of a span is carried when it lies in the box of a carrier that names the element
 and counts. A carrier counts when the element that returned it is another element, is in the plan and
-sets at least one cell after its `owns` block. The cells of a span can be carried by several
-elements, each some of them, and a cell can be carried by more than one.
+has a block of its own there: a cell that holds a block other than air from one of its forms, or one
+that a guarded form of it leaves as it stands. An element that only clears cells, one whose `owns`
+block drops every part it builds and one whose every block another element replaces carry nothing. The
+cells of a span can be carried by several elements, each some of them, and a cell can be carried by
+more than one. The plan does not follow what a carrier stands on in turn, so two elements that carry
+each other both count.
 
 `R-CARRY-7`. The spans of an element with one label are one stretch. For each label of an element
 under which some cell is not carried, the element has one finding of `AE4173` `uncarried`, placed at
@@ -55,7 +64,10 @@ from what its solver or its members say.
 
 `R-CARRY-11`. An element keeps its cells when it has the finding. The plan is written and blocks,
 unless a `downgrade` block of the element names `AE4173`, which makes every finding of the code at
-that element a warning. `ae check` evaluates no span.
+that element a warning. `downgrades.json` has one entry for the element and the code, however many
+labels were found, and each label is still in a warning of the command's output. The block waives the
+whole element, so it also covers a stretch whose carrier is deleted later. `ae check` evaluates no
+span.
 
 ## Layout
 
