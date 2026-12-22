@@ -105,7 +105,8 @@ The command line's `MemberDefaultsConformanceTest` compiles the component of its
 `fixture/fallback` sources and runs these files with it. Its `post` kind gives `style`, `kit` and
 `notes` the defaults `plain_style`, `fixture.fallback:kits/plain.aekit` and
 `fixture.fallback:notes/plain.txt`, and reads the style's digest and its published `height`. Its
-`pair` kind gives two members one default. A `style` and a `post` can be solved.
+`pair` kind gives two members one default, and its `ring` kind reads a feature through a member
+whose default is the ring named `loop`. A `style` and a `post` can be solved.
 
 | Files | What they show | Rules |
 |---|---|---|
@@ -115,9 +116,11 @@ The command line's `MemberDefaultsConformanceTest` compiles the component of its
 | `plan/cells.txt` | The plan's cells: element, position and block. The height comes from the style, the block from the notes and one more cell from a kit with a section named `tall` | `R-DEFAULT-1`, `R-DEFAULT-4`, `R-DEFAULT-5` |
 | `solve/` | What the solver of each post is given | `R-DEFAULT-5`, `R-DEFAULT-8` |
 | `missing/` | The designs with defaults the site lacks, and the findings without the library, without its files and with a kit that cannot be read | `R-DEFAULT-10`, `R-DEFAULT-12` |
+| `cycle/` | Two rings that read each other, one of them through its default | `R-DEFAULT-4` |
 | `refused/findings.txt` | A component whose kinds declare defaults no member can have | `R-DEFAULT-2` |
 
-The test also accepts each solve, then edits the default style and each default file and writes the
-defaults into `bare`, and checks which solves are stale (`R-DEFAULT-6`, `R-DEFAULT-7`) and in which
-order they run (`R-DEFAULT-4`). In a findings file, `<digest>` stands for the digits of a jar or of
+The test also plans a site whose one post leaves everything out, and checks the manifest's
+`data_files` (`R-DEFAULT-4`). It accepts each solve, then edits the default style and each default
+file and writes the defaults into `bare`, and checks which solves are stale (`R-DEFAULT-6`,
+`R-DEFAULT-7`) and in which order they run (`R-DEFAULT-4`). In a findings file, `<digest>` stands for the digits of a jar or of
 a library.

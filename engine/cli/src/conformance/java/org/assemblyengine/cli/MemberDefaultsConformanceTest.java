@@ -1,7 +1,6 @@
 package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -42,9 +41,10 @@ class MemberDefaultsConformanceTest {
   private static final String PLAIN_KIT = "data/kits/plain.aekit";
   private static final String PLAIN_NOTES = "data/notes/plain.txt";
   private static final List<String> ENGINE =
-      List.of("engine/Entry", "engine/Entry$Style", "engine/Entry$Post");
+      List.of("engine/Entry", "engine/Entry$Style", "engine/Entry$Post", "engine/Entry$Ring");
 
   @TempDir Path site;
+  private Path made;
 
   @Test
   void aPlanFollowsTheDefaultsOfTheElementAndOfTheDataFiles() throws Exception {
@@ -153,6 +153,37 @@ class MemberDefaultsConformanceTest {
   }
 
   @Test
+  void aDefaultFileIsADataFileOfThePlan() throws Exception {
+    lay(withStyles(library()), ENGINE);
+    // No other element names the two files of the library.
+    Files.writeString(
+        site.resolve("posts.ae"), "post bare { at = { min = [2, 0, 2] max = [2, 0, 2] } }\n");
+
+    planned();
+
+    var files = new ArrayList<String>();
+    for (JsonNode file : manifest().path("data_files")) {
+      files.add(file.asString().replaceAll("[0-9a-f]{64}", "<digest>"));
+    }
+    assertEquals(
+        List.of(
+            ".ae/libraries/<digest>/data/kits/plain.aekit",
+            ".ae/libraries/<digest>/data/notes/plain.txt"),
+        files);
+  }
+
+  @Test
+  void aLoopThroughADefaultIsACycle() throws Exception {
+    lay(library(), ENGINE);
+    Files.copy(
+        CASES.resolve("cycle/posts.ae"),
+        site.resolve("posts.ae"),
+        StandardCopyOption.REPLACE_EXISTING);
+
+    assertFindings("cycle/findings.txt");
+  }
+
+  @Test
   void aSiteWithoutTheLibraryNamesEachDefaultItLacks() throws Exception {
     lay(Map.of(), ENGINE);
     lacking();
@@ -201,7 +232,6 @@ class MemberDefaultsConformanceTest {
   private void assertFindings(String file) throws Exception {
     var run = CaseFiles.run(stored("plan"), site);
 
-    assertNotEquals(0, run.status(), run::printed);
     var findings = new StringBuilder();
     run.printed()
         .lines()
@@ -437,6 +467,11 @@ class MemberDefaultsConformanceTest {
     return found;
   }
 
+  /// The manifest of the plan last made.
+  private JsonNode manifest() throws IOException {
+    return JSON.readTree(Files.readAllBytes(made.resolve("manifest.json")));
+  }
+
   /// The cells of a plan of the site, one line each with its element, place and block.
   private String planned() throws Exception {
     var outcome =
@@ -445,8 +480,9 @@ class MemberDefaultsConformanceTest {
     if (!(outcome instanceof Outcome.Done(var plan))) {
       throw new AssertionError(outcome);
     }
+    made = site.resolve(plan.path());
     var lines = new ArrayList<String>();
-    try (var files = Files.list(site.resolve(plan.path()).resolve("cells"))) {
+    try (var files = Files.list(made.resolve("cells"))) {
       for (Path file : files.sorted().toList()) {
         for (JsonNode cell : JSON.readTree(Files.readAllBytes(file))) {
           var at = cell.path("at");

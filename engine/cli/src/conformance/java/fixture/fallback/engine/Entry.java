@@ -29,7 +29,8 @@ import org.assemblyengine.extension.api.space.Position;
 /// Registers the kinds of the default element and data file fixtures. A `post` stands as high as
 /// its `style` says, one higher when the first section of its `kit` is `tall`, in the block its
 /// `notes` choose. All three have defaults, so a design can leave each of them out. A `pair` has
-/// two members that share one default element.
+/// two members that share one default element, and a `ring` reads through a member whose default is
+/// the ring named `loop`.
 ///
 /// A solved file of a `style` or a `post` starts with the digests its solver read, and lowering
 /// refuses it as stale when any differs from the element's now.
@@ -53,6 +54,7 @@ public final class Entry implements Component {
             List.of(),
             new Style()));
     registry.elementKind(pair());
+    registry.elementKind(ring());
 
     var members =
         List.of(new Member(AT, Member.Type.BOX), STYLE, KIT, NOTES, Member.solvedDataFile(ANSWER));
@@ -90,6 +92,19 @@ public final class Entry implements Component {
                 List.of(declared(left, plain), declared(right, plain)), List.of()));
   }
 
+  /// A kind that publishes the height it reads through `next`, which a design can leave out.
+  private static ElementKind ring() {
+    Member next = Ring.NEXT;
+    var loop = MemberPresentation.builder().defaultElement(new Name("loop")).build();
+    return new ElementKind(
+        new Name("ring"),
+        List.of(next),
+        List.of(HEIGHT),
+        List.of(new Read.OfFeature(next.name(), HEIGHT.name())),
+        new Ring(),
+        new MemberPresentation.Kind(List.of(declared(next, loop)), List.of()));
+  }
+
   /// Refuses a solved file whose digest at one place is not the digest given.
   private static void current(ByteBuffer answer, int place, ByteBuffer digest)
       throws LoweringRefusal {
@@ -102,6 +117,17 @@ public final class Entry implements Component {
 
   private static MemberPresentation.Declaration declared(Member member, MemberPresentation facts) {
     return new MemberPresentation.Declaration(member, facts, List.of());
+  }
+
+  /// Publishes the height the ring it names publishes.
+  private static final class Ring implements Lowerer {
+    static final Member NEXT = Member.optional(new Name("next"), Member.Type.ELEMENT);
+
+    @Override
+    public List<Form> lower(Element element) {
+      Value height = element.feature(NEXT.name(), HEIGHT.name());
+      return List.of(new Form.Feature(HEIGHT.name(), height));
+    }
   }
 
   /// Publishes its height and sets no cells.

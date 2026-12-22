@@ -4,12 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.plan.element.SolvedData;
@@ -41,6 +43,22 @@ class SolvedMemberDefaultsTest {
         SolvedData.read(SolvedData.write(SolvedContext.of(original, TARGET, ANSWER), new byte[0]))
             .orElseThrow();
     assertTrue(SolvedContext.matches(reordered, TARGET, ANSWER, legacy));
+  }
+
+  @Test
+  void anElementOrFileDefaultHoldsWhileTheKindDeclaresTheSameOne() {
+    var rows =
+        read("[[[\"rail\",\"peer\"],\"ELEMENT\",\"bridge\"],"
+                + "[[\"rail\",\"raw\"],\"DATA_FILE\",\"fixture.routes:raw\"]]")
+            .orElseThrow();
+    var unset = read("[[[\"rail\",\"peer\"],\"ELEMENT\",null]]").orElseThrow();
+
+    assertTrue(SolvedContext.matches(naming("bridge", "fixture.routes:raw"), TARGET, ANSWER, rows));
+    assertFalse(SolvedContext.matches(naming("other", "fixture.routes:raw"), TARGET, ANSWER, rows));
+    assertFalse(
+        SolvedContext.matches(naming("bridge", "fixture.routes:new"), TARGET, ANSWER, rows));
+    assertTrue(SolvedContext.matches(naming("", ""), TARGET, ANSWER, unset));
+    assertFalse(SolvedContext.matches(naming("bridge", ""), TARGET, ANSWER, unset));
   }
 
   @Test
@@ -102,6 +120,40 @@ class SolvedMemberDefaultsTest {
         List.of(COMPONENT),
         CONSTRAINTS,
         List.of(element(TARGET, members), element("bridge", Map.of())),
+        List.of());
+  }
+
+  /// A site whose kind gives an element member and a data file member the defaults named, each of
+  /// them none when empty.
+  private static EditorResult.SolvedBinding naming(String peer, String raw) {
+    var members = new LinkedHashMap<String, EditorResult.MemberPresentation>();
+    for (var named : Map.of("peer", peer, "raw", raw).entrySet()) {
+      Map<String, JsonValue> facts =
+          named.getValue().isEmpty()
+              ? Map.of()
+              : Map.of("default", new JsonString(named.getValue()));
+      members.put(
+          named.getKey(), new EditorResult.MemberPresentation(new JsonObject(facts), Map.of()));
+    }
+    var kind =
+        new EditorResult.Kind(
+            COMPONENT,
+            "route",
+            Map.of(ANSWER, "DATA_FILE", "peer", "ELEMENT", "raw", "DATA_FILE"),
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            Set.of(ANSWER, "peer", "raw"),
+            Map.of(),
+            Map.of(),
+            Optional.of(Set.of(ANSWER)),
+            Map.of(),
+            new EditorResult.Presentation(members, List.of()));
+    return new EditorResult.SolvedBinding(
+        new EditorResult.Metadata(List.of(kind), Map.of(), List.of()),
+        List.of(COMPONENT),
+        CONSTRAINTS,
+        List.of(element(TARGET, Map.of()), element("bridge", Map.of())),
         List.of());
   }
 

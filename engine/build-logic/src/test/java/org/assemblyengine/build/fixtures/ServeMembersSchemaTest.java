@@ -94,6 +94,52 @@ class ServeMembersSchemaTest {
     assertValidity(member, valid);
   }
 
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      textBlock =
+          """
+          ELEMENT   | optional | "plain_stone" | true
+          ELEMENT   | optional | "fixture.looks:kits/plain.aekit" | false
+          ELEMENT   | optional | 4 | false
+          ELEMENT   | required | "plain_stone" | false
+          ELEMENTS  | optional | "plain_stone" | false
+          DATA_FILE | optional | "fixture.looks:kits/plain.aekit" | true
+          DATA_FILE | optional | "kits/plain.aekit" | false
+          DATA_FILE | optional | "plain_stone" | false
+          DATA_FILE | required | "fixture.looks:kits/plain.aekit" | false
+          BOX       | optional | "plain_stone" | false
+          """)
+  void anElementOrFileDefaultIsOfAnOptionalMemberOfItsType(
+      String type, String presence, String named, boolean valid) throws IOException {
+    ObjectNode member = member(type).put("presence", presence);
+    member.set("default", JSON.readTree(named));
+    assertValidity(member, valid);
+  }
+
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      textBlock =
+          """
+          INTEGER   | 3 | true
+          ELEMENT   | "plain_stone" | false
+          DATA_FILE | "fixture.looks:kits/plain.aekit" | false
+          """)
+  void recordFieldsHaveNoElementOrFileDefault(String type, String named, boolean valid)
+      throws IOException {
+    var rows = member("RECORDS");
+    ObjectNode field =
+        rows.putArray("fields")
+            .addObject()
+            .put("name", "look")
+            .put("type", type)
+            .put("presence", "optional")
+            .putNull("words");
+    field.set("default", JSON.readTree(named));
+    assertValidity(rows, valid);
+  }
+
   @Test
   void mixedMemberRepliesKeepWrittenValuesAndDefaults() throws IOException {
     Path fixture =
