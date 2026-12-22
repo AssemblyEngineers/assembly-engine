@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
@@ -34,48 +35,34 @@ import org.assemblyengine.engine.store.FileDurability;
 /// Adds components to a site's lock, from the signed index a distribution file names or from jars
 /// on disk, each with the library its jar carries, locked under the component's id. A run takes the
 /// lock of the site's components, reads `ae.lock`, decides which components to add and fetches and
-/// checks every jar, checks that the lock to be loads with no finding it does not give now, and no
-/// finding of the library, parts or bytes of a component whose library the run carries, and only
-/// then stores the jars, the libraries and `ae.lock`, so that a run that refuses or fails leaves
-/// the site as it was, apart from whole jars and libraries it stored under their fingerprints. A
-/// library's entry and the files of its directory are the author's once they are there, and no run
-/// changes either. A signature says who published a jar and not that it is safe, so every jar still
-/// goes through the checks the registry makes before it loads a class. Nothing here loads a class
-/// of a component.
+/// checks every jar, checks that the lock to be loads with no finding it does not give now, and,
+/// for a component whose library the run carries, no finding of what its jar or library holds, and
+/// only then stores the jars, the libraries and `ae.lock`, so that a run that refuses or fails
+/// leaves the site as it was, apart from whole jars and libraries it stored under their
+/// fingerprints. A library's entry and the files of its directory are the author's once they are
+/// there, and no run changes either. A signature says who published a jar and not that it is safe,
+/// so every jar still goes through the checks the registry makes before it loads a class. Nothing
+/// here loads a class of a component.
 public final class ComponentAdder {
   /// How long a read of the host waits for a byte before the run ends.
   public static final Duration READ_TIMEOUT = Duration.ofMinutes(2);
 
   private static final int INDEX_LIMIT = 1_048_576;
-  // The causes of a refused component that are of its jar's own bytes and entries. The others are
-  // of its id, the lock or another component, and refusing those would keep a site that already
-  // gives them from getting a library it lacks. `invalid_entry` needs a class loaded, which no run
-  // does.
-  private static final Set<Cause> OF_THE_JAR =
-      EnumSet.of(
-          Cause.CLASS_PATH,
-          Cause.CRC_MISMATCH,
-          Cause.DUPLICATE_CLASS,
-          Cause.DUPLICATE_ENTRY,
-          Cause.ENTRIES_TOO_LARGE,
-          Cause.FINGERPRINT_MISMATCH,
-          Cause.INVALID_MANIFEST,
-          Cause.INVALID_MEMBERS,
-          Cause.NAME_MISMATCH,
-          Cause.NO_COMPONENT_FILE,
-          Cause.NOT_A_CLASS,
-          Cause.NOT_A_VALUE,
-          Cause.NOT_A_ZIP,
-          Cause.RUN_DEPENDENT,
-          Cause.SHADOWS_API,
-          Cause.UNKNOWN_ENTRY,
-          Cause.UNKNOWN_EXPORT,
-          Cause.UNLISTED_CLASS,
-          Cause.UNLISTED_MEMBER,
-          Cause.UNLISTED_SUPERTYPE,
-          Cause.UNSUPPORTED_API,
-          Cause.VERSIONED_CLASSES,
-          Cause.WRONG_ID);
+  // The causes that are of a component's id, of the lock or of another component, and not of what
+  // its jar or library holds. Refusing them for a finding the site already gives would keep it from
+  // getting a library it lacks. Every other cause refuses, so a new one does until it is listed
+  // here.
+  private static final Map<Code, Set<Cause>> OF_THE_SITE =
+      Map.of(
+          Code.LOCK_COMPONENT,
+          EnumSet.of(
+              Cause.MISSING,
+              Cause.RESERVED_SEGMENT,
+              Cause.SHADOWS_COMPONENT,
+              Cause.SHARED_SEGMENT,
+              Cause.UNKNOWN_REQUIREMENT),
+          Code.BLOCK_PACK_FAMILY,
+          EnumSet.of(Cause.ASYMMETRIC_TRANSITION, Cause.SHARED_FAMILY));
 
   private final Path site;
   private final Duration readTimeout;
@@ -390,9 +377,7 @@ public final class ComponentAdder {
     }
 
     byte[] lock = SiteLock.text(additions.lock(), additions.libraries());
-    List<Finding> refusing =
-        refusing(
-            new ComponentRegistry.Candidate(lock, additions.jars()), additions.carried().keySet());
+    List<Finding> refusing = refusing(lock, additions);
     if (!refusing.isEmpty()) {
       return new Outcome.Refused<>(refusing);
     }
@@ -429,23 +414,31 @@ public final class ComponentAdder {
   /// The findings that refuse the run, of those a load of the candidate gives before it loads a
   /// class, in the order a load gives them: each that a load of the site as it is does not give,
   /// and each that [#refusesAnyway] keeps although the site gives it.
-  private List<Finding> refusing(ComponentRegistry.Candidate candidate, Set<String> carried)
-      throws EngineIoException {
+  private List<Finding> refusing(byte[] lock, Additions additions) throws EngineIoException {
+    var candidate = new ComponentRegistry.Candidate(lock, additions.jars());
+    Set<String> carried = additions.carried().keySet();
+    var jars = new LinkedHashSet<Place>();
+    for (String id : carried) {
+      // The lock to be names every component whose library the run carries.
+      additions.locked(id).ifPresent(jar -> jars.add(new Place.WholeFile(SiteStore.jarPath(jar))));
+    }
+
     List<Finding> known = findings(ComponentRegistry.read(site));
     return findings(ComponentRegistry.read(site, candidate)).stream()
-        .filter(finding -> !known.contains(finding) || refusesAnyway(finding, carried))
+        .filter(finding -> !known.contains(finding) || refusesAnyway(finding, carried, jars))
         .toList();
   }
 
-  /// Whether a finding is of the library of a component whose library the run carries, or of the
-  /// parts or bytes of its jar. The run would answer that the component is there while its library
-  /// cannot be used, or would store and lock what a jar the registry refuses holds.
-  private static boolean refusesAnyway(Finding finding, Set<String> carried) {
-    return finding instanceof Finding.Named named
-        && carried.contains(named.name())
-        && (named.code() == Code.LOCK_LIBRARY
-            || named.code() == Code.LOCK_PART
-            || (named.code() == Code.LOCK_COMPONENT && OF_THE_JAR.contains(named.cause())));
+  /// Whether a finding is of a component whose library the run carries, by its name or by its place
+  /// at the component's jar, and of what that jar or library holds. The run would answer that the
+  /// component is there while it cannot be used, or would store and lock what a jar the registry
+  /// refuses holds.
+  static boolean refusesAnyway(Finding finding, Set<String> carried, Set<Place> jars) {
+    boolean ofCarried =
+        jars.contains(finding.place())
+            || (finding instanceof Finding.Named named && carried.contains(named.name()));
+    return ofCarried
+        && !OF_THE_SITE.getOrDefault(finding.code(), Set.of()).contains(finding.cause());
   }
 
   private static List<Finding> findings(Outcome<Families> read) {

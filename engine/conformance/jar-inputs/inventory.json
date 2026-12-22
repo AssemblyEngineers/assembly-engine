@@ -2438,6 +2438,12 @@
       "reason": "Component archives that carry libraries, built from source"
     },
     {
+      "path": "engine/conformance/fixtures/distribution/base/served/components/f5a57ab95e455355ec36304c95026af8b40acadcb16e8ce58ddb16e57011b897.jar",
+      "classification": "generated",
+      "sha256": "f5a57ab95e455355ec36304c95026af8b40acadcb16e8ce58ddb16e57011b897",
+      "reason": "Component archives that carry libraries, built from source"
+    },
+    {
       "path": "engine/conformance/fixtures/distribution/base/served/components/b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19.jar",
       "classification": "generated",
       "sha256": "b3170b525ccfacd7f98b4dee0bad95f5553dbc42cf2538177a29c6e45e16bf19",
@@ -2561,6 +2567,18 @@
       "path": "engine/conformance/fixtures/distribution/library-edited/site/.ae/components/ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036.jar",
       "classification": "generated",
       "sha256": "ae84357961313b6b0ac3b25fbfc26536b48012f9fb9dffae44679dca13066036",
+      "reason": "Component archives that carry libraries, built from source"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/library-families-refused/site/.ae/components/f5a57ab95e455355ec36304c95026af8b40acadcb16e8ce58ddb16e57011b897.jar",
+      "classification": "generated",
+      "sha256": "f5a57ab95e455355ec36304c95026af8b40acadcb16e8ce58ddb16e57011b897",
+      "reason": "Component archives that carry libraries, built from source"
+    },
+    {
+      "path": "engine/conformance/fixtures/distribution/library-families-refused/site/kit.jar",
+      "classification": "generated",
+      "sha256": "f5a57ab95e455355ec36304c95026af8b40acadcb16e8ce58ddb16e57011b897",
       "reason": "Component archives that carry libraries, built from source"
     },
     {
