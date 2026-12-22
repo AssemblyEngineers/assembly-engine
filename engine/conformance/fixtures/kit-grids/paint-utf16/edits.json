@@ -1,0 +1,28 @@
+[
+  {
+    "range": {
+      "start": {
+        "line": 7,
+        "character": 21
+      },
+      "end": {
+        "line": 7,
+        "character": 21
+      }
+    },
+    "newText": " r = rail"
+  },
+  {
+    "range": {
+      "start": {
+        "line": 14,
+        "character": 5
+      },
+      "end": {
+        "line": 14,
+        "character": 7
+      }
+    },
+    "newText": "rr"
+  }
+]

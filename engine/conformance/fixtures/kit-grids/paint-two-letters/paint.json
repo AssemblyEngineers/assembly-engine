@@ -1,0 +1,17 @@
+[
+  {
+    "name": "s",
+    "cells": [
+      [
+        "stone",
+        "stone",
+        "stone"
+      ],
+      [
+        "moss",
+        null,
+        "stone"
+      ]
+    ]
+  }
+]

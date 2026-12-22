@@ -1,0 +1,8 @@
+{
+  "code": -32602,
+  "message": "Unknown paint",
+  "data": {
+    "section": "second",
+    "paint": "ghost"
+  }
+}

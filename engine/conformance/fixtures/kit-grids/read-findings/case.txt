@@ -1,0 +1,1 @@
+A kit with four findings gives no kit, and the findings in the order of their places, each with the message and range of its diagnostic. Verifies `R-GRID-5` and `R-GRID-6`.

@@ -26,6 +26,7 @@ guarded-solid engine
 inspection-record cli
 integer-lists engine
 jobs engine
+kit-grids lsp
 kits engine
 lsp lsp
 lsp-lifetime engine

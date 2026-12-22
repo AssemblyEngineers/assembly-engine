@@ -1,0 +1,28 @@
+[
+  {
+    "range": {
+      "start": {
+        "line": 7,
+        "character": 42
+      },
+      "end": {
+        "line": 7,
+        "character": 42
+      }
+    },
+    "newText": " c = ab y = x_1_y"
+  },
+  {
+    "range": {
+      "start": {
+        "line": 13,
+        "character": 11
+      },
+      "end": {
+        "line": 13,
+        "character": 14
+      }
+    },
+    "newText": "acy"
+  }
+]

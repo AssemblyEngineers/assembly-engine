@@ -1,0 +1,28 @@
+[
+  {
+    "range": {
+      "start": {
+        "line": 6,
+        "character": 12
+      },
+      "end": {
+        "line": 6,
+        "character": 12
+      }
+    },
+    "newText": " d = deck l = lamp"
+  },
+  {
+    "range": {
+      "start": {
+        "line": 12,
+        "character": 11
+      },
+      "end": {
+        "line": 12,
+        "character": 13
+      }
+    },
+    "newText": "dl"
+  }
+]

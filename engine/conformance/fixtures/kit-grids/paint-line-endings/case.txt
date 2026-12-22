@@ -1,0 +1,1 @@
+A kit whose lines end with a carriage return and a line feed keeps them, and the line of a new letter ends the same way. Verifies `R-GRID-11` and `R-GRID-12`.

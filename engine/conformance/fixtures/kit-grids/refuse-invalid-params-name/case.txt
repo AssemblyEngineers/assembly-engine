@@ -1,0 +1,1 @@
+A cell that is no name of the design language has not the form of the params. Verifies `R-GRID-14`.

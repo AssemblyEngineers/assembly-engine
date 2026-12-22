@@ -1,0 +1,41 @@
+[
+  {
+    "range": {
+      "start": {
+        "line": 14,
+        "character": 11
+      },
+      "end": {
+        "line": 14,
+        "character": 14
+      }
+    },
+    "newText": "sms"
+  },
+  {
+    "range": {
+      "start": {
+        "line": 16,
+        "character": 3
+      },
+      "end": {
+        "line": 16,
+        "character": 6
+      }
+    },
+    "newText": "sms"
+  },
+  {
+    "range": {
+      "start": {
+        "line": 16,
+        "character": 10
+      },
+      "end": {
+        "line": 16,
+        "character": 13
+      }
+    },
+    "newText": "m.m"
+  }
+]

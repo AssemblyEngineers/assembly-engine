@@ -1,0 +1,1 @@
+The last letter of a legend of several lines ends on the line of the closing brace, so the new letters follow it on that line. Verifies `R-GRID-10`, `R-GRID-12` and `R-GRID-13`.

@@ -1417,6 +1417,12 @@ class CompileProcessTest {
         new BlockedQuery(9, "textDocument/definition", position, BlockedAnswer.COMPILE_STOPPED),
         new BlockedQuery(
             10, "ae/workspace/members", "{" + target + "}", BlockedAnswer.COMPILE_STOPPED),
+        new BlockedQuery(12, "ae/workspace/kit", "{\"text\":\"\"}", BlockedAnswer.TOLERANT_RESULT),
+        new BlockedQuery(
+            13,
+            "ae/workspace/paint",
+            "{\"text\":\"kit k { version = 1 roles = {} legend = {} }\",\"sections\":[]}",
+            BlockedAnswer.TOLERANT_RESULT),
         new BlockedQuery(11, "ae/workspace/settings", "", BlockedAnswer.COMPILE_STOPPED));
   }
 

@@ -1,0 +1,19 @@
+[
+  {
+    "name": "first",
+    "cells": [
+      [
+        "ghost",
+        null
+      ]
+    ]
+  },
+  {
+    "name": "second",
+    "cells": [
+      [
+        "deck"
+      ]
+    ]
+  }
+]

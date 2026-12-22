@@ -1,0 +1,1 @@
+New letters follow the opening brace of `{}`, with a space before the closing brace. Verifies `R-GRID-12`.

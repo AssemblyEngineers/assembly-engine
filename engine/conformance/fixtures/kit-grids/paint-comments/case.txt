@@ -1,0 +1,1 @@
+Comments between rows and in the legend, tabs, and two rows on one line are all kept, since each edit is what stands between the quotes of one row. Verifies `R-GRID-11`.

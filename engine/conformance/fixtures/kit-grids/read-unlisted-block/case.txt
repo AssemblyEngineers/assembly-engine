@@ -1,0 +1,1 @@
+A block that no registry lists, with a property it could not have, is read with no finding, since a kit's text is read with no registry. Verifies `R-GRID-5`.

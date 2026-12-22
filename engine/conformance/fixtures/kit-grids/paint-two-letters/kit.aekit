@@ -1,0 +1,17 @@
+kit k {
+  version = 1
+  roles = {
+    stone = "minecraft:stone"
+    moss = "minecraft:moss_block"
+  }
+  legend = { c = stone a = stone e = moss }
+}
+
+section s {
+  bay = 1
+  at = [0, 0]
+  rows = [
+    "aa.",
+    "e.."
+  ]
+}

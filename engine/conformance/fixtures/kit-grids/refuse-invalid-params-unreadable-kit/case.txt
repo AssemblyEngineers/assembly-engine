@@ -1,0 +1,1 @@
+A section given twice for a text with a finding is `Invalid params`. Verifies `R-GRID-14`.

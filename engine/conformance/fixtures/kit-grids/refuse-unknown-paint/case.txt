@@ -1,0 +1,1 @@
+The first unknown paint is that of the first cell of the request, row by row, and not of the first section of the file. Verifies `R-GRID-14`.

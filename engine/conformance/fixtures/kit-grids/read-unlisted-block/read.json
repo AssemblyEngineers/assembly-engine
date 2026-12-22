@@ -1,0 +1,27 @@
+{
+  "kit": {
+    "name": "k",
+    "version": 1,
+    "roles": [
+      {
+        "name": "deck",
+        "block": {
+          "id": "fixture:no_such_block",
+          "properties": {
+            "axis": "w"
+          }
+        }
+      }
+    ],
+    "legend": [
+      {
+        "letter": "d",
+        "paint": "deck"
+      }
+    ],
+    "braces": [],
+    "sections": [],
+    "parts": []
+  },
+  "findings": []
+}

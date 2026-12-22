@@ -1,0 +1,21 @@
+{
+  "kit": null,
+  "findings": [
+    {
+      "code": "AE1001",
+      "cause": "unexpected_character",
+      "name": null,
+      "message": "Expected a closing double quote.\nAdd a double quote where the value should end on this line.",
+      "range": {
+        "start": {
+          "line": 2,
+          "character": 37
+        },
+        "end": {
+          "line": 2,
+          "character": 37
+        }
+      }
+    }
+  ]
+}

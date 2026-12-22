@@ -1,0 +1,54 @@
+[
+  {
+    "range": {
+      "start": {
+        "line": 7,
+        "character": 12
+      },
+      "end": {
+        "line": 7,
+        "character": 12
+      }
+    },
+    "newText": " r = rope u = rush a = rail "
+  },
+  {
+    "range": {
+      "start": {
+        "line": 14,
+        "character": 5
+      },
+      "end": {
+        "line": 14,
+        "character": 7
+      }
+    },
+    "newText": ".r"
+  },
+  {
+    "range": {
+      "start": {
+        "line": 15,
+        "character": 5
+      },
+      "end": {
+        "line": 15,
+        "character": 7
+      }
+    },
+    "newText": "u."
+  },
+  {
+    "range": {
+      "start": {
+        "line": 22,
+        "character": 11
+      },
+      "end": {
+        "line": 22,
+        "character": 14
+      }
+    },
+    "newText": "a.."
+  }
+]

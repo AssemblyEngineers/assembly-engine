@@ -1,0 +1,24 @@
+kit k {
+  version = 1
+  roles = {
+    rail = "minecraft:iron_bars"
+    rope = "minecraft:chain"
+    rush = "minecraft:sugar_cane"
+  }
+  legend = {}
+}
+
+section first {
+  bay = 1
+  at = [0, 0]
+  rows = [
+    "..",
+    ".."
+  ]
+}
+
+section second {
+  bay = 1
+  at = [0, 0]
+  rows = ["..."]
+}

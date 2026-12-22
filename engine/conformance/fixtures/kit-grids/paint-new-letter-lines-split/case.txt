@@ -1,0 +1,1 @@
+The last letter's name and word stand on two lines. The new line comes after the word's line and is indented as the name's line is. Verifies `R-GRID-12`.

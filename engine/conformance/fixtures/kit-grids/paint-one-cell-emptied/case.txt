@@ -1,0 +1,1 @@
+A cell that is painted empty gets a dot. Verifies `R-GRID-9` and `R-GRID-11`.

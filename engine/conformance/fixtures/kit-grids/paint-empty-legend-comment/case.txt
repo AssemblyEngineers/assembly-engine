@@ -1,0 +1,1 @@
+New letters follow the opening brace of a legend that holds a comment alone, which stays. Verifies `R-GRID-12`.

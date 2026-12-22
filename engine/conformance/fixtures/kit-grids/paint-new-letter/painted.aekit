@@ -1,0 +1,24 @@
+kit k {
+  version = 1
+  roles = {
+    deck = "minecraft:smooth_stone"
+    lamp = "minecraft:lantern"
+  }
+  legend = { d = deck l = lamp w = web }
+}
+
+brace web {
+  flat = "minecraft:stone_bricks"
+  gentle = "minecraft:stone_brick_slab"
+  diagonal = "minecraft:stone_brick_stairs[facing=east]"
+  steep = "minecraft:stone_brick_wall"
+}
+
+section s {
+  bay = 1
+  at = [1, 1]
+  rows = [
+    "l.w",
+    "ddd"
+  ]
+}

@@ -43,7 +43,7 @@ public final class KitReader {
   }
 
   /// Judges every entry and value, and gives the kit only when nothing was found.
-  private static Outcome<Kit> judge(Parsed parsed, @Nullable Registry registry) {
+  static Outcome<Kit> judge(Parsed parsed, @Nullable Registry registry) {
     var judge = new Judge(parsed.source(), registry);
     Entries entries = Entries.of(parsed.blocks());
 
