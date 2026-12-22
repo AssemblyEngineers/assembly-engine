@@ -1,0 +1,2 @@
+b tag test.chain lay AE3005 absent
+z road test.chain lay AE3005 stale

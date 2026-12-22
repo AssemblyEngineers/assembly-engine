@@ -46,6 +46,56 @@ The lines of `run.txt`:
 | `commits data/stores/<component>/<path> <element>` | Accepting the set writes that store file once, with the bytes the last job in solve order that staged it, the job of the element, staged; one line for each such file, in code point order |
 | `exit <status>` | The run's status |
 
+## Listing a run before it starts
+
+`ae/job/pending` is a request of `ae serve`. It answers what `ae solve --stale` would do at the
+retained snapshot, so that a client can show it before anything runs. Its result has the schema
+[`serve-pending-solves.schema.json`](../../../../contracts/schemas/serve-pending-solves.schema.json).
+
+`R-PENDING-1`. The params are an object with an optional member `snapshot`, a string, or are
+omitted. Any other params give `Invalid params`. The guards that follow are those of `ae/job/start`,
+in its order and with its answers: a compile stopped at its time limit, a `snapshot` that is not the
+retained one, no retained snapshot, and a retained snapshot whose capture lacks what a solver reads.
+
+`R-PENDING-2`. `pending` holds each element that a run would start a job for, in the order the run
+would start them, by the rules of the run. An element that waits only on another one is among them,
+since the compile reports it as pending. An element that is current now and that a proposal of the
+run could make stale is not, since a run solves what one compile found. It is in the answer after
+the review set is accepted and the site has compiled again.
+
+`R-PENDING-3`. An entry gives the element's name and kind and the first finding of the compile, in
+the compile's order, that makes it pending. It gives `component` and `solver` when exactly one
+solver of the used components lists the kind, and neither otherwise.
+
+`R-PENDING-4`. `refused` holds the findings a run would refuse with before its first job, the same
+ones in the same order, and is empty when the run would start. `cancelled` is never among them, and
+neither is `incomplete_capture`, since the guards of the request answer such a capture.
+`pending` keeps its entries when the run would refuse, so that a client can show what is waiting
+beside the reason nothing can run. It is empty when the digest reads of the site have a loop, since
+the elements then have no order.
+
+`R-PENDING-5`. When the session has no stored files selected, a compile binds the site and lowers
+nothing, so what is pending is not known. `pending` is then null and `refused` is empty.
+
+`R-PENDING-6`. The answer is of the retained snapshot, the text of open buffers included, and
+`snapshot` names it. A run reads the saved site, so a client saves its buffers first. A later
+compile that does not bind leaves the retained snapshot as it was, and its findings reach the client
+as diagnostics and not here.
+
+`R-PENDING-7`. The request starts no job, allocates no ownership file and leaves every file of the
+site as it was. It checks the solver stores as a run does, which only reads them. Requests at one
+snapshot, with no file of the site changed between them, give the same bytes.
+
+Each case with a `design.ae` holds `pending.txt`, the answer for the site as the run of the case
+would find it. A line `<element> <kind> <component> <solver> <code> <cause>` is an entry, with `-`
+for a component and a solver that are absent. A case whose site does not bind, and `incomplete`, hold
+the one line `content_modified`, the answer when no snapshot is retained and when the capture lacks
+material. An empty file is an empty `pending`. `refused` is `findings.txt` where the run refuses
+before its first job for a reason other than an interruption, and empty in every other case. The
+entries of a case whose run ends with status 0 are the elements of the `job` lines of its `run.txt`.
+
+The command line has no option for this. A run prints each element as its job starts.
+
 ## Cases
 
 | Case | Requirements |
