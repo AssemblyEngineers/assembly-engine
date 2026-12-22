@@ -4,5 +4,6 @@ contributor dataFileDigest(w1, look) | 8042e490486721614040315487989841e4d570d5b
 dataFileDigest(w1, width) | IllegalArgumentException
 dataFileDigest(w1, nosuch) | IllegalArgumentException
 dataFileDigest(w1, null) | NullPointerException
+dataFileDigest(w1, trim) | IllegalStateException
 rule dataFileDigest(w1, trim) | IllegalStateException
 contributor dataFileDigest(w1, trim) | IllegalStateException
