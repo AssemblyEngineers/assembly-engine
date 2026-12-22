@@ -1,4 +1,4 @@
 Usage: ae fix [--help]
-Applies the fixes the finding catalog marks mechanical, then writes every file
-of the site in canonical form.
+Applies the fixes the finding catalog marks mechanical, then writes every
+design file of the site in canonical form. ae fmt formats kits.
       --help   Print this help, and run nothing. Not with --json.

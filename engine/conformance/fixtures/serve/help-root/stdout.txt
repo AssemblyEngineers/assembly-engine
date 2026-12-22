@@ -7,7 +7,8 @@ mod and rolls them back. Works on the site in the current directory.
 Commands:
   fmt        Writes every file of the site in canonical form.
   fix        Applies the mechanical fixes of the site's findings, then writes
-               every file of the site in canonical form.
+               every design file of the site in canonical form. ae fmt formats
+               kits.
   fetch      Fetches a file from a server and stores it in the site, named by
                its hash.
   info       Lists the dimensions of a server.

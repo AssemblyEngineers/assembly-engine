@@ -1,4 +1,4 @@
-A run with no file argument formats every kit under `data/`, though no element names it, the
-reserved directories included, and reads design files and kits in one order of path. A kit outside
-`data/` and a kit of a library under `.ae/` are neither read nor written, and a data file that is no
-kit is left alone (R-FMT-1, R-FMT-3).
+A run with no file argument formats every kit under `data/`, though no element names it, and reads
+design files and kits in one order of path. A kit under `data/solved/` or `data/stores/`, a kit
+outside `data/` and a kit of a library under `.ae/` are neither read nor written, and a data file
+that is no kit is left alone (R-FMT-1, R-FMT-3).

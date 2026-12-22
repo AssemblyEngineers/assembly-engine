@@ -43,10 +43,12 @@ A finding line is `code kind [at place]: message`, where the kind is the cause a
 ## Files and forms
 
 `R-FMT-1`. A run of `ae fmt` with no file argument formats `site.ae`, the design files of the site
-and each regular file under the site's `data/` directory whose name ends in `.aekit`, `data/solved/`
-and `data/stores/` included, whether or not a member of an element names it. A link is not followed,
-so a kit that is a link, or that lies behind one, is left alone. Nothing under `.ae/` is read or
-written, since a locked library's files are fixed by its digest.
+and each regular file under the site's `data/` directory whose name ends in `.aekit`, whether or not
+a member of an element names it. Nothing under `data/solved/` or `data/stores/` is read or written,
+and no member of a kit can name a file there: the first holds solved files, and the second is a
+solver's private store, which fingerprints guard. A link is not followed, so a kit that is a link,
+or that lies behind one, is left alone. Nothing under `.ae/` is read or written, since a locked
+library's files are fixed by its digest.
 
 `R-FMT-2`. A design file is written in the canonical form of a design file, and a kit in that of a
 kit (`R-KIT-21` of the [kit fixtures](../kits/README.md)). The run reads no registry, extension or
