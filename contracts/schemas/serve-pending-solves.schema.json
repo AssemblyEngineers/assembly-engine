@@ -12,14 +12,14 @@
       "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
     },
     "pending": {
-      "description": "The elements in solve order, empty when nothing is pending or the elements have no order, or null when the compile lowered nothing, so that what is pending is not known.",
+      "description": "The elements in solve order, empty when nothing is pending or the elements have no order, or null when what is pending is not known: the compile lowered nothing, or a finding stops a run and the capture lacks what a solver reads.",
       "oneOf": [
         {"type": "null"},
         {"type": "array", "items": {"$ref": "#/$defs/solve"}}
       ]
     },
     "refused": {
-      "description": "The findings the run would refuse with before its first job, in the order it would give them, empty when it would start.",
+      "description": "The findings the run would refuse with before its first job, in the order it would give them, empty when it would start and when the session has no stored files selected.",
       "type": "array",
       "items": {"$ref": "#/$defs/finding"}
     }

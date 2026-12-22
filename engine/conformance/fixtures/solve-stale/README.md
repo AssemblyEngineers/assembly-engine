@@ -20,10 +20,10 @@ test installs the fixture component in the temporary site.
 | `case.txt` | What the case shows and the requirements it verifies |
 | `design.ae` | The site's design in tuned syntax, which is its own canonical form, the one design file of the site, at its root under that name beside the site file `site.ae`. A finding of a lowering is placed in it, at the element's name, as a single solve places it. A finding of binding is placed at the whole site file `site.ae`, with no line or column |
 | `kinds.txt` | The kinds: `kind <name>`, then its `member <name> <type> required\|optional` lines, a `read <member> digest` line for each digest read, and `solved <member>` for its `SOLVED` member. The types are `INTEGER`, `ELEMENT` and `ELEMENTS` |
-| `site.txt` | `solver <component> <solver> <kind>...` for each solver of a component the site uses, `accepted <element>` for each solved file present, `locked <element>` for an element in a locked library, `incomplete` for a capture that lacks material, `outcome <element> stopped\|failed\|cancelled` for a job that does not end `done`, `interrupt <element>` for an interruption delivered while no job runs, before the job of the element would start, `interrupt after <element>` for an interruption delivered after the job of the last element in solve order ends, so no job would start after it, `modified <element>` for a solved file changed before acceptance, `spelling <path>` for a `data/stores` at the site root spelled `<path>` when the compile runs, which binding refuses with `AE2343` naming the first misspelled directory from the site root, `<data> must be spelled data` for a misspelled `data` and `data/<stores> must be spelled data/stores` otherwise, `misplaced <component>` for an entry at `.ae/stores/<component>`, `owner <component> <name>` for each owner directory of the component's store, and `stages <element> <path>` for each store file the job of the element stages |
-| `plan.txt` | The compile's findings of lowering: code, cause, element and standing (`pending` or `error`). Empty when binding refuses the site, since nothing is then lowered |
+| `site.txt` | `solver <component> <solver> <kind>...` for each solver of a component the site uses, `accepted <element>` for each solved file present, `locked <element>` for an element in a locked library, `incomplete` for a capture that lacks material, `outcome <element> stopped\|failed\|cancelled` for a job that does not end `done`, `interrupt <element>` for an interruption delivered while no job runs, before the job of the element would start, `interrupt after <element>` for an interruption delivered after the job of the last element in solve order ends, so no job would start after it, `dimension <id>` for a site of another dimension than its stored snapshot, `modified <element>` for a solved file changed before acceptance, `spelling <path>` for a `data/stores` at the site root spelled `<path>` when the compile runs, which binding refuses with `AE2343` naming the first misspelled directory from the site root, `<data> must be spelled data` for a misspelled `data` and `data/<stores> must be spelled data/stores` otherwise, `misplaced <component>` for an entry at `.ae/stores/<component>`, `owner <component> <name>` for each owner directory of the component's store, and `stages <element> <path>` for each store file the job of the element stages |
+| `plan.txt` | The compile's findings of lowering: code, cause, element and standing (`pending` or `error`). Empty when binding refuses the site, since nothing is then lowered. A finding that names nothing, as one of a `cells` block's box does, is not listed |
 | `run.txt` | The run, one line for each thing it does, in order, below |
-| `findings.txt` | The run's refusal findings, code, cause and name, without their places, when it refuses |
+| `findings.txt` | The run's refusal findings, code, cause and name, without their places, when it refuses. The name of a finding that names nothing is `-` |
 | `again.txt` | A second run once the review set is accepted |
 | `events.jsonl` | The `--json` events of the run, for some cases |
 | `stdout.txt` | Standard output without `--json`, for some cases that give `events.jsonl`, whose job ids it names |
@@ -56,6 +56,9 @@ retained snapshot, so that a client can show it before anything runs. Its result
 omitted. Any other params give `Invalid params`. The guards that follow are those of `ae/job/start`,
 in its order and with its answers: a compile stopped at its time limit, a `snapshot` that is not the
 retained one, no retained snapshot, and a retained snapshot whose capture lacks what a solver reads.
+The last of these gives the answer of a start only when no finding of the compile stops a run. Where
+one does, the answer is a result with `pending` null and `refused` as `R-PENDING-4` and
+`R-PENDING-5` say.
 
 `R-PENDING-2`. `pending` holds each element that a run would start a job for, in the order the run
 would start them, by the rules of the run. An element that waits only on another one is among them,
@@ -72,12 +75,16 @@ ones in the same order, and is empty when the run would start. `cancelled` is ne
 neither is `incomplete_capture`, since the guards of the request answer such a capture.
 `pending` keeps its entries when the run would refuse, so that a client can show what is waiting
 beside the reason nothing can run. It is empty when the digest reads of the site have a loop, since
-the elements then have no order.
+the elements then have no order. A site with an error that stops its compile before it lowers, such
+as a `cells` block outside the bounds, a view outside the bounds or overlapping protections, has the
+findings of that run in `refused` and `pending` null.
 
 `R-PENDING-5`. When the session has no stored files selected, a compile binds the site and lowers
 nothing, so what is pending is not known. `pending` is then null, and `refused` is empty even where
 the site has findings that would refuse a run, since a run could not start without stored files
-either. The site's findings reach the client as diagnostics.
+either. The site's findings reach the client as diagnostics. The same holds for `pending` when a
+compile stops before it lowers, as it does for a snapshot of another dimension, and `refused` then
+holds the findings a run would refuse with.
 
 `R-PENDING-6`. The answer is of the retained snapshot, the text of open buffers included, and
 `snapshot` names it. A run reads the saved site, so a client saves its buffers first. A later
@@ -86,13 +93,16 @@ as diagnostics and not here.
 
 `R-PENDING-7`. The request starts no job, allocates no ownership file and leaves every file of the
 site as it was. It checks the solver stores as a run does, which only reads them. Requests at one
-snapshot, with no file of the site changed between them, give the same bytes.
+snapshot, with no file of the site changed between them, give the same bytes. When a file of the
+site or of a solver store cannot be read, the answer is the error -32803 `Listing failed` with
+`data.reason` `io`, and a job that is running goes on.
 
 Each case with a `design.ae` holds `pending.txt`, the answer for the site as the run of the case
 would find it. A line `<element> <kind> <component> <solver> <code> <cause>` is an entry, with `-`
 for a component and a solver that are absent. A case whose site does not bind, and `incomplete`, hold
 the one line `content_modified`, the answer when no snapshot is retained and when the capture lacks
-material. An empty file is an empty `pending`. `refused` is `findings.txt` where the run refuses
+material. The one line `null` is a null `pending`, and an empty file is an empty `pending`.
+`refused` is `findings.txt` where the run refuses
 before its first job for a reason other than an interruption, and empty in every other case. The
 entries of a case whose run ends with status 0 are the elements of the `job` lines of its `run.txt`.
 
@@ -124,6 +134,8 @@ The command line has no option for this. A run prints each element as its job st
 | `no-solver` | `R-SOLVE-27` |
 | `nothing-pending` | `R-SOLVE-28`, `R-SOLVE-34`, `R-SOLVE-35`, `R-SOLVE-36` |
 | `orphan-store` | `R-SOLVE-27` |
+| `other-dimension` | `R-SOLVE-23`, `R-SOLVE-25` |
+| `outside-bounds` | `R-SOLVE-23`, `R-SOLVE-25` |
 | `rows` | `R-SOLVE-27` |
 | `stopped` | `R-SOLVE-31`, `R-SOLVE-32`, `R-SOLVE-34`, `R-SOLVE-35`, `R-SOLVE-36` |
 | `store` | `R-SOLVE-30`, `R-SOLVE-33` |
