@@ -75,7 +75,9 @@ beside the reason nothing can run. It is empty when the digest reads of the site
 the elements then have no order.
 
 `R-PENDING-5`. When the session has no stored files selected, a compile binds the site and lowers
-nothing, so what is pending is not known. `pending` is then null and `refused` is empty.
+nothing, so what is pending is not known. `pending` is then null, and `refused` is empty even where
+the site has findings that would refuse a run, since a run could not start without stored files
+either. The site's findings reach the client as diagnostics.
 
 `R-PENDING-6`. The answer is of the retained snapshot, the text of open buffers included, and
 `snapshot` names it. A run reads the saved site, so a client saves its buffers first. A later
