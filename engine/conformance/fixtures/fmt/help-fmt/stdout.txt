@@ -1,0 +1,7 @@
+Usage: ae fmt [--check] [--help] [<file>...]
+Writes every file of the site in canonical form.
+      [<file>...]   A design file or kit to format alone, by its path in the
+                      site.
+      --check       Refuse when a file is not in canonical form, and write
+                      nothing.
+      --help        Print this help, and run nothing. Not with --json.

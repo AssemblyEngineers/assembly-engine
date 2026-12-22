@@ -50,7 +50,8 @@ import picocli.CommandLine.Model.PositionalParamSpec;
 /// | At the end, a required option is not given | `missing_option` |
 ///
 /// An option is due after the id, after a flag and after an option's value. The argument after an
-/// option that takes a value is that value whatever it starts with.
+/// option that takes a value is that value whatever it starts with. `ae fmt` takes any number of
+/// files among its options, so to it a word that does not start with `-` is a file.
 final class ArgumentOrder {
   // What picocli's preprocessor sets to have the help of the command printed.
   private static final String USAGE_HELP_REQUESTED = "usageHelpRequested";
@@ -144,6 +145,35 @@ final class ArgumentOrder {
   /// the first row of the table of [ArgumentOrder] that holds.
   static boolean check(Stack<String> arguments, CommandSpec command, Map<String, Object> info) {
     return check(arguments, command, info, atTheEnd());
+  }
+
+  /// Checks the arguments of `ae fmt`, which takes its files among its flag in any place.
+  static final class FmtArguments implements IParameterPreprocessor {
+    @Override
+    public boolean preprocess(
+        Stack<String> arguments, CommandSpec command, ArgSpec argument, Map<String, Object> info) {
+      return check(arguments, command, info, ArgumentOrder::afterFmt);
+    }
+  }
+
+  /// The cause for the arguments of `ae fmt`: the first option the command does not take, or one
+  /// given a second time. Whether the site holds a file is for the command to say once the line is
+  /// accepted.
+  private static Optional<UsageCause> afterFmt(List<String> arguments, CommandSpec command) {
+    Map<String, OptionSpec> options = taken(command);
+    var given = new LinkedHashSet<String>();
+    for (String word : arguments) {
+      if (!word.startsWith("-")) {
+        continue;
+      }
+      if (!options.containsKey(word)) {
+        return Optional.of(UsageCause.UNKNOWN_OPTION);
+      }
+      if (!given.add(word)) {
+        return Optional.of(UsageCause.UNEXPECTED_ARGUMENT);
+      }
+    }
+    return Optional.empty();
   }
 
   /// Checks the arguments of `ae fetch snapshot`, whose box or regions decide which options go

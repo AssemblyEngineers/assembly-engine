@@ -1,0 +1,2 @@
+A file is named as a run lists it, so `./floor.ae` is a usage error, `AE1003 invalid_value`. It is
+found before any event, so `--json` writes none (R-FMT-4).

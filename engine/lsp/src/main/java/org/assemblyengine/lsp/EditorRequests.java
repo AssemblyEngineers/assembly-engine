@@ -1,6 +1,8 @@
 package org.assemblyengine.lsp;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import org.assemblyengine.canonical.json.JsonArray;
@@ -15,6 +17,7 @@ import org.assemblyengine.lsp.LspSession.Failure;
 import org.assemblyengine.lsp.LspSession.Reply;
 import org.assemblyengine.lsp.LspSession.Success;
 import org.assemblyengine.lsp.SourcePositions.Position;
+import org.assemblyengine.workspace.OpenBuffers;
 
 /// Projects standard editor requests against one captured compile.
 final class EditorRequests {
@@ -51,7 +54,7 @@ final class EditorRequests {
           engine
               .editorFormat(result, query.path())
               .<JsonValue>map(text -> projection.format(query.path(), text))
-              .orElseGet(() -> new JsonArray(java.util.List.of()));
+              .orElseGet(() -> new JsonArray(List.of()));
       return new Success(edits);
     }
 
@@ -104,6 +107,23 @@ final class EditorRequests {
           new Success(projection.rename(changes.words(), newName));
       case EditorQuery.Rename.Refused refused -> new Failure(-32803, refused.reason());
     };
+  }
+
+  /// Formats the open text of a kit. No compile holds a kit's text, so this takes it from the
+  /// buffer, and a kit that is not open has none to format.
+  static Reply formatKit(String path, EditorWorkspace workspace) {
+    Optional<OpenBuffers.Buffer> buffer = workspace.buffer(path);
+    if (buffer.isEmpty()) {
+      return invalid();
+    }
+    byte[] bytes = buffer.orElseThrow().text().getBytes(StandardCharsets.UTF_8);
+    var projection =
+        new EditorProjection(Map.of(path, new Source(bytes)), workspace::uri, workspace.encoding());
+    JsonValue edits =
+        Engine.canonicalText(path, bytes)
+            .<JsonValue>map(text -> projection.format(path, text))
+            .orElseGet(() -> new JsonArray(List.of()));
+    return new Success(edits);
   }
 
   /// Produces the shared error for a document or position that cannot be queried.

@@ -1,0 +1,2 @@
+`ae fmt` with a design file for an argument reads that file alone: `wall.ae` stays as it was, and a
+kit that does not match the grammar is not read and refuses nothing (R-FMT-4).

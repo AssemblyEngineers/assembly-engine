@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.function.BiConsumer;
@@ -364,11 +365,18 @@ public final class Engine {
         path, source, kind, name, members, edits, inputs, libraries, libraryIds);
   }
 
-  /// Writes every file of the site in canonical form, or in check mode refuses when a file is not
-  /// in it. Nothing is written until every file has been read, so a refusal leaves the site as it
-  /// was.
-  public Outcome<Formatted> format(FormatMode mode, Progress progress) throws EngineIoException {
-    List<String> paths = SiteDirectory.list(site);
+  /// Writes the design files and kits of the site in canonical form, or in check mode refuses when
+  /// one is not in it. Nothing is written until every file has been read, so a refusal leaves the
+  /// site as it was.
+  ///
+  /// @param files the files to format, each as a path relative to the site, or none for all of
+  ///   them. A path that [#formats] does not accept is passed over.
+  public Outcome<Formatted> format(FormatMode mode, List<String> files, Progress progress)
+      throws EngineIoException {
+    List<String> paths =
+        SiteDirectory.formattable(site).stream()
+            .filter(path -> files.isEmpty() || files.contains(path))
+            .toList();
     var rewrites = new LinkedHashMap<String, byte[]>();
     var syntax = new ArrayList<Finding>();
 
@@ -387,6 +395,11 @@ public final class Engine {
     }
 
     return finishFormat(mode, paths.size(), rewrites, syntax);
+  }
+
+  /// Whether each path is one of a file that formatting the whole site reads.
+  public boolean formats(List<String> files) throws EngineIoException {
+    return Set.copyOf(SiteDirectory.formattable(site)).containsAll(files);
   }
 
   /// Applies the fixes the finding catalog marks mechanical across the site's own files, in passes
@@ -561,6 +574,19 @@ public final class Engine {
     return SiteDirectory.editorDocumentPath(site, libraries.orElse(List.of()), path);
   }
 
+  /// Returns the identity of an absolute editor document path that is a kit among the data files of
+  /// the site or of a locked library, or empty. A kit is no design document, so no compile reads an
+  /// editor's text of it.
+  public Optional<String> editorKitPath(Path path) throws EngineIoException {
+    List<String> libraries = LockedLibraries.paths(site).orElse(List.of());
+    return SiteDirectory.editorDataPath(site, libraries, path).filter(Formatter::isKit);
+  }
+
+  /// Whether a path names a kit.
+  public static boolean isKit(String path) {
+    return Formatter.isKit(path);
+  }
+
   /// Classifies an absolute watched path without reading archives or loading components.
   public Optional<WatchedInput> editorWatchedPath(Path path) throws EngineIoException {
     if (!path.isAbsolute()) {
@@ -636,6 +662,15 @@ public final class Engine {
   /// Returns canonical text without writing a captured document, or empty on syntax refusal.
   public Optional<String> editorFormat(EditorResult result, String path) {
     return new EditorQueries(result).format(path);
+  }
+
+  /// Returns the canonical text of a file's bytes, in the form its path names, or empty when they
+  /// have none. It reads nothing from disk.
+  public static Optional<String> canonicalText(String path, byte[] bytes) {
+    return switch (Formatter.format(path, bytes)) {
+      case Outcome.Done<CanonicalText>(var canonical) -> Optional.of(canonical.text());
+      case Outcome.Refused<CanonicalText> _ -> Optional.empty();
+    };
   }
 
   /// Compiles the plan as [#plan] does, split into stages of at most `cells` cells.

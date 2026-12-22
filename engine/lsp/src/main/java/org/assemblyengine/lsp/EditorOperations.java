@@ -136,7 +136,7 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
     }
     SyncParameters.Text value = text.orElseThrow();
     EditorWorkspace workspace = workspace();
-    Optional<String> path = documentPath(workspace, value.uri());
+    Optional<String> path = synchronizedPath(workspace, value.uri());
     if (path.isPresent()) {
       var buffer = new OpenBuffers.Buffer(value.version(), value.text());
       if (action == TextAction.OPEN) {
@@ -155,7 +155,7 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
       return;
     }
     EditorWorkspace workspace = workspace();
-    Optional<String> path = documentPath(workspace, uri.orElseThrow());
+    Optional<String> path = synchronizedPath(workspace, uri.orElseThrow());
     if (path.isPresent()) {
       if (action == DocumentAction.SAVE) {
         workspace.save(path.orElseThrow());
@@ -267,6 +267,14 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
       return Optional.of(invalid());
     }
     var document = target.orElseThrow();
+    Optional<String> kit =
+        method == DocumentQueryMethod.FORMATTING
+            ? kitPath(active.workspace(), document.uri())
+            : Optional.empty();
+    if (kit.isPresent()) {
+      Reply reply = EditorRequests.formatKit(kit.orElseThrow(), active.workspace());
+      return Optional.of(CompletableFuture.completedFuture(reply));
+    }
     var path = documentPath(active.workspace(), document.uri());
     if (path.isEmpty()) {
       return Optional.of(invalid());
@@ -408,6 +416,21 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
     return path.isEmpty()
         ? Optional.empty()
         : workspace.engine().editorDocumentPath(path.orElseThrow());
+  }
+
+  /// The identity of a document that is a kit of the site or of a locked library.
+  private static Optional<String> kitPath(EditorWorkspace workspace, String uri)
+      throws IOException {
+    Optional<Path> path = Initialize.filePath(uri);
+    return path.isEmpty() ? Optional.empty() : workspace.engine().editorKitPath(path.orElseThrow());
+  }
+
+  /// The identity of a document whose text the client keeps synchronized: a design, or a kit, which
+  /// the server only formats.
+  private static Optional<String> synchronizedPath(EditorWorkspace workspace, String uri)
+      throws IOException {
+    Optional<String> design = documentPath(workspace, uri);
+    return design.isPresent() ? design : kitPath(workspace, uri);
   }
 
   @Override

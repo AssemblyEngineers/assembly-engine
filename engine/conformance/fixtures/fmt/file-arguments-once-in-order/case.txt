@@ -1,0 +1,2 @@
+Arguments are read each once and in the order of path, not in the order of the line, and `total`
+and `files` count the kit with the design file (R-FMT-3, R-FMT-4).

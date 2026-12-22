@@ -1,0 +1,2 @@
+The sample kit of the kit fixtures is in canonical form, so `ae fmt --check` finishes with no
+finding and writes nothing (R-FMT-3, R-KIT-21).

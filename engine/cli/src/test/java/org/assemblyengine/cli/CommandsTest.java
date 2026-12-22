@@ -93,12 +93,17 @@ class CommandsTest {
 
   @Test
   void theSynopsisWritesTheIdFirstAndNamesEveryOption() {
-    // The id comes first on the line, before any option, where picocli would write it last.
+    // The id comes first on the line, before any option, where picocli would write it last. Any
+    // number of files is no id, and follows the options.
     for (CommandLine command : commands()) {
       CommandSpec spec = command.getCommandSpec();
       String synopsis = command.getHelp().synopsis(0);
 
       for (PositionalParamSpec id : spec.positionalParameters()) {
+        if (id.isMultiValue()) {
+          assertTrue(synopsis.strip().endsWith(" [" + id.paramLabel() + "...]"), synopsis);
+          continue;
+        }
         String start = spec.qualifiedName() + " " + id.paramLabel();
         String stageFirst = spec.qualifiedName() + " [--stage] " + id.paramLabel();
         assertTrue(synopsis.startsWith(start) || synopsis.startsWith(stageFirst), synopsis);

@@ -41,6 +41,7 @@ class EngineTest {
         new Engine(site)
             .format(
                 FormatMode.REWRITE,
+                List.of(),
                 (done, total) -> {
                   reached.add(List.of(done, total));
                 });
@@ -61,7 +62,8 @@ class EngineTest {
 
     var outcome =
         new Engine(site)
-            .format(FormatMode.REWRITE, (done, total) -> reached.add(List.of(done, total)));
+            .format(
+                FormatMode.REWRITE, List.of(), (done, total) -> reached.add(List.of(done, total)));
 
     assertInstanceOf(Outcome.Refused.class, outcome);
     assertEquals(List.of(List.of(1, 2), List.of(2, 2)), reached);
@@ -76,7 +78,8 @@ class EngineTest {
 
     var refused =
         assertInstanceOf(
-            Outcome.Refused.class, new Engine(site).format(FormatMode.CHECK, (done, total) -> {}));
+            Outcome.Refused.class,
+            new Engine(site).format(FormatMode.CHECK, List.of(), (done, total) -> {}));
 
     assertEquals(
         List.of(
@@ -88,9 +91,40 @@ class EngineTest {
 
   @Test
   void aSiteWithNoFileGivesAFormattingOfNoFile() throws IOException {
-    var outcome = new Engine(site).format(FormatMode.CHECK, (done, total) -> {});
+    var outcome = new Engine(site).format(FormatMode.CHECK, List.of(), (done, total) -> {});
 
     assertEquals(new Outcome.Done<>(new Formatted(0, List.of())), outcome);
+  }
+
+  @Test
+  void formattingFollowsNoLinkToAKit() throws IOException {
+    Path drafts = Files.createDirectories(site.resolve("drafts"));
+    Path outside = Files.writeString(drafts.resolve("wall.aekit"), "a b {m=1}");
+    Path data = Files.createDirectories(site.resolve("data"));
+    Files.createSymbolicLink(data.resolve("file.aekit"), outside);
+    Files.createSymbolicLink(data.resolve("directory"), drafts);
+    Files.writeString(data.resolve("own.aekit"), "a b {m=1}");
+
+    var outcome = new Engine(site).format(FormatMode.REWRITE, List.of(), (done, total) -> {});
+
+    assertEquals(new Outcome.Done<>(new Formatted(1, List.of("data/own.aekit"))), outcome);
+    assertEquals("a b {m=1}", Files.readString(outside));
+  }
+
+  @Test
+  void aNamedFileThatFormattingTheSiteWouldNotReadIsPassedOver() throws IOException {
+    Path drafts = Files.createDirectories(site.resolve("drafts"));
+    Path outside = Files.writeString(drafts.resolve("wall.aekit"), "a b {m=1}");
+    Files.writeString(site.resolve("a.ae"), "a b {m=1}");
+    var engine = new Engine(site);
+    List<String> named = List.of("drafts/wall.aekit", "a.ae");
+
+    assertFalse(engine.formats(named));
+    assertTrue(engine.formats(List.of("a.ae", "a.ae")));
+    var outcome = engine.format(FormatMode.REWRITE, named, (done, total) -> {});
+
+    assertEquals(new Outcome.Done<>(new Formatted(1, List.of("a.ae"))), outcome);
+    assertEquals("a b {m=1}", Files.readString(outside));
   }
 
   @Test

@@ -18,6 +18,7 @@ import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.kit.Kit;
 import org.assemblyengine.engine.kit.KitReader;
+import org.assemblyengine.engine.language.Formatter;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.language.SiteDirectory;
@@ -30,8 +31,6 @@ import org.jspecify.annotations.Nullable;
 /// Every compile for a plan or a solve takes this step, and takes it on the bytes the rest of the
 /// compile uses.
 final class SiteKits {
-  private static final String SUFFIX = ".aekit";
-
   private SiteKits() {}
 
   /// What the step gives.
@@ -104,7 +103,7 @@ final class SiteKits {
         EditorResult.Value written = held.get(member.getKey());
         if (written != null
             && member.getValue() instanceof Site.MemberValue.DataFileValue(String path)
-            && path.endsWith(SUFFIX)) {
+            && Formatter.isKit(path)) {
           var naming = new Naming(written.start(), ((JsonString) written.value()).value());
           named.computeIfAbsent(path, _ -> new ArrayList<>()).add(naming);
         }

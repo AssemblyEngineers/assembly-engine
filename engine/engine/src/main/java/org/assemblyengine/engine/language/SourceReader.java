@@ -36,9 +36,19 @@ public final class SourceReader {
 
   private SourceReader() {}
 
-  /// Reads one file's bytes. The place of invalid UTF-8 is the first byte of the bad sequence,
-  /// which is the end of the text decoded before it.
+  /// Reads one file's bytes through every check of the stage. A file gets no range finding unless
+  /// it matches the grammar.
   public static Outcome<Parsed> read(String path, byte[] bytes) {
+    return switch (match(path, bytes)) {
+      case Outcome.Refused<Parsed> refused -> refused;
+      case Outcome.Done<Parsed>(var parsed) -> ranged(parsed);
+    };
+  }
+
+  /// Reads one file's bytes as far as the grammar, with no check of the range of a number. The
+  /// place of invalid UTF-8 is the first byte of the bad sequence, which is the end of the text
+  /// decoded before it.
+  static Outcome<Parsed> match(String path, byte[] bytes) {
     return switch (Utf8.decode(path, bytes)) {
       case Utf8.Decoded.Invalid invalid ->
           unreadable(invalid.source(), Cause.INVALID_ENCODING, invalid.source().length(), "");
@@ -46,7 +56,7 @@ public final class SourceReader {
     };
   }
 
-  /// Parses a file that is UTF-8. It gets no range finding unless it matches the grammar.
+  /// Parses a file that is UTF-8.
   private static Outcome<Parsed> parse(SourceText source) {
     return switch (Parser.parse(source)) {
       case Parser.Result.Failed failed -> {
@@ -54,15 +64,15 @@ public final class SourceReader {
         Cause cause = atEnd ? Cause.UNEXPECTED_END : Cause.UNEXPECTED_CHARACTER;
         yield unreadable(source, cause, failed.offset(), failed.expectation());
       }
-      case Parser.Result.Matched matched -> {
-        List<Finding> findings = outOfRange(source, matched.tree().items());
-
-        if (!findings.isEmpty()) {
-          yield new Outcome.Refused<>(findings);
-        }
-        yield new Outcome.Done<>(new Parsed(source, matched.tree()));
-      }
+      case Parser.Result.Matched matched -> new Outcome.Done<>(new Parsed(source, matched.tree()));
     };
+  }
+
+  /// Refuses a parsed file with a number out of range.
+  private static Outcome<Parsed> ranged(Parsed parsed) {
+    List<Finding> findings = outOfRange(parsed.source(), parsed.tree().items());
+
+    return findings.isEmpty() ? new Outcome.Done<>(parsed) : new Outcome.Refused<>(findings);
   }
 
   private static Outcome<Parsed> unreadable(

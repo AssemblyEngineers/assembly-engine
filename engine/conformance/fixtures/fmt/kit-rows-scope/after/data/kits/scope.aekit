@@ -1,0 +1,25 @@
+kit scope {
+  version = 1
+  roles = { rows = "nonsense" }
+  legend = {}
+  rows = ["ab", "cd"]
+}
+
+section empty {
+  bay = 1/0
+  at = [0, 9223372036854775808]
+  rows = []
+}
+
+section deck {
+  deep = { rows = ["ab", "cd"] }
+  other = ["ab", "cd"]
+  rows = [
+    "ab",
+    "cd"
+  ]
+}
+
+part stamp {
+  rows = ["ab", "cd"]
+}

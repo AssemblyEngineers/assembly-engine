@@ -1,0 +1,3 @@
+An argument that is no file of a run with no argument is a usage error, `AE1003 invalid_value`, with
+exit status 2: `drafts/wall.aekit` exists, but lies outside `data/`. Nothing is written, `floor.ae`
+included (R-FMT-4).

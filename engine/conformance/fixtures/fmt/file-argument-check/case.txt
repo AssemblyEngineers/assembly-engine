@@ -1,0 +1,2 @@
+`--check` can stand after a file, and judges that file alone: `floor.ae` is not canonical either and
+gets no finding (R-FMT-3, R-FMT-4).

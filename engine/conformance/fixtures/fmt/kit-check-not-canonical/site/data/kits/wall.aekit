@@ -1,0 +1,5 @@
+section wall {
+  bay = 1
+  at = [0, 0]
+  rows = ["ss", "ss"]
+}

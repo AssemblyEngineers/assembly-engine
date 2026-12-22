@@ -148,6 +148,10 @@ final class EditorWorkspace implements AutoCloseable {
     core.save(path);
   }
 
+  Optional<OpenBuffers.Buffer> buffer(String path) {
+    return core.buffer(path);
+  }
+
   void watchedChange(List<Path> paths) throws IOException {
     core.watchedChange(paths);
   }

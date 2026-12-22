@@ -638,6 +638,20 @@ class AeInvocationTest {
     assertEquals(UsageCause.UNEXPECTED_ARGUMENT.text(), usage.finding().cause().text());
   }
 
+  @Test
+  void fmtTakesItsFilesBeforeAndAfterItsFlag() {
+    var command =
+        parsed(FmtCommand.class, Rendering.TEXT, List.of("fmt", "a.ae", "--check", "b.aekit"));
+
+    assertEquals(List.of("a.ae", "b.aekit"), command.files);
+    assertTrue(command.check);
+  }
+
+  @Test
+  void aDashWordAmongTheFilesOfFmtIsAnUnknownOption() {
+    assertEquals(UsageCause.UNKNOWN_OPTION, causeOf(List.of("fmt", "a.ae", "--frob", "b.ae")));
+  }
+
   /// What `ae assets build` bound: the game, the client, `--out`, the folder of mods when given and
   /// the packs in the order of the line.
   private static List<Object> bound(AssetsBuildCommand build) {
