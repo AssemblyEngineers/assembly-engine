@@ -524,7 +524,8 @@ class FixtureConversionTest {
           });
           components.put(component, kindsOf);
         });
-    return new Kinds(components, kinds.roles(), kinds.libraries(), kinds.groups());
+    return new Kinds(
+        components, kinds.roles(), kinds.libraries(), kinds.groups(), kinds.libraryIds());
   }
 
   private static List<Kinds.Field> fieldsOf(Syntax.FileTree tree, String member) {
@@ -582,11 +583,13 @@ class FixtureConversionTest {
     }
 
     var libraries = new TreeMap<String, List<String>>();
+    var libraryIds = new TreeMap<String, String>();
     Path libraryFile = caseDirectory.resolve("libraries.txt");
     if (Files.isRegularFile(libraryFile)) {
       for (String line : Files.readAllLines(libraryFile, StandardCharsets.UTF_8)) {
         List<String> fields = List.of(line.split(" "));
         libraries.put(".ae/libraries/" + fields.get(1), fields.subList(2, fields.size()));
+        libraryIds.put(fields.getFirst(), ".ae/libraries/" + fields.get(1));
       }
     }
     var roles = new TreeMap<String, Set<String>>();
@@ -599,7 +602,7 @@ class FixtureConversionTest {
             .add(line.substring(space + 1));
       }
     }
-    return new Kinds(components, roles, libraries, groups);
+    return new Kinds(components, roles, libraries, groups, libraryIds);
   }
 
   /// `component kind [part] member:type ...`, one kind to a line.

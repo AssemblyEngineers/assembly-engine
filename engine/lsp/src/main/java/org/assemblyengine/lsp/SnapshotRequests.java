@@ -321,7 +321,8 @@ final class SnapshotRequests {
                 query.member(),
                 query.value(),
                 snapshot.inputs().orElseThrow(),
-                metadata.libraries());
+                metadata.libraries(),
+                metadata.libraryIds());
     return switch (edit) {
       case MemberEdit.UnknownMember _ ->
           failure(-32602, "Unknown member", "member", query.member());

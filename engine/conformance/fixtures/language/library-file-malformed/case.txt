@@ -1,0 +1,5 @@
+invalid
+Strings with a colon that do not have the form of a library's id, one colon and a path. `r01`
+has no id and `r02` no path. `r03` and `r04` have a second colon. The id of `r05`, `r07` and
+`r08` and the path of `r06`, `r09` and `r10` do not have their form. `r11` has a malformed path
+and an id the site does not lock, and the form is judged first. Verifies `R-LIBFILE-2`.

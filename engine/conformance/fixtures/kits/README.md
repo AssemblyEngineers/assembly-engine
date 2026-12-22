@@ -265,7 +265,12 @@ those findings and none of its kits'.
 
 `R-KIT-2`, `R-KIT-11`, `R-KIT-13`, `R-KIT-14` and `R-KIT-18` say how a kit is used once it is read,
 so no case here shows them. `R-KIT-22` to `R-KIT-24` need a site, and the plan fixtures `planned-kit`,
-`refused-kit` and `refused-kit-unbound` show them.
+`refused-kit` and `refused-kit-unbound` show them. The rules of a data file of a library need a site
+too: the language fixtures `library-file-named`, `library-file-refused` and
+`library-file-malformed` show `R-LIBFILE-1` to `R-LIBFILE-3`, the lowering fixture
+`data-file-library-named`, the plan fixture `planned-data-file-library` and `DigestsTest` of the
+engine show `R-LIBFILE-4`, the plan fixture `refused-kit-library` shows `R-LIBFILE-5`, and
+`LibraryFileEditorTest` of the engine shows `R-LIBFILE-6`.
 
 | Case | Requirements | What it shows |
 |---|---|---|

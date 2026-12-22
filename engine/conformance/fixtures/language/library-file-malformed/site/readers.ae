@@ -1,0 +1,54 @@
+reader r01 {
+  at = { min = [0, 0, 0] max = [0, 0, 0] }
+  data = ":beams.txt"
+}
+
+reader r02 {
+  at = { min = [0, 0, 0] max = [0, 0, 0] }
+  data = "fixture.halls:"
+}
+
+reader r03 {
+  at = { min = [0, 0, 0] max = [0, 0, 0] }
+  data = "fixture.halls:beams.txt:beams.txt"
+}
+
+reader r04 {
+  at = { min = [0, 0, 0] max = [0, 0, 0] }
+  data = "fixture.halls::beams.txt"
+}
+
+reader r05 {
+  at = { min = [0, 0, 0] max = [0, 0, 0] }
+  data = "Fixture.halls:beams.txt"
+}
+
+reader r06 {
+  at = { min = [0, 0, 0] max = [0, 0, 0] }
+  data = "fixture.halls:Beams.txt"
+}
+
+reader r07 {
+  at = { min = [0, 0, 0] max = [0, 0, 0] }
+  data = "fixture..halls:beams.txt"
+}
+
+reader r08 {
+  at = { min = [0, 0, 0] max = [0, 0, 0] }
+  data = "fixture.halls.:beams.txt"
+}
+
+reader r09 {
+  at = { min = [0, 0, 0] max = [0, 0, 0] }
+  data = "fixture.halls:/beams.txt"
+}
+
+reader r10 {
+  at = { min = [0, 0, 0] max = [0, 0, 0] }
+  data = "fixture.halls:../data/beams.txt"
+}
+
+reader r11 {
+  at = { min = [0, 0, 0] max = [0, 0, 0] }
+  data = "bridges:Beams.txt"
+}

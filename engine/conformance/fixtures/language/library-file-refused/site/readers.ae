@@ -1,0 +1,24 @@
+reader r01 {
+  at = { min = [0, 0, 0] max = [0, 0, 0] }
+  data = "fixture.bridges:beams.txt"
+}
+
+reader r02 {
+  at = { min = [0, 0, 0] max = [0, 0, 0] }
+  data = "fixture.halls:absent.txt"
+}
+
+reader r03 {
+  at = { min = [0, 0, 0] max = [0, 0, 0] }
+  data = "fixture.halls:solved/r09.grade"
+}
+
+reader r04 {
+  at = { min = [0, 0, 0] max = [0, 0, 0] }
+  data = "fixture.halls:stores/list.txt"
+}
+
+reader r05 {
+  at = { min = [0, 0, 0] max = [0, 0, 0] }
+  data = "fixture.halls:hall.txt"
+}

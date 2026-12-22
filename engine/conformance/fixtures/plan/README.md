@@ -39,8 +39,8 @@ files too, as a store a fetch made does, so the lock
 a plan takes creates no file there.
 Every case that plans uses the `one-box` site of the plan directory fixtures, but `planned-payload`,
 which uses their `chest-payload` site, `planned-released-extension`, `planned-data-file`,
-`planned-data-file-changed`, `planned-data-file-unnamed`, `planned-kit`, `refused-kit`,
-`refused-kit-unbound`, `planned-claim`,
+`planned-data-file-changed`, `planned-data-file-unnamed`, `planned-data-file-library`,
+`planned-kit`, `refused-kit`, `refused-kit-unbound`, `refused-kit-library`, `planned-claim`,
 `planned-released-claim`, `planned-released-claimed`, `blocking-claimed`, `blocking-claimed-merge` and `doorway-ground-read`, which use the base site of the lowering fixtures,
 `blocking-lone-half` and `blocking-lone-half-shifted`, which use their
 `tall-grass-stacked` site, `blocking-cells-invalid-state`, `blocking-lone-half-properties` and `door-half-cut`, which
@@ -200,6 +200,8 @@ Cases with blocking findings include:
 | `planned-data-file` | A `reader` element of the lowering fixtures' base site names a data file, so the plan lists it in `data_files` and its model hash covers the file's bytes; an unnamed raw file is in neither (`R-LANG-130`, `R-LOWER-372`, `R-LOWER-296`). The other cases that use the base site name no data file, so their manifests have no `data_files` and their plan ids are those they had before the member type existed |
 | `planned-data-file-changed` | The same design and cells over a changed data file that a member names: the plan id differs from `planned-data-file`'s (`R-LANG-130`, `R-LOWER-296`) |
 | `planned-data-file-unnamed` | The same design over changed and added files that no member names: the plan id is `planned-data-file`'s (`R-LANG-130`, `R-LOWER-372`) |
+| `planned-data-file-library` | The site's element names a locked library's file by the library's id, so `data_files` lists it at its path inside the library's directory and the model hash covers its bytes (`R-LIBFILE-1`, `R-LIBFILE-4`) |
+| `refused-kit-library` | A kit with findings in a locked library, named by the site's element: the findings are placed in the library's file, and the member has `AE2340` `unreadable_kit` (`R-LIBFILE-5`) |
 | `planned-solved-over-file` | An element of the component `fixture.looks` names a raw data file `look` and a solved file whose payload starts with that file's digest. Its lowerer compares the two with `dataFileDigest` and no hash of its own, and they agree, so the plan is written and does not block (`R-DIGEST-20`, `R-DIGEST-23`) |
 | `refused-solved-over-file` | The same site with one byte of the `look` file changed: the lowerer refuses with `stale_solution`, so the element is `AE3005` `stale`, the run is refused and nothing is written (`R-DIGEST-20`) |
 | `planned-kit` | A kit without a finding that a `reader` element names is planned as any data file is, and a kit with findings that no member names is not read (`R-KIT-22`) |

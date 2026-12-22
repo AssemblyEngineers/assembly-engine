@@ -31,7 +31,8 @@ final class ToolPrint {
       EditorResult.Kind kind,
       Proposal proposal,
       List<EditorResult.Input> inputs,
-      Map<String, List<String>> libraries) {
+      Map<String, List<String>> libraries,
+      Map<String, String> libraryIds) {
     var declarations = new LinkedHashMap<String, MemberEdit.Declaration>();
     kind.members()
         .forEach((name, type) ->
@@ -47,10 +48,18 @@ final class ToolPrint {
     return switch (target) {
       case Target.Existing existing ->
           engine.printProposal(
-              path, source, existing.start(), declarations, edits, inputs, libraries);
+              path, source, existing.start(), declarations, edits, inputs, libraries, libraryIds);
       case Target.Scratch scratch ->
           engine.printScratch(
-              path, source, scratch.kind(), scratch.name(), declarations, edits, inputs, libraries);
+              path,
+              source,
+              scratch.kind(),
+              scratch.name(),
+              declarations,
+              edits,
+              inputs,
+              libraries,
+              libraryIds);
     };
   }
 }

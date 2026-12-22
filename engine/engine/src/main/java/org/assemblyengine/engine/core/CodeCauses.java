@@ -101,7 +101,13 @@ final class CodeCauses {
         Cause.SEVERAL,
         Cause.UNKNOWN_ELEMENT,
         Cause.UNKNOWN_ROLE);
-    define(definitions, Code.DATA_FILE, Cause.MALFORMED_PATH, Cause.MISSING, Cause.UNREADABLE_KIT);
+    define(
+        definitions,
+        Code.DATA_FILE,
+        Cause.MALFORMED_PATH,
+        Cause.MISSING,
+        Cause.UNLOCKED_LIBRARY,
+        Cause.UNREADABLE_KIT);
     define(definitions, Code.WRITTEN_SOLVED_MEMBER, Cause.NOT_ACCEPTED);
     define(definitions, Code.ORPHAN_SOLVED_FILE, Cause.NOT_ACCEPTED);
     define(definitions, Code.RESERVED_PATH_SPELLING, Cause.NOT_ACCEPTED);

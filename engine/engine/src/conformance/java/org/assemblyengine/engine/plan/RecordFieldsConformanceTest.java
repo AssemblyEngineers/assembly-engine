@@ -399,6 +399,7 @@ class RecordFieldsConformanceTest {
               "rows",
               value,
               List.of(),
+              Map.of(),
               Map.of());
       if (parts[2].equals("invalid")) {
         assertInstanceOf(MemberEdit.InvalidValue.class, edit, line);

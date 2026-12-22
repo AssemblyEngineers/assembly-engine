@@ -315,6 +315,44 @@ class DigestsTest {
         named);
   }
 
+  /// The named digest of a site's element that names `route.bin` of the library `fixture.halls`,
+  /// with the library locked at a directory and its file holding the given bytes.
+  private static byte[] namedFromLibrary(String directory, String content) {
+    var files = new HashMap<String, byte[]>();
+    files.put("site.ae", SITE.getBytes(StandardCharsets.UTF_8));
+    files.put(
+        "design.ae",
+        "route a {\n  width = 4\n  solved = \"fixture.halls:route.bin\"\n}\n"
+            .getBytes(StandardCharsets.UTF_8));
+    Map<String, String> data = Map.of(directory + "/data/route.bin", content);
+    files.putAll(bytes(data));
+    Kinds site = kinds(Map.of());
+    var locked =
+        new Kinds(
+            site.components(),
+            site.roles(),
+            Map.of(directory, List.of()),
+            site.groups(),
+            Map.of("fixture.halls", directory));
+
+    Outcome<Site> compiled = TestSites.compile(files, locked);
+    Site bound = (Site) assertInstanceOf(Outcome.Done.class, compiled, compiled.toString()).value();
+    return digests(bound, data).named("a");
+  }
+
+  @Test
+  void aLibrarysFileIsCoveredByItsBytesAndNotByItsLibrarysVersion() {
+    String upgraded = ".ae/libraries/" + "0".repeat(64);
+    Map<String, String> own = Map.of("data/route.bin", "library bytes");
+    Site siteOwn = site("route a {\n  width = 4\n  solved = \"route.bin\"\n}\n", own);
+
+    byte[] before = namedFromLibrary(LIBRARY, "library bytes");
+
+    assertArrayEquals(before, namedFromLibrary(upgraded, "library bytes"));
+    assertArrayEquals(before, digests(siteOwn, own).named("a"));
+    assertFalse(Arrays.equals(before, namedFromLibrary(upgraded, "other bytes")));
+  }
+
   @Test
   void aDigestIsA32ByteReadOnlyBufferAtPositionZeroAndEachCallGivesANewOne() {
     Site site = site("route a { width = 4 after = b }\nroute b { width = 5 }\n");

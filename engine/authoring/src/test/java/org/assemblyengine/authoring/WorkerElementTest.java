@@ -307,7 +307,15 @@ class WorkerElementTest {
     byte[] source = "route route3 {}".getBytes(StandardCharsets.UTF_8);
     var start = new Place.Position(path, 1, 1);
     return engine.printMember(
-        path, source, start, Map.of("piers", declaration), "piers", rows, List.of(), Map.of());
+        path,
+        source,
+        start,
+        Map.of("piers", declaration),
+        "piers",
+        rows,
+        List.of(),
+        Map.of(),
+        Map.of());
   }
 
   @Test

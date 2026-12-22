@@ -37,6 +37,7 @@ class MemberEditTest {
                 declarations,
                 Map.of("width", "6/8", "height", "7"),
                 List.of(),
+                Map.of(),
                 Map.of()));
     assertEquals("block name {\n  width = 3/4\n  # kept\n  height = 7\n}", edited.block());
     assertInstanceOf(
@@ -48,11 +49,19 @@ class MemberEditTest {
             declarations,
             Map.of("width", "6/8", "height", "bad"),
             List.of(),
+            Map.of(),
             Map.of()));
     assertInstanceOf(
         MemberEdit.UnknownMember.class,
         engine.printProposal(
-            "test.ae", source, start, declarations, Map.of("missing", "1"), List.of(), Map.of()));
+            "test.ae",
+            source,
+            start,
+            declarations,
+            Map.of("missing", "1"),
+            List.of(),
+            Map.of(),
+            Map.of()));
   }
 
   @Test
@@ -70,6 +79,7 @@ class MemberEditTest {
                 Map.of("width", declaration),
                 Map.of("width", "6/8"),
                 List.of(),
+                Map.of(),
                 Map.of()));
     assertEquals(new Place.Position("test.ae", 2, 1), result.start());
     assertEquals(result.start(), result.end());
@@ -92,6 +102,7 @@ class MemberEditTest {
             declarations,
             Map.of("rows", "[{ length = 2 extra = 3 }]"),
             List.of(),
+            Map.of(),
             Map.of()));
     assertInstanceOf(
         MemberEdit.InvalidValue.class,
@@ -102,6 +113,7 @@ class MemberEditTest {
             declarations,
             Map.of("box", "{ min = [0, 0, 0] max = [1, 1, 1] extra = 0 }"),
             List.of(),
+            Map.of(),
             Map.of()));
     assertInstanceOf(
         MemberEdit.Edited.class,
@@ -112,6 +124,7 @@ class MemberEditTest {
             declarations,
             Map.of("rows", "[{ length = 2 }]"),
             List.of(),
+            Map.of(),
             Map.of()));
   }
 
@@ -130,6 +143,7 @@ class MemberEditTest {
         "member",
         value,
         inputs,
+        Map.of(),
         Map.of());
   }
 
@@ -228,6 +242,7 @@ class MemberEditTest {
             "member",
             new JsonInteger(1),
             List.of(),
+            Map.of(),
             Map.of());
     assertInstanceOf(MemberEdit.UnknownMember.class, unknown);
     var integer =

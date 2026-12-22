@@ -21,6 +21,7 @@ import org.assemblyengine.engine.editor.Explanation;
 import org.assemblyengine.engine.editor.Explanation.Category;
 import org.assemblyengine.engine.language.Binder;
 import org.assemblyengine.engine.language.Language;
+import org.assemblyengine.engine.language.LibraryPath;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Block;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Document;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Member;
@@ -909,7 +910,8 @@ final class SourceExplanations {
     }
   }
 
-  /// `AE2340`: a data file that is missing, named by a malformed path or a kit with findings.
+  /// `AE2340`: a data file that is missing, named by a malformed string or of a library the lock
+  /// does not name, and a kit with findings.
   static void dataFile(Explainer explainer, Draft draft, Located at) {
     String path = ((Finding.Named) draft.finding()).name();
     draft.fact("data_file", path);
@@ -918,23 +920,16 @@ final class SourceExplanations {
       return;
     }
     if (draft.finding().cause() == Cause.MALFORMED_PATH) {
-      draft
-          .summary(
-              "`"
-                  + path
-                  + "` is not a data file path. A path names a file under `data/` with lower case"
-                  + " segments joined by `/`, such as `\"terrain/heights.json\"`, with no `..`, no"
-                  + " leading `/` and no hidden segment.")
-          .step("Write the path relative to `data/`.");
+      malformedPath(draft, path);
+      return;
+    }
+    Optional<LibraryPath> library = LibraryPath.read(path);
+    if (library.isPresent()) {
+      libraryDataFile(explainer, draft, at, library.orElseThrow());
       return;
     }
 
-    List<String> present =
-        explainer.result().inputs().orElse(List.of()).stream()
-            .filter(input -> input.kind().equals("data") && input.digest().isPresent())
-            .map(EditorResult.Input::path)
-            .map(p -> p.startsWith("data/") ? p.substring(5) : p)
-            .toList();
+    List<String> present = captured(explainer, "data/");
     draft
         .category(Category.ENVIRONMENT)
         .summary("`" + path + "` names `data/" + path + "`, which does not exist.")
@@ -964,16 +959,130 @@ final class SourceExplanations {
     draft.step("Create `data/" + path + "` in the site, or name a file that exists under `data/`.");
   }
 
+  /// A string that is neither a path nor a library's id, a colon and a path.
+  private static void malformedPath(Draft draft, String written) {
+    if (LibraryPath.meant(written)) {
+      draft
+          .summary(
+              "`"
+                  + written
+                  + "` does not name a library's file. A string with a colon is a library's id, one"
+                  + " colon and a path under that library's `data/`, such as"
+                  + " `\"urban_infrastructure:kits/modern_concrete.aekit\"`, all in lower case.")
+          .step("Write the library's id, one colon and the path under its `data/`.");
+      return;
+    }
+
+    draft
+        .summary(
+            "`"
+                + written
+                + "` is not a data file path. A path names a file under `data/` with lower case"
+                + " segments joined by `/`, such as `\"terrain/heights.json\"`, with no `..`, no"
+                + " leading `/` and no hidden segment.")
+        .step("Write the path relative to `data/`.");
+  }
+
+  /// The paths of the files the compile captured below a prefix, without it.
+  private static List<String> captured(Explainer explainer, String prefix) {
+    return explainer.result().inputs().orElse(List.of()).stream()
+        .filter(input -> input.kind().equals("data") && input.digest().isPresent())
+        .map(EditorResult.Input::path)
+        .map(path -> path.startsWith(prefix) ? path.substring(prefix.length()) : path)
+        .toList();
+  }
+
+  /// A string that names a library's file: one of a library the lock does not name, or of a file
+  /// that is not there for another file to read.
+  private static void libraryDataFile(
+      Explainer explainer, Draft draft, Located at, LibraryPath named) {
+    String written = named.library() + ":" + named.path();
+    Optional<String> directory = libraryDirectory(explainer, named);
+    if (directory.isEmpty()) {
+      draft
+          .category(Category.ENVIRONMENT)
+          .summary(
+              "`"
+                  + written
+                  + "` names a file of the library `"
+                  + named.library()
+                  + "`, which `ae.lock` does not lock.")
+          .step("Add `" + named.library() + "` under `libraries` in `ae.lock`, or correct the id.");
+      return;
+    }
+    if (named.file(directory.orElseThrow()).isEmpty()) {
+      draft
+          .category(Category.ENVIRONMENT)
+          .summary(
+              "`"
+                  + written
+                  + "` names a solved file or a store of the library, which no other file can"
+                  + " read.")
+          .step("Name another file that the library ships under `data/`.");
+      return;
+    }
+
+    missingLibraryFile(explainer, draft, at, named, directory.orElseThrow());
+  }
+
+  /// A file the library does not ship, with the one it ships under the closest path.
+  private static void missingLibraryFile(
+      Explainer explainer, Draft draft, Located at, LibraryPath named, String directory) {
+    String prefix = directory + "/data/";
+    List<String> present =
+        captured(explainer, "").stream()
+            .filter(path -> path.startsWith(prefix))
+            .map(path -> path.substring(prefix.length()))
+            .filter(path -> new LibraryPath(named.library(), path).file(directory).isPresent())
+            .toList();
+    String file = "`data/" + named.path() + "` of the library `" + named.library() + "`";
+    draft
+        .category(Category.ENVIRONMENT)
+        .summary(file + " does not exist.")
+        .fact("data_files", String.join(", ", present));
+    Optional<String> near = Near.single(named.path(), present);
+    if (near.isEmpty() || at.token().isEmpty()) {
+      draft.step("Name a file that the library `" + named.library() + "` ships under `data/`.");
+      return;
+    }
+
+    Token token = at.token().orElseThrow();
+    String other = named.library() + ":" + near.orElseThrow();
+    draft
+        .category(Category.SOURCE)
+        .summary(file + " does not exist. Did you mean `" + near.orElseThrow() + "`, which does?")
+        .fix(
+            new Explanation.Fix(
+                "Use `" + other + "`",
+                "The element reads `data/" + near.orElseThrow() + "` of the library.",
+                List.of(
+                    new Explanation.Edit(
+                        Explainer.range(at.path(), token.start(), token.end()),
+                        "\"" + other + "\"")),
+                true));
+  }
+
+  /// The directory of the library a string names, when the lock names it.
+  private static Optional<String> libraryDirectory(Explainer explainer, LibraryPath named) {
+    return explainer
+        .result()
+        .metadata()
+        .map(metadata -> metadata.libraryIds().get(named.library()));
+  }
+
   /// A kit with findings of its own. The first of them leads from the member that names the kit to
   /// what to fix.
   private static void unreadableKit(Explainer explainer, Draft draft, Located at, String named) {
     String kit =
-        explainer.result().metadata().stream()
-            .flatMap(metadata -> metadata.libraries().keySet().stream())
-            .filter(directory -> at.path().startsWith(directory + "/"))
-            .findFirst()
-            .map(directory -> directory + "/data/" + named)
-            .orElse("data/" + named);
+        LibraryPath.read(named)
+            .flatMap(library -> libraryDirectory(explainer, library).flatMap(library::file))
+            .orElseGet(() ->
+                explainer.result().metadata().stream()
+                    .flatMap(metadata -> metadata.libraries().keySet().stream())
+                    .filter(directory -> at.path().startsWith(directory + "/"))
+                    .findFirst()
+                    .map(directory -> directory + "/data/" + named)
+                    .orElse("data/" + named));
     draft
         .category(Category.ENVIRONMENT)
         .summary(

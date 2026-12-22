@@ -682,8 +682,14 @@ class RestartTest {
     assertEquals(
         retained
             .metadata()
-            .map(
-                m -> new EditorResult.Metadata(m.kinds(), m.libraries(), m.blockIds(), m.groups())),
+            .map(m ->
+                new EditorResult.Metadata(
+                    m.kinds(),
+                    m.libraries(),
+                    m.blockIds(),
+                    m.groups(),
+                    EditorResult.BlockStates.NONE,
+                    m.libraryIds())),
         restored.metadata());
     assertEquals(retained.inputs(), restored.inputs());
     assertEquals(retained.elements().getFirst().runs(), restored.elements().getFirst().runs());

@@ -1,0 +1,184 @@
+package org.assemblyengine.engine.language.explain;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.Explanation;
+import org.junit.jupiter.api.Test;
+
+/// Exercises what an editor says of a string that names a library's data file.
+class LibraryFileEditorTest {
+  private static final String LIBRARY = ".ae/libraries/locked";
+  private static final String LIBRARY_DESIGN = LIBRARY + "/readers.ae";
+
+  private static String design(String written) {
+    return "road route { file = \"" + written + "\" }";
+  }
+
+  /// One compile of a site with a file of its own and a locked library with three, whose design at
+  /// the given path names a file with the given string.
+  private static EditorResult compile(String path, String written) {
+    var kind =
+        new EditorResult.Kind(
+            "example.roads",
+            "road",
+            Map.of("file", "DATA_FILE"),
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            Set.of(),
+            Map.of(),
+            Map.of());
+    var metadata =
+        new EditorResult.Metadata(
+            List.of(kind),
+            Map.of(LIBRARY, List.of("example.roads")),
+            List.of(),
+            List.of(),
+            EditorResult.BlockStates.NONE,
+            Map.of("fixture.halls", LIBRARY));
+    var inputs =
+        List.of(
+            data("data/hall.txt"),
+            data(LIBRARY + "/data/beams.txt"),
+            data(LIBRARY + "/data/stores/list.txt"),
+            data(LIBRARY + "/data/solved/route.grade"));
+    return new EditorResult(
+        List.of(),
+        Map.of(
+            "site.ae",
+            source("site test { uses = [\"example.roads\"] }"),
+            path,
+            source(design(written))),
+        List.of(),
+        Optional.of(inputs),
+        Optional.of(metadata),
+        Optional.empty(),
+        new EditorResult.Status(
+            new EditorResult.Stored.Unselected(), new EditorResult.Stored.Unselected(), List.of()));
+  }
+
+  private static EditorResult.Source source(String text) {
+    return new EditorResult.Source(text.getBytes(StandardCharsets.UTF_8));
+  }
+
+  private static EditorResult.Input data(String path) {
+    return new EditorResult.Input("data", path, Optional.of("digest"));
+  }
+
+  private static String hover(String path, String written) {
+    int offset = design(written).indexOf('"') + 2;
+    return new EditorQueries(compile(path, written))
+        .hover(path, offset)
+        .orElseThrow()
+        .doc()
+        .summary();
+  }
+
+  private static Explanation explain(Cause cause, String written) {
+    var place = new Place.Position("a.ae", 1, design(written).indexOf('"') + 1);
+    return new Explainer(compile("a.ae", written))
+        .explain(new Finding.Named(Code.DATA_FILE, cause, place, written));
+  }
+
+  @Test
+  void hoverNamesTheLibraryAndSaysWhetherItsFileIsThere() {
+    String reads = "The file `data/beams.txt` of the library `fixture.halls`, which the lowerer";
+
+    assertEquals(reads + " reads.", hover("a.ae", "fixture.halls:beams.txt"));
+    assertEquals(reads + " reads.", hover(LIBRARY_DESIGN, "fixture.halls:beams.txt"));
+    assertEquals(
+        "The file `data/hall.txt` of the library `fixture.halls`, which does not exist.",
+        hover("a.ae", "fixture.halls:hall.txt"));
+    assertEquals(
+        "The file `data/stores/list.txt` of the library `fixture.halls`, which does not exist.",
+        hover("a.ae", "fixture.halls:stores/list.txt"));
+    assertEquals(
+        "The file `data/beams.txt` of the library `fixture.bridges`, which `ae.lock` does not"
+            + " lock.",
+        hover("a.ae", "fixture.bridges:beams.txt"));
+  }
+
+  @Test
+  void hoverOfAPathCountsOnlyTheOwnersFile() {
+    assertEquals("The file `data/hall.txt`, which the lowerer reads.", hover("a.ae", "hall.txt"));
+    assertEquals("The file `data/beams.txt`, which does not exist.", hover("a.ae", "beams.txt"));
+    assertEquals(
+        "The file `data/beams.txt`, which the lowerer reads.", hover(LIBRARY_DESIGN, "beams.txt"));
+    assertEquals(
+        "The file `data/hall.txt`, which does not exist.", hover(LIBRARY_DESIGN, "hall.txt"));
+  }
+
+  @Test
+  void anUnlockedLibraryIsAnsweredByTheLockOrTheId() {
+    Explanation explanation = explain(Cause.UNLOCKED_LIBRARY, "fixture.bridges:beams.txt");
+
+    assertEquals(
+        "`fixture.bridges:beams.txt` names a file of the library `fixture.bridges`, which"
+            + " `ae.lock` does not lock.",
+        explanation.summary());
+    assertEquals(
+        "Add `fixture.bridges` under `libraries` in `ae.lock`, or correct the id.",
+        explanation.steps().getFirst().text());
+    assertEquals(List.of(), explanation.fixes());
+  }
+
+  @Test
+  void aMissingFileSuggestsOneTheSameLibraryShips() {
+    Explanation explanation = explain(Cause.MISSING, "fixture.halls:beans.txt");
+
+    assertEquals(
+        "`data/beans.txt` of the library `fixture.halls` does not exist. Did you mean"
+            + " `beams.txt`, which does?",
+        explanation.summary());
+    assertEquals(
+        Optional.of("beams.txt"),
+        explanation.facts().stream()
+            .filter(fact -> fact.name().equals("data_files"))
+            .map(Explanation.Fact::value)
+            .findFirst());
+    assertEquals(
+        "\"fixture.halls:beams.txt\"", explanation.fixes().getFirst().edits().getFirst().text());
+  }
+
+  @Test
+  void aSolvedFileOrStoreOfALibraryIsNotOffered() {
+    Explanation explanation = explain(Cause.MISSING, "fixture.halls:stores/list.txt");
+
+    assertEquals(
+        "`fixture.halls:stores/list.txt` names a solved file or a store of the library, which no"
+            + " other file can read.",
+        explanation.summary());
+    assertEquals(List.of(), explanation.fixes());
+  }
+
+  @Test
+  void aStringWithAColonIsExplainedAsALibrarysFile() {
+    Explanation explanation = explain(Cause.MALFORMED_PATH, "Fixture.halls:beams.txt");
+
+    assertEquals(
+        "Write the library's id, one colon and the path under its `data/`.",
+        explanation.steps().getFirst().text());
+  }
+
+  @Test
+  void aKitOfALibraryIsPlacedInItsFile() {
+    Explanation explanation = explain(Cause.UNREADABLE_KIT, "fixture.halls:kits/plain.aekit");
+
+    assertEquals(
+        "`fixture.halls:kits/plain.aekit` names the kit `"
+            + LIBRARY
+            + "/data/kits/plain.aekit`, which has findings of its own, so nothing is built from"
+            + " the design.",
+        explanation.summary());
+  }
+}
