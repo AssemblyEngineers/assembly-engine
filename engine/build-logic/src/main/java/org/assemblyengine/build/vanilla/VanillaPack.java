@@ -66,6 +66,7 @@ public final class VanillaPack {
     LOG("log", "", "", Map.of("axis", Set.of("x", "y", "z"))),
     NETHER_FENCE("nether_fence", "true", "false", fenceProperties()),
     RAISES_POST("raises_post", "", "", Map.of()),
+    STAIRS("stairs", "", "", stairProperties()),
     WALL("wall", "low", "none", wallProperties()),
     WOODEN_FENCE("wooden_fence", "true", "false", fenceProperties());
 
@@ -89,19 +90,21 @@ public final class VanillaPack {
         case NETHER_FENCE -> Set.of(NETHER_FENCE, GATE);
         case BARS -> Set.of(BARS, WALL);
         case WALL -> Set.of(WALL, BARS, GATE);
-        case GATE, FALLS, LEAF, LOG, RAISES_POST -> Set.of();
+        case GATE, FALLS, LEAF, LOG, RAISES_POST, STAIRS -> Set.of();
       };
     }
 
     // The properties the game works out again from a block's neighbors, which its mask lists.
     // A fence gate's `in_wall` follows the walls beside it, which the game sets in its own shape
-    // update, and a leaf's `distance` follows the logs and leaves around it. A wall's sides stay
-    // masked for their `tall`, and its `up` is planned by the post rule and compared.
+    // update, a leaf's `distance` follows the logs and leaves around it, and a stair's `shape`
+    // follows the stairs beside it. A wall's sides stay masked, since the dump cannot tell every
+    // block above that makes one `tall`, and its `up` is planned by the post rule and compared.
     private List<String> mask() {
       return switch (this) {
         case BARS, NETHER_FENCE, WALL, WOODEN_FENCE -> SIDES;
         case GATE -> List.of("in_wall");
         case LEAF -> List.of("distance");
+        case STAIRS -> List.of("shape");
         case FALLS, LOG, RAISES_POST -> List.of();
       };
     }
@@ -112,7 +115,7 @@ public final class VanillaPack {
         case FALLS -> Optional.of("{\"role\":\"falls\"}");
         case LEAF -> Optional.of("{\"kept\":{\"persistent\":\"true\"},\"role\":\"leaf\"}");
         case LOG -> Optional.of("{\"role\":\"log\"}");
-        case BARS, GATE, NETHER_FENCE, RAISES_POST, WALL, WOODEN_FENCE -> Optional.empty();
+        case BARS, GATE, NETHER_FENCE, RAISES_POST, STAIRS, WALL, WOODEN_FENCE -> Optional.empty();
       };
     }
 
@@ -121,7 +124,7 @@ public final class VanillaPack {
     private boolean connects() {
       return switch (this) {
         case BARS, NETHER_FENCE, WALL, WOODEN_FENCE -> true;
-        case FALLS, GATE, LEAF, LOG, RAISES_POST -> false;
+        case FALLS, GATE, LEAF, LOG, RAISES_POST, STAIRS -> false;
       };
     }
 
@@ -170,6 +173,16 @@ public final class VanillaPack {
     var properties = new TreeMap<String, Set<String>>();
     properties.put("distance", Set.of("1", "2", "3", "4", "5", "6", "7"));
     properties.put("persistent", BOOLEANS);
+    properties.put("waterlogged", BOOLEANS);
+    return properties;
+  }
+
+  private static Map<String, Set<String>> stairProperties() {
+    var properties = new TreeMap<String, Set<String>>();
+    properties.put("facing", Set.of("east", "north", "south", "west"));
+    properties.put("half", Set.of("bottom", "top"));
+    properties.put(
+        "shape", Set.of("inner_left", "inner_right", "outer_left", "outer_right", "straight"));
     properties.put("waterlogged", BOOLEANS);
     return properties;
   }
@@ -496,10 +509,19 @@ public final class VanillaPack {
     json.append("{");
 
     // A gate follows no neighbor by a rule: only its mask says that the game owns `in_wall`. A
-    // block of a physics kind, or one that raises a post, connects to nothing.
+    // block of a physics kind, one that raises a post or a stair connects to nothing.
     if (kind.connects()) {
       connections(json, kind, byKind);
       json.append(",");
+    }
+
+    // The game's stair rule reads the facing and half of the stairs beside one.
+    if (kind == Kind.STAIRS) {
+      json.append(
+          "\"corner\":{\"facing\":\"facing\",\"half\":\"half\","
+              + "\"inner_left\":\"inner_left\",\"inner_right\":\"inner_right\","
+              + "\"outer_left\":\"outer_left\",\"outer_right\":\"outer_right\","
+              + "\"property\":\"shape\",\"straight\":\"straight\"},");
     }
 
     json.append("\"mask\":{\"fields\":[],\"properties\":[");
@@ -530,6 +552,10 @@ public final class VanillaPack {
           .append(side)
           .append("\":{\"connected\":\"")
           .append(kind.connected);
+      // A wall's side is tall when the block above covers it.
+      if (kind == Kind.WALL) {
+        json.append("\",\"covered\":\"tall");
+      }
       json.append("\",\"direction\":\"").append(side).append("\",\"neighbors\":[");
 
       boolean first = true;

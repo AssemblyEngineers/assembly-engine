@@ -15,6 +15,8 @@
 # log          a block the game's logs tag lists, which keeps the leaves near it
 # nether_fence the fence the game connects to no wooden fence
 # raises_post  a block the game's wall post override tag lists, which raises the post of a wall under it
+# stairs       a block with the properties of the game's StairBlock class, whose shape follows the stairs
+#              beside it and is masked
 # wall         a block the game's walls tag lists; its up is planned by the post rule and not masked
 # wooden_fence a fence the game's wooden fences tag lists
 #
@@ -199,6 +201,59 @@ raises_post minecraft:white_banner
 raises_post minecraft:white_wall_banner
 raises_post minecraft:yellow_banner
 raises_post minecraft:yellow_wall_banner
+stairs minecraft:acacia_stairs
+stairs minecraft:andesite_stairs
+stairs minecraft:bamboo_mosaic_stairs
+stairs minecraft:bamboo_stairs
+stairs minecraft:birch_stairs
+stairs minecraft:blackstone_stairs
+stairs minecraft:brick_stairs
+stairs minecraft:cherry_stairs
+stairs minecraft:cobbled_deepslate_stairs
+stairs minecraft:cobblestone_stairs
+stairs minecraft:crimson_stairs
+stairs minecraft:cut_copper_stairs
+stairs minecraft:dark_oak_stairs
+stairs minecraft:dark_prismarine_stairs
+stairs minecraft:deepslate_brick_stairs
+stairs minecraft:deepslate_tile_stairs
+stairs minecraft:diorite_stairs
+stairs minecraft:end_stone_brick_stairs
+stairs minecraft:exposed_cut_copper_stairs
+stairs minecraft:granite_stairs
+stairs minecraft:jungle_stairs
+stairs minecraft:mangrove_stairs
+stairs minecraft:mossy_cobblestone_stairs
+stairs minecraft:mossy_stone_brick_stairs
+stairs minecraft:mud_brick_stairs
+stairs minecraft:nether_brick_stairs
+stairs minecraft:oak_stairs
+stairs minecraft:oxidized_cut_copper_stairs
+stairs minecraft:polished_andesite_stairs
+stairs minecraft:polished_blackstone_brick_stairs
+stairs minecraft:polished_blackstone_stairs
+stairs minecraft:polished_deepslate_stairs
+stairs minecraft:polished_diorite_stairs
+stairs minecraft:polished_granite_stairs
+stairs minecraft:prismarine_brick_stairs
+stairs minecraft:prismarine_stairs
+stairs minecraft:purpur_stairs
+stairs minecraft:quartz_stairs
+stairs minecraft:red_nether_brick_stairs
+stairs minecraft:red_sandstone_stairs
+stairs minecraft:sandstone_stairs
+stairs minecraft:smooth_quartz_stairs
+stairs minecraft:smooth_red_sandstone_stairs
+stairs minecraft:smooth_sandstone_stairs
+stairs minecraft:spruce_stairs
+stairs minecraft:stone_brick_stairs
+stairs minecraft:stone_stairs
+stairs minecraft:warped_stairs
+stairs minecraft:waxed_cut_copper_stairs
+stairs minecraft:waxed_exposed_cut_copper_stairs
+stairs minecraft:waxed_oxidized_cut_copper_stairs
+stairs minecraft:waxed_weathered_cut_copper_stairs
+stairs minecraft:weathered_cut_copper_stairs
 wall minecraft:andesite_wall
 wall minecraft:blackstone_wall
 wall minecraft:brick_wall
