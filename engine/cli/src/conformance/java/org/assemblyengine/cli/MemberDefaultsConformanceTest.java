@@ -200,7 +200,7 @@ class MemberDefaultsConformanceTest {
     lay(Map.of(), ENGINE);
     lacking();
 
-    assertFindings("missing/unlocked.txt");
+    assertFindings("missing/unlocked/findings.txt");
   }
 
   @Test
@@ -211,7 +211,7 @@ class MemberDefaultsConformanceTest {
     lay(files, ENGINE);
     lacking();
 
-    assertFindings("missing/absent.txt");
+    assertFindings("missing/absent/findings.txt");
   }
 
   /// Takes away the styles and puts in the designs that show what is then missing.
@@ -229,7 +229,7 @@ class MemberDefaultsConformanceTest {
     files.put(PLAIN_KIT, kit("no_such_block", "tall").getBytes(StandardCharsets.UTF_8));
     lay(withStyles(files), ENGINE);
 
-    assertFindings("missing/unreadable.txt");
+    assertFindings("missing/unreadable/findings.txt");
   }
 
   @Test
