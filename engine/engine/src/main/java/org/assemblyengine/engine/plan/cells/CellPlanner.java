@@ -161,7 +161,6 @@ public final class CellPlanner {
   private final PartPayloads partPayloads;
   private final Equality equality;
   private final SnapshotView view;
-  private final List<Box> protections;
 
   /// The `cells` elements eligible to set cells because they own `core:base`.
   private final List<Site.Element> elements;
@@ -188,7 +187,6 @@ public final class CellPlanner {
     this.payloads = families.payloads();
     this.equality = new Equality(families.masks());
     this.view = WorldFaults.view(stored.snapshot());
-    this.protections = site.protections();
     this.elements = site.setting();
     this.partPayloads = new PartPayloads(registry, families.payloads(), families.designSets());
     this.composition =
@@ -664,6 +662,7 @@ public final class CellPlanner {
       causes.add(Cause.LONE_HALF);
     }
 
+    List<Box> protections = input.site().protectionsAgainst(element.name());
     if (protections.stream().anyMatch(protection -> Boxes.overlaps(protection, element.box()))) {
       causes.add(Cause.PROTECTED);
     }
@@ -682,6 +681,7 @@ public final class CellPlanner {
       causes.add(Cause.UNKNOWN_CONTENT);
     }
 
+    List<Box> protections = input.site().protectionsAgainst(element.element().name());
     for (Map.Entry<Position, Lowered.SetCell> set : element.cells().entrySet()) {
       Position at = set.getKey();
       var cell = new Box(at, at);

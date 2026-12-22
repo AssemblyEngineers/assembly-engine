@@ -46,8 +46,8 @@ public final class ProtectionsFile {
   /// What the file holds.
   ///
   /// @param site the name of the site's `site` block
-  /// @param boxes the site's protections, in ascending order of their `min` corner's y, then z,
-  ///   then x
+  /// @param boxes the site's protections that let no element through, in ascending order of their
+  ///   `min` corner's y, then z, then x
   public record Content(String site, List<Box> boxes) {
     /// Copies the boxes.
     public Content {
@@ -56,10 +56,10 @@ public final class ProtectionsFile {
   }
 
   /// The bytes of the file for a compiled site: canonical JSON with the name of the site's `site`
-  /// block and its protections in the order the site holds them.
+  /// block and, in the order the site holds them, the protections a server can enforce.
   static byte[] of(Site site) {
     var boxes = new ArrayList<JsonValue>();
-    for (var box : site.protections()) {
+    for (var box : site.publishedProtections()) {
       var members = new LinkedHashMap<String, JsonValue>();
       members.put("dimension", new JsonString(site.dimension()));
       members.put("max", PositionJson.write(box.max()));

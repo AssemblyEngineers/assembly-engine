@@ -1,3 +1,3 @@
 {"command":"solve","event":"started","stale":true}
-{"component":"test.chain","element":"trunk","event":"job","job":"f5c13698c0401dfe0d33ce6db5ae4c041997310c709ab8a4ef72d474dedd6546","solver":"lay"}
+{"component":"test.chain","element":"trunk","event":"job","job":"57c650f0f03efa4018116e771e1176c18f6549c676d21884569727e59d8da1d9","solver":"lay"}
 {"event":"refused","findings":[{"cause":"cancelled","code":"AE8026","message":"The solve for bridge cannot finish: cancelled.","name":"bridge"}],"result":null}

@@ -178,6 +178,7 @@ public enum Cause {
   NO_KIT,
   NO_LIBRARY_FILE,
   NO_MOD_VERSION,
+  NO_NAMES,
   NO_RECORD,
   NO_ROLES,
   NO_SAFE_POSITION,

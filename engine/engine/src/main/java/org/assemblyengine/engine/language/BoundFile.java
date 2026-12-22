@@ -38,6 +38,10 @@ record BoundFile(Parsed parsed, List<Classified> blocks) {
     SortedMap<String, String> properties() {
       return ((Site.MemberValue.PropertiesValue) value).properties();
     }
+
+    List<String> elements() {
+      return ((Site.MemberValue.ElementsValue) value).names();
+    }
   }
 
   /// The members of a block that binding accepted.

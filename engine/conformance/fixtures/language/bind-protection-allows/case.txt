@@ -1,0 +1,5 @@
+invalid
+Each cause of an `allows` member that cannot be used. `empty` allows no name and gets
+`no_names` at the list. `twice` names `floor` twice and gets `duplicate_name` at the second.
+`missing` names `gone`, which no block declares, and `well`, which is a protection and so no
+element, and gets `unknown_element` at each name. Verifies `R-ALLOW-1`, `R-ALLOW-2`.

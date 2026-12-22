@@ -120,6 +120,8 @@ final class CodeCauses {
         Cause.NOT_DOWNGRADABLE,
         Cause.UNKNOWN_ELEMENT);
     define(definitions, Code.VIEW, Cause.KERNEL_NAME);
+    define(
+        definitions, Code.PROTECTION, Cause.DUPLICATE_NAME, Cause.NO_NAMES, Cause.UNKNOWN_ELEMENT);
     define(definitions, Code.CHOICE, Cause.UNSUPPORTED_CHOICE);
     define(
         definitions,

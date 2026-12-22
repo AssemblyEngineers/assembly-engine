@@ -784,7 +784,8 @@ public final class Planner {
   private static EditorResult.SiteConstraints solvedConstraints(Site site) {
     var protections = new TreeMap<String, EditorResult.Box>(CodePointOrder.INSTANCE);
     site.namedProtections().forEach((name, box) -> protections.put(name, solvedBox(box)));
-    return new EditorResult.SiteConstraints(solvedBox(site.bounds()), protections);
+    return new EditorResult.SiteConstraints(
+        solvedBox(site.bounds()), protections, Optional.empty(), Optional.empty(), site.allows());
   }
 
   private static EditorResult.Box solvedBox(Box box) {

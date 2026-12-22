@@ -1,0 +1,28 @@
+protection empty {
+  box = { min = [0, 0, 0] max = [1, 1, 1] }
+  allows = []
+}
+
+protection twice {
+  box = { min = [2, 0, 0] max = [3, 1, 1] }
+  allows = [floor, wall, floor]
+}
+
+protection missing {
+  box = { min = [4, 0, 0] max = [5, 1, 1] }
+  allows = [floor, gone, well]
+}
+
+protection well {
+  box = { min = [6, 0, 0] max = [7, 1, 1] }
+}
+
+cells floor {
+  box = { min = [0, 0, 0] max = [15, 0, 15] }
+  block = "minecraft:stone"
+}
+
+cells wall {
+  box = { min = [0, 1, 0] max = [15, 1, 0] }
+  block = "minecraft:stone"
+}

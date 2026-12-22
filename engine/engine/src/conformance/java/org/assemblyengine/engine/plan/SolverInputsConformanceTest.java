@@ -200,7 +200,9 @@ class SolverInputsConformanceTest {
             "{\"areas\":null,\"world\":[[\"entity\",[0,0,0],false],[\"state\",[0,0,0],null]]}",
             "{\"areas\":[[\"cut\"],[[\"other\",\"fill\",\"area\",[[0,0,0],[1,1,1]]]]],\"world\":[]}",
             "{\"areas\":[[\"fill\",\"cut\"],[]],\"world\":[]}")) {
-      byte[] context = SolvedContext.of(binding, "current", MEMBER, parse(malformed));
+      byte[] context =
+          SolvedContext.of(
+              binding, "current", MEMBER, parse(malformed), EditorResult.ProtectionsRead.ASKED);
       assertTrue(SolvedData.read(SolvedData.write(context, new byte[0])).isEmpty(), malformed);
     }
   }

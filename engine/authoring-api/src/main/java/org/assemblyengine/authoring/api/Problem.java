@@ -159,7 +159,12 @@ public interface Problem extends ProblemWorld {
   /// @return the inclusive site box
   Box bounds();
 
-  /// Lists the site's declared protections.
+  /// Lists the protections that would hold the target out of a plan. A protection that names the
+  /// target in its `allows` member is left out, since a plan lets the target write in its box.
+  ///
+  /// A solve that calls this records the protections it was given, by name and box, whether or not
+  /// it uses the answer, and the saved solve becomes stale when they change. A solve that never
+  /// calls it does not become stale because of a protection.
   ///
   /// @return an unmodifiable list of protection boxes in code point order of protection name
   List<Box> protections();

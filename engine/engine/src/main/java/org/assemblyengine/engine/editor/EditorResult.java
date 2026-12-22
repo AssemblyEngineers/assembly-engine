@@ -7,7 +7,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.TreeMap;
+import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonObject;
@@ -771,15 +773,50 @@ public record EditorResult(
   }
 
   /// The site's bounds and named protections retained with an authoring capture.
+  ///
+  /// @param bounds the cells the site may write
+  /// @param protections the box of every protection, by name
+  /// @param world the selected snapshot, when the capture retains the selection
+  /// @param registry the selected registry dump, when the capture retains the selection
+  /// @param allows the elements each protection's `allows` names, by the protection's name, for
+  ///   each protection that has the member
   public record SiteConstraints(
       Box bounds,
       Map<String, Box> protections,
       Optional<WorldSelection> world,
-      Optional<RegistrySelection> registry) {
-    /// Copies the protection boxes.
+      Optional<RegistrySelection> registry,
+      Map<String, Set<String>> allows) {
+    /// Copies the protection boxes and the allowed names.
     public SiteConstraints {
       Objects.requireNonNull(bounds);
       protections = Map.copyOf(protections);
+      var copies = new LinkedHashMap<String, Set<String>>();
+      allows.forEach((name, elements) -> copies.put(name, Set.copyOf(elements)));
+      allows = Map.copyOf(copies);
+    }
+
+    /// The boxes that would hold an element out, by protection name in code point order: those of
+    /// every protection whose `allows` does not name it. Planning and a solve must agree on them,
+    /// since a solver builds around what it is given.
+    ///
+    /// @param element the element's name
+    public SortedMap<String, Box> against(String element) {
+      var against = new TreeMap<String, Box>(CodePointOrder.INSTANCE);
+      protections.forEach((name, box) -> {
+        if (!allows.getOrDefault(name, Set.of()).contains(element)) {
+          against.put(name, box);
+        }
+      });
+      return Collections.unmodifiableSortedMap(against);
+    }
+
+    /// Site constraints whose protections let no element through.
+    public SiteConstraints(
+        Box bounds,
+        Map<String, Box> protections,
+        Optional<WorldSelection> world,
+        Optional<RegistrySelection> registry) {
+      this(bounds, protections, world, registry, Map.of());
     }
 
     /// Site constraints without a retained world selection.
@@ -790,8 +827,17 @@ public record EditorResult(
     /// Site constraints without a retained registry selection.
     public SiteConstraints(
         Box bounds, Map<String, Box> protections, Optional<WorldSelection> world) {
-      this(bounds, protections, world, Optional.empty());
+      this(bounds, protections, world, Optional.empty(), Map.of());
     }
+  }
+
+  /// Whether a solve asked for the protections, which decides whether its context records them.
+  public enum ProtectionsRead {
+    /// The solver asked, so what it wrote may depend on the boxes it was given.
+    ASKED,
+
+    /// The solver never asked, so no protection can make what it wrote stale.
+    NOT_ASKED
   }
 
   /// A selected checked registry dump, or an explicit absent selection.

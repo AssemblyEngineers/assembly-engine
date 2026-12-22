@@ -92,6 +92,7 @@ public final class Explainer {
       case DUPLICATE_ELEMENT -> SourceExplanations.duplicateElement(this, draft, at);
       case USES -> SourceExplanations.uses(this, draft, at);
       case OWNS, DOWNGRADE -> SourceExplanations.namedElement(this, draft, at);
+      case PROTECTION -> SourceExplanations.allowedElement(this, draft, at);
       case DATA_FILE -> SourceExplanations.dataFile(this, draft, at);
       case LOWERING -> ReadExplanations.lowering(this, draft, at);
       case SETTINGS_BLOCK -> SettingExplanations.block(this, draft, at);

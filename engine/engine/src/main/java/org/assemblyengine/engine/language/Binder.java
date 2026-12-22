@@ -108,6 +108,8 @@ public final class Binder {
   private final List<FileBlock> owns = new ArrayList<>();
   // The design files' `downgrade` blocks, checked once every element is known.
   private final List<FileBlock> downgrades = new ArrayList<>();
+  // The design files' `protection` blocks, whose `allows` are checked once every element is known.
+  private final List<FileBlock> protections = new ArrayList<>();
   // The members of the site block, which stay empty when `site.ae` has no site block.
   private Members siteMembers = Members.NONE;
   // The name of the site block, which stays empty when `site.ae` has no site block.
@@ -150,6 +152,7 @@ public final class Binder {
     binder.severalSettings();
     binder.owns();
     binder.downgrades();
+    binder.allowances();
     for (String path : binder.unclaimed.keySet()) {
       binder.findings.add(
           new Finding.Named(
@@ -265,7 +268,9 @@ public final class Binder {
         if (Language.KERNEL_VIEWS.contains(block.name().text())) {
           findings.add(new Finding.Named(Code.VIEW, Cause.KERNEL_NAME, name, block.name().text()));
         }
-      } else if (kind != BuiltIn.PROTECTION) {
+      } else if (kind == BuiltIn.PROTECTION) {
+        protections.add(new FileBlock(source, block));
+      } else {
         elements.add(block.name().text());
       }
     }
@@ -680,6 +685,47 @@ public final class Binder {
         }
       }
     });
+  }
+
+  /// Checks every `allows` value of a protection that is a list, once every element of the design
+  /// files is known. A name that no element has would let nothing through while reading as if it
+  /// did, which is also what an element deleted from under its protection leaves behind.
+  private void allowances() {
+    for (FileBlock held : protections) {
+      for (Member member : Shapes.members(held.block().body())) {
+        if (member.name().text().equals(Language.ALLOWS)) {
+          MemberChecks.textItems(member).ifPresent(items -> allowed(held, member, items));
+        }
+      }
+    }
+  }
+
+  /// Refuses an empty list, and each name that no element has or that the list already holds.
+  private void allowed(FileBlock held, Member member, List<Scalar> items) {
+    SourceText source = held.source();
+    String protection = held.block().name().text();
+    if (items.isEmpty()) {
+      protection(source, Cause.NO_NAMES, member.value().offset(), protection);
+    }
+
+    var seen = new LinkedHashSet<String>();
+    for (Scalar item : items) {
+      // A quoted word has its finding from the check of the member's value.
+      if (!(item instanceof WordValue word)) {
+        continue;
+      }
+      if (!elements.contains(word.text())) {
+        protection(source, Cause.UNKNOWN_ELEMENT, word.offset(), protection);
+      }
+      if (!seen.add(word.text())) {
+        protection(source, Cause.DUPLICATE_NAME, word.offset(), protection);
+      }
+    }
+  }
+
+  private void protection(SourceText source, Cause cause, int offset, String name) {
+    Place place = Positions.at(source, offset);
+    findings.add(new Finding.Named(Code.PROTECTION, cause, place, name));
   }
 
   /// Checks every `roles` value of an `owns` block that is a list of strings: it lists a role, each

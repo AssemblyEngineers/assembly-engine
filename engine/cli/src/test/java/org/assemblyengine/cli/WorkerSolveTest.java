@@ -468,7 +468,9 @@ class WorkerSolveTest {
                 facts.elements(),
                 facts.settings()),
             "track",
-            "answer");
+            "answer",
+            new JsonObject(Map.of()),
+            EditorResult.ProtectionsRead.NOT_ASKED);
     assertArrayEquals(Engine.solvedEnvelope(context, new byte[] {1, 2, 3}), envelope);
     var payload = Engine.solvedPayload(envelope, "answer");
     assertEquals(3, payload.remaining());

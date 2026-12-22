@@ -186,7 +186,13 @@ class SolvedSettingDefaultsTest {
             CONSTRAINTS,
             List.of(target),
             capture.settings());
-    byte[] context = Engine.solvedContext(binding, ROUTE, SOLVED, new JsonObject(observations));
+    byte[] context =
+        Engine.solvedContext(
+            binding,
+            ROUTE,
+            SOLVED,
+            new JsonObject(observations),
+            EditorResult.ProtectionsRead.ASKED);
     Files.write(
         site.resolve(ACCEPTED),
         Engine.solvedEnvelope(context, ByteBuffer.allocate(Long.BYTES).putLong(level).array()));

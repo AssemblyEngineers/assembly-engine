@@ -112,9 +112,18 @@ final class KernelDocs {
 
   private static final Block PROTECTION =
       new Block(
-          "Marks a box of cells that no plan may write, whatever an element says.",
+          "Marks a box of cells that no plan may write, except for the elements its `allows` member"
+              + " names.",
           "design files",
-          members("box", "A box: the cells no plan may write."),
+          members(
+              "box",
+              "A box: the cells no plan may write.",
+              "allows",
+              "Optional. The names of the `cells` and extension elements that may write in the"
+                  + " box, such as `[north_tunnel]`. Every other element is held out, including"
+                  + " what a named element carries, requires or is composed with. The server is"
+                  + " not told of a protection with this member, so it guards only the plans of"
+                  + " this site. Two protections that both have it may share cells."),
           "protection well {\n  box = { min = [4, 0, 4] max = [6, 3, 6] }\n}");
 
   private static final Block OWNS =
