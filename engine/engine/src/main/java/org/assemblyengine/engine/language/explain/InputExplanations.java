@@ -140,12 +140,12 @@ final class InputExplanations {
               + "), so no kind it would register is available and no design file can be bound.");
     }
 
-    if (cause == Cause.MISSING) {
+    if (code == Code.LOCK_LIBRARY) {
+      library(draft, name, cause);
+    } else if (cause == Cause.MISSING) {
       draft.step(
           "Put the file `ae.lock` names into `.ae/components/` (or `.ae/libraries/` for a"
               + " library), or remove it from the lock and from `uses`.");
-    } else if (code == Code.LOCK_LIBRARY) {
-      library(draft, cause);
     } else if (cause == Cause.FINGERPRINT_MISMATCH) {
       draft.step(
           "The file no longer has the digest `ae.lock` names. Put back the exact file the lock was"
@@ -164,17 +164,37 @@ final class InputExplanations {
     }
   }
 
-  /// The next step for a library's directory that is there and cannot be used. The directory is
-  /// named by its digest, so an edit of its files or of its `library.json` is kept only by locking
-  /// the library under its new digest, and under an id of its own when a component carries it,
-  /// since `ae component add` refuses another library under the component's id.
-  private static void library(Draft draft, Cause cause) {
+  /// The next step for a library that cannot be used. A component's library is locked under the
+  /// component's id, so putting it back names that component. Edits are kept only under another id,
+  /// since `ae component add` refuses another library under the component's, and their elements
+  /// need names the component's library does not hold, or a plan refuses both.
+  private static void library(Draft draft, String id, Cause cause) {
+    String again =
+        "`ae component add "
+            + id
+            + " --distribution <file> --version <version>` with the locked version, or `ae"
+            + " component add --file` with the locked jar";
+    if (cause == Cause.MISSING) {
+      draft.step(
+          "First remove any file, link or other entry that is at the library's place in"
+              + " `.ae/libraries/`. Then put the library's directory there, or remove it from the"
+              + " lock. For a library that a component carries, restore it with "
+              + again
+              + ".");
+      return;
+    }
     if (cause == Cause.FINGERPRINT_MISMATCH) {
       draft.step(
           "The files of the library no longer have the digest `ae.lock` names. Put back the exact"
               + " files the lock was written for. For a library that a component carries, remove its"
-              + " directory and run `ae component add` again, or keep the edits as a library with an"
-              + " id and a digest of its own.");
+              + " directory and run "
+              + again
+              + ".");
+      draft.step(
+          "To keep edits of a library that a component carries, lock a copy under another id and"
+              + " give its elements other names. If the component is no longer to supply them,"
+              + " remove its own entry in `libraries` instead; adding the component again locks it"
+              + " again.");
       return;
     }
     if (cause == Cause.NOT_A_FILE) {
@@ -197,8 +217,8 @@ final class InputExplanations {
     draft.step(
         "A change to the library's files changes its digest: move its directory to"
             + " `.ae/libraries/<digest>/` with the new digest and write that digest in `ae.lock`. For"
-            + " a library that a component carries, give it an id of its own, or tell the component's"
-            + " author.");
+            + " a library that a component carries, put back the component's files instead, or tell"
+            + " the component's author.");
   }
 
   /// `AE8021`: a component's jar holds a nested part its `component.json` does not declare, or
