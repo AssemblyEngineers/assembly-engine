@@ -36,6 +36,20 @@ public final class ToolProjection {
     return positions.atEnginePosition(place).map(ToolProjection::position);
   }
 
+  /// A text edit that replaces a range of a text, given by offsets in UTF-16 code units, with its
+  /// positions counted in UTF-16 code units whatever a session negotiated.
+  public static JsonObject textEdit(String source, int start, int end, String newText) {
+    var positions = new SourcePositions(source, Encoding.UTF16);
+    var range =
+        new JsonObject(
+            Map.of(
+                "start",
+                position(positions.atOffset(start).orElseThrow()),
+                "end",
+                position(positions.atOffset(end).orElseThrow())));
+    return new JsonObject(Map.of("range", range, "newText", new JsonString(newText)));
+  }
+
   /// The workspace edit for a canonical block replacement and the current document version.
   public JsonObject edit(MemberEdit.Edited changed, byte[] source, JsonValue version) {
     var start = position(source, changed.start()).orElseThrow();

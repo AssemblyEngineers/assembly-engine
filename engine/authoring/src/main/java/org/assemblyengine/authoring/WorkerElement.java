@@ -31,10 +31,12 @@ import org.jspecify.annotations.Nullable;
 final class WorkerElement implements KernelElement {
   private final ElementValues values;
   private final SiteSettings settings;
+  private final Runnable digestRead;
 
-  WorkerElement(ElementValues values, SiteSettings settings) {
+  WorkerElement(ElementValues values, SiteSettings settings, Runnable digestRead) {
     this.values = values;
     this.settings = settings;
+    this.digestRead = digestRead;
   }
 
   @Override
@@ -329,6 +331,7 @@ final class WorkerElement implements KernelElement {
 
   @Override
   public ByteBuffer digest() {
+    digestRead.run();
     return values.digest().duplicate();
   }
 

@@ -101,6 +101,27 @@ public final class SiteDirectory {
         : Optional.empty();
   }
 
+  /// Whether a design file could be created at a path relative to the site: one the language would
+  /// read there, spelled as binding lists it, outside `site.ae` and the locked libraries, reached
+  /// through directories and no link, with nothing at it.
+  static boolean creatableDesign(Path site, List<String> libraries, String path)
+      throws EngineIoException {
+    // No file system takes a NUL in a name, and a path that holds one cannot be resolved.
+    if (path.indexOf('\0') >= 0
+        || path.equals(Language.SITE_FILE)
+        || libraries.stream().anyMatch(library -> path.startsWith(library + "/"))) return false;
+    Path root = site.toAbsolutePath().normalize();
+    Path file = root.resolve(path);
+    if (!editorDocumentPath(root, libraries, file).equals(Optional.of(path))
+        || Files.exists(file, LinkOption.NOFOLLOW_LINKS)) return false;
+    for (Path above = file.getParent(); above != null && !above.equals(root); ) {
+      if (Files.exists(above, LinkOption.NOFOLLOW_LINKS)
+          && !Files.isDirectory(above, LinkOption.NOFOLLOW_LINKS)) return false;
+      above = above.getParent();
+    }
+    return true;
+  }
+
   /// Resolves a data file path using the same roots and link rules as data capture.
   public static Optional<String> editorDataPath(Path site, List<String> libraries, Path path) {
     Optional<String> reserved = watchedSolved(site, libraries, path);
