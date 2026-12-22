@@ -1,0 +1,4 @@
+road trunk {
+  width = 5
+  sketch = "sketches/arch.txt"
+}

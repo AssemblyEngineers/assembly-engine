@@ -1,0 +1,1 @@
+A road names a data file. The digest of the edited road leaves the data file out, as the digest of the road does, so the accepted road is not pending again. Verifies `R-SOLVEEDIT-10`.

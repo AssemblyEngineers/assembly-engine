@@ -1,0 +1,4 @@
+road lane {
+  width = 5
+  style = other
+}

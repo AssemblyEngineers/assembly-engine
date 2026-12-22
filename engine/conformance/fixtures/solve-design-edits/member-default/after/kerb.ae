@@ -1,0 +1,4 @@
+road kerb {
+  width = 7
+  style = plain
+}

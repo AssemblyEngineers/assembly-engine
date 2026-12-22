@@ -42,7 +42,8 @@ record StaleCase(
     List<String> plan,
     List<String> run,
     List<String> findings,
-    List<String> again) {
+    List<String> again,
+    List<String> unlisted) {
   static final Path ROOT = Path.of(System.getProperty("assembly.fixtureRoot"), "solve-stale");
   static final String LIBRARY = "test.halls";
   static final String CONTROL = ".ae/chain-control";
@@ -59,6 +60,7 @@ record StaleCase(
     var misplaced = new ArrayList<String>();
     var owners = new ArrayList<List<String>>();
     var stages = new TreeMap<String, List<String>>();
+    var unlisted = new ArrayList<String>();
     boolean incomplete = false;
     String modified = null;
     String spelling = null;
@@ -73,6 +75,7 @@ record StaleCase(
                 .add("solver " + String.join(" ", List.of(words).subList(2, words.length)));
         case "accepted" -> accepted.add(words[1]);
         case "locked" -> locked.add(words[1]);
+        case "unlisted" -> unlisted.add(words[1]);
         case "incomplete" -> incomplete = true;
         case "outcome" -> outcomes.put(words[1], words[2]);
         case "interrupt" -> interrupts.add(line);
@@ -106,7 +109,8 @@ record StaleCase(
         lines(directory, "plan.txt"),
         lines(directory, "run.txt"),
         lines(directory, "findings.txt"),
-        lines(directory, "again.txt"));
+        lines(directory, "again.txt"),
+        unlisted);
   }
 
   /// The elements whose job reports progress in the case's expected events: each element of a job
@@ -147,8 +151,15 @@ record StaleCase(
   void install(Path root, Map<String, byte[]> files) throws IOException {
     var solved = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
     for (String element : accepted) solved.put(element, files.get(element));
-    install(root, kinds, design, solvers, true, locked, solved);
+    var installed = new LinkedHashMap<>(solvers);
+    unlisted.forEach(id -> installed.putIfAbsent(id, List.of()));
+    install(root, kinds, design, installed, true, locked, solved);
 
+    // A component that another requires is loaded though the `site` block does not list it.
+    for (String id : unlisted) {
+      Path file = root.resolve("site.ae");
+      Files.writeString(file, Files.readString(file).replace(", \"" + id + "\"", ""));
+    }
     if (dimension.isPresent()) {
       Path file = root.resolve("site.ae");
       Files.writeString(

@@ -1,0 +1,13 @@
+solver test.chain lay road
+accepted below
+accepted capital
+accepted folder
+accepted limit
+accepted long
+accepted nested
+accepted nesting
+accepted pair
+accepted sharp
+accepted sharper
+accepted under
+accepted wide

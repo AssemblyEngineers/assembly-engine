@@ -1,0 +1,1 @@
+The road kind has two members that a default element stands for. A member edit of a road that leaves both out, one that writes a member that had a default and one of a road that writes one as its default all record the digest the accepted road has, so none is pending again. Verifies `R-SOLVEEDIT-10`.

@@ -1,0 +1,12 @@
+stale
+job kerb
+job lane
+job trunk
+change kerb solvedFile
+change kerb designFile kerb.ae edit
+change lane solvedFile
+change lane designFile lane.ae edit
+change trunk solvedFile
+change trunk designFile design.ae edit
+accept
+plan
