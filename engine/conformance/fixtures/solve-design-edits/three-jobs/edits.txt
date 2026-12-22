@@ -1,0 +1,4 @@
+trunk new test.chain post one height=1 file=fresh.ae
+bridge members size=2
+bridge digest-with
+upper new test.chain post three height=3 file=fresh.ae

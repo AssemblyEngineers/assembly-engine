@@ -1,0 +1,1 @@
+Three jobs edit two files: the first creates one, the second rewrites the other and the third appends to the file the first created. Each job captures what every earlier job left, so the set applies in solve order and nothing is pending afterwards. Verifies `R-SOLVEEDIT-16` and `R-SOLVEEDIT-17`.
