@@ -14,6 +14,7 @@ import java.util.TreeMap;
 import org.assemblyengine.authoring.SiteSettings;
 import org.assemblyengine.authoring.api.ElementArea;
 import org.assemblyengine.authoring.api.ElementAreaPath;
+import org.assemblyengine.authoring.api.Lowering;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.SolverDeclaration;
@@ -38,6 +39,7 @@ import org.assemblyengine.engine.solve.StrandedQueries;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Setting;
+import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -52,6 +54,7 @@ final class WorkerProblem implements Problem {
   private final MemberDefaultObservations memberDefaults;
   private final WorkerSnapshot world;
   private final BlockDefaultObservations blockDefaults;
+  private final WorkerLowering lowering;
   private final Box bounds;
   private final List<Box> protections;
   private final PhysicalCheck physicalCheck;
@@ -79,19 +82,20 @@ final class WorkerProblem implements Problem {
       List<Box> protections,
       PhysicalCheck physicalCheck,
       EditorResult.SolvedBinding binding,
-      String target) {
+      EditorResult.Element target) {
     this.element = element;
     this.named = Map.copyOf(named);
     this.settings = settings;
     this.memberDefaults = memberDefaults;
     this.world = new WorkerSnapshot(world);
     this.blockDefaults = new BlockDefaultObservations(world);
+    this.lowering = new WorkerLowering(world, target.component(), target.kind(), bounds);
     this.bounds = bounds;
     this.protections = List.copyOf(protections);
     this.physicalCheck = physicalCheck;
 
     this.binding = binding;
-    this.target = target;
+    this.target = target.name();
   }
 
   /// Adapts all available directly named extension elements before a callback starts.
@@ -154,7 +158,7 @@ final class WorkerProblem implements Problem {
                 constraints,
                 binding.facts().elements(),
                 binding.facts().settings()),
-            target.name()));
+            target));
   }
 
   /// Lists the names in present direct element members, without traversing unrelated elements.
@@ -217,6 +221,7 @@ final class WorkerProblem implements Problem {
       observed.put("world", reads);
     }
     blockDefaults.observation().ifPresent(value -> observed.put("blockDefaults", value));
+    lowering.observation().ifPresent(value -> observed.put("loweredBlocks", value));
     if (!areaIntersections.isEmpty()) {
       observed.put(
           "areaIntersections", PeerAreaIntersections.encode(solverKinds, areaIntersections));
@@ -252,6 +257,11 @@ final class WorkerProblem implements Problem {
     return blockDefaults
         .observe(block)
         .map(state -> new BlockState(state.block(), state.properties()));
+  }
+
+  @Override
+  public Lowering lower(List<Form> forms) {
+    return lowering.lower(forms);
   }
 
   @Override

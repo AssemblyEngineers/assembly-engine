@@ -109,7 +109,7 @@ public final class BlockDefaultObservations {
     return new State(state.block(), state.properties());
   }
 
-  private static boolean isBlockId(String block) {
+  static boolean isBlockId(String block) {
     return block.length() <= MAX_BLOCK_ID_LENGTH && BLOCK_ID.matcher(block).matches();
   }
 }

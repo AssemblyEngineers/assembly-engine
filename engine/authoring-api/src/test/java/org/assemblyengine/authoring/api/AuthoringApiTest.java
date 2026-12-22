@@ -19,8 +19,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -28,10 +30,12 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.rule.WorldView;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.extension.api.space.Side;
 import org.junit.jupiter.api.Test;
 
 /// Holds the authoring API to its type table: the same public types, each of the kind the table
@@ -54,6 +58,7 @@ class AuthoringApiTest {
     var rows = rows(section(text, "### Types"));
     rows.putAll(rows(section(text, "### Tool gestures")));
     addSolverInputs(rows, section(text, "### Solver inputs"));
+    addSolverLowering(rows, section(text, "### Solver lowering"));
     addPrivateStore(rows, section(text, "### Solver private store"));
     addPeerAreas(rows, section(text, "### Peer areas"));
     rows.putAll(rows(section(text, "### Stop subjects")));
@@ -106,6 +111,15 @@ class AuthoringApiTest {
 
     String reads = "`String block(int x, int y, int z)`, " + declaration.group(2);
     base.put("SnapshotWorld", new Row(snapshot.kind(), reads + ", " + biome.group(1)));
+  }
+
+  private static void addSolverLowering(Map<String, Row> base, String section) {
+    var lowering = rows(section);
+    var problem = base.get("Problem");
+    String next = "`List<ElementArea> otherAreas()`";
+    String reads = lowering.remove("Problem").members() + ", " + next;
+    base.put("Problem", new Row(problem.kind(), problem.members().replace(next, reads)));
+    base.putAll(lowering);
   }
 
   private static void addPrivateStore(Map<String, Row> base, String section) {
@@ -183,6 +197,29 @@ class AuthoringApiTest {
     assertThrows(
         UnsupportedOperationException.class, () -> legacy.defaultBlockState("minecraft:birch_log"));
     assertThrows(NullPointerException.class, () -> legacy.defaultBlockState(null));
+    assertThrows(UnsupportedOperationException.class, () -> legacy.lower(List.of()));
+    assertThrows(NullPointerException.class, () -> legacy.lower(null));
+    assertThrows(NullPointerException.class, () -> legacy.lower(Arrays.asList((Form) null)));
+  }
+
+  @Test
+  void aLoweringKeepsItsOrderAndCopiesWhatItIsGiven() {
+    var cell = new LoweredCell(new BlockState("minecraft:air", Map.of()), Optional.empty());
+    var cells = new LinkedHashMap<Position, LoweredCell>();
+    cells.put(new Position(5, 0, 0), cell);
+    cells.put(new Position(0, 0, 1), cell);
+    cells.put(new Position(-1, 1, 0), cell);
+    var given = List.copyOf(cells.keySet());
+    var point = new SlotPoint(new Position(0, 0, 0), Side.NORTH);
+    var slot = new LoweredSlot(false, List.of(point));
+    var lowered = new Lowered(cells, Map.of(new Name("rail"), slot));
+    cells.clear();
+
+    assertEquals(given, List.copyOf(lowered.cells().keySet()));
+    assertThrows(UnsupportedOperationException.class, () -> lowered.cells().clear());
+    assertThrows(UnsupportedOperationException.class, () -> lowered.slots().clear());
+    assertThrows(IllegalArgumentException.class, () -> new LoweredSlot(true, List.of(point)));
+    assertThrows(IllegalArgumentException.class, () -> new LoweringRefused(List.of()));
   }
 
   @Test

@@ -4,7 +4,8 @@ plugins {
 }
 
 dependencies {
-    implementation(project(":extension-api"))
+    // The lowering a solver calls takes and returns the extension API's forms and parts.
+    api(project(":extension-api"))
     implementation(project(":sync-protocol"))
     implementation(project(":canonical-json"))
     implementation(project(":world"))

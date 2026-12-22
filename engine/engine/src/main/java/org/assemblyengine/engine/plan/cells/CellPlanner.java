@@ -650,20 +650,7 @@ public final class CellPlanner {
         causes.add(Cause.PROTECTED);
       }
 
-      Registry.Family family = registry.blocks().get(set.getValue().block());
-      if (family == null) {
-        causes.add(Cause.UNLISTED_BLOCK);
-        continue;
-      }
-
-      // Payload validation reports the first applicable cause for this block and text.
-      if (partPayloads.plan(set.getValue()) instanceof PartPayloads.Plan.Refused refused) {
-        causes.add(refused.cause());
-      }
-
-      if (!Composition.valid(set.getValue().properties(), family.states())) {
-        causes.add(Cause.INVALID_STATE);
-      }
+      causes.addAll(partPayloads.causes(set.getValue()));
     }
 
     return List.copyOf(causes);

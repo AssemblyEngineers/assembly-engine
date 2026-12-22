@@ -12,6 +12,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.LoweredCell;
+import org.assemblyengine.authoring.api.LoweringRefused;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
@@ -27,12 +30,21 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult.SolveState;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Role;
+import org.assemblyengine.extension.api.RoleName;
+import org.assemblyengine.extension.api.Scope;
+import org.assemblyengine.extension.api.SpatialClass;
+import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/// Checks registry default reads through the retained worker and the planner's saved solve replay.
+/// Checks what a solve reads of the registry, its default states and the blocks its lowerings name,
+/// through the retained worker and the planner's saved solve replay.
 class WorkerBlockDefaultsTest {
   private static final Name ANSWER = new Name("answer");
   private static final String BIRCH = "minecraft:birch_log";
@@ -41,6 +53,8 @@ class WorkerBlockDefaultsTest {
   private static final String MALFORMED = "birch_log";
   private static final BlockState ACROSS = new BlockState(BIRCH, Map.of("axis", "x"));
   private static final JsonObject PROPERTYLESS = family(Map.of(), Map.of());
+  private static final Position CORNER = new Position(0, 1, 0);
+  private static final Box CELL = new Box(CORNER, CORNER);
 
   @TempDir Path site;
 
@@ -160,6 +174,70 @@ class WorkerBlockDefaultsTest {
     save(legacy);
     assertEquals(SolveState.CURRENT, solveState(EditorInputs.NONE));
     assertEquals(SolveState.CURRENT, solveState(knownRegistry));
+  }
+
+  @Test
+  void loweringReplaysOnlyTheBlocksItsFormsNameEvenWhenItRefusesThem() throws Exception {
+    install();
+    var original = selected(registry(log("x"), "y", false));
+    var problem = prepare(original);
+    var cleared = new LoweredCell(new BlockState(AIR, Map.of()), Optional.empty());
+    assertEquals(
+        new Lowered(Map.of(CORNER, cleared), Map.of()),
+        problem.lower(List.of(new Form.Clear(CELL))));
+    // The component registers no such role, which refuses the forms after their blocks are read.
+    assertEquals(
+        new LoweringRefused(List.of("foreign_role")), problem.lower(List.of(solid(BIRCH))));
+    var ground = new Form.Columns(CELL, solid(MISSING).part(), List.of());
+    assertThrows(IllegalArgumentException.class, () -> problem.lower(List.of(ground)));
+
+    byte[] context = problem.context(ANSWER);
+    var birch = json("[false,{\"axis\":[\"x\",\"y\",\"z\"]},{\"axis\":\"x\"},null,[]]");
+    var air = json("[false,{},{},null,[]]");
+    assertEquals(
+        new JsonObject(
+            Map.of(
+                AIR,
+                new JsonString(Fingerprint.of(air).text()),
+                BIRCH,
+                new JsonString(Fingerprint.of(birch).text()),
+                MISSING,
+                JsonNull.NULL)),
+        ((JsonObject) json(context)).members().get("loweredBlocks"));
+
+    save(context);
+    assertEquals(SolveState.CURRENT, solveState(original));
+    assertEquals(SolveState.CURRENT, solveState(selected(registry(log("x"), "z", false))));
+    assertEquals(SolveState.STALE, solveState(selected(registry(log("y"), "y", false))));
+    assertEquals(SolveState.STALE, solveState(selected(registryWithExtraProperty())));
+    assertEquals(SolveState.STALE, solveState(selected(registry(null, "y", false))));
+    assertEquals(SolveState.STALE, solveState(selected(registry(log("x"), "y", true))));
+    assertEquals(SolveState.STALE, solveState(EditorInputs.NONE));
+  }
+
+  @Test
+  void loweringNoBlockOrWithoutARegistryReplaysTheRegistrysPresence() throws Exception {
+    install();
+    var known = selected(registry(log("x"), "y", false));
+    var empty = prepare(known);
+    byte[] unread = empty.context(ANSWER);
+    assertThrows(NullPointerException.class, () -> empty.lower(null));
+    assertArrayEquals(unread, empty.context(ANSWER));
+    assertEquals(new Lowered(Map.of(), Map.of()), empty.lower(List.of()));
+    save(empty.context(ANSWER));
+    assertEquals(SolveState.CURRENT, solveState(selected(registry(null, "z", false))));
+    assertEquals(SolveState.STALE, solveState(EditorInputs.NONE));
+
+    var unknown = prepare(EditorInputs.NONE);
+    assertThrows(IllegalStateException.class, () -> unknown.lower(List.of(new Form.Clear(CELL))));
+    save(unknown.context(ANSWER));
+    assertEquals(SolveState.CURRENT, solveState(EditorInputs.NONE));
+    assertEquals(SolveState.STALE, solveState(known));
+  }
+
+  private static Form.Solid solid(String block) {
+    var role = new Role(new RoleName("elsewhere:body"), SpatialClass.BODY, Scope.UNSCOPED);
+    return new Form.Solid(CELL, Part.of(role, "a", new BlockState(block, Map.of())));
   }
 
   private static void observe(WorkerProblem problem) {

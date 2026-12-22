@@ -82,6 +82,11 @@ record LoweringContext(
     return site.bounds();
   }
 
+  /// What resolving an element's forms reads of this context.
+  FormContext forms() {
+    return new FormContext(bounds(), registry, minY, this::stored);
+  }
+
   /// The block the stored snapshot gives a cell, or none when it gives it no content.
   Optional<String> stored(Position at) {
     return view.knows(new Box(at, at)) ? view.contentAt(at).map(Content::block) : Optional.empty();
