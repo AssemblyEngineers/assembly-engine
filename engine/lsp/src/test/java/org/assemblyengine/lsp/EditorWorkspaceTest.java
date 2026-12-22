@@ -55,7 +55,8 @@ class EditorWorkspaceTest {
       new Initialize.Client(
           new EditorContext.Request(new EditorContext.Keep(), new EditorContext.Keep()),
           Initialize.Markup.PLAINTEXT,
-          EditorWorkspace.StatusNotifications.OMIT);
+          EditorWorkspace.StatusNotifications.OMIT,
+          Initialize.RenamePreparation.UNSTATED);
 
   @TempDir Path site;
 
@@ -729,7 +730,10 @@ class EditorWorkspaceTest {
     var root = new JsonObject(Map.of("rootUri", new JsonString(site.toUri().toString())));
     client.write(request(1, "initialize", root));
     assertEquals(
-        JsonRpc.result(new JsonInteger(1), Initialize.result(Encoding.UTF16)), client.read());
+        JsonRpc.result(
+            new JsonInteger(1),
+            Initialize.result(Encoding.UTF16, Initialize.RenamePreparation.UNSTATED)),
+        client.read());
     client.write(JsonRpc.notification("initialized"));
   }
 

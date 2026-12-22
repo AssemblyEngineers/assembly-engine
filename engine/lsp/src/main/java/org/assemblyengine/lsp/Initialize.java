@@ -35,13 +35,24 @@ final class Initialize {
     MARKDOWN
   }
 
+  /// Whether the client states `textDocument.rename.prepareSupport`, which the protocol requires
+  /// before a server may describe its rename support with options.
+  enum RenamePreparation {
+    STATED,
+    UNSTATED
+  }
+
   /// The client's preferences and the context it asks to start with.
   ///
   /// @param context the change the initialization options make to the command line's selection
   /// @param hover the hover markup the client prefers among those the server writes
   /// @param status whether the client asked for `ae/status` notifications
+  /// @param rename whether the client can ask for a rename to be prepared
   record Client(
-      EditorContext.Request context, Markup hover, EditorWorkspace.StatusNotifications status) {}
+      EditorContext.Request context,
+      Markup hover,
+      EditorWorkspace.StatusNotifications status,
+      RenamePreparation rename) {}
 
   /// Reads the sole workspace folder, or the root URI when folders are absent or null.
   static Optional<Selection> read(JsonValue params) {
@@ -54,7 +65,8 @@ final class Initialize {
     if (site.isEmpty() || encoding.isEmpty() || context.isEmpty()) {
       return Optional.empty();
     }
-    var client = new Client(context.orElseThrow(), markup(object), status(object));
+    var client =
+        new Client(context.orElseThrow(), markup(object), status(object), preparation(object));
     return Optional.of(new Selection(site.orElseThrow(), encoding.orElseThrow(), client));
   }
 
@@ -86,6 +98,14 @@ final class Initialize {
         : EditorWorkspace.StatusNotifications.OMIT;
   }
 
+  /// Whether `capabilities.textDocument.rename.prepareSupport` is true.
+  private static RenamePreparation preparation(JsonObject params) {
+    boolean stated =
+        member(params, "capabilities", "textDocument", "rename", "prepareSupport").orElse(null)
+            == JsonBoolean.TRUE;
+    return stated ? RenamePreparation.STATED : RenamePreparation.UNSTATED;
+  }
+
   /// A nested member reached through objects, or empty when any step is absent or not an object.
   private static Optional<JsonValue> member(JsonObject object, String... names) {
     JsonValue current = object;
@@ -98,9 +118,14 @@ final class Initialize {
     return Optional.of(current);
   }
 
-  /// Advertises exactly the supported full synchronization and editor methods.
-  static JsonObject result(Encoding encoding) {
+  /// Advertises exactly the supported full synchronization and editor methods, with rename in the
+  /// form the client can take.
+  static JsonObject result(Encoding encoding, RenamePreparation preparation) {
     String name = encoding == Encoding.UTF32 ? "utf-32" : "utf-16";
+    JsonValue rename =
+        preparation == RenamePreparation.STATED
+            ? new JsonObject(Map.of("prepareProvider", JsonBoolean.TRUE))
+            : JsonBoolean.TRUE;
     var sync =
         new JsonObject(
             Map.of(
@@ -119,8 +144,7 @@ final class Initialize {
                 Map.entry("hoverProvider", JsonBoolean.TRUE),
                 Map.entry("definitionProvider", JsonBoolean.TRUE),
                 Map.entry("referencesProvider", JsonBoolean.TRUE),
-                Map.entry(
-                    "renameProvider", new JsonObject(Map.of("prepareProvider", JsonBoolean.TRUE))),
+                Map.entry("renameProvider", rename),
                 Map.entry("documentSymbolProvider", JsonBoolean.TRUE),
                 Map.entry("documentFormattingProvider", JsonBoolean.TRUE),
                 Map.entry(

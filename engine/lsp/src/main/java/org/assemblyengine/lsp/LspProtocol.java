@@ -61,6 +61,7 @@ public final class LspProtocol {
   /// The language server's result for the parameters of an `initialize` request, or empty when it
   /// refuses them with `Invalid params`.
   public static Optional<JsonObject> initialize(JsonValue params) {
-    return Initialize.read(params).map(selection -> Initialize.result(selection.encoding()));
+    return Initialize.read(params)
+        .map(selection -> Initialize.result(selection.encoding(), selection.client().rename()));
   }
 }
