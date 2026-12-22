@@ -560,18 +560,7 @@ final class LspFixtures {
         fail("compile barrier before initialization or resynchronization");
         return;
       }
-      effective = work.resolve("effective");
-      remove(effective);
-      copy(disk, effective, CopyMode.ALL);
-      for (var entry : buffers.entrySet()) {
-        Path target = inside(effective, entry.getKey());
-        // A kit that is not on disk has no file for a member to name.
-        if (isKit(entry.getKey()) && !Files.exists(target)) continue;
-        if (!Files.exists(target) || validUtf8(Files.readAllBytes(target))) {
-          Files.createDirectories(target.getParent());
-          Files.writeString(target, entry.getValue().text(), StandardCharsets.UTF_8);
-        }
-      }
+      overlay(work.resolve("effective"));
       currentSnapshot = snapshot();
       JsonNode planned = planner.plan(effective);
       currentFindings = planned.path("findings");
@@ -600,6 +589,22 @@ final class LspFixtures {
       }
       stale = !currentFindings.isEmpty();
       shownFindings = withOpenKits();
+    }
+
+    /// Copies the disk site and writes each accepted overlay over its file there.
+    private void overlay(Path directory) throws IOException {
+      effective = directory;
+      remove(effective);
+      copy(disk, effective, CopyMode.ALL);
+      for (var entry : buffers.entrySet()) {
+        Path target = inside(effective, entry.getKey());
+        // A kit that is not on disk has no file for a member to name.
+        if (isKit(entry.getKey()) && !Files.exists(target)) continue;
+        if (!Files.exists(target) || validUtf8(Files.readAllBytes(target))) {
+          Files.createDirectories(target.getParent());
+          Files.writeString(target, entry.getValue().text(), StandardCharsets.UTF_8);
+        }
+      }
     }
 
     /// The findings an editor shows: the compile's, then those of each open kit the plan has none
@@ -760,15 +765,9 @@ final class LspFixtures {
         }
         case "textDocument/documentSymbol" -> locations(result, "location");
         case "textDocument/definition", "textDocument/references" -> locations(result, "");
-        case "textDocument/prepareRename" -> {
-          if (ofKit(request)) equal(true, result.isNull(), "a kit offers no rename");
-          if (!result.isNull()) range(result);
-        }
+        case "textDocument/prepareRename" -> prepareRename(request, result);
         case "textDocument/rename" -> rename(request.path("params"), result);
-        case "textDocument/codeAction" -> {
-          if (ofKit(request)) equal(0, result.size(), "a kit has no quick fix");
-          codeActions(result);
-        }
+        case "textDocument/codeAction" -> codeActions(request, result);
         case "ae/context" -> context(result);
         case "ae/setContext" -> {
           context(result);
@@ -862,8 +861,15 @@ final class LspFixtures {
       }
     }
 
+    /// Checks the range a rename would replace, which a kit has none of.
+    private void prepareRename(JsonNode request, JsonNode result) {
+      if (ofKit(request)) equal(true, result.isNull(), "a kit offers no rename");
+      if (!result.isNull()) range(result);
+    }
+
     /// Checks code actions: quick fixes that each carry one diagnostic and an edit by URI.
-    private void codeActions(JsonNode result) {
+    private void codeActions(JsonNode request, JsonNode result) {
+      if (ofKit(request)) equal(0, result.size(), "a kit has no quick fix");
       if (!result.isArray()) {
         fail("code actions are not an array");
         return;

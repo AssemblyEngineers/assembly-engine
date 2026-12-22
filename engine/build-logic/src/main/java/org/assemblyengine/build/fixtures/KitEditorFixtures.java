@@ -139,21 +139,8 @@ final class KitEditorFixtures {
   private void step(Walk walk, List<Token> code, int at) {
     Token token = code.get(at);
     if (walk.entry == null) {
-      walk.loose.add(token);
-      int size = walk.loose.size();
-      if (token.is("{")
-          && size > 2
-          && walk.loose.get(size - 2).shape() == Shape.WORD
-          && walk.loose.get(size - 3).shape() == Shape.WORD) {
-        walk.entry = new Entry(walk.loose.get(size - 3), walk.loose.get(size - 2));
-        walk.frames.push(new Frame(token.start(), ""));
-        walk.loose.clear();
-        if (entries.stream().noneMatch(walk.entry::equals)) entries.add(walk.entry);
-      }
-      return;
-    }
-
-    if (token.is("{") || token.is("[")) {
+      outside(walk, token);
+    } else if (token.is("{") || token.is("[")) {
       String key = walk.pending == null ? "" : walk.pending;
       walk.frames.push(new Frame(token.start(), key));
       walk.pending = null;
@@ -162,14 +149,34 @@ final class KitEditorFixtures {
       walk.frames.pop();
       if (walk.frames.isEmpty()) walk.entry = null;
     } else if (token.shape() != Shape.MARK) {
-      boolean isKey =
-          token.shape() == Shape.WORD && at + 1 < code.size() && code.get(at + 1).is("=");
-      if (isKey) walk.pending = null;
-      var chain = walk.chain();
-      if (isKey) chain.add(token.text());
-      spots.add(new Spot(token, walk.entry, walk.frames.peek().open(), chain, isKey));
-      walk.pending = isKey ? token.text() : null;
+      spot(walk, code, at);
     }
+  }
+
+  /// Takes a token before an entry, which the brace after a type and a name opens.
+  private void outside(Walk walk, Token token) {
+    walk.loose.add(token);
+    int size = walk.loose.size();
+    if (token.is("{")
+        && size > 2
+        && walk.loose.get(size - 2).shape() == Shape.WORD
+        && walk.loose.get(size - 3).shape() == Shape.WORD) {
+      walk.entry = new Entry(walk.loose.get(size - 3), walk.loose.get(size - 2));
+      walk.frames.push(new Frame(token.start(), ""));
+      walk.loose.clear();
+      if (entries.stream().noneMatch(walk.entry::equals)) entries.add(walk.entry);
+    }
+  }
+
+  /// Takes a word, string or number of an entry, a key when `=` follows the word.
+  private void spot(Walk walk, List<Token> code, int at) {
+    Token token = code.get(at);
+    boolean isKey = token.shape() == Shape.WORD && at + 1 < code.size() && code.get(at + 1).is("=");
+    if (isKey) walk.pending = null;
+    var chain = walk.chain();
+    if (isKey) chain.add(token.text());
+    spots.add(new Spot(token, walk.entry, walk.frames.peek().open(), chain, isKey));
+    walk.pending = isKey ? token.text() : null;
   }
 
   /// What a hover at a character offset is about: an entry type, a key of an entry, a role, a brace
@@ -264,43 +271,71 @@ final class KitEditorFixtures {
 
   /// Every declaration and use of a name, in the order of the file.
   private List<Use> uses() {
-    var uses = new ArrayList<Use>();
     Map<String, Token> roles = keysOfKit("roles");
     Map<String, Token> letters = keysOfKit("legend");
     letters.keySet().removeIf(letter -> letter.length() != 1);
-    var braces = new LinkedHashMap<String, Token>();
-    var parts = new LinkedHashMap<String, Token>();
-    for (Entry entry : entries) {
-      if (entry.type().equals("brace")) braces.putIfAbsent(entry.name(), entry.label());
-      if (entry.type().equals("part")) parts.putIfAbsent(entry.name(), entry.label());
-    }
+    var declared = new Declared(roles, letters, labels("brace"), labels("part"));
+
+    var uses = new ArrayList<Use>();
     roles.values().forEach(token -> uses.add(Use.declared(Sort.ROLE, token)));
     letters.values().forEach(token -> uses.add(Use.declared(Sort.LETTER, token)));
-    braces.values().forEach(token -> uses.add(Use.declared(Sort.BRACE, token)));
-    parts.values().forEach(token -> uses.add(Use.declared(Sort.PART, token)));
-
+    declared.braces().values().forEach(token -> uses.add(Use.declared(Sort.BRACE, token)));
+    declared.parts().values().forEach(token -> uses.add(Use.declared(Sort.PART, token)));
     int legend = legendFrame();
-    for (Spot spot : spots) {
-      if (spot.isKey()) continue;
-      String word = spot.token().text();
-      String path = spot.entry().type() + "." + String.join(".", spot.chain());
-      if (spot.frame() == legend && spot.chain().getLast().length() == 1) {
-        if (roles.containsKey(word)) uses.add(Use.used(Sort.ROLE, spot.token()));
-        else if (braces.containsKey(word)) uses.add(Use.used(Sort.BRACE, spot.token()));
-      } else if (path.equals("part.cells.role") && roles.containsKey(word)) {
-        uses.add(Use.used(Sort.ROLE, spot.token()));
-      } else if (path.equals("part.else") && parts.containsKey(word)) {
-        uses.add(Use.used(Sort.PART, spot.token()));
-      } else if (path.equals("section.rows") && spot.token().shape() == Shape.STRING) {
-        for (int i = spot.token().start() + 1; i < spot.token().end(); i++) {
-          String letter = text.substring(i, i + 1);
-          if (letters.containsKey(letter)) {
-            uses.add(new Use(new Name(Sort.LETTER, letter), i, i + 1, false));
-          }
-        }
+    spots.stream()
+        .filter(spot -> !spot.isKey())
+        .forEach(spot -> uses.addAll(usedBy(spot, legend, declared)));
+    uses.sort(Comparator.comparingInt(Use::start));
+    return uses;
+  }
+
+  /// The names a kit declares, each at the token that declares it first.
+  private record Declared(
+      Map<String, Token> roles,
+      Map<String, Token> letters,
+      Map<String, Token> braces,
+      Map<String, Token> parts) {}
+
+  /// The entries of a type by their names, each at the label of the first one.
+  private Map<String, Token> labels(String type) {
+    var labels = new LinkedHashMap<String, Token>();
+    entries.stream()
+        .filter(entry -> entry.type().equals(type))
+        .forEach(entry -> labels.putIfAbsent(entry.name(), entry.label()));
+    return labels;
+  }
+
+  /// The names a value uses, by where it stands in its entry.
+  private List<Use> usedBy(Spot spot, int legend, Declared declared) {
+    String word = spot.token().text();
+    String path = spot.entry().type() + "." + String.join(".", spot.chain());
+    boolean role = declared.roles().containsKey(word);
+    if (spot.frame() == legend && spot.chain().getLast().length() == 1) {
+      if (role) return List.of(Use.used(Sort.ROLE, spot.token()));
+      boolean brace = declared.braces().containsKey(word);
+      return brace ? List.of(Use.used(Sort.BRACE, spot.token())) : List.of();
+    }
+    if (path.equals("part.cells.role") && role) {
+      return List.of(Use.used(Sort.ROLE, spot.token()));
+    }
+    if (path.equals("part.else") && declared.parts().containsKey(word)) {
+      return List.of(Use.used(Sort.PART, spot.token()));
+    }
+    if (path.equals("section.rows") && spot.token().shape() == Shape.STRING) {
+      return letters(spot.token(), declared.letters().keySet());
+    }
+    return List.of();
+  }
+
+  /// The letters of a row that the legend declares.
+  private List<Use> letters(Token row, Set<String> declared) {
+    var uses = new ArrayList<Use>();
+    for (int i = row.start() + 1; i < row.end(); i++) {
+      String letter = text.substring(i, i + 1);
+      if (declared.contains(letter)) {
+        uses.add(new Use(new Name(Sort.LETTER, letter), i, i + 1, false));
       }
     }
-    uses.sort(Comparator.comparingInt(Use::start));
     return uses;
   }
 
@@ -346,26 +381,14 @@ final class KitEditorFixtures {
   }
 
   private void complete(int cursor, Map<String, JsonNode> items) throws IOException {
-    int before = 0;
-    while (before < tokens.size() && tokens.get(before).start() < cursor) before++;
-    Token under =
-        before > 0 && tokens.get(before - 1).end() >= cursor ? tokens.get(before - 1) : null;
+    At at = at(cursor);
+    Token under = at.under();
     if (under != null && under.shape() == Shape.COMMENT) return;
 
-    boolean closed = under != null && under.text().length() > 1 && under.text().endsWith("\"");
-    boolean quoted =
-        under != null && under.shape() == Shape.STRING && (!closed || cursor < under.end());
-    boolean typing = under != null && under.shape() == Shape.WORD;
-    String prefix = typing ? text.substring(under.start(), cursor) : "";
-    var walk = new Walk();
-    List<Token> code = code(quoted || typing ? before - 1 : before);
-    for (int i = 0; i < code.size(); i++) {
-      // The token after a word says whether the word is a key, so the whole text is looked at.
-      step(walk, code(tokens.size()), i);
-    }
-
+    boolean quoted = at.written() != null;
+    Walk walk = at.walk();
     if (walk.entry == null) {
-      if (walk.loose.isEmpty() && !quoted) entryTypes(prefix, items);
+      if (walk.loose.isEmpty() && !quoted) entryTypes(at.prefix(), items);
       return;
     }
     // A finished number or string is still the value the cursor is in.
@@ -375,13 +398,39 @@ final class KitEditorFixtures {
       return;
     }
     if (walk.pending != null) {
-      String path = walk.entry.type() + "." + String.join(".", walk.chain());
-      String written = quoted ? text.substring(under.start() + 1, cursor) : null;
-      value(walk, path, written, prefix, under, items);
-      return;
+      value(at, items);
+    } else if (!quoted) {
+      keys(walk, at.prefix(), items);
     }
-    if (quoted) return;
-    keys(walk, prefix, items);
+  }
+
+  /// What stands at a cursor: the token it touches, what is written of the string it is inside or
+  /// null outside one, the word typed up to it and the walk over the tokens before.
+  private record At(Token under, String written, String prefix, Walk walk) {}
+
+  private At at(int cursor) {
+    int before = 0;
+    while (before < tokens.size() && tokens.get(before).start() < cursor) before++;
+    Token under =
+        before > 0 && tokens.get(before - 1).end() >= cursor ? tokens.get(before - 1) : null;
+    String written = inString(under, cursor) ? text.substring(under.start() + 1, cursor) : null;
+    boolean typing = under != null && under.shape() == Shape.WORD;
+    String prefix = typing ? text.substring(under.start(), cursor) : "";
+
+    var walk = new Walk();
+    List<Token> code = code(written != null || typing ? before - 1 : before);
+    for (int i = 0; i < code.size(); i++) {
+      // The token after a word says whether the word is a key, so the whole text is looked at.
+      step(walk, code(tokens.size()), i);
+    }
+    return new At(under, written, prefix, walk);
+  }
+
+  /// Whether a cursor that touches a token is inside a string, before its closing quote.
+  private static boolean inString(Token under, int cursor) {
+    if (under == null || under.shape() != Shape.STRING) return false;
+    boolean closed = under.text().length() > 1 && under.text().endsWith("\"");
+    return !closed || cursor < under.end();
   }
 
   private void entryTypes(String prefix, Map<String, JsonNode> items) {
@@ -418,21 +467,16 @@ final class KitEditorFixtures {
   }
 
   /// What the value of a key takes: a name of the kit, or a part of a block string.
-  private void value(
-      Walk walk,
-      String path,
-      String written,
-      String prefix,
-      Token under,
-      Map<String, JsonNode> items)
-      throws IOException {
+  private void value(At at, Map<String, JsonNode> items) throws IOException {
+    Walk walk = at.walk();
+    String path = walk.entry.type() + "." + String.join(".", walk.chain());
     boolean role = path.startsWith("kit.roles.") && walk.frames.size() == 2;
     boolean band = walk.entry.type().equals("brace") && KEYS.get("brace").containsKey(walk.pending);
-    if ((role || band) && written != null) {
-      blocks(written, under.text().substring(1), items);
+    if ((role || band) && at.written() != null) {
+      blocks(at.written(), at.under().text().substring(1), items);
       return;
     }
-    if (written != null) return;
+    if (at.written() != null) return;
 
     var names = new LinkedHashMap<String, String>();
     if (path.startsWith("kit.legend.") && walk.frames.size() == 2) {
@@ -446,7 +490,7 @@ final class KitEditorFixtures {
           .forEach(name -> names.put(name, "part"));
     }
     for (var name : names.entrySet()) {
-      if (name.getKey().startsWith(prefix)) {
+      if (name.getKey().startsWith(at.prefix())) {
         items.put(name.getKey(), item(name.getKey(), 6, name.getValue()));
       }
     }
