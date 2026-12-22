@@ -57,7 +57,21 @@ public final class Explainer {
     Located at = locate(finding);
     var draft = new Draft(finding, category(finding.code()));
     explainInContext(draft, at);
+    withholdLibraryEdits(draft);
     return catalog(draft).done();
+  }
+
+  /// A locked library's files are held to its fingerprint, so no fix that edits one is offered,
+  /// whichever handler wrote it, and the steps that led to the edit give way to what the reader can
+  /// do. This runs before the catalog, whose remedy would be to change the file.
+  private void withholdLibraryEdits(Draft draft) {
+    if (draft.withholdFixes(edit -> queries.library(edit.range().path()).isPresent())) {
+      draft
+          .category(Category.ENVIRONMENT)
+          .onlyStep(
+              "Tell the library's author, or lock another version of the library. Do not edit the"
+                  + " file here: a change to a locked library's file breaks its fingerprint.");
+    }
   }
 
   /// Only findings with advice specific to the captured compile need a handler. All findings

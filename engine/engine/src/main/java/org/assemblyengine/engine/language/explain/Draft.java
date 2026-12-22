@@ -3,6 +3,7 @@ package org.assemblyengine.engine.language.explain;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.Explanation;
@@ -71,6 +72,17 @@ final class Draft {
   Draft fix(Explanation.Fix fix) {
     fixes.add(fix);
     return this;
+  }
+
+  /// Drops each fix that has an edit `refused` picks, and says whether it dropped one.
+  boolean withholdFixes(Predicate<Explanation.Edit> refused) {
+    return fixes.removeIf(fix -> fix.edits().stream().anyMatch(refused));
+  }
+
+  /// Puts one step in place of whatever the handlers said to do.
+  Draft onlyStep(String text) {
+    steps.clear();
+    return step(text);
   }
 
   Draft reference(String path) {
