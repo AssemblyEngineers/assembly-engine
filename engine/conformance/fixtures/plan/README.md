@@ -83,7 +83,9 @@ so the jar of a case whose load is accepted holds an
 entry class that registers nothing: the output of `javac --release 25 -g:none` for a class
 `fixture.<name>.Entry` that implements `Component` with an empty `register`, laid out as the
 block-packs fixtures lay a jar out. The jar of `refused-block-pack` is refused before any class
-loads (`R-PACK-8`), so its entry class throws when it is initialized.
+loads (`R-PACK-8`), so its entry class throws when it is initialized. The two `-solved-over-file`
+cases lock `fixture.looks`, which registers the kind they show. Its source is under
+`planned-solved-over-file/sources`.
 
 ## Shapes
 
