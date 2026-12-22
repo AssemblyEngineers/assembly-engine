@@ -24,6 +24,7 @@ import org.assemblyengine.world.physics.Physics;
 ///   which decides when a cell is in place; a block with no entry has the empty mask
 /// @param designSets the `design_set` of each family that declares one, the payload tag paths a
 ///   design sets, which an extension element's part replaces in the family's default payload
+/// @param corners the `corner` of each family that declares one, which the corner rule predicts
 public record FamilyDeclarations(
     Map<String, String> payloads,
     Map<String, SortedMap<String, Connection>> connections,
@@ -32,7 +33,8 @@ public record FamilyDeclarations(
     Set<String> raisers,
     Map<String, List<String>> merges,
     Map<String, Mask> masks,
-    Map<String, List<List<String>>> designSets) {
+    Map<String, List<List<String>>> designSets,
+    Map<String, Corner> corners) {
   /// No family declares anything.
   public static final FamilyDeclarations NONE =
       new FamilyDeclarations(Map.of(), Map.of(), Map.of(), Map.of(), Set.of(), Map.of(), Map.of());
@@ -47,9 +49,23 @@ public record FamilyDeclarations(
     merges = Map.copyOf(merges);
     masks = Map.copyOf(masks);
     designSets = Map.copyOf(designSets);
+    corners = Map.copyOf(corners);
   }
 
-  /// The declarations of families that declare no `design_set`.
+  /// The declarations of families that declare no `corner`.
+  public FamilyDeclarations(
+      Map<String, String> payloads,
+      Map<String, SortedMap<String, Connection>> connections,
+      Map<String, Physics> physics,
+      Map<String, Post> posts,
+      Set<String> raisers,
+      Map<String, List<String>> merges,
+      Map<String, Mask> masks,
+      Map<String, List<List<String>>> designSets) {
+    this(payloads, connections, physics, posts, raisers, merges, masks, designSets, Map.of());
+  }
+
+  /// The declarations of families that declare no `design_set` and no `corner`.
   public FamilyDeclarations(
       Map<String, String> payloads,
       Map<String, SortedMap<String, Connection>> connections,

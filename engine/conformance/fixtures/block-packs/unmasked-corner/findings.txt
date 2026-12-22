@@ -1,0 +1,1 @@
+AE8011 unmasked_connection .ae/components/c821e2279d6ad86eb576c54aebf28717023538866ffa5f369afcc26d3b48915f.jar minecraft:oak_stairs

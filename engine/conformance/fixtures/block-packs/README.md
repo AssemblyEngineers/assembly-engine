@@ -141,3 +141,9 @@ Run `./gradlew findingCatalogCheck` to check finding codes and causes against th
 | `repeated-masked-merge` | An oak fence whose mask lists `north` and whose `merge` names `north` twice: a finding of each cause, since neither rule hides the other | `R-PACK-8`, `R-PACK-9`, `R-PACK-13`, `R-PACK-131`, `R-PACK-150` |
 | `shared-before-masked-merge` | A shared chest hides a masked `merge` in a third pack | `R-PACK-4`, `R-PACK-6`, `R-PACK-8`, `R-PACK-9`, `R-PACK-13`, `R-PACK-132` |
 | `shared-before-merge` | A shared chest hides an empty `merge` in a third pack | `R-PACK-4`, `R-PACK-6`, `R-PACK-8`, `R-PACK-9`, `R-PACK-13`, `R-PACK-132` |
+| `covered-wall` | A cobblestone wall with a post whose four side rules each have `covered` `tall` | `R-NEAR-1` |
+| `invalid-members-covered-up` | A connection rule for `up` with `covered`, which only a rule for a side has | `R-PACK-3`, `R-PACK-8`, `R-PACK-9`, `R-PACK-13`, `R-NEAR-1` |
+| `corner` | An oak stair with a `corner` | `R-PACK-10`, `R-PACK-11`, `R-PACK-12`, `R-NEAR-5` |
+| `invalid-members-corner` | A `corner` without `outer_left` | `R-PACK-3`, `R-PACK-8`, `R-PACK-9`, `R-PACK-13`, `R-NEAR-5` |
+| `unmasked-corner` | An oak stair whose corner predicts `shape` and whose mask lists `facing` alone | `R-PACK-8`, `R-PACK-9`, `R-PACK-13`, `R-PACK-15`, `R-NEAR-9` |
+| `predicted-corner` | A birch stair whose post predicts the corner's property and an oak stair whose connection rule does, beside a spruce stair whose rule predicts another property and that has no finding | `R-PACK-8`, `R-PACK-9`, `R-PACK-13`, `R-NEAR-9` |

@@ -3294,6 +3294,42 @@
       "classification": "generated",
       "sha256": "e4d6f2b517513ac3881895c3d4d7b51282bd1a7c271f75020644d0b1c4e1302e",
       "reason": "Component whose kinds have kit members"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/covered-wall/.ae/components/0cf6ddebf35692b4d96b8e120d60fe019b203688dbe54cc4ccace30b121bd23b.jar",
+      "classification": "generated",
+      "sha256": "0cf6ddebf35692b4d96b8e120d60fe019b203688dbe54cc4ccace30b121bd23b",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/invalid-members-covered-up/.ae/components/906af6e53ed6605fe4fdb276201a0fdee19c176352ea761d6e8ec69a920d6fd7.jar",
+      "classification": "generated",
+      "sha256": "906af6e53ed6605fe4fdb276201a0fdee19c176352ea761d6e8ec69a920d6fd7",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/corner/.ae/components/2fa80d1419c600736bb11827d0f3918ccba0ddd197af5d9dcc39486801cc7fe1.jar",
+      "classification": "generated",
+      "sha256": "2fa80d1419c600736bb11827d0f3918ccba0ddd197af5d9dcc39486801cc7fe1",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/invalid-members-corner/.ae/components/001e4e3164a6fc512dcf2ecbc47acb9bdcab5dc212bd428a5ea55983a0596451.jar",
+      "classification": "generated",
+      "sha256": "001e4e3164a6fc512dcf2ecbc47acb9bdcab5dc212bd428a5ea55983a0596451",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/unmasked-corner/.ae/components/c821e2279d6ad86eb576c54aebf28717023538866ffa5f369afcc26d3b48915f.jar",
+      "classification": "generated",
+      "sha256": "c821e2279d6ad86eb576c54aebf28717023538866ffa5f369afcc26d3b48915f",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
+    },
+    {
+      "path": "engine/conformance/fixtures/block-packs/predicted-corner/.ae/components/d0fabafed8d1cc299331f760f8b42ea56822605cc621bd41adae5140035f40c2.jar",
+      "classification": "generated",
+      "sha256": "d0fabafed8d1cc299331f760f8b42ea56822605cc621bd41adae5140035f40c2",
+      "reason": "Reified data-only pack source with major 65535 and exact descriptor and family resources"
     }
   ]
 }

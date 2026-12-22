@@ -2,6 +2,7 @@ package org.assemblyengine.engine.plan.core;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Registry;
 
@@ -13,14 +14,26 @@ import org.assemblyengine.sync.protocol.Registry;
 /// @param connected the property's value when the neighbor matches an entry of `neighbors`
 /// @param unconnected the property's value when the neighbor matches none
 /// @param neighbors at least one entry, none repeated
+/// @param covered the property's value instead of `connected` when the block above covers the side,
+///   which only a rule for a side has
 public record Connection(
     Registry.Direction direction,
     String connected,
     String unconnected,
-    List<Connection.Neighbor> neighbors) {
+    List<Connection.Neighbor> neighbors,
+    Optional<String> covered) {
   /// Copies the entries.
   public Connection {
     neighbors = List.copyOf(neighbors);
+  }
+
+  /// A rule with no `covered`.
+  public Connection(
+      Registry.Direction direction,
+      String connected,
+      String unconnected,
+      List<Connection.Neighbor> neighbors) {
+    this(direction, connected, unconnected, neighbors, Optional.empty());
   }
 
   /// Whether a content matches an entry of `neighbors`.

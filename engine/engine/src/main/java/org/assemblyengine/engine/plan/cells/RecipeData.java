@@ -61,7 +61,9 @@ record RecipeData(
             families.posts(),
             families.raisers(),
             Map.of(),
-            families.masks());
+            families.masks(),
+            Map.of(),
+            families.corners());
   }
 
   @Override
@@ -80,7 +82,8 @@ record RecipeData(
                   case Connection.Neighbor.Sturdy sturdy -> sturdy;
                 })
             .toList();
-    return new Connection(rule.direction(), rule.connected(), rule.unconnected(), neighbors);
+    return new Connection(
+        rule.direction(), rule.connected(), rule.unconnected(), neighbors, rule.covered());
   }
 
   /// A box stays compact until design cells are requested.

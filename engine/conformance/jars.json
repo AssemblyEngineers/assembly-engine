@@ -590,6 +590,15 @@
       ],
       "compiler": "release25"
     },
+    "throwing/fixture/stairs": {
+      "sources": [
+        "engine/conformance/jar-inputs/throwing/fixture/stairs"
+      ],
+      "classpath": [
+        "extension-api"
+      ],
+      "compiler": "release25"
+    },
     "throwing/fixture/walls": {
       "sources": [
         "engine/conformance/jar-inputs/throwing/fixture/walls"
@@ -12586,6 +12595,462 @@
             "comment": "",
             "internalAttributes": 0,
             "externalAttributes": 0,
+            "descriptor": "none"
+          },
+          "transformations": []
+        }
+      ],
+      "comment": ""
+    },
+    "block-packs/covered-wall/fixture.walls/0cf6ddebf356": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/descriptors/fixture.walls.json"
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 20,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/walls/Entry.class",
+          "data": {
+            "class": {
+              "unit": "throwing/fixture/walls",
+              "path": "fixture/walls/Entry.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 20,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": [
+            {
+              "type": "class-major",
+              "major": 65535
+            }
+          ]
+        },
+        {
+          "name": "families.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/block-packs/covered-wall/fixture.walls/families.json"
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 20,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        }
+      ],
+      "comment": ""
+    },
+    "block-packs/invalid-members-covered-up/fixture.walls/906af6e53ed6": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/descriptors/fixture.walls.json"
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 20,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/walls/Entry.class",
+          "data": {
+            "class": {
+              "unit": "throwing/fixture/walls",
+              "path": "fixture/walls/Entry.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 20,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": [
+            {
+              "type": "class-major",
+              "major": 65535
+            }
+          ]
+        },
+        {
+          "name": "families.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/block-packs/invalid-members-covered-up/fixture.walls/families.json"
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 20,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        }
+      ],
+      "comment": ""
+    },
+    "block-packs/corner/fixture.stairs/2fa80d1419c6": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/descriptors/fixture.stairs.json"
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 20,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/stairs/Entry.class",
+          "data": {
+            "class": {
+              "unit": "throwing/fixture/stairs",
+              "path": "fixture/stairs/Entry.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 20,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": [
+            {
+              "type": "class-major",
+              "major": 65535
+            }
+          ]
+        },
+        {
+          "name": "families.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/block-packs/corner/fixture.stairs/families.json"
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 20,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        }
+      ],
+      "comment": ""
+    },
+    "block-packs/invalid-members-corner/fixture.stairs/001e4e3164a6": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/descriptors/fixture.stairs.json"
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 20,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/stairs/Entry.class",
+          "data": {
+            "class": {
+              "unit": "throwing/fixture/stairs",
+              "path": "fixture/stairs/Entry.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 20,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": [
+            {
+              "type": "class-major",
+              "major": 65535
+            }
+          ]
+        },
+        {
+          "name": "families.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/block-packs/invalid-members-corner/fixture.stairs/families.json"
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 20,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        }
+      ],
+      "comment": ""
+    },
+    "block-packs/unmasked-corner/fixture.stairs/c821e2279d6a": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/descriptors/fixture.stairs.json"
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 20,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/stairs/Entry.class",
+          "data": {
+            "class": {
+              "unit": "throwing/fixture/stairs",
+              "path": "fixture/stairs/Entry.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 20,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": [
+            {
+              "type": "class-major",
+              "major": 65535
+            }
+          ]
+        },
+        {
+          "name": "families.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/block-packs/unmasked-corner/fixture.stairs/families.json"
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 20,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        }
+      ],
+      "comment": ""
+    },
+    "block-packs/predicted-corner/fixture.stairs/d0fabafed8d1": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/descriptors/fixture.stairs.json"
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 20,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/stairs/Entry.class",
+          "data": {
+            "class": {
+              "unit": "throwing/fixture/stairs",
+              "path": "fixture/stairs/Entry.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 20,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": [
+            {
+              "type": "class-major",
+              "major": 65535
+            }
+          ]
+        },
+        {
+          "name": "families.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/block-packs/predicted-corner/fixture.stairs/families.json"
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 20,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
             "descriptor": "none"
           },
           "transformations": []
@@ -29582,6 +30047,42 @@
       "case": "block-packs/physics",
       "archive": "block-packs/physics/fixture.physics/e436fce9f736",
       "sha256": "e436fce9f7367b99e80f99dc28b8d05f73cb168e8dd61b589f87bad4779d959d"
+    },
+    {
+      "path": "block-packs/covered-wall/.ae/components/0cf6ddebf35692b4d96b8e120d60fe019b203688dbe54cc4ccace30b121bd23b.jar",
+      "case": "block-packs/covered-wall",
+      "archive": "block-packs/covered-wall/fixture.walls/0cf6ddebf356",
+      "sha256": "0cf6ddebf35692b4d96b8e120d60fe019b203688dbe54cc4ccace30b121bd23b"
+    },
+    {
+      "path": "block-packs/invalid-members-covered-up/.ae/components/906af6e53ed6605fe4fdb276201a0fdee19c176352ea761d6e8ec69a920d6fd7.jar",
+      "case": "block-packs/invalid-members-covered-up",
+      "archive": "block-packs/invalid-members-covered-up/fixture.walls/906af6e53ed6",
+      "sha256": "906af6e53ed6605fe4fdb276201a0fdee19c176352ea761d6e8ec69a920d6fd7"
+    },
+    {
+      "path": "block-packs/corner/.ae/components/2fa80d1419c600736bb11827d0f3918ccba0ddd197af5d9dcc39486801cc7fe1.jar",
+      "case": "block-packs/corner",
+      "archive": "block-packs/corner/fixture.stairs/2fa80d1419c6",
+      "sha256": "2fa80d1419c600736bb11827d0f3918ccba0ddd197af5d9dcc39486801cc7fe1"
+    },
+    {
+      "path": "block-packs/invalid-members-corner/.ae/components/001e4e3164a6fc512dcf2ecbc47acb9bdcab5dc212bd428a5ea55983a0596451.jar",
+      "case": "block-packs/invalid-members-corner",
+      "archive": "block-packs/invalid-members-corner/fixture.stairs/001e4e3164a6",
+      "sha256": "001e4e3164a6fc512dcf2ecbc47acb9bdcab5dc212bd428a5ea55983a0596451"
+    },
+    {
+      "path": "block-packs/unmasked-corner/.ae/components/c821e2279d6ad86eb576c54aebf28717023538866ffa5f369afcc26d3b48915f.jar",
+      "case": "block-packs/unmasked-corner",
+      "archive": "block-packs/unmasked-corner/fixture.stairs/c821e2279d6a",
+      "sha256": "c821e2279d6ad86eb576c54aebf28717023538866ffa5f369afcc26d3b48915f"
+    },
+    {
+      "path": "block-packs/predicted-corner/.ae/components/d0fabafed8d1cc299331f760f8b42ea56822605cc621bd41adae5140035f40c2.jar",
+      "case": "block-packs/predicted-corner",
+      "archive": "block-packs/predicted-corner/fixture.stairs/d0fabafed8d1",
+      "sha256": "d0fabafed8d1cc299331f760f8b42ea56822605cc621bd41adae5140035f40c2"
     },
     {
       "path": "block-packs/post/.ae/components/45ec32902a6d22b317120bef4b574aa17f16b0450a0a5a24232542f9d3d43f31.jar",
