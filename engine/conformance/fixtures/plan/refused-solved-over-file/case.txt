@@ -1,0 +1,1 @@
+The site of `planned-solved-over-file` with the last byte of `data/pane.txt` changed, so the solved file records the digest of bytes the file no longer has. The lowerer refuses with `stale_solution`, so `front` is `AE3005` `stale` at its name, a solve the element waits for: the run is refused and nothing is written. Verifies R-DIGEST-20.

@@ -2112,6 +2112,15 @@
       ],
       "compiler": "release25"
     },
+    "plan/planned-solved-over-file/engine/fixture.looks": {
+      "sources": [
+        "engine/conformance/fixtures/plan/planned-solved-over-file/sources/fixture.looks"
+      ],
+      "classpath": [
+        "extension-api"
+      ],
+      "compiler": "release25"
+    },
     "lowering/base/engine/fixture.shapes": {
       "sources": [
         "engine/conformance/fixtures/lowering/base/sources/fixture.shapes"
@@ -24240,6 +24249,80 @@
       ],
       "comment": ""
     },
+    "plan/planned-solved-over-file/fixture.looks/d57998e19050": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/plan/planned-solved-over-file/fixture.looks/component.json"
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 20,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/looks/Entry$Forms.class",
+          "data": {
+            "class": {
+              "unit": "plan/planned-solved-over-file/engine/fixture.looks",
+              "path": "fixture/looks/Entry$Forms.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 20,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/looks/Entry.class",
+          "data": {
+            "class": {
+              "unit": "plan/planned-solved-over-file/engine/fixture.looks",
+              "path": "fixture/looks/Entry.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 20,
+            "needed": 20,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 25165824,
+            "descriptor": "none"
+          },
+          "transformations": []
+        }
+      ],
+      "comment": ""
+    },
     "plan/blocking-no-block-entity/fixture.stone/714d80caf00a": {
       "entries": [
         {
@@ -30219,6 +30302,18 @@
       "case": "plan/blocking-no-block-entity",
       "archive": "plan/blocking-no-block-entity/fixture.stone/714d80caf00a",
       "sha256": "714d80caf00afa665995be5f96a8e8a62476da870d99bce6212ed88c270b58e7"
+    },
+    {
+      "path": "plan/planned-solved-over-file/site/.ae/components/d57998e19050a311b1b6f70fe1dd72947d9b733c8d890d89549594865a62532e.jar",
+      "case": "plan/planned-solved-over-file",
+      "archive": "plan/planned-solved-over-file/fixture.looks/d57998e19050",
+      "sha256": "d57998e19050a311b1b6f70fe1dd72947d9b733c8d890d89549594865a62532e"
+    },
+    {
+      "path": "plan/refused-solved-over-file/site/.ae/components/d57998e19050a311b1b6f70fe1dd72947d9b733c8d890d89549594865a62532e.jar",
+      "case": "plan/refused-solved-over-file",
+      "archive": "plan/planned-solved-over-file/fixture.looks/d57998e19050",
+      "sha256": "d57998e19050a311b1b6f70fe1dd72947d9b733c8d890d89549594865a62532e"
     },
     {
       "path": "plan/refused-block-pack/site/.ae/components/cf5d46a2aef5eba455959d6984d2528b4284b353847239cb16518462b2e08ad1.jar",

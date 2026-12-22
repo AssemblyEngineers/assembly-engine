@@ -358,6 +358,11 @@ class GuardedTest {
     }
 
     @Override
+    public ByteBuffer dataFileDigest(Name member) {
+      throw new AssertionError("dataFileDigest");
+    }
+
+    @Override
     public ByteBuffer digest() {
       calls.add("digest");
       return ByteBuffer.wrap(new byte[] {1, 2}).asReadOnlyBuffer();

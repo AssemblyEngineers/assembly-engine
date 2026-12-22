@@ -115,7 +115,7 @@ class ElementDigestsConformanceTest {
   ///
   /// @param text the line's call, with its prefix
   /// @param caller who makes it
-  /// @param method `digest` or `digestOf`
+  /// @param method `digest`, `digestOf` or `dataFileDigest`
   /// @param arguments the call's arguments, the element first
   /// @param expected the answer the case gives
   private record Line(
@@ -393,6 +393,7 @@ class ElementDigestsConformanceTest {
             case "digestOf/2" -> element.digestOf(name(arguments.get(1)));
             case "digestOf/3" ->
                 element.digestOf(name(arguments.get(1)), Integer.parseInt(arguments.get(2)));
+            case "dataFileDigest/2" -> element.dataFileDigest(name(arguments.get(1)));
             default -> throw new AssertionError(line.text());
           };
       byte[] bytes = new byte[digest.remaining()];

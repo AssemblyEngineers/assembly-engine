@@ -294,6 +294,12 @@ public record ElementBlock(
   }
 
   @Override
+  public ByteBuffer dataFileDigest(Name member) {
+    // The read of the bytes makes every check of the member, so both calls throw alike.
+    return readOnly(Digests.file(dataFile(member)));
+  }
+
+  @Override
   public ByteBuffer digest() {
     return readOnly(digests.own(extension.name()));
   }
