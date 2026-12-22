@@ -21,9 +21,9 @@ import org.assemblyengine.engine.language.syntax.Tokens.Token;
 /// declares names an element that cannot be read.
 ///
 /// What an element reads is the kind's declared reads, and the element it reads is the name its
-/// element member holds; both come from the compile, so the explanation says exactly which read
-/// failed and why. A candidate is offered only when it passes the same test the lowering applies
-/// before it calls any lowerer.
+/// element member holds, or the member's default when the block leaves it out; both come from the
+/// compile, so the explanation says exactly which read failed and why. A candidate is offered only
+/// when it passes the same test the lowering applies before it calls any lowerer.
 final class ReadExplanations {
   private ReadExplanations() {}
 
@@ -78,6 +78,9 @@ final class ReadExplanations {
         .map(kind -> new Subject(name, declaration, kind));
   }
 
+  /// A name an element member holds, with where it is written, which a default is not.
+  private record Target(String name, Optional<Token> written) {}
+
   /// Why one read cannot be made, and the elements it could be made of instead.
   private record Broken(
       EditorResult.KindRead read,
@@ -116,7 +119,12 @@ final class ReadExplanations {
                 + first.read().member()
                 + "` names, and "
                 + first.reason()
-                + ".")
+                + "."
+                + (first.value().isPresent()
+                    ? ""
+                    : " The block leaves `"
+                        + first.read().member()
+                        + "` out, so it names its default."))
         .fact("member", first.read().member())
         .fact("target", first.target())
         .fact("requires", what.replace("`", ""))
@@ -274,18 +282,18 @@ final class ReadExplanations {
   /// goes through that cannot be read.
   private static Optional<Broken> check(
       Explainer explainer, Subject element, EditorResult.KindRead read) {
-    for (Token value : elementValues(element, read.member())) {
-      Optional<Broken> broken = check(explainer, element, read, value);
+    for (Target named : targets(element, read.member())) {
+      Optional<Broken> broken = check(explainer, element, read, named);
       if (broken.isPresent()) return broken;
     }
     return Optional.empty();
   }
 
-  /// Checks the read through the name a word or a string holds.
+  /// Checks the read through one name an element member holds.
   private static Optional<Broken> check(
-      Explainer explainer, Subject element, EditorResult.KindRead read, Token name) {
-    Optional<Token> value = Optional.of(name);
-    String target = EditorQueries.named(name).orElseThrow();
+      Explainer explainer, Subject element, EditorResult.KindRead read, Target named) {
+    Optional<Token> value = named.written();
+    String target = named.name();
     List<EditorQueries.Declaration> candidates = candidates(explainer, element, read);
     Optional<EditorQueries.Declaration> declared = declaration(explainer, target);
 
@@ -376,18 +384,26 @@ final class ReadExplanations {
     return declared.size() == 1 ? Optional.of(declared.getFirst()) : Optional.empty();
   }
 
-  /// The words and complete strings an element member of the element's block holds, in the order
-  /// written: the one value of a member of type `ELEMENT` and the items of the list of a member of
-  /// type `ELEMENTS`.
-  private static List<Token> elementValues(Subject element, String member) {
+  /// The names an element member holds, in the order written: the one value of a member of type
+  /// `ELEMENT` and the items of the list of a member of type `ELEMENTS`, from the words and
+  /// complete strings of the element's block. A member of type `ELEMENT` the block leaves out holds
+  /// its default.
+  private static List<Target> targets(Subject element, String member) {
     String type = element.kind().members().getOrDefault(member, "");
-    return element.declaration().block().members().stream()
-        .filter(m -> m.name().spelling().equals(member))
-        .findFirst()
-        .map(m -> EditorQueries.elementNames(type, m))
-        .orElse(List.of())
-        .stream()
-        .filter(token -> EditorQueries.named(token).isPresent())
+    var written =
+        element.declaration().block().members().stream()
+            .filter(m -> m.name().spelling().equals(member))
+            .findFirst();
+    if (written.isEmpty()) {
+      return "ELEMENT".equals(type)
+          ? element.kind().namedDefault(member).stream()
+              .map(name -> new Target(name, Optional.empty()))
+              .toList()
+          : List.of();
+    }
+    return EditorQueries.elementNames(type, written.orElseThrow()).stream()
+        .flatMap(token ->
+            EditorQueries.named(token).stream().map(name -> new Target(name, Optional.of(token))))
         .toList();
   }
 
@@ -470,10 +486,8 @@ final class ReadExplanations {
     element
         .kind()
         .members()
-        .forEach((member, type) ->
-            elementValues(element, member).stream()
-                .flatMap(token -> EditorQueries.named(token).stream())
-                .forEach(names::add));
+        .forEach(
+            (member, type) -> targets(element, member).forEach(target -> names.add(target.name())));
     return names;
   }
 

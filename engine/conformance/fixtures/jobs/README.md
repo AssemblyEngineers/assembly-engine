@@ -193,7 +193,8 @@ Rows are unique and sorted by path in code point order. Every record in the memb
 field registration. Integers use JSON integers, exact numbers use reduced `[numerator,
 denominator]` pairs, and choices use the zero-based index the solver reads. Null retains a
 missing default, since a solver can catch the refusal and still finish. Written reads and unused
-defaults add no rows.
+defaults add no rows. The default of an element or a data file member is a row of type `ELEMENT` or
+`DATA_FILE`, whose value is the name or the file string as the kind declares it (`R-DEFAULT-9`).
 
 Planning and editor facts replay these lookups in the target's current scope. An accepted solve
 with an observed change is stale. Contexts without the field retain their existing checks, and a

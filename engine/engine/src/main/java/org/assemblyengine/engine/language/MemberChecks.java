@@ -384,7 +384,7 @@ final class MemberChecks {
   }
 
   /// Checks a string with a colon. An id the lock does not name has no directory to look in.
-  private static Outcome<MemberValue> libraryFile(
+  static Outcome<MemberValue> libraryFile(
       String written, Place place, Kinds kinds, Predicate<String> isDataFile) {
     Optional<LibraryPath> named = LibraryPath.read(written);
     if (named.isEmpty()) {

@@ -191,6 +191,8 @@ public final class SiteSettings {
               value.denominator() == 1
                   ? Long.toString(value.numerator())
                   : value.numerator() + "/" + value.denominator());
+      case MemberPresentation.ElementValue _, MemberPresentation.DataFileValue _ ->
+          throw new IllegalStateException("a setting names no element and no file");
     };
   }
 }

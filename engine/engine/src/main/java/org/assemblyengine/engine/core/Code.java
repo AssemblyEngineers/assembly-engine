@@ -34,6 +34,8 @@ public enum Code {
       "AE2342",
       "Orphan solved file {name}. Rename the element back or deliberately delete the file."),
   RESERVED_PATH_SPELLING("AE2343", "Reserved path spelling is invalid: {name}."),
+  MEMBER_DEFAULT(
+      "AE2344", "The default {name} of a member this element leaves out cannot be used: {cause}."),
   DOWNGRADE("AE2470", "The downgrade for {name} cannot be used: {cause}."),
   VIEW("AE2480", "The view {name} cannot be declared: {cause}."),
   PROTECTION("AE2490", "The protection {name} cannot be used: {cause}."),

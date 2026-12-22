@@ -121,8 +121,8 @@ final class WorkerBinding {
     kind.reads().stream()
         .filter(read -> read.read() == EditorResult.ReadKind.DIGEST)
         .forEach(read -> {
-          JsonValue value = values.get(read.member());
-          digests.put(read.member(), value == null ? List.of() : named(value, capture));
+          Optional<JsonValue> value = kind.named(element, read.member());
+          digests.put(read.member(), value.map(names -> named(names, capture)).orElse(List.of()));
         });
     var supplied =
         new ElementValues(
@@ -158,7 +158,7 @@ final class WorkerBinding {
             .filter(member ->
                 kind.solved().orElse(Set.of()).contains(member)
                     ? files.containsKey(member)
-                    : element.members().containsKey(member))
+                    : kind.named(element, member).isPresent())
             .toList();
     if (files.size() != heldFiles.size()
         || !files.keySet().containsAll(heldFiles)
@@ -168,15 +168,13 @@ final class WorkerBinding {
     return kind.reads().stream()
         .filter(read -> read.read() == EditorResult.ReadKind.DIGEST)
         .allMatch(read ->
-            !element.members().containsKey(read.member())
-                || namedAvailable(
-                    Objects.requireNonNull(element.members().get(read.member())), capture));
+            kind.named(element, read.member())
+                .map(value -> namedAvailable(value, capture))
+                .orElse(true));
   }
 
-  /// A held digest-read member needs a captured digest for every name it holds.
-  private static boolean namedAvailable(
-      EditorResult.Value value, EditorResult.AuthoringCapture capture) {
-    JsonValue held = value.value();
+  /// A digest-read member needs a captured digest for every name it holds or has by default.
+  private static boolean namedAvailable(JsonValue held, EditorResult.AuthoringCapture capture) {
     List<JsonValue> names = held instanceof JsonArray array ? array.elements() : List.of(held);
     return names.stream()
         .allMatch(

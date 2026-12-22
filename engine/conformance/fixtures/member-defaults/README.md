@@ -64,8 +64,8 @@ given one element over one capture of the site get the same defaults.
 
 `R-DEFAULT-9`. The context of an accepted solve records a default that the solver looked up, by
 `elementOrDefault`, `dataFileOrDefault`, `kitOrDefault` or a read through the member, as a row of
-`memberDefaults`: the type is `element` or `data_file` and the value is the name or the string as
-the kind declares it. A lookup that threw because the member has no default is a row with a null
+`memberDefaults`: the type is `ELEMENT` or `DATA_FILE`, spelled as the types of the other rows are,
+and the value is the name or the string as the kind declares it. A lookup that threw because the member has no default is a row with a null
 value, as it is for the other defaults. The solve is stale once the row no longer holds. A solve that
 looks up none keeps its context's bytes.
 

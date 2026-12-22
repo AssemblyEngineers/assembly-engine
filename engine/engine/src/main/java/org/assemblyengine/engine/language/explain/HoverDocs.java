@@ -257,13 +257,23 @@ final class HoverDocs {
     var doc =
         new HoverDoc(
             memberTitle(name, type, optional ? "optional" : "required", facts),
-            (meaning + help.syntax()).stripTrailing(),
+            (meaning + help.syntax()).stripTrailing()
+                + registered.map(kind -> defaultText(kind, name)).orElse(""),
             sections,
             Optional.empty(),
             notes,
             List.of(),
             presented ? MemberHelp.detail(facts, words, help) : facts.text("description"));
     return Optional.of(new EditorQuery.Hover(doc, range(path, token.start(), token.end())));
+  }
+
+  /// What an element or data file member stands for when it is left out, as a design would write
+  /// it.
+  private static String defaultText(EditorResult.Kind kind, String member) {
+    return kind.namedDefault(member)
+        .map(named -> "DATA_FILE".equals(kind.members().get(member)) ? "\"" + named + "\"" : named)
+        .map(written -> " Default: `" + written + "`.")
+        .orElse("");
   }
 
   /// Settings take their member meanings from the scoped group, the other kernel blocks from their

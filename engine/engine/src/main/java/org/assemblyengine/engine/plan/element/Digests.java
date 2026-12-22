@@ -113,7 +113,7 @@ public final class Digests {
   private JsonObject dataFiles(Site.Extension element) {
     var files = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
     element
-        .members()
+        .effective()
         .forEach((name, value) -> {
           if (value instanceof Site.MemberValue.DataFileValue(String path)) {
             files.put(name, new JsonString(fingerprint(path).text()));

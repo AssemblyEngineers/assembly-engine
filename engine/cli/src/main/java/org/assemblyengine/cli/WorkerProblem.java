@@ -168,16 +168,19 @@ final class WorkerProblem implements Problem {
             target));
   }
 
-  /// Lists the names in present direct element members, without traversing unrelated elements.
+  /// Lists the names in direct element members, written or by default, without traversing unrelated
+  /// elements.
   private static Optional<List<String>> directNames(
       EditorResult.Kind kind, EditorResult.Element target) {
     var names = new ArrayList<String>();
     for (var member : kind.members().entrySet()) {
       if (!member.getValue().equals("ELEMENT") && !member.getValue().equals("ELEMENTS")) continue;
-      var value = target.members().get(member.getKey());
-      if (value == null) continue;
+      var value = kind.named(target, member.getKey());
+      if (value.isEmpty()) continue;
       List<JsonValue> items =
-          value.value() instanceof JsonArray array ? array.elements() : List.of(value.value());
+          value.orElseThrow() instanceof JsonArray array
+              ? array.elements()
+              : List.of(value.orElseThrow());
       for (JsonValue item : items) {
         if (!(item instanceof JsonString text)) return Optional.empty();
         names.add(text.value());

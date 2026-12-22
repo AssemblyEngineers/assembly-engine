@@ -17,6 +17,12 @@ import org.assemblyengine.engine.plan.core.Reports;
 import org.assemblyengine.engine.plan.core.Rules;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.MemberPresentation;
+import org.assemblyengine.extension.api.MemberPresentation.ChoiceValue;
+import org.assemblyengine.extension.api.MemberPresentation.DataFileValue;
+import org.assemblyengine.extension.api.MemberPresentation.ElementValue;
+import org.assemblyengine.extension.api.MemberPresentation.IntegerValue;
+import org.assemblyengine.extension.api.MemberPresentation.NumberValue;
 import org.assemblyengine.extension.api.SettingsDeclaration;
 
 /// The load gave no finding.
@@ -134,7 +140,10 @@ public record Loaded(
     for (Registration registration : registrations) {
       // The editor lists a kind's members in the order the kind declares them.
       var members = new LinkedHashMap<String, Kinds.Declared>();
-      registration.members().forEach(member -> members.put(member.name().text(), declared(member)));
+      var presentation = registration.presentation().members();
+      registration
+          .members()
+          .forEach(member -> members.put(member.name().text(), declared(member, presentation)));
 
       // A part element names its host and its slot beside the members its kind declares, which
       // the registry refuses a part kind for declaring itself.
@@ -150,7 +159,9 @@ public record Loaded(
     var groups = new TreeMap<String, Kinds.Group>(CodePointOrder.INSTANCE);
     settings.forEach((component, declaration) -> {
       var members = new LinkedHashMap<String, Kinds.Declared>();
-      declaration.members().forEach(member -> members.put(member.name().text(), declared(member)));
+      declaration
+          .members()
+          .forEach(member -> members.put(member.name().text(), declared(member, List.of())));
       groups.put(component, new Kinds.Group(declaration.group().text(), members));
     });
 
@@ -171,8 +182,25 @@ public record Loaded(
     return ids;
   }
 
+  /// The element or file a kind's member stands for when a block leaves it out, as the member's
+  /// presentation declares it. The other defaults are read where their members are.
+  private static Optional<String> byDefault(
+      List<MemberPresentation.Declaration> presentation, Member member) {
+    return presentation.stream()
+        .filter(declaration -> declaration.member().equals(member))
+        .findFirst()
+        .flatMap(declaration -> declaration.facts().defaultValue())
+        .flatMap(value ->
+            switch (value) {
+              case ElementValue(var name) -> Optional.of(name.text());
+              case DataFileValue(String file) -> Optional.of(file);
+              case IntegerValue _, NumberValue _, ChoiceValue _ -> Optional.empty();
+            });
+  }
+
   /// A member as binding and the editor see it.
-  private static Kinds.Declared declared(Member member) {
+  private static Kinds.Declared declared(
+      Member member, List<MemberPresentation.Declaration> presentation) {
     return new Kinds.Declared(
         type(member),
         member.presence() == Member.Presence.OPTIONAL,
@@ -188,7 +216,8 @@ public record Loaded(
             .toList(),
         member.dataFileKind() == Member.DataFileKind.SOLVED,
         member.names(),
-        member.dataFileKind() == Member.DataFileKind.KIT);
+        member.dataFileKind() == Member.DataFileKind.KIT,
+        byDefault(presentation, member));
   }
 
   /// The type of a member's value as binding and the editor name it.

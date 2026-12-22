@@ -16,18 +16,19 @@ import org.assemblyengine.extension.api.kit.Kit;
 /// What the worker is given of an element that a tool or a solver reads: its component, its name,
 /// the members its kind declares, the value of each member it holds as JSON of the member's type,
 /// its digest, the bytes of each file its data file members name, and the digest of each element
-/// its element members name that the kind declares a read of.
+/// its element members name that the kind declares a read of. A member left out names the file or
+/// element of its default where the kind declares one.
 ///
 /// @param component the id of the component that registered the element's kind
 /// @param name the element's name
 /// @param members the members the kind declares, in the order declared
 /// @param values the value of each member the element holds, by member name
 /// @param digest the digest of the element's own members, 32 bytes
-/// @param dataFiles the bytes of each file a held data file member names, by member name
+/// @param dataFiles the bytes of each file a data file member names, by member name
 /// @param digests for each element member whose digest the kind reads, the digest of each element
 ///   it names, in the order of its names, by member name
 /// @param presentation the kind's captured presentation, including member and field defaults
-/// @param kits the kit that each held kit member names, by member name
+/// @param kits the kit that each kit member names, by member name
 public record ElementValues(
     String component,
     Name name,

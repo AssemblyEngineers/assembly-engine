@@ -393,6 +393,21 @@ class GuardedTest {
     }
 
     @Override
+    public Name elementOrDefault(Member member) {
+      throw new AssertionError("elementOrDefault");
+    }
+
+    @Override
+    public ByteBuffer dataFileOrDefault(Member member) {
+      throw new AssertionError("dataFileOrDefault");
+    }
+
+    @Override
+    public Kit kitOrDefault(Member member) {
+      throw new AssertionError("kitOrDefault");
+    }
+
+    @Override
     public ByteBuffer digest() {
       calls.add("digest");
       return ByteBuffer.wrap(new byte[] {1, 2}).asReadOnlyBuffer();

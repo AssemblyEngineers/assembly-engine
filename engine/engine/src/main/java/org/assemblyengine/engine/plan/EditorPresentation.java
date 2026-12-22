@@ -137,11 +137,14 @@ final class EditorPresentation {
     return new JsonObject(row);
   }
 
-  /// Writes an integer, a choice word or an exact rational spelling.
+  /// Writes an integer, a choice word, an element name, a library file or an exact rational
+  /// spelling.
   private static JsonValue scalar(MemberPresentation.Scalar scalar) {
     return switch (scalar) {
       case MemberPresentation.IntegerValue(long value) -> new JsonInteger(value);
       case MemberPresentation.ChoiceValue(String word) -> new JsonString(word);
+      case MemberPresentation.ElementValue(var name) -> new JsonString(name.text());
+      case MemberPresentation.DataFileValue(String file) -> new JsonString(file);
       case MemberPresentation.NumberValue(Rational value) ->
           new JsonString(
               value.denominator() == 1

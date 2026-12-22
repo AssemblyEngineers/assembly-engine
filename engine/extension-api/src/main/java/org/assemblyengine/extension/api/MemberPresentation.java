@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/// Editor metadata and scalar fallbacks for a writable member, record field or site setting.
+/// Editor metadata and fallbacks for a writable member, record field or site setting.
 ///
 /// Attach facts to the owning declaration through [Declaration] and [Kind]. Constructors and the
 /// builder preserve supplied facts. The registry checks them against the member and its scope and
@@ -28,8 +28,9 @@ import java.util.Optional;
 /// @param description help text, up to 240 code points
 /// @param unit unit of an integer, exact number or each entry of an integer list, up to 24 code
 ///   points
-/// @param defaultValue fallback for an optional integer, exact number or choice of the same type. A
-///   choice default must be one of the member's words
+/// @param defaultValue fallback for an optional integer, exact number or choice of the same type,
+///   or for an optional element or data file member of an element or part kind. A choice default
+///   must be one of the member's words
 /// @param group id of a display group declared by the owner
 /// @param minimum suggested lower bound for a number or an integer, including each entry of an
 ///   integer list. It must match the numeric type
@@ -65,8 +66,9 @@ public record MemberPresentation(
     Y
   }
 
-  /// A scalar fallback or an advisory numeric bound, with its declared type.
-  public sealed interface Scalar permits IntegerValue, NumberValue, ChoiceValue {}
+  /// A fallback or an advisory numeric bound, with its declared type.
+  public sealed interface Scalar
+      permits IntegerValue, NumberValue, ChoiceValue, ElementValue, DataFileValue {}
 
   /// A signed 64-bit integer for an integer default or bound.
   ///
@@ -94,6 +96,41 @@ public record MemberPresentation(
     /// @throws NullPointerException if the word is null
     public ChoiceValue {
       Objects.requireNonNull(word, "choice word");
+    }
+  }
+
+  /// The default of an optional member of type [Member.Type#ELEMENT] on an element or part kind:
+  /// the element an element that leaves the member out names. The site has to have it, which is a
+  /// question for each site, so registration judges only the member it is attached to.
+  ///
+  /// A component that uses this declares extension API 0.5.24 or later.
+  ///
+  /// @param name the element's name
+  public record ElementValue(Name name) implements Scalar {
+    /// Stores the name for validation against the member at registration.
+    ///
+    /// @throws NullPointerException if the name is null
+    public ElementValue {
+      Objects.requireNonNull(name, "element name");
+    }
+  }
+
+  /// The default of an optional member of type [Member.Type#DATA_FILE] on an element or part kind,
+  /// whose file is raw or a kit: a file of a locked library, written as a design writes it, with
+  /// the library's id, a colon and a path under the library's `data/`, such as
+  /// `"urban_infrastructure:kits/plain_stone.aekit"`. Registration refuses a path with no library,
+  /// one under `solved/` or `stores/` and, for a member that names a kit, one that does not end in
+  /// `.aekit`.
+  ///
+  /// A component that uses this declares extension API 0.5.24 or later.
+  ///
+  /// @param file the library's id, a colon and the path
+  public record DataFileValue(String file) implements Scalar {
+    /// Stores the string for validation against the member at registration.
+    ///
+    /// @throws NullPointerException if the string is null
+    public DataFileValue {
+      Objects.requireNonNull(file, "data file");
     }
   }
 
@@ -209,7 +246,7 @@ public record MemberPresentation(
   /// @param singular display name for one list entry
   /// @param description single line of help text
   /// @param unit unit of a numeric value or integer list entry
-  /// @param defaultValue fallback for an optional integer, exact number or choice
+  /// @param defaultValue the member's fallback
   /// @param group id of an owner's display group
   /// @param minimum suggested lower bound in the member's numeric type
   /// @param maximum suggested upper bound in the member's numeric type
@@ -248,7 +285,7 @@ public record MemberPresentation(
   /// @param singular display name for one list entry
   /// @param description single line of help text
   /// @param unit unit of a numeric value or integer list entry
-  /// @param defaultValue fallback for an optional integer, exact number or choice
+  /// @param defaultValue the member's fallback
   /// @param group id of an owner's display group
   /// @param minimum suggested lower bound in the member's numeric type
   /// @param maximum suggested upper bound in the member's numeric type
@@ -433,6 +470,30 @@ public record MemberPresentation(
     /// @return this builder
     public Builder defaultValue(String word) {
       replace(defaultValue, new ChoiceValue(word));
+      return this;
+    }
+
+    /// Supplies the fallback for an optional member of type [Member.Type#ELEMENT], as
+    /// [ElementValue] says.
+    ///
+    /// A component that calls this declares extension API 0.5.24 or later.
+    ///
+    /// @param element the name of the element the member stands for when the design leaves it out
+    /// @return this builder
+    public Builder defaultElement(Name element) {
+      replace(defaultValue, new ElementValue(element));
+      return this;
+    }
+
+    /// Supplies the fallback for an optional data file member whose file is raw or a kit, as
+    /// [DataFileValue] says.
+    ///
+    /// A component that calls this declares extension API 0.5.24 or later.
+    ///
+    /// @param file the library's id, a colon and a path under the library's `data/`
+    /// @return this builder
+    public Builder defaultDataFile(String file) {
+      replace(defaultValue, new DataFileValue(file));
       return this;
     }
 

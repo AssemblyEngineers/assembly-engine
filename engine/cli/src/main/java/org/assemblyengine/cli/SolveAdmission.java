@@ -93,9 +93,9 @@ final class SolveAdmission {
       Map<String, List<String>> readers = new LinkedHashMap<>();
       for (Element element : elements.values()) {
         Kind kind = kind(element);
-        for (var entry : element.members().entrySet()) {
-          var value = entry.getValue().value();
-          String type = kind.members().get(entry.getKey());
+        for (var entry : kind.members().entrySet()) {
+          var value = kind.named(element, entry.getKey()).orElse(null);
+          String type = entry.getValue();
           if ("ELEMENT".equals(type) && value instanceof JsonString name) {
             addReader(readers, name.value(), element.name());
           } else if ("ELEMENTS".equals(type) && value instanceof JsonArray names) {

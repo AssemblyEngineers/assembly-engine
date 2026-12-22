@@ -94,6 +94,7 @@ public final class Explainer {
       case OWNS, DOWNGRADE -> SourceExplanations.namedElement(this, draft, at);
       case PROTECTION -> SourceExplanations.allowedElement(this, draft, at);
       case DATA_FILE -> SourceExplanations.dataFile(this, draft, at);
+      case MEMBER_DEFAULT -> DefaultExplanations.memberDefault(this, draft, at);
       case LOWERING -> ReadExplanations.lowering(this, draft, at);
       case SETTINGS_BLOCK -> SettingExplanations.block(this, draft, at);
       case SETTING -> SettingExplanations.missing(draft, at);
