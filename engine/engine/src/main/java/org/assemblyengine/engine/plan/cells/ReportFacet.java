@@ -10,13 +10,13 @@ import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 
-/// The cells of the plan that one element owns or co-owns, as a report contributor reads them: a
-/// facet over the plan's write and clear cells, each with the block and properties the plan writes
-/// there.
+/// Some of the plan's write and clear cells of one element, as a report contributor reads them: a
+/// facet over them, each with one block and its properties. What the content is, and which cells
+/// there are, depends on which of the contributor's facets this is.
 ///
-/// @param cells the cells and what the plan writes in each, from the bottom up
-record PlannedFacet(SortedMap<Position, BlockState> cells) implements Facet {
-  PlannedFacet {
+/// @param cells the cells and the content of each, from the bottom up
+record ReportFacet(SortedMap<Position, BlockState> cells) implements Facet {
+  ReportFacet {
     cells = Collections.unmodifiableSortedMap(new TreeMap<>(cells));
   }
 
