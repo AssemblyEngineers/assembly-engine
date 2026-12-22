@@ -57,8 +57,10 @@ class StreamServerTest {
         .toBytes();
   }
 
+  /// Waits up to a minute for a condition. A busy machine can take most of that to read and write
+  /// the boxes that fill a connection's buffers, and no test here measures how long one takes.
   private static boolean waitFor(BooleanSupplier condition) throws InterruptedException {
-    for (int i = 0; i < 500 && !condition.getAsBoolean(); i++) {
+    for (int i = 0; i < 3000 && !condition.getAsBoolean(); i++) {
       Thread.sleep(20);
     }
     return condition.getAsBoolean();
