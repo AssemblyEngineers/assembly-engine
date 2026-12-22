@@ -50,3 +50,10 @@ part arm {
   cells = []
   else = arm
 }
+
+part step {
+  cells = [
+    { at = [0, 0, 0] role = deck },
+    { at = [0, 0, 0] at = [2, 0, 0] role = deck }
+  ]
+}

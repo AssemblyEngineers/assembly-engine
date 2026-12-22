@@ -19,3 +19,6 @@ AE2003 duplicate kit.aekit 41:3 else
 AE2003 duplicate kit.aekit 42:3 else
 AE2600 duplicate_name kit.aekit 45:6 arm
 AE2600 duplicate_name kit.aekit 49:6 arm
+AE2003 duplicate kit.aekit 57:7 at
+AE2604 duplicate_cell kit.aekit 57:12 step
+AE2003 duplicate kit.aekit 57:22 at

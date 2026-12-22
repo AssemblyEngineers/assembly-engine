@@ -28,3 +28,12 @@ part lamp {
   ]
   else = lantern
 }
+
+section wide {
+  bay = 1
+  at = [1, 0]
+  rows = [
+    "d😀",
+    "dd"
+  ]
+}

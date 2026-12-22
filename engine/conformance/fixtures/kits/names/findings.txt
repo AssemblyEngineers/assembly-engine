@@ -6,3 +6,4 @@ AE2602 undeclared_letter kit.aekit 20:10 -
 AE2602 undeclared_role kit.aekit 26:29 web
 AE2602 undeclared_role kit.aekit 27:29 ghost
 AE2602 undeclared_part kit.aekit 29:10 lantern
+AE2602 undeclared_letter kit.aekit 36:7 😀

@@ -1,0 +1,1 @@
+A section writes `rows` twice and a part writes `cells` twice. A letter that stands in both lists of rows is raised where it first stands and not again, and a cell of the second list is at the place a cell of the first one has. Verifies `R-KIT-5`, `R-KIT-7`, `R-KIT-16` and `R-KIT-17`.
