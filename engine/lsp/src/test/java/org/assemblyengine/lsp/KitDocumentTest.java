@@ -141,11 +141,12 @@ class KitDocumentTest {
 
     try (var client = new FramedEditorClient(EditorWorkspaceTest.BOTH)) {
       initialize(client);
-      client.write(notification("textDocument/didOpen", opened(kit, "section saved {}\n")));
+      // A syntax mistake, which the saved file does not have.
+      client.write(notification("textDocument/didOpen", opened(kit, "section saved {} !\n")));
       client.write(request(2, "textDocument/documentSymbol", uri(kit)));
       String compiled = until(client, 2);
 
-      assertTrue(compiled.contains("AE2600"), compiled);
+      assertTrue(compiled.contains("AE1001"), compiled);
       assertTrue(!compiled.contains("fingerprint_mismatch"), compiled);
 
       Files.writeString(saved, "section saved {}\n");

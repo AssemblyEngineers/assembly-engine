@@ -311,10 +311,16 @@ class SiteKitsTest {
       assertEquals(encoding, findings(compiled.outcome()).getFirst(), open.keySet().toString());
     }
 
-    // A compile that stops before it reads data takes the saved bytes of an open kit as well.
-    write("site.ae", "site yard {");
-    EditorResult stopped =
-        planner().editor(new EditorInputs(Optional.empty(), Optional.empty()), buffers);
+    // A compile that stops before it reads any data takes the saved bytes of an open kit as well.
+    write(
+        "ae.lock",
+        "{\"components\": {\"fixture.kits\": \"sha256:"
+            + "e".repeat(64)
+            + "\"}, \"libraries\": {}}");
+    var selected =
+        new EditorInputs(
+            Optional.of(new DigestPrefix("bda5")), Optional.of(new DigestPrefix("9e13")));
+    EditorResult stopped = planner().editor(selected, buffers);
     assertEquals(
         List.of(encoding),
         stopped.kitFindings().stream().map(EditorResult.Diagnostic::finding).toList());
