@@ -13,6 +13,7 @@ import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.lsp.SourcePositions.Encoding;
@@ -45,9 +46,44 @@ class InitializeTest {
         Initialize.read(params).orElseThrow());
     assertEquals(
         new JsonString("utf-32"),
-        ((JsonObject) Initialize.result(Encoding.UTF32).members().get("capabilities"))
-            .members()
-            .get("positionEncoding"));
+        capabilities(Initialize.RenamePreparation.UNSTATED).members().get("positionEncoding"));
+  }
+
+  @Test
+  void offersRenameOptionsOnlyToAClientThatStatesPrepareSupport() {
+    var options = new JsonObject(Map.of("prepareProvider", JsonBoolean.TRUE));
+    assertEquals(
+        options, capabilities(Initialize.RenamePreparation.STATED).members().get("renameProvider"));
+    assertEquals(
+        JsonBoolean.TRUE,
+        capabilities(Initialize.RenamePreparation.UNSTATED).members().get("renameProvider"));
+
+    assertEquals(Initialize.RenamePreparation.STATED, preparation(JsonBoolean.TRUE));
+    // Anything but the value true states nothing.
+    for (JsonValue stated : List.of(JsonBoolean.FALSE, new JsonString("true"), JsonNull.NULL)) {
+      assertEquals(Initialize.RenamePreparation.UNSTATED, preparation(stated), stated.toString());
+    }
+    var rename = new JsonObject(Map.of());
+    assertEquals(Initialize.RenamePreparation.UNSTATED, preparation("rename", rename));
+  }
+
+  private static JsonObject capabilities(Initialize.RenamePreparation preparation) {
+    return (JsonObject)
+        Initialize.result(Encoding.UTF32, preparation).members().get("capabilities");
+  }
+
+  /// What a client whose `textDocument.rename.prepareSupport` is the value states.
+  private static Initialize.RenamePreparation preparation(JsonValue support) {
+    return preparation("rename", new JsonObject(Map.of("prepareSupport", support)));
+  }
+
+  private static Initialize.RenamePreparation preparation(String capability, JsonValue value) {
+    var capabilities =
+        new JsonObject(Map.of("textDocument", new JsonObject(Map.of(capability, value))));
+    var params =
+        new JsonObject(
+            Map.of("rootUri", new JsonString("file:///site"), "capabilities", capabilities));
+    return Initialize.read(params).orElseThrow().client().rename();
   }
 
   @Test
@@ -152,10 +188,11 @@ class InitializeTest {
   @Test
   void advertisesExactlyTheFixedCapabilities() {
     String expected =
-        "{\"capabilities\":{\"codeActionProvider\":{\"codeActionKinds\":[\"quickfix\"]},\"completionProvider\":{},\"definitionProvider\":true,\"documentFormattingProvider\":true,\"documentSymbolProvider\":true,\"experimental\":{\"ae\":{\"context\":true,\"diagnosticDetails\":true,\"protocol\":1,\"status\":true}},\"hoverProvider\":true,\"positionEncoding\":\"utf-32\",\"referencesProvider\":true,\"renameProvider\":{\"prepareProvider\":true},\"textDocumentSync\":{\"change\":1,\"openClose\":true,\"save\":true}}}";
+        "{\"capabilities\":{\"codeActionProvider\":{\"codeActionKinds\":[\"quickfix\"]},\"completionProvider\":{},\"definitionProvider\":true,\"documentFormattingProvider\":true,\"documentSymbolProvider\":true,\"experimental\":{\"ae\":{\"context\":true,\"diagnosticDetails\":true,\"protocol\":1,\"status\":true}},\"hoverProvider\":true,\"positionEncoding\":\"utf-32\",\"referencesProvider\":true,\"renameProvider\":true,\"textDocumentSync\":{\"change\":1,\"openClose\":true,\"save\":true}}}";
     var accepted =
         (ReadResult.Accepted) CanonicalJson.readValue(expected.getBytes(StandardCharsets.UTF_8));
 
-    assertEquals(accepted.value(), Initialize.result(Encoding.UTF32));
+    assertEquals(
+        accepted.value(), Initialize.result(Encoding.UTF32, Initialize.RenamePreparation.UNSTATED));
   }
 }

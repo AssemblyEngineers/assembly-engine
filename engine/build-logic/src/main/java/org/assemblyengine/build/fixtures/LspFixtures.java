@@ -261,6 +261,7 @@ final class LspFixtures {
     private boolean selectsRegistry = true;
     private boolean statusOptIn;
     private String hoverKind = "plaintext";
+    private JsonNode client = JSON.createObjectNode();
     private int lastCompile;
     private int parseErrors;
     private int resyncNotifications;
@@ -486,6 +487,7 @@ final class LspFixtures {
     }
 
     private void acceptCapabilities(JsonNode capabilities) {
+      client = capabilities;
       utf32 = false;
       for (var encoding : capabilities.path("general").path("positionEncodings")) {
         if ("utf-32".equals(encoding.asString())) utf32 = true;
@@ -652,11 +654,11 @@ final class LspFixtures {
       }
 
       switch (method) {
-        case "initialize" ->
-            equal(
-                capabilities(utf32 ? Encoding.UTF32 : Encoding.UTF16),
-                result,
-                "initialize capabilities");
+        case "initialize" -> {
+          JsonNode expected = capabilities(utf32 ? Encoding.UTF32 : Encoding.UTF16);
+          renameProvider((ObjectNode) expected.path("capabilities"), client);
+          equal(expected, result, "initialize capabilities");
+        }
         case "shutdown" -> equal(true, result.isNull(), "shutdown result is null");
         case "ae/elements" -> elements(result);
         case "ae/elementCells" -> cells(request.path("params"), result);
@@ -1662,7 +1664,7 @@ final class LspFixtures {
             "documentFormattingProvider")) {
       caps.put(name, true);
     }
-    caps.putObject("renameProvider").put("prepareProvider", true);
+    caps.put("renameProvider", true);
     caps.putObject("codeActionProvider").putArray("codeActionKinds").add("quickfix");
     caps.putObject("experimental")
         .putObject("ae")
@@ -1671,6 +1673,15 @@ final class LspFixtures {
         .put("status", true)
         .put("diagnosticDetails", true);
     return result;
+  }
+
+  /// Describes rename with its options to a client that states
+  /// `textDocument.rename.prepareSupport`, which the protocol requires for that form.
+  static void renameProvider(ObjectNode capabilities, JsonNode client) {
+    JsonNode stated = client.path("textDocument").path("rename").path("prepareSupport");
+    if (stated.isBoolean() && stated.asBoolean()) {
+      capabilities.putObject("renameProvider").put("prepareProvider", true);
+    }
   }
 
   private static JsonNode error(int code, String message) {

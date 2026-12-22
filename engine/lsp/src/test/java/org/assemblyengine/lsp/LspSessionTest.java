@@ -178,7 +178,10 @@ class LspSessionTest {
         "{\"error\":{\"code\":-32602,\"message\":\"Invalid params\"},\"id\":1,\"jsonrpc\":\"2.0\"}",
         messages.get(0));
     assertEquals(
-        JsonRpc.result(new JsonInteger(2), Initialize.result(SourcePositions.Encoding.UTF16)),
+        JsonRpc.result(
+            new JsonInteger(2),
+            Initialize.result(
+                SourcePositions.Encoding.UTF16, Initialize.RenamePreparation.UNSTATED)),
         value(messages.get(1)));
     assertEquals(JsonRpc.result(new JsonInteger(3), JsonNull.NULL), value(messages.get(2)));
   }

@@ -265,7 +265,9 @@ final class LspSession {
     Initialize.Selection accepted = selection.orElseThrow();
     operations.initialize(accepted, this::sendNotification);
     state = State.INITIALIZING;
-    channel.write(JsonRpc.result(request.id(), Initialize.result(accepted.encoding())));
+    channel.write(
+        JsonRpc.result(
+            request.id(), Initialize.result(accepted.encoding(), accepted.client().rename())));
   }
 
   /// Starts a session whose `initialize` request another process answered, writing nothing, from

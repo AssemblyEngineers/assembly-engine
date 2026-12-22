@@ -63,7 +63,10 @@ class EditorRequestDispatchTest {
         new LspTransport(
             new ByteArrayInputStream(output.toByteArray()), OutputStream.nullOutputStream());
     assertEquals(
-        JsonRpc.result(new JsonInteger(1), Initialize.result(SourcePositions.Encoding.UTF16)),
+        JsonRpc.result(
+            new JsonInteger(1),
+            Initialize.result(
+                SourcePositions.Encoding.UTF16, Initialize.RenamePreparation.UNSTATED)),
         read(responses));
     for (int invalidId = 3; invalidId < id; invalidId++) {
       assertEquals(

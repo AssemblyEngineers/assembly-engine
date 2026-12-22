@@ -372,6 +372,7 @@ final class ServeSession {
     utf32 = offered;
     ObjectNode capabilities = (ObjectNode) contracts.lspCapabilities().deepCopy();
     capabilities.put("positionEncoding", offered ? "utf-32" : "utf-16");
+    LspFixtures.renameProvider(capabilities, params.path("capabilities"));
     ((ObjectNode) capabilities.path("experimental").path("ae"))
         .set("serve", contracts.serveMember());
     ObjectNode result = JSON.createObjectNode();
