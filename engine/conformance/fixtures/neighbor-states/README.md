@@ -7,7 +7,8 @@ neighbors decide its state in a way that no pack describes stops the plan, unles
 that state out.
 
 The `block-packs` fixtures cover how a pack is read. These rules cover what the two newer
-declarations, `covered` and `corner`, predict and which blocks count as undescribed.
+declarations, `covered` and `corner`, predict, which blocks count as undescribed and when a request
+masks a corner's property.
 
 ## Rules
 
@@ -121,11 +122,53 @@ the snapshot that no element sets has no finding, whatever it is.
 with the other rules. Each is written only when a family declares one, so the recipe of a site
 whose packs declare neither has the bytes it had before, and a recipe without them is still read.
 
+### What a request masks
+
+`R-NEAR-17`. A cell writes a block over the same block when the content that the request expects
+there and the content that it writes have one block id. When some cell of a request does so for a
+block whose family declares a `corner`, the request's mask for that block does not list the corner's
+property. Every other request lists it. This holds for each request the Engine sends to the mod: an
+apply, each stage of a staged one, a fidelity run and a rollback. The order of the units plays no
+part.
+
+The reason is that the mod keeps a cell's own value of each masked property when it writes the same
+block there (`R-SYNC-58`), and the game does not work the written cell out again. Under a masked
+shape, a stair that a design turns or flips would keep the shape it had. Everywhere else the mask
+keeps a shape that the game reworks while the request runs from failing an expectation, as when a
+corner that was built on air is rolled back.
+
+A receipt holds the masks that its request had. A rollback starts from the masks of the apply
+receipt it undoes and takes the corner properties from the block pack data it reads for the posts
+(`R-ROLLBACK-160`). Where none of its own cells writes a block over the same block, it adds that
+block's corner property to a mask that does not list it. That is the case of a live rollback that
+leaves each such cell. It takes no property out, so a corner property that the apply masked stays
+masked. A block with no mask in the apply gets none. When the site no longer locks the pack, the
+rollback adds nothing, and a newer pack can only add.
+
+A receipt has no block pack data, so a reader takes one added property in a rollback's mask for any
+block, and a second only for a block that the apply writes over the same block and the rollback
+does not (`R-RCPT-33`). A rollback therefore leaves the corner property out in one more case: its
+family declares both a post and a corner, the rollback adds the post, and the apply, made before the
+pack declared the corner, masked neither and wrote the block over no block of its own.
+
+A check compares under the receipt's masks (`R-CHECK-51`), so after a request that writes a stair
+over the same block it also compares the shape of every stair of that block in the receipt. The
+comparisons the Engine makes before it sends a request, of the cells a plan confirms and of the
+supports of earlier stages, use the packs' masks, since they write nothing.
+
+The limit of the rule: a request that writes a stair over the same block and, in an earlier unit or
+an earlier stage, changes the shape of another stair of that block by writing beside it fails with
+`EXPECTATION_FAILED` when it reaches that stair, and the mod restores what it wrote. A ring of
+eight stairs written upside down over itself is such a request. So is a rollback that takes down a
+corner and turns a stair of the same block back. Removing the limit needs the mod to work out the
+cells it writes, which this rule does not ask for.
+
 ## The vanilla pack
 
 The pack's source lists every block with the properties and values of a stair as `stairs`, and the
-generator fails when the registry dump has one that is missing. A stair's mask lists `shape`. Each
-rule for a side of a wall has `covered` `tall`.
+generator fails when the registry dump has one that is missing. A stair's mask lists `shape`, which
+a request leaves out when it writes that stair's block over itself (`R-NEAR-17`). Each rule for a
+side of a wall has `covered` `tall`.
 
 The pack does not describe rails, redstone wire, tripwire, mushroom blocks and stems, chorus
 plants, glow lichen, sculk veins, vines or fire. A design that uses one writes its sides or shape
@@ -152,6 +195,9 @@ The implementation adds the cases below and names here the requirement each one 
 | `plan` | `planned-beside-undescribed` | An undescribed block in the snapshot beside a planned fence | `R-NEAR-15` |
 | `kits` | `undescribed`, `written-state` | A kit with an undescribed fence, stair and rail, and the same kit with their properties written out | `R-NEAR-10`, `R-NEAR-12`, `R-NEAR-13` |
 | `kits` | `no-families` | A kit read with a registry and no families | `R-NEAR-13` |
+| `plan-directory` | `turned-stairs` | A plan that writes one stair over another and builds a corner on air | `R-NEAR-17` |
+| `apply` | `applied-turned-stairs` | The apply of that plan, whose mask for the stair lists no shape | `R-NEAR-17` |
+| `rollback` | `live-rolled-back-turned-stairs` | A live rollback that leaves the turned stair, whose mask lists the shape again | `R-NEAR-17` |
 
 The expected states of the corner and wall cases are worked out from `R-NEAR-2` and `R-NEAR-6` and
 from the game's `WallBlock` and `StairBlock` of 1.20.1, not copied from a plan.

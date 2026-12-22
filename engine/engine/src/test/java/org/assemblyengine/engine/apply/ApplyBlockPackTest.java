@@ -13,11 +13,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.command.ApplyMode;
 import org.assemblyengine.engine.command.ApplyOutcome;
+import org.assemblyengine.sync.protocol.ChunkPos;
+import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.Parsed;
 import org.assemblyengine.sync.protocol.Progress;
+import org.assemblyengine.sync.protocol.Registry;
+import org.assemblyengine.sync.protocol.Snapshot;
+import org.assemblyengine.sync.protocol.SnapshotChunk;
 import org.assemblyengine.sync.protocol.TransactionRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -89,6 +95,61 @@ class ApplyBlockPackTest {
               "minecraft:oak_fence",
               new Mask(List.of("east", "north", "south", "west"), List.of(), List.of())),
           sentMasks(sandbox));
+    }
+  }
+
+  private static final Path VANILLA = Path.of("..", "packs", "vanilla-1.20.1");
+
+  // Locks the checked-in vanilla pack, plans a floor of oak stairs facing east over stairs facing
+  // north, and returns the plan's id.
+  private String planTurnedStairs() throws IOException {
+    byte[] jar = Files.readAllBytes(VANILLA.resolve("vanilla-1.20.1.jar"));
+    Fingerprint fingerprint = Fingerprint.of(jar);
+    Path held = site.resolve(".ae/components/" + fingerprint.digits() + ".jar");
+    Files.createDirectories(held.getParent());
+    Files.write(held, jar);
+    files.write(
+        "ae.lock",
+        "{\"components\":{\"vanilla_1_20_1\":\"" + fingerprint.text() + "\"},\"libraries\":{}}");
+
+    var dump = Registry.read(Files.readAllBytes(VANILLA.resolve("registry-1.20.1.json")));
+    var stairs = ((Parsed.Accepted<Registry>) dump).value().blocks().get("minecraft:oak_stairs");
+    var before =
+        new Content.Plain(
+            "minecraft:oak_stairs",
+            Map.of(
+                "facing", "north", "half", "bottom", "shape", "straight", "waterlogged", "false"));
+    var chunk =
+        new SnapshotChunk.Ok(
+            new ChunkPos(0, 0), List.of(before), List.of(new SnapshotChunk.Run(0, 256 * 16)));
+    files.write(
+        "floor.ae",
+        ApplyPlans.FLOOR.replace(
+            "\"BLOCK\"", "\"minecraft:oak_stairs\"\n  properties = { facing = east }"));
+
+    return plans.publish(
+        new Snapshot(
+            "minecraft:overworld", 1728000, 0, 16, new Snapshot.Area(0, 0, 1, 1), List.of(chunk)),
+        Map.of("minecraft:oak_stairs", stairs));
+  }
+
+  @Test
+  void leavesTheShapeOutOfTheMaskOfAStairThatTheRequestWritesOverItself() throws IOException {
+    planId = planTurnedStairs();
+
+    try (var sandbox = new ScriptedMod();
+        var live = new ScriptedMod()) {
+      servers.agreeing(
+          plans.registry,
+          sandbox,
+          live,
+          state(planId + ":" + id(1), 2, 202, 2, new Progress.Done(2)));
+
+      assertInstanceOf(ApplyOutcome.Applied.class, apply(site, planId, "sandbox", ApplyMode.APPLY));
+
+      Map<String, Mask> masks = sentMasks(sandbox);
+      assertEquals(List.of(), masks.get("minecraft:oak_stairs").properties());
+      assertEquals(List.of("shape"), masks.get("minecraft:birch_stairs").properties());
     }
   }
 

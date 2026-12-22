@@ -608,7 +608,7 @@ public final class Applier {
       throws EngineIoException {
     ReceiptStore store = held.store();
     PlanReading.Request request = transaction.request();
-    Map<String, Mask> masks = Fidelity.masks(run.families());
+    Map<String, Mask> masks = Fidelity.masks(run.families(), request.cells().units());
     ReceiptStore.RequestBuilder builder =
         id ->
             new TransactionRequest(

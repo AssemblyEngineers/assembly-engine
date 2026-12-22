@@ -1,0 +1,5 @@
+valid
+An oak stair written over one that stands, facing another way, and two stairs built as a corner
+on air. Each element writes the facing of its stair and no shape. Every file is already in
+canonical form, so formatting leaves it unchanged. Verifies `R-LANG-12`, `R-LANG-22`,
+`R-LANG-24`.

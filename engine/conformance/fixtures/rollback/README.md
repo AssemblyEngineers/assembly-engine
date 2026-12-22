@@ -103,7 +103,9 @@ rollback leaves the settled store and index. For a completed rollback, the new r
 `rolled_back`.
 
 Compare the request's expiry with the selected server's info plus 600 ticks. Its masks
-include the post property declared by each applicable family (`R-ROLLBACK-160`). A pack
+include the post property declared by each applicable family (`R-ROLLBACK-160`), and the corner
+property of a family that the rollback writes over no block of its own, though the apply's mask
+left it out (`R-NEAR-17`). A pack
 read refusal precedes the sandbox's first request (`R-ROLLBACK-161`). A submission
 refused under `R-SYNC-31` or with `key_used` leaves a failed receipt. A refusal such as
 `refused-fault` leaves it prepared (`R-ROLLBACK-14`).
@@ -111,8 +113,11 @@ refused under `R-SYNC-31` or with `key_used` leaves a failed receipt. A refusal 
 For `--stage`, start with the last done stage for the named plan and server. Use each
 stage's info reply and apply its receipt and index changes before considering the
 previous stage. For a live rollback, derive the decision from the case's site
-(`R-ROLLBACK-202`, `R-ROLLBACK-203`) and compare `live-snapshot` cells under the
-request masks. The changed cells and `support_removed` failures determine `left`.
+(`R-ROLLBACK-202`, `R-ROLLBACK-203`) and compare `live-snapshot` cells under the apply's
+masks with the post properties added. A corner property that the request adds for the cells
+it then sends plays no part in which cells changed (`R-NEAR-17`), so a stair whose shape differs
+from what an apply without that mask wrote is changed. The changed cells and `support_removed`
+failures determine `left`.
 Use the info taken after the reads for expiry and compare the recorded review bytes
 with `review.json`.
 
@@ -197,6 +202,7 @@ with `review.json`.
 | `refused-other-server-broken-lock` | `R-ROLLBACK-26`, `R-ROLLBACK-161`, `R-ROLLBACK-202` | The same broken `ae.lock` with a server that is not marked as a sandbox and is not the receipt's: the refusal of `R-ROLLBACK-202` comes first, so the rollback is `AE6009` `other_server` and the block pack data is never read |
 | `live-rolled-back` | `R-ROLLBACK-12`, `R-ROLLBACK-203`, `R-ROLLBACK-204`, `R-ROLLBACK-207`, `R-ROLLBACK-210`, `R-ROLLBACK-212` | The live apply of `adopt-partly-in-place` rolled back on its server, with no file of the plan in the site but the render the record names: every cell holds what the apply wrote, so nothing is left, and the store is the receipt fixture `live-rolled-back` |
 | `live-rolled-back-post` | `R-ROLLBACK-160`, `R-ROLLBACK-207`, `R-ROLLBACK-212` | A wall whose post `up` the game settled since the apply is no changed cell, since the rollback judges a cell under its own masks, which add the post: nothing is left and the cell goes back; the store is the receipt fixture `live-rolled-back-vanilla-walls-unset` |
+| `live-rolled-back-turned-stairs` | `R-NEAR-17`, `R-ROLLBACK-160`, `R-ROLLBACK-207`, `R-ROLLBACK-212` | The live apply of `turned-stairs` with stone where the turned stair stood: that cell is left, the two stairs of the corner go back, and the rollback's mask for the stair lists `shape`, which the apply's does not, since neither cell it sends writes a block over the same block. The store is the receipt fixture `live-rolled-back-turned-stairs` |
 | `live-rolled-back-left-json` | `R-ROLLBACK-18`, `R-ROLLBACK-207`, `R-ROLLBACK-208` | A player changed one cell: it stays, the others go back, and `finished` holds `left` and counts the two cells sent; the store is the receipt fixture `live-rolled-back-left` |
 | `live-rolled-back-all-left` | `R-ROLLBACK-209`, `R-ROLLBACK-213` | A player changed every cell: the rollback receipt has no request and no submission is sent, the apply receipt is still rolled back and unmerged, and each cell has a line; the store is the receipt fixture `live-rolled-back-all-left` |
 | `live-rolled-back-support` | `R-ROLLBACK-13`, `R-ROLLBACK-208`, `R-ROLLBACK-211` | The mod fails the first receipt with `support_removed`, naming a torch beside a cell of the request: the next receipt leaves that cell, cause `support`, and is done; the store is the receipt fixture `live-rolled-back-support` |

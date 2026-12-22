@@ -5,51 +5,71 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.assemblyengine.sync.protocol.Mask;
 import org.junit.jupiter.api.Test;
 
 /// Pins what a reader holds a rollback request's masks to when it has no block pack data: the masks
-/// of the request it undoes, each with at most one property added after its own.
+/// of the request it undoes, each with at most one property added after its own, and at most two
+/// for a block that the apply writes over itself and the rollback does not.
 class RollbackRequestTest {
   private static final Mask WALL =
       new Mask(List.of("east", "north", "south", "west"), List.of(), List.of());
   private static final Mask WALL_WITH_POST =
       new Mask(List.of("east", "north", "south", "west", "up"), List.of(), List.of());
+  private static final Mask WALL_WITH_TWO =
+      new Mask(
+          List.of("east", "north", "south", "west", "up", "waterlogged"), List.of(), List.of());
   private static final Mask CHEST = new Mask(List.of(), List.of(List.of("Items")), List.of());
 
   private static Map<String, Mask> masks(Mask wall) {
     return Map.of("minecraft:cobblestone_wall", wall, "minecraft:chest", CHEST);
   }
 
+  private static boolean follows(Map<String, Mask> rollback, Map<String, Mask> applied) {
+    return RollbackRequest.follow(rollback, applied, Set.of());
+  }
+
   @Test
   void acceptsTheMasksOfTheNamedRequest() {
-    assertTrue(RollbackRequest.follow(masks(WALL), masks(WALL)));
+    assertTrue(follows(masks(WALL), masks(WALL)));
   }
 
   @Test
   void acceptsAMaskThatAddsOnePropertyAfterTheOnesTheNamedMaskHas() {
-    assertTrue(RollbackRequest.follow(masks(WALL_WITH_POST), masks(WALL)));
+    assertTrue(follows(masks(WALL_WITH_POST), masks(WALL)));
   }
 
   @Test
   void refusesAMaskThatTakesAPropertyAway() {
-    assertFalse(RollbackRequest.follow(masks(WALL), masks(WALL_WITH_POST)));
+    assertFalse(follows(masks(WALL), masks(WALL_WITH_POST)));
   }
 
   @Test
   void refusesAMaskThatAddsTwoProperties() {
-    var two =
-        new Mask(
-            List.of("east", "north", "south", "west", "up", "waterlogged"), List.of(), List.of());
+    assertFalse(follows(masks(WALL_WITH_TWO), masks(WALL)));
+  }
 
-    assertFalse(RollbackRequest.follow(masks(two), masks(WALL)));
+  @Test
+  void acceptsTwoAddedPropertiesOnlyForABlockTheRollbackNoLongerWritesOverItself() {
+    var three =
+        new Mask(
+            List.of("east", "north", "south", "west", "up", "waterlogged", "shape"),
+            List.of(),
+            List.of());
+    Set<String> reopened = Set.of("minecraft:cobblestone_wall");
+
+    assertTrue(RollbackRequest.follow(masks(WALL_WITH_TWO), masks(WALL), reopened));
+    assertFalse(RollbackRequest.follow(masks(three), masks(WALL), reopened));
+    assertFalse(
+        RollbackRequest.follow(masks(WALL_WITH_TWO), masks(WALL), Set.of("minecraft:chest")));
   }
 
   @Test
   void refusesAMaskThatAddsAPropertyBeforeTheOnesTheNamedMaskHas() {
     var before = new Mask(List.of("up", "east", "north", "south", "west"), List.of(), List.of());
 
-    assertFalse(RollbackRequest.follow(masks(before), masks(WALL)));
+    assertFalse(follows(masks(before), masks(WALL)));
   }
 
   @Test
@@ -58,15 +78,15 @@ class RollbackRequestTest {
     var transitions =
         new Mask(WALL_WITH_POST.properties(), List.of(), List.of("minecraft:cobblestone_wall"));
 
-    assertFalse(RollbackRequest.follow(masks(fields), masks(WALL)));
-    assertFalse(RollbackRequest.follow(masks(transitions), masks(WALL)));
+    assertFalse(follows(masks(fields), masks(WALL)));
+    assertFalse(follows(masks(transitions), masks(WALL)));
   }
 
   @Test
   void refusesMasksForOtherBlocksThanTheNamedRequestHas() {
-    assertFalse(RollbackRequest.follow(Map.of("minecraft:cobblestone_wall", WALL), masks(WALL)));
+    assertFalse(follows(Map.of("minecraft:cobblestone_wall", WALL), masks(WALL)));
     assertFalse(
-        RollbackRequest.follow(
+        follows(
             Map.of("minecraft:cobblestone_wall", WALL, "minecraft:torch", WALL),
             Map.of("minecraft:cobblestone_wall", WALL)));
   }
