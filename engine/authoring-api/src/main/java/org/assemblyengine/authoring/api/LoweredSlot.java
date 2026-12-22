@@ -4,8 +4,10 @@ import java.util.List;
 
 /// The points of one slot, where a plan stamps the parts of an element bound to it.
 ///
-/// @param outside whether a point lies outside the site, which leaves the slot with no points. A
-///   plan refuses a part element bound to it and keeps the sweep.
+/// @param outside whether a plan refuses a part element bound to the slot because the slot leaves
+///   the site, which leaves it with no points. The sweep itself stands. On a walked path a point
+///   has to lie outside. On a segmented path, or for a slot that follows a section, any cell the
+///   slot passes does, even one between two points.
 /// @param points the points in the order of the sweep's path
 /// @since 0.2.4
 public record LoweredSlot(boolean outside, List<SlotPoint> points) {

@@ -21,9 +21,10 @@ solver in the worker and compares its answer with the plan's cell files.
   come in order by y, then z, then x.
 - `R-FORMS-3`: Each slot of a sweep has its points in the order of its path, each a position and the
   side it faces. They are the points at which a plan stamps a part element bound to the slot, with
-  its east turned to that side. When a point lies outside the site the slot is marked `outside` and
-  has no points. A part element bound to it would be refused with `outside_bounds`, and the sweep
-  itself stands.
+  its east turned to that side. A slot is marked `outside` and has no points when a plan would
+  refuse a part element bound to it with `outside_bounds`, and the sweep itself stands. On a walked
+  path that is when a point lies outside the site. On a segmented path, and for a slot that follows
+  a section, it is when any cell the slot passes does, even one between two points.
 - `R-FORMS-4`: A refusal holds the causes a plan's finding would name, in the order a plan gives
   them, and no cells. The first group of this list that has a cause is the refusal:
   1. The first rule of `AE3003` the forms break as a lowerer's answer: `foreign_role`,
@@ -58,8 +59,9 @@ solver in the worker and compares its answer with the plan's cell files.
 ## What a saved solve records
 
 - `R-FORMS-12`: The solved context holds `loweredBlocks`. It is an object with a member for each
-  block a part of the forms names, and for `minecraft:air` when the forms hold a `Clear`. The value
-  is a fingerprint of what lowering reads of the block, or null when the registry does not list it.
+  block id a part of the forms names, and for `minecraft:air` when the forms hold a `Clear`. A name
+  that is no block id is left out, since no registry lists one. The value is a fingerprint of what
+  lowering reads of the block, or null when the registry does not list it.
   It is null as a whole when there was no registry, and true when the calls named no block. A saved
   solve is stale when any of these changes. A solver that catches a refusal or an exception still
   has the read recorded.
@@ -78,6 +80,7 @@ Each line of `cases.jsonl` is a case. All of them use one registry and one kind.
 | `minecraft:oak_stairs` | `facing`: north, east, south, west. `half`: bottom, top |
 | `fixture:lever` | `side`: north, east, which no rule turns |
 | `minecraft:chest` | None. It has a block entity and no default payload |
+| `fixture:sign` | None. Its default payload holds the string `label` and the integer `lines`, and its design set is `label` alone |
 
 The site's bounds are `[0, 0, 0]` to `[15, 15, 15]`. The kind's component registers the role
 `deck` of class `body`, and the kind declares the integer feature `span`.
@@ -93,6 +96,8 @@ A form is an array of its name and its values:
 | `stamp` | A position, the quarter turns, and offsets, each with its part |
 | `mark` | A name and an anchor: a position, `named` or `ground` |
 | `sweep` | The corners, the radii, sections of `[across, up, part]`, and slots of `[name, across, up, every]` |
+| `keyed` | The corners, and keys of `[station, sections]`, on a segmented path |
+| `braced` | The corners, the sections, and braces of `[from, to, step, every, start, part]`, on a segmented path. A section has its name as a fourth entry, and every slope band of a brace has the one part |
 | `feature` | A name and an integer |
 
 `cells` in the expected result holds `[position, block, properties, tag]`, with a null tag for a

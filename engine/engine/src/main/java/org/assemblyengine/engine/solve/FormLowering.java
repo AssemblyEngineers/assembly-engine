@@ -60,10 +60,14 @@ public interface FormLowering {
   /// The state of one cell and the part that won it, or none for a cell a clear won.
   ///
   /// @param state the block with every property it has
-  /// @param part the part as its form turned it, with only the properties the part sets
+  /// @param part the part as its form turned it, with the properties the part sets and the
+  ///   directional ones a turn read from the registry
   record Cell(BlockState state, Optional<Part> part) {}
 
-  /// The points of a slot, none when one of them lies outside the bounds.
+  /// The points of a slot, none when it is outside.
+  ///
+  /// @param outside whether a plan refuses a part element bound to the slot for leaving the bounds,
+  ///   which a cell the slot passes between two points can cause
   record Slot(boolean outside, List<Point> points) {
     /// Copies the points.
     public Slot {

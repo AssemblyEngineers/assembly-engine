@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,8 +42,11 @@ import org.assemblyengine.extension.api.RoleName;
 import org.assemblyengine.extension.api.Scope;
 import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.Anchor;
+import org.assemblyengine.extension.api.lowering.Brace;
 import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.Key;
 import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.lowering.Place;
 import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.lowering.Slot;
 import org.assemblyengine.extension.api.read.Value;
@@ -64,6 +68,11 @@ class SolverLoweringConformanceTest {
   private static final String KIND = "road";
   private static final String ROLES = "lowering:";
   private static final Box BOUNDS = new Box(new Position(0, 0, 0), new Position(15, 15, 15));
+  private static final String SIGN = "fixture:sign";
+
+  // {label: "", lines: 2}
+  private static final String SIGN_PAYLOAD = "CgAACAAFbGFiZWwAAAMABWxpbmVzAAAAAgA=";
+
   private static final Map<String, Class<? extends RuntimeException>> EXCEPTIONS =
       Map.of("IllegalArgumentException", IllegalArgumentException.class);
 
@@ -176,6 +185,9 @@ class SolverLoweringConformanceTest {
           new Form.Feature(
               new Name(text(values.get(1))), new Value.OfInteger(integer(values.get(2))));
       case "sweep" -> sweep(values);
+      case "keyed" -> varying(values.get(1), List.of(), keys(values.get(2)), List.of());
+      case "braced" ->
+          varying(values.get(1), sections(values.get(2)), List.of(), braces(values.get(3)));
       case "columns" -> new Form.Columns(box(values.get(1)), part(values.get(2)), List.of());
       case "removal" -> new Form.Removal(box(values.get(1)), List.of("minecraft:stone"));
       case "guarded" ->
@@ -186,18 +198,8 @@ class SolverLoweringConformanceTest {
   }
 
   private static Form.Sweep sweep(List<JsonValue> values) {
-    List<Anchor> path =
-        array(values.get(1)).stream()
-            .<Anchor>map(corner -> new Anchor.At(position(corner)))
-            .toList();
     List<Long> radii =
         array(values.get(2)).stream().map(SolverLoweringConformanceTest::integer).toList();
-    List<Section> profile =
-        array(values.get(3)).stream()
-            .map(SolverInputSites::array)
-            .map(section ->
-                new Section(integer(section.get(0)), integer(section.get(1)), part(section.get(2))))
-            .toList();
     List<Slot> slots =
         array(values.get(4)).stream()
             .map(SolverInputSites::array)
@@ -208,7 +210,58 @@ class SolverLoweringConformanceTest {
                     integer(slot.get(2)),
                     integer(slot.get(3))))
             .toList();
-    return new Form.Sweep(path, radii, profile, slots);
+    return new Form.Sweep(path(values.get(1)), radii, sections(values.get(3)), slots);
+  }
+
+  /// A segmented sweep whose profile varies along its path.
+  private static Form.Sweep varying(
+      JsonValue corners, List<Section> profile, List<Key> keys, List<Brace> braces) {
+    List<Anchor> path = path(corners);
+    return new Form.Sweep(
+        path,
+        Collections.nCopies(path.size(), 0L),
+        org.assemblyengine.extension.api.space.Path.Laying.SEGMENTED,
+        profile,
+        List.of(),
+        keys,
+        braces);
+  }
+
+  private static List<Anchor> path(JsonValue corners) {
+    return array(corners).stream().<Anchor>map(corner -> new Anchor.At(position(corner))).toList();
+  }
+
+  private static List<Section> sections(JsonValue rows) {
+    return array(rows).stream()
+        .map(SolverInputSites::array)
+        .map(section -> {
+          long up = integer(section.get(1));
+          Optional<Name> name =
+              section.size() > 3 ? Optional.of(new Name(text(section.get(3)))) : Optional.empty();
+          return new Section(integer(section.get(0)), up, up, part(section.get(2)), name);
+        })
+        .toList();
+  }
+
+  private static List<Key> keys(JsonValue rows) {
+    return array(rows).stream()
+        .map(SolverInputSites::array)
+        .map(key -> new Key(new Place.Station(integer(key.get(0))), sections(key.get(1))))
+        .toList();
+  }
+
+  private static List<Brace> braces(JsonValue rows) {
+    return array(rows).stream()
+        .map(SolverInputSites::array)
+        .map(brace ->
+            new Brace(
+                new Brace.End(new Name(text(brace.get(0)))),
+                new Brace.End(new Name(text(brace.get(1)))),
+                integer(brace.get(2)),
+                integer(brace.get(3)),
+                integer(brace.get(4)),
+                new Brace.Parts(part(brace.get(5)))))
+        .toList();
   }
 
   private static Anchor anchor(JsonValue value) {
@@ -268,7 +321,11 @@ class SolverLoweringConformanceTest {
             List.of(),
             new Lowers.Forms(_ -> List.of()),
             roles);
-    return new SolverLowering(registry(), List.of(kind), Map.of(), Map.of());
+    return new SolverLowering(
+        registry(),
+        List.of(kind),
+        Map.of(SIGN, SIGN_PAYLOAD),
+        Map.of(SIGN, List.of(List.of("label"))));
   }
 
   private static Registry registry() {
@@ -277,6 +334,7 @@ class SolverLoweringConformanceTest {
     blocks.put("minecraft:air", RegistryFixtures.family(none));
     blocks.put("minecraft:stone", RegistryFixtures.family(none));
     blocks.put("minecraft:chest", RegistryFixtures.family(none, RegistryFixtures.blockEntity()));
+    blocks.put(SIGN, RegistryFixtures.family(none, RegistryFixtures.blockEntity()));
     blocks.put(
         "minecraft:oak_stairs",
         RegistryFixtures.family(
