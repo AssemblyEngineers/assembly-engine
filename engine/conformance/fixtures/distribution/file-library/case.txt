@@ -1,0 +1,1 @@
+A jar given with --file brings its library as one from the index does. Verifies R-DIST-44, R-DIST-49.

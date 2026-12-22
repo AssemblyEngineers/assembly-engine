@@ -33,7 +33,9 @@ import org.assemblyengine.engine.schema.Tree;
 /// A locked library's directory, checked in the step of the component load that precedes any class
 /// loading and stopping at the first rule it breaks. The rules, in the order they are checked: the
 /// directory exists, holds only regular files, has the fingerprint the lock names, holds a
-/// `library.json`, which is valid and lists only locked components.
+/// `library.json`, which is valid and lists only locked components. A library that a jar carries
+/// and that is not stored yet keeps the same rules over the bytes in the jar, apart from the two
+/// that only a directory can break.
 final class Library {
   private static final String LIBRARY_FILE = "library.json";
   private static final String USES = "uses";
@@ -78,6 +80,29 @@ final class Library {
     }
   }
 
+  /// Checks a locked library that a jar carries. A directory that is at its place is judged as it
+  /// is, whatever the jar holds, and one that is not there yet is judged from the carried files.
+  ///
+  /// @throws EngineIoException when reading the directory fails
+  static Reading<Kept> check(
+      Path site, Fingerprint fingerprint, Set<String> locked, CarriedLibrary carried)
+      throws EngineIoException {
+    if (Files.isDirectory(site.resolve(LockedLibraries.path(fingerprint)))) {
+      return check(site, fingerprint, locked);
+    }
+
+    var manifest = new TreeMap<String, Fingerprint>(CodePointOrder.INSTANCE);
+    carried.files().forEach((path, bytes) -> manifest.put(path, Fingerprint.of(bytes)));
+    try {
+      requireLibrary(manifest, fingerprint);
+      byte[] descriptor = ComponentRegistry.known(carried.files(), LIBRARY_FILE);
+      String path = LockedLibraries.path(fingerprint) + "/" + LIBRARY_FILE;
+      return new Reading.Accepted<>(declared(manifest, descriptor, locked, path));
+    } catch (Abort abort) {
+      return new Reading.Refused<>(abort.refusal());
+    }
+  }
+
   /// Rechecks a retained library against its locked directory fingerprint without file access.
   static Optional<List<String>> restore(
       Fingerprint fingerprint, EditorResult.LibraryCapture capture, Set<String> locked) {
@@ -102,6 +127,7 @@ final class Library {
       Path site, Fingerprint fingerprint, Set<String> locked, DescriptorReader reader)
       throws EngineIoException {
     SortedMap<String, Fingerprint> manifest = files(site, fingerprint);
+    requireLibrary(manifest, fingerprint);
 
     String path = LockedLibraries.path(fingerprint) + "/" + LIBRARY_FILE;
     byte[] bytes;
@@ -111,6 +137,24 @@ final class Library {
       throw new EngineIoException(path, "reading the library", e);
     }
 
+    return declared(manifest, bytes, locked, path);
+  }
+
+  /// The rules the manifest of a library keeps before its `library.json` is read: it has the
+  /// fingerprint the lock names, and then it lists a `library.json`.
+  private static void requireLibrary(
+      SortedMap<String, Fingerprint> manifest, Fingerprint fingerprint) {
+    if (!fingerprint(manifest).equals(fingerprint)) {
+      throw Abort.because(Cause.FINGERPRINT_MISMATCH);
+    }
+    if (!manifest.containsKey(LIBRARY_FILE)) {
+      throw Abort.because(Cause.NO_LIBRARY_FILE);
+    }
+  }
+
+  /// Checks the bytes of a `library.json` against its manifest, its schema and the lock.
+  private static Kept declared(
+      SortedMap<String, Fingerprint> manifest, byte[] bytes, Set<String> locked, String path) {
     if (!Fingerprint.of(bytes).equals(manifest.get(LIBRARY_FILE))) {
       throw Abort.because(Cause.FINGERPRINT_MISMATCH);
     }
@@ -142,7 +186,8 @@ final class Library {
     return List.copyOf(uses);
   }
 
-  /// The cause of the first rule a locked library's files break, or empty when they keep them all.
+  /// The fingerprint of each file of a library's directory by its path, once the directory is there
+  /// and holds nothing but files and directories.
   private static SortedMap<String, Fingerprint> files(Path site, Fingerprint fingerprint)
       throws EngineIoException {
     String path = LockedLibraries.path(fingerprint);
@@ -180,18 +225,12 @@ final class Library {
     if (other[0]) {
       throw Abort.because(Cause.NOT_A_FILE);
     }
-    if (!fingerprint(files).equals(fingerprint)) {
-      throw Abort.because(Cause.FINGERPRINT_MISMATCH);
-    }
-    if (!Files.isRegularFile(directory.resolve(LIBRARY_FILE), LinkOption.NOFOLLOW_LINKS)) {
-      throw Abort.because(Cause.NO_LIBRARY_FILE);
-    }
     return files;
   }
 
   /// The fingerprint of a library from the fingerprint of each of its files, by path in code point
   /// order.
-  private static Fingerprint fingerprint(SortedMap<String, Fingerprint> files) {
+  static Fingerprint fingerprint(SortedMap<String, Fingerprint> files) {
     var pairs = new ArrayList<JsonValue>(files.size());
     files.forEach((path, file) ->
         pairs.add(new JsonArray(List.of(new JsonString(path), new JsonString(file.text())))));

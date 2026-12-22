@@ -2,7 +2,7 @@
 
 These conformance fixtures cover `ae component add`. A case gives the command line, the site it runs in, the files a fake host serves, its requests, standard output, standard error, exit status, finding lines and the files it writes. Every file here is exact bytes, so `.gitattributes` turns off line-ending conversion for the directory.
 
-`engine/tools/DistributionFixtures.java` specifies the case files and signatures. The test build materializes the jars from the component jars of `transitive-requires` and the two block packs of `block-packs/shared-family`. Each sound copy has the zip file comment `assembly engine distribution fixture`. The corruption cases keep the changes their rows specify, including wrong lengths, flipped bytes and bytes that are not a zip file. The index, signatures, locks and expected outputs retain their literal byte assertions.
+`engine/tools/DistributionFixtures.java` specifies the case files and signatures. The test build materializes the jars from the component jars of `transitive-requires` and the two block packs of `block-packs/shared-family`. Each sound copy has the zip file comment `assembly engine distribution fixture`. The jars of `fixture.kit` and `fixture.twin`, which carry libraries, are built from the files of `engine/conformance/jar-inputs/distribution/libraries/` by the recipes of `engine/conformance/jars.json`, each with that comment followed by its own name. The corruption cases keep the changes their rows specify, including wrong lengths, flipped bytes and bytes that are not a zip file. The index, signatures, locks and expected outputs retain their literal byte assertions.
 
 ## Keys
 
@@ -35,14 +35,37 @@ Every directory but `base` is a case. A case is a directory holding:
 | `findings.txt` | For a case that prints finding lines or a usage error, the findings in order: code, cause, path or `-`, line:column or `-` |
 | `written.txt` | The files the run creates or replaces, in the order it writes them; absent when the run writes nothing |
 | `lock.txt` | The bytes of `ae.lock` after the run; present exactly when `ae.lock` is in `written.txt` |
+| `libraries/` | The bytes of each file of a library in `written.txt`, at its path below `.ae/`; absent when the run stores none |
 
 A conformance test starts a fake host on a free port of 127.0.0.1 for each case, serving `base/served/` with the case's changes, runs the command in a copy of `base/site/` with the case's `site/` laid over it, and compares everything above. Where a file holds `{port}`, the test writes the fake host's port, `{closed}` is a port nothing listens on, and `{config}` is the absolute path of a directory outside the copy that holds `base/config/` with the case's `config/` laid over it. A case that writes a jar has the bytes of the jar among the files it was served or given, found by the digest in `written.txt`.
 
-The test compares the whole site before and after the run. A file `written.txt` names counts as named, and so does each directory that holds one, such as `.ae/` and `.ae/components/`. A file or directory the run leaves behind that is not named fails the case, a refused or failed run included, with one exception: `.ae/components.lock`, the lock file of a run, may stay, and so may the `.ae/` directory that holds it. A refused or failed run leaves the site as it began, except that a jar whose bytes have the fingerprint of its path may remain.
+The test compares the whole site before and after the run. A file `written.txt` names counts as named, and so does each directory that holds one, such as `.ae/` and `.ae/components/`. A file or directory the run leaves behind that is not named fails the case, a refused or failed run included, with one exception: `.ae/components.lock`, the lock file of a run, may stay, and so may the `.ae/` directory that holds it. A refused or failed run leaves the site as it began, except that a jar whose bytes have the fingerprint of its path may remain, and so may a library's directory whose files have the fingerprint of its path.
 
 Only the requests are compared, not the order in which the host's answers arrive. The fake host answers 404 for a path it does not serve. The two cases of `hangs.txt` need the run to give up on a read that brings no byte, with a limit of 120 seconds, so a test of an implementation may shorten that limit through a hook of its own for them. The connect limit of 30 seconds has no case, since a fake host on the loopback cannot refuse to complete a connection.
 
-Durability of the jars and of `ae.lock` before the rename is held by the implementation's own test, since a finished run leaves no trace of it.
+Durability of the jars, of the libraries and of `ae.lock` before the rename is held by the implementation's own test, since a finished run leaves no trace of it. So is a library's directory that holds something that is not a file, which the fixtures cannot hold.
+
+## Carried libraries
+
+A component can carry one library: the kits, defaults and other design files that go with its kinds. These rules say how a jar holds it and what a run does with it. "The run is refused" means what it means everywhere here: the findings are printed, the exit status is 1 and nothing is stored or locked.
+
+`R-DIST-42`. The library of a jar is its entries under `META-INF/assembly/library/` that are not directories, each at the rest of its name as its path. A jar with no such entry carries no library. `component.json` has no member for it. A component that carries a library declares extension API 0.5.24 or later, so that an older engine names the level it needs instead of a part it does not know.
+
+`R-DIST-43`. The path of a carried file is one or more segments joined by `/`, each one or more groups of lowercase letters, digits, `_` and `-` joined by single dots, and no path is a directory of another. An entry that breaks this rule is no library file, so the registry refuses the jar with `AE8021 undeclared_part`, in a load as in a run. The paths then name the same files on every file system, and none leaves the library's directory.
+
+`R-DIST-44`. A run that adds a component whose jar carries a library locks the library in `libraries` under the component's id, by the fingerprint the registry gives a directory with those files, and stores the files in `.ae/libraries/<digest>/`. This holds for each component a run adds, a required one included, and for both forms of the command.
+
+`R-DIST-45`. The registry's check of the new lock covers the carried libraries with the rules of a locked library, over the bytes in the jars, before anything is stored. A library with no `library.json`, one whose `library.json` is not valid and one that uses a component the new lock does not lock are refused as `AE8007` with the library's directory as the place, although that directory is not there yet.
+
+`R-DIST-46`. A run never changes an entry of `libraries` that the lock has. When the lock locks another library under the id of a component whose jar carries one, the run is refused as `AE8020 library_locked`, named by the component. So is a run that adds a component the lock does not name, whose jar carries no library, while the lock locks a library under its id. To change the version of a component, its author removes both entries and adds the component again. The check comes as soon as the jar is checked and before the components it requires are looked up.
+
+`R-DIST-47`. A library's directory that is already in the site is kept as it is. When its files do not have the library's fingerprint, or it holds something that is not a file, the run is refused with the `AE8007` finding a load gives that directory, even when a load of the site as it was gives the same finding. The edits in it are the author's to keep or to remove. A directory that is missing is stored again.
+
+`R-DIST-48`. A component is unchanged when the lock names it with the fingerprint chosen, the site holds its jar, and, when the jar carries a library, the lock names that library under the component's id and the site holds its directory. Otherwise the run stores what is missing and meets the component as added. So a component that an earlier engine added with no library gets it from a second run, with no jar fetched when the site holds the jar.
+
+`R-DIST-49`. A run writes the jars first, then each library in the order its component was met, its files in code point order of their paths, and `ae.lock` last. A library's directory is made whole and durable under a temporary name and then moved into place, so a stop never leaves part of one. Two components that carry the same files share one directory, which is stored once. A refused or failed run may leave a library's directory whose files have the fingerprint of its path, as it may leave a jar.
+
+`R-DIST-50`. The output does not change: a component that brought a library is one `added` line or one member of `added`, with the fingerprint of its jar.
 
 ## Cases
 
@@ -161,3 +184,28 @@ Durability of the jars and of `ae.lock` before the rename is held by the impleme
 | `file-conflict` | `R-DIST-25`, `R-DIST-34` | Two jars of one component with different bytes: the second is refused as locked. |
 | `file-json` | `R-DIST-36` | A jar from disk as a JSON stream: started lists the files as written. |
 | `refused-json` | `R-DIST-36`, `R-DIST-38` | A refusal as a JSON stream: started with the id, then refused with the finding, which has no place. |
+| `add-library` | `R-DIST-42`, `R-DIST-43`, `R-DIST-44`, `R-DIST-49` | The jar of fixture.kit 1.0.0 carries a library of a library.json, a design file and a data file. The lock names it under the component's id and its files are stored in the directory of its fingerprint. |
+| `add-library-json` | `R-DIST-44`, `R-DIST-50` | The same run as a JSON stream: the component that brought a library is one member of added, with the fingerprint of its jar. |
+| `add-library-new-version` | `R-DIST-44`, `R-DIST-46` | The author removed both entries of fixture.kit 1.0.0 and adds 2.0.0, whose library differs. The new library is locked and stored beside the old directory, which stays as it is. |
+| `add-library-required` | `R-DIST-44`, `R-DIST-49` | fixture.twin carries a library and requires fixture.kit, whose highest version carries another. Both are locked and stored, each under its component's id, in the order the components were met. |
+| `add-library-shared` | `R-DIST-44`, `R-DIST-49` | fixture.twin and the fixture.kit it requires carry the same files, so both entries of libraries name one fingerprint and one directory, stored once. |
+| `file-library` | `R-DIST-44`, `R-DIST-49` | A jar given with --file brings its library as one from the index does. |
+| `file-library-shared` | `R-DIST-44`, `R-DIST-49` | Two jars from disk that carry the same files: one directory, named by both entries. |
+| `library-unchanged` | `R-DIST-48` | The lock names the component and its library, and the site holds the jar and the directory: unchanged, with no request for the jar and nothing written. |
+| `library-restore` | `R-DIST-47`, `R-DIST-48` | The site lost the library's directory: it is stored again from the jar the site holds, and the component is met as added. |
+| `library-completed` | `R-DIST-48` | The lock names the component and no library, as an engine that stored none left it. The library comes from the jar the site holds, with no request for it. |
+| `file-library-completed` | `R-DIST-48` | The same completion with the jar given with --file. |
+| `library-bare-unchanged` | `R-DIST-46`, `R-DIST-48` | The named version carries no library and the lock, which names it, has a library the author locked under its id: unchanged, and the library is left alone. |
+| `library-lock-changed` | `R-DIST-41`, `R-DIST-49` | A person edits ae.lock while the jar is downloading. The jar and the library are stored, and may stay, but no ae.lock is written. |
+| `library-entry-left` | `R-DIST-46` | The component's entry is gone but its library's is not, and the version added carries another library: refused, since a run never changes a library the lock names. |
+| `library-entry-left-no-library` | `R-DIST-46` | The same lock, and the version added carries no library: refused, since the library would stay locked as the component's. |
+| `library-hand-locked` | `R-DIST-46` | The author locked a library of their own under the component's id: refused. |
+| `library-locked-component-other` | `R-DIST-46`, `R-DIST-48` | The lock names the component and, under its id, a library that is not the one its jar carries: refused, with no request for the jar the site holds. |
+| `library-locked-before-requirements` | `R-DIST-46` | fixture.twin requires fixture.kit, which this index does not list. The lock has another library under the id of fixture.twin, and that is refused first. |
+| `library-edited` | `R-DIST-47` | The author edited a file of the locked library. The run is refused with the finding a load gives, although the load before the run gave it too, and the edit stays. |
+| `library-edited-unlocked` | `R-DIST-45`, `R-DIST-47` | The directory of the library is there, edited, and the lock names neither the component nor its library. The run is refused and the directory is left as it is. |
+| `library-no-library-file` | `R-DIST-45` | A carried library with no library.json is refused, at the directory it would have. |
+| `library-invalid` | `R-DIST-45` | A carried library whose library.json does not match its schema is refused. |
+| `library-not-locked` | `R-DIST-45` | A carried library that uses a component the new lock does not lock is refused, and nothing is stored. |
+| `library-uppercase-path` | `R-DIST-43` | An entry under META-INF/assembly/library/ with an uppercase letter in its path is no library file, so the jar holds a part no member declares. |
+| `library-nested-path` | `R-DIST-43` | A library entry whose path is a directory of another one's is no library file. |

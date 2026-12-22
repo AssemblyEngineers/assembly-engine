@@ -382,11 +382,23 @@ public final class ComponentRegistry {
 
   /// Reads the block pack data of the site as [#read(Path)] does, with the lock and jars of a
   /// candidate in place of the site's own lock and of the files at the jars' places. A jar the
-  /// candidate does not hold is read from the site, and the libraries are the site's own.
+  /// candidate does not hold is read from the site. The libraries are the site's own, except that
+  /// one a candidate jar carries is judged from the jar while the site has no directory for it.
   ///
   /// @throws EngineIoException when reading a file of the site fails
   public static Outcome<Families> read(Path site, Candidate candidate) throws EngineIoException {
     return read(site, Lock.inspect(candidate.lock()), candidate.jars());
+  }
+
+  /// The library each of the jars in memory carries, by the fingerprint a lock would name it with.
+  private static Map<Fingerprint, CarriedLibrary> carried(Map<Fingerprint, byte[]> staged) {
+    var carried = new LinkedHashMap<Fingerprint, CarriedLibrary>();
+    staged
+        .values()
+        .forEach(jar ->
+            CarriedLibrary.of(jar)
+                .ifPresent(library -> carried.put(library.fingerprint(), library)));
+    return carried;
   }
 
   /// Checks the lock and the jars it names and gives the block pack data, loading no class.
@@ -507,9 +519,16 @@ public final class ComponentRegistry {
 
     ComponentArchives.Checked components =
         ComponentArchives.check(site, lock, staged, findings, mode);
+    Map<Fingerprint, CarriedLibrary> carried = carried(staged);
+    Set<String> ids = lock.components().keySet();
     for (Map.Entry<String, Fingerprint> library : lock.libraries().entrySet()) {
       String path = LockedLibraries.path(library.getValue());
-      switch (Library.check(site, library.getValue(), lock.components().keySet())) {
+      CarriedLibrary memory = carried.get(library.getValue());
+      Reading<Library.Kept> judged =
+          memory == null
+              ? Library.check(site, library.getValue(), ids)
+              : Library.check(site, library.getValue(), ids, memory);
+      switch (judged) {
         case Reading.Refused<Library.Kept> refused ->
             findings.add(
                 new Finding.Named(

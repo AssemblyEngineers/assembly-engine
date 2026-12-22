@@ -1,0 +1,1 @@
+Two jars from disk that carry the same files: one directory, named by both entries. Verifies R-DIST-44, R-DIST-49.

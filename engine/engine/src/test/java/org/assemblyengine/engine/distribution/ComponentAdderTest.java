@@ -13,6 +13,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -22,12 +24,15 @@ import org.assemblyengine.engine.command.ComponentsAdded;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.registry.CarriedLibrary;
+import org.assemblyengine.engine.store.ForcedFileSystem;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /// Pins what a run of `ae component add` does to the site beyond what the conformance cases show:
-/// that a run which adds nothing leaves `ae.lock` as it was whatever its layout, and that a refused
-/// run stores no jar.
+/// that a run which adds nothing leaves `ae.lock` as it was whatever its layout, that a refused run
+/// stores no jar, that a library's directory holding something other than a file is refused, and
+/// that a lock names only what a power loss leaves.
 class ComponentAdderTest {
   private static final Path JARS =
       Path.of(
@@ -41,6 +46,8 @@ class ComponentAdderTest {
   private static final String LEFT =
       "7d2d8994dafc80483d333127de5a7c33d43d0e130c27ef9b4443200e4de907e0";
   private static final String BEDROCK_DIGEST = BEDROCK.substring("sha256:".length());
+  private static final String KIT =
+      "623a265c0782ed66b4c2486913c7e3fc6e5e6dfd27399ba7f40eff86c0bd954c";
 
   @TempDir Path site;
 
@@ -100,6 +107,83 @@ class ComponentAdderTest {
     assertEquals("AE8021", finding.code().text());
     assertEquals(Cause.UNDECLARED_PART, finding.cause());
     assertFalse(Files.exists(site.resolve("ae.lock")));
+  }
+
+  // No fixture can hold a symbolic link. The lock names the library in the first run that is
+  // refused and nothing of the component in the second.
+  @Test
+  void aLibraryDirectoryWithALinkInItIsRefusedWhetherOrNotTheLockNamesIt() throws IOException {
+    give("kit.jar", KIT);
+    assertInstanceOf(Outcome.Done.class, add("kit.jar"));
+    Path library = site.resolve(".ae/libraries/" + kitLibrary().fingerprint().digits());
+    Files.createSymbolicLink(library.resolve("linked.ae"), library.resolve("posts.ae"));
+
+    assertNotAFile(add("kit.jar"));
+
+    Files.delete(site.resolve("ae.lock"));
+    assertNotAFile(add("kit.jar"));
+    assertFalse(Files.exists(site.resolve("ae.lock")));
+    assertTrue(Files.isSymbolicLink(library.resolve("linked.ae")));
+  }
+
+  // Each pass cuts the power one force later than the one before, until a run gets through.
+  @Test
+  void aPowerLossNeverLeavesALockThatNamesWhatTheDiskDidNotKeep() throws IOException {
+    CarriedLibrary library = kitLibrary();
+    String directory = ".ae/libraries/" + library.fingerprint().digits();
+    int cut = 0;
+    for (boolean finished = false; !finished; cut++) {
+      Path run = Files.createDirectory(site.resolve("run" + cut));
+      Files.copy(JARS.resolve(KIT + ".jar"), run.resolve("kit.jar"));
+      var disk = new ForcedFileSystem(run);
+      int boundary = cut;
+      var forces = new AtomicInteger();
+      disk.cutBefore(path -> forces.getAndIncrement() == boundary);
+      try {
+        new ComponentAdder(run, Duration.ofSeconds(1), disk)
+            .add(new ComponentSource.Files(List.of("kit.jar")));
+        finished = true;
+      } catch (ForcedFileSystem.PowerCut stopped) {
+        assertEquals(boundary + 1, forces.get(), stopped.getMessage());
+      }
+
+      Path kept = disk.recoverInto(site.resolve("kept" + cut));
+      boolean locked = Files.exists(kept.resolve("ae.lock"));
+      assertTrue(locked || !finished, "a run that finished kept no lock");
+      if (locked) {
+        assertArrayEquals(
+            Files.readAllBytes(JARS.resolve(KIT + ".jar")),
+            Files.readAllBytes(kept.resolve(".ae/components/" + KIT + ".jar")));
+      }
+      if (locked || Files.exists(kept.resolve(directory))) {
+        assertHolds(library.files(), kept.resolve(directory), "cut before force " + boundary);
+      }
+    }
+    // The jar, the library's files and directories, both directories of the site and the lock.
+    assertTrue(cut > 10, "forces cut: " + cut);
+  }
+
+  private static CarriedLibrary kitLibrary() throws IOException {
+    return CarriedLibrary.of(Files.readAllBytes(JARS.resolve(KIT + ".jar"))).orElseThrow();
+  }
+
+  private static void assertHolds(Map<String, byte[]> files, Path directory, String when)
+      throws IOException {
+    for (Map.Entry<String, byte[]> file : files.entrySet()) {
+      Path held = directory.resolve(file.getKey());
+      assertTrue(Files.isRegularFile(held), when + ": " + file.getKey() + " is missing");
+      assertArrayEquals(file.getValue(), Files.readAllBytes(held), when + ": " + file.getKey());
+    }
+    try (Stream<Path> walk = Files.walk(directory)) {
+      assertEquals(files.size(), walk.filter(Files::isRegularFile).count(), when);
+    }
+  }
+
+  private static void assertNotAFile(Outcome<ComponentsAdded> outcome) {
+    var refused = assertInstanceOf(Outcome.Refused.class, outcome);
+    var finding = (Finding) refused.findings().getFirst();
+    assertEquals("AE8007", finding.code().text());
+    assertEquals(Cause.NOT_A_FILE, finding.cause());
   }
 
   // The jar of this component requires a component the lock lacks, so the new lock would not load.

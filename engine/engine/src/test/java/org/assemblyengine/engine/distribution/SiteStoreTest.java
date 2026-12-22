@@ -16,6 +16,7 @@ import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.registry.SiteLock;
+import org.assemblyengine.engine.store.FileDurability;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -92,7 +93,7 @@ class SiteStoreTest {
 
   @Test
   void aStoredJarIsWholeAndCreatesTheDirectoryOfTheJars() throws IOException {
-    SiteStore.storeJar(site, FINGERPRINT, JAR);
+    SiteStore.storeJar(site, FINGERPRINT, JAR, FileDurability.SYSTEM);
 
     assertArrayEquals(JAR, Files.readAllBytes(jarFile()));
     assertNoTemporaryFile();
@@ -103,7 +104,7 @@ class SiteStoreTest {
     Files.createDirectories(jarFile().getParent());
     Files.write(jarFile(), "damaged".getBytes(StandardCharsets.UTF_8));
 
-    SiteStore.storeJar(site, FINGERPRINT, JAR);
+    SiteStore.storeJar(site, FINGERPRINT, JAR, FileDurability.SYSTEM);
 
     assertArrayEquals(JAR, Files.readAllBytes(jarFile()));
     assertNoTemporaryFile();
@@ -114,7 +115,7 @@ class SiteStoreTest {
     Files.createDirectories(site.resolve(".ae"));
     Files.writeString(site.resolve("ae.lock"), "old");
 
-    SiteStore.writeLock(site, "new lock\n".getBytes(StandardCharsets.UTF_8));
+    SiteStore.writeLock(site, "new lock\n".getBytes(StandardCharsets.UTF_8), FileDurability.SYSTEM);
 
     assertEquals("new lock\n", Files.readString(site.resolve("ae.lock")));
     assertNoTemporaryFile();

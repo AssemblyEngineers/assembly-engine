@@ -1,0 +1,96 @@
+package org.assemblyengine.engine.registry;
+
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Optional;
+import java.util.SortedMap;
+import java.util.SortedSet;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.reader.Reading;
+
+/// The library a component's jar carries: its library files, which are the entries under
+/// `META-INF/assembly/library/` that are not directories and have a path a library may hold, each
+/// at the rest of its name. A path is made of runs of lowercase letters, digits, `_` and `-` joined
+/// by `.` and `/`, one of each at a time, and is no directory of another, so the paths name the
+/// same files on every file system and none leaves the library's directory.
+public final class CarriedLibrary {
+  private static final String PREFIX = "META-INF/assembly/library/";
+  private static final Pattern SEPARATOR = Pattern.compile("[./]");
+  private static final Pattern RUN = Pattern.compile("[a-z0-9_-]+");
+
+  private final SortedMap<String, byte[]> files;
+  private final Fingerprint fingerprint;
+
+  /// Takes ownership of the bytes, which nothing changes afterwards.
+  private CarriedLibrary(SortedMap<String, byte[]> files) {
+    this.files = Collections.unmodifiableSortedMap(files);
+
+    var digests = new TreeMap<String, Fingerprint>(CodePointOrder.INSTANCE);
+    files.forEach((path, bytes) -> digests.put(path, Fingerprint.of(bytes)));
+    this.fingerprint = Library.fingerprint(digests);
+  }
+
+  /// The library of a jar, or nothing when it has no library file or does not read as a zip file.
+  /// The jar is read only through the steps that make it a zip file, as [JarDeclaration] reads it,
+  /// so what else is wrong with it is left to the registry's check.
+  public static Optional<CarriedLibrary> of(byte[] jar) {
+    if (!(Zip.steps(jar) instanceof Reading.Accepted<Zip.Entries> entries)) {
+      return Optional.empty();
+    }
+
+    var data = entries.value().data();
+    var files = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
+    paths(data.keySet()).forEach(path -> files.put(path, data.get(PREFIX + path)));
+    return files.isEmpty() ? Optional.empty() : Optional.of(new CarriedLibrary(files));
+  }
+
+  /// The paths of the library files among the names of a jar's entries.
+  private static SortedSet<String> paths(Collection<String> names) {
+    var paths = new TreeSet<String>(CodePointOrder.INSTANCE);
+    for (String name : names) {
+      if (name.startsWith(PREFIX) && isPath(name.substring(PREFIX.length()))) {
+        paths.add(name.substring(PREFIX.length()));
+      }
+    }
+
+    // A path that is a directory of another cannot be a file beside it.
+    paths.removeIf(path -> {
+      String below = paths.ceiling(path + "/");
+      return below != null && below.startsWith(path + "/");
+    });
+    return paths;
+  }
+
+  /// The names of the entries among these that are library files.
+  static SortedSet<String> entries(Collection<String> names) {
+    var entries = new TreeSet<String>(CodePointOrder.INSTANCE);
+    paths(names).forEach(path -> entries.add(PREFIX + path));
+    return entries;
+  }
+
+  /// Matched run by run, since a pattern with a repeated group recurses once for each repetition
+  /// and a jar chooses how long its names are. An empty run is a leading, trailing or doubled
+  /// separator, and a directory entry ends with one.
+  private static boolean isPath(String path) {
+    for (String run : SEPARATOR.split(path, -1)) {
+      if (!RUN.matcher(run).matches()) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// The fingerprint the registry gives a directory that holds these files.
+  public Fingerprint fingerprint() {
+    return fingerprint;
+  }
+
+  /// The bytes of each file by its path, in code point order, which the caller must not change.
+  public SortedMap<String, byte[]> files() {
+    return files;
+  }
+}

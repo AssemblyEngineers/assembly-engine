@@ -10,23 +10,33 @@ import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.command.ComponentsAdded;
+import org.assemblyengine.engine.registry.CarriedLibrary;
 
-/// What a run has decided so far: the lock it will write, the jars it will store, and each
-/// component it has met, in the order it met them.
+/// What a run has decided so far: the lock it will write, the jars and libraries it will store, and
+/// each component it has met, in the order it met them.
 final class Additions {
   private final SortedMap<String, Fingerprint> locked;
+  private final SortedMap<String, Fingerprint> libraries;
   private final List<ComponentsAdded.Met> met = new ArrayList<>();
   private final Map<Fingerprint, byte[]> jars = new LinkedHashMap<>();
+  private final Map<String, CarriedLibrary> carried = new LinkedHashMap<>();
 
-  /// Starts from the components the lock already names.
-  Additions(Map<String, Fingerprint> lock) {
+  /// Starts from the components and libraries the lock already names.
+  Additions(Map<String, Fingerprint> components, Map<String, Fingerprint> libraries) {
     locked = new TreeMap<>(CodePointOrder.INSTANCE);
-    locked.putAll(lock);
+    locked.putAll(components);
+    this.libraries = new TreeMap<>(CodePointOrder.INSTANCE);
+    this.libraries.putAll(libraries);
   }
 
   /// The fingerprint the lock to be writes for the component, when it names the component.
   Optional<Fingerprint> locked(String id) {
     return Optional.ofNullable(locked.get(id));
+  }
+
+  /// The fingerprint the lock to be writes for the library under an id, when it locks one.
+  Optional<Fingerprint> library(String id) {
+    return Optional.ofNullable(libraries.get(id));
   }
 
   /// Whether the run has met the component.
@@ -46,6 +56,13 @@ final class Additions {
     met.add(new ComponentsAdded.Met.Unchanged(id));
   }
 
+  /// Takes the library a component met carries, to be locked under its id and stored where the site
+  /// lacks it. For a component met as it is this leaves the lock as it was.
+  void carry(String id, CarriedLibrary library) {
+    libraries.put(id, library.fingerprint());
+    carried.put(id, library);
+  }
+
   /// Whether the run adds any jar, so the lock changes.
   boolean changed() {
     return !jars.isEmpty();
@@ -61,6 +78,11 @@ final class Additions {
     return locked;
   }
 
+  /// The libraries of the lock to be written, in code point order of their ids.
+  SortedMap<String, Fingerprint> libraries() {
+    return libraries;
+  }
+
   /// The components met, in the order they were met.
   List<ComponentsAdded.Met> met() {
     return met;
@@ -69,5 +91,11 @@ final class Additions {
   /// The bytes of each jar to store, by fingerprint, in the order they were added.
   Map<Fingerprint, byte[]> jars() {
     return jars;
+  }
+
+  /// The library of each component met that carries one, by the component's id, in the order the
+  /// components were met.
+  Map<String, CarriedLibrary> carried() {
+    return carried;
   }
 }

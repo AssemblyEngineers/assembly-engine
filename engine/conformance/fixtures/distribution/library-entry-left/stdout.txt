@@ -1,0 +1,1 @@
+AE8020 library_locked: The component fixture.kit cannot be added: library_locked.

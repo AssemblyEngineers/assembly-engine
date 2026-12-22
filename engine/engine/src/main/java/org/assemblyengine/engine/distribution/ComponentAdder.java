@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
@@ -21,18 +23,23 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.registry.CarriedLibrary;
 import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.Families;
 import org.assemblyengine.engine.registry.JarDeclaration;
 import org.assemblyengine.engine.registry.SiteLock;
+import org.assemblyengine.engine.store.FileDurability;
 
 /// Adds components to a site's lock, from the signed index a distribution file names or from jars
-/// on disk. A run takes the lock of the site's components, reads `ae.lock`, decides which
-/// components to add and fetches and checks every jar, checks that the lock to be loads with no
-/// finding it does not give now, and only then stores the jars and writes `ae.lock`, so that a run
-/// that refuses or fails leaves the site as it was. A signature says who published a jar and not
-/// that it is safe, so every jar still goes through the checks the registry makes before it loads a
-/// class. Nothing here loads a class of a component.
+/// on disk, each with the library its jar carries, locked under the component's id. A run takes the
+/// lock of the site's components, reads `ae.lock`, decides which components to add and fetches and
+/// checks every jar, checks that the lock to be loads with no finding it does not give now and no
+/// finding of a library of a component the run met, and only then stores the jars, the libraries
+/// and `ae.lock`, so that a run that refuses or fails leaves the site as it was, apart from whole
+/// jars and libraries it stored under their fingerprints. A library's entry and the files of its
+/// directory are the author's once they are there, and no run changes either. A signature says who
+/// published a jar and not that it is safe, so every jar still goes through the checks the registry
+/// makes before it loads a class. Nothing here loads a class of a component.
 public final class ComponentAdder {
   /// How long a read of the host waits for a byte before the run ends.
   public static final Duration READ_TIMEOUT = Duration.ofMinutes(2);
@@ -41,11 +48,18 @@ public final class ComponentAdder {
 
   private final Path site;
   private final Duration readTimeout;
+  private final FileDurability durability;
 
   /// An adder on the site directory whose reads of a host wait at most `readTimeout` for a byte.
   public ComponentAdder(Path site, Duration readTimeout) {
+    this(site, readTimeout, FileDurability.SYSTEM);
+  }
+
+  /// An adder whose forces go through `durability`, so a test can stop a run before any of them.
+  ComponentAdder(Path site, Duration readTimeout, FileDurability durability) {
     this.site = site;
     this.readTimeout = readTimeout;
+    this.durability = durability;
   }
 
   /// Adds what the source names, or refuses with the findings that say why and changes nothing.
@@ -83,7 +97,7 @@ public final class ComponentAdder {
   /// finding of the first step that refuses.
   private Outcome<ComponentsAdded> run(ComponentSource source, SiteLock.Present present)
       throws EngineIoException {
-    var additions = new Additions(present.components());
+    var additions = new Additions(present.components(), present.libraries());
     try {
       switch (source) {
         case ComponentSource.Index index -> fromIndex(index, additions);
@@ -108,19 +122,27 @@ public final class ComponentAdder {
     String id = request.id();
     ComponentIndex.Listed chosen = chosen(request, index);
     Optional<Fingerprint> locked = additions.locked(id);
+    var held = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
     if (locked.isPresent()) {
       // The lock is never changed for a component it names, so another jar is refused. The same
-      // jar is a repair when the site lost it, and otherwise there is nothing to add.
+      // jar is a repair when the site lost it or its library, and otherwise there is nothing to
+      // add.
       if (!locked.get().equals(chosen.fingerprint())) {
         throw new Ended(component(Cause.LOCKED, id));
       }
-      if (SiteStore.holds(site, locked.get())) {
-        additions.keep(id);
-        return;
+      Optional<byte[]> jar = SiteStore.held(site, locked.get());
+      if (jar.isPresent()) {
+        Optional<CarriedLibrary> library = carried(id, jar.get(), additions);
+        if (library.stream().noneMatch(files -> lacks(id, files, additions))) {
+          additions.keep(id);
+          library.ifPresent(files -> additions.carry(id, files));
+          return;
+        }
+        held.put(id, jar.get());
       }
     }
 
-    walk(host, index, new Wanted(id, chosen), additions);
+    walk(host, index, new Wanted(id, chosen), held, additions);
   }
 
   /// The jar of the version the command line names, or of the highest version the index lists for
@@ -139,10 +161,16 @@ public final class ComponentAdder {
         .orElseThrow(() -> new Ended(component(Cause.UNKNOWN_VERSION, request.id())));
   }
 
-  /// Fetches the chosen jar, then the jars of the components each fetched jar requires that the
-  /// lock does not name, level by level, each component once. A jar is fully checked, and what it
-  /// requires judged against the index, before the next one is asked for.
-  private void walk(IndexHost host, ComponentIndex index, Wanted first, Additions additions)
+  /// Fetches the chosen jar, then the jars of the components each jar requires that the lock does
+  /// not name, level by level, each component once. A jar is fully checked, and what it requires
+  /// judged against the index, before the next one is asked for. A jar in `held`, by its
+  /// component's id, is one the site has already and is not fetched.
+  private void walk(
+      IndexHost host,
+      ComponentIndex index,
+      Wanted first,
+      Map<String, byte[]> held,
+      Additions additions)
       throws EngineIoException {
     var queue = new ArrayList<Wanted>();
     queue.add(first);
@@ -151,11 +179,14 @@ public final class ComponentAdder {
 
     for (int next = 0; next < queue.size(); next++) {
       Wanted wanted = queue.get(next);
-      byte[] jar = fetched(host, wanted);
+      byte[] stored = held.get(wanted.id());
+      byte[] jar = stored == null ? fetched(host, wanted) : stored;
       JarDeclaration declared =
           JarDeclaration.read(jar)
               .orElseThrow(() -> new Ended(component(Cause.NOT_A_COMPONENT, wanted.id())));
+      Optional<CarriedLibrary> library = carried(wanted.id(), jar, additions);
       additions.add(wanted.id(), wanted.listed().fingerprint(), jar);
+      library.ifPresent(files -> additions.carry(wanted.id(), files));
 
       // A component the lock names is the author's to keep, and one met earlier in the walk is
       // in `seen`, so each component is fetched once and a cycle ends.
@@ -269,60 +300,117 @@ public final class ComponentAdder {
   }
 
   /// Adds the component of a jar from disk, unless the lock to be names it with this jar already
-  /// and the site holds the jar, and refuses a component the lock to be names with another jar.
+  /// and the site lacks nothing of it, and refuses a component the lock to be names with another
+  /// jar.
   private void meet(String id, Fingerprint fingerprint, byte[] jar, Additions additions)
       throws EngineIoException {
     var locked = additions.locked(id);
-    if (locked.isPresent()) {
-      if (!locked.get().equals(fingerprint)) {
-        throw new Ended(component(Cause.LOCKED, id));
-      }
-      if (additions.met(id) || SiteStore.holds(site, fingerprint)) {
-        additions.keep(id);
-        return;
-      }
+    if (locked.isPresent() && !locked.get().equals(fingerprint)) {
+      throw new Ended(component(Cause.LOCKED, id));
     }
 
-    additions.add(id, fingerprint, jar);
+    Optional<CarriedLibrary> library = carried(id, jar, additions);
+    // A jar given twice is met again before the run has stored anything of it.
+    if (locked.isPresent()
+        && (additions.met(id)
+            || (SiteStore.holds(site, fingerprint)
+                && library.stream().noneMatch(files -> lacks(id, files, additions))))) {
+      additions.keep(id);
+    } else {
+      additions.add(id, fingerprint, jar);
+    }
+    library.ifPresent(files -> additions.carry(id, files));
+  }
+
+  // Carried libraries
+
+  /// The library a component's jar carries, once the lock is known to have no other under the
+  /// component's id, since a run never changes a library the lock names. A component the run would
+  /// add whose jar carries none is refused too when the lock has a library under its id.
+  private static Optional<CarriedLibrary> carried(String id, byte[] jar, Additions additions) {
+    Optional<CarriedLibrary> library = CarriedLibrary.of(jar);
+    Optional<Fingerprint> locked = additions.library(id);
+    boolean refused =
+        locked.isPresent()
+            && library
+                .map(files -> !files.fingerprint().equals(locked.get()))
+                .orElseGet(() -> additions.locked(id).isEmpty());
+    if (refused) {
+      throw new Ended(component(Cause.LIBRARY_LOCKED, id));
+    }
+    return library;
+  }
+
+  /// Whether the site is missing the lock's entry or the directory of the library of a component
+  /// the lock names.
+  private boolean lacks(String id, CarriedLibrary library, Additions additions) {
+    return additions.library(id).isEmpty() || !SiteStore.holdsLibrary(site, library.fingerprint());
   }
 
   // The end of a run
 
-  /// Checks the lock to be, and writes the jars and then the lock, or refuses.
+  /// Checks the lock to be, and writes the jars, the libraries and then the lock, or refuses.
   private Outcome<ComponentsAdded> commit(SiteLock.Present present, Additions additions)
       throws EngineIoException {
     var done = new Outcome.Done<>(new ComponentsAdded(additions.met()));
+    // A library of a component met as it is may have been edited since it was stored.
+    if (!additions.changed() && additions.carried().isEmpty()) {
+      return done;
+    }
+
+    byte[] lock = SiteLock.text(additions.lock(), additions.libraries());
+    List<Finding> refusing =
+        refusing(
+            new ComponentRegistry.Candidate(lock, additions.jars()), additions.carried().keySet());
+    if (!refusing.isEmpty()) {
+      return new Outcome.Refused<>(refusing);
+    }
     if (!additions.changed()) {
       return done;
     }
 
-    byte[] lock = SiteLock.text(additions.lock(), present.libraries());
-    List<Finding> fresh = fresh(new ComponentRegistry.Candidate(lock, additions.jars()));
-    if (!fresh.isEmpty()) {
-      return new Outcome.Refused<>(fresh);
-    }
-
-    for (Map.Entry<Fingerprint, byte[]> jar : additions.jars().entrySet()) {
-      SiteStore.storeJar(site, jar.getKey(), jar.getValue());
-    }
-    SiteStore.syncJars(site);
+    store(additions);
 
     // Another run or a person may have written the lock while this one waited for the host. The
     // lock to be was made from the lock read at the start, so writing it would drop that change.
     if (!SiteStore.unchanged(site, present)) {
       return new Outcome.Refused<>(List.of(component(Cause.LOCK_CHANGED, additions.first())));
     }
-    SiteStore.writeLock(site, lock);
+    SiteStore.writeLock(site, lock, durability);
     return done;
   }
 
-  /// The findings a load of the candidate gives before it loads a class that a load of the site as
-  /// it is does not give, in the order a load gives them.
-  private List<Finding> fresh(ComponentRegistry.Candidate candidate) throws EngineIoException {
+  /// Stores the jars and then the libraries, and makes them durable before the lock can name them.
+  private void store(Additions additions) throws EngineIoException {
+    for (Map.Entry<Fingerprint, byte[]> jar : additions.jars().entrySet()) {
+      SiteStore.storeJar(site, jar.getKey(), jar.getValue(), durability);
+    }
+    SiteStore.syncJars(site, durability);
+
+    for (CarriedLibrary library : additions.carried().values()) {
+      SiteStore.storeLibrary(site, library, durability);
+    }
+    if (!additions.carried().isEmpty()) {
+      SiteStore.syncLibraries(site, durability);
+    }
+  }
+
+  /// The findings that refuse the run, of those a load of the candidate gives before it loads a
+  /// class, in the order a load gives them: each that a load of the site as it is does not give,
+  /// and each of the library of a component the run met, since the run would answer that the
+  /// component is there while its library cannot be used.
+  private List<Finding> refusing(ComponentRegistry.Candidate candidate, Set<String> met)
+      throws EngineIoException {
     List<Finding> known = findings(ComponentRegistry.read(site));
     return findings(ComponentRegistry.read(site, candidate)).stream()
-        .filter(finding -> !known.contains(finding))
+        .filter(finding -> !known.contains(finding) || ofLibrary(finding, met))
         .toList();
+  }
+
+  private static boolean ofLibrary(Finding finding, Set<String> ids) {
+    return finding instanceof Finding.Named named
+        && named.code() == Code.LOCK_LIBRARY
+        && ids.contains(named.name());
   }
 
   private static List<Finding> findings(Outcome<Families> read) {

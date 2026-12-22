@@ -1,0 +1,1 @@
+An entry under META-INF/assembly/library/ with an uppercase letter in its path is no library file, so the jar holds a part no member declares. Verifies R-DIST-43.

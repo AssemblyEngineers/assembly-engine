@@ -35,7 +35,7 @@ public final class LockedLibraries {
 
   /// The path of a library's directory, relative to the site directory: `.ae/libraries/` and the
   /// digest of its locked fingerprint.
-  static String path(Fingerprint fingerprint) {
+  public static String path(Fingerprint fingerprint) {
     return DIRECTORY + fingerprint.digits();
   }
 }

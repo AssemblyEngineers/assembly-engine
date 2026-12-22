@@ -1,0 +1,1 @@
+A person edits ae.lock while the jar is downloading. The jar and the library are stored, and may stay, but no ae.lock is written. Verifies R-DIST-41, R-DIST-49.

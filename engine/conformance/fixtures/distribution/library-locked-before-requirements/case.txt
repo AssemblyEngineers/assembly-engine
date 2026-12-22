@@ -1,0 +1,1 @@
+fixture.twin requires fixture.kit, which this index does not list. The lock has another library under the id of fixture.twin, and that is refused first. Verifies R-DIST-46.

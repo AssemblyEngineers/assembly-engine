@@ -1,0 +1,1 @@
+The author edited a file of the locked library. The run is refused with the finding a load gives, although the load before the run gave it too, and the edit stays. Verifies R-DIST-47.

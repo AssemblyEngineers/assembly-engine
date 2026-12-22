@@ -43,8 +43,15 @@ public final class DistributionFixtures {
   private static final HexFormat HEX = HexFormat.of();
   private static final String LIMIT_TEXT = "1048576";
 
+  private static final String LIBRARY_ENTRIES = "META-INF/assembly/library/";
+  private static final String LIBRARIES = ".ae/libraries/";
+
   private static final Map<String, byte[]> FILES = new TreeMap<>();
   private static final Map<String, byte[]> JARS = new LinkedHashMap<>();
+  // The files of the library each of the jars of fixture.kit and fixture.twin carries, by path.
+  private static final Map<String, Map<String, byte[]>> CARRIED = new LinkedHashMap<>();
+  // The same files by the path in the site a run writes them to.
+  private static final Map<String, byte[]> LIBRARY_FILES = new TreeMap<>();
   private static final List<Case> CASES = new ArrayList<>();
 
   private static KeyPair primary;
@@ -103,6 +110,12 @@ public final class DistributionFixtures {
     /// A jar the site already holds at the path its digest gives.
     Case storedJar(String jar) {
       site.put(jarPath(jar), JARS.get(jar));
+      return this;
+    }
+
+    /// A library the site already holds in the directory of this digest.
+    Case library(String digest, Map<String, byte[]> files) {
+      files.forEach((path, bytes) -> site.put(LIBRARIES + digest + "/" + path, bytes));
       return this;
     }
 
@@ -364,6 +377,103 @@ public final class DistributionFixtures {
         "broken",
         "this is not a jar, and it is longer than the shortest zip file\n"
             .getBytes(StandardCharsets.UTF_8));
+    loadLibraryJars(fixtures);
+  }
+
+  // The jars of fixture.kit and fixture.twin, which the build makes from recipes of their own,
+  // found by the name in the zip file comment.
+  private static void loadLibraryJars(Path fixtures) throws IOException {
+    Path served = fixtures.resolve("distribution").resolve("base").resolve("served");
+    for (String name :
+        List.of(
+            "kit",
+            "kit2",
+            "kit-bare",
+            "kit-no-file",
+            "kit-invalid",
+            "kit-unlocked",
+            "kit-uppercase",
+            "kit-nested",
+            "twin")) {
+      byte[] jar = built(served.resolve("components"), name);
+      JARS.put(name, jar);
+      Map<String, byte[]> library = libraryOf(jar);
+      CARRIED.put(name, library);
+      String directory = LIBRARIES + libraryDigest(library) + "/";
+      library.forEach((path, bytes) -> LIBRARY_FILES.put(directory + path, bytes));
+    }
+  }
+
+  // The comment is the last bytes of the file, after its own length. One jar of the directory is
+  // no zip file, so none is opened as one here.
+  private static byte[] built(Path directory, String name) throws IOException {
+    byte[] comment = (COMMENT + " " + name).getBytes(StandardCharsets.US_ASCII);
+    try (Stream<Path> jars = Files.list(directory)) {
+      for (Path jar : jars.sorted().toList()) {
+        byte[] bytes = Files.readAllBytes(jar);
+        int at = bytes.length - comment.length;
+        if (at >= 2
+            && bytes[at - 2] == comment.length
+            && bytes[at - 1] == 0
+            && Arrays.equals(bytes, at, bytes.length, comment, 0, comment.length)) {
+          return bytes;
+        }
+      }
+    }
+    throw new IllegalStateException(directory + " has no jar " + name);
+  }
+
+  // Each entry under the library's prefix by the rest of its name. The jars with an entry that is
+  // no library file are used only by cases that refuse them, which name no library of theirs.
+  private static Map<String, byte[]> libraryOf(byte[] jar) throws IOException {
+    var files = new TreeMap<String, byte[]>();
+    try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(jar))) {
+      for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+        if (entry.getName().startsWith(LIBRARY_ENTRIES)) {
+          files.put(entry.getName().substring(LIBRARY_ENTRIES.length()), zip.readAllBytes());
+        }
+      }
+    }
+    return files;
+  }
+
+  // The fingerprint of a directory of these files as the registry gives it: that of the canonical
+  // JSON list of each path, in code point order, and the fingerprint of its bytes. The paths are
+  // ASCII, so their natural order is that order.
+  private static String libraryDigest(Map<String, byte[]> files) {
+    var list = new StringBuilder("[");
+    for (var file : new TreeMap<>(files).entrySet()) {
+      list.append(list.length() == 1 ? "" : ",")
+          .append("[\"")
+          .append(file.getKey())
+          .append("\",\"sha256:")
+          .append(HEX.formatHex(sha256(file.getValue())))
+          .append("\"]");
+    }
+    return HEX.formatHex(sha256(bytes(list.append(']').toString())));
+  }
+
+  private static String carried(String jar) {
+    return libraryDigest(CARRIED.get(jar));
+  }
+
+  private static List<String> libraryPaths(String jar) {
+    return CARRIED.get(jar).keySet().stream()
+        .map(path -> LIBRARIES + carried(jar) + "/" + path)
+        .toList();
+  }
+
+  // The paths of written.txt, in order, where a list stands for each path in it.
+  private static String[] written(Object... parts) {
+    var paths = new ArrayList<String>();
+    for (Object part : parts) {
+      if (part instanceof List<?> list) {
+        list.forEach(path -> paths.add((String) path));
+      } else {
+        paths.add((String) part);
+      }
+    }
+    return paths.toArray(String[]::new);
   }
 
   private static byte[] find(Path fixtures, String group, String fixture, String id)
@@ -670,6 +780,11 @@ public final class DistributionFixtures {
     installLocalDependencies();
     fileCases(bedrock);
     jsonCases(bedrock, dist);
+    carriedLibraryCases(dist);
+    sharedLibraryCases(dist);
+    keptLibraryCases(dist);
+    completedLibraryCases(dist);
+    refusedLibraryCases(dist);
   }
 
   private static void componentSelectionCases(String bedrock, String dist, String bedrockOnly) {
@@ -1962,6 +2077,413 @@ public final class DistributionFixtures {
         .refusedJson(started(bedrock), index("bad_signature", HOST));
   }
 
+  private static Found library(String cause, String jar, String id) {
+    return new Found(
+        "AE8007",
+        cause,
+        LIBRARIES + carried(jar),
+        "The library " + id + " cannot be used: " + cause + ".",
+        id);
+  }
+
+  private static Found undeclaredPart(String jar, String id) {
+    return new Found(
+        "AE8021",
+        "undeclared_part",
+        jarPath(jar),
+        "The parts of the component "
+            + id
+            + " are not as its component.json declares them: undeclared_part.",
+        id);
+  }
+
+  // The index of the cases of carried libraries: fixture.kit at a version with no library and two
+  // whose libraries differ, and fixture.twin, which requires it and carries the files of 1.0.0.
+  private static byte[] libraryIndex(String... kitVersions) {
+    var entries = new TreeMap<String, List<String[]>>();
+    entries.put("fixture.kit", versions(kitVersions));
+    entries.put("fixture.twin", versions("1.0.0", "twin"));
+    return bytes(indexOf(entries, "0", "1"));
+  }
+
+  private static byte[] kitIndex() {
+    return libraryIndex("0.1.0", "kit-bare", "1.0.0", "kit", "2.0.0", "kit2");
+  }
+
+  // A lock of one component, with its library under its id.
+  private static String lockedWithLibrary(String id, String jar) {
+    return lockText(Map.of(id, fp(jar)), Map.of(id, "sha256:" + carried(jar)));
+  }
+
+  // A library an author wrote and locked by hand.
+  private static Map<String, byte[]> handLibrary() {
+    return Map.of(
+        "library.json", bytes("{\"uses\": []}\n"),
+        "own.ae", bytes("# The author's own library.\n"));
+  }
+
+  // The library of a jar with one of its files edited.
+  private static Map<String, byte[]> edited(String jar) {
+    var files = new TreeMap<>(CARRIED.get(jar));
+    files.put("posts.ae", bytes("# The posts, moved by the author.\n"));
+    return files;
+  }
+
+  private static void carriedLibraryCases(String dist) throws Exception {
+    String kit = "fixture.kit";
+    String kitLock = lockedWithLibrary(kit, "kit");
+    indexed(
+        new Case(
+                "add-library",
+                "The jar of fixture.kit 1.0.0 carries a library of a library.json, a design file"
+                    + " and a data file. The lock names it under the component's id and its files"
+                    + " are stored in the directory of its fingerprint.",
+                "R-DIST-42",
+                "R-DIST-43",
+                "R-DIST-44",
+                "R-DIST-49")
+            .run("component", "add", kit, "--version", "1.0.0", "--distribution", dist)
+            .requests(INDEX, SIGNATURE, request("kit"))
+            .prints(addedLine(kit, "kit"))
+            .wrote(kitLock, written(jarPath("kit"), libraryPaths("kit"), "ae.lock")),
+        kitIndex());
+    indexed(
+        new Case(
+                "add-library-json",
+                "The same run as a JSON stream: the component that brought a library is one member"
+                    + " of added, with the fingerprint of its jar.",
+                "R-DIST-44",
+                "R-DIST-50")
+            .run("--json", "component", "add", kit, "--version", "1.0.0", "--distribution", dist)
+            .requests(INDEX, SIGNATURE, request("kit"))
+            .prints(started(kit) + finished(addedJson(kit, "kit"), ""))
+            .wrote(kitLock, written(jarPath("kit"), libraryPaths("kit"), "ae.lock")),
+        kitIndex());
+    indexed(
+        new Case(
+                "add-library-new-version",
+                "The author removed both entries of fixture.kit 1.0.0 and adds 2.0.0, whose library"
+                    + " differs. The new library is locked and stored beside the old directory,"
+                    + " which stays as it is.",
+                "R-DIST-44",
+                "R-DIST-46")
+            .storedJar("kit")
+            .library(carried("kit"), CARRIED.get("kit"))
+            .run("component", "add", kit, "--distribution", dist)
+            .requests(INDEX, SIGNATURE, request("kit2"))
+            .prints(addedLine(kit, "kit2"))
+            .wrote(
+                lockedWithLibrary(kit, "kit2"),
+                written(jarPath("kit2"), libraryPaths("kit2"), "ae.lock")),
+        kitIndex());
+  }
+
+  private static void sharedLibraryCases(String dist) throws Exception {
+    String kit = "fixture.kit";
+    String twin = "fixture.twin";
+    indexed(
+        new Case(
+                "add-library-required",
+                "fixture.twin carries a library and requires fixture.kit, whose highest version"
+                    + " carries another. Both are locked and stored, each under its component's"
+                    + " id, in the order the components were met.",
+                "R-DIST-44",
+                "R-DIST-49")
+            .run("component", "add", twin, "--distribution", dist)
+            .requests(INDEX, SIGNATURE, request("twin"), request("kit2"))
+            .prints(addedLine(twin, "twin") + addedLine(kit, "kit2"))
+            .wrote(
+                lockText(
+                    Map.of(twin, fp("twin"), kit, fp("kit2")),
+                    Map.of(twin, "sha256:" + carried("twin"), kit, "sha256:" + carried("kit2"))),
+                written(
+                    jarPath("twin"),
+                    jarPath("kit2"),
+                    libraryPaths("twin"),
+                    libraryPaths("kit2"),
+                    "ae.lock")),
+        kitIndex());
+    String sharedLock =
+        lockText(
+            Map.of(twin, fp("twin"), kit, fp("kit")),
+            Map.of(twin, "sha256:" + carried("twin"), kit, "sha256:" + carried("kit")));
+    indexed(
+        new Case(
+                "add-library-shared",
+                "fixture.twin and the fixture.kit it requires carry the same files, so both entries"
+                    + " of libraries name one fingerprint and one directory, stored once.",
+                "R-DIST-44",
+                "R-DIST-49")
+            .run("component", "add", twin, "--distribution", dist)
+            .requests(INDEX, SIGNATURE, request("twin"), request("kit"))
+            .prints(addedLine(twin, "twin") + addedLine(kit, "kit"))
+            .wrote(
+                sharedLock,
+                written(jarPath("twin"), jarPath("kit"), libraryPaths("kit"), "ae.lock")),
+        libraryIndex("1.0.0", "kit"));
+    new Case(
+            "file-library",
+            "A jar given with --file brings its library as one from the index does.",
+            "R-DIST-44",
+            "R-DIST-49")
+        .site("kit.jar", JARS.get("kit"))
+        .run("component", "add", "--file", "kit.jar")
+        .prints(addedLine(kit, "kit"))
+        .wrote(
+            lockedWithLibrary(kit, "kit"), written(jarPath("kit"), libraryPaths("kit"), "ae.lock"));
+    new Case(
+            "file-library-shared",
+            "Two jars from disk that carry the same files: one directory, named by both entries.",
+            "R-DIST-44",
+            "R-DIST-49")
+        .site("twin.jar", JARS.get("twin"))
+        .site("kit.jar", JARS.get("kit"))
+        .run("component", "add", "--file", "twin.jar", "--file", "kit.jar")
+        .prints(addedLine(twin, "twin") + addedLine(kit, "kit"))
+        .wrote(
+            sharedLock, written(jarPath("twin"), jarPath("kit"), libraryPaths("kit"), "ae.lock"));
+  }
+
+  private static void keptLibraryCases(String dist) throws Exception {
+    String kit = "fixture.kit";
+    String kitLock = lockedWithLibrary(kit, "kit");
+    indexed(
+        new Case(
+                "library-unchanged",
+                "The lock names the component and its library, and the site holds the jar and the"
+                    + " directory: unchanged, with no request for the jar and nothing written.",
+                "R-DIST-48")
+            .site("ae.lock", kitLock)
+            .storedJar("kit")
+            .library(carried("kit"), CARRIED.get("kit"))
+            .run("component", "add", kit, "--version", "1.0.0", "--distribution", dist)
+            .requests(INDEX, SIGNATURE)
+            .prints("unchanged: " + kit + "\n"),
+        kitIndex());
+    indexed(
+        new Case(
+                "library-restore",
+                "The site lost the library's directory: it is stored again from the jar the site"
+                    + " holds, and the component is met as added.",
+                "R-DIST-47",
+                "R-DIST-48")
+            .site("ae.lock", kitLock)
+            .storedJar("kit")
+            .run("component", "add", kit, "--version", "1.0.0", "--distribution", dist)
+            .requests(INDEX, SIGNATURE)
+            .prints(addedLine(kit, "kit"))
+            .wrote(kitLock, written(libraryPaths("kit"), "ae.lock")),
+        kitIndex());
+  }
+
+  private static void completedLibraryCases(String dist) throws Exception {
+    String kit = "fixture.kit";
+    String kitLock = lockedWithLibrary(kit, "kit");
+    String withoutLibrary = lockOf(kit, fp("kit"));
+    indexed(
+        new Case(
+                "library-completed",
+                "The lock names the component and no library, as an engine that stored none left"
+                    + " it. The library comes from the jar the site holds, with no request for it.",
+                "R-DIST-48")
+            .site("ae.lock", withoutLibrary)
+            .storedJar("kit")
+            .run("component", "add", kit, "--version", "1.0.0", "--distribution", dist)
+            .requests(INDEX, SIGNATURE)
+            .prints(addedLine(kit, "kit"))
+            .wrote(kitLock, written(libraryPaths("kit"), "ae.lock")),
+        kitIndex());
+    new Case(
+            "file-library-completed",
+            "The same completion with the jar given with --file.",
+            "R-DIST-48")
+        .site("ae.lock", withoutLibrary)
+        .storedJar("kit")
+        .site("kit.jar", JARS.get("kit"))
+        .run("component", "add", "--file", "kit.jar")
+        .prints(addedLine(kit, "kit"))
+        .wrote(kitLock, written(libraryPaths("kit"), "ae.lock"));
+    indexed(
+        new Case(
+                "library-bare-unchanged",
+                "The named version carries no library and the lock, which names it, has a library"
+                    + " the author locked under its id: unchanged, and the library is left alone.",
+                "R-DIST-46",
+                "R-DIST-48")
+            .site(
+                "ae.lock",
+                lockText(
+                    Map.of(kit, fp("kit-bare")),
+                    Map.of(kit, "sha256:" + libraryDigest(handLibrary()))))
+            .storedJar("kit-bare")
+            .library(libraryDigest(handLibrary()), handLibrary())
+            .run("component", "add", kit, "--version", "0.1.0", "--distribution", dist)
+            .requests(INDEX, SIGNATURE)
+            .prints("unchanged: " + kit + "\n"),
+        kitIndex());
+    indexed(
+        new Case(
+                "library-lock-changed",
+                "A person edits ae.lock while the jar is downloading. The jar and the library are"
+                    + " stored, and may stay, but no ae.lock is written.",
+                "R-DIST-41",
+                "R-DIST-49")
+            .during(servedPath("kit"), "ae.lock", lockOf("acme.first", "sha256:" + "7".repeat(64)))
+            .run("component", "add", kit, "--version", "1.0.0", "--distribution", dist)
+            .requests(INDEX, SIGNATURE, request("kit"))
+            .refused(component("lock_changed", kit)),
+        kitIndex());
+  }
+
+  private static void refusedLibraryCases(String dist) throws Exception {
+    lockedLibraryCases(dist);
+    editedLibraryCases(dist);
+    brokenLibraryCases(dist);
+  }
+
+  private static void lockedLibraryCases(String dist) throws Exception {
+    String kit = "fixture.kit";
+    String twin = "fixture.twin";
+    String leftOver = lockText(Map.of(), Map.of(kit, "sha256:" + carried("kit")));
+    String handDigest = libraryDigest(handLibrary());
+    indexed(
+        new Case(
+                "library-entry-left",
+                "The component's entry is gone but its library's is not, and the version added"
+                    + " carries another library: refused, since a run never changes a library the"
+                    + " lock names.",
+                "R-DIST-46")
+            .site("ae.lock", leftOver)
+            .library(carried("kit"), CARRIED.get("kit"))
+            .run("component", "add", kit, "--distribution", dist)
+            .requests(INDEX, SIGNATURE, request("kit2"))
+            .refused(component("library_locked", kit)),
+        kitIndex());
+    indexed(
+        new Case(
+                "library-entry-left-no-library",
+                "The same lock, and the version added carries no library: refused, since the"
+                    + " library would stay locked as the component's.",
+                "R-DIST-46")
+            .site("ae.lock", leftOver)
+            .library(carried("kit"), CARRIED.get("kit"))
+            .run("component", "add", kit, "--version", "0.1.0", "--distribution", dist)
+            .requests(INDEX, SIGNATURE, request("kit-bare"))
+            .refused(component("library_locked", kit)),
+        kitIndex());
+    new Case(
+            "library-hand-locked",
+            "The author locked a library of their own under the component's id: refused.",
+            "R-DIST-46")
+        .site("ae.lock", lockText(Map.of(), Map.of(kit, "sha256:" + handDigest)))
+        .library(handDigest, handLibrary())
+        .site("kit.jar", JARS.get("kit"))
+        .run("component", "add", "--file", "kit.jar")
+        .refused(component("library_locked", kit));
+    indexed(
+        new Case(
+                "library-locked-component-other",
+                "The lock names the component and, under its id, a library that is not the one its"
+                    + " jar carries: refused, with no request for the jar the site holds.",
+                "R-DIST-46",
+                "R-DIST-48")
+            .site("ae.lock", lockText(Map.of(kit, fp("kit")), Map.of(kit, "sha256:" + handDigest)))
+            .storedJar("kit")
+            .library(handDigest, handLibrary())
+            .run("component", "add", kit, "--version", "1.0.0", "--distribution", dist)
+            .requests(INDEX, SIGNATURE)
+            .refused(component("library_locked", kit)),
+        kitIndex());
+    var twinOnly = new TreeMap<String, List<String[]>>();
+    twinOnly.put(twin, versions("1.0.0", "twin"));
+    indexed(
+        new Case(
+                "library-locked-before-requirements",
+                "fixture.twin requires fixture.kit, which this index does not list. The lock has"
+                    + " another library under the id of fixture.twin, and that is refused first.",
+                "R-DIST-46")
+            .site("ae.lock", lockText(Map.of(), Map.of(twin, "sha256:" + handDigest)))
+            .library(handDigest, handLibrary())
+            .run("component", "add", twin, "--distribution", dist)
+            .requests(INDEX, SIGNATURE, request("twin"))
+            .refused(component("library_locked", twin)),
+        bytes(indexOf(twinOnly, "0", "1")));
+  }
+
+  private static void editedLibraryCases(String dist) throws Exception {
+    String kit = "fixture.kit";
+    indexed(
+        new Case(
+                "library-edited",
+                "The author edited a file of the locked library. The run is refused with the"
+                    + " finding a load gives, although the load before the run gave it too, and"
+                    + " the edit stays.",
+                "R-DIST-47")
+            .site("ae.lock", lockedWithLibrary(kit, "kit"))
+            .storedJar("kit")
+            .library(carried("kit"), edited("kit"))
+            .run("component", "add", kit, "--version", "1.0.0", "--distribution", dist)
+            .requests(INDEX, SIGNATURE)
+            .refused(library("fingerprint_mismatch", "kit", kit)),
+        kitIndex());
+    indexed(
+        new Case(
+                "library-edited-unlocked",
+                "The directory of the library is there, edited, and the lock names neither the"
+                    + " component nor its library. The run is refused and the directory is left as"
+                    + " it is.",
+                "R-DIST-45",
+                "R-DIST-47")
+            .library(carried("kit"), edited("kit"))
+            .run("component", "add", kit, "--version", "1.0.0", "--distribution", dist)
+            .requests(INDEX, SIGNATURE, request("kit"))
+            .refused(library("fingerprint_mismatch", "kit", kit)),
+        kitIndex());
+  }
+
+  private static void brokenLibraryCases(String dist) throws Exception {
+    String kit = "fixture.kit";
+    new Case(
+            "library-no-library-file",
+            "A carried library with no library.json is refused, at the directory it would have.",
+            "R-DIST-45")
+        .site("kit.jar", JARS.get("kit-no-file"))
+        .run("component", "add", "--file", "kit.jar")
+        .refused(library("no_library_file", "kit-no-file", kit));
+    new Case(
+            "library-invalid",
+            "A carried library whose library.json does not match its schema is refused.",
+            "R-DIST-45")
+        .site("kit.jar", JARS.get("kit-invalid"))
+        .run("component", "add", "--file", "kit.jar")
+        .refused(library("invalid_members", "kit-invalid", kit));
+    indexed(
+        new Case(
+                "library-not-locked",
+                "A carried library that uses a component the new lock does not lock is refused, and"
+                    + " nothing is stored.",
+                "R-DIST-45")
+            .run("component", "add", kit, "--distribution", dist)
+            .requests(INDEX, SIGNATURE, request("kit-unlocked"))
+            .refused(library("not_locked", "kit-unlocked", kit)),
+        libraryIndex("1.0.0", "kit-unlocked"));
+    new Case(
+            "library-uppercase-path",
+            "An entry under META-INF/assembly/library/ with an uppercase letter in its path is no"
+                + " library file, so the jar holds a part no member declares.",
+            "R-DIST-43")
+        .site("kit.jar", JARS.get("kit-uppercase"))
+        .run("component", "add", "--file", "kit.jar")
+        .refused(undeclaredPart("kit-uppercase", kit));
+    new Case(
+            "library-nested-path",
+            "A library entry whose path is a directory of another one's is no library file.",
+            "R-DIST-43")
+        .site("kit.jar", JARS.get("kit-nested"))
+        .run("component", "add", "--file", "kit.jar")
+        .refused(undeclaredPart("kit-nested", kit));
+  }
+
   private static void caseFiles(Case c) {
     String base = c.name + "/";
     FILES.put(
@@ -1995,6 +2517,11 @@ public final class DistributionFixtures {
     list(base + "written.txt", c.written);
     if (c.lock != null) {
       FILES.put(base + "lock.txt", bytes(c.lock));
+    }
+    for (String path : c.written) {
+      if (path.startsWith(LIBRARIES)) {
+        FILES.put(base + path.substring(".ae/".length()), LIBRARY_FILES.get(path));
+      }
     }
   }
 
@@ -2071,7 +2598,7 @@ public final class DistributionFixtures {
 
       These conformance fixtures cover `ae component add`. A case gives the command line, the site it runs in, the files a fake host serves, its requests, standard output, standard error, exit status, finding lines and the files it writes. Every file here is exact bytes, so `.gitattributes` turns off line-ending conversion for the directory.
 
-      `engine/tools/DistributionFixtures.java` specifies the case files and signatures. The test build materializes the jars from the component jars of `transitive-requires` and the two block packs of `block-packs/shared-family`. Each sound copy has the zip file comment `assembly engine distribution fixture`. The corruption cases keep the changes their rows specify, including wrong lengths, flipped bytes and bytes that are not a zip file. The index, signatures, locks and expected outputs retain their literal byte assertions.
+      `engine/tools/DistributionFixtures.java` specifies the case files and signatures. The test build materializes the jars from the component jars of `transitive-requires` and the two block packs of `block-packs/shared-family`. Each sound copy has the zip file comment `assembly engine distribution fixture`. The jars of `fixture.kit` and `fixture.twin`, which carry libraries, are built from the files of `engine/conformance/jar-inputs/distribution/libraries/` by the recipes of `engine/conformance/jars.json`, each with that comment followed by its own name. The corruption cases keep the changes their rows specify, including wrong lengths, flipped bytes and bytes that are not a zip file. The index, signatures, locks and expected outputs retain their literal byte assertions.
 
       ## Keys
 
@@ -2104,14 +2631,15 @@ public final class DistributionFixtures {
       | `findings.txt` | For a case that prints finding lines or a usage error, the findings in order: code, cause, path or `-`, line:column or `-` |
       | `written.txt` | The files the run creates or replaces, in the order it writes them; absent when the run writes nothing |
       | `lock.txt` | The bytes of `ae.lock` after the run; present exactly when `ae.lock` is in `written.txt` |
+      | `libraries/` | The bytes of each file of a library in `written.txt`, at its path below `.ae/`; absent when the run stores none |
 
       A conformance test starts a fake host on a free port of 127.0.0.1 for each case, serving `base/served/` with the case's changes, runs the command in a copy of `base/site/` with the case's `site/` laid over it, and compares everything above. Where a file holds `{port}`, the test writes the fake host's port, `{closed}` is a port nothing listens on, and `{config}` is the absolute path of a directory outside the copy that holds `base/config/` with the case's `config/` laid over it. A case that writes a jar has the bytes of the jar among the files it was served or given, found by the digest in `written.txt`.
 
-      The test compares the whole site before and after the run. A file `written.txt` names counts as named, and so does each directory that holds one, such as `.ae/` and `.ae/components/`. A file or directory the run leaves behind that is not named fails the case, a refused or failed run included, with one exception: `.ae/components.lock`, the lock file of a run, may stay, and so may the `.ae/` directory that holds it. A refused or failed run leaves the site as it began, except that a jar whose bytes have the fingerprint of its path may remain.
+      The test compares the whole site before and after the run. A file `written.txt` names counts as named, and so does each directory that holds one, such as `.ae/` and `.ae/components/`. A file or directory the run leaves behind that is not named fails the case, a refused or failed run included, with one exception: `.ae/components.lock`, the lock file of a run, may stay, and so may the `.ae/` directory that holds it. A refused or failed run leaves the site as it began, except that a jar whose bytes have the fingerprint of its path may remain, and so may a library's directory whose files have the fingerprint of its path.
 
       Only the requests are compared, not the order in which the host's answers arrive. The fake host answers 404 for a path it does not serve. The two cases of `hangs.txt` need the run to give up on a read that brings no byte, with a limit of 120 seconds, so a test of an implementation may shorten that limit through a hook of its own for them. The connect limit of 30 seconds has no case, since a fake host on the loopback cannot refuse to complete a connection.
 
-      Durability of the jars and of `ae.lock` before the rename is held by the implementation's own test, since a finished run leaves no trace of it.
+      Durability of the jars, of the libraries and of `ae.lock` before the rename is held by the implementation's own test, since a finished run leaves no trace of it. So is a library's directory that holds something that is not a file, which the fixtures cannot hold.
 
       ## Carried libraries
 

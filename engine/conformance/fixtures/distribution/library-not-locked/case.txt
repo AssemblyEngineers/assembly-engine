@@ -1,0 +1,1 @@
+A carried library that uses a component the new lock does not lock is refused, and nothing is stored. Verifies R-DIST-45.

@@ -1,0 +1,1 @@
+fixture.twin carries a library and requires fixture.kit, whose highest version carries another. Both are locked and stored, each under its component's id, in the order the components were met. Verifies R-DIST-44, R-DIST-49.
