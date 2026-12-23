@@ -182,12 +182,17 @@ class LspContextProcessTest {
 
     /// Starts a fresh JVM running `ae lsp` with the given options in the site directory.
     static Session start(Path site, List<String> options) throws IOException {
+      return start(site, "lsp", options);
+    }
+
+    /// Starts a fresh JVM running the `ae` command that speaks the protocol, `lsp` or `serve`.
+    static Session start(Path site, String protocol, List<String> options) throws IOException {
       var command = new ArrayList<String>();
       command.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
       command.add("-cp");
       command.add(System.getProperty("java.class.path"));
       command.add(Main.class.getName());
-      command.add("lsp");
+      command.add(protocol);
       command.addAll(options);
       return new Session(new ProcessBuilder(command).directory(site.toFile()).start(), site);
     }

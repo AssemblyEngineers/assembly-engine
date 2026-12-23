@@ -1,0 +1,10 @@
+AE3003 malformed_resource_id bad.ae 1:7 brace_long
+AE3003 malformed_resource_id bad.ae 10:7 cells_long
+AE3003 malformed_property bad.ae 19:7 column_value
+AE3003 malformed_resource_id bad.ae 37:7 guard_form
+AE3003 malformed_property bad.ae 55:7 joint_name
+AE3003 malformed_resource_id bad.ae 64:7 key_form
+AE3003 malformed_resource_id bad.ae 73:5 part_long
+AE3003 malformed_resource_id bad.ae 79:7 solid_form
+AE3003 malformed_property bad.ae 88:7 stamp_name
+AE3003 malformed_property bad.ae 97:7 sweep_value

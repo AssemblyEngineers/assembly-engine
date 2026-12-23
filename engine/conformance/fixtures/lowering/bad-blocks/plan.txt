@@ -1,0 +1,16 @@
+element brace_long
+element cells_long
+element column_value
+element good
+element guard_form
+element host
+element joint_name
+element key_form
+element part_long
+element solid_form
+element stamp_name
+element sweep_value
+role blocks:body body false
+write 0 0 2 minecraft:stone minecraft:air good blocks:body
+write 0 0 4 minecraft:stone minecraft:air host blocks:body
+write 1 0 4 minecraft:stone minecraft:air host blocks:body

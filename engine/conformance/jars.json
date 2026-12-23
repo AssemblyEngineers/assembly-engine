@@ -2247,6 +2247,15 @@
       ],
       "compiler": "release25"
     },
+    "lowering/bad-blocks/engine/fixture.blocks": {
+      "sources": [
+        "engine/conformance/fixtures/lowering/bad-blocks/sources/fixture.blocks"
+      ],
+      "classpath": [
+        "extension-api"
+      ],
+      "compiler": "release25"
+    },
     "empty/fixture/chest": {
       "sources": [
         "engine/conformance/jar-inputs/empty/fixture/chest"
@@ -25298,6 +25307,104 @@
       ],
       "comment": ""
     },
+    "lowering/bad-blocks/fixture.blocks/f4f34683d315": {
+      "entries": [
+        {
+          "name": "component.json",
+          "data": {
+            "file": "engine/conformance/jar-inputs/lowering/bad-blocks/fixture.blocks/component.json"
+          },
+          "metadata": {
+            "madeBy": 798,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 2175008768,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/blocks/Blocks$Peg.class",
+          "data": {
+            "class": {
+              "unit": "lowering/bad-blocks/engine/fixture.blocks",
+              "path": "fixture/blocks/Blocks$Peg.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 798,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 2175008768,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/blocks/Blocks$Probe.class",
+          "data": {
+            "class": {
+              "unit": "lowering/bad-blocks/engine/fixture.blocks",
+              "path": "fixture/blocks/Blocks$Probe.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 798,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 2175008768,
+            "descriptor": "none"
+          },
+          "transformations": []
+        },
+        {
+          "name": "fixture/blocks/Blocks.class",
+          "data": {
+            "class": {
+              "unit": "lowering/bad-blocks/engine/fixture.blocks",
+              "path": "fixture/blocks/Blocks.class"
+            }
+          },
+          "metadata": {
+            "madeBy": 798,
+            "needed": 10,
+            "flags": 0,
+            "method": 0,
+            "dosTime": 0,
+            "dosDate": 33,
+            "localExtra": "",
+            "centralExtra": "",
+            "comment": "",
+            "internalAttributes": 0,
+            "externalAttributes": 2175008768,
+            "descriptor": "none"
+          },
+          "transformations": []
+        }
+      ],
+      "comment": ""
+    },
     "plan/span-carried/fixture.spans/088bbb4548cd": {
       "entries": [
         {
@@ -32426,6 +32533,12 @@
       "case": "lowering/unsettled-unread",
       "archive": "lowering/unsettled-unread/fixture.shapes/be4fc660b85b",
       "sha256": "be4fc660b85b58567fc622aeca47780e4ffa3923df2a660fc7e4e4e23d650c49"
+    },
+    {
+      "path": "lowering/bad-blocks/site/.ae/components/f4f34683d315a65b6ee5f54d10c925b446255496b895342668e2dc1ac8a1b176.jar",
+      "case": "lowering/bad-blocks",
+      "archive": "lowering/bad-blocks/fixture.blocks/f4f34683d315",
+      "sha256": "f4f34683d315a65b6ee5f54d10c925b446255496b895342668e2dc1ac8a1b176"
     },
     {
       "path": "plan/downgrade-span/site/.ae/components/088bbb4548cdcf007eaa48ac740aefa295f48af17d8c6dcff7caad6f843e5205.jar",

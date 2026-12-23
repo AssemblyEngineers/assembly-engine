@@ -114,7 +114,10 @@ final class LibraryExplanations {
               Set.of(Cause.UNSETTLED_FACET, Cause.COMPOSED_UNSETTLED),
               "If an element of your own changes the cells of the element this one reads, move"
                   + " it."),
-          new Remedy(Code.LOWERING, Set.of(Cause.INVALID_PAYLOAD), COMPONENT),
+          new Remedy(
+              Code.LOWERING,
+              Set.of(Cause.INVALID_PAYLOAD, Cause.MALFORMED_RESOURCE_ID, Cause.MALFORMED_PROPERTY),
+              COMPONENT),
           new Remedy(
               Code.PHYSICAL_COMPONENT,
               "Add elements of your own that support what is unsupported, or join it to ground."),

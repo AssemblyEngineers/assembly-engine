@@ -68,6 +68,7 @@ Each line of `lowered.txt` starts with an element's name, and is one of these:
 | Line | Means |
 |---|---|
 | `<element> <index> solid <box> <role> <part>` | The form of the index is a `Solid` |
+| `<element> <index> guarded <box> <blocks> <role> <part>` | The form of the index is a `GuardedSolid` of the box over the blocks, which gives the part |
 | `<element> <index> clear <box>` | The form of the index is a `Clear` |
 | `<element> <index> cell <x> <y> <z> <role> <part>` | The form of the index is a `Cells`, which gives the part to the cell at that position |
 | `<element> <index> mark <name> <anchor>` | The form of the index is a `Mark` of the name at the anchor |
@@ -182,6 +183,17 @@ the cells and bounds of a facet that is full and one that is empty. The conforma
 runs the component. Use `lowered.txt` to trace phases, lowering order and the effects
 of the forms independently of the component.
 
+`fixture.blocks` is the jar of the case `bad-blocks`, laid out the same way: `component.json` at
+API level `0.5.25`, which a brace's joints need, and the classes `Blocks$Probe`, `Blocks$Peg` and
+`Blocks` of the case's `sources/`. It registers the role `blocks:body`, the kind `probe` and the
+part kind `peg`. The `fault` of an element picks the block of its part: 0 `minecraft:stone`; 1 an id
+with brackets, `minecraft:stone[bad]`; 2 an id of 257 characters; 3 `minecraft:stone` with a
+property named `Bad Name`; and 4 `minecraft:stone` with the value `TOP` for the property `half`. A
+`probe` gives the part through the form its `way` picks, at the cell of `at`: 0 a `Solid`, 1 a
+`Cells`, 2 a `Stamp`, 3 the profile of a `Sweep`, 4 a key of a `Sweep`, 5 a brace, 6 the joints of
+a brace whose line is of stone, 7 a `Columns`, 8 a `GuardedSolid` over air, and 9 a `Sweep` two
+cells long with the slot `posts`. A `peg` gives the part at each point of its slot.
+
 `fixture.masks` is the jar of the case `masked`, laid out the same way: `component.json`, the class
 `Entry`, which registers nothing, and a `families.json` that gives `minecraft:air` and
 `minecraft:stone` a mask with no property or payload tag, each listing the other under
@@ -271,6 +283,20 @@ the case's snapshot. A case that sets blocks in the air over the
 snapshot's air, which `stamped`, `swept`, `read`, `unseen`, `unsettled`, `kit-slopes` and
 `kit-braces` do to show what their forms lower to, has those findings in its `findings.txt` beside
 the findings the case is about, and keeps every cell (`R-PLAN-123`).
+
+## The block of a part
+
+`R-LOWER-439`. The block of every part a lowering gives, whether or not the part wins a cell, has
+an id that is a resource location of at most 256 characters, its namespace and colon included,
+such as `minecraft:stone`, and each property it sets has a name and a value of 1 to 64 lowercase
+letters, digits and underscores. These are the states that a plan and the server can hold. The
+parts are those of a `Solid`, a `GuardedSolid`, a `Cells`, a `Stamp`, a `Columns` and a sweep's
+profile, keys, braces and joints, and those a part lowerer gives. A part that breaks this breaks a
+rule of the lowering as `R-LOWER-34` says: its element gets `AE3003`, of cause
+`malformed_resource_id` for an id and `malformed_property` for a property name or value, sets no
+cell, and the plan goes on. Of the rules that one form breaks, a foreign role comes first, then a
+slot named twice, then an id, then a property, then a payload text. Whether the registry dump lists
+the block and takes each property is judged afterwards, of blocks that keep this rule (`AE5001`).
 
 ## Conflicts and design files
 
@@ -373,3 +399,4 @@ the case names.
 | `kit-not-a-kit` | Kit members name a data file whose path does not end in `.aekit`, though it holds a kit, such a path of a library, and a malformed path that does not end in `.aekit` either. The first two get `AE2340` `not_a_kit` and the third `malformed_path` | `R-KIT-25` |
 | `composed-merged` | The `slab` elements `aa` and `bb` set the north and the east of a fence in one cell as overlays, which merge: `aa` owns the merged fence and `bb` co-owns it. The `echo` element `ra` reads the overlay facet of `aa` and gets the merged fence, and `rb`, which reads that of `bb`, gets an empty facet | `R-LOWER-310`, `R-READ-34`, `R-READ-35` |
 | `composed-refused` | The `slab` element `mm` refuses its `role` of 9, and the `echo` element `ec` reads its composed facet. `mm` gets `refused`, and `ec` is not ready and gets `dependency` | `R-READ-36` |
+| `bad-blocks` | Elements of `fixture.blocks` whose part has a block that a plan cannot hold, one through each form that takes a part and one through the part lowerer of `peg`: an id with brackets, an id of 257 characters, a property name with a capital and a space, and a value in capitals. Each gets `AE3003` and sets no cell, and the plan is published with the `probe` elements `good` and `host`, on whose slot the `peg` element `part_long` sits | `R-LOWER-34`, `R-LOWER-66`, `R-LOWER-439` |

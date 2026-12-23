@@ -1,0 +1,104 @@
+probe brace_long {
+  at = {
+    min = [20, 0, 8]
+    max = [20, 0, 8]
+  }
+  way = 5
+  fault = 2
+}
+
+probe cells_long {
+  at = {
+    min = [4, 0, 0]
+    max = [4, 0, 0]
+  }
+  way = 1
+  fault = 2
+}
+
+probe column_value {
+  at = {
+    min = [28, 0, 0]
+    max = [28, 0, 0]
+  }
+  way = 7
+  fault = 4
+}
+
+probe good {
+  at = {
+    min = [0, 0, 2]
+    max = [0, 0, 2]
+  }
+  way = 0
+  fault = 0
+}
+
+probe guard_form {
+  at = {
+    min = [32, 0, 0]
+    max = [32, 0, 0]
+  }
+  way = 8
+  fault = 1
+}
+
+probe host {
+  at = {
+    min = [0, 0, 4]
+    max = [0, 0, 4]
+  }
+  way = 9
+  fault = 0
+}
+
+probe joint_name {
+  at = {
+    min = [24, 0, 8]
+    max = [24, 0, 8]
+  }
+  way = 6
+  fault = 3
+}
+
+probe key_form {
+  at = {
+    min = [16, 0, 0]
+    max = [16, 0, 0]
+  }
+  way = 4
+  fault = 1
+}
+
+peg part_long {
+  on = host
+  slot = posts
+  fault = 2
+}
+
+probe solid_form {
+  at = {
+    min = [2, 0, 0]
+    max = [2, 0, 0]
+  }
+  way = 0
+  fault = 1
+}
+
+probe stamp_name {
+  at = {
+    min = [8, 0, 0]
+    max = [8, 0, 0]
+  }
+  way = 2
+  fault = 3
+}
+
+probe sweep_value {
+  at = {
+    min = [12, 0, 0]
+    max = [12, 0, 0]
+  }
+  way = 3
+  fault = 4
+}

@@ -193,6 +193,8 @@ final class CodeCauses {
         Cause.FOREIGN_ROLE,
         Cause.INVALID_PAYLOAD,
         Cause.INVERTED_RUN,
+        Cause.MALFORMED_PROPERTY,
+        Cause.MALFORMED_RESOURCE_ID,
         Cause.MISSING_FEATURE,
         Cause.NO_GROUND,
         Cause.REFUSED,

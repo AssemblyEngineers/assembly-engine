@@ -28,8 +28,10 @@ solver in the worker and compares its answer with the plan's cell files.
 - `R-FORMS-4`: A refusal holds the causes a plan's finding would name, in the order a plan gives
   them, and no cells. The first group of this list that has a cause is the refusal:
   1. The first rule of `AE3003` the forms break as a lowerer's answer: `foreign_role`,
-     `duplicate_mark`, `duplicate_slot`, `invalid_payload`, `undeclared_feature`,
-     `duplicate_feature` or `feature_type`.
+     `duplicate_mark`, `duplicate_slot`, `malformed_resource_id`, `malformed_property`,
+     `invalid_payload`, `undeclared_feature`, `duplicate_feature` or `feature_type`. A block that
+     breaks `R-LOWER-439` of the [lowering fixtures](../lowering/README.md) is refused here, so it
+     is not `unlisted_block` or `invalid_state`.
   2. Every cause of `AE3003` that resolving the forms gives, such as `unfit_path`,
      `inverted_run`, `undeclared_direction` or `terminal_inward`.
   3. `outside_bounds`, when a cell lies outside the site.
