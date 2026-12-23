@@ -36,13 +36,20 @@ final class WorkerGestureFixture implements AutoCloseable {
           fixture.placement.engine.Entry.class,
           fixture.placement.Tools.class,
           "route item {}\n");
-  private static final Extension GESTURES =
+  static final Extension GESTURES =
       new Extension(
           "fixture.gestures",
           "0.2.0",
           fixture.gestures.engine.Entry.class,
           fixture.gestures.Tools.class,
           "route a { height = 7 }\nroute b { height = 8 }\nother c {}\n");
+  static final Extension LINES =
+      new Extension(
+          "fixture.lines",
+          "0.2.5",
+          fixture.lines.engine.Entry.class,
+          fixture.lines.Tools.class,
+          "route a { height = 7 }\nroute b { height = 8 }\nroute c { height = 9 }\n");
 
   /// The two module entry trees and the design exercised by a fixture component.
   record Extension(
@@ -114,6 +121,23 @@ final class WorkerGestureFixture implements AutoCloseable {
   /// Returns every client message emitted by one worker request.
   List<JsonObject> exchange(String operation, String params) throws IOException {
     var output = new ByteArrayOutputStream();
+    send(operation, params, output);
+    return ToolFrontFixture.messages(output.toByteArray());
+  }
+
+  /// Returns what one request that fails the worker had written for the client.
+  List<JsonObject> failing(String operation, String params) throws IOException {
+    var output = new ByteArrayOutputStream();
+    try {
+      send(operation, params, output);
+    } catch (IOException failure) {
+      return ToolFrontFixture.messages(output.toByteArray());
+    }
+    throw new AssertionError("the worker took " + operation + " " + params);
+  }
+
+  private void send(String operation, String params, ByteArrayOutputStream output)
+      throws IOException {
     var channel = new ChildChannel(new ByteArrayInputStream(new byte[0]), output);
     try {
       tools.handle(
@@ -131,7 +155,6 @@ final class WorkerGestureFixture implements AutoCloseable {
       failed = true;
       throw failure;
     }
-    return ToolFrontFixture.messages(output.toByteArray());
   }
 
   void changeText() throws IOException {

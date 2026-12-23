@@ -79,6 +79,7 @@ tool-failure serve
 tool-gestures cli
 tool-insertion serve
 tool-placement cli
+tool-range-lines cli
 transitive-requires engine
 tuned-syntax engine
 tuned-syntax authoring
