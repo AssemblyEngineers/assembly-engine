@@ -1,1 +1,1 @@
-A served result asked for while the job runs is judged by the design as it was asked, and one asked for later by the design as it is then. Verifies `R-SOLVEEDIT-13`.
+A served result asked for while the job runs is judged by the design as it was asked, and one asked for later by the design as it is then. A file written while the job runs where one is to be created fails the job. Verifies `R-SOLVEEDIT-13` and `R-SOLVEEDIT-19`.

@@ -19,10 +19,11 @@ of one offer: a person reviews the text with the solved file, and accepts or ref
   and has nothing, which the edit creates. `site.ae` and a file of a locked library are refused.
   [R-SOLVEEDIT-1]
 - A file to create is refused when its path is the path of another file, is below one, or is a folder
-  on the way to one, with letter case left out of the comparison. The other files are those of the
-  site, those the same solution creates and, in a run of several solves, those that earlier offers
-  create. A name in the path has at most 200 bytes of UTF-8. Otherwise a set could be accepted on one
-  file system and lose a file, or stop halfway, on another. [R-SOLVEEDIT-19]
+  on the way to one, with letter case and Unicode composition left out of the comparison: paths that
+  differ only in case, or in being composed (NFC) or decomposed (NFD), are one path. The other files
+  are those of the site, those the same solution creates and, in a run of several solves, those that
+  earlier offers create. A name in the path has at most 200 bytes of UTF-8. Otherwise a set could be
+  accepted on one file system and lose a file, or stop halfway, on another. [R-SOLVEEDIT-19]
 - A value nests at most 64 levels of lists and records, and every text in an edit is valid Unicode.
   An edit beyond that is refused like any other. [R-SOLVEEDIT-20]
 - The kind of a `NewElement` is one of the solver's own component or of a component that it
@@ -47,8 +48,10 @@ of one offer: a person reviews the text with the solved file, and accepts or ref
 ## How the Engine checks them
 
 The Engine prints the edits into the captured design files as it prints a tool's, with new blocks at
-the end of their file in the order the solution gives them. It then binds the whole site with the
-result and the staged solved file.
+the end of their file in the order the solution gives them. A blank line separates a new block from
+a block before it, and a block appended after a trailing comment stands directly under it, as
+`ae fmt` lays a file out. The Engine then binds the whole site with the result and the staged solved
+file.
 
 - When the edited site has a finding of syntax, binding or form that the captured site does not
   have, the solution is refused. A new element that waits for a solve of its own is not a finding
@@ -66,8 +69,10 @@ result and the staged solved file.
   one it will name. The accepted solve is then pending once, and a second solve settles it.
   [R-SOLVEEDIT-10]
 - A refused solution ends the job `failed`. Nothing is offered, neither the solved file nor the
-  store files, and the report's summary names the edit and says why. Of several reasons it gives
-  the first, by the order of the edits in the solution and then by member name in code point order.
+  store files, and the report's summary names the edit and says why. Reasons found while printing
+  the edits come before reasons found by binding the edited site, which can be bound only once
+  every edit is printed. Of several reasons found by the same one of the two, it gives the first, by
+  the order of the edits in the solution and then by member name in code point order.
   [R-SOLVEEDIT-11]
 
 ## The offer
@@ -78,8 +83,12 @@ result and the staged solved file.
   apply to or null for a file to create, and the text `edits`, in ascending order and not
   overlapping. See `serve-job.schema.json`. [R-SOLVEEDIT-12]
 - Asking for the result refuses with `content_modified` when the text of any of those files is no
-  longer the captured one, or when a file to create exists. Other files are not looked at, so a name
-  that one of them has given to another block since is found by the next plan. [R-SOLVEEDIT-13]
+  longer the captured one, or when a file to create exists. The text that counts is the one held
+  when the result is asked for, open documents included, also when the job is still running then.
+  Whether a file to create is on disk is read when the answer is made. One that appears before the
+  job has printed its edits fails the job instead (`R-SOLVEEDIT-19`). Other files are not looked
+  at, so a name that one of them has given to another block since is found by the next plan.
+  [R-SOLVEEDIT-13]
 - A client applies every entry of `documentChanges` or none. It checks each guard before it writes
   anything, and refuses an offer with a kind of entry it does not know. [R-SOLVEEDIT-14]
 - Refusing the offer writes nothing in the design, `data/solved` or `data/stores`.
@@ -118,6 +127,7 @@ that holds a kind of change it does not know. `served` and `served-held` are run
 | `accepted` | `R-SOLVEEDIT-2`, `R-SOLVEEDIT-5`, `R-SOLVEEDIT-7`, `R-SOLVEEDIT-9`, `R-SOLVEEDIT-12`, `R-SOLVEEDIT-14` |
 | `appended-layout` | `R-SOLVEEDIT-12`, `R-SOLVEEDIT-14` |
 | `beyond-limits` | `R-SOLVEEDIT-11`, `R-SOLVEEDIT-20` |
+| `composed-names` | `R-SOLVEEDIT-19` |
 | `context-changed` | `R-SOLVEEDIT-9`, `R-SOLVEEDIT-11` |
 | `existing-element` | `R-SOLVEEDIT-3` |
 | `foreign-guard` | `R-SOLVEEDIT-4`, `R-SOLVEEDIT-11` |
@@ -142,7 +152,7 @@ that holds a kind of change it does not know. `served` and `served-held` are run
 | `removed-guards` | `R-SOLVEEDIT-4`, `R-SOLVEEDIT-12` |
 | `required-kind` | `R-SOLVEEDIT-2` |
 | `served` | `R-SOLVEEDIT-12`, `R-SOLVEEDIT-13` |
-| `served-held` | `R-SOLVEEDIT-13` |
+| `served-held` | `R-SOLVEEDIT-13`, `R-SOLVEEDIT-19` |
 | `site-file` | `R-SOLVEEDIT-1` |
 | `stale-failed` | `R-SOLVEEDIT-11` |
 | `stale-names` | `R-SOLVEEDIT-19` |

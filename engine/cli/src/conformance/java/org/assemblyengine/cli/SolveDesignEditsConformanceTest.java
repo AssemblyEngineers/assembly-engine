@@ -103,22 +103,53 @@ class SolveDesignEditsConformanceTest {
   void judgesAResultAskedForWhileTheJobRunsByTheTextThenHeld() throws Exception {
     Path site = site(StaleCase.read(ROOT.resolve("served-held")), temp.resolve("served-held"));
     Path walls = site.resolve("walls.ae");
-    Path control = site.resolve(StaleCase.CONTROL);
 
     try (var session = serve(site)) {
       var job = start(session, site);
-      await(control.resolve("holding"));
-      int asked = session.send("ae/job/result", job);
-      // Messages are taken in order, so the answer to this one shows the result request was taken.
-      session.reply("ae/job/result", JSON.createObjectNode().put("job", "none"));
-      Files.writeString(walls, Files.readString(walls) + "\n// changed\n");
-      Files.createFile(control.resolve("release"));
+      String changed = Files.readString(walls) + "\n# changed\n";
+      JsonNode answer = answeredAfterWriting(session, site, job, walls, changed);
 
-      var offered = List.of("walls.ae null edit");
-      assertEquals(offered, offeredFiles(session.reply(asked).path("result")));
+      var offered = List.of("fresh.ae null create", "walls.ae null edit");
+      assertEquals(offered, offeredFiles(answer));
       assertEquals(MODIFIED, offeredFiles(session.request("ae/job/result", job)));
       session.shutdown();
     }
+  }
+
+  /// The edits are printed when the job ends, against the files the site then has, so a file
+  /// written meanwhile where one is to be created fails the job, even for a result already asked
+  /// for.
+  @Test
+  void failsAJobWhenAFileItWouldCreateAppearsWhileItRuns() throws Exception {
+    Path site = site(StaleCase.read(ROOT.resolve("served-held")), temp.resolve("served-held"));
+
+    try (var session = serve(site)) {
+      var job = start(session, site);
+      JsonNode answer = answeredAfterWriting(session, site, job, site.resolve("fresh.ae"), "");
+
+      assertEquals("failed", answer.path("outcome").stringValue());
+      assertTrue(answer.path("edit").isNull(), answer::toString);
+      assertEquals(
+          "java.lang.IllegalArgumentException: refused design edit, new post far: fresh.ae collides"
+              + " with another file when letter case and composition are ignored",
+          answer.path("report").path("summary").stringValue());
+      session.shutdown();
+    }
+  }
+
+  /// Asks for the result of a job while its solver is held, writes a file while the answer waits,
+  /// lets the solver go and gives the answer.
+  private static JsonNode answeredAfterWriting(
+      PendingSolveSession session, Path site, ObjectNode job, Path file, String text)
+      throws Exception {
+    Path control = site.resolve(StaleCase.CONTROL);
+    await(control.resolve("holding"));
+    int asked = session.send("ae/job/result", job);
+    // Messages are taken in order, so the answer to this one shows the result request was taken.
+    session.reply("ae/job/result", JSON.createObjectNode().put("job", "none"));
+    Files.writeString(file, text);
+    Files.createFile(control.resolve("release"));
+    return session.reply(asked).path("result");
   }
 
   /// The server on a case's site with its stored files, once it has compiled it.

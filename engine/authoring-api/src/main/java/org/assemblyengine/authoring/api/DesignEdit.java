@@ -21,7 +21,7 @@ import org.assemblyengine.extension.api.space.Box;
 /// design file of the site, or a path at which the site could have one and has nothing, which the
 /// edit creates. `site.ae` and the files of a locked library are refused. A file to create has
 /// names of at most 200 bytes of UTF-8, and its path is not that of another file, below one or a
-/// folder on the way to one, with letter case left out of the comparison.
+/// folder on the way to one, with letter case and Unicode composition left out of the comparison.
 ///
 /// A value nests at most 64 levels of lists and records, and every text of an edit is valid
 /// Unicode. A solution beyond that is refused like any other.

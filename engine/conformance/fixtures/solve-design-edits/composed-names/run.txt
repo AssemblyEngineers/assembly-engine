@@ -1,0 +1,16 @@
+solve against
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, new post one: café.ae collides with another file when letter case and composition are ignored
+solve both
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, new post one: CAFÉ.ae collides with another file when letter case and composition are ignored
+solve below
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, new post one: café.ae/more.ae collides with another file when letter case and composition are ignored
+solve pair
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, new post two: crème.ae collides with another file when letter case and composition are ignored
+solve apart
+outcome done
+change apart solvedFile
+change apart designFile cafe.ae create
