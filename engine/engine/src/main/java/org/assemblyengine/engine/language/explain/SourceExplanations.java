@@ -1043,6 +1043,11 @@ final class SourceExplanations {
       libraryDataFile(explainer, draft, at, library.orElseThrow());
       return;
     }
+    Optional<String> owner = explainer.queries().library(at.path());
+    if (owner.isPresent()) {
+      missingOwnFile(explainer, draft, path, owner.orElseThrow());
+      return;
+    }
 
     List<String> present = captured(explainer, "data/");
     draft
@@ -1144,11 +1149,8 @@ final class SourceExplanations {
   /// A file the library does not ship, with the one it ships under the closest path.
   private static void missingLibraryFile(
       Explainer explainer, Draft draft, Located at, LibraryPath named, String directory) {
-    String prefix = directory + "/data/";
     List<String> present =
-        captured(explainer, "").stream()
-            .filter(path -> path.startsWith(prefix))
-            .map(path -> path.substring(prefix.length()))
+        shipped(explainer, directory).stream()
             .filter(path -> new LibraryPath(named.library(), path).file(directory).isPresent())
             .toList();
     String file = "`data/" + named.path() + "` of the library `" + named.library() + "`";
@@ -1176,6 +1178,30 @@ final class SourceExplanations {
                         Explainer.range(at.path(), token.start(), token.end()),
                         "\"" + other + "\"")),
                 true));
+  }
+
+  /// A path in a library's design names a file under that library's `data/`, so only the files the
+  /// library ships are suggested.
+  private static void missingOwnFile(
+      Explainer explainer, Draft draft, String path, String directory) {
+    List<String> present = shipped(explainer, directory);
+    String file = "`data/" + path + "` of this file's library";
+    draft
+        .category(Category.ENVIRONMENT)
+        .summary(
+            Near.single(path, present)
+                .map(near -> file + " does not exist. Did you mean `" + near + "`, which does?")
+                .orElseGet(() -> "`" + path + "` names " + file + ", which does not exist."))
+        .fact("data_files", String.join(", ", present));
+  }
+
+  /// The paths below `data/` of the data files the compile captured in a library's directory.
+  private static List<String> shipped(Explainer explainer, String directory) {
+    String prefix = directory + "/data/";
+    return captured(explainer, "").stream()
+        .filter(path -> path.startsWith(prefix))
+        .map(path -> path.substring(prefix.length()))
+        .toList();
   }
 
   /// The directory of the library a string names, when the lock names it.
