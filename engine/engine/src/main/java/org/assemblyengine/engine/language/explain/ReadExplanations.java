@@ -60,6 +60,8 @@ final class ReadExplanations {
           Cause.FOREIGN_ROLE,
           Cause.DUPLICATE_MARK,
           Cause.DUPLICATE_SLOT,
+          Cause.MALFORMED_RESOURCE_ID,
+          Cause.MALFORMED_PROPERTY,
           Cause.UNDECLARED_FEATURE,
           Cause.DUPLICATE_FEATURE,
           Cause.FEATURE_TYPE,

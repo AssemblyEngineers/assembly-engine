@@ -2810,6 +2810,12 @@
       "reason": "Explicit lowering source or reified data-only pack source and exact resources"
     },
     {
+      "path": "engine/conformance/fixtures/lowering/bad-blocks/site/.ae/components/f4f34683d315a65b6ee5f54d10c925b446255496b895342668e2dc1ac8a1b176.jar",
+      "classification": "generated",
+      "sha256": "f4f34683d315a65b6ee5f54d10c925b446255496b895342668e2dc1ac8a1b176",
+      "reason": "Explicit lowering source or reified data-only pack source and exact resources"
+    },
+    {
       "path": "engine/conformance/fixtures/plan/downgrade-span/site/.ae/components/088bbb4548cdcf007eaa48ac740aefa295f48af17d8c6dcff7caad6f843e5205.jar",
       "classification": "generated",
       "sha256": "088bbb4548cdcf007eaa48ac740aefa295f48af17d8c6dcff7caad6f843e5205",
