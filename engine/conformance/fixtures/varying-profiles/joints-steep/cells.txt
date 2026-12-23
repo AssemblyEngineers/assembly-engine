@@ -1,0 +1,42 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 2 64 0 east
+station 3 3 64 0 east
+station 4 4 64 0 east
+station 5 5 64 0 east
+station 6 6 64 0 east
+station 7 7 64 0 east
+station 8 8 64 0 east
+station 9 9 64 0 east
+station 10 10 64 0 east
+station 11 11 64 0 east
+station 12 12 64 0 east
+brace 0 0 steep east 0 65 0 2 70 0
+brace 1 6 steep east 6 65 0 6 70 0
+set 0 64 0 deck
+set 1 64 0 deck
+set 2 64 0 deck
+set 3 64 0 deck
+set 4 64 0 deck
+set 5 64 0 deck
+set 6 64 0 deck
+set 7 64 0 deck
+set 8 64 0 deck
+set 9 64 0 deck
+set 10 64 0 deck
+set 11 64 0 deck
+set 12 64 0 deck
+set 0 65 0 bs east
+set 6 65 0 bs east
+set 0 66 0 bs east
+set 1 66 0 js east
+set 6 66 0 bs east
+set 1 67 0 bs east
+set 6 67 0 bs east
+set 1 68 0 bs east
+set 2 68 0 js east
+set 6 68 0 bs east
+set 2 69 0 bs east
+set 6 69 0 bs east
+set 2 70 0 bs east
+set 6 70 0 bs east

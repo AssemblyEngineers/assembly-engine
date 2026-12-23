@@ -1,0 +1,1 @@
+Two braces of the band `steep` with joints: a rise of 5 over a run of 2, with a joint at each of its two steps along, and a rise of 5 straight up, whose cells share faces, so that it has none (`R-LOWER-435`).

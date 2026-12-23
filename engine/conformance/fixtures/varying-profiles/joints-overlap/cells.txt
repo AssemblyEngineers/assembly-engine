@@ -1,0 +1,51 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 2 64 0 east
+station 3 3 64 0 east
+station 4 4 64 0 east
+station 5 5 64 0 east
+station 6 6 64 0 east
+station 7 7 64 0 east
+station 8 8 64 0 east
+station 9 9 64 0 east
+station 10 10 64 0 east
+station 11 11 64 0 east
+station 12 12 64 0 east
+brace 0 0 diagonal east 0 65 0 5 70 0
+brace 1 1 diagonal west 1 70 0 6 65 0
+brace 2 4 diagonal east 4 66 0 6 68 0
+set 0 64 0 deck
+set 1 64 0 deck
+set 2 64 0 deck
+set 3 64 0 deck
+set 4 64 0 deck
+set 5 64 0 deck
+set 6 64 0 deck
+set 7 64 0 deck
+set 8 64 0 deck
+set 9 64 0 deck
+set 10 64 0 deck
+set 11 64 0 deck
+set 12 64 0 deck
+set 0 65 0 l east
+set 1 65 0 k east
+set 5 65 0 j west
+set 6 65 0 m west
+set 1 66 0 l east
+set 2 66 0 k east
+set 4 66 0 a east
+set 5 66 0 m west
+set 2 67 0 l east
+set 3 67 0 k east
+set 4 67 0 m west
+set 5 67 0 a east
+set 2 68 0 j west
+set 3 68 0 m west
+set 4 68 0 k east
+set 6 68 0 a east
+set 1 69 0 j west
+set 2 69 0 m west
+set 4 69 0 l east
+set 5 69 0 k east
+set 1 70 0 m west
+set 5 70 0 l east

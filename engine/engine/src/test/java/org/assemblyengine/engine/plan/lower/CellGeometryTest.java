@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.math.BigInteger;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -114,6 +115,23 @@ class CellGeometryTest {
     assertTrue(CellGeometry.laidAt(path, profile, at(1_000_000_000_000L, 0, 0)));
     assertFalse(CellGeometry.laidAt(path, profile, at(1_000_000_000_001L, 0, 0)));
     assertFalse(CellGeometry.laidAt(path, profile, at(5, 1, 0)));
+  }
+
+  // A segment's cells can be read one at a time, and each says which step it is, whichever axis the
+  // segment is longest along and whichever way it runs there.
+  @Test
+  void eachCellOfASegmentIsAtItsOwnStep() {
+    Position from = at(1, 2, 3);
+    for (Position to :
+        List.of(at(8, 4, 1), at(-6, 4, 1), at(2, 9, 1), at(2, -5, 1), at(2, 4, 10), at(2, 4, -4))) {
+      List<Position> cells = CellGeometry.segment(from, to);
+      assertEquals(BigInteger.valueOf(cells.size() - 1L), CellGeometry.steps(from, to));
+      for (int i = 0; i < cells.size(); i++) {
+        BigInteger step = BigInteger.valueOf(i);
+        assertEquals(cells.get(i), CellGeometry.cellAt(from, to, step), "to " + to);
+        assertEquals(step, CellGeometry.stepAt(from, to, cells.get(i)), "to " + to);
+      }
+    }
   }
 
   @Test

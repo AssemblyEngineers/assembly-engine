@@ -555,7 +555,9 @@ final class FormResolver {
         return;
       }
 
-      taken.cells.forEach((at, won) -> cell(at, new Contribution(Optional.of(won.part()), index)));
+      taken
+          .settled()
+          .forEach((at, won) -> cell(at, new Contribution(Optional.of(won.part()), index)));
       seams.addAll(taken.seams);
       seamOutside |= taken.seamOutside;
     }
@@ -636,6 +638,7 @@ final class FormResolver {
     /// tracked independently.
     private final class Taken implements VaryingSweep.Contributions {
       private final SortedMap<Position, Won> cells = new TreeMap<>(BOTTOM_UP);
+      private final SortedMap<Position, Won> joints = new TreeMap<>(BOTTOM_UP);
       private final SortedSet<Position> seams = new TreeSet<>(BOTTOM_UP);
       private final long[] start;
       private final long[] end;
@@ -688,6 +691,25 @@ final class FormResolver {
 
         Part turnedPart = turned(part, turns);
         CellGeometry.segment(from, to).forEach(at -> take(at, turnedPart, rank));
+        return true;
+      }
+
+      // The joints lie between the two ends, so they are inside the bounds when both ends are.
+      @Override
+      public boolean joints(Joints joints, Part part, int turns, VaryingSweep.Rank rank) {
+        if (!owned.test(part.role())) {
+          return true;
+        }
+
+        if (!within(joints.low()) || !within(joints.high())) {
+          return false;
+        }
+
+        List<Position> closing = joints.cells();
+        if (!closing.isEmpty()) {
+          Part turnedPart = turned(part, turns);
+          closing.forEach(at -> take(this.joints, at, turnedPart, rank));
+        }
         return true;
       }
 
@@ -756,7 +778,19 @@ final class FormResolver {
 
       /// Takes a part for a cell unless the part there ranks higher.
       private void take(Position at, Part part, VaryingSweep.Rank rank) {
-        cells.merge(at, new Won(part, rank), (was, now) -> now.outranks(was) ? now : was);
+        take(cells, at, part, rank);
+      }
+
+      private static void take(
+          SortedMap<Position, Won> taken, Position at, Part part, VaryingSweep.Rank rank) {
+        taken.merge(at, new Won(part, rank), (was, now) -> now.outranks(was) ? now : was);
+      }
+
+      /// The part of each cell, once the sweep has given everything: a joint's only where no other
+      /// contribution is, so that it cannot replace the chord beside the foot of its line.
+      private SortedMap<Position, Won> settled() {
+        joints.forEach((at, joint) -> cells.putIfAbsent(at, joint));
+        return cells;
       }
     }
 

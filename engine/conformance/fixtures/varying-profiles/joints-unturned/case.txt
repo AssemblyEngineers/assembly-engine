@@ -1,0 +1,1 @@
+A brace that climbs against the path and has a joint, whose part for the band is of a block with a directional property that no rule turns. The part of the line can be turned and the part of the joint cannot, so the sweep is refused as it is for a line (`R-LOWER-436`).

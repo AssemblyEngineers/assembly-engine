@@ -408,17 +408,54 @@ record CellGeometry(Box bounds) {
       return cells;
     }
 
-    BigInteger twice = n.shiftLeft(1);
     for (BigInteger i = BigInteger.ZERO; i.compareTo(n) <= 0; i = i.add(BigInteger.ONE)) {
-      BigInteger step = i.shiftLeft(1);
-      cells.add(
-          new Position(
-              from.x() + floorDiv(step.multiply(d[0]).add(n), twice).longValueExact(),
-              from.y() + floorDiv(step.multiply(d[1]).add(n), twice).longValueExact(),
-              from.z() + floorDiv(step.multiply(d[2]).add(n), twice).longValueExact()));
+      cells.add(cellAt(from, to, i));
     }
 
     return cells;
+  }
+
+  /// How many steps a straight segment has: one less than its cells.
+  static BigInteger steps(Position from, Position to) {
+    return difference(from.x(), to.x())
+        .abs()
+        .max(difference(from.y(), to.y()).abs())
+        .max(difference(from.z(), to.z()).abs());
+  }
+
+  /// The step of a segment at which its cell is level with a given cell along the axis that runs
+  /// the segment's whole length, below 0 or past its last step when no cell of it is.
+  static BigInteger stepAt(Position from, Position to, Position cell) {
+    BigInteger n = steps(from, to);
+    BigInteger dx = difference(from.x(), to.x());
+    BigInteger dy = difference(from.y(), to.y());
+    if (dx.abs().equals(n)) {
+      return difference(from.x(), cell.x()).multiply(BigInteger.valueOf(dx.signum()));
+    }
+    if (dy.abs().equals(n)) {
+      return difference(from.y(), cell.y()).multiply(BigInteger.valueOf(dy.signum()));
+    }
+    BigInteger dz = difference(from.z(), to.z());
+    return difference(from.z(), cell.z()).multiply(BigInteger.valueOf(dz.signum()));
+  }
+
+  /// The cell of a segment of more than one cell at a step from 0 to its last.
+  static Position cellAt(Position from, Position to, BigInteger step) {
+    BigInteger n = steps(from, to);
+    return new Position(
+        along(from.x(), to.x(), step, n),
+        along(from.y(), to.y(), step, n),
+        along(from.z(), to.z(), step, n));
+  }
+
+  private static long along(long from, long to, BigInteger step, BigInteger steps) {
+    BigInteger twice = step.shiftLeft(1).multiply(difference(from, to)).add(steps);
+    return BigInteger.valueOf(from).add(floorDiv(twice, steps.shiftLeft(1))).longValueExact();
+  }
+
+  /// How far one coordinate is from another, which a `long` may not hold.
+  static BigInteger difference(long from, long to) {
+    return BigInteger.valueOf(to).subtract(BigInteger.valueOf(from));
   }
 
   /// The quotient of the division, rounded toward negative infinity.
