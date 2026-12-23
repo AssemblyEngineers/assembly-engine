@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.plan.core.Corner;
@@ -30,17 +31,22 @@ final class CornerRule {
   private final Map<String, Corner> corners;
   private final Function<Position, Optional<Content>> stated;
 
+  private final Predicate<Content> untold;
+
   /// A rule over the registry dump and the `corner` of each family that declares one.
   ///
   /// @param stated what the design sets a cell to, before any prediction, else what the snapshot
   ///   holds there, or none when neither tells
+  /// @param untold whether a content may turn a block beside it though no family says how
   CornerRule(
       Registry registry,
       Map<String, Corner> corners,
-      Function<Position, Optional<Content>> stated) {
+      Function<Position, Optional<Content>> stated,
+      Predicate<Content> untold) {
     this.registry = registry;
     this.corners = corners;
     this.stated = stated;
+    this.untold = untold;
   }
 
   /// The content of a set cell with its corner predicted. It is `set` itself when its block has no
@@ -52,7 +58,7 @@ final class CornerRule {
       return set;
     }
 
-    Optional<String> shape = told(at, set, corner);
+    Optional<String> shape = told(at, set, corner, stated);
     if (shape.isEmpty()) {
       return set;
     }
@@ -67,12 +73,12 @@ final class CornerRule {
 
   /// Whether a block that no element sets stays as it is: the properties `named`, which its faces
   /// follow, are all its corner's, and the rule over what the plan leaves beside it gives the value
-  /// it holds.
+  /// it holds. A cell whose content may turn the block in a way no family tells counts as unknown.
   boolean keeps(Position at, Content held, Set<String> named) {
     Corner corner = corners.get(held.block());
     return corner != null
         && List.of(corner.property(), corner.facing(), corner.half()).containsAll(named)
-        && told(at, held, corner)
+        && told(at, held, corner, next -> stated.apply(next).filter(untold.negate()))
             .filter(value -> value.equals(held.properties().get(corner.property())))
             .isPresent();
   }
@@ -80,13 +86,14 @@ final class CornerRule {
   /// The value the rule gives a content with this corner, or none when the dump does not give the
   /// block the property and its five values, the block faces none of the four sides or a cell the
   /// rule has to read has no content.
-  private Optional<String> told(Position at, Content content, Corner corner) {
+  private Optional<String> told(
+      Position at, Content content, Corner corner, Function<Position, Optional<Content>> cells) {
     if (!shaped(content.block(), corner)) {
       return Optional.empty();
     }
 
     return side(content.properties().get(corner.facing()))
-        .flatMap(front -> shape(at, content, corner, front));
+        .flatMap(front -> shape(at, content, corner, front, cells));
   }
 
   /// A pack's corner can be predicted only when the dump gives the block every value it writes.
@@ -110,9 +117,13 @@ final class CornerRule {
   /// The value for a block that faces `front`: outer from the cell in front, else inner from the
   /// cell in back, else straight, or none when a cell that decides it has no content.
   private Optional<String> shape(
-      Position at, Content set, Corner corner, Registry.Direction front) {
+      Position at,
+      Content set,
+      Corner corner,
+      Registry.Direction front,
+      Function<Position, Optional<Content>> cells) {
     Registry.Direction left = left(front);
-    Optional<Content> ahead = stated.apply(step(at, front));
+    Optional<Content> ahead = cells.apply(step(at, front));
     if (ahead.isEmpty()) {
       return Optional.empty();
     }
@@ -120,7 +131,7 @@ final class CornerRule {
     Optional<Registry.Direction> outer = turn(ahead.get(), set, corner, front);
     if (outer.isPresent()) {
       // A run that goes straight on beside the block keeps the block out of the corner.
-      Optional<Content> beside = stated.apply(step(at, opposite(outer.get())));
+      Optional<Content> beside = cells.apply(step(at, opposite(outer.get())));
       if (beside.isEmpty()) {
         return Optional.empty();
       }
@@ -129,14 +140,14 @@ final class CornerRule {
       }
     }
 
-    Optional<Content> behind = stated.apply(step(at, opposite(front)));
+    Optional<Content> behind = cells.apply(step(at, opposite(front)));
     if (behind.isEmpty()) {
       return Optional.empty();
     }
 
     Optional<Registry.Direction> inner = turn(behind.get(), set, corner, front);
     if (inner.isPresent()) {
-      Optional<Content> beside = stated.apply(step(at, inner.get()));
+      Optional<Content> beside = cells.apply(step(at, inner.get()));
       if (beside.isEmpty()) {
         return Optional.empty();
       }

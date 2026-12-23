@@ -1,0 +1,3 @@
+AE5007 nothing_written at walls.ae:9:7: armed wrote nothing: nothing_written.
+AE5007 nothing_written at walls.ae:25:7: bare wrote nothing: nothing_written.
+planned: .ae/plans/p-384f8388551e6297

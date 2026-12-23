@@ -78,6 +78,15 @@ public record FamilyDeclarations(
         .anyMatch(property -> !given.contains(property) && !describes(block, property));
   }
 
+  /// Whether a block has a `shape` that no family describes, so that nothing tells which way it
+  /// turns a block beside it.
+  ///
+  /// @param block the block
+  /// @param listed what the registry dump lists for it
+  public boolean leavesShapeUndescribed(String block, Registry.Family listed) {
+    return listed.states().properties().containsKey(SHAPE) && !describes(block, SHAPE);
+  }
+
   /// Whether a family has a connection rule for a property, predicts it as its corner or lists it
   /// under `merge`.
   private boolean describes(String block, String property) {

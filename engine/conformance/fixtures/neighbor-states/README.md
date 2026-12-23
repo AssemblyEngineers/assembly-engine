@@ -34,10 +34,16 @@ a fence gate or leaves, and a pack declares no arms for one, so a side under one
 `low` where the game makes it `tall`. The mask lists the property (`R-PACK-15`), so neither a check
 nor an apply takes that for a difference.
 
-`R-NEAR-3`. The content above is what the design leaves there: a set cell with its predicted sides,
-or else what the snapshot holds. When it is unknown, the side takes `connected`. Whether a side of
-the block above connects never depends on what is above that block, so a column of walls is worked
-out one cell at a time.
+`R-NEAR-3`. The content above, for a side and for the post, is what the game holds there once the
+plan is written. A set cell that the plan writes holds its planned content. A set cell that is
+already in place is not written, and the game reworks an arm only when the block at that side
+changes. The plan changes the block at a side when it writes it, and also when that block has arms
+or is not settled (`R-NEAR-22`) and the plan writes a cell at one of its sides, or above it when it
+has a `post`, as with a stair that is not written and turns. So of a block with arms (`R-NEAR-21`)
+that is in place, a side whose neighbor the plan changes in neither way has the arm the snapshot
+holds, whatever its connection rule would say. A cell that no
+element sets holds what the snapshot holds. When the content is unknown, the side takes
+`connected`.
 
 `R-NEAR-4`. `covered` changes no post. The post rule reads whether a side connects, and a side that
 is covered connects. It reads the block above for itself, so the two opposite sides that the block
@@ -62,12 +68,25 @@ gives.
 
 ### Unset cells that a write can change
 
-`R-NEAR-21`. A block with a `post`, or with `raises_post` and a connection rule for a side, takes
-its arms from its neighbors. When one stands above a wall and no element sets it, the game can
-change it as the plan writes beside it, so the wall is unsettled from above as under an unset wall
-(`R-PLAN-311`): its sides form a line, and a written cell other than the wall is next to the block
-above, or next to a cell of a chain of unset cells that starts there, each next to the one before it
-and each holding such a block or a block that is not settled. The element gets `AE5270`
+`R-NEAR-21`. A block with a `post`, or with `raises_post` and a connection rule for a side, is a
+block with arms. It takes them from its neighbors, so the game can change it, and with it the wall
+under it, as the plan writes near it. The game changes such a block only in these ways. An arm
+changes only when the block at that side changes. A change below the block changes nothing. A change
+above it matters only when the block has a `post`. An arm that changes does not change the arm of a
+block with arms beside it.
+
+A wall whose sides form a line is unsettled from above (`R-PLAN-311`) when the block with arms over
+it is one that no element sets and a write can reach that block. A write reaches a block with arms
+when a written cell other than the wall is at one of its sides, or above it when it has a `post`, or
+when a chain of unset cells that starts there is reached. The chain goes on from a block with arms
+to a block that is not settled (`R-NEAR-22`) at one of its sides, and from a block with a `post` to
+a block with arms or one that is not settled above it. From a block that is not settled it goes on
+to such a block at any of its six sides, and a written cell at any of them reaches it. The wall's
+element gets `AE5270` `unsettled_neighbor`.
+
+A block with arms that an element sets and that has no `post` has no finding of its own. When it is
+over a wall whose sides form a line, the cells at its sides are judged as those at the wall's sides
+are: one that no element sets and that is not settled gives the wall's element
 `unsettled_neighbor`.
 
 `R-NEAR-22`. A block of an unset cell whose `sturdy` faces follow its state can show a wall beside
@@ -80,9 +99,11 @@ property, since nothing beside a slab changes its type. The name is the registry
 `R-NEAR-23`. Such a block is also settled when its family declares a `corner`, its `sturdy` rules
 name no property but the corner's `property`, `facing` and `half`, and the corner rule
 (`R-NEAR-6`), read over what the plan leaves beside it, gives the value of `property` that the
-snapshot holds. It is not settled when the rule gives another value, or has to read a cell whose
-content is unknown, or can give none (`R-NEAR-7`). Every other block whose faces follow its state,
-such as a trapdoor, a piston or a door, is not settled.
+snapshot holds. It is not settled when the rule gives another value, or can give none (`R-NEAR-7`),
+or has to read a cell whose content is unknown. A block with a `shape` that no pack describes
+(`R-NEAR-10`, `R-NEAR-11`) may turn the block as a partner would, so for this rule its cell is
+unknown too. Every other block whose faces follow its state, such as a trapdoor, a piston or a door,
+is not settled.
 
 A settled block gives no `unsettled_neighbor` beside a wall and is no cell of a chain.
 
@@ -313,7 +334,11 @@ The implementation adds the cases below and names here the requirement each one 
 | `plan-directory` | `capped-walls` | A slab and a stair that no element sets beside a wall, and a wall under a fence that no element sets with no write near it | `R-NEAR-21`, `R-NEAR-22`, `R-NEAR-23` |
 | `plan` | `blocking-post-unset-cap` | A write beside a fence that no element sets, above a straight wall | `R-NEAR-21` |
 | `plan` | `blocking-post-turned-stair` | A write that turns a stair that no element sets, beside a wall | `R-NEAR-23` |
-| `plan` | `blocking-post-shape` | A fence gate above a straight wall | `R-NEAR-20` |
+| `plan` | `blocking-post-gate` | A fence gate above a straight wall | `R-NEAR-20` |
+| `plan` | `blocking-post-shape`, `blocking-post-causes` | A fence above a straight wall in a site on a vanilla pack that declares no `raises_post` for it | `R-NEAR-16` |
+| `plan` | `blocking-post-turned-cap` | A write that turns a stair beside a fence that the design sets, above a straight wall | `R-NEAR-21`, `R-NEAR-23` |
+| `plan` | `blocking-post-replaced-stair` | A fence that replaces the stair which gave the stair beside it its shape | `R-NEAR-21`, `R-NEAR-23` |
+| `plan` | `kept-cap-arms` | Fences in place above walls, whose arms are not what their neighbors give | `R-NEAR-3` |
 
 The expected states of the corner and wall cases are worked out from `R-NEAR-2`, `R-NEAR-6` and
 `R-NEAR-20` and from the game's `WallBlock` and `StairBlock` of 1.20.1, not copied from a plan.

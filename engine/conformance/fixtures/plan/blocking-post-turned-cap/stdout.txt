@@ -1,0 +1,2 @@
+AE5270 unsettled_neighbor at walls.ae:1:7: The post of a wall under_fence sets cannot be predicted: unsettled_neighbor.
+planned: .ae/plans/p-bd14cf28421c05da
