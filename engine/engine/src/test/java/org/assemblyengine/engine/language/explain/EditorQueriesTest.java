@@ -2,9 +2,11 @@ package org.assemblyengine.engine.language.explain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -633,6 +635,35 @@ class EditorQueriesTest {
         "AE1001 unexpected_character @ 4-8", shown(queries.hover("a.ae", 5).orElseThrow()));
     assertEquals(
         "target: ELEMENT (required) @ 17-23", shown(queries.hover("a.ae", 18).orElseThrow()));
+  }
+
+  /// Looking from each header for its closing brace to the end of the file takes many minutes on
+  /// this text.
+  @Test
+  void headersWithoutAnEndAreReadInOnePass() {
+    assertEquals(List.of("block", "file", "target"), labelsAtTheEndOfMany("road r {\n"));
+  }
+
+  /// The closing delimiter of a value that a block leaves open lies past the next header, if
+  /// anywhere. Looking for it to the end of the file takes many minutes on these texts.
+  @Test
+  void valuesWithoutAnEndAreReadInOnePass() {
+    for (String line : List.of("road r { block = {\n", "road r { block = [\n")) {
+      assertEquals(List.of("file", "target"), labelsAtTheEndOfMany(line));
+    }
+  }
+
+  /// The completions at the end of a design of 80,000 such lines.
+  private static List<String> labelsAtTheEndOfMany(String line) {
+    String text = line.repeat(80_000);
+    return assertTimeoutPreemptively(
+        Duration.ofSeconds(30),
+        () ->
+            queries(Map.of("site.ae", SITE, "a.ae", text))
+                .completion("a.ae", text.length())
+                .stream()
+                .map(EditorQuery.Completion::label)
+                .toList());
   }
 
   /// A hover's title and range, which are what these tests pin.
