@@ -15,7 +15,9 @@ import org.assemblyengine.engine.sync.Servers;
 import org.assemblyengine.sync.protocol.Info;
 
 /// Step 2 of the apply pipeline for a sandbox target: reads the sandbox's info and compares its
-/// settings with those of each live server before anything is written to it. A live server is a
+/// protocol version and settings with those of each live server before anything is written to it. A
+/// live server whose mod speaks another version is sent another request than the sandbox was, so a
+/// plan that finishes on the sandbox can fail part way there. A live server is a
 /// server not marked as a sandbox that serves a site the sandbox serves, and a sandbox has none,
 /// one or several. A difference, or a live server whose info cannot be read, is a warning and does
 /// not refuse the apply. The only refusals are the sandbox being a live server under another name,
@@ -35,9 +37,10 @@ public final class LiveComparison {
   private LiveComparison() {}
 
   /// What the comparison gave: the sandbox's info, which the rest of the apply goes on from, or the
-  /// refusal when it cannot be read, and the warnings so far, in the order of the live servers and
-  /// then of the settings. A sandbox info that cannot be read leaves the warnings of the live
-  /// servers whose info could not be read, since there is nothing to compare the others with.
+  /// refusal when it cannot be read, and the warnings so far, in the order of the live servers and,
+  /// for each, of the protocol and then the settings. A sandbox info that cannot be read leaves the
+  /// warnings of the live servers whose info could not be read, since there is nothing to compare
+  /// the others with.
   public record Compared(Outcome<Info> sandbox, List<Finding> warnings) {
     /// Copies the warnings.
     public Compared {
@@ -89,7 +92,7 @@ public final class LiveComparison {
   }
 
   /// The warnings of the readings in order: a live server whose info cannot be read is one warning,
-  /// and one that gave its info is a warning for each setting in which the sandbox differs.
+  /// and one that gave its info is a warning for each difference from the sandbox.
   private static List<Finding> warnings(List<Reading> readings, Info sandbox) {
     var warnings = new ArrayList<Finding>();
     for (Reading reading : readings) {
@@ -98,8 +101,7 @@ public final class LiveComparison {
         continue;
       }
 
-      warnings.addAll(
-          differences(reading.name(), reading.info().get().settings(), sandbox.settings()));
+      warnings.addAll(differences(reading.name(), reading.info().get(), sandbox));
     }
 
     return warnings;
@@ -118,11 +120,17 @@ public final class LiveComparison {
     return new Finding.Named(Code.APPLY_LIVE, Cause.UNREADABLE, Place.NONE, reading.name());
   }
 
-  /// A warning for each setting of the sandbox that differs from the live server `name`'s, in the
-  /// order of the settings in the sync protocol's info. `saving` is not compared, since it is a
-  /// moment's state during a backup.
-  static List<Finding> differences(String name, Info.Settings live, Info.Settings sandbox) {
+  /// A warning for a protocol version of the sandbox that is not the live server `name`'s, then one
+  /// for each setting that differs, in the order of the settings in the sync protocol's info.
+  /// `saving` is not compared, since it is a moment's state during a backup.
+  private static List<Finding> differences(String name, Info liveInfo, Info sandboxInfo) {
     var differing = new ArrayList<Cause>();
+    if (!liveInfo.protocol().equals(sandboxInfo.protocol())) {
+      differing.add(Cause.PROTOCOL);
+    }
+
+    Info.Settings live = liveInfo.settings();
+    Info.Settings sandbox = sandboxInfo.settings();
     if (live.randomTickSpeed() != sandbox.randomTickSpeed()) {
       differing.add(Cause.RANDOM_TICK_SPEED);
     }

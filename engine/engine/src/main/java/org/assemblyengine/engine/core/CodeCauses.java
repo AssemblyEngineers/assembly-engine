@@ -345,6 +345,7 @@ final class CodeCauses {
         Code.APPLY_SETTING,
         Cause.BACKUP_SCHEDULE,
         Cause.FORCELOADED,
+        Cause.PROTOCOL,
         Cause.RANDOM_TICK_SPEED,
         Cause.TILE_DROPS,
         Cause.TRANSACTION_ITEM_DROPS);
