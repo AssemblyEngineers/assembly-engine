@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -319,32 +320,57 @@ public final class SiteDirectory {
       return Optional.empty();
     }
 
-    Path relative = Path.of("");
-    for (Path name : path.subpath(root.getNameCount(), path.getNameCount())) {
-      if (name.toString().equals("..")) {
-        if (relative.getNameCount() == 0
-            || relative.toString().isEmpty()
-            || libraries.contains(relative.toString())) {
-          return Optional.empty();
-        }
-        relative = relative.getParent();
-        if (relative == null) {
-          relative = Path.of("");
-        }
-      } else if (!name.toString().equals(".")) {
-        relative = relative.resolve(name);
-        String candidate = relative(root, root.resolve(relative));
-        if (Files.isSymbolicLink(root.resolve(relative)) && !libraries.contains(candidate)) {
-          return Optional.empty();
-        }
-      }
+    Optional<String> below =
+        walked(root, libraries, path.subpath(root.getNameCount(), path.getNameCount()));
+    if (below.isEmpty()) {
+      return Optional.empty();
     }
 
-    Path absolute = root.resolve(relative);
+    Path absolute = root.resolve(below.get());
     Path owner = ownerRoot(root, libraries, absolute);
     return ReservedPaths.correction(relative(owner, absolute), owner, root).isEmpty()
         ? Optional.of(relative(root, absolute))
         : Optional.empty();
+  }
+
+  /// A path below the root with `.` and `..` applied, or nothing when `..` leaves the root or a
+  /// library's directory, or a link other than a library's directory is on the way.
+  ///
+  /// The volume is asked about a name only while the folder that holds it is there. Nothing is
+  /// below a name that is not there or cannot be asked for, and asking would copy a path of many
+  /// folders once for each of them.
+  private static Optional<String> walked(Path root, List<String> libraries, Path path) {
+    var names = new ArrayList<String>();
+    // The path of the leading names that are there, and how many they are.
+    Path present = root;
+    int depth = 0;
+
+    for (Path name : path) {
+      String text = name.toString();
+      if (text.equals("..")) {
+        if (names.isEmpty() || libraries.contains(String.join("/", names))) {
+          return Optional.empty();
+        }
+        names.removeLast();
+        if (depth > names.size()) {
+          present = Objects.requireNonNull(present.getParent(), "a folder below the root");
+          depth--;
+        }
+      } else if (!text.equals(".")) {
+        names.add(text);
+        if (depth < names.size() - 1) continue;
+        Path next = present.resolve(name);
+        if (Files.isSymbolicLink(next) && !libraries.contains(String.join("/", names))) {
+          return Optional.empty();
+        }
+        if (Files.exists(next, LinkOption.NOFOLLOW_LINKS)) {
+          present = next;
+          depth++;
+        }
+      }
+    }
+
+    return Optional.of(String.join("/", names));
   }
 
   /// The effective designs and the disk bytes, or absence, of each accepted open design, and of
@@ -499,8 +525,13 @@ public final class SiteDirectory {
       if (Files.isSymbolicLink(current)) {
         return false;
       }
+      // Nothing is below a name that is not there or cannot be asked for, and going on would copy a
+      // path of many folders once for each of them.
+      if (!Files.exists(current, LinkOption.NOFOLLOW_LINKS)) {
+        return true;
+      }
     }
-    return !Files.exists(current, LinkOption.NOFOLLOW_LINKS);
+    return false;
   }
 
   /// Regular file contents and all reserved entries from the same inspection.
