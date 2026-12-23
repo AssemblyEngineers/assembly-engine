@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -413,6 +414,55 @@ class LspSessionTest {
         JsonRpc.error(new JsonInteger(10), -32803, "Response too large", limit),
         channel.written.get(1));
     assertEquals(JsonRpc.result(new JsonInteger(10), JsonNull.NULL), channel.written.get(2));
+  }
+
+  /// A session over streams frames each reply itself, apart from any other channel.
+  @Test
+  void holdsTheFramedRepliesOfItsOwnStreamsToTheSameBound() throws IOException {
+    int empty = CanonicalJson.write(JsonRpc.result(new JsonInteger(1), new JsonString(""))).length;
+    var result = new JsonString("x".repeat(MessageBound.BYTES - empty));
+    var operations =
+        new FakeOperations() {
+          @Override
+          public Optional<CompletableFuture<LspSession.Reply>> request(LspSession.Call call) {
+            return Optional.of(CompletableFuture.completedFuture(new LspSession.Success(result)));
+          }
+        };
+    var input = new ByteArrayOutputStream();
+    frame(
+        input,
+        "{\"id\":0,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"rootUri\":\"file:///site\"}}");
+    frame(input, "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\"}");
+    frame(input, "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"ae/elements\"}");
+    frame(input, "{\"id\":10,\"jsonrpc\":\"2.0\",\"method\":\"ae/elements\"}");
+    // The bodies too long to keep are left out, so that a failure can print what was written.
+    var written = new ByteArrayOutputStream();
+    var output =
+        new OutputStream() {
+          @Override
+          public void write(int b) {
+            written.write(b);
+          }
+
+          @Override
+          public void write(byte[] bytes, int offset, int length) {
+            if (length < 1_000) written.write(bytes, offset, length);
+          }
+        };
+
+    new LspSession(new ByteArrayInputStream(input.toByteArray()), output, operations).run();
+
+    var limit = new JsonObject(Map.of("limit", new JsonInteger(MessageBound.BYTES)));
+    var refused = new ByteArrayOutputStream();
+    var error = JsonRpc.error(new JsonInteger(10), -32803, "Response too large", limit);
+    frame(refused, new String(CanonicalJson.write(error), StandardCharsets.UTF_8));
+    String replies = written.toString(StandardCharsets.UTF_8);
+    assertEquals(
+        "Content-Length: "
+            + MessageBound.BYTES
+            + "\r\n\r\n"
+            + refused.toString(StandardCharsets.UTF_8),
+        replies.substring(replies.indexOf("Content-Length: ", 1)));
   }
 
   @Test
