@@ -526,11 +526,7 @@ class ArmedCapCellPlannerTest {
 
   @Test
   void anArmBesideAStairThatIsNotWrittenFollowsTheStairWhenAWriteTurnsIt() {
-    var families = new LinkedHashMap<>(families());
-    // The shape is masked, so a stair that holds another shape than the plan gives it is in place.
-    var masked = new Mask(List.of("shape"), List.of(), List.of());
-    var writes = new Family.Writes(Optional.empty(), masked, List.of(), List.of());
-    families.put(STAIR, family(STAIR, writes, families().get(STAIR).behavior()));
+    var families = maskedStairs();
     var cap = element("cap", FENCE, ABOVE, ABOVE);
     var turned = element("turned", STAIR, new Position(6, 2, 5), new Position(6, 2, 5));
     var beside = element("beside", "minecraft:stone", new Position(7, 2, 5), new Position(7, 2, 5));
@@ -559,6 +555,94 @@ class ArmedCapCellPlannerTest {
 
     assertEquals("low", to(planned(holding(held), wall(), cap), AT).get("west"));
     assertEquals("tall", to(planned(holding(held), wall(), cap, beside), AT).get("west"));
+  }
+
+  @Test
+  void aChainRunsThroughASetStairThatIsInPlaceAndThatAWriteTurns() {
+    var families = maskedStairs();
+    var kept = element("kept", STAIR, new Position(6, 2, 5), new Position(6, 2, 5));
+    var turned = element("turned", "minecraft:stone", new Position(6, 2, 6), new Position(6, 2, 6));
+    var held = lined();
+    held.put(ABOVE, arms(FENCE, ""));
+    held.put(new Position(6, 2, 5), stair("north", "inner_left"));
+    held.put(new Position(6, 2, 6), stair("west", "straight"));
+
+    assertEquals(
+        List.of(), untold(predicted(registry(), families, holding(held), List.of(), wall(), kept)));
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"),
+        untold(predicted(registry(), families, holding(held), List.of(), wall(), kept, turned)));
+  }
+
+  @Test
+  void aChainRunsThroughASetBlockWithArmsThatIsInPlace() {
+    var cap = element("cap", FENCE, new Position(5, 3, 5), new Position(5, 3, 5));
+    var beside = element("beside", "minecraft:stone", new Position(4, 3, 5), new Position(4, 3, 5));
+    var held = lined();
+    held.put(ABOVE, capping(true, ""));
+    held.put(new Position(5, 3, 5), arms(FENCE, ""));
+
+    assertEquals(List.of(), untold(planned(holding(held), wall(), cap)));
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"),
+        untold(planned(holding(held), wall(), cap, beside)));
+  }
+
+  @Test
+  void aWallSetAboveThatIsInPlaceIsJudgedForTheBlockWithArmsOverIt() {
+    var upper = element("upper", WALL, ABOVE, ABOVE);
+    var beside = element("beside", "minecraft:stone", new Position(5, 3, 4), new Position(5, 3, 4));
+    var held = lined();
+    held.put(new Position(4, 2, 5), STONE);
+    held.put(new Position(6, 2, 5), STONE);
+    held.put(ABOVE, capping(false, "we"));
+    held.put(new Position(5, 3, 5), capping(false, "we"));
+
+    assertEquals(List.of(), untold(planned(holding(held), wall(), upper)));
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"),
+        untold(planned(holding(held), wall(), upper, beside)));
+  }
+
+  @Test
+  void aWallSetAboveThatIsInPlaceIsJudgedForTheStairBesideItThatAWriteTurns() {
+    var upper = element("upper", WALL, ABOVE, ABOVE);
+    var gap = element("gap", "minecraft:air", new Position(6, 2, 6), new Position(6, 2, 6));
+    var held = lined();
+    held.put(new Position(4, 2, 5), STONE);
+    held.put(ABOVE, capping(false, "we"));
+    held.put(new Position(6, 2, 5), stair("north", "inner_left"));
+    held.put(new Position(6, 2, 6), stair("west", "straight"));
+
+    assertEquals(List.of(), untold(planned(holding(held), wall(), upper)));
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"),
+        untold(planned(holding(held), wall(), upper, gap)));
+  }
+
+  @Test
+  void besideABlockInPlaceAnUnsettledStairCountsOnlyWhenAWriteReachesIt() {
+    var cap = element("cap", FENCE, ABOVE, ABOVE);
+    var far = element("far", "minecraft:stone", new Position(7, 2, 5), new Position(7, 2, 5));
+    var held = lined();
+    held.put(ABOVE, arms(FENCE, ""));
+    // No stair turns this one, so the rule gives it another shape than it holds.
+    held.put(new Position(6, 2, 5), stair("north", "inner_left"));
+
+    assertEquals(List.of(), untold(planned(holding(held), wall(), cap)));
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"),
+        untold(planned(holding(held), wall(), cap, far)));
+  }
+
+  // The families with the stair's shape masked, so a stair that holds another shape than the plan
+  // gives it is in place.
+  private static Map<String, Family> maskedStairs() {
+    var families = new LinkedHashMap<>(families());
+    var masked = new Mask(List.of("shape"), List.of(), List.of());
+    var writes = new Family.Writes(Optional.empty(), masked, List.of(), List.of());
+    families.put(STAIR, family(STAIR, writes, families().get(STAIR).behavior()));
+    return families;
   }
 
   // A wall as the block above, raised or not, with `low` arms at the sides named by their letters.

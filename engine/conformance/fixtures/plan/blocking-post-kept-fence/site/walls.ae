@@ -1,0 +1,31 @@
+cells under_wall {
+  box = {
+    min = [13, 0, 3]
+    max = [13, 0, 3]
+  }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells cap {
+  box = {
+    min = [13, 2, 3]
+    max = [13, 2, 3]
+  }
+  block = "minecraft:oak_fence"
+}
+
+cells west_side {
+  box = {
+    min = [12, 2, 3]
+    max = [12, 2, 3]
+  }
+  block = "minecraft:stone"
+}
+
+cells east_side {
+  box = {
+    min = [14, 2, 3]
+    max = [14, 2, 3]
+  }
+  block = "minecraft:stone"
+}

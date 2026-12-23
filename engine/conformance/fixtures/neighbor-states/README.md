@@ -73,21 +73,27 @@ block with arms. It takes them from its neighbors, so the game can change it, an
 under it, as the plan writes near it. The game changes such a block only in these ways. An arm
 changes only when the block at that side changes. A change below the block changes nothing. A change
 above it matters only when the block has a `post`. An arm that changes does not change the arm of a
-block with arms beside it.
+block with arms beside it. These rules take the arms that the world holds to match their neighbors,
+and arms that an editing tool left out of step can be reworked by the game in ways the plan does not
+foresee.
 
 A wall whose sides form a line is unsettled from above (`R-PLAN-311`) when the block with arms over
 it is one that no element sets and a write can reach that block. A write reaches a block with arms
 when a written cell other than the wall is at one of its sides, or above it when it has a `post`, or
-when a chain of unset cells that starts there is reached. The chain goes on from a block with arms
-to a block that is not settled (`R-NEAR-22`) at one of its sides, and from a block with a `post` to
-a block with arms or one that is not settled above it. From a block that is not settled it goes on
-to such a block at any of its six sides, and a written cell at any of them reaches it. The wall's
-element gets `AE5270` `unsettled_neighbor`.
+when a chain that starts there is reached. A chain runs through cells that the plan does not write:
+those that no element sets, and set cells that are in place, which the game changes from the content
+the snapshot holds, so they are settled or not by that content. The chain goes on from a block with
+arms to a block that is not settled (`R-NEAR-22`) at one of its sides, and from a block with a
+`post` to a block with arms or one that is not settled above it. From a block that is not settled it
+goes on to such a block at any of its six sides, and a written cell at any of them reaches it. The
+wall's element gets `AE5270` `unsettled_neighbor`.
 
-A block with arms that an element sets and that has no `post` has no finding of its own. When it is
-over a wall whose sides form a line, the cells at its sides are judged as those at the wall's sides
-are: one that no element sets and that is not settled gives the wall's element
-`unsettled_neighbor`.
+A block with arms that an element sets has a finding of its own only when it has a `post` and is
+written. Otherwise, over a wall whose sides form a line, it is judged for that wall. When it has no
+`post`, the cells at its sides are judged as those at the wall's sides are: one that no element sets
+and that is not settled gives the wall's element `unsettled_neighbor`. When it has a `post`, and so
+is in place, it is judged in full as the wall is, by the cells at its sides and by what is above it.
+Beside a block that is in place, such a cell counts only when a write reaches it.
 
 `R-NEAR-22`. A block of an unset cell whose `sturdy` faces follow its state can show a wall beside
 it other faces after a write, so it is not settled, and the wall's element gets `AE5270`
@@ -339,6 +345,8 @@ The implementation adds the cases below and names here the requirement each one 
 | `plan` | `blocking-post-turned-cap` | A write that turns a stair beside a fence that the design sets, above a straight wall | `R-NEAR-21`, `R-NEAR-23` |
 | `plan` | `blocking-post-replaced-stair` | A fence that replaces the stair which gave the stair beside it its shape | `R-NEAR-21`, `R-NEAR-23` |
 | `plan` | `kept-cap-arms` | Fences in place above walls, whose arms are not what their neighbors give | `R-NEAR-3` |
+| `plan` | `blocking-post-kept-stair` | A stair that the design sets as it stands and that turns with another, beside a fence that no element sets | `R-NEAR-21`, `R-NEAR-23` |
+| `plan` | `blocking-post-kept-fence` | A fence in place that takes arms from writes, above a wall that no element sets | `R-NEAR-21` |
 
 The expected states of the corner and wall cases are worked out from `R-NEAR-2`, `R-NEAR-6` and
 `R-NEAR-20` and from the game's `WallBlock` and `StairBlock` of 1.20.1, not copied from a plan.
