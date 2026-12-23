@@ -11,3 +11,5 @@ ordered members alpha=gone_member
 ordered digest-with
 rim members zed=gone_zed alpha=gone_alpha
 rim digest-with
+passes new test.chain post five height=1 to=gone_five
+passes members width="x"

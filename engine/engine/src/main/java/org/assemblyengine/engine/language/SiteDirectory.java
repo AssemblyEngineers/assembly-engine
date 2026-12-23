@@ -10,6 +10,7 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -109,8 +110,9 @@ public final class SiteDirectory {
   /// Why a design file cannot be created at a path relative to the site, or nothing. It has to be
   /// one the language would read there, spelled as binding lists it, outside `site.ae` and the
   /// locked libraries, reached through directories and no link, with nothing at it. Its path is
-  /// also held apart from those of other files with letter case left out, since a set accepted on a
-  /// volume that keeps case could otherwise lose a file on one that does not.
+  /// also held apart from those of other files with letter case and Unicode composition left out,
+  /// since a set accepted on a volume that tells two spellings apart could otherwise lose a file on
+  /// one that does not.
   ///
   /// @param others the paths of design files that may not be on disk yet
   static String refusedCreation(
@@ -125,15 +127,16 @@ public final class SiteDirectory {
         .anyMatch(name -> name.getBytes(StandardCharsets.UTF_8).length > NAME_LIMIT)) {
       return "a name in " + path + " is longer than " + NAME_LIMIT + " bytes of UTF-8";
     }
-    // This comes before any question to the volume, which may or may not keep case.
+    // This comes before any question to the volume, which may or may not tell spellings apart.
     if (collides(site, others, path)) {
-      return path + " collides with another file when letter case is ignored";
+      return path + " collides with another file when letter case and composition are ignored";
     }
     return free(site, libraries, path) ? "" : none;
   }
 
   /// Whether the path is that of another file, is below one or is a folder on the way to one, with
-  /// letter case left out. The files are those given and those the directories of the site list.
+  /// letter case and composition left out. The files are those given and those the directories of
+  /// the site list.
   private static boolean collides(Path site, Collection<String> others, String path)
       throws EngineIoException {
     String folded = fold(path);
@@ -161,15 +164,19 @@ public final class SiteDirectory {
     return false;
   }
 
-  /// A path with letter case left out, the same on every machine. Lowering first brings a capital
-  /// sharp s to the pair of letters that raising the small one gives.
+  /// A path with letter case and composition left out, the same on every machine. Decomposing first
+  /// gives a composed letter and its parts the same case mappings. Lowering before raising brings a
+  /// capital sharp s to the pair of letters that raising the small one gives.
   private static String fold(String path) {
-    return path.toLowerCase(Locale.ROOT).toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT);
+    return Normalizer.normalize(path, Normalizer.Form.NFD)
+        .toLowerCase(Locale.ROOT)
+        .toUpperCase(Locale.ROOT)
+        .toLowerCase(Locale.ROOT);
   }
 
   /// Whether the volume has nothing at the path and a design file could be written there. The
-  /// volume may take names for one another that differ in more than letter case, and is asked for
-  /// those.
+  /// volume may take names for one another that differ in more than letter case and composition,
+  /// and is asked for those.
   private static boolean free(Path site, List<String> libraries, String path)
       throws EngineIoException {
     Path root = site.toAbsolutePath().normalize();

@@ -1,0 +1,6 @@
+solver test.chain lay road
+accepted against
+accepted both
+accepted below
+accepted pair
+accepted apart

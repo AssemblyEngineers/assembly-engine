@@ -1,33 +1,33 @@
 solve below
 outcome failed
-summary java.lang.IllegalArgumentException: refused design edit, new post one: site.ae/x.ae collides with another file when letter case is ignored
+summary java.lang.IllegalArgumentException: refused design edit, new post one: site.ae/x.ae collides with another file when letter case and composition are ignored
 solve capital
 outcome failed
-summary java.lang.IllegalArgumentException: refused design edit, new post one: Walls.ae collides with another file when letter case is ignored
+summary java.lang.IllegalArgumentException: refused design edit, new post one: Walls.ae collides with another file when letter case and composition are ignored
 solve folder
 outcome failed
-summary java.lang.IllegalArgumentException: refused design edit, new post one: extra.ae collides with another file when letter case is ignored
+summary java.lang.IllegalArgumentException: refused design edit, new post one: extra.ae collides with another file when letter case and composition are ignored
 solve long
 outcome failed
 summary java.lang.IllegalArgumentException: refused design edit, new post one: a name in xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.ae is longer than 200 bytes of UTF-8
 solve nested
 outcome failed
-summary java.lang.IllegalArgumentException: refused design edit, new post two: new.ae/more.ae collides with another file when letter case is ignored
+summary java.lang.IllegalArgumentException: refused design edit, new post two: new.ae/more.ae collides with another file when letter case and composition are ignored
 solve nesting
 outcome failed
-summary java.lang.IllegalArgumentException: refused design edit, new post two: more.ae collides with another file when letter case is ignored
+summary java.lang.IllegalArgumentException: refused design edit, new post two: more.ae collides with another file when letter case and composition are ignored
 solve pair
 outcome failed
-summary java.lang.IllegalArgumentException: refused design edit, new post two: NEW.ae collides with another file when letter case is ignored
+summary java.lang.IllegalArgumentException: refused design edit, new post two: NEW.ae collides with another file when letter case and composition are ignored
 solve sharp
 outcome failed
-summary java.lang.IllegalArgumentException: refused design edit, new post one: STRASSE.ae collides with another file when letter case is ignored
+summary java.lang.IllegalArgumentException: refused design edit, new post one: STRASSE.ae collides with another file when letter case and composition are ignored
 solve sharper
 outcome failed
-summary java.lang.IllegalArgumentException: refused design edit, new post one: STRAẞE.ae collides with another file when letter case is ignored
+summary java.lang.IllegalArgumentException: refused design edit, new post one: STRAẞE.ae collides with another file when letter case and composition are ignored
 solve under
 outcome failed
-summary java.lang.IllegalArgumentException: refused design edit, new post one: WALLS.ae/more.ae collides with another file when letter case is ignored
+summary java.lang.IllegalArgumentException: refused design edit, new post one: WALLS.ae/more.ae collides with another file when letter case and composition are ignored
 solve wide
 outcome failed
 summary java.lang.IllegalArgumentException: refused design edit, new post one: a name in éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééx.ae is longer than 200 bytes of UTF-8

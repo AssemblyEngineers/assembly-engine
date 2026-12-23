@@ -1,0 +1,19 @@
+road against {
+  width = 5
+}
+
+road both {
+  width = 5
+}
+
+road below {
+  width = 5
+}
+
+road pair {
+  width = 5
+}
+
+road apart {
+  width = 5
+}

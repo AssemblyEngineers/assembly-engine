@@ -19,3 +19,6 @@ summary java.lang.IllegalArgumentException: refused design edit, new post four: 
 solve rim
 outcome failed
 summary java.lang.IllegalArgumentException: refused design edit, member edits of rim: AE2520 undefined_name: The name gone_alpha cannot be used in this element: undefined_name.
+solve passes
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, member edits of passes: a value does not fit the declaration of its member

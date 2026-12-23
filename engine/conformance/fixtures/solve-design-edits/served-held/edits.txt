@@ -1,2 +1,3 @@
 trunk hold
 trunk new test.chain post spur height=2 file=walls.ae
+trunk new test.chain post far height=3 file=fresh.ae

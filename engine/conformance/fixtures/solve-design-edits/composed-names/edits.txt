@@ -1,0 +1,6 @@
+against new test.chain post one height=1 file=café.ae
+both new test.chain post one height=1 file=CAFÉ.ae
+below new test.chain post one height=1 file=café.ae/more.ae
+pair new test.chain post one height=1 file=crème.ae
+pair new test.chain post two height=1 file=crème.ae
+apart new test.chain post one height=1 file=cafe.ae
