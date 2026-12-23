@@ -406,7 +406,8 @@ final class WorkerJobs implements Worker.Jobs {
       case WorkerSurveys.Admission.Ready ready -> {
         if (noSession(channel, message)) {
           String job = WorkerSurveys.jobId(checkpoint, request);
-          survey(channel, message, job, new PinnedSurvey(retained, ready.binding()), ready);
+          var start = new PinnedSurvey(retained, ready.binding());
+          survey(channel, message, job, start, ready, request.path());
         }
       }
     }
@@ -418,7 +419,8 @@ final class WorkerJobs implements Worker.Jobs {
       JsonObject message,
       String job,
       PinnedSurvey start,
-      WorkerSurveys.Admission.Ready ready)
+      WorkerSurveys.Admission.Ready ready,
+      String file)
       throws IOException {
     var run = new SolveJob(ready.catalog(), (done, total) -> progress(channel, job, done, total));
     Path directory =
@@ -429,12 +431,14 @@ final class WorkerJobs implements Worker.Jobs {
     try (log) {
       end = StopSubjects.checked(run.run(ready.survey(), ready.problem()), start.binding());
     }
+    var texts = ToolText.texts(start.retained().load().orElseThrow().current());
     finish(
         channel,
         job,
         end,
         ended -> {
-          if (ended instanceof JobEnd.Proposed) {
+          if (ended instanceof JobEnd.Proposed(var proposal)) {
+            WorkerSurveys.check(site, ready, file, proposal, texts);
             throw new IllegalArgumentException("the Engine cannot offer a survey's proposal");
           }
           return Optional.empty();

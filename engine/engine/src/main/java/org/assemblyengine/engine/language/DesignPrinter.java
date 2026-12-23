@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
@@ -28,9 +29,9 @@ import org.assemblyengine.engine.language.syntax.Syntax;
 import org.assemblyengine.engine.language.syntax.Tokens;
 import org.assemblyengine.engine.language.syntax.Utf8;
 
-/// Prints the changes a solve proposes into the captured design files. A block that exists is
-/// rewritten where it stands and a new one goes to the end of its file, so the text that no change
-/// names stays as it was.
+/// Prints the changes a solve or a survey proposes into the captured design files. A block that
+/// exists is rewritten where it stands and a new one goes to the end of its file, so the text that
+/// no change names stays as it was. A survey only adds elements.
 public final class DesignPrinter {
   private static final String PROTECTION = "protection";
   private static final String BOX = "box";
@@ -45,6 +46,7 @@ public final class DesignPrinter {
   private final Path site;
   private final DesignRewrite.Request request;
   private final List<String> libraries;
+  private final List<EditorResult.Input> inputs;
   private final Map<String, Found> named = new LinkedHashMap<>();
   private final Map<String, List<Span>> spans = new TreeMap<>(CodePointOrder.INSTANCE);
   private final Map<String, List<String>> appended = new TreeMap<>(CodePointOrder.INSTANCE);
@@ -65,7 +67,51 @@ public final class DesignPrinter {
     this.site = site;
     this.request = request;
     this.libraries = List.copyOf(request.metadata().libraries().keySet());
+    this.inputs = inputs(request);
     named.putAll(index(request.sources()));
+  }
+
+  /// The captured inputs, with the data files that a survey proposes, so that a value of a new
+  /// element can name one.
+  private static List<EditorResult.Input> inputs(DesignRewrite.Request request) {
+    if (!(request.origin() instanceof DesignRewrite.Origin.Surveyed survey)) {
+      return request.inputs();
+    }
+    var inputs = new ArrayList<>(request.inputs());
+    for (var file : survey.data()) {
+      var digest = Fingerprint.of(file.bytes().bytes()).digits();
+      inputs.add(new EditorResult.Input("data", "data/" + file.path(), Optional.of(digest)));
+    }
+    return inputs;
+  }
+
+  /// What a refusal calls what proposes the changes.
+  private String proposer() {
+    return switch (request.origin()) {
+      case DesignRewrite.Origin.Solved _ -> "solver";
+      case DesignRewrite.Origin.Surveyed _ -> "survey";
+    };
+  }
+
+  /// The element being solved. A survey proposes no change that has one.
+  private EditorResult.Element solved() {
+    return ((DesignRewrite.Origin.Solved) request.origin()).element();
+  }
+
+  /// The name of the element being solved, which a change to it is labeled with.
+  private String subject() {
+    return switch (request.origin()) {
+      case DesignRewrite.Origin.Solved solve -> solve.element().name();
+      case DesignRewrite.Origin.Surveyed _ -> "";
+    };
+  }
+
+  /// The design file for a new block that names none.
+  private String defaultFile() {
+    return switch (request.origin()) {
+      case DesignRewrite.Origin.Solved solve -> solve.element().start().path();
+      case DesignRewrite.Origin.Surveyed survey -> survey.file();
+    };
   }
 
   /// The named blocks of design files by name, those of a later path over those of an earlier one.
@@ -119,7 +165,7 @@ public final class DesignPrinter {
     for (DesignChange change : request.changes()) {
       String refusal = printer.apply(change);
       if (!refusal.isEmpty()) {
-        return new DesignRewrite.Refused(change.label(request.element().name()) + ": " + refusal);
+        return new DesignRewrite.Refused(change.label(printer.subject()) + ": " + refusal);
       }
     }
     return printer.written();
@@ -225,14 +271,14 @@ public final class DesignPrinter {
         name,
         declarations(kind),
         values,
-        request.inputs(),
+        inputs,
         request.metadata().libraries(),
         request.metadata().libraryIds());
   }
 
   /// Rewrites the solved element's block with the values that differ from what it holds.
   private String members(Map<String, String> values) {
-    var element = request.element();
+    var element = solved();
     Found target = named.get(element.name());
     var kind = kind(element.component(), element.kind());
     if (target == null || kind.isEmpty()) return "the solved element has no block to edit";
@@ -273,7 +319,7 @@ public final class DesignPrinter {
     String component = added.component();
     if (!unicode(component) || !unicode(added.file().orElse(""))) return NOT_UNICODE;
     if (!request.components().contains(component)) {
-      return component + " is neither the solver's component nor one that it requires";
+      return component + " is neither the " + proposer() + "'s component nor one that it requires";
     }
     if (!request.load().uses().contains(component)) {
       return "the site block's uses does not list " + component;
@@ -283,10 +329,13 @@ public final class DesignPrinter {
     Found existing = named.get(added.name());
     if (existing != null) {
       String held = existing.block().type().text();
-      return held.equals(added.kind()) ? "" : "the name belongs to a " + held + " block";
+      // A solve runs again over what it added before, and a survey does not.
+      boolean again =
+          request.origin() instanceof DesignRewrite.Origin.Solved && held.equals(added.kind());
+      return again ? "" : "the name belongs to a " + held + " block";
     }
 
-    String file = added.file().orElse(request.element().start().path());
+    String file = added.file().orElse(defaultFile());
     String refusal = refusedFile(file);
     if (!refusal.isEmpty()) return refusal;
     String refused = refusedValues(file, added.name(), kind.orElseThrow(), added.values());
@@ -317,13 +366,13 @@ public final class DesignPrinter {
             + ", "
             + box.maxZ()
             + "] } allows = ["
-            + request.element().name()
+            + solved().name()
             + "] }";
     Syntax.Block block = block(guard.name(), written);
 
     Found existing = named.get(guard.name());
     if (existing == null) {
-      String file = guard.file().orElse(request.element().start().path());
+      String file = guard.file().orElse(defaultFile());
       String refusal = refusedFile(file);
       if (!refusal.isEmpty()) return refusal;
       append(file, Canonical.of(new Syntax.FileTree(List.of(block))).stripTrailing());
@@ -353,13 +402,11 @@ public final class DesignPrinter {
   private boolean guards(Found found) {
     var allows = request.authoring().constraints().orElseThrow().allows();
     return found.block().type().text().equals(PROTECTION)
-        && allows
-            .getOrDefault(found.block().name().text(), Set.of())
-            .contains(request.element().name());
+        && allows.getOrDefault(found.block().name().text(), Set.of()).contains(solved().name());
   }
 
   private String notGuard(String name) {
-    return name + " names a block that is no protection allowing " + request.element().name();
+    return name + " names a block that is no protection allowing " + solved().name();
   }
 
   /// Records new text for a block, which is none to delete it.
@@ -386,6 +433,9 @@ public final class DesignPrinter {
     if (appended.containsKey(file)) return "";
     var others = new ArrayList<>(request.sources().keySet());
     others.addAll(appended.keySet());
+    if (request.origin() instanceof DesignRewrite.Origin.Surveyed survey) {
+      survey.data().forEach(data -> others.add("data/" + data.path()));
+    }
     return refusedFile(site, libraries, request.sources().keySet(), others, file);
   }
 
@@ -403,7 +453,7 @@ public final class DesignPrinter {
         Positions.at(target.file().source(), target.block().type().offset()),
         declarations(kind),
         values,
-        request.inputs(),
+        inputs,
         request.metadata().libraries(),
         request.metadata().libraryIds());
   }
