@@ -37,11 +37,13 @@ summary, and stops that say what the survey was unsure of. It has at least one f
 - A `DataFile` has a path below `data/`, written as a data file member writes it, and its bytes. The
   limits are those of a solver's store: 1,024 files, 64 MiB for each and 256 MiB together.
   [R-SURVEY-7]
-- A path is refused when it is not one that a data file member could name, when it is in `solved` or
-  `stores`, when a name in it is longer than 200 bytes of UTF-8, or when a proposed or existing file
+- A path is refused when, below `data/`, it is longer than 500 bytes of UTF-8, which is asked before
+  its form; when it is not one that a data file member could name; when it is in `solved` or
+  `stores`; when a name in it is longer than 200 bytes of UTF-8; or when a proposed or existing file
   has it. An open document that is not saved counts as an existing file. A path that differs from one
   of those only in letter case or in how its characters are composed (`R-SOLVEEDIT-19`) is refused
-  too, and so is one that goes through a file or a link. An existing file is never overwritten.
+  too, and so is one that goes through a file or a link. An existing file is never overwritten. The
+  limit of 500 is for a proposed file, and changes nothing about what a data file member can name.
   [R-SURVEY-8]
 - A new element is a `NewElement` (`R-SOLVEEDIT-1`, and `R-SOLVEEDIT-2` with the survey's component in
   place of the solver's). One that names no design file goes in the file the request names. The site
@@ -58,12 +60,16 @@ summary, and stops that say what the survey was unsure of. It has at least one f
   for a solve is not a finding here. [R-SURVEY-11]
 - A proposed file whose path ends in `.aekit` is read as a kit whether or not an element names it, and
   a finding in it refuses the proposal. [R-SURVEY-12]
-- A refused proposal ends the job `failed`. Nothing is offered, and the report's summary names the
-  file or the element and says why. With several reasons it gives the first: the paths of data files
-  in code point order, then the findings of kits by path, then the elements that cannot be printed in
-  the order of the proposal, then the findings of the bound site in the order a solve's check gives
-  them. The job fails in the same way for a null outcome and for a callback that throws.
-  [R-SURVEY-13]
+- A job ends `failed`, with nothing offered, when the callback throws or returns nothing, when its
+  summary or the text of a stop is not valid Unicode, since JSON cannot hold it, or when the subject
+  of a stop does not resolve in the site (`R-STOP-6`). A subject names an element that the site has,
+  so a stop about a proposed element fails the job as `invalid stop subject`. Such a stop names the
+  element in its text, or gives a box. All of these come before any check of the proposal.
+  A refused proposal ends the job `failed` too, and the report's summary names the file or the
+  element and says why. With several reasons it gives the first: the paths of data files in code
+  point order, then the findings of kits by path, then the elements that cannot be printed in the
+  order of the proposal, then the findings of the bound site in the order a solve's check gives
+  them. A path that is not valid Unicode is not quoted. [R-SURVEY-13]
 
 ## Requests
 
@@ -103,7 +109,8 @@ summary, and stops that say what the survey was unsure of. It has at least one f
   has the `oldUri` of the staged file in the job's directory, the `newUri` it is to have, and the
   `fingerprint` of its bytes. [R-SURVEY-21]
 - Asking for the result refuses with `content_modified` when the text of a design file that changes is
-  no longer the captured one, or when a file to create exists. [R-SURVEY-22]
+  no longer the captured one, or when a file to create exists. A file that the offer does not touch
+  can have changed since, as `R-SOLVEEDIT-13` says for solves. [R-SURVEY-22]
 - A client applies every entry or none, and checks each guard first (`R-SOLVEEDIT-14`). A `newUri`
   that exists refuses the offer. Refusing the offer writes nothing outside the job's directory.
   [R-SURVEY-23]
