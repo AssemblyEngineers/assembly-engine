@@ -117,6 +117,13 @@ final class CellPrediction {
   /// over.
   private final Map<Position, Boolean> writes = new TreeMap<>(BOTTOM_UP);
 
+  /// The planned content of each set cell that a cell below has read and that reads the cell above
+  /// it in turn. Without it a column is worked out once more for every cell under it.
+  private final Map<Position, Content> column = new TreeMap<>(BOTTOM_UP);
+
+  /// A cell and what the design sets it to.
+  private record SetCell(Position at, Content set) {}
+
   /// A prediction against the snapshot and the registry dump, with the block pack data of the
   /// families and the cells the elements set.
   CellPrediction(
@@ -169,6 +176,17 @@ final class CellPrediction {
   /// seen content of its neighbor, its post when the post rule tells it, and the rest as `set`
   /// gives it, and for a leaf that is not kept its distance.
   Content planned(Position at, Content set) {
+    Content kept = column.get(at);
+    // A caller may ask with what another element sets, which the content kept says nothing of.
+    if (kept != null && setting.apply(at).filter(set::equals).isPresent()) {
+      return kept;
+    }
+
+    return predict(at, set);
+  }
+
+  /// Works out the content that `planned` gives.
+  private Content predict(Position at, Content set) {
     // Working out the block above reads up the column, so it is done once for the sides and the
     // post together.
     Content over = readsAbove(set.block()) ? above(at).orElse(null) : null;
@@ -397,7 +415,35 @@ final class CellPrediction {
   /// written when it is a set cell, else its seen content, or none.
   private Optional<Content> above(Position at) {
     Position up = step(at, Registry.Direction.UP);
-    return setting.apply(up).map(set -> standing(up, set)).or(() -> snapshotContent(up));
+    Optional<Content> set = setting.apply(up);
+    if (set.isEmpty()) {
+      return snapshotContent(up);
+    }
+
+    if (readsAbove(set.get().block()) && !column.containsKey(up)) {
+      predictColumn(new SetCell(up, set.get()));
+    }
+
+    return Optional.of(standing(up, set.get()));
+  }
+
+  /// Predicts, from the top down, `lowest` and the run of set cells over it that each read the cell
+  /// above. Each then finds the one above it predicted, so no call goes deeper for a taller column,
+  /// whose height a kit's grid does not limit.
+  private void predictColumn(SetCell lowest) {
+    var run = new ArrayDeque<SetCell>();
+    run.push(lowest);
+    for (Position up = step(lowest.at(), Registry.Direction.UP);
+        !column.containsKey(up);
+        up = step(up, Registry.Direction.UP)) {
+      Optional<Content> set = setting.apply(up).filter(content -> readsAbove(content.block()));
+      if (set.isEmpty()) {
+        break;
+      }
+      run.push(new SetCell(up, set.get()));
+    }
+
+    run.forEach(cell -> column.put(cell.at(), predict(cell.at(), cell.set())));
   }
 
   /// What the game holds at a set cell once the plan is written. A written cell holds its planned
