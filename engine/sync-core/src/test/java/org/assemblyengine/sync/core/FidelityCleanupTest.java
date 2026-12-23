@@ -360,6 +360,26 @@ class FidelityCleanupTest {
     }
   }
 
+  /// A predicted property the game changed after the cell went back is not a difference.
+  @Test
+  void theReadbackTakesNoAccountOfAPredictedProperty() {
+    var masks =
+        Map.of("minecraft:oak_stairs", new Mask(List.of(), List.of(), List.of(), List.of("half")));
+    Content before = TxFixtures.stairs("north", "bottom");
+    TransactionRequest request =
+        fidelity(masks, TxFixtures.cell(40, 5, 40, before, TxFixtures.stairs("east", "bottom")));
+    FakeGame game = gameFor(request);
+    try (var mod = mod(game)) {
+      mod.post(request);
+      runToDone(mod);
+      restore(mod);
+      game.tick();
+      game.change(TxFixtures.WORLD, 40, 5, 40, TxFixtures.stairs("north", "top"));
+
+      assertEquals(List.of(), differingAfterCleanup(mod));
+    }
+  }
+
   /// A cell someone else changed after the run is left as it is, and the cells that differ are
   /// listed ascending by y, then z, then x, not in the order of the request.
   @Test
