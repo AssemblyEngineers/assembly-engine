@@ -15,7 +15,10 @@ follows does, so the stations are the Engine's walk and not the client's guess.
 - Each coordinate lies between -30,000,000 and 30,000,000. Two cells in a row differ, and by at most 1
   in x and in z. Their heights may differ by any amount, since a road can step by more than a block
   and the client looks for a place on the line, not for a way along it. A line may cross itself, so a
-  cell can have several stations. [R-RANGELINE-3]
+  cell can have several stations. A tool takes the cells from the path itself, at offset 0. The cells
+  of a line beside it can jump at a corner of a segmented path: at offset 3, the segmented path
+  (0, 0), (10, 0), (10, 10) at y 64 goes from (10, 64, 3) to (7, 64, 0), and such a line is refused.
+  [R-RANGELINE-3]
 - The lines of one state have at most 65,536 cells together, `RangeLine.MAX_CELLS`. A tool that
   follows something longer leaves the line out, and the range is then typed as before. A line cut
   short would make the far end look like the end of the road. [R-RANGELINE-4]
@@ -40,12 +43,18 @@ follows does, so the stations are the Engine's walk and not the client's guess.
   [R-RANGELINE-10]
 - A preview that has `lines` is never dropped for a newer one that has none, since the client would
   then keep an old line. A newer preview with `lines` takes the place of an unsent one that has them,
-  and a newer preview without them takes the place of an unsent one without them. [R-RANGELINE-11]
+  and a newer preview without them takes the place of an unsent one without them. When a preview with
+  `lines` has taken the place of an unsent one, a message without `lines` that was queued between the
+  two is read before it, so for that message the client still holds the older lines. The preview that
+  follows corrects them. [R-RANGELINE-11]
 - After `Response too large` to a request of the session, a client has to take the lines as unknown
-  until it gets `lines` again. [R-RANGELINE-12]
+  until it gets `lines` again. The Engine counts the lines of the reply that was too large as given,
+  so they come again only when they change. A client that needs them before that cancels the session
+  and begins again. [R-RANGELINE-12]
 - No request asks for the station of a cell. The client finds the nearest cell of the line and sends
   its station with `ae/tool/range`. How it measures, and which it takes of several stations equally
-  near, is its own choice. [R-RANGELINE-13]
+  near, is its own choice. The client sends the lower of the two stations as `from`, whichever was
+  clicked first, since the other order is refused as a reversed range. [R-RANGELINE-13]
 
 ## What the Engine checks
 
@@ -69,12 +78,12 @@ The kinds of rows are these:
 
 - `value` gives the same lines to the API's records (`api`) and, as a worker's message, to the
   front (`front`). A line with a `row` has `count` cells that go along x from `from`.
-- `wire` gives the front a shape that the API cannot make.
+- `wire` gives the front a shape in a worker's reply, or in a preview when `preview` is set.
 - `session` opens a tool of the `fixture.lines` component in a real worker, scratch when `scratch`
   is set, and runs its steps. `expected` has one entry for each request: its `lines` when the reply
   has them, the message of a refusal, or how many messages a request that failed the worker had
-  written. A line of more than 32 cells is given by `count`, `first` and `last`. Every reply also
-  passes the front's check.
+  written. The entry of a cancel, whose reply has no state, is empty. A line of more than 32 cells is
+  given by `count`, `first` and `last`. Every reply that has a state also passes the front's check.
 - `bytes` runs a component that gives no lines and compares every message as canonical text, with
   the site's root written as `file:///site/`. The expected texts were recorded from a worker that
   did not know of lines.
@@ -84,6 +93,8 @@ The kinds of rows are these:
 The `fixture.lines` tools lay their lines with `Path`. A pick of `a` gives a rounded path, laid by
 `Path.Laying.WALKED`, from station 100, and a pick of `b` a segmented one from station -3. The height
 of the first handle point is the lines' y, and each further point lengthens their last leg by a cell.
+The tool `still` lays three cells whose ends stay where they are: the first point's x, in cells, is
+their first station, and its z moves the middle one.
 
 The expected cells were worked out by hand, not copied from what `Path` prints. In x and z, the
 rounded path goes from (0, 0) to (10, 0) to (10, 10), with a radius of 4 at the middle corner. Its
@@ -111,6 +122,9 @@ one more in x and in z than the one before, and those cells touch only at edges.
 | `undeclared-range-at-begin` | So does one in a first state, and no session opens. |
 | `bad-line-leaves-the-call` | A line its record refuses fails the worker. |
 | `state-refuses-its-lines-in-a-call` | So do lines that only their state refuses. |
+| `line-again-in-a-second-session` | A session that starts on the line of the one before it gives it too. |
+| `renumbered-line` | A line with the same cells and another first station is given again. |
+| `middle-of-a-line-changes` | So is a line of the same length and ends with another cell between them. |
 | `coordinate-limits` | Cells may lie at the limits of each axis. |
 | `past-the-coordinate-limit-in-x` | A cell one past the limit in x is refused. |
 | `past-the-coordinate-limit-in-y` | A cell one past the limit in y is refused. |
@@ -139,6 +153,8 @@ one more in x and in z than the one before, and those cells touch only at edges.
 | `cell-of-two-coordinates` | A cell has three coordinates. |
 | `decimal-coordinate` | A decimal coordinate fails the worker. |
 | `integral-decimal-start` | So does a decimal that is a whole number. |
+| `preview-with-a-line` | A preview's line passes the front. |
+| `preview-with-a-bad-line` | A preview's line is checked as a reply's is. |
 | `replies-of-a-part-without-lines` | The replies, the preview and the commit of a part that gives no lines. |
 | `remove-reply-of-a-part-without-lines` | The remove reply of such a part. |
 | `gesture-reply-of-a-part-without-lines` | The gesture reply of such a part. |

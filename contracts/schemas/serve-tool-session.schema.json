@@ -76,7 +76,7 @@
       }
     },
     "lines": {
-      "description": "Every line that the ranges have now, in the order in which the tool declares the ranges. Present only when it differs from the lines that the session gave last, and empty when there is none any more. The lines have at most 65536 cells together. Two cells in a row differ, and by at most 1 in x and in z.",
+      "description": "Every line that the ranges have now, in the order in which the tool declares the ranges. Present only when it differs from the lines that the session gave last, and empty when there is none any more. A range has at most one line. The lines have at most 65536 cells together. Two cells in a row differ, and by at most 1 in x and in z. The station of a line's last cell, start plus the number of its cells less 1, fits a signed 64-bit integer.",
       "type": "array",
       "items": {
         "type": "object", "additionalProperties": false, "required": ["range", "start", "cells"],
