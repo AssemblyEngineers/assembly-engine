@@ -25,6 +25,8 @@ import org.assemblyengine.extension.api.space.Box;
 ///
 /// A value nests at most 64 levels of lists and records, and every text of an edit is valid
 /// Unicode. A solution beyond that is refused like any other.
+///
+/// @since 0.2.5
 public sealed interface DesignEdit {
   /// Sets members of the solved element, as a tool's [Proposal] does. The members that the edits
   /// leave out keep their values. A solver that saves the digest of its element uses

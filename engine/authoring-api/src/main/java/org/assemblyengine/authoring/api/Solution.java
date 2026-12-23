@@ -39,6 +39,7 @@ public record Solution(
   /// @throws IllegalArgumentException when store file names repeat, more than 1,024 files are
   ///   proposed or their combined size exceeds 256 MiB, or when there are more than 1,024 design
   ///   edits, two edits of one name or two [DesignEdit.Members]
+  /// @since 0.2.5
   public Solution {
     Objects.requireNonNull(member, "a solution needs its data file member");
     Objects.requireNonNull(data, "a solution needs its data");
