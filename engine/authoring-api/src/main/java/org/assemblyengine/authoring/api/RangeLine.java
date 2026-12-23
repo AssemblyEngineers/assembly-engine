@@ -11,6 +11,10 @@ import org.assemblyengine.extension.api.space.Position;
 /// several stations. Heights may differ by any amount from one cell to the next, since a client
 /// looks for a place on the line and does not follow it.
 ///
+/// Take the cells from the path itself, at offset 0. The cells of a line beside it can jump at a
+/// corner of a segmented path, and a line with such a jump is refused. At offset 3, the segmented
+/// path (0, 0), (10, 0), (10, 10) in x and z goes from (10, 3) to (7, 0).
+///
 /// A tool whose range follows more than [#MAX_CELLS] cells leaves the line out. A line cut short
 /// would make its far end look like the end of what it follows.
 ///

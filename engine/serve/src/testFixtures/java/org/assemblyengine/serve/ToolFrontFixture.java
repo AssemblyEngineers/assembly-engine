@@ -48,18 +48,18 @@ public final class ToolFrontFixture {
         && ToolOverlay.valid(value);
   }
 
-  /// What reaches a client when the worker answers a tool request with these bytes, which need not
-  /// be a message the front can read.
-  public static List<String> answered(String response) throws Exception {
+  /// What reaches a client when the worker of a waiting tool request writes these bytes, its reply
+  /// or a notification, which need not be a message the front can read.
+  public static List<String> answered(String written) throws Exception {
     var front = Front.initialized(BOUND);
     try {
       front.send(Front.request("1", "ae/tool/range", "{\"session\":\"1\"}"));
       var worker = front.worker();
       front.take(worker);
       front.take(worker);
-      worker.write(response.getBytes(StandardCharsets.UTF_8));
-      // A response that passes is the one message; a refused one is answered and then announced.
-      return front.await(1).getFirst().equals(response) ? front.waiting() : front.await(2);
+      worker.write(written.getBytes(StandardCharsets.UTF_8));
+      // A message that passes is the one message; a refused one fails the request and is announced.
+      return front.await(1).getFirst().equals(written) ? front.waiting() : front.await(2);
     } finally {
       front.router.finish();
     }

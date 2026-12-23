@@ -44,7 +44,15 @@ public final class Tools implements Authoring {
   public void register(AuthoringRegistry registry) {
     for (String mode :
         List.of(
-            "plain", "open", "two", "undeclared", "undeclared_open", "broken", "over", "full")) {
+            "plain",
+            "open",
+            "still",
+            "two",
+            "undeclared",
+            "undeclared_open",
+            "broken",
+            "over",
+            "full")) {
       registry.tool(
           new ToolDeclaration(
               new Name(mode),
@@ -57,7 +65,7 @@ public final class Tools implements Authoring {
     }
   }
 
-  /// Opens a session that starts with a pick in the two modes whose first state has a line.
+  /// Opens a session that starts with a pick in the modes whose first state has a line.
   public record Drawing(String mode) implements Tool {
     @Override
     public Session begin(Element element) {
@@ -81,7 +89,7 @@ public final class Tools implements Authoring {
     Lined(String mode, Proposal proposal) {
       this.mode = mode;
       this.proposal = proposal;
-      this.picked = mode.equals("open") || mode.equals("undeclared_open") ? "a" : "";
+      this.picked = List.of("open", "still", "undeclared_open").contains(mode) ? "a" : "";
     }
 
     @Override
@@ -108,6 +116,7 @@ public final class Tools implements Authoring {
             List.of(line(STATION, 0, new Position(0, y(), 0), new Position(0, y(), 0)));
         case "over" -> List.of(row(STATION, 40_000), row(SPAN, 30_000));
         case "full" -> List.of(row(STATION, RangeLine.MAX_CELLS));
+        case "still" -> List.of(still());
         default -> List.of(chosen());
       };
     }
@@ -130,6 +139,18 @@ public final class Tools implements Authoring {
               List.of(new Position(0, y, 0), new Position(4, y, 4), new Position(4, y, 7 + extra)),
               List.of(0L, 0L, 0L),
               Path.Laying.SEGMENTED));
+    }
+
+    /// Three cells whose ends stay where they are: the first point's x numbers them, and its z
+    /// moves the middle one.
+    private RangeLine still() {
+      Point first = points.getFirst();
+      return line(
+          STATION,
+          first.x() / 1000,
+          new Position(0, y(), 0),
+          new Position(1, y(), first.z() / 1000),
+          new Position(2, y(), 0));
     }
 
     private static RangeLine laid(long start, Path path) {

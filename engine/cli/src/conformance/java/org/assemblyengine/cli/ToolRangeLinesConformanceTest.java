@@ -88,7 +88,7 @@ class ToolRangeLinesConformanceTest {
     } catch (IllegalArgumentException refused) {
       output.put("api", "refused");
     }
-    return output.put("front", front(",\"lines\":" + JSON.writeValueAsString(lines)));
+    return output.put("front", front(reply(",\"lines\":" + JSON.writeValueAsString(lines))));
   }
 
   /// Writes out the cells of a line that a case gives as a row along x.
@@ -129,18 +129,32 @@ class ToolRangeLinesConformanceTest {
   private static JsonNode wire(JsonNode input) throws Exception {
     String member =
         input.has("lines") ? ",\"lines\":" + JSON.writeValueAsString(input.path("lines")) : "";
-    return JSON.createObjectNode().put("front", front(member));
+    String message = input.path("preview").asBoolean() ? preview(member) : reply(member);
+    return JSON.createObjectNode().put("front", front(message));
   }
 
-  /// What a client gets of a worker's state with this member after its handles and overlay.
-  private static String front(String member) throws Exception {
-    String response =
-        "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"handles\":[],\"overlay\":[]" + member + "}}";
-    List<String> received = ToolFrontFixture.answered(response);
-    if (received.equals(List.of(response))) return "relayed";
+  /// A worker's reply whose state has this member after its handles and overlay.
+  private static String reply(String member) {
+    return "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"handles\":[],\"overlay\":[]"
+        + member
+        + "}}";
+  }
+
+  /// A worker's preview whose state has this member.
+  private static String preview(String member) {
+    return "{\"jsonrpc\":\"2.0\",\"method\":\"ae/tool/preview\",\"params\":{\"session\":\"1\","
+        + "\"handles\":[],\"overlay\":[]"
+        + member
+        + "}}";
+  }
+
+  /// What a client gets when its worker sends this message while a request of the session waits.
+  private static String front(String sent) throws Exception {
+    List<String> received = ToolFrontFixture.answered(sent);
+    if (received.equals(List.of(sent))) return "relayed";
 
     assertTrue(
-        received.stream().noneMatch(message -> message.contains("\"result\"")),
+        received.stream().noneMatch(message -> message.contains("\"handles\"")),
         () -> "a refused state reached the client: " + received);
     assertEquals("ae/worker/stopped", JSON.readTree(received.get(1)).path("method").asString());
     return JSON.readTree(received.getFirst()).path("error").path("data").path("reason").asString();
@@ -194,6 +208,8 @@ class ToolRangeLinesConformanceTest {
     }
 
     JsonNode state = answer.has("method") ? answer.path("params") : answer.path("result");
+    // A cancel's reply has no state.
+    if (state.isNull()) return output;
     assertTrue(state.has("handles") && state.has("overlay"), answer::toString);
     if (state.has("lines")) output.set("lines", spelled(state.path("lines")));
     return output;
