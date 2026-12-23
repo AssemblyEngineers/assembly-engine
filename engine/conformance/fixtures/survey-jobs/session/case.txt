@@ -1,0 +1,1 @@
+A tool, a solver and a survey of one component share the name `copy`, and each is what its request asks for. While the survey runs, a tool request is refused. While a tool session is open, a start is refused as `Session open`, after the refusals that come before it, and it starts once the session is closed. Verifies `R-SURVEY-1`, `R-SURVEY-17` and `R-SURVEY-20`.

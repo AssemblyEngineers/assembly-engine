@@ -3,3 +3,5 @@ job test.chain lay
 no surveys
 start
 error -32602 Unknown survey {"survey":"copy"}
+start {"component":"test.other","survey":"scan","settings":{}}
+error -32602 Unknown survey {"survey":"scan"}

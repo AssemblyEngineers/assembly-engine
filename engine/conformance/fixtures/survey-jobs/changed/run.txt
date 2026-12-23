@@ -5,6 +5,12 @@ outcome done
 file 0-sign.txt
 change dataFile data/notes/sign.txt
 change designFile design.ae
+write other.ae changes/other.ae
+result
+outcome done
+file 0-sign.txt
+change dataFile data/notes/sign.txt
+change designFile design.ae
 write design.ae changes/design.ae
 accept
 client refused design_modified

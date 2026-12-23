@@ -414,6 +414,22 @@ class AuthoringApiTest {
   }
 
   @Test
+  void aDataFileHoldsAtMost64MiBAndAProposalAtMost256MiB() {
+    int most = 64 * 1024 * 1024;
+    var source = ByteBuffer.allocate(most + 1);
+    assertThrows(IllegalArgumentException.class, () -> new DataFile("a", source));
+
+    // The same file four times over, so that its bytes are held once.
+    var whole = new DataFile("a", source.limit(most));
+    var four = List.of(whole, whole, whole, whole);
+    assertEquals(4, proposal(four, List.of()).files().size());
+
+    var one = new DataFile("b", ByteBuffer.allocate(1));
+    var more = Stream.concat(four.stream(), Stream.of(one)).toList();
+    assertThrows(IllegalArgumentException.class, () -> proposal(more, List.of()));
+  }
+
+  @Test
   void aDataFileCopiesWhatIsLeftOfItsBuffer() {
     var buffer = ByteBuffer.wrap(new byte[] {1, 2, 3}).position(1);
     var file = new DataFile("a", buffer);

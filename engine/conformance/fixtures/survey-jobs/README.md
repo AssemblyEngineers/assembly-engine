@@ -124,9 +124,10 @@ summary, and stops that say what the survey was unsure of. It has at least one f
 shape of the `solve-design-edits` fixtures. A `survey ID NAME` line of `kinds.txt` asks for a
 fixture survey, and `survey.txt` says what it reads and proposes, with the bytes of its data files
 under `proposed/`. `data/` and `designs/` hold the other files of the site. `run.txt` lists the steps
-and what each gave, where `use` swaps the file that the survey follows. A client in the tests applies
-an offer, checks each guard first and refuses an offer with a kind of entry it does not know, and
-`after/` holds the files that accepting leaves.
+and what each gave, where `use` swaps the file that the survey follows, `second` starts a second
+server beside the first, and `begin` and `close` open and cancel a session of the fixture's tool. A
+client in the tests applies an offer, checks each guard first and refuses an offer with a kind of
+entry it does not know, and `after/` holds the files that accepting leaves.
 
 ```sh
 ./gradlew :cli:conformance --tests '*SurveyJobsConformanceTest'
@@ -134,18 +135,23 @@ an offer, checks each guard first and refuses an offer with a kind of entry it d
 
 | Case | Requirements |
 |---|---|
-| `accepted` | `R-SURVEY-2`, `R-SURVEY-3`, `R-SURVEY-4`, `R-SURVEY-5`, `R-SURVEY-9`, `R-SURVEY-11`, `R-SURVEY-14`, `R-SURVEY-21`, `R-SURVEY-23`, `R-SURVEY-24` |
+| `accepted` | `R-SURVEY-2`, `R-SURVEY-3`, `R-SURVEY-5`, `R-SURVEY-9`, `R-SURVEY-11`, `R-SURVEY-14`, `R-SURVEY-21`, `R-SURVEY-23`, `R-SURVEY-24` |
 | `cancelled` | `R-SURVEY-20` |
 | `changed` | `R-SURVEY-19`, `R-SURVEY-22`, `R-SURVEY-23` |
 | `no-surveys` | `R-SURVEY-14`, `R-SURVEY-17` |
 | `outcomes` | `R-SURVEY-4`, `R-SURVEY-13` |
+| `reads` | `R-SURVEY-4`, `R-SURVEY-5`, `R-SURVEY-8`, `R-SURVEY-20` |
 | `refused-elements` | `R-SURVEY-5`, `R-SURVEY-9`, `R-SURVEY-11`, `R-SURVEY-13` |
 | `refused-kits` | `R-SURVEY-12`, `R-SURVEY-13` |
 | `refused-paths` | `R-SURVEY-8`, `R-SURVEY-13` |
 | `requests` | `R-SURVEY-15`, `R-SURVEY-16`, `R-SURVEY-17`, `R-SURVEY-18` |
+| `session` | `R-SURVEY-1`, `R-SURVEY-17`, `R-SURVEY-20` |
 | `unbound` | `R-SURVEY-19` |
 
-`AuthoringApiTest` checks what registering a survey refuses (`R-SURVEY-2`) and how many files and
-elements a proposal holds (`R-SURVEY-7`, `R-SURVEY-9`), and `RegistrationTest` what the engine
-refuses of a survey's presentation. `SiteDirectoryTest` checks a path through a link, and a name
-that is too long (`R-SURVEY-8`).
+No case stops a compile, so the `Compile stopped` of `R-SURVEY-17` has none.
+
+`AuthoringApiTest` checks what registering a survey refuses (`R-SURVEY-2`) and how many files,
+bytes and elements a proposal holds (`R-SURVEY-7`, `R-SURVEY-9`), and `RegistrationTest` what the
+engine refuses of a survey's presentation. `SiteDirectoryTest` checks a path through a link, and a
+name or a path that is too long (`R-SURVEY-8`). `SolveJobTest` checks each text of an outcome that
+is not valid Unicode (`R-SURVEY-13`).

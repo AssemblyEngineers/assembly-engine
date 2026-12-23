@@ -1,0 +1,15 @@
+open data/kits/draft.aekit proposed/stone.aekit
+start
+started 1
+result
+progress 1 2
+progress 2 2
+outcome done
+summary site 0,64,0..15,79,15 1,65,1..2,66,2 8,70,8..9,71,9 2 minecraft:stone none kits/draft.aekit true null refused
+change designFile design.ae
+use taken.txt
+start {"settings":{"edge":"closed"}}
+started 2
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, data/kits/draft.aekit: a file is there or in the way, or a link is, when letter case and composition are ignored

@@ -1,0 +1,15 @@
+settings roads {
+  lanes = 2
+}
+
+protection zed {
+  box = { min = [8, 70, 8] max = [9, 71, 9] }
+}
+
+protection keep {
+  box = { min = [1, 65, 1] max = [2, 66, 2] }
+}
+
+road old {
+  width = 5
+}

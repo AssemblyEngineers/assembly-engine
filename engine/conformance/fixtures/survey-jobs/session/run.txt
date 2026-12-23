@@ -1,0 +1,32 @@
+list
+job test.chain copy
+survey test.chain copy
+setting {"default":3,"maximum":9,"minimum":1,"name":"width","presence":"optional","type":"INTEGER","words":null}
+setting {"default":"1/2","maximum":"2","minimum":"1/4","name":"grade","presence":"optional","type":"NUMBER","words":null}
+setting {"name":"edge","presence":"required","type":"CHOICE","words":["open","closed"]}
+setting {"name":"surface","presence":"optional","type":"RESOURCE_ID","words":null}
+setting {"name":"style","presence":"optional","type":"NAME","words":null}
+start
+started 1
+holding
+begin
+error -32803 Job running {"job":"<job 1>"}
+release
+result
+outcome stopped
+summary held
+stop held {"max":[3,64,0],"min":[3,64,0]}
+use stop.txt
+begin
+begun
+start {"path":"site.ae"}
+error -32602 Invalid path {"path":"site.ae"}
+start {"settings":{"edge":"closed"}}
+error -32803 Session open {"session":"<session>"}
+close
+start {"settings":{"edge":"closed"}}
+started 2
+result
+outcome stopped
+summary free
+stop free {"max":[3,64,0],"min":[3,64,0]}

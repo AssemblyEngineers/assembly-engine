@@ -1,3 +1,5 @@
 kind road
 member width INTEGER required
 solved solved
+requires test.chain test.other
+survey test.other scan

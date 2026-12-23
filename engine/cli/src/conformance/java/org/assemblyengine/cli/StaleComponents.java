@@ -40,6 +40,14 @@ final class StaleComponents {
   /// `survey ID NAME`.
   private static final String SURVEY = "survey ";
 
+  /// Has the authoring part of a component register a tool for a kind, whose session takes no input
+  /// and which `Idling.java.txt` declares: `tool ID NAME KIND`.
+  private static final String TOOL = "tool ";
+
+  /// Has a component register a group of settings with one optional integer: `settings ID GROUP
+  /// NAME`.
+  private static final String SETTINGS = "settings ";
+
   /// Has a component's descriptor require another: `requires ID REQUIRED`.
   private static final String REQUIRES = "requires ";
 
@@ -91,30 +99,29 @@ final class StaleComponents {
         compile(
             Map.of(
                 engineName.replace('.', '/') + "/Entry.java",
-                engine(engineName, id.equals(OWNER) ? parsed : List.of(), refusal)));
+                engine(
+                    engineName,
+                    id.equals(OWNER) ? parsed : List.of(),
+                    refusal,
+                    asked(asked, SETTINGS, id))));
     boolean designs = asked.contains(DESIGNS);
-    var surveys =
-        asked.stream()
-            .filter(line -> line.startsWith(SURVEY + id + " "))
-            .map(line -> line.substring(line.lastIndexOf(' ') + 1))
-            .toList();
+    var surveys = asked(asked, SURVEY, id);
+    var tools = asked(asked, TOOL, id);
+    var offers = new ArrayList<String>();
+    for (var words : surveys) {
+      offers.add("registry.survey(Surveying.declaration(\"" + words[0] + "\"));");
+    }
+    for (var words : tools) {
+      offers.add("registry.tool(Idling.declaration(\"" + words[0] + "\", \"" + words[1] + "\"));");
+    }
     var sources = new TreeMap<String, String>();
     sources.put(
         authoringName.replace('.', '/') + "/Entry.java",
-        authoring(authoringName, parsed, solvers, asked.contains(ANNOUNCE), designs, surveys));
-    if (!surveys.isEmpty()) {
-      sources.put(
-          authoringName.replace('.', '/') + "/Surveying.java",
-          template("Surveying").replace("@PACKAGE@", authoringName));
-    }
-    sources.put(
-        authoringName.replace('.', '/') + "/Solving.java",
-        template("Solving").replace("@PACKAGE@", authoringName));
-    if (designs) {
-      sources.put(
-          authoringName.replace('.', '/') + "/Designing.java",
-          template("Designing").replace("@PACKAGE@", authoringName));
-    }
+        authoring(authoringName, parsed, solvers, asked.contains(ANNOUNCE), designs, offers));
+    part(sources, authoringName, "Solving");
+    if (!surveys.isEmpty()) part(sources, authoringName, "Surveying");
+    if (!tools.isEmpty()) part(sources, authoringName, "Idling");
+    if (designs) part(sources, authoringName, "Designing");
     Path authoring = compile(sources);
     try {
       var nested = new ArrayList<FixtureZip.Entry>(classes(authoring));
@@ -136,6 +143,7 @@ final class StaleComponents {
               + "],\"exports\":[],\"entry\":\""
               + engineName
               + ".Entry\",\"authoring\":{\"api\":\""
+              // Surveys need the newer API, and so does what `Designing` calls.
               + (designs || !surveys.isEmpty() ? "0.2.5" : "0.2.1")
               + "\",\"entry\":\""
               + authoringName
@@ -148,6 +156,21 @@ final class StaleComponents {
       CaseFiles.delete(engine);
       CaseFiles.delete(authoring);
     }
+  }
+
+  /// The words after the component's id of each line that asks `what` of it.
+  private static List<String[]> asked(List<String> lines, String what, String id) {
+    return lines.stream()
+        .filter(line -> line.startsWith(what + id + " "))
+        .map(line -> line.substring(what.length() + id.length() + 1).split(" ", -1))
+        .toList();
+  }
+
+  /// Adds a class of the authoring part that a template holds.
+  private static void part(Map<String, String> sources, String pack, String name)
+      throws IOException {
+    sources.put(
+        pack.replace('.', '/') + "/" + name + ".java", template(name).replace("@PACKAGE@", pack));
   }
 
   private static List<Kind> parse(String text) {
@@ -186,7 +209,7 @@ final class StaleComponents {
         }
         case "read" -> reads.add(words[1]);
         case "solved" -> solved = words[1];
-        case UNPAIRED, ANNOUNCE, DESIGNS, "survey" -> {}
+        case UNPAIRED, ANNOUNCE, DESIGNS, "survey", "tool", "settings" -> {}
         default -> {
           if (!line.startsWith(REQUIRES)) throw new IllegalArgumentException(line);
         }
@@ -196,9 +219,16 @@ final class StaleComponents {
     return kinds;
   }
 
-  private static String engine(String pack, List<Kind> kinds, String refusal) {
+  private static String engine(
+      String pack, List<Kind> kinds, String refusal, List<String[]> groups) {
     var registrations = new StringBuilder();
     var lowerers = new StringBuilder();
+    for (var words : groups) {
+      registrations
+          .append("    registry.settings(new org.assemblyengine.extension.api.SettingsDeclaration(")
+          .append("new Name(\"" + words[0] + "\"), List.of(Member.optional(new Member(")
+          .append("new Name(\"" + words[1] + "\"), Member.Type.INTEGER)))));\n");
+    }
     int index = 0;
     for (Kind kind : kinds) {
       var members = new ArrayList<String>();
@@ -352,7 +382,7 @@ final class StaleComponents {
       List<String> solvers,
       boolean announce,
       boolean designs,
-      List<String> surveys) {
+      List<String> offers) {
     String solving = designs ? "new Designing(solving)" : "solving";
     String solve =
         announce
@@ -387,9 +417,7 @@ final class StaleComponents {
           .append(solve)
           .append("));\n");
     }
-    for (String survey : surveys) {
-      registrations.append("    registry.survey(Surveying.declaration(\"" + survey + "\"));\n");
-    }
+    for (String offer : offers) registrations.append("    ").append(offer).append('\n');
     return """
     package %s;
 

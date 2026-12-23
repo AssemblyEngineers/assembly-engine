@@ -1,1 +1,1 @@
-No component of the site registers a survey: the job list has no `surveys` field, and a start names an unknown survey. Verifies `R-SURVEY-14` and `R-SURVEY-17`.
+No component that the site uses registers a survey: the job list has no `surveys` field, and a start names an unknown survey. So does a start of the survey of a component that is locked, since another requires it, and that the site does not use. Verifies `R-SURVEY-14` and `R-SURVEY-17`.
