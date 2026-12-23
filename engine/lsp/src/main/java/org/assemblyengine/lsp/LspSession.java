@@ -326,7 +326,10 @@ final class LspSession {
     var registration = registered.orElseThrow();
     callbacks.removeIf(CompletableFuture::isDone);
     callbacks.add(
-        registration.response().thenAccept(this::writeReply).whenComplete(this::endOnFault));
+        registration
+            .response()
+            .thenAccept(this::writeReply)
+            .whenComplete((done, fault) -> endOnFault(fault)));
     var call = new Call(request.method(), request.params());
     if (startProbe(id, call, registration)) return;
 
@@ -342,13 +345,13 @@ final class LspSession {
               settle(id, registration, reply, failure);
               return null;
             })
-            .whenComplete((done, fault) -> endOnFault(null, fault)));
+            .whenComplete((done, fault) -> endOnFault(fault)));
   }
 
   /// Ends the session when a callback threw. Nothing waits on a callback, so what it threw would
   /// otherwise be lost and its request never answered. The session does not answer instead, since a
   /// message may be half written.
-  private void endOnFault(Void done, Throwable fault) {
+  private void endOnFault(Throwable fault) {
     if (fault != null) failAsync(new IOException("editor reply failed", fault));
   }
 
