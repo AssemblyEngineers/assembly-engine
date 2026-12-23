@@ -8,8 +8,8 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 
-/// Checks drawing-only marks at the worker boundary before any handle-bearing state reaches
-/// clients.
+/// Checks drawing-only marks, and any range lines beside them, at the worker boundary before any
+/// handle-bearing state reaches clients.
 final class ToolOverlay {
   private static final Set<String> STYLES = Set.of("guide", "proposed", "warning");
   private static final Set<String> LINE = Set.of("type", "points", "style");
@@ -30,7 +30,7 @@ final class ToolOverlay {
   private static boolean validState(JsonValue value) {
     return !(value instanceof JsonObject state)
         || !state.members().containsKey("handles")
-        || valid(state);
+        || (valid(state) && ToolLines.valid(state));
   }
 
   /// Requires an explicit ordered overlay even when the tool draws nothing.

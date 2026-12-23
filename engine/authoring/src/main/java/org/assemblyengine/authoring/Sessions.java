@@ -15,6 +15,7 @@ import org.assemblyengine.authoring.api.Proposal;
 import org.assemblyengine.authoring.api.Session;
 import org.assemblyengine.authoring.api.State;
 import org.assemblyengine.authoring.api.ToolInputRefused;
+import org.assemblyengine.authoring.api.ToolRange;
 import org.assemblyengine.authoring.kernel.KernelInputRefused;
 import org.assemblyengine.authoring.kernel.KernelTool;
 import org.assemblyengine.canonical.json.CodePointOrder;
@@ -29,9 +30,9 @@ import org.jspecify.annotations.Nullable;
 /// range and gesture calls in the order the requests arrive, and at most one `commit` or `cancel`.
 /// A request the session's state cannot take is refused and calls no code of the part: a begin or a
 /// scratch while a session is open, and any other request while none is. A call that throws ends
-/// its session, and so does a state with a point of a handle the tool does not declare or whose
-/// points of a handle do not have the indexes from 0 up without a gap. Nothing of a session is
-/// called after it ends.
+/// its session, and so does a state with a point of a handle the tool does not declare, whose
+/// points of a handle do not have the indexes from 0 up without a gap, or with a line of a range
+/// the tool does not declare. Nothing of a session is called after it ends.
 public final class Sessions {
   private final Catalog catalog;
   // The open session, read and written only by the worker's one thread that serves requests.
@@ -82,7 +83,7 @@ public final class Sessions {
       }
     }
 
-    /// A call gave a state the tool's handles cannot have, and the session ended.
+    /// A call gave a state the tool's declaration cannot have, and the session ended.
     ///
     /// @param fault what is wrong with the state
     record Faulted(Fault fault) implements Answer {
@@ -98,7 +99,9 @@ public final class Sessions {
     /// A point of a handle the tool does not declare.
     UNKNOWN_HANDLE,
     /// A handle whose points do not have the indexes from 0 up without a gap.
-    INDEX_GAP
+    INDEX_GAP,
+    /// A line of a range the tool does not declare.
+    UNDECLARED_RANGE
   }
 
   /// The sessions of a worker's loaded parts, with none open.
@@ -244,8 +247,9 @@ public final class Sessions {
     return answer;
   }
 
-  /// What is wrong with a state for the tool's handles, if anything: a point of an undeclared
-  /// handle first, then a handle whose indexes are not those from 0 up.
+  /// What is wrong with a state for the tool's declaration, if anything: a point of an undeclared
+  /// handle first, then a handle whose indexes are not those from 0 up, then a line of an
+  /// undeclared range.
   static Optional<Fault> fault(OfferedTool tool, State state) {
     List<Name> declared = tool.declaration().handles().stream().map(Handle::name).toList();
     if (state.handles().stream().anyMatch(point -> !declared.contains(point.handle()))) {
@@ -258,8 +262,13 @@ public final class Sessions {
     }
     // The record refuses one index twice, so a handle's indexes are those from 0 up exactly when
     // the greatest is one less than their count.
-    boolean gap = indexes.values().stream().anyMatch(held -> held.last() != held.size() - 1);
-    return gap ? Optional.of(Fault.INDEX_GAP) : Optional.empty();
+    if (indexes.values().stream().anyMatch(held -> held.last() != held.size() - 1)) {
+      return Optional.of(Fault.INDEX_GAP);
+    }
+
+    List<Name> ranges = tool.declaration().ranges().stream().map(ToolRange::name).toList();
+    boolean undeclared = state.lines().stream().anyMatch(line -> !ranges.contains(line.range()));
+    return undeclared ? Optional.of(Fault.UNDECLARED_RANGE) : Optional.empty();
   }
 
   private <T> Calls.Called<T> call(OfferedTool tool, Callable<T> call) {
