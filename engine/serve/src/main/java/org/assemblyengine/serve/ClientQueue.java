@@ -8,10 +8,11 @@ import org.jspecify.annotations.Nullable;
 /// The messages waiting to be written to the client, first to last, and the one being written.
 ///
 /// A newer diagnostics notification of a document, `ae/status`, a preview of a tool session or the
-/// progress of a job takes the place of the unsent one of the same key and goes to the end. A
-/// response, and any other message, stays where it was put. The queue has no bound of its own: the
-/// front ends a session whose client has read nothing for a while when the unread messages pass the
-/// bound, and a client that is still reading is never ended for its size.
+/// progress of a job takes the place of the unsent one of the same key and goes to the end, where
+/// [Coalescing] gives the key. A response, and any other message, stays where it was put. The queue
+/// has no bound of its own: the front ends a session whose client has read nothing for a while when
+/// the unread messages pass the bound, and a client that is still reading is never ended for its
+/// size.
 final class ClientQueue {
   /// A message for the client and the key it coalesces by, if it has one.
   private static final class Waiting {
