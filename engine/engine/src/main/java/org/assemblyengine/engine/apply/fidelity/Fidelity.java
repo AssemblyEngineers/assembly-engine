@@ -37,7 +37,7 @@ import org.assemblyengine.engine.plan.directory.BlockFamily;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.reader.Abort;
-import org.assemblyengine.engine.receipt.CornerMasks;
+import org.assemblyengine.engine.receipt.RequestMasks;
 import org.assemblyengine.engine.registry.Family;
 import org.assemblyengine.engine.schema.Contents;
 import org.assemblyengine.engine.schema.Tree;
@@ -289,7 +289,7 @@ public final class Fidelity {
         new Equality(Map.of(write.block(), new Mask(List.of(), family.designSet(), List.of())));
     var asWritten = new Content.WithPayload(write.block(), write.properties(), written.get());
     var asSampled = new Content.WithPayload(write.block(), write.properties(), sampled);
-    return !equality.equal(asWritten, asSampled);
+    return !equality.matches(asWritten, asSampled);
   }
 
   /// Whether the entry at a record path is a record of the family.
@@ -378,10 +378,22 @@ public final class Fidelity {
   }
 
   /// The masks that a request of these units sends, a fidelity run's as a plan transaction's: those
-  /// of the families, without the corner property of each block that a cell writes over the same
-  /// block ([CornerMasks]).
-  public static Map<String, Mask> masks(List<Family> declared, List<List<Cell>> units) {
-    return CornerMasks.leaveOut(masks(declared), corners(declared), units);
+  /// of the families, in the form [RequestMasks] gives them for the server.
+  public static Map<String, Mask> masks(
+      List<Family> declared, List<List<Cell>> units, RequestMasks.Form form) {
+    return form == RequestMasks.Form.PREDICTING
+        ? RequestMasks.predicting(masks(declared), corners(declared), posts(declared))
+        : RequestMasks.leaveOut(masks(declared), corners(declared), units);
+  }
+
+  /// The post property of each block of the families that has one, by block id.
+  public static SortedMap<String, String> posts(List<Family> declared) {
+    var posts = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+    for (Family family : declared) {
+      family.post().ifPresent(post -> posts.put(family.block(), post.property()));
+    }
+
+    return posts;
   }
 
   /// The corner property of each block of the families that has one, by block id.

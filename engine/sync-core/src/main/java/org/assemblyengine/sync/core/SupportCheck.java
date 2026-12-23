@@ -70,7 +70,7 @@ final class SupportCheck {
     for (int i = 0; i < unit.size(); i++) {
       Cell cell = unit.get(i);
       Content now = current.get(i);
-      if (equality.equal(now, cell.write())) {
+      if (!equality.needsWrite(now, cell.write())) {
         continue;
       }
       Content after = equality.carriedForward(now, cell.write());

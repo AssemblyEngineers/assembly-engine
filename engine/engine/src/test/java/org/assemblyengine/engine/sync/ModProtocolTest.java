@@ -40,7 +40,8 @@ class ModProtocolTest {
     assertEquals(cause(Code.SYNC_PROTOCOL, Cause.TOO_OLD), judged(200, info("0.1.0")));
     assertEquals(cause(Code.SYNC_PROTOCOL, Cause.TOO_OLD), judged(200, info("0.1.99")));
     assertEquals(cause(Code.SYNC_PROTOCOL, Cause.TOO_NEW), judged(200, info("0.2.1")));
-    assertEquals(cause(Code.SYNC_PROTOCOL, Cause.TOO_NEW), judged(200, info("0.3.0")));
+    assertEquals(cause(Code.SYNC_PROTOCOL, Cause.TOO_NEW), judged(200, info("0.3.1")));
+    assertEquals(cause(Code.SYNC_PROTOCOL, Cause.TOO_NEW), judged(200, info("0.4.0")));
     assertEquals(cause(Code.SYNC_PROTOCOL, Cause.TOO_NEW), judged(200, info("1.0.0")));
   }
 
@@ -58,8 +59,9 @@ class ModProtocolTest {
   }
 
   @Test
-  void theEnginesOwnProtocolWithAnInfoItReadsIsAccepted() throws Exception {
+  void theEnginesOwnProtocolAndTheOneBeforeItAreAccepted() throws Exception {
     assertEquals(Optional.empty(), judged(200, info("0.2.0")));
+    assertEquals(Optional.empty(), judged(200, info("0.3.0")));
   }
 
   @Test
@@ -181,7 +183,7 @@ class ModProtocolTest {
   @Test
   void theInfoOfARefusedAnswerIsTheFindingCheckGives() throws Exception {
     try (StreamingMod mod = StreamingMod.start()) {
-      mod.info(200, info("0.3.0"));
+      mod.info(200, info("0.4.0"));
 
       var refused =
           assertInstanceOf(

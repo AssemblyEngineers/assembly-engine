@@ -26,8 +26,8 @@ class EqualityTest {
   void dirtEqualsGrassWhenEachListsTheOtherAndTheGameOwnsSnowy() {
     var equality = new Equality(DIRT_AND_GRASS);
 
-    assertTrue(equality.equal(EqualityFixtures.DIRT, EqualityFixtures.grass("false")));
-    assertTrue(equality.equal(EqualityFixtures.grass("true"), EqualityFixtures.DIRT));
+    assertTrue(equality.matches(EqualityFixtures.DIRT, EqualityFixtures.grass("false")));
+    assertTrue(equality.matches(EqualityFixtures.grass("true"), EqualityFixtures.DIRT));
   }
 
   /// Two different blocks are equal only when each block's mask lists the other.
@@ -42,9 +42,9 @@ class EqualityTest {
                 "minecraft:dirt",
                 new Mask(List.of(), List.of(), List.of())));
 
-    assertFalse(none.equal(EqualityFixtures.DIRT, EqualityFixtures.grass("false")));
-    assertFalse(oneWay.equal(EqualityFixtures.DIRT, EqualityFixtures.grass("false")));
-    assertFalse(oneWay.equal(EqualityFixtures.grass("false"), EqualityFixtures.DIRT));
+    assertFalse(none.matches(EqualityFixtures.DIRT, EqualityFixtures.grass("false")));
+    assertFalse(oneWay.matches(EqualityFixtures.DIRT, EqualityFixtures.grass("false")));
+    assertFalse(oneWay.matches(EqualityFixtures.grass("false"), EqualityFixtures.DIRT));
   }
 
   /// Properties are equal once the masked ones are removed.
@@ -53,10 +53,10 @@ class EqualityTest {
     var equality = new Equality(Map.of("minecraft:oak_stairs", EqualityFixtures.masking("facing")));
 
     assertTrue(
-        equality.equal(
+        equality.matches(
             EqualityFixtures.stairs("north", "top"), EqualityFixtures.stairs("east", "top")));
     assertFalse(
-        equality.equal(
+        equality.matches(
             EqualityFixtures.stairs("north", "top"), EqualityFixtures.stairs("north", "bottom")));
   }
 
@@ -70,8 +70,24 @@ class EqualityTest {
     var calm = new Content.Plain("minecraft:grass_block", Map.of("snowy", "false", "extra", "a"));
     var other = new Content.Plain("minecraft:grass_block", Map.of("snowy", "false", "extra", "b"));
 
-    assertTrue(equality.equal(snowy, calm));
-    assertFalse(equality.equal(snowy, other));
+    assertTrue(equality.matches(snowy, calm));
+    assertFalse(equality.matches(snowy, other));
+  }
+
+  /// A predicted property is no difference between a cell and what is expected there, is one when
+  /// the cell is to be written, and is written as the write gives it.
+  @Test
+  void aPredictedPropertyIsNoDifferenceToExpectedContentAndOneToAWrite() {
+    var mask = new Mask(List.of("facing"), List.of(), List.of(), List.of("half"));
+    var equality = new Equality(Map.of("minecraft:oak_stairs", mask));
+    Content cell = EqualityFixtures.stairs("north", "bottom");
+    Content write = EqualityFixtures.stairs("north", "top");
+
+    assertTrue(equality.matches(cell, write));
+    assertTrue(equality.needsWrite(cell, write));
+    assertEquals(write, equality.carriedForward(cell, write));
+    // An owned property alone calls for no write.
+    assertFalse(equality.needsWrite(EqualityFixtures.stairs("east", "top"), write));
   }
 
   /// Two contents are equal only when neither has a payload, or both do.
@@ -80,11 +96,11 @@ class EqualityTest {
     var equality = new Equality(Map.of());
     var empty = new EqualityFixtures.Payload();
 
-    assertFalse(equality.equal(chest("minecraft:chest", empty), EqualityFixtures.STONE));
+    assertFalse(equality.matches(chest("minecraft:chest", empty), EqualityFixtures.STONE));
     assertFalse(
-        equality.equal(
+        equality.matches(
             chest("minecraft:chest", empty), new Content.Plain("minecraft:chest", Map.of())));
-    assertTrue(equality.equal(chest("minecraft:chest", empty), chest("minecraft:chest", empty)));
+    assertTrue(equality.matches(chest("minecraft:chest", empty), chest("minecraft:chest", empty)));
   }
 
   /// Payloads are equal once the tags the mask's `fields` name are removed.
@@ -108,10 +124,11 @@ class EqualityTest {
             .compound("pos", new EqualityFixtures.Payload().number("x", 4).number("y", 2));
     var items = new EqualityFixtures.Payload().number("Items", 2).number("Lock", 1);
 
-    assertTrue(equality.equal(chest("minecraft:chest", base), chest("minecraft:chest", locked)));
-    assertTrue(equality.equal(chest("minecraft:chest", placed), chest("minecraft:chest", moved)));
-    assertFalse(equality.equal(chest("minecraft:chest", placed), chest("minecraft:chest", lifted)));
-    assertFalse(equality.equal(chest("minecraft:chest", base), chest("minecraft:chest", items)));
+    assertTrue(equality.matches(chest("minecraft:chest", base), chest("minecraft:chest", locked)));
+    assertTrue(equality.matches(chest("minecraft:chest", placed), chest("minecraft:chest", moved)));
+    assertFalse(
+        equality.matches(chest("minecraft:chest", placed), chest("minecraft:chest", lifted)));
+    assertFalse(equality.matches(chest("minecraft:chest", base), chest("minecraft:chest", items)));
   }
 
   /// The tags removed are the union of the `fields` of both masks.
@@ -126,10 +143,11 @@ class EqualityTest {
     var lootOnly = new EqualityFixtures.Payload().number("Loot", 2).number("Lock", 1);
 
     assertTrue(
-        equality.equal(chest("minecraft:chest", plain), chest("minecraft:trapped_chest", other)));
+        equality.matches(chest("minecraft:chest", plain), chest("minecraft:trapped_chest", other)));
     // The same block on both sides uses that block's mask alone: Lock is not hidden.
-    assertFalse(equality.equal(chest("minecraft:chest", plain), chest("minecraft:chest", other)));
-    assertTrue(equality.equal(chest("minecraft:chest", plain), chest("minecraft:chest", lootOnly)));
+    assertFalse(equality.matches(chest("minecraft:chest", plain), chest("minecraft:chest", other)));
+    assertTrue(
+        equality.matches(chest("minecraft:chest", plain), chest("minecraft:chest", lootOnly)));
   }
 
   /// A write over a cell that holds the same block keeps the cell's values of the properties the

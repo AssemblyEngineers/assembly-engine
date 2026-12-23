@@ -784,7 +784,7 @@ final class Execution {
   private List<Place> mismatches(List<Cell> unit, List<Content> current) {
     var places = new ArrayList<Place>();
     for (int i = 0; i < unit.size(); i++) {
-      if (!equality.equal(current.get(i), unit.get(i).expect())) {
+      if (!equality.matches(current.get(i), unit.get(i).expect())) {
         places.add(new Place.AtCell(unit.get(i).at()));
       }
     }

@@ -56,8 +56,8 @@ public final class ModProtocol {
       return refusal(notAccepted());
     }
 
-    int order = compare(protocol.get(), Info.PROTOCOL);
-    if (order != 0) {
+    int order = compare(protocol.get(), Info.PROTOCOL_WITHOUT_PREDICTED);
+    if (order != 0 && !protocol.get().equals(Info.PROTOCOL)) {
       Cause cause = order < 0 ? Cause.TOO_OLD : Cause.TOO_NEW;
       return refusal(new Finding.Plain(Code.SYNC_PROTOCOL, cause, Place.NONE));
     }

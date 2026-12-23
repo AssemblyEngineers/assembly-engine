@@ -29,7 +29,7 @@ public final class ServerInfoReader {
     return new ServerInfo(
         info.game(),
         info.mod(),
-        Info.PROTOCOL,
+        info.protocol(),
         info.dimensions().stream()
             .map(d -> new ServerInfo.Dimension(d.id(), d.minY(), d.height()))
             .toList());

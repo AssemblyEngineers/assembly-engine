@@ -105,7 +105,7 @@ final class Restorer {
       CellChange change = changes.get(i);
       if (ofManyCells.contains(change.at())
           && change.leavesItsBlock()
-          && equality.equal(game.readCell(dimension, change.at()), change.after())) {
+          && equality.matches(game.readCell(dimension, change.at()), change.after())) {
         cleared.add(change.at());
       }
     }
@@ -122,9 +122,9 @@ final class Restorer {
   /// the world reacting to the restoration, which nothing restores.
   private void restoreCell(CellChange change) {
     var current = game.readCell(dimension, change.at());
-    if (equality.equal(current, change.after())) {
+    if (equality.matches(current, change.after())) {
       put(change);
-    } else if (!equality.equal(current, change.before())) {
+    } else if (!equality.matches(current, change.before())) {
       skipped.add(change.at());
     }
   }

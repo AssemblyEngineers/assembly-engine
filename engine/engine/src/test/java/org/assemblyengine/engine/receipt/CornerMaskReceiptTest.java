@@ -58,17 +58,42 @@ class CornerMaskReceiptTest {
 
   private static List<String> rolledBack(
       ReceiptStore store, StoredReceipt applied, LeftCell... left) throws IOException {
+    return rollbackMask(store, applied, RequestMasks.Form.WITHOUT_PREDICTED, left).properties();
+  }
+
+  private static Mask rollbackMask(
+      ReceiptStore store, StoredReceipt applied, RequestMasks.Form form, LeftCell... left)
+      throws IOException {
     var extras =
         new ReceiptStore.RollbackExtras(
             List.of(left),
             new ReceiptStore.Review(Optional.of("record".getBytes(StandardCharsets.UTF_8))));
     StoredReceipt rollback =
         store.prepareRollback(
-            applied, "sandbox", 1729000, Map.of(STAIRS, "up"), Map.of(STAIRS, "shape"), extras);
+            applied,
+            "sandbox",
+            1729000,
+            Map.of(STAIRS, "up"),
+            Map.of(STAIRS, "shape"),
+            form,
+            extras);
 
     assertInstanceOf(Reading.Accepted.class, store.read());
 
-    return store.request(rollback).masks().get(STAIRS).properties();
+    return store.request(rollback).masks().get(STAIRS);
+  }
+
+  // Neither property waits for a block that is not written over itself on a server that takes
+  // `predicted`, and the store that holds the two is read back.
+  @Test
+  void predictsThePostAndTheCornerOnAServerThatTakesThem() throws IOException {
+    var store = new ReceiptStore(site);
+    StoredReceipt applied = applied(store, new Cell(new Position(0, 0, 0), STRAIGHT, CORNER));
+
+    Mask mask = rollbackMask(store, applied, RequestMasks.Form.PREDICTING);
+
+    assertEquals(List.of(), mask.properties());
+    assertEquals(List.of("shape", "up"), mask.predicted());
   }
 
   @Test

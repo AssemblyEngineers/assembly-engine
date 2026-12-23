@@ -20,6 +20,7 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.plan.core.WorldFaults;
+import org.assemblyengine.engine.receipt.RequestMasks;
 import org.assemblyengine.engine.registry.Family;
 import org.assemblyengine.engine.sync.Servers;
 import org.assemblyengine.engine.sync.SyncAnswer;
@@ -122,7 +123,7 @@ final class FidelitySample {
 
     String key = "fidelity:" + candidate.digest() + ":" + info.tick();
     List<List<Cell>> units = List.of(List.of(new Cell(cell, before.content(), candidate.sample())));
-    Map<String, Mask> masks = Fidelity.masks(declared, units);
+    Map<String, Mask> masks = Fidelity.masks(declared, units, RequestMasks.Form.of(info));
     var request =
         new TransactionRequest(
             key,

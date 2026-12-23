@@ -167,8 +167,8 @@ class DriftHistoryTest {
     var masks = Map.of(oak.block(), new Mask(List.of("axis"), List.of(), List.of()));
     var snapshot = storeSnapshot(LOG_SNAPSHOT);
     var judge = new DriftJudge(site);
-    assertTrue(new Equality(masks).equal(oak, turned));
-    assertFalse(new Equality(Map.of()).equal(oak, turned));
+    assertTrue(new Equality(masks).matches(oak, turned));
+    assertFalse(new Equality(Map.of()).matches(oak, turned));
 
     StoredReceipt base =
         writeShared(LOG_PLAN, new Cell(at, AIR, oak), List.of("gone", "stay"), masks);

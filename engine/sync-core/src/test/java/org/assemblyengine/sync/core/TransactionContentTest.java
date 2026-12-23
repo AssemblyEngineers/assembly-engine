@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import java.util.Map;
 import org.assemblyengine.sync.core.game.ItemDrops;
+import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.TransactionRequest;
@@ -69,6 +70,28 @@ class TransactionContentTest {
       // The cell has no journal line, so no confirmed flush covers it, and a restart
       // rebuilds the same count from the journal.
       assertEquals(0, mod.state(KEY).written());
+    }
+  }
+
+  /// A predicted property is no difference to `expect`, and it alone calls for a write, which
+  /// states it.
+  @Test
+  void aCellThatDiffersOnlyInAPredictedPropertyIsExpectedAndWritten() {
+    var masks =
+        Map.of("minecraft:oak_stairs", new Mask(List.of(), List.of(), List.of(), List.of("half")));
+    Content planned = TxFixtures.stairs("north", "bottom");
+    TransactionRequest request =
+        TxFixtures.request(KEY, masks, List.of(unit(TxFixtures.cell(1, 5, 5, planned, planned))));
+    var game = TxFixtures.game();
+    game.cell(TxFixtures.WORLD, 1, 5, 5, TxFixtures.stairs("north", "top"));
+
+    try (var mod = Harness.over(game)) {
+      mod.post(request);
+
+      runToEnd(mod);
+
+      assertEquals(planned, game.memoryAt(TxFixtures.WORLD, 1, 5, 5));
+      assertEquals(1, mod.state(KEY).written());
     }
   }
 

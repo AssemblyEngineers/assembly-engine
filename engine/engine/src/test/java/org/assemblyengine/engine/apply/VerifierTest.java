@@ -208,7 +208,14 @@ class VerifierTest {
     var dimension = new Info.Dimension("minecraft:overworld", 0, 256);
     var info =
         new Info(
-            "0.1.0", "1.20.1", 1728000, List.of(dimension), 0, ScratchBox.Absent.NONE, SETTINGS);
+            "0.1.0",
+            "1.20.1",
+            1728000,
+            List.of(dimension),
+            0,
+            ScratchBox.Absent.NONE,
+            SETTINGS,
+            Info.PROTOCOL_WITHOUT_PREDICTED);
     return answer(info.toBytes());
   }
 

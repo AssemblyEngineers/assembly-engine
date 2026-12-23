@@ -12,8 +12,8 @@ import org.assemblyengine.canonical.json.JsonValue;
 
 /// The answer to `GET /v1/info`: the server's versions, dimensions and settings.
 ///
-/// The `protocol` member is the version of the protocol the mod serves, which is [#PROTOCOL] and
-/// nothing else, so the model does not carry it.
+/// A client takes a mod of [#PROTOCOL] and one of [#PROTOCOL_WITHOUT_PREDICTED], and sends each the
+/// masks that its version reads.
 ///
 /// @param mod the sync mod's version, not empty
 /// @param game the game version, not empty
@@ -23,6 +23,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 ///   published
 /// @param scratchBox the box fidelity runs write, or none
 /// @param settings the six settings the game owns
+/// @param protocol the version of the protocol the mod serves
 public record Info(
     String mod,
     String game,
@@ -30,9 +31,17 @@ public record Info(
     List<Dimension> dimensions,
     long protectionVersion,
     ScratchBox scratchBox,
-    Settings settings) {
+    Settings settings,
+    String protocol) {
   /// The version of the sync protocol this module implements.
-  public static final String PROTOCOL = "0.2.0";
+  public static final String PROTOCOL = "0.3.0";
+
+  /// The earlier version a client takes too, whose mod refuses a mask with `predicted`.
+  public static final String PROTOCOL_WITHOUT_PREDICTED = "0.2.0";
+
+  private static final List<String> TAKEN = List.of(PROTOCOL_WITHOUT_PREDICTED, PROTOCOL);
+  private static final String NOT_TAKEN =
+      "must be " + PROTOCOL_WITHOUT_PREDICTED + " or " + PROTOCOL + ", the versions taken";
 
   private static final List<String> MEMBERS =
       List.of(
@@ -46,8 +55,11 @@ public record Info(
           "tick");
 
   /// Refuses an empty version, a negative tick or protection version, no dimensions or dimensions
-  /// out of order.
+  /// out of order, and a protocol no client takes.
   public Info {
+    if (!TAKEN.contains(protocol)) {
+      throw Violation.at("/protocol", NOT_TAKEN);
+    }
     Rules.nonEmpty(mod, "/mod");
     Rules.nonEmpty(game, "/game");
     Rules.tick(tick, "/tick");
@@ -63,10 +75,27 @@ public record Info(
     }
   }
 
+  /// The info of a mod of [#PROTOCOL], as this module's mod answers it.
+  public Info(
+      String mod,
+      String game,
+      long tick,
+      List<Dimension> dimensions,
+      long protectionVersion,
+      ScratchBox scratchBox,
+      Settings settings) {
+    this(mod, game, tick, dimensions, protectionVersion, scratchBox, settings, PROTOCOL);
+  }
+
+  /// Whether the mod takes a mask that names `predicted` properties.
+  public boolean takesPredicted() {
+    return protocol.equals(PROTOCOL);
+  }
+
   /// The info as the object the wire holds.
   JsonValue toJson() {
     return Out.members()
-        .put("protocol", Out.string(PROTOCOL))
+        .put("protocol", Out.string(protocol))
         .put("mod", Out.string(mod))
         .put("game", Out.string(game))
         .put("tick", Out.integer(tick))
@@ -96,9 +125,10 @@ public record Info(
   private static Info read(Node node) {
     node.object(MEMBERS, List.of());
 
-    Node protocol = node.member("protocol");
-    if (!protocol.string().equals(PROTOCOL)) {
-      throw protocol.violation("must be " + PROTOCOL + ", the version of this contract");
+    Node served = node.member("protocol");
+    String protocol = served.string();
+    if (!TAKEN.contains(protocol)) {
+      throw served.violation(NOT_TAKEN);
     }
 
     String mod = node.member("mod").string();
@@ -115,8 +145,8 @@ public record Info(
     ScratchBox scratchBox = box.isNull() ? ScratchBox.Absent.NONE : Box.read(box);
     Settings settings = Settings.read(node.member("settings"));
 
-    return node.build(
-        () -> new Info(mod, game, tick, dimensions, protectionVersion, scratchBox, settings));
+    return node.build(() ->
+        new Info(mod, game, tick, dimensions, protectionVersion, scratchBox, settings, protocol));
   }
 
   /// A dimension of the server.

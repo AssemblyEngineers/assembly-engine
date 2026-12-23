@@ -36,10 +36,23 @@ final class RollbackReplies {
     return new Reply(status, new String(state.toBytes(), StandardCharsets.UTF_8));
   }
 
+  // The info of a mod that takes no `predicted`, which the masks of most cases are written for.
   static Reply info(long tick) {
+    return info(tick, Info.PROTOCOL_WITHOUT_PREDICTED);
+  }
+
+  static Reply info(long tick, String protocol) {
     var dimension = new Info.Dimension("minecraft:overworld", -64, 384);
     var info =
-        new Info("0.1.0", "1.20.1", tick, List.of(dimension), 0, ScratchBox.Absent.NONE, SETTINGS);
+        new Info(
+            "0.1.0",
+            "1.20.1",
+            tick,
+            List.of(dimension),
+            0,
+            ScratchBox.Absent.NONE,
+            SETTINGS,
+            protocol);
 
     return new Reply(200, new String(info.toBytes(), StandardCharsets.UTF_8));
   }

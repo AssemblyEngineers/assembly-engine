@@ -15,7 +15,7 @@ public final class ContentEquality {
   /// Whether the two contents are equal under the masks of `equality`, a payload that is not NBT
   /// counting as none.
   public static boolean equal(Equality equality, Content a, Content b) {
-    return equality.equal(formed(a), formed(b));
+    return equality.matches(formed(a), formed(b));
   }
 
   /// The content, without its payload when the payload is not NBT.

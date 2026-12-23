@@ -452,8 +452,9 @@ public final class ReceiptStore {
   }
 
   /// Durably prepares the inverse of a done apply receipt. It uses the recorded undo order or plain
-  /// reverse order for an older receipt, with `posts` added to the request masks. The request
-  /// expires after `notAfterTick`. The caller must check for competing rollbacks.
+  /// reverse order for an older receipt, with `posts` added to the request masks as a server that
+  /// takes no `predicted` reads them. The request expires after `notAfterTick`. The caller must
+  /// check for competing rollbacks.
   public StoredReceipt prepareRollback(
       StoredReceipt applied, String server, long notAfterTick, Map<String, String> posts)
       throws EngineIoException {
@@ -469,18 +470,27 @@ public final class ReceiptStore {
       Map<String, String> posts,
       RollbackExtras extras)
       throws EngineIoException {
-    return prepareRollback(applied, server, notAfterTick, posts, Map.of(), extras);
+    return prepareRollback(
+        applied,
+        server,
+        notAfterTick,
+        posts,
+        Map.of(),
+        RequestMasks.Form.WITHOUT_PREDICTED,
+        extras);
   }
 
-  /// Writes the rollback of `applied` as the overload without `corners` does, and where no cell it
-  /// sends writes a block over the same block it also masks the corner property that `corners`
-  /// gives that block.
+  /// Writes the rollback of `applied` as the overload without `corners` does, with the corner
+  /// property that `corners` gives a block. A [RequestMasks.Form#PREDICTING] server is given each
+  /// post and corner property as predicted. To any other, the corner property is masked only where
+  /// no cell the rollback sends writes a block over the same block.
   public StoredReceipt prepareRollback(
       StoredReceipt applied,
       String server,
       long notAfterTick,
       Map<String, String> posts,
       Map<String, String> corners,
+      RequestMasks.Form form,
       RollbackExtras extras)
       throws EngineIoException {
     requireDoneApply(applied);
@@ -502,7 +512,15 @@ public final class ReceiptStore {
             id ->
                 RollbackRequest.of(
                     new RollbackRequest.Input(
-                        applied, appliedRequest, id, notAfterTick, posts, corners, left, order))));
+                        applied,
+                        appliedRequest,
+                        id,
+                        notAfterTick,
+                        posts,
+                        corners,
+                        form,
+                        left,
+                        order))));
   }
 
   /// Prepares a rollback with no transaction. It records the selected server and the original
@@ -533,9 +551,11 @@ public final class ReceiptStore {
   }
 
   /// The masks a live rollback finds the changed cells by: the request's, with the post property of
-  /// each block in `posts` added to that block's mask. The request it then sends masks these and
-  /// may mask a corner property too, so no cell found unchanged fails the mod's expectation for a
-  /// property that only the judgment ignored.
+  /// each block in `posts` added to that block's mask. The request it then sends ignores what these
+  /// do, and may ignore a corner property too, so no cell found unchanged fails the mod's
+  /// expectation for a property that only the judgment ignored. The one exception is a predicted
+  /// property of the receipt that goes to a server that takes no `predicted` in a request that
+  /// writes the block over itself.
   public static Map<String, Mask> judgingMasks(
       TransactionRequest request, Map<String, String> posts) {
     return RollbackRequest.withAdded(request.masks(), posts);
