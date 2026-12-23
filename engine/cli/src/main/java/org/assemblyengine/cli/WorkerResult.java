@@ -32,7 +32,7 @@ import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.serve.Delivery;
 import org.assemblyengine.serve.ToolBinding;
 
-/// Value-only acceptance facts carried across worker replacement for a completed solve.
+/// Value-only acceptance facts carried across worker replacement for a completed job.
 final class WorkerResult {
   static final String INVALID_STORE = "invalid solver store";
 
@@ -312,8 +312,7 @@ final class WorkerResult {
   }
 
   /// Bounds the temporary buffer that channel writes may need for heap-backed bytes.
-  private static void writeStaged(StoreDirectory directory, Path file, ByteBuffer data)
-      throws IOException {
+  static void writeStaged(StoreDirectory directory, Path file, ByteBuffer data) throws IOException {
     int end = data.limit();
     try (var channel = directory.channel(file, NEW_ARTIFACT)) {
       while (data.position() < end) {
@@ -388,7 +387,9 @@ final class WorkerResult {
   private static Optional<ToolText.Current> takenText(
       Path site, JsonObject record, Delivery.Retained retained) throws IOException {
     JsonValue acceptance = record.members().get("acceptance");
-    return acceptance instanceof JsonObject facts && retained.load().isPresent()
+    return acceptance instanceof JsonObject facts
+            && !SurveyOffer.offers(facts)
+            && retained.load().isPresent()
         ? ToolText.read(site, text(facts, "path"), retained.load().orElseThrow().current())
         : Optional.empty();
   }
@@ -398,6 +399,9 @@ final class WorkerResult {
     var result = new LinkedHashMap<>(record.members());
     JsonValue value = result.remove("acceptance");
     if (!(value instanceof JsonObject acceptance)) return new JsonObject(result);
+    if (SurveyOffer.offers(acceptance)) {
+      return SurveyOffer.response(site, result, acceptance, request);
+    }
     String refusal = refusal(acceptance, request);
     if (!refusal.isEmpty()) return refused(result, refusal);
     var files = designFiles(site, acceptance, request);
@@ -438,8 +442,8 @@ final class WorkerResult {
 
   /// The `designFile` entries of an offer, in code point order of path, or empty when the text of
   /// one of the files is no longer the captured one or a file to create exists.
-  private static Optional<List<JsonValue>> designFiles(
-      Path site, JsonObject acceptance, Request request) throws IOException {
+  static Optional<List<JsonValue>> designFiles(Path site, JsonObject acceptance, Request request)
+      throws IOException {
     var entries = new ArrayList<JsonValue>();
     for (var file : DesignOffer.Retained.read(acceptance)) {
       String path = file.path();
@@ -502,7 +506,7 @@ final class WorkerResult {
   }
 
   /// Encodes the named file, without consulting the entry currently occupying its path.
-  private static JsonString fileUri(Path file) {
+  static JsonString fileUri(Path file) {
     String path = file.toAbsolutePath().toString().replace(java.io.File.separatorChar, '/');
     String escaped =
         java.net.URLEncoder.encode(path, java.nio.charset.StandardCharsets.UTF_8)
@@ -511,7 +515,7 @@ final class WorkerResult {
     return new JsonString((path.startsWith("/") ? "file://" : "file:///") + escaped);
   }
 
-  private static JsonObject refused(Map<String, JsonValue> result, String reason) {
+  static JsonObject refused(Map<String, JsonValue> result, String reason) {
     result.put("refused", new JsonObject(Map.of("reason", new JsonString(reason))));
     return new JsonObject(result);
   }
@@ -553,7 +557,7 @@ final class WorkerResult {
     return "";
   }
 
-  private static String text(JsonObject object, String name) {
+  static String text(JsonObject object, String name) {
     return ((JsonString) Objects.requireNonNull(object.members().get(name))).value();
   }
 }
