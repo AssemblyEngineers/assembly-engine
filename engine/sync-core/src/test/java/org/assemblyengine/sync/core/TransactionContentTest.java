@@ -131,6 +131,41 @@ class TransactionContentTest {
     }
   }
 
+  /// A cell beside the request of which a write changes a predicted property alone, such as a wall
+  /// whose post was set by hand, is put back with the cells of the batch.
+  @Test
+  void aRestorePutsBackACellBesideTheRequestThatLostOnlyAPredictedProperty() {
+    var masks =
+        Map.of("minecraft:oak_stairs", new Mask(List.of(), List.of(), List.of(), List.of("half")));
+    Content held = TxFixtures.stairs("north", "top");
+    TransactionRequest request =
+        TxFixtures.request(
+            KEY,
+            masks,
+            List.of(
+                unit(TxFixtures.over(3, 5, 5, TxFixtures.DIRT)),
+                unit(TxFixtures.over(5, 5, 5, TxFixtures.DIRT))));
+    FakeGame game =
+        worldFor(request)
+            .cell(TxFixtures.WORLD, 4, 5, 5, held)
+            .reacts(
+                at(3, 5, 5),
+                TxFixtures.DIRT,
+                at(4, 5, 5),
+                TxFixtures.stairs("north", "bottom"))
+            .reacts(at(3, 5, 5), TxFixtures.DIRT, at(5, 5, 5), TxFixtures.grass("false"));
+
+    try (var mod = Harness.over(game)) {
+      mod.post(request);
+
+      runToEnd(mod);
+
+      var failed = assertInstanceOf(Progress.Failed.class, mod.state(KEY).progress());
+      assertEquals(List.of(), failed.skipped());
+      assertEquals(held, game.memoryAt(TxFixtures.WORLD, 4, 5, 5));
+    }
+  }
+
   /// The cells of a unit of more than one cell go through air on their way back, one of which the
   /// game has changed a predicted property among them.
   @Test

@@ -241,7 +241,8 @@ final class BatchWriter {
     var found = new ArrayList<CellChange>();
     for (Map.Entry<Position, Content> reacted : pending.reacted.entrySet()) {
       Content now = game.readCell(request.dimension(), reacted.getKey());
-      if (!equality.matches(reacted.getValue(), now)) {
+      // A predicted property counts, since no unit gives a cell beside the request its value back.
+      if (equality.needsWrite(now, reacted.getValue())) {
         found.add(new CellChange(reacted.getKey(), reacted.getValue(), now));
       }
     }
