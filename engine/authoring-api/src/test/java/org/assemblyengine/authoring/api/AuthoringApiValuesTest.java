@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.LongStream;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -135,6 +136,91 @@ class AuthoringApiValuesTest {
         IllegalArgumentException.class, () -> new State(List.of(a0, b0, a1, a0), proposal));
     assertEquals(3, new State(List.of(a0, a1, b0), proposal).handles().size());
     assertThrows(NullPointerException.class, () -> new State(List.of(a0), null));
+  }
+
+  /// The cells of a row along x from a place, one for each step.
+  private static List<Position> row(long x, int length) {
+    return LongStream.range(x, x + length).mapToObj(at -> new Position(at, 0, 0)).toList();
+  }
+
+  private static void refusesCells(Position... cells) {
+    assertThrows(IllegalArgumentException.class, () -> new RangeLine(A, 0, List.of(cells)));
+  }
+
+  @Test
+  void aRangeLineStepsAtMostOneCellInPlanAndNeverStaysWhereItIs() {
+    var origin = new Position(0, 0, 0);
+    var east = new Position(1, 0, 0);
+
+    refusesCells(origin, origin);
+    refusesCells(origin, new Position(2, 0, 0));
+    refusesCells(origin, new Position(0, 0, 2));
+    refusesCells(origin, new Position(-2, 0, 0));
+    refusesCells(origin, new Position(0, 0, -2));
+    var diagonal = new Position(1, 0, 1);
+    var above = new Position(1, 5, 1);
+    assertEquals(4, new RangeLine(A, 0, List.of(origin, diagonal, above, origin)).cells().size());
+    assertEquals(3, new RangeLine(A, 0, List.of(origin, east, origin)).cells().size());
+  }
+
+  @Test
+  void aRangeLineStaysInTheWorld() {
+    long limit = 30_000_000;
+    new RangeLine(A, 0, List.of(new Position(limit, limit, limit)));
+    new RangeLine(A, 0, List.of(new Position(-limit, -limit, -limit)));
+
+    for (long past : List.of(limit + 1, -limit - 1, Long.MIN_VALUE, Long.MAX_VALUE)) {
+      refusesCells(new Position(past, 0, 0));
+      refusesCells(new Position(0, past, 0));
+      refusesCells(new Position(0, 0, past));
+    }
+  }
+
+  @Test
+  void aRangeLineHasCellsAndAStationForEachOfThem() {
+    refusesCells();
+    new RangeLine(A, 0, row(0, RangeLine.MAX_CELLS));
+    assertThrows(
+        IllegalArgumentException.class, () -> new RangeLine(A, 0, row(0, RangeLine.MAX_CELLS + 1)));
+
+    new RangeLine(A, Long.MAX_VALUE - 1, row(0, 2));
+    new RangeLine(A, Long.MIN_VALUE, row(0, 2));
+    assertThrows(IllegalArgumentException.class, () -> new RangeLine(A, Long.MAX_VALUE, row(0, 2)));
+  }
+
+  @Test
+  void aRangeLineRefusesNullsAndCopiesItsCells() {
+    var cells = new ArrayList<>(row(0, 2));
+    var line = new RangeLine(A, 7, cells);
+    cells.clear();
+
+    assertEquals(row(0, 2), line.cells());
+    assertThrows(UnsupportedOperationException.class, () -> line.cells().clear());
+    assertThrows(NullPointerException.class, () -> new RangeLine(null, 0, row(0, 1)));
+    assertThrows(NullPointerException.class, () -> new RangeLine(A, 0, null));
+    assertThrows(
+        NullPointerException.class, () -> new RangeLine(A, 0, Arrays.asList((Position) null)));
+  }
+
+  @Test
+  void aStateHoldsOneLineOfEachRangeAndNoMoreCellsThanOneLineCan() {
+    var proposal = new Proposal(List.of());
+    var first = new RangeLine(B, 0, row(0, RangeLine.MAX_CELLS - 1));
+    var second = new RangeLine(A, 0, row(0, 1));
+    var both = new State(List.of(), proposal, List.of(), List.of(first, second));
+
+    assertEquals(List.of(first, second), both.lines());
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new State(
+                List.of(), proposal, List.of(), List.of(first, new RangeLine(A, 0, row(0, 2)))));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new State(List.of(), proposal, List.of(), List.of(second, second)));
+    assertThrows(NullPointerException.class, () -> new State(List.of(), proposal, List.of(), null));
+    assertEquals(List.of(), new State(List.of(), proposal).lines());
+    assertEquals(List.of(), new State(List.of(), proposal, List.of()).lines());
   }
 
   @Test
