@@ -54,8 +54,9 @@ a block before it, and a block appended after a trailing comment stands directly
 file.
 
 - When the edited site has a finding of syntax, binding or form that the captured site does not
-  have, the solution is refused. A new element that waits for a solve of its own is not a finding
-  here. [R-SOLVEEDIT-8]
+  have, the solution is refused. A kit is judged as an editor compile judges it, by the text of its
+  open document when the kit also has a file. A new element that waits for a solve of its own is not
+  a finding here. [R-SOLVEEDIT-8]
 - The context saved in the solved file is the one the solve observed. The Engine compares it with
   the edited site by the rules that decide whether a solved file is stale, and refuses the solution
   when it is. A `protection` that allows the solved element passes, because it is not one of the
