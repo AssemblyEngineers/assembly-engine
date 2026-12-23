@@ -456,7 +456,6 @@ public final class Applier {
       throws EngineIoException {
     PlanReading.Accepted plan = run.plan();
     boolean withoutUnits = plan.cells().units().isEmpty();
-    Map<String, Mask> masks = Fidelity.masks(run.families());
     var sent = new ArrayList<ApplyOutcome.Sent>();
     Info info = start;
     Held held = first;
@@ -465,6 +464,7 @@ public final class Applier {
 
     while (true) {
       PlanReading.Request request = plan.request(stage).orElseThrow();
+      Map<String, Mask> masks = readMasks(run.families(), request, info);
       List<Finding> refusals = ConfirmRead.check(request, run.server(), masks);
       if (!refusals.isEmpty()) {
         return stopped(plan, sent, refusals);
@@ -536,6 +536,19 @@ public final class Applier {
       stage = OptionalInt.of(following);
       held = held.withReceipts(landed.receipts());
     }
+  }
+
+  /// The masks that the reads before a request compare under. A server that takes `predicted` is
+  /// not asked to compare those properties, and the game may have worked them out again since an
+  /// earlier stage wrote them, as when a later write of a run of walls lowers a post, so the reads
+  /// leave them out as the request does. For any other server the packs' masks hold.
+  private static Map<String, Mask> readMasks(
+      List<Family> declared, PlanReading.Request request, Info info) {
+    var form = RequestMasks.Form.of(info);
+
+    return form == RequestMasks.Form.PREDICTING
+        ? Fidelity.masks(declared, request.cells().units(), form)
+        : Fidelity.masks(declared);
   }
 
   /// Samples fidelity for the selected request. If sampling ran, its server info refreshes the tick

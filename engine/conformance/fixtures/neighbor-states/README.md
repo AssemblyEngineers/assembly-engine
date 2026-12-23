@@ -176,9 +176,14 @@ before the pack declared the corner, masked neither and wrote the block over no 
 
 A check compares under the receipt's masks (`R-CHECK-51`). After a request to a server of 0.3.0
 that compares no shape and no post. After a request to a server of 0.2.0 that writes a stair over
-the same block, it compares the shape of every stair of that block in the receipt. The comparisons
-the Engine makes before it sends a request, of the cells a plan confirms and of the supports of
-earlier stages, use the packs' masks, since they write nothing.
+the same block, it compares the shape of every stair of that block in the receipt.
+
+The Engine also reads the world before it sends a request: the cells a plan confirms, and the
+supports that earlier stages wrote. To a server of 0.3.0 it compares them under the request's masks,
+so that a corner or post the game has worked out again is no difference. A wall of a run that a
+later write of its stage lowered still holds up the torch of the next stage. To a server of 0.2.0 it
+compares them under the packs' masks. A support whose block is another one, or is gone, is a
+difference under either.
 
 The limits on a server of 0.2.0. A request that writes a stair over the same block compares the
 shape of every stair of that block that it reaches. When the game has reshaped one since its content
@@ -195,7 +200,9 @@ reshape one:
 An apply that changes joined walls in place can fail the same way at a wall's post, which an earlier
 unit beside the wall has raised or lowered. A failed request restores the cells it wrote, except one
 that the game reshaped while it was restoring: the mod takes that one for changed by someone else,
-and lists it as skipped.
+and lists it as skipped. A later stage that stands on a wall whose post the game has lowered since
+an earlier stage wrote it is refused with `stage_support_changed`, since the pack's mask does not
+list the post.
 
 Two limits remain that a server of 0.3.0 does not remove, because they follow from masks that
 receipts already hold:

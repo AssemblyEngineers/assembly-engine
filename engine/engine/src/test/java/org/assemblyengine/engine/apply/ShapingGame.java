@@ -255,7 +255,7 @@ final class ShapingGame {
     return new Content.Plain(wall.block(), properties);
   }
 
-  // `WallBlock.shouldRaisePost`, with no block above but air, stone or a wall.
+  // `WallBlock.shouldRaisePost`, with no block above but air, stone, a torch or a wall.
   private static boolean raisesPost(Map<String, String> sides, Content above, boolean covered) {
     if (isWall(above) && above.properties().get("up").equals("true")) {
       return true;
@@ -272,7 +272,8 @@ final class ShapingGame {
     boolean tallEastWest = sides.get("east").equals("tall") && sides.get("west").equals("tall");
     boolean tallPair = tallNorthSouth || tallEastWest;
 
-    return !tallPair && covered;
+    // A torch is a block that raises the post under it by its tag alone.
+    return !tallPair && (covered || above.block().equals("minecraft:torch"));
   }
 
   private static boolean connectsTo(Content other) {
