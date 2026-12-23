@@ -96,7 +96,7 @@ class KitRequestsTest {
   }
 
   @Test
-  void bothAreAnsweredInEveryStateAndStartNoCompile() throws Exception {
+  void allAreAnsweredInEveryStateAndStartNoCompile() throws Exception {
     OneBoxEditorSite.copyTo(site);
     String floor = Files.readString(site.resolve("floor.ae"));
     var floorUri = new JsonString(site.resolve("floor.ae").toUri().toString());
@@ -113,7 +113,7 @@ class KitRequestsTest {
       client.read();
 
       // Before the first compile.
-      assertBothAnswered(client, 2);
+      assertAllAnswered(client, 2);
       assertEquals(0, client.scheduledCompiles());
 
       try (var pause = client.pauseWorker()) {
@@ -125,23 +125,127 @@ class KitRequestsTest {
                 object("textDocument", opened(floorUri, new JsonString(floor)))));
 
         // The compile cannot run, so the answer comes before anything it publishes.
-        assertBothAnswered(client, 4);
+        assertAllAnswered(client, 5);
         pause.resume();
       }
-      client.write(request(6, "textDocument/documentSymbol", uri(floorUri)));
-      response(client, 6);
+      client.write(request(8, "textDocument/documentSymbol", uri(floorUri)));
+      response(client, 8);
 
       client.writeBody("{".getBytes(StandardCharsets.US_ASCII));
       response(client, JsonNull.NULL);
       assertEquals(JsonRpc.notification("ae/resync"), client.read());
       int compiles = client.scheduledCompiles();
 
-      client.write(request(7, "textDocument/documentSymbol", uri(floorUri)));
+      client.write(request(9, "textDocument/documentSymbol", uri(floorUri)));
       assertEquals(
-          JsonRpc.error(new JsonInteger(7), -32801, "Content modified"), response(client, 7));
-      assertBothAnswered(client, 8);
+          JsonRpc.error(new JsonInteger(9), -32801, "Content modified"), response(client, 9));
+      assertAllAnswered(client, 10);
       assertEquals(compiles, client.scheduledCompiles());
     }
+  }
+
+  @Test
+  void aSectionIsPredictedFromTheRetainedSnapshotWhileACompileWaits() throws Exception {
+    OneBoxEditorSite.copyTo(site);
+    String floor = Files.readString(site.resolve("floor.ae"));
+    var floorUri = new JsonString(site.resolve("floor.ae").toUri().toString());
+    var kit =
+        new JsonString(
+            """
+            kit k {
+              version = 1
+              roles = { box = "minecraft:chest[facing=east]" }
+              legend = { c = box }
+            }
+
+            section s {
+              bay = 1
+              at = [0, 0]
+              rows = ["c"]
+            }
+            """);
+    var params = new JsonObject(Map.of("text", kit, "section", new JsonString("s")));
+
+    try (var client = new FramedEditorClient(EditorWorkspaceTest.BOTH)) {
+      compileFloor(client, floorUri, floor);
+      client.write(request(3, "ae/workspace/section", params));
+      var result = (JsonObject) response(client, 3).members().get("result");
+      // The dump's default chest, with the facing the kit writes over it.
+      assertEquals(chestRows("east"), result.members().get("rows"));
+      var snapshot = assertInstanceOf(JsonString.class, result.members().get("snapshot"));
+      client.write(
+          new JsonObject(
+              Map.of(
+                  "jsonrpc",
+                  new JsonString("2.0"),
+                  "id",
+                  new JsonInteger(4),
+                  "method",
+                  new JsonString("ae/elements"))));
+      var elements = (JsonObject) response(client, 4).members().get("result");
+      assertEquals(elements.members().get("snapshot"), snapshot);
+
+      try (var pause = client.pauseWorker()) {
+        pause.awaitPaused();
+        int compiles = client.scheduledCompiles();
+        client.write(
+            notification(
+                "textDocument/didChange",
+                new JsonObject(
+                    Map.of(
+                        "textDocument",
+                        new JsonObject(Map.of("uri", floorUri, "version", new JsonInteger(2))),
+                        "contentChanges",
+                        new JsonArray(List.of(object("text", new JsonString(floor + "\n"))))))));
+        client.write(request(5, "ae/workspace/section", params));
+        var waiting = (JsonObject) response(client, 5).members().get("result");
+        assertEquals(result, waiting);
+        // The change asks for its own compile; the request asks for none.
+        assertEquals(compiles + 1, client.scheduledCompiles());
+        pause.resume();
+      }
+    }
+  }
+
+  /// Opens a session, whose first two ids are the initialize request and a query that the first
+  /// compile answers.
+  private void compileFloor(FramedEditorClient client, JsonString floorUri, String floor)
+      throws Exception {
+    client.write(
+        request(
+            1,
+            "initialize",
+            new JsonObject(
+                Map.of(
+                    "rootUri",
+                    new JsonString(site.toUri().toString()),
+                    "capabilities",
+                    new JsonObject(Map.of())))));
+    client.read();
+    client.write(JsonRpc.notification("initialized"));
+    client.write(
+        notification(
+            "textDocument/didOpen",
+            object("textDocument", opened(floorUri, new JsonString(floor)))));
+    client.write(request(2, "textDocument/documentSymbol", uri(floorUri)));
+    response(client, 2);
+  }
+
+  /// The rows of one chest, as the dump's default state has it apart from its facing.
+  private static JsonArray chestRows(String facing) {
+    var properties =
+        new JsonObject(
+            Map.of(
+                "facing",
+                new JsonString(facing),
+                "type",
+                new JsonString("single"),
+                "waterlogged",
+                new JsonString("false")));
+    var cell =
+        new JsonObject(
+            Map.of("block", new JsonString("minecraft:chest"), "properties", properties));
+    return new JsonArray(List.of(new JsonArray(List.of(cell))));
   }
 
   @Test
@@ -180,6 +284,13 @@ class KitRequestsTest {
     refusedPaints.add(paint(text, section));
     refusedPaints.add(paint(JsonNull.NULL, sections));
     refusedPaints.add(paint(text, new JsonArray(List.of(section, section))));
+    var named = new JsonString("s");
+    var refusedSections = new ArrayList<>(refused);
+    refusedSections.add(object("text", text));
+    refusedSections.add(object("section", named));
+    refusedSections.add(new JsonObject(Map.of("text", text, "section", JsonNull.NULL)));
+    refusedSections.add(new JsonObject(Map.of("text", JsonNull.NULL, "section", named)));
+    refusedSections.add(new JsonObject(Map.of("text", text, "section", named, "uri", text)));
 
     OneBoxEditorSite.copyTo(site);
     try (var client = new FramedEditorClient(EditorInputs.NONE)) {
@@ -197,6 +308,7 @@ class KitRequestsTest {
 
       int id = assertRefused(client, 2, "ae/workspace/kit", refused);
       id = assertRefused(client, id, "ae/workspace/paint", refusedPaints);
+      id = assertRefused(client, id, "ae/workspace/section", refusedSections);
       client.write(request(id, "ae/workspace/paint", paint(text, sections)));
       assertEquals(
           new JsonObject(Map.of("edits", new JsonArray(List.of()))),
@@ -234,8 +346,9 @@ class KitRequestsTest {
     return JsonRpc.error(new JsonInteger(id), -32602, "Invalid params");
   }
 
-  /// Asks for the kit and for a paint of it, whose responses must be the next two frames.
-  private static void assertBothAnswered(FramedEditorClient client, int id) throws Exception {
+  /// Asks for the kit, a paint of it and a section of it, whose responses must be the next three
+  /// frames.
+  private static void assertAllAnswered(FramedEditorClient client, int id) throws Exception {
     client.write(request(id, "ae/workspace/kit", object("text", new JsonString(KIT))));
     var read = client.read();
     assertEquals(new JsonInteger(id), read.members().get("id"));
@@ -252,6 +365,16 @@ class KitRequestsTest {
     assertEquals(new JsonInteger(id + 1), reply.members().get("id"));
     var result = (JsonObject) reply.members().get("result");
     assertEquals(1, ((JsonArray) result.members().get("edits")).elements().size());
+
+    client.write(
+        request(
+            id + 2,
+            "ae/workspace/section",
+            new JsonObject(Map.of("text", new JsonString(KIT), "section", new JsonString("s")))));
+    var shown = client.read();
+    assertEquals(new JsonInteger(id + 2), shown.members().get("id"));
+    var rows = (JsonObject) shown.members().get("result");
+    assertEquals(1, ((JsonArray) rows.members().get("rows")).elements().size());
   }
 
   /// The diagnostics published for a kit, as a finding of the kit request has them.

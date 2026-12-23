@@ -17,6 +17,7 @@ import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
@@ -29,8 +30,9 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
 
-/// Holds `ae/workspace/kit` and `ae/workspace/paint` to the kit grid fixtures. The workspace is
-/// never started, so every answer comes before a first compile.
+/// Holds `ae/workspace/kit`, `ae/workspace/paint` and `ae/workspace/section` to the kit grid
+/// fixtures. The workspace is never started, so every answer comes before a first compile and no
+/// snapshot is retained: the engine's conformance suite holds the cases that have one.
 class KitGridsConformanceTest {
   private static final Path CASES =
       Path.of(System.getProperty("assembly.fixtureRoot"), "kit-grids");
@@ -73,6 +75,13 @@ class KitGridsConformanceTest {
       if (Files.exists(directory.resolve("paint.json"))) {
         paint(directory, workspace, encoding, text);
       }
+      if (Files.exists(directory.resolve("section.json"))
+          && !Files.exists(directory.resolve("registry.json"))) {
+        section(directory, workspace, text);
+      }
+      if (Files.exists(directory.resolve("registry.json"))) {
+        assertFalse(Files.exists(directory.resolve("error.json")), "no refusal needs a snapshot");
+      }
     } finally {
       timer.shutdownNow();
       workers.shutdownNow();
@@ -90,12 +99,7 @@ class KitGridsConformanceTest {
             new LspSession.Call("ae/workspace/paint", Optional.of(params)), workspace);
 
     if (Files.exists(directory.resolve("error.json"))) {
-      var failure = assertInstanceOf(LspSession.Failure.class, reply);
-      var error = new LinkedHashMap<String, JsonValue>();
-      error.put("code", new JsonInteger(failure.code()));
-      error.put("message", new JsonString(failure.message()));
-      failure.data().ifPresent(data -> error.put("data", data));
-      assertEquals(json(directory.resolve("error.json")), new JsonObject(error));
+      assertRefused(directory, reply);
       return;
     }
 
@@ -104,6 +108,38 @@ class KitGridsConformanceTest {
     String painted = apply(text, edits, encoding);
     assertEquals(Files.readString(directory.resolve("painted.aekit")), painted);
     assertDrawn(result(read(workspace, painted)), sections);
+  }
+
+  /// Checks a section's blocks as written, or its refusal.
+  private static void section(Path directory, EditorWorkspace workspace, String text)
+      throws IOException {
+    var params =
+        new LinkedHashMap<String, JsonValue>(
+            ((JsonObject) json(directory.resolve("section.json"))).members());
+    params.put("text", new JsonString(text));
+    LspSession.Reply reply =
+        KitRequests.section(
+            new LspSession.Call("ae/workspace/section", Optional.of(new JsonObject(params))),
+            workspace);
+
+    if (Files.exists(directory.resolve("error.json"))) {
+      assertRefused(directory, reply);
+      return;
+    }
+
+    assertEquals(
+        new JsonObject(
+            Map.of("snapshot", JsonNull.NULL, "rows", json(directory.resolve("rows.json")))),
+        result(reply));
+  }
+
+  private static void assertRefused(Path directory, LspSession.Reply reply) throws IOException {
+    var failure = assertInstanceOf(LspSession.Failure.class, reply);
+    var error = new LinkedHashMap<String, JsonValue>();
+    error.put("code", new JsonInteger(failure.code()));
+    error.put("message", new JsonString(failure.message()));
+    failure.data().ifPresent(data -> error.put("data", data));
+    assertEquals(json(directory.resolve("error.json")), new JsonObject(error));
   }
 
   /// The painted text reads, and each listed section has the cells that were asked for.

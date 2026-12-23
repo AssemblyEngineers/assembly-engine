@@ -17,17 +17,20 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.DesignRecipe;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.Explanation;
 import org.assemblyengine.engine.editor.KitPaint;
 import org.assemblyengine.engine.editor.KitRead;
+import org.assemblyengine.engine.editor.KitSection;
 import org.assemblyengine.lsp.LspSession.Call;
 import org.assemblyengine.lsp.LspSession.Failure;
 import org.assemblyengine.lsp.LspSession.Reply;
 import org.assemblyengine.lsp.LspSession.Success;
+import org.assemblyengine.workspace.BoundSnapshot;
 
-/// Answers the two requests with which an editor reads a kit's text and paints its grids. Both
-/// answer from their params alone, so neither waits for a compile or looks at an open document.
+/// Answers the requests with which an editor reads a kit's text, paints its grids and shows a
+/// section. None waits for a compile or looks at an open document.
 final class KitRequests {
   private static final int INVALID_PARAMS = -32602;
   private static final int REQUEST_FAILED = -32803;
@@ -84,6 +87,39 @@ final class KitRequests {
       case KitPaint.NoLetterLeft refused ->
           refusal(REQUEST_FAILED, "No letter left", Map.of("paint", refused.paint()));
     };
+  }
+
+  /// Answers `ae/workspace/section` with a section's blocks as a plan would place them, predicted
+  /// from what the retained snapshot's design was captured with when it has a design.
+  static Reply section(Call call, EditorWorkspace workspace) {
+    Optional<JsonObject> params =
+        call.params().flatMap(value -> members(value, Set.of("text", "section")));
+    Optional<String> text = params.flatMap(object -> string(member(object, "text")));
+    Optional<String> section = params.flatMap(object -> string(member(object, "section")));
+    if (text.isEmpty() || section.isEmpty()) return EditorRequests.invalid();
+
+    Optional<BoundSnapshot> bound = workspace.view().bound();
+    Optional<DesignRecipe> recipe = bound.flatMap(KitRequests::recipe);
+    KitSection answer =
+        recipe.isPresent()
+            ? Engine.kitSection(text.orElseThrow(), section.orElseThrow(), recipe.orElseThrow())
+            : Engine.kitSection(text.orElseThrow(), section.orElseThrow());
+    return switch (answer) {
+      case KitSection.Shown shown -> {
+        JsonValue snapshot =
+            recipe.isPresent() ? new JsonString(bound.orElseThrow().id()) : JsonNull.NULL;
+        yield new Success(new JsonObject(Map.of("snapshot", snapshot, "rows", shown.rows())));
+      }
+      case KitSection.UnreadableKit _ -> new Failure(REQUEST_FAILED, "Unreadable kit");
+      case KitSection.UnknownSection refused ->
+          refusal(INVALID_PARAMS, "Unknown section", Map.of("section", refused.section()));
+    };
+  }
+
+  private static Optional<DesignRecipe> recipe(BoundSnapshot bound) {
+    return bound.availability() instanceof BoundSnapshot.Ready(DesignRecipe recipe)
+        ? Optional.of(recipe)
+        : Optional.empty();
   }
 
   private static Failure refusal(int code, String message, Map<String, String> named) {

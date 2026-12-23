@@ -14,6 +14,7 @@ import org.assemblyengine.engine.editor.DesignRecipe;
 import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.core.Connection;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
@@ -69,6 +70,11 @@ record RecipeData(
   @Override
   public DesignCells get() {
     return RecipeDesign.of(this);
+  }
+
+  @Override
+  public Map<Position, BlockState> endless(Map<Position, BlockState> section) {
+    return EndlessPath.planned(registry, families, section);
   }
 
   /// Copies the neighbor property maps as well as the rule's list.

@@ -27,6 +27,7 @@ inspection-record cli
 integer-lists engine
 jobs engine
 kit-grids lsp
+kit-grids engine
 kits engine
 lsp lsp
 lsp-lifetime engine

@@ -73,6 +73,7 @@ import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.Explanation;
 import org.assemblyengine.engine.editor.KitPaint;
 import org.assemblyengine.engine.editor.KitRead;
+import org.assemblyengine.engine.editor.KitSection;
 import org.assemblyengine.engine.editor.MemberEdit;
 import org.assemblyengine.engine.editor.RestorationComparison;
 import org.assemblyengine.engine.editor.RetainedCompile;
@@ -81,6 +82,7 @@ import org.assemblyengine.engine.editor.StoredResolution;
 import org.assemblyengine.engine.editor.TokenRanges;
 import org.assemblyengine.engine.editor.WatchedInput;
 import org.assemblyengine.engine.kit.KitGrids;
+import org.assemblyengine.engine.kit.KitSections;
 import org.assemblyengine.engine.language.CanonicalText;
 import org.assemblyengine.engine.language.CapturedConstraints;
 import org.assemblyengine.engine.language.DesignPrinter;
@@ -795,6 +797,18 @@ public final class Engine {
   /// why it cannot be painted. It reads and writes nothing on disk.
   public static KitPaint paintKit(String text, List<KitPaint.Section> sections) {
     return KitGrids.paint(text, sections);
+  }
+
+  /// Gives the blocks of the grid of a section of a kit's text, each as the text writes it, or why
+  /// there are none. It reads nothing from disk.
+  public static KitSection kitSection(String text, String section) {
+    return KitSections.show(text, section, null);
+  }
+
+  /// As [#kitSection(String, String)], with each block in the state a plan would give it on a
+  /// straight level path, predicted from what the recipe's design was captured with.
+  public static KitSection kitSection(String text, String section, DesignRecipe recipe) {
+    return KitSections.show(text, section, recipe);
   }
 
   /// Compiles the plan as [#plan] does, split into stages of at most `cells` cells.

@@ -23,6 +23,8 @@ import org.assemblyengine.engine.editor.EditorResult.Metadata;
 import org.assemblyengine.engine.editor.EditorResult.Role;
 import org.assemblyengine.engine.editor.EditorResult.Source;
 import org.assemblyengine.engine.editor.LazyDesign;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 
 /// Tests the immutable binding checkpoint and its distinction between empty and refused lowering.
@@ -31,7 +33,18 @@ class BoundSnapshotTest {
 
   @Test
   void captureAvailabilityAndNumbering() {
-    DesignRecipe recipe = () -> DesignCells.NONE;
+    DesignRecipe recipe =
+        new DesignRecipe() {
+          @Override
+          public DesignCells get() {
+            return DesignCells.NONE;
+          }
+
+          @Override
+          public Map<Position, BlockState> endless(Map<Position, BlockState> section) {
+            return section;
+          }
+        };
     var lazy = recipe.design();
     var ready = new Bound(List.of(), List.of(), Optional.of(lazy));
     var unknown = new Bound(List.of(), List.of(), Optional.of(LazyDesign.of(DesignCells.NONE)));
