@@ -96,6 +96,51 @@ class SolveDesignEditsConformanceTest {
     }
   }
 
+  /// A kit that an edit names for the first time is judged by the text the editor shows, as an
+  /// editor compile judges it. A document with no file yet is no kit that a member can name, and
+  /// the open text of a kit whose file is not UTF-8 does not stand for it.
+  @Test
+  void judgesAKitThatAnEditNamesByItsOpenText() throws Exception {
+    var c = StaleCase.read(ROOT.resolve("served-kits"));
+    Path site = site(c, temp.resolve(c.name()));
+    Files.write(site.resolve("data/latin.aekit"), new byte[] {(byte) 0xff});
+    Path open = c.directory().resolve("open");
+
+    try (var session = serve(site)) {
+      try (var walk = Files.walk(open)) {
+        for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
+          open(session, site.resolve(open.relativize(file)), 1, Files.readString(file));
+        }
+      }
+      // A job started before the editor's texts are taken would be judged without them.
+      session.status();
+      var actual = new ArrayList<String>();
+      for (String line : c.run()) {
+        if (!line.startsWith("solve ")) continue;
+        String element = line.substring("solve ".length());
+        actual.add(line);
+        var job = start(session, site, element);
+        if (element.equals("deleted")) {
+          // The solver is held before it proposes, so its job captured a file that is now gone.
+          Path control = site.resolve(StaleCase.CONTROL);
+          await(control.resolve("holding"));
+          Files.delete(site.resolve("data/deleted.aekit"));
+          Files.createFile(control.resolve("release"));
+        }
+        JsonNode result = session.request("ae/job/result", job);
+        String outcome = result.path("outcome").stringValue();
+        actual.add("outcome " + outcome);
+        if (outcome.equals("done")) {
+          describe(site, element, result, actual);
+        } else {
+          actual.add("summary " + result.path("report").path("summary").stringValue());
+        }
+      }
+      assertEquals(c.run(), actual);
+      session.shutdown();
+    }
+  }
+
   /// A result asked for while the job runs is judged by the design as it was asked, as the solved
   /// element's own file is. A client that finds the file changed since then refuses the offer by
   /// its guard.
@@ -166,15 +211,20 @@ class SolveDesignEditsConformanceTest {
     return session;
   }
 
-  /// Starts the job that solves the road `trunk` and gives the parameters that name it.
   private static ObjectNode start(PendingSolveSession session, Path site) throws Exception {
+    return start(session, site, "trunk");
+  }
+
+  /// Starts the job that solves a road and gives the parameters that name it.
+  private static ObjectNode start(PendingSolveSession session, Path site, String road)
+      throws Exception {
     var start = JSON.createObjectNode().put("component", "test.chain").put("solver", "lay");
     var design = Files.readAllLines(site.resolve("design.ae"));
     start
         .putObject("target")
         .put("path", "design.ae")
         .putObject("start")
-        .put("line", design.indexOf("road trunk {"))
+        .put("line", design.indexOf("road " + road + " {"))
         .put("character", 0);
     String directory = session.request("ae/job/start", start).path("directory").asString();
     return JSON.createObjectNode()

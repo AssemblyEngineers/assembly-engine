@@ -519,7 +519,8 @@ final class WorkerJobs implements Worker.Jobs {
                 active.start().element(),
                 component,
                 problem,
-                done.solution());
+                done.solution(),
+                ToolText.texts(active.start().retained().load().orElseThrow().current()));
         acceptance = Optional.of(offered.acceptance());
       } catch (IllegalArgumentException invalid) {
         remove(directory(job));

@@ -7,3 +7,8 @@ accepted new
 accepted ordered
 accepted rim
 accepted passes
+accepted overlapfirst
+accepted kitfirst
+accepted guardfirst
+accepted newfirst
+accepted rolename

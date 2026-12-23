@@ -1,0 +1,4 @@
+solver test.chain lay road
+accepted broken
+accepted added
+accepted good

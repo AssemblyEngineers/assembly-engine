@@ -1,0 +1,19 @@
+road broken {
+  width = 5
+}
+
+road mended {
+  width = 5
+}
+
+road unsaved {
+  width = 5
+}
+
+road latin {
+  width = 5
+}
+
+road deleted {
+  width = 5
+}

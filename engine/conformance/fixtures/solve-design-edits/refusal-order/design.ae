@@ -1,3 +1,7 @@
+protection keep {
+  box = { min = [0, 70, 0] max = [2, 70, 0] }
+}
+
 post pole {
   height = 1
 }
@@ -34,5 +38,25 @@ road rim {
 }
 
 road passes {
+  width = 5
+}
+
+road overlapfirst {
+  width = 5
+}
+
+road kitfirst {
+  width = 5
+}
+
+road guardfirst {
+  width = 5
+}
+
+road newfirst {
+  width = 5
+}
+
+road rolename {
   width = 5
 }

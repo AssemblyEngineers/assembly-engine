@@ -1,0 +1,11 @@
+road broken {
+  width = 5
+}
+
+road added {
+  width = 5
+}
+
+road good {
+  width = 5
+}

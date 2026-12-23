@@ -175,6 +175,8 @@ final class WorkerResult {
   /// The design edits are checked first, so that a refused solution stages nothing.
   ///
   /// @param component the solver's component
+  /// @param open the text of each document that was open when the solve started, which the design
+  ///   edits are judged with
   /// @throws IllegalArgumentException when the solution is refused, with why
   static Done done(
       Path site,
@@ -183,7 +185,8 @@ final class WorkerResult {
       String name,
       String component,
       WorkerProblem problem,
-      Solution solution)
+      Solution solution,
+      Map<String, EditorResult.Source> open)
       throws IOException {
     var companions = solution.storeFiles();
     var store = problem.storeFor(companions);
@@ -209,7 +212,7 @@ final class WorkerResult {
             .filter(input -> input.kind().equals("data") && input.path().equals(destination))
             .findFirst()
             .flatMap(EditorResult.Input::digest);
-    var designs = DesignOffer.of(site, binding, problem, name, component, solution, envelope);
+    var designs = DesignOffer.of(site, binding, problem, name, component, solution, envelope, open);
     List<Companion> staged = stageGuarded(site, file, envelope, companions);
 
     var accepted = new LinkedHashMap<String, JsonValue>();

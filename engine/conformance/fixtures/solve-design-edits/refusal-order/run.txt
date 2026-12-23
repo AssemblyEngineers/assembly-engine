@@ -22,3 +22,18 @@ summary java.lang.IllegalArgumentException: refused design edit, member edits of
 solve passes
 outcome failed
 summary java.lang.IllegalArgumentException: refused design edit, member edits of passes: a value does not fit the declaration of its member
+solve overlapfirst
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, protection wide: AE3002 overlap: The protection's box shares a cell with another protection's box.
+solve kitfirst
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, member edits of kitfirst: AE2340 unreadable_kit: The data file bad.aekit cannot be used: unreadable_kit.
+solve guardfirst
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, new post six: AE2003 missing: The member height is missing.
+solve newfirst
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, new post seven: AE2003 missing: The member height is missing.
+solve rolename
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, member edits of rolename: AE2340 unreadable_kit: The data file roles.aekit cannot be used: unreadable_kit.

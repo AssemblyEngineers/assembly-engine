@@ -1,0 +1,7 @@
+kind sign
+member sketch DATA_FILE optional
+kind road
+member width INTEGER required
+member sketch DATA_FILE optional
+solved solved
+designs

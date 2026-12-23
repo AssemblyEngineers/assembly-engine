@@ -60,6 +60,8 @@ public sealed interface DesignRewrite {
   /// @param solved the solved file's path in the site
   /// @param envelope the solved file the job proposes
   /// @param changes the changes, with new blocks written in this order
+  /// @param open the text of each document that was open when the solve started, by path relative
+  ///   to the site
   record Request(
       Map<String, EditorResult.Source> sources,
       EditorResult.Metadata metadata,
@@ -70,10 +72,12 @@ public sealed interface DesignRewrite {
       Set<String> components,
       String solved,
       EditorResult.Source envelope,
-      List<DesignChange> changes) {
+      List<DesignChange> changes,
+      Map<String, EditorResult.Source> open) {
     /// Copies the collections.
     public Request {
       sources = Map.copyOf(sources);
+      open = Map.copyOf(open);
       inputs = List.copyOf(inputs);
       components = Set.copyOf(components);
       changes = List.copyOf(changes);

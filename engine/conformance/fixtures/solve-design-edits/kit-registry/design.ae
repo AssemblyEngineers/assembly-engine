@@ -1,0 +1,7 @@
+road unlisted {
+  width = 5
+}
+
+road listed {
+  width = 5
+}

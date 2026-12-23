@@ -1,0 +1,10 @@
+solve broken
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, member edits of broken: AE2340 unreadable_kit: The data file bad.aekit cannot be used: unreadable_kit.
+solve added
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, new sign board: AE2340 unreadable_kit: The data file bad.aekit cannot be used: unreadable_kit.
+solve good
+outcome done
+change good solvedFile
+change good designFile design.ae edit
