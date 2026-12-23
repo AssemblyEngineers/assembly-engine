@@ -549,6 +549,40 @@ class LibraryFindingsCompileTest {
         found.get("AE2470 duplicate_code"));
   }
 
+  @Test
+  void aDataFileALibraryDoesNotShipIsLookedForInThatLibraryAlone() throws Exception {
+    write("site.ae", SITE);
+    write(LIBRARY + "/halls.ae", "lamp near { look = \"bean.txt\" }\n");
+    write(LIBRARY + "/data/beams.txt", "beams");
+    write(LIBRARY + "/far.ae", "lamp far { look = \"hall.txt\" }\n");
+    // The site's files are no use to the library's design, however near their names.
+    write("data/bean.tx", "site");
+    write("data/hall.txt", "site");
+
+    var compiling = compiling();
+    var designs = SiteDirectory.captureWithDisk(site, List.of(LIBRARY), Map.of());
+    var data = SiteDirectory.captureData(site, List.of(LIBRARY));
+    var planner = new Planner(site, Fingerprint.of(new byte[0]).text());
+    EditorResult result = EditorProjection.of(planner.compile(compiling, designs, data));
+    var explanations = new Explainer(result).explainAll();
+
+    assertEquals(
+        List.of(
+            "`hall.txt` names `data/hall.txt` of this file's library, which does not exist.",
+            "`data/bean.txt` of this file's library does not exist. Did you mean `beams.txt`, which"
+                + " does?"),
+        explanations.stream().map(Explanation::summary).toList());
+    for (Explanation explanation : explanations) {
+      assertEquals(Explanation.Category.ENVIRONMENT, explanation.category());
+      assertEquals(
+          List.of(AUTHOR), explanation.steps().stream().map(Explanation.Step::text).toList());
+      assertEquals(List.of(), explanation.fixes());
+      assertTrue(
+          explanation.facts().contains(new Explanation.Fact("data_files", "beams.txt")),
+          explanation.facts().toString());
+    }
+  }
+
   private void write(String path, String text) throws IOException {
     Path file = site.resolve(path);
     Files.createDirectories(file.getParent());
