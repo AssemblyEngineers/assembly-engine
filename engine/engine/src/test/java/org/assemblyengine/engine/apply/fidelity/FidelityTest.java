@@ -105,6 +105,10 @@ class FidelityTest {
   }
 
   private static Info info() {
+    return info(Info.PROTOCOL_WITHOUT_PREDICTED);
+  }
+
+  private static Info info(String protocol) {
     var settings = new Info.Settings(3, "0 0 * * *", Map.of(), true, true, true);
     return new Info(
         "0.1.0",
@@ -114,7 +118,7 @@ class FidelityTest {
         0,
         new Box("minecraft:overworld", new Position(0, 0, 0), new Position(15, 15, 15)),
         settings,
-        Info.PROTOCOL_WITHOUT_PREDICTED);
+        protocol);
   }
 
   private static final Content AIR = new Content.Plain("minecraft:air", Map.of());
@@ -288,9 +292,14 @@ class FidelityTest {
 
   // The masks of the run that samples the chest over a scratch cell holding the content.
   private Map<String, Mask> maskedOver(Content held) throws IOException {
+    return maskedOver(held, Info.PROTOCOL_WITHOUT_PREDICTED);
+  }
+
+  // The same on a mod of the protocol given.
+  private Map<String, Mask> maskedOver(Content held, String protocol) throws IOException {
     Thread applying = Thread.currentThread();
     PlanReading.Request request = payloadRequest(CHEST);
-    try (var mod = new InterruptedPollMod(applying, held)) {
+    try (var mod = new InterruptedPollMod(applying, held, protocol)) {
       var server = new Servers.Server(mod.port(), "sandbox-key", true, List.of("/home/m/site"));
 
       assertThrows(
@@ -318,6 +327,17 @@ class FidelityTest {
     assertEquals(List.of(), maskedOver(chest).get(CHEST).properties());
   }
 
+  @Test
+  void givesTheCornerPropertyOfARunAsPredictedToAModThatTakesIt() throws IOException {
+    var chest = new Content.WithPayload(CHEST, Map.of(), PAYLOAD);
+
+    for (Content held : List.of(AIR, chest)) {
+      Mask mask = maskedOver(held, Info.PROTOCOL).get(CHEST);
+      assertEquals(List.of(), mask.properties());
+      assertEquals(List.of("shape"), mask.predicted());
+    }
+  }
+
   /// Keeps the poll in flight until cleanup reaches the mod. The restore needs its own handler
   /// thread and intentionally drops the connection to exercise failure precedence.
   private static final class InterruptedPollMod implements AutoCloseable {
@@ -330,14 +350,16 @@ class FidelityTest {
     private final CountDownLatch restoreArrived = new CountDownLatch(1);
     private final AtomicReference<Map<String, Mask>> masks = new AtomicReference<>();
     private final Content held;
+    private final String protocol;
 
     InterruptedPollMod(Thread applying) throws IOException {
-      this(applying, AIR);
+      this(applying, AIR, Info.PROTOCOL_WITHOUT_PREDICTED);
     }
 
-    InterruptedPollMod(Thread applying, Content held) throws IOException {
+    InterruptedPollMod(Thread applying, Content held, String protocol) throws IOException {
       this.applying = applying;
       this.held = held;
+      this.protocol = protocol;
       server =
           HttpServer.create(
               new InetSocketAddress(InetAddress.getByAddress(new byte[] {127, 0, 0, 1}), 0), 0);
@@ -363,7 +385,7 @@ class FidelityTest {
       requests.add(query == null ? route : route + "?" + query);
       byte[] sent = exchange.getRequestBody().readAllBytes();
       switch (route) {
-        case "GET /v1/info" -> respond(exchange, 200, info().toBytes());
+        case "GET /v1/info" -> respond(exchange, 200, info(protocol).toBytes());
         case "GET /v1/snapshot" -> respond(exchange, 200, snapshot(info().tick(), held).toBytes());
         case "POST /v1/transactions" -> respond(exchange, 202, startRun(sent).toBytes());
         default -> answerTransaction(exchange, route);
