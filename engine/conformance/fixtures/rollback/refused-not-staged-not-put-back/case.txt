@@ -1,0 +1,1 @@
+--stage names a failed apply receipt of a plan made without --stage that left cells: AE6009 not_staged, followed by its AE6019 finding (R-ROLLBACK-216).

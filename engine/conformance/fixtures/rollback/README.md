@@ -96,10 +96,18 @@ A transaction that ends `failed` lists in `skipped` the cells the mod could not 
 `AE6007` finding is followed directly by one `AE6019` finding, placed at the rollback receipt's
 directory and named by its id. With `--stage`, each stage gives its own.
 
-`R-ROLLBACK-216`. When the named receipt is a `failed` apply receipt whose `skipped` is not empty,
-the `AE6009` `not_done` finding is followed directly by one `AE6019` finding, placed at that
-receipt's directory and named by its id, also when this run's reconciliation made it `failed`. A
-rollback receipt that is named is `AE6009` `not_apply` alone.
+`R-ROLLBACK-216`. When the named receipt is refused and is a `failed` receipt, of an apply or of a
+rollback, whose `skipped` is not empty, the `AE6009` finding, whether its cause is `not_done`,
+`not_apply` or `not_staged`, is followed directly by one `AE6019` finding, placed at that receipt's
+directory and named by its id. With `--stage`, a named `failed` stage receipt while another stage
+of its plan is `done` is not refused: the `done` stages are rolled back, and the named receipt
+gives no finding.
+
+`R-ROLLBACK-217`. When settling before the decision (`R-ROLLBACK-100`) makes a receipt `failed`,
+of an apply or of a rollback, with a `skipped` that is not empty, the rollback is refused with the
+`AE6019` findings that `R-APPLY-29` gives an apply and no other, before it decides anything about
+the named receipt and before it sends a transaction, whichever receipt is named. The next rollback
+goes on. When a later receipt is refused, its findings come first, as in `R-APPLY-29`.
 
 ## Run the checks
 
@@ -184,7 +192,10 @@ with `review.json`.
 | `refused-not-done` | `R-ROLLBACK-6` | A failed apply receipt is `AE6009` `not_done` |
 | `refused-not-done-not-put-back` | `R-ROLLBACK-216`, `R-APPLY-30` | A failed apply receipt that left two cells is `AE6009` `not_done` and then `AE6019` |
 | `refused-not-done-not-put-back-capped` | `R-ROLLBACK-216`, `R-APPLY-30` | The same for a receipt that left 20 cells, as a JSON event stream: 16 `cells` and `cells_omitted` 4 |
-| `refused-failed-rollback-not-put-back` | `R-ROLLBACK-216` | A failed rollback receipt that left cells, named, is `AE6009` `not_apply` alone |
+| `refused-failed-rollback-not-put-back` | `R-ROLLBACK-216` | A failed rollback receipt that left cells, named, is `AE6009` `not_apply` and then `AE6019` |
+| `refused-stages-failed-not-put-back` | `R-ROLLBACK-216` | `--stage` names a failed stage with cells left and no stage is done: `AE6009` `not_done` and then `AE6019` |
+| `refused-stages-failed-rollback-not-put-back` | `R-ROLLBACK-216` | `--stage` names a failed rollback receipt that left cells: `AE6009` `not_apply` and then `AE6019` |
+| `refused-not-staged-not-put-back` | `R-ROLLBACK-216` | `--stage` names a failed unstaged apply that left cells: `AE6009` `not_staged` and then `AE6019` |
 | `refused-rolled-back` | `R-ROLLBACK-6`, `R-ROLLBACK-26` | A receipt already rolled back is `AE6009` `rolled_back` |
 | `refused-rollback-done-merged` | `R-ROLLBACK-6`, `R-ROLLBACK-26` | A receipt still `done` that a done rollback with `index` names, as the engine never leaves it but a reader accepts it (`R-RCPT-45`), is `AE6009` `rolled_back` with no request: reconciliation has no receipt to settle and the rollback is not sent a second time; the store is the receipt fixture `rollback-interrupted-unmerged`, and the case holds no index, which the decision comes before |
 | `rolled-back-index-only` | `R-ROLLBACK-5`, `R-ROLLBACK-25`, `R-ROLLBACK-180`, `R-ROLLBACK-190`, `R-ROLLBACK-191` | The apply of `adopt-all-in-place-released`, an index-only receipt that sent no transaction, is rolled back: the sandbox receives no request at all, the rollback receipt `r-000000000004` has no `request.json` and is `done`, and the unmerge retires the four records of `footing` and makes the records of `floor` and `tuft` live again (`R-RCPT-197`); the store is the receipt fixture `rolled-back-index-only` and the index the fixture `unmerged-index-only` |
@@ -196,7 +207,13 @@ with `review.json`.
 | `refused-index-only-same-server` | `R-ROLLBACK-21`, `R-ROLLBACK-190` | The index-only apply is rolled back on `live-copy`, a sandbox with the port of `live`: refused as `same_server`, although the rollback would send nothing |
 | `settled-apply-done` | `R-ROLLBACK-5`, `R-ROLLBACK-6`, `R-ROLLBACK-10`, `R-ROLLBACK-11`, `R-ROLLBACK-12`, `R-ROLLBACK-25`, `R-ROLLBACK-100` | A prepared apply, the receipt fixture `prepared`, is settled by the lookup of its transaction, which the mod ended `done`, and merged with its plan, which the site keeps; the rollback of that receipt then goes ahead and leaves the receipt fixture `rolled-back` and the index fixture `unmerged`, so a rollback settles a lost apply and undoes it in one run |
 | `settled-apply-failed` | `R-ROLLBACK-6`, `R-ROLLBACK-100` | The same prepared apply whose transaction the mod ended `failed` is failed, as the receipt fixture `failed` has it, and is `AE6009` `not_done` |
-| `settled-apply-not-put-back` | `R-ROLLBACK-216` | The same with a transaction that left two cells: the receipt fixture `failed-not-put-back`, `AE6009` `not_done` and then `AE6019`, once |
+| `settled-apply-not-put-back` | `R-ROLLBACK-217` | The same with a transaction that left two cells: the receipt fixture `failed-not-put-back`, and `AE6019` alone |
+| `settled-older-named-not-put-back` | `R-ROLLBACK-217` | An older done receipt is named, and a later apply settles as `failed` with a cell left: its `AE6019` alone, and the named receipt is not rolled back |
+| `settled-stage-not-put-back` | `R-ROLLBACK-217` | The same with `--stage`: the done first stage is not rolled back in this run |
+| `rolled-back-stages-after-not-put-back` | `R-ROLLBACK-217` | The run after `settled-stage-not-put-back`: the done stage is rolled back |
+| `rolled-back-stages-named-failed-not-put-back` | `R-ROLLBACK-216` | `--stage` names the failed stage with a cell left while another stage is done: no finding, and the done stage is rolled back |
+| `settled-rollback-not-put-back` | `R-ROLLBACK-217` | A rollback tried again finds that the lost one failed and left cells: its `AE6019` alone |
+| `settled-not-put-back-then-refused` | `R-ROLLBACK-217` | The first prepared receipt settles with cells left and a later receipt is refused: `AE5006` `unknown`, followed by `AE6019` |
 | `settled-apply-expired` | `R-ROLLBACK-6`, `R-ROLLBACK-100` | The same prepared apply whose request never reached the mod, after the game time passed its last tick, is failed with no result, as the receipt fixture `refused` has it, and is `AE6009` `not_done` |
 | `settled-rollback-done` | `R-ROLLBACK-6`, `R-ROLLBACK-100` | A prepared rollback of the receipt, the receipt fixture `rollback-prepared`, is settled by the lookup of its transaction, which the mod ended `done`: the rollback receipt is done, the receipt it names is rolled back and unmerged, and the receipt is `AE6009` `rolled_back`; the run leaves the receipt fixture `rolled-back` and the index fixture `unmerged` |
 | `settled-rollback-failed` | `R-ROLLBACK-6`, `R-ROLLBACK-10`, `R-ROLLBACK-11`, `R-ROLLBACK-12`, `R-ROLLBACK-100` | The same prepared rollback, ended `failed` by the mod, is failed and blocks nothing, so the rollback of the receipt goes ahead as the third receipt and leaves the receipt fixture `rollback-retried` |

@@ -103,12 +103,12 @@ public final class Verifier {
         .findFirst()
         .map(receipt -> {
           if (!(receipt.kind() instanceof StoredReceipt.Kind.Apply)) {
-            return refused(receiptId, Cause.NOT_APPLY);
+            return unusable(receipt, Cause.NOT_APPLY);
           }
           // The reader accepts a `done` receipt only with a `done` result, except an
           // index-only receipt, which has none and so no tick at which it finished.
           if (!(receipt.status() instanceof StoredReceipt.Status.Done done)) {
-            return notDone(receipt);
+            return unusable(receipt, Cause.NOT_DONE);
           }
           return done.result()
               .map(result ->
@@ -132,10 +132,11 @@ public final class Verifier {
     return new Outcome.Refused<>(List.of(ineligible(receiptId, cause)));
   }
 
-  /// A receipt that is not done, which for a failed apply also names the cells it left.
-  private static Outcome<Usable> notDone(StoredReceipt receipt) {
+  /// Refuses a stored receipt that has no build. For a failed apply or rollback the refusal also
+  /// names the cells it left.
+  private static Outcome<Usable> unusable(StoredReceipt receipt, Cause cause) {
     var findings = new ArrayList<Finding>();
-    findings.add(ineligible(receipt.id(), Cause.NOT_DONE));
+    findings.add(ineligible(receipt.id(), cause));
     NotPutBack.finding(receipt.id(), receipt.status()).ifPresent(findings::add);
     return new Outcome.Refused<>(List.copyOf(findings));
   }

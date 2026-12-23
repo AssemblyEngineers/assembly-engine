@@ -1,0 +1,1 @@
+The same store rolled back with --stage: settling the floor's apply as failed with a cell left refuses the run with its AE6019 finding alone, before the door's stage, which is done, is rolled back (R-ROLLBACK-217). The case rolled-back-stages-after-not-put-back is the next run.

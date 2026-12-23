@@ -1,0 +1,1 @@
+The run after settled-stage-not-put-back, from the store that one left: nothing is left to settle, so the door's stage, the one that is done, is rolled back (R-ROLLBACK-217).

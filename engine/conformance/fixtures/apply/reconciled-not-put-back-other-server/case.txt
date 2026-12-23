@@ -1,0 +1,1 @@
+The case reconciled-not-put-back applied to sandbox-copy, a second sandbox on the sandbox mod's port, while the prepared receipt was sent to sandbox: the cells are in the world whichever server the apply names, so it is refused with the AE6019 finding all the same (R-APPLY-29).

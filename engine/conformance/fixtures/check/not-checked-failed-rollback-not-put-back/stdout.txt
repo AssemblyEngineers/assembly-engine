@@ -1,0 +1,5 @@
+AE6010 not_apply at receipts/r-000000000002: The build of the receipt r-000000000002 was not checked: not_apply.
+AE6019 changed at receipts/r-000000000002: The failed receipt r-000000000002 left cells that could not be put back: changed.
+left: 1 0 12 changed
+left: 2 0 12 changed
+not checked: r-000000000002

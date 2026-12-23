@@ -1,0 +1,1 @@
+The same store, with --stage naming the floor's receipt, which failed and left a cell: it only names the plan while the door's stage is done, so it is not refused, the door's stage is rolled back and no finding is given (R-ROLLBACK-216).

@@ -1,0 +1,3 @@
+AE6009 not_done at receipts/r-000000000001: The receipt r-000000000001 cannot be rolled back: not_done.
+AE6019 changed at receipts/r-000000000001: The failed receipt r-000000000001 left cells that could not be put back: changed.
+left: 3 0 1 changed

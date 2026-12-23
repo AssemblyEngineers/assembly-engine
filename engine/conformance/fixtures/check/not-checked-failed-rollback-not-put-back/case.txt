@@ -1,0 +1,1 @@
+A failed rollback receipt that left two cells is AE6010 not_apply, followed by its AE6019 finding, so the cells of a failed rollback can be asked about later (R-CHECK-403).

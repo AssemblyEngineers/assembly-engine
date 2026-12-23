@@ -123,7 +123,7 @@ public sealed interface RollbackOutcome
     /// The server is live and did not read a cell of the receipt's request as known, so nothing
     /// shows whether the cell still holds what the apply wrote.
     UNKNOWN_CONTENT,
-    /// The apply did not end `done`, so it has nothing to undo.
+    /// The apply did not end `done`, and only a `done` apply is rolled back.
     NOT_DONE,
     /// A later stage of the receipt's plan is still `done`, so the stages would not be undone last
     /// first.
@@ -157,8 +157,9 @@ public sealed interface RollbackOutcome
   /// @param placedAt the id of the receipt whose directory the finding is placed at: the one asked
   ///   for, except for `DEPENDENT`, where it is the later receipt with the lowest id that holds the
   ///   rollback back by that reason
-  /// @param notPutBack the `AE6019` finding of the asked receipt, when it is an apply that failed
-  ///   and left cells, since declining it as not done does not say that blocks may still stand
+  /// @param notPutBack the `AE6019` finding of the asked receipt, when it is a failed apply or
+  ///   rollback that left cells, since the reason for declining it does not say that blocks may
+  ///   still stand
   record Declined(String receiptId, Reason reason, String placedAt, Optional<Finding> notPutBack)
       implements Stopped {
     /// A refusal placed at the directory of the receipt that was asked for.
@@ -202,9 +203,10 @@ public sealed interface RollbackOutcome
   }
 
   /// The rollback did not succeed. A refusal before the rollback receipt is prepared leaves no
-  /// trace in any site. A refusal after that has a receipt, which a finding names by its place:
-  /// `failed` when the transaction's end, a refusal that reserves no key or `key_used` is known,
-  /// and `prepared` when the key's fate is unknown. The apply receipt stays `done` in every case.
+  /// trace in any site beyond what reconciliation, which comes first, wrote. A refusal after that
+  /// has a receipt, which a finding names by its place: `failed` when the transaction's end, a
+  /// refusal that reserves no key or `key_used` is known, and `prepared` when the key's fate is
+  /// unknown. The apply receipt stays `done` in every case.
   ///
   /// @param findings what refused the rollback, at least one
   record Refused(List<Finding> findings) implements Stopped {
