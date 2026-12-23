@@ -120,7 +120,8 @@ class FindingCellsTest {
             Code.PLAN_SUPPORT,
             Code.PHYSICAL_FALLING,
             Code.PHYSICAL_LEAF,
-            Code.RULE_EXTENSION)) {
+            Code.RULE_EXTENSION,
+            Code.APPLY_NOT_PUT_BACK)) {
       assertEquals(
           cells, new Finding.Named(code, code.causes().getFirst(), PLACE, "n", cells).cells());
     }

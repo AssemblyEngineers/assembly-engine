@@ -1,0 +1,1 @@
+The case failed-not-put-back as a JSON event stream: the AE6019 finding lists the two cells as its cells and has no cells_omitted (R-APPLY-28, R-APPLY-30).

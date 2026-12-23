@@ -1,0 +1,19 @@
+AE6007 expectation_failed at receipts/r-000000000001: The transaction failed: expectation_failed.
+AE6019 changed at receipts/r-000000000001: The failed receipt r-000000000001 left cells that could not be put back: changed.
+left: 1 0 0 changed
+left: 2 0 0 changed
+left: 3 0 0 changed
+left: 4 0 0 changed
+left: 5 0 0 changed
+left: 6 0 0 changed
+left: 7 0 0 changed
+left: 8 0 0 changed
+left: 9 0 0 changed
+left: 10 0 0 changed
+left: 11 0 0 changed
+left: 12 0 0 changed
+left: 13 0 0 changed
+left: 14 0 0 changed
+left: 15 0 0 changed
+left: 0 0 1 changed
+cells omitted: 4

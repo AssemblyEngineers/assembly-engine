@@ -1,0 +1,1 @@
+The case settled-apply-failed with a lookup that gives two cells the mod could not put back: reconciliation makes the receipt failed, as the receipt fixture failed-not-put-back has it, and the refusal AE6009 not_done is followed by the AE6019 finding of that receipt, once (R-ROLLBACK-216).

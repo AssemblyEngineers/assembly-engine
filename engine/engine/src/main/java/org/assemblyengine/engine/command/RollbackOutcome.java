@@ -2,6 +2,8 @@ package org.assemblyengine.engine.command;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.stream.Stream;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
@@ -155,15 +157,23 @@ public sealed interface RollbackOutcome
   /// @param placedAt the id of the receipt whose directory the finding is placed at: the one asked
   ///   for, except for `DEPENDENT`, where it is the later receipt with the lowest id that holds the
   ///   rollback back by that reason
-  record Declined(String receiptId, Reason reason, String placedAt) implements Stopped {
+  /// @param notPutBack the `AE6019` finding of the asked receipt, when it is an apply that failed
+  ///   and left cells, since declining it as not done does not say that blocks may still stand
+  record Declined(String receiptId, Reason reason, String placedAt, Optional<Finding> notPutBack)
+      implements Stopped {
     /// A refusal placed at the directory of the receipt that was asked for.
     public Declined(String receiptId, Reason reason) {
       this(receiptId, reason, receiptId);
     }
 
+    /// A refusal of a receipt that left no cell behind.
+    public Declined(String receiptId, Reason reason, String placedAt) {
+      this(receiptId, reason, placedAt, Optional.empty());
+    }
+
     @Override
     public List<Finding> findings() {
-      return List.of(finding());
+      return Stream.concat(Stream.of(finding()), notPutBack.stream()).toList();
     }
 
     /// The finding that gives the reason: `AE6009`, named by the receipt id and placed at the

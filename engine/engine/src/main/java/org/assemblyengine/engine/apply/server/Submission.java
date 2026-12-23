@@ -3,6 +3,7 @@ package org.assemblyengine.engine.apply.server;
 import java.io.InterruptedIOException;
 import java.net.HttpURLConnection;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -82,7 +83,7 @@ public final class Submission {
       return open(Cause.INVALID_MEMBERS, place);
     }
     TransactionState current = state.get();
-    Optional<Result> ended = ended(current, place);
+    Optional<Result> ended = ended(receipt, current, place);
     while (ended.isEmpty()) {
       pause(place);
       SyncAnswer lookup = SyncClient.get(server, TRANSACTIONS + "/" + current.id(), "");
@@ -94,7 +95,7 @@ public final class Submission {
         return open(Cause.INVALID_MEMBERS, place);
       }
       current = state.get();
-      ended = ended(current, place);
+      ended = ended(receipt, current, place);
     }
 
     return ended.get();
@@ -123,15 +124,18 @@ public final class Submission {
 
   /// What the receipt becomes when the state is `done` or `failed`, and nothing for a state that is
   /// still on its way.
-  private static Optional<Result> ended(TransactionState state, Place place) {
+  private static Optional<Result> ended(
+      StoredReceipt receipt, TransactionState state, Place place) {
     return switch (state.progress()) {
       case Progress.Done _ ->
           Optional.of(new Result.Ended(new StoredReceipt.Status.Done(state), List.of()));
       case Progress.Failed failed -> {
+        var status = new StoredReceipt.Status.Failed(state);
         Cause cause = Answers.failureCause(failed.failure().code());
-        var finding = new Finding.Plain(Code.APPLY_FAILED, cause, place);
-        yield Optional.of(
-            new Result.Ended(new StoredReceipt.Status.Failed(state), List.of(finding)));
+        var findings = new ArrayList<Finding>();
+        findings.add(new Finding.Plain(Code.APPLY_FAILED, cause, place));
+        NotPutBack.finding(receipt.id(), status).ifPresent(findings::add);
+        yield Optional.of(new Result.Ended(status, List.copyOf(findings)));
       }
       case Progress.Queued _, Progress.Running _, Progress.Restoring _ -> Optional.empty();
     };

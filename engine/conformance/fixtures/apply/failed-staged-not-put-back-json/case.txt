@@ -1,0 +1,1 @@
+The case failed-staged-not-put-back as a JSON event stream: the first stage's stage_finished, and then the two findings of the second stage (R-APPLY-28).

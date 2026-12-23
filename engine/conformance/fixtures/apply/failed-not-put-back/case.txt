@@ -1,0 +1,1 @@
+The transaction fails after it wrote 64 cells, and the mod could not put two of them back: the receipt is the receipt fixture failed-not-put-back, and the finding AE6007 is followed by AE6019, placed at the same receipt, with a left line for each cell (R-APPLY-28, R-APPLY-30).

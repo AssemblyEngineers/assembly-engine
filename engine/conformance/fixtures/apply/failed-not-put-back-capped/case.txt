@@ -1,0 +1,1 @@
+The mod could not put 20 cells back: the AE6019 finding lists the lowest 16 by y, then z, then x, and the line cells omitted counts the other 4 (R-APPLY-30). The receipt, the receipt fixture failed-not-put-back-capped, holds all 20.

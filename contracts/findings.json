@@ -829,6 +829,17 @@
     "explanation": "ae fetch and ae info ask the sync mod for its protocol version before they ask for anything else. This engine takes a mod of version 0.2.0 or 0.3.0, and the streaming snapshot and the biomes of a chunk exist only from version 0.2.0. too_old is a mod that serves a version before 0.2.0, and too_new a mod that serves any other, which is later than 0.2.0, compared as numbers, so 0.10.0 is later than 0.3.0. The engine sends the mod nothing else when it refuses. A version that is not three whole numbers joined by dots is AE6005 instead.",
     "example": "ae fetch registry --servers servers.json --server main\n"
   },
+  "AE6019": {
+    "name": "apply.not_put_back",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["changed"],
+    "message": "The failed receipt {name} left cells that could not be put back: {cause}.",
+    "remedy": "Look at the cells, since each holds neither what the transaction wrote nor what stood there before, or the game changed it while its neighbors were put back. Set them right by hand, or fetch a snapshot and plan the site again. The receipt's result.skipped lists every cell.",
+    "explanation": "When a transaction fails, the sync mod puts back what it wrote, and leaves a cell that no longer holds what the transaction wrote there, so that it overwrites nothing it cannot account for. Such a cell can still hold a block of the failed apply or rollback. changed says what the cell holds, not who changed it: putting back one block can make the game reshape the one beside it. The finding is named by the failed receipt and placed at its directory. It lists the lowest 16 cells by y, then z, then x, and counts the rest. An apply or a rollback raises it after AE6007, once for each stage that fails. An apply that settles a prepared receipt and learns that its transaction failed raises it alone and stops before it sends a transaction, and the next apply goes on. ae check and ae rollback of a failed apply receipt raise it after their own refusal of the receipt. A transaction that skipped no cell raises nothing.",
+    "example": "ae check r-000000000001 --snapshot 0123abcd\n"
+  },
   "AE7001": {
     "name": "render.view",
     "owner": "kernel",

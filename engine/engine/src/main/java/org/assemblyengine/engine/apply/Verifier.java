@@ -9,6 +9,7 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import org.assemblyengine.engine.apply.server.NotPutBack;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.Verification;
 import org.assemblyengine.engine.core.Cause;
@@ -107,7 +108,7 @@ public final class Verifier {
           // The reader accepts a `done` receipt only with a `done` result, except an
           // index-only receipt, which has none and so no tick at which it finished.
           if (!(receipt.status() instanceof StoredReceipt.Status.Done done)) {
-            return refused(receiptId, Cause.NOT_DONE);
+            return notDone(receipt);
           }
           return done.result()
               .map(result ->
@@ -128,13 +129,24 @@ public final class Verifier {
 
   /// Places a receipt eligibility finding at the selected receipt directory.
   private static Outcome<Usable> refused(String receiptId, Cause cause) {
-    return new Outcome.Refused<>(
-        List.of(
-            new Finding.Named(
-                Code.CHECK_BUILD,
-                cause,
-                new Place.WholeFile(ReceiptStore.RECEIPTS + "/" + receiptId),
-                receiptId)));
+    return new Outcome.Refused<>(List.of(ineligible(receiptId, cause)));
+  }
+
+  /// A receipt that is not done, which for a failed apply also names the cells it left.
+  private static Outcome<Usable> notDone(StoredReceipt receipt) {
+    var findings = new ArrayList<Finding>();
+    findings.add(ineligible(receipt.id(), Cause.NOT_DONE));
+    NotPutBack.finding(receipt.id(), receipt.status()).ifPresent(findings::add);
+    return new Outcome.Refused<>(List.copyOf(findings));
+  }
+
+  /// The finding that says why a receipt has no build to check, at its directory.
+  private static Finding ineligible(String receiptId, Cause cause) {
+    return new Finding.Named(
+        Code.CHECK_BUILD,
+        cause,
+        new Place.WholeFile(ReceiptStore.RECEIPTS + "/" + receiptId),
+        receiptId);
   }
 
   /// A snapshot must be readable before the check tries to match the receipt to the plan.

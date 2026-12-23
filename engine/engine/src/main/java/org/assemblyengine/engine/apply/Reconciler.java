@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.assemblyengine.engine.apply.server.Answers;
+import org.assemblyengine.engine.apply.server.NotPutBack;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineFault;
@@ -63,7 +64,9 @@ final class Reconciler {
   /// @param infos the last info reconciliation received from each server it looked a receipt up on,
   ///   by the server's name, which a later request to that server takes its tick and protection
   ///   version from
-  record Settled(List<StoredReceipt> receipts, Map<String, Info> infos) {}
+  /// @param notPutBack the AE6019 findings of the receipts this reconciliation made failed, which
+  ///   no one has seen, since the run that sent each transaction did not learn how it ended
+  record Settled(List<StoredReceipt> receipts, Map<String, Info> infos, List<Finding> notPutBack) {}
 
   /// The resolved receipt status and the server info read before the lookup.
   record Ended(StoredReceipt.Status status, Info info) {}
@@ -73,6 +76,7 @@ final class Reconciler {
   Outcome<Settled> run(List<StoredReceipt> accepted) throws EngineIoException {
     var current = new ArrayList<>(accepted);
     var infos = new LinkedHashMap<String, Info>();
+    var notPutBack = new ArrayList<Finding>();
     for (int i = 0; i < current.size(); i++) {
       StoredReceipt receipt = current.get(i);
       if (receipt.indexAfter().isPresent()) {
@@ -92,6 +96,7 @@ final class Reconciler {
             receipt = store.complete(receipt, ended.status());
             current.set(i, receipt);
             infos.put(receipt.server(), ended.info());
+            NotPutBack.finding(receipt.id(), ended.status()).ifPresent(notPutBack::add);
           }
         }
       }
@@ -109,7 +114,7 @@ final class Reconciler {
       }
     }
 
-    return new Outcome.Done<>(new Settled(current, infos));
+    return new Outcome.Done<>(new Settled(current, infos, notPutBack));
   }
 
   /// An unknown transaction is final only if the server tick read before lookup is strictly past

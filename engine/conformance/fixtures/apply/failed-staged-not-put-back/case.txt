@@ -1,0 +1,1 @@
+The case failed-staged with the second stage's transaction failing after it wrote its cell and could not put it back: the first stage's receipt is printed as applied, and the second stage's AE6007 is followed by its own AE6019, both placed at the second receipt (R-APPLY-28). The receipts are the receipt fixture staged-failed-not-put-back.
