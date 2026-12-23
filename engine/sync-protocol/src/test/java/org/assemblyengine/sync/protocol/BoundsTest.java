@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /// Pins the numeric and length bounds of the schemas of the sync protocol at both edges: the value
 /// just inside is accepted and the value just outside is refused, with the member named. The
@@ -160,6 +161,22 @@ class BoundsTest {
     for (long bad : new long[] {0, 8, 15, 17, 24, -16}) {
       assertRefusedAt("/height", () -> new Info.Dimension("a:b", 0, bad));
     }
+  }
+
+  // A mask's names are bounded only by the size of a body, so a check that looks for each predicted
+  // name along the whole of `properties` holds the mod for a long time on one request.
+  @Test
+  @Timeout(5)
+  void aMaskOfVeryManyNamesIsCheckedForAnOverlapInOnePass() {
+    var owned = new ArrayList<String>();
+    var worked = new ArrayList<String>();
+    for (int i = 0; i < 200_000; i++) {
+      owned.add("p" + i);
+      worked.add("w" + i);
+    }
+    worked.add("p0");
+
+    assertRefusedAt("/predicted/200000", () -> new Mask(owned, List.of(), List.of(), worked));
   }
 
   private static void assertRefusedAt(String pointer, Runnable construct) {
