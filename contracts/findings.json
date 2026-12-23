@@ -661,7 +661,7 @@
     "causes": ["same_server"],
     "message": "The server {name} cannot take this apply: {cause}.",
     "remedy": "Give the sandbox a port of its own.",
-    "explanation": "ae apply to a server that servers.json marks as a sandbox compares the sandbox's settings with those of the live servers, the entries that servers.json does not mark as a sandbox and whose sites share a site with the sandbox's sites, and warns of a difference, and ae apply to any other server is live: it runs the live gate and compares no settings. same_server, which a sandbox apply and a rollback on a sandbox raise, is a target server that servers.json marks as a sandbox and that has the port of any entry servers.json does not mark as a sandbox, whether or not that entry shares a site with the sandbox: a server entry holds no host and the client reaches every server at 127.0.0.1, so that sandbox is the other server under another name, and writing to it would write a live world without the live gate. It is refused before any request, and the finding names the target server.",
+    "explanation": "ae apply to a server that servers.json marks as a sandbox compares the sandbox's protocol version and settings with those of the live servers, the entries that servers.json does not mark as a sandbox and whose sites share a site with the sandbox's sites, and warns of a difference, and ae apply to any other server is live: it runs the live gate and compares no settings. same_server, which a sandbox apply and a rollback on a sandbox raise, is a target server that servers.json marks as a sandbox and that has the port of any entry servers.json does not mark as a sandbox, whether or not that entry shares a site with the sandbox: a server entry holds no host and the client reaches every server at 127.0.0.1, so that sandbox is the other server under another name, and writing to it would write a live world without the live gate. It is refused before any request, and the finding names the target server.",
     "example": "ae apply p-fa33de085ac59a25 --servers servers.json --server sandbox\n"
   },
   "AE6004": {
@@ -669,10 +669,10 @@
     "owner": "kernel",
     "severity": "warning",
     "downgradable": false,
-    "causes": ["backup_schedule", "forceloaded", "random_tick_speed", "tile_drops", "transaction_item_drops"],
+    "causes": ["backup_schedule", "forceloaded", "protocol", "random_tick_speed", "tile_drops", "transaction_item_drops"],
     "message": "The sandbox differs from the live server {name} in {cause}.",
-    "remedy": "Give the sandbox the setting the live server reports, then apply again, or leave it when the sandbox is meant to differ.",
-    "explanation": "A run on a sandbox whose settings differ from a live server's proves nothing about that live world, so ae apply compares every setting that GET /v1/info reports except saving with each live server of the sandbox, the entries of servers.json that it does not mark as a sandbox and whose sites share a site with the sandbox's sites. The cause is the setting, and the finding names the live server by its name in servers.json, appearing once for each setting that differs and each live server. The finding is a warning: the apply goes on, and the warning is output before anything else the apply prints.",
+    "remedy": "For protocol, update the sync mod of whichever of the two servers reports the older version, then apply again. For a setting, give the sandbox the setting the live server reports, then apply again, or leave it when the sandbox is meant to differ.",
+    "explanation": "A run on a sandbox whose sync mod or settings differ from a live server's proves nothing about that live world, so ae apply compares the protocol version and every setting except saving that GET /v1/info reports with each live server of the sandbox, the entries of servers.json that it does not mark as a sandbox and whose sites share a site with the sandbox's sites. protocol is a live server whose mod speaks another version of the sync protocol than the sandbox's: the two are not sent the same request, so a plan that finishes on the sandbox can fail part way on the live server. Any other cause is the setting. The finding names the live server by its name in servers.json, appearing once for each difference and each live server, with protocol before the settings. The finding is a warning: the apply goes on, and the warning is output before anything else the apply prints.",
     "example": "ae apply p-fa33de085ac59a25 --servers servers.json --server sandbox\n"
   },
   "AE6005": {

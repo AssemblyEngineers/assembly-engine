@@ -75,8 +75,9 @@ paths:
       operationId: getInfo
       summary: Report the server's versions, dimensions and settings.
       description: |
-        `ae apply` reads it before any lock, to compare a sandbox's settings with the live
-        server's. `ae info` lists the dimensions in the order specified by `R-SYNC-16`.
+        `ae apply` reads it before any lock, to compare a sandbox's protocol version and settings
+        with the live server's. `ae info` lists the dimensions in the order specified by
+        `R-SYNC-16`.
 
         - `tick` MUST be the game time when the mod answered. [R-SYNC-13]
         - `settings` MUST hold exactly the six fields defined by the `Settings` schema. [R-SYNC-14]

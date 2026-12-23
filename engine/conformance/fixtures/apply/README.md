@@ -1,16 +1,16 @@
 # Apply fixtures
 
 Behavior fixtures for `ae apply`, which applies a plan of the site in the working directory to a
-sandbox server after comparing the sandbox's settings with those of its live servers, the entries
-of `servers.json` not marked as a sandbox that serve a site the sandbox serves, and warning of a
-difference, or to a live server after the live gate, and keeps a receipt of
+sandbox server after comparing the sandbox's protocol version and settings with those of its live
+servers, the entries of `servers.json` not marked as a sandbox that serve a site the sandbox serves,
+and warning of a difference, or to a live server after the live gate, and keeps a receipt of
 the transaction in `receipts/`. A dry run, an apply whose
 command line gives `--dry-run`, stops before payload sampling, sends only reads and leaves the site as it was.
 The fixtures show the event stream, the finding lines, the exit status, the
 requests each server receives and the receipt store the run leaves. Every file here is exact
 bytes, so `.gitattributes` turns off line-ending conversion for the directory.
 
-An apply compares sandbox settings or checks the live gate, takes the index lock, reads the receipt
+An apply compares a sandbox with its live servers or checks the live gate, takes the index lock, reads the receipt
 store and reconciles each receipt without `index`. A dry run takes no lock and settles no receipt.
 The apply checks ownership and `.ae/protections.json` before contacting the server for family
 checks, `confirm` cells, and supports the current stage needs that earlier stages wrote.
@@ -132,7 +132,7 @@ in.
 |---|---|
 | `applied-text` | The live server's info, then the sandbox's, then the sandbox's registry, then the site's empty protection list is published, the receipt is prepared, the transaction is sent once and followed to its end, and the receipt is the receipt fixture `applied`, merged into a site with no index, which leaves the index fixture `merged` |
 | `applied-turned-stairs` | The plan of the plan directory fixture `turned-stairs`, which turns one stair over itself and builds two on air, is applied: the transaction masks the four families of the locked pack, the stair's with no property, since a cell writes its block over the same block (`R-NEAR-17`), and the receipt is the receipt fixture `applied-turned-stairs`, merged into a site with no index, which leaves the index fixture `merged-turned-stairs` |
-| `applied-turned-stairs-predicted` | The same apply to a sandbox of protocol 0.3.0: the transaction lists the stair's `shape` and the wall's post `up` under `predicted` (`R-NEAR-18`), and the receipt is the receipt fixture `applied-turned-stairs-predicted`, merged into a site with no index, which leaves the index fixture `merged-turned-stairs` |
+| `applied-turned-stairs-predicted` | The same apply to a sandbox of protocol 0.3.0, beside a live server of 0.3.0: the transaction lists the stair's `shape` and the wall's post `up` under `predicted` (`R-NEAR-18`), and the receipt is the receipt fixture `applied-turned-stairs-predicted`, merged into a site with no index, which leaves the index fixture `merged-turned-stairs` |
 | `applied-vanilla-lines` | The fence, pane and wall lines of the plan directory fixture `vanilla-lines`, whose site locks the vanilla block pack, are applied as `applied-text` is applied: the transaction masks the pack's 138 families (`R-RCPT-83`), and the receipt is the receipt fixture `applied-vanilla-lines`, merged into a site with no index, which leaves the index fixture `merged-vanilla-lines` |
 | `applied-protections` | A site with two protections that no cell of the plan lies in publishes both, in the file's order, as the list of the site `hall` that the file names, with the version one past the info's (`R-PLAN-43` to `R-PLAN-46`, `R-SYNC-115`, `R-SYNC-142`), and is applied as `applied-text` is |
 | `refused-protected` | A plan with cells inside a box of the site's `.ae/protections.json`, as a plan made before the protection was added has, is `AE5002` `protected` after both infos, with no registry request, protection list, receipt or transaction sent |
@@ -182,6 +182,7 @@ in.
 | `refused-same-server-other-entry` | The same refusal when the live server is another entry on another port: the sandbox shares its port with an entry not marked as a sandbox that serves another site, and it is refused all the same |
 | `warned-settings` | A sandbox whose `random_tick_speed` differs from the live server's is applied to with one `AE6004` `random_tick_speed` warning naming `live`; its `saving` also differs and is not compared (`R-APPLY-25`, `R-APPLY-27`, `R-SYNC-15`) |
 | `warned-settings-json` | The same as a JSON event stream with two settings that differ: one `warned` event after `started` holds the two warnings in the order of the settings (`R-APPLY-25`, `R-APPLY-27`) |
+| `warned-protocol` | A sandbox of protocol 0.3.0 beside a live server of 0.2.0, with another `random_tick_speed`, is applied to with an `AE6004` `protocol` warning naming `live`, output before the `random_tick_speed` warning (`R-APPLY-25`, `R-APPLY-27`) |
 | `warned-live-down` | A sandbox whose live mod is stopped is applied to with one `AE6015` `unreadable` warning naming `live` (`R-APPLY-26`, `R-APPLY-27`) |
 | `warned-live-silent` | The same when the live server takes the connection and never answers: the info request is given up after 5 seconds (`R-APPLY-26`, `R-APPLY-27`) |
 | `warned-live-stalled` | The same when the live server sends the headers and part of the body and then stops: the answer is given up 5 seconds after the request, the body included (`R-APPLY-26`, `R-APPLY-27`) |
