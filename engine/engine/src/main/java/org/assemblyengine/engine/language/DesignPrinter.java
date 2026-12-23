@@ -222,7 +222,7 @@ public final class DesignPrinter {
 
   /// Why a value is beyond what an edit may hold, or nothing. This reads no more than the tokens of
   /// the value, since what reads it afterwards recurses once for each level.
-  private static String beyondLimits(String value) {
+  static String beyondLimits(String value) {
     if (!unicode(value)) return NOT_UNICODE;
     var source = Utf8.decode("value", value.getBytes(StandardCharsets.UTF_8)).source();
     int braces = 0;

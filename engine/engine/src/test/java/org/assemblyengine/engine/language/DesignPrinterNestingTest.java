@@ -54,6 +54,21 @@ class DesignPrinterNestingTest {
     assertTrue(print(value).isEmpty());
   }
 
+  /// Printing alone does not show the limit of an edit, since what is too deep to read back is
+  /// dropped whatever the limit of an edit is.
+  @Test
+  void anEditRefusesTheLevelAfterTheLimitWhetherItIsAListOrARecord() {
+    String refused = "a value nests more than 64 levels";
+
+    assertEquals("", DesignPrinter.beyondLimits("[".repeat(64) + "]".repeat(64)));
+    assertEquals(refused, DesignPrinter.beyondLimits("[".repeat(65) + "]".repeat(65)));
+    assertEquals("", DesignPrinter.beyondLimits("{ a = ".repeat(64) + "}".repeat(64)));
+    assertEquals(refused, DesignPrinter.beyondLimits("{ a = ".repeat(65) + "}".repeat(65)));
+    // Both kinds count toward the one limit.
+    assertEquals(
+        refused, DesignPrinter.beyondLimits("[{ a = ".repeat(32) + "[]" + " }]".repeat(32)));
+  }
+
   private static Optional<Map<String, String>> print(String value) {
     return DesignPrinter.digestTexts(
         "rooms.ae",
