@@ -10,7 +10,9 @@ import org.assemblyengine.authoring.api.OverlayLine;
 import org.assemblyengine.authoring.api.OverlayMark;
 import org.assemblyengine.authoring.api.OverlayOutline;
 import org.assemblyengine.authoring.api.Point;
+import org.assemblyengine.authoring.api.RangeLine;
 import org.assemblyengine.authoring.api.State;
+import org.assemblyengine.authoring.api.ToolRange;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
@@ -20,7 +22,8 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.extension.api.space.Position;
 
-/// Projects the points of a valid session state in declared handle and index order.
+/// Projects the points, marks and lines of a valid session state, points and lines in the order of
+/// the tool's declaration.
 final class ToolState {
   private ToolState() {}
 
@@ -33,6 +36,29 @@ final class ToolState {
                     .filter(point -> point.handle().equals(handle.name()))
                     .sorted(java.util.Comparator.comparingInt(HandlePoint::index)))
             .map(ToolState::handle)
+            .toList());
+  }
+
+  /// Orders each line by its declared range, whatever order the state gives them in.
+  static List<RangeLine> ordered(List<ToolRange> ranges, State state) {
+    return ranges.stream()
+        .flatMap(range -> state.lines().stream().filter(line -> line.range().equals(range.name())))
+        .toList();
+  }
+
+  /// Writes each line with its cells in the order of their stations.
+  static JsonArray lines(List<RangeLine> lines) {
+    return new JsonArray(
+        lines.stream()
+            .<JsonValue>map(line ->
+                new JsonObject(
+                    Map.of(
+                        "range",
+                        new JsonString(line.range().text()),
+                        "start",
+                        new JsonInteger(line.start()),
+                        "cells",
+                        vertices(line.cells()))))
             .toList());
   }
 
