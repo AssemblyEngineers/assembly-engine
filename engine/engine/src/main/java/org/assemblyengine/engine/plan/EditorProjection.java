@@ -210,6 +210,8 @@ final class EditorProjection {
     for (EditorResult.Diagnostic diagnostic : findings) {
       if (diagnostic.finding().place() instanceof Place.Position position
           && !sources.containsKey(position.path())
+          // A source copies its bytes, and one kit can have a finding on every line.
+          && !kits.containsKey(position.path())
           && data.containsKey(position.path())) {
         kits.put(position.path(), new EditorResult.Source(data.get(position.path())));
       }
