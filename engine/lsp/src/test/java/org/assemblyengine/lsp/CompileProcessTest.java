@@ -1423,6 +1423,12 @@ class CompileProcessTest {
             "ae/workspace/paint",
             "{\"text\":\"kit k { version = 1 roles = {} legend = {} }\",\"sections\":[]}",
             BlockedAnswer.TOLERANT_RESULT),
+        new BlockedQuery(
+            14,
+            "ae/workspace/section",
+            "{\"text\":\"kit k { version = 1 roles = {} legend = {} }"
+                + " section s { bay = 1 at = [0, 0] rows = [\\\".\\\"] }\",\"section\":\"s\"}",
+            BlockedAnswer.TOLERANT_RESULT),
         new BlockedQuery(11, "ae/workspace/settings", "", BlockedAnswer.COMPILE_STOPPED));
   }
 
