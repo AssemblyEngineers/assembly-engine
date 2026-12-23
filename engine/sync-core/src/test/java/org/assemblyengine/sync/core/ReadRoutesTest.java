@@ -45,7 +45,7 @@ class ReadRoutesTest {
         """
         {"dimensions":[{"height":32,"id":"minecraft:overworld","min_y":-64},\
         {"height":32,"id":"minecraft:the_nether","min_y":0}],"game":"1.20.1","mod":"0.1.0",\
-        "protection_version":0,"protocol":"0.2.0","scratch_box":null,\
+        "protection_version":0,"protocol":"0.3.0","scratch_box":null,\
         "settings":{"backup_schedule":"daily at 04:00",\
         "forceloaded":{"minecraft:overworld":[[0,0],[1,0],[0,1]]},"random_tick_speed":3,\
         "saving":true,"tile_drops":true,"transaction_item_drops":false},"tick":1001}\

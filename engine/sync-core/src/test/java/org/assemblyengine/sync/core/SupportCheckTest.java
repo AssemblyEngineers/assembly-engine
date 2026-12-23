@@ -8,11 +8,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Failure;
 import org.assemblyengine.sync.protocol.FailureCode;
 import org.assemblyengine.sync.protocol.Info;
+import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.Place;
 import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.Progress;
@@ -35,6 +37,8 @@ class SupportCheckTest {
   // snapshot of chunk (0,0) alone cannot see.
   private static final Position WALL = at(15, 5, 5);
   private static final Position TORCH = at(16, 5, 5);
+  private static final Map<String, Mask> PREDICTED_HALF =
+      Map.of("minecraft:oak_stairs", new Mask(List.of(), List.of(), List.of(), List.of("half")));
 
   private static TransactionState run(Harness mod) {
     return run(mod, KEY);
@@ -104,6 +108,27 @@ class SupportCheckTest {
       assertTrue(
           game.supportQuestions()
               .contains(new FakeGame.SupportQuestion(TORCH, WALL, TxFixtures.DIRT)));
+    }
+  }
+
+  /// A write that differs from the cell only in a predicted property changes it, so a block that
+  /// only the old value holds fails the transaction before anything is written.
+  @Test
+  void aBlockThatLosesItsSupportByAPredictedPropertyAloneFailsTheTransaction() {
+    Content bottom = TxFixtures.stairs("north", "bottom");
+    Content top = TxFixtures.stairs("north", "top");
+    TransactionRequest request =
+        TxFixtures.request(
+            KEY, PREDICTED_HALF, List.of(List.of(TxFixtures.cell(15, 5, 5, bottom, top))));
+    var game = worldFor(request).dependsOn(TORCH, WALL, bottom);
+    try (var mod = Harness.over(game)) {
+      mod.post(request);
+
+      Failure failure = failureOf(run(mod));
+
+      assertEquals(FailureCode.SUPPORT_REMOVED, failure.code());
+      assertEquals(List.of(new Place.AtCell(TORCH)), failure.places());
+      assertEquals(List.of(), game.writes());
     }
   }
 

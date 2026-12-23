@@ -61,7 +61,7 @@ final class CellIndex {
     positions[3 * held] = at.x();
     positions[3 * held + 1] = at.y();
     positions[3 * held + 2] = at.z();
-    if (CornerMasks.isOverItself(cell)) {
+    if (RequestMasks.isOverItself(cell)) {
       overThemselves.add(cell.write().block());
     }
     expects[held] = number(cell.expect());
@@ -196,7 +196,7 @@ final class CellIndex {
 
     var reopened = new LinkedHashSet<>(overThemselves);
     reopened.removeAll(cells.overThemselves);
-    if (!RollbackRequest.follow(sent.masks(), outline.masks(), reopened)) {
+    if (!RollbackRequest.follow(sent.masks(), outline.masks(), overThemselves, reopened)) {
       return broken(rollbackReceipt, "masks are not the masks of " + of);
     }
     // The units in the order given, each with its cells in reverse order, are the cells in a
@@ -299,7 +299,7 @@ final class CellIndex {
     public void accept(Cell cell) {
       int named = seen < sequence.length ? sequence[seen] : -1;
       seen++;
-      if (CornerMasks.isOverItself(cell)) {
+      if (RequestMasks.isOverItself(cell)) {
         overThemselves.add(cell.write().block());
       }
 

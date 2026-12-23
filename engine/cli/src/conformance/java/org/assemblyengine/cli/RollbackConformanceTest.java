@@ -53,7 +53,7 @@ class RollbackConformanceTest {
       "sandbox":{"key":"sandbox-key","port":{sandbox},"sandbox":true,"sites":["{site}"]},\
       "sandbox-copy":{"key":"sandbox-copy-key","port":{sandbox},"sandbox":true,"sites":["{site}"]}}
       """;
-  private static final String INFO = "sync-protocol/info/response.json";
+  private static final String INFO = "streamed-fetch/info/response.json";
 
   @TestFactory
   Stream<DynamicTest> everyCase() throws IOException {
@@ -276,7 +276,7 @@ class RollbackConformanceTest {
 
   // The sandbox's answers to `GET /v1/info`, in the order of the requests: the body of each
   // `sandbox-info.<n>.json` from 1 up, or else the case's `sandbox-info.json`, or else the info of
-  // the sync protocol fixtures. The mod repeats the last.
+  // the streamed fetch fixtures. The mod repeats the last.
   private Reply[] infos(Path directory) throws IOException {
     var replies = new ArrayList<Reply>();
     for (int n = 1; Files.exists(directory.resolve("sandbox-info." + n + ".json")); n++) {

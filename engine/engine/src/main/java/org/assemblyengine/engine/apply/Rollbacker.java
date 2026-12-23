@@ -31,10 +31,10 @@ import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
+import org.assemblyengine.engine.receipt.RequestMasks;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.Families;
-import org.assemblyengine.engine.registry.Family;
 import org.assemblyengine.engine.sync.Servers;
 import org.assemblyengine.engine.sync.ServersFile;
 import org.assemblyengine.sync.protocol.FailureCode;
@@ -410,7 +410,7 @@ public final class Rollbacker {
         new Target(
             run.serverName(),
             server,
-            posts(blockPacks),
+            Fidelity.posts(blockPacks.families()),
             Fidelity.corners(blockPacks.families()),
             review);
     Step first = send(held, undo, target);
@@ -435,16 +435,6 @@ public final class Rollbacker {
         ? new Outcome.Refused<>(
             List.of(ServerRules.serverFinding(run.serverName(), Cause.SAME_SERVER)))
         : new Outcome.Done<>(Optional.empty());
-  }
-
-  /// The post property of each block of the families that has one, by block id.
-  private static SortedMap<String, String> posts(Families families) {
-    var posts = new TreeMap<String, String>(CodePointOrder.INSTANCE);
-    for (Family family : families.families()) {
-      family.post().ifPresent(post -> posts.put(family.block(), post.property()));
-    }
-
-    return posts;
   }
 
   /// On a live target, require the original server name. On a sandbox, check for a live review
@@ -493,6 +483,7 @@ public final class Rollbacker {
                 read.value().tick() + ServerRules.EXPIRY_TICKS,
                 target.posts(),
                 target.corners(),
+                RequestMasks.Form.of(read.value()),
                 target.extras(List.of()));
 
         yield switch (Submission.run(target.server(), prepared, store.requestBytes(prepared))) {
@@ -578,14 +569,14 @@ public final class Rollbacker {
       throws EngineIoException {
     return switch (Answers.info(run.target().server())) {
       case Outcome.Refused<Info> refused -> stopped(refused.findings());
-      case Outcome.Done<Info> read ->
-          submit(from, run, read.value().tick() + ServerRules.EXPIRY_TICKS, left);
+      case Outcome.Done<Info> read -> submit(from, run, read.value(), left);
     };
   }
 
-  /// Prepares the rollback receipt of an attempt and follows its transaction.
+  /// Prepares the rollback receipt of an attempt, for the server that answered `info`, and follows
+  /// its transaction.
   private Attempt submit(
-      Attempt.Again from, LiveRun run, long notAfterTick, List<RollbackOutcome.LeftCell> left)
+      Attempt.Again from, LiveRun run, Info info, List<RollbackOutcome.LeftCell> left)
       throws EngineIoException {
     Target target = run.target();
     ReceiptStore store = from.held().store();
@@ -593,9 +584,10 @@ public final class Rollbacker {
         store.prepareRollback(
             run.undo().applied(),
             target.name(),
-            notAfterTick,
+            info.tick() + ServerRules.EXPIRY_TICKS,
             target.posts(),
             target.corners(),
+            RequestMasks.Form.of(info),
             target.extras(left));
 
     return switch (Submission.run(target.server(), prepared, store.requestBytes(prepared))) {

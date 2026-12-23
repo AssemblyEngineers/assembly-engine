@@ -204,7 +204,23 @@ class InvalidBodiesTest {
             "a mask repeats a field",
             MASKS + "/fields",
             "[[\"Items\"],[\"Items\"]]",
-            MASKS + "/fields/1"));
+            MASKS + "/fields/1"),
+        REQUEST_BODY.replace("a mask predicts nothing", MASKS + "/predicted", "[]"),
+        REQUEST_BODY.replace(
+            "a mask predicts a property twice",
+            MASKS + "/predicted",
+            "[\"shape\",\"shape\"]",
+            MASKS + "/predicted/1"),
+        REQUEST_BODY.replace(
+            "a mask predicts what is not a name",
+            MASKS + "/predicted",
+            "[\"Shape\"]",
+            MASKS + "/predicted/0"),
+        REQUEST_BODY.replace(
+            "a mask predicts a property it keeps (R-SYNC-308)",
+            MASKS + "/predicted",
+            "[\"shape\",\"snowy\"]",
+            MASKS + "/predicted/1"));
   }
 
   private static List<Case> maskTransitions() {

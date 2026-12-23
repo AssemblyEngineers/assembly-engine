@@ -161,7 +161,7 @@ final class CleanupRun {
         retained.add(chunk);
       }
       for (Map.Entry<Position, Content> cell : before.entrySet()) {
-        if (!equality.equal(game.readCell(dimension, cell.getKey()), cell.getValue())) {
+        if (!equality.matches(game.readCell(dimension, cell.getKey()), cell.getValue())) {
           differing.add(cell.getKey());
         }
       }

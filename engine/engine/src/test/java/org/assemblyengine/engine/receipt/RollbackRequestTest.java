@@ -27,7 +27,11 @@ class RollbackRequestTest {
   }
 
   private static boolean follows(Map<String, Mask> rollback, Map<String, Mask> applied) {
-    return RollbackRequest.follow(rollback, applied, Set.of());
+    return RollbackRequest.follow(rollback, applied, Set.of(), Set.of());
+  }
+
+  private static Mask predicting(List<String> properties, String... predicted) {
+    return new Mask(properties, List.of(), List.of(), List.of(predicted));
   }
 
   @Test
@@ -59,10 +63,53 @@ class RollbackRequestTest {
             List.of());
     Set<String> reopened = Set.of("minecraft:cobblestone_wall");
 
-    assertTrue(RollbackRequest.follow(masks(WALL_WITH_TWO), masks(WALL), reopened));
-    assertFalse(RollbackRequest.follow(masks(three), masks(WALL), reopened));
+    assertTrue(RollbackRequest.follow(masks(WALL_WITH_TWO), masks(WALL), reopened, reopened));
+    assertFalse(RollbackRequest.follow(masks(three), masks(WALL), reopened, reopened));
     assertFalse(
-        RollbackRequest.follow(masks(WALL_WITH_TWO), masks(WALL), Set.of("minecraft:chest")));
+        RollbackRequest.follow(
+            masks(WALL_WITH_TWO), masks(WALL), reopened, Set.of("minecraft:chest")));
+  }
+
+  @Test
+  void acceptsPredictedPropertiesMovedOutOfTheOwnedOnesAndTwoAtMostAdded() {
+    Mask moved = predicting(List.of("east", "north", "south", "west"), "up", "shape");
+    Mask three = predicting(WALL.properties(), "up", "shape", "half");
+
+    assertTrue(follows(masks(moved), masks(WALL_WITH_POST)));
+    assertFalse(follows(masks(three), masks(WALL)));
+  }
+
+  // What a mask that predicts something owns is what the named mask owns without those: it adds
+  // nothing there and takes nothing else away.
+  @Test
+  void refusesOwnedPropertiesAddedOrTakenAwayBesideAPrediction() {
+    Mask added = predicting(List.of("east", "north", "south", "west", "waterlogged"), "up");
+    Mask taken = predicting(List.of("east", "north", "south"), "up");
+
+    assertFalse(follows(masks(added), masks(WALL)));
+    assertFalse(follows(masks(taken), masks(WALL)));
+  }
+
+  @Test
+  void putsAPredictedPropertyBackUnlessTheApplyWroteTheBlockOverItself() {
+    Map<String, Mask> applied = masks(predicting(WALL.properties(), "up"));
+    Set<String> over = Set.of("minecraft:cobblestone_wall");
+
+    assertTrue(follows(masks(WALL_WITH_POST), applied));
+    assertTrue(follows(masks(WALL_WITH_TWO), applied));
+    assertTrue(RollbackRequest.follow(masks(WALL), applied, over, Set.of()));
+    // Left out where the apply wrote the block over itself, so that `waterlogged` and `up` are two
+    // additions there.
+    assertFalse(RollbackRequest.follow(masks(WALL_WITH_TWO), applied, over, Set.of()));
+    assertFalse(follows(masks(WALL), applied));
+  }
+
+  @Test
+  void refusesAPredictionThatDropsOneOfTheNamedMask() {
+    assertFalse(
+        follows(
+            masks(predicting(WALL.properties(), "shape")),
+            masks(predicting(WALL.properties(), "up"))));
   }
 
   @Test

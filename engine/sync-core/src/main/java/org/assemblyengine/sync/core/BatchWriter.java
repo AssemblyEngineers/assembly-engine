@@ -103,13 +103,13 @@ final class BatchWriter {
     return relocate(changes);
   }
 
-  /// Records changes only where the masked comparison differs. When the block stays the same, carry
-  /// forward existing masked properties and, when both payloads exist, masked fields.
+  /// Records changes only where the cell needs a write. When the block stays the same, carry
+  /// forward existing game-owned properties and, when both payloads exist, masked fields.
   private List<CellChange> changesOf(List<Cell> unit, List<Content> current) {
     var changes = new ArrayList<CellChange>();
     for (int i = 0; i < unit.size(); i++) {
       Cell cell = unit.get(i);
-      if (!equality.equal(current.get(i), cell.write())) {
+      if (equality.needsWrite(current.get(i), cell.write())) {
         Content after = equality.carriedForward(current.get(i), cell.write());
         changes.add(new CellChange(cell.at(), current.get(i), after));
       }
@@ -241,7 +241,7 @@ final class BatchWriter {
     var found = new ArrayList<CellChange>();
     for (Map.Entry<Position, Content> reacted : pending.reacted.entrySet()) {
       Content now = game.readCell(request.dimension(), reacted.getKey());
-      if (!equality.equal(reacted.getValue(), now)) {
+      if (!equality.matches(reacted.getValue(), now)) {
         found.add(new CellChange(reacted.getKey(), reacted.getValue(), now));
       }
     }
@@ -260,7 +260,7 @@ final class BatchWriter {
         continue;
       }
       Content now = game.readCell(request.dimension(), change.at());
-      if (!equality.equal(now, change.after()) && !equality.equal(now, change.before())) {
+      if (!equality.matches(now, change.after()) && !equality.matches(now, change.before())) {
         pending.changes.set(i, new CellChange(change.at(), change.before(), now));
       }
     }

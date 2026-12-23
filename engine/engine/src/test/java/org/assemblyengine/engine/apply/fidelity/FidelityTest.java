@@ -113,7 +113,8 @@ class FidelityTest {
         List.of(new Info.Dimension("minecraft:overworld", 0, 16)),
         0,
         new Box("minecraft:overworld", new Position(0, 0, 0), new Position(15, 15, 15)),
-        settings);
+        settings,
+        Info.PROTOCOL_WITHOUT_PREDICTED);
   }
 
   private static final Content AIR = new Content.Plain("minecraft:air", Map.of());

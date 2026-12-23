@@ -39,6 +39,7 @@ import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
+import org.assemblyengine.engine.receipt.RequestMasks;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.Families;
@@ -608,7 +609,8 @@ public final class Applier {
       throws EngineIoException {
     ReceiptStore store = held.store();
     PlanReading.Request request = transaction.request();
-    Map<String, Mask> masks = Fidelity.masks(run.families(), request.cells().units());
+    Map<String, Mask> masks =
+        Fidelity.masks(run.families(), request.cells().units(), RequestMasks.Form.of(info));
     ReceiptStore.RequestBuilder builder =
         id ->
             new TransactionRequest(

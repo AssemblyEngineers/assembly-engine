@@ -97,6 +97,8 @@ class TransactionRoutesConformanceTest {
         post("transaction-invalid-key"),
         post("transaction-missing-member"),
         post("transaction-asymmetric-mask"),
+        post("transaction-predicted-accepted"),
+        post("transaction-predicted-kept"),
         new Post(
             "transaction-unauthorized",
             Before.NOTHING,

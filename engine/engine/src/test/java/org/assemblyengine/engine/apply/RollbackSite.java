@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.command.RollbackOutcome;
+import org.assemblyengine.sync.protocol.Info;
 import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.TransactionState;
 
@@ -30,12 +31,17 @@ record RollbackSite(Path site) {
 
   // A sandbox that ends the rollback receipt with the id `done`, a request of the cells given.
   ScriptedMod doneSandbox(String rollbackId, int cells) throws IOException {
+    return doneSandbox(rollbackId, cells, Info.PROTOCOL_WITHOUT_PREDICTED);
+  }
+
+  // The same sandbox with a mod of the protocol given.
+  ScriptedMod doneSandbox(String rollbackId, int cells, String protocol) throws IOException {
     var sandbox = new ScriptedMod();
     servers(sandbox, Sandbox.YES);
 
     var request = new TransactionState.Request.Recorded(ScriptedMod.LAST_POSTED);
     var done = new TransactionState(keyOf(rollbackId), request, cells, cells, new Progress.Done(2));
-    sandbox.on("GET /v1/info", info(1)).on("POST /v1/transactions", reply(202, done));
+    sandbox.on("GET /v1/info", info(1, protocol)).on("POST /v1/transactions", reply(202, done));
 
     return sandbox;
   }
@@ -58,9 +64,14 @@ record RollbackSite(Path site) {
   // A live server whose info answers tick 1728000, named `sandbox` in the servers file and not
   // marked as a sandbox.
   ScriptedMod liveMod() throws IOException {
+    return liveMod(Info.PROTOCOL_WITHOUT_PREDICTED);
+  }
+
+  // The same live server with a mod of the protocol given.
+  ScriptedMod liveMod(String protocol) throws IOException {
     var live = new ScriptedMod();
     servers(live, Sandbox.NO);
-    live.on("GET /v1/info", info(1728000));
+    live.on("GET /v1/info", info(1728000, protocol));
 
     return live;
   }

@@ -50,7 +50,7 @@ class ApplyConformanceTest {
       {"live":{"key":"live-key","port":{live},"sandbox":false,"sites":["{site}"]},\
       "sandbox":{"key":"sandbox-key","port":{sandbox},"sandbox":true,"sites":["{site}"]}}
       """;
-  private static final String INFO = "sync-protocol/info/response.json";
+  private static final String INFO = "streamed-fetch/info/response.json";
   // What a stalled server sends: an info's status line and headers and the start of its body.
   private static final String STALLED_ANSWER =
       "HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n{\"version\":";
@@ -417,8 +417,8 @@ class ApplyConformanceTest {
 
   // A mod's answers to `GET /v1/info`, in the order of the requests: the body of each
   // `<mod>-info.<n>.json` from 1 up, the last repeated, or else the case's `<mod>-info.json` with
-  // the status of its `<mod>-info.status`, 200 when it has none, or else the info of the sync
-  // protocol fixtures.
+  // the status of its `<mod>-info.status`, 200 when it has none, or else the info of the streamed
+  // fetch fixtures.
   private Reply[] info(Path directory, String mod) throws IOException {
     var replies = new ArrayList<Reply>();
     for (int n = 1; Files.exists(directory.resolve(mod + "-info." + n + ".json")); n++) {

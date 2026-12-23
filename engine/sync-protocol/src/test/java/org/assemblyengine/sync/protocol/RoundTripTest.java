@@ -3,6 +3,7 @@ package org.assemblyengine.sync.protocol;
 import static org.assemblyengine.sync.protocol.Bodies.accepted;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
@@ -102,6 +103,27 @@ class RoundTripTest {
     assertEquals(Bodies.json(Bodies.FAILED), failed.toJson());
   }
 
+  // A mask that predicts a property and the info of the earlier version are written back as they
+  // were read.
+  @Test
+  void aPredictingMaskAndTheEarlierInfoAreWrittenBackAsTheyWereRead() {
+    String predicting =
+        Bodies.REQUEST.replace(
+            "\"fields\":[[\"Items\"]],", "\"fields\":[[\"Items\"]],\"predicted\":[\"shape\"],");
+    String later = Bodies.INFO.replace("\"protocol\":\"0.2.0\"", "\"protocol\":\"0.3.0\"");
+
+    TransactionRequest request = accepted(TransactionRequest.read(Bodies.bytes(predicting)));
+    Info earlier = accepted(Info.read(Bodies.bytes(Bodies.INFO)));
+    Info info = accepted(Info.read(Bodies.bytes(later)));
+
+    assertEquals(List.of("shape"), request.masks().get("minecraft:grass_block").predicted());
+    assertArrayEquals(Bodies.bytes(predicting), request.toBytes());
+    assertFalse(earlier.takesPredicted());
+    assertArrayEquals(Bodies.bytes(Bodies.INFO), earlier.toBytes());
+    assertTrue(info.takesPredicted());
+    assertArrayEquals(Bodies.bytes(later), info.toBytes());
+  }
+
   // Members are written in code point order of their keys, whatever order a model's
   // maps were built in.
   @Test
@@ -134,7 +156,8 @@ class RoundTripTest {
             info.dimensions(),
             info.protectionVersion(),
             info.scratchBox(),
-            reversedSettings);
+            reversedSettings,
+            info.protocol());
     var reversedRegistry =
         new Registry(registry.game(), reversed(registry.mods()), reversed(registry.blocks()));
 

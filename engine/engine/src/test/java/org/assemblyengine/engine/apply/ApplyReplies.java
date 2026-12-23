@@ -105,7 +105,8 @@ final class ApplyReplies {
             List.of(dimension),
             PROTECTION_VERSION,
             ScratchBox.Absent.NONE,
-            settings);
+            settings,
+            Info.PROTOCOL_WITHOUT_PREDICTED);
     return new Reply(200, new String(info.toBytes(), StandardCharsets.UTF_8));
   }
 }

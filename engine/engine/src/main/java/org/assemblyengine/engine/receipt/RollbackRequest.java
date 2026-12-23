@@ -13,10 +13,10 @@ import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.TransactionRequest;
 
 /// Builds the request of a rollback receipt from the apply receipt it undoes and the post and
-/// corner properties of the site's block pack data: the same dimension, the apply's masks with
-/// those properties added where [#masks] says, the units in the order the apply receipt records
-/// with each unit's cells in reverse order, without the units a live rollback leaves, and each cell
-/// writing what the apply found and expecting what the apply wrote.
+/// corner properties of the site's block pack data: the same dimension, the apply's masks in the
+/// form [#masks] gives the server, the units in the order the apply receipt records with each
+/// unit's cells in reverse order, without the units a live rollback leaves, and each cell writing
+/// what the apply found and expecting what the apply wrote.
 final class RollbackRequest {
   private RollbackRequest() {}
 
@@ -26,6 +26,7 @@ final class RollbackRequest {
   /// @param order the positions of the units of `request`, counted from 0, in the order the
   ///   rollback sends them: the `rollback_order` of `applied`, or plain reverse order for a receipt
   ///   that has none
+  /// @param form the form of mask the server the request goes to reads
   record Input(
       StoredReceipt applied,
       TransactionRequest request,
@@ -33,6 +34,7 @@ final class RollbackRequest {
       long notAfterTick,
       Map<String, String> posts,
       Map<String, String> corners,
+      RequestMasks.Form form,
       Set<Position> left,
       List<Integer> order) {}
 
@@ -75,19 +77,25 @@ final class RollbackRequest {
         units);
   }
 
-  /// The masks of a rollback that sends these units: the apply's, then the post property of each
-  /// block, then the corner property of each block that no cell of the units writes over the same
-  /// block ([CornerMasks]). Nothing the apply masked is taken out.
+  /// The masks of a rollback that sends these units, in the form its server takes ([RequestMasks]).
+  /// A server that takes `predicted` is given each post and corner property there. For one that
+  /// does not, the masks are the apply's with each predicted property put back, then the post
+  /// property of each block, then the corner property of each block that no cell of the units
+  /// writes over the same block.
   ///
   /// The rollback clears the cells of a run of walls one after another, and the game settles the
   /// `up` of each neighbor of a cell it clears, so a wall the rollback has not reached yet no
-  /// longer holds the `up` the apply expected of it. The apply masks no post, since the plan tells
-  /// it, so the rollback names it in its own masks.
+  /// longer holds the `up` the apply expected of it. An apply to a server that takes no `predicted`
+  /// masks no post, since the plan tells it, so the rollback names it in its own masks.
   private static Map<String, Mask> masks(Input input, List<List<Cell>> units) {
-    Map<String, Mask> applied = input.request().masks();
+    if (input.form() == RequestMasks.Form.PREDICTING) {
+      return RequestMasks.predicting(input.request().masks(), input.corners(), input.posts());
+    }
+
+    Set<String> appliedOver = RequestMasks.overThemselves(input.request().units());
+    Set<String> sentOver = RequestMasks.overThemselves(units);
+    Map<String, Mask> applied = RequestMasks.unpredicted(input.request().masks(), appliedOver);
     Map<String, Mask> posted = withAdded(applied, input.posts());
-    Set<String> appliedOver = CornerMasks.overThemselves(input.request().units());
-    Set<String> sentOver = CornerMasks.overThemselves(units);
 
     var corners = new TreeMap<>(input.corners());
     corners.keySet().removeAll(sentOver);
@@ -102,17 +110,19 @@ final class RollbackRequest {
   }
 
   /// The masks with the property that `added` gives for a block appended to that block's mask,
-  /// unless the mask names it already. A block with no mask of the apply gets none, since the
-  /// rollback sends the apply's members and no other.
+  /// unless the mask names it already, as owned or as predicted. A block with no mask of the apply
+  /// gets none, since the rollback sends the apply's members and no other.
   static Map<String, Mask> withAdded(Map<String, Mask> masks, Map<String, String> added) {
     var named = new TreeMap<String, Mask>(CodePointOrder.INSTANCE);
     for (Map.Entry<String, Mask> entry : masks.entrySet()) {
       Mask mask = entry.getValue();
       String property = added.get(entry.getKey());
-      if (property != null && !mask.properties().contains(property)) {
+      if (property != null
+          && !mask.properties().contains(property)
+          && !mask.predicted().contains(property)) {
         var properties = new ArrayList<>(mask.properties());
         properties.add(property);
-        mask = new Mask(properties, mask.fields(), mask.transition());
+        mask = mask.withProperties(properties, mask.predicted());
       }
 
       named.put(entry.getKey(), mask);
@@ -121,38 +131,60 @@ final class RollbackRequest {
     return named;
   }
 
-  /// Whether the masks of a rollback request are those of the request it undoes, each block's mask
-  /// either the same or with properties added after its properties: one at most, and a second for a
-  /// block in `reopened`, those the apply writes over the same block and the rollback does not. A
-  /// receipt keeps no block pack data, so a reader cannot tell which block has a post or a corner,
-  /// and this is all it can hold the masks to; the properties themselves are the writer's to keep.
+  /// Whether the masks of a rollback request can be those of a rollback of the request with the
+  /// masks `applied`, which writes the blocks of `appliedOver` over themselves, where `reopened`
+  /// holds those of them that the rollback does not. A receipt keeps no block pack data, so a
+  /// reader cannot tell which block has a post or a corner, and this is all it can hold the masks
+  /// to; the properties themselves are the writer's to keep.
   static boolean follow(
-      Map<String, Mask> rollback, Map<String, Mask> applied, Set<String> reopened) {
+      Map<String, Mask> rollback,
+      Map<String, Mask> applied,
+      Set<String> appliedOver,
+      Set<String> reopened) {
     if (!rollback.keySet().equals(applied.keySet())) {
       return false;
     }
 
     for (Map.Entry<String, Mask> entry : applied.entrySet()) {
+      String block = entry.getKey();
       Mask same = entry.getValue();
-      Mask sent = rollback.get(entry.getKey());
-      if (sent == null) {
+      Mask sent = rollback.get(block);
+      if (sent == null
+          || !sent.fields().equals(same.fields())
+          || !sent.transition().equals(same.transition())) {
         return false;
       }
 
-      int size = same.properties().size();
-      int added = sent.properties().size() - size;
-      int most = reopened.contains(entry.getKey()) ? 2 : 1;
-      boolean appended =
-          added >= 0
-              && added <= most
-              && sent.properties().subList(0, size).equals(same.properties());
-      boolean rest =
-          sent.fields().equals(same.fields()) && sent.transition().equals(same.transition());
-      if (!rest || !appended) {
+      boolean properties =
+          sent.predicted().isEmpty()
+              ? appended(
+                  sent.properties(),
+                  RequestMasks.unpredicted(block, same, appliedOver).properties(),
+                  reopened.contains(block) ? 2 : 1)
+              : predictedFollows(sent, same);
+      if (!properties) {
         return false;
       }
     }
 
     return true;
+  }
+
+  /// Whether a mask that predicts something has the apply's predicted properties with two more at
+  /// most, and the apply's other properties without those.
+  private static boolean predictedFollows(Mask sent, Mask applied) {
+    List<String> owned =
+        applied.properties().stream()
+            .filter(property -> !sent.predicted().contains(property))
+            .toList();
+
+    return appended(sent.predicted(), applied.predicted(), 2) && sent.properties().equals(owned);
+  }
+
+  /// Whether `sent` is `first` followed by `most` names at most.
+  private static boolean appended(List<String> sent, List<String> first, int most) {
+    int added = sent.size() - first.size();
+
+    return added >= 0 && added <= most && sent.subList(0, first.size()).equals(first);
   }
 }
