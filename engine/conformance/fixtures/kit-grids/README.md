@@ -1,9 +1,9 @@
 # Kit grid fixtures
 
-These conformance fixtures cover the two requests with which an editor shows a kit's sections as
-grids and writes painted cells back. The format of a kit and its findings are those of the
-[kit fixtures](../kits/README.md). The engine reads and writes the file, so an editor needs no
-reader of its own and no extension has to bring one.
+These conformance fixtures cover the requests with which an editor shows a kit's sections as
+grids, writes painted cells back and shows a section as the blocks a plan would place. The format of
+a kit and its findings are those of the [kit fixtures](../kits/README.md). The engine reads and
+writes the file, so an editor needs no reader of its own and no extension has to bring one.
 
 ## Layout
 
@@ -16,17 +16,24 @@ Every directory is a case. A case is a directory holding:
 | `read.json` | Optional. The result of `ae/workspace/kit` for that text |
 | `paint.json` | Optional. The `sections` of an `ae/workspace/paint` request for that text |
 | `edits.json` | For a case with `paint.json` that is answered: the `edits` of its result |
-| `error.json` | For a case with `paint.json` that is refused: the error's `code`, `message` and `data` |
 | `painted.aekit` | For a case with `edits.json`: the text after the edits |
+| `section.json` | Optional. The params of an `ae/workspace/section` request for that text, without `text` |
+| `registry.json` | Optional, beside `section.json`. The registry dump of the retained snapshot |
+| `families.json` | Beside `registry.json`. The families of the retained snapshot's block packs, as a pack's `families.json` declares them |
+| `rows.json` | For a case with `section.json` that is answered: the `rows` of its result |
+| `error.json` | For a case with `paint.json` or `section.json` that is refused: the error's `code`, `message` and `data` |
 
-A case has `read.json`, `paint.json` or both, and with `paint.json` exactly one of `edits.json` and
-`error.json`. Every file is exact bytes, so `.gitattributes` turns off line-ending conversion for the
-directory. Positions are in UTF-32 unless `case.txt` names another encoding.
+A case has `read.json`, `paint.json`, both of them, or `section.json` alone. With `paint.json` it
+has exactly one of `edits.json` and `error.json`, and with `section.json` exactly one of `rows.json`
+and `error.json`. A case with `registry.json` is one whose retained snapshot holds that dump and
+those families, and one without it has no retained snapshot. Every file is exact bytes, so
+`.gitattributes` turns off line-ending conversion for the directory. Positions are in UTF-32 unless
+`case.txt` names another encoding.
 
-The reference check reads each case with a reader and a painter of its own, written from the rules
-below. For each painted case it also applies the edits, reads the text again and compares the kit
-with the painted one. The [serve fixtures](../serve/README.md) hold the sessions that send both
-requests.
+The reference check reads each case with a reader, a painter and a model of the states of its own,
+written from the rules below and those they cite. For each painted case it also applies the edits,
+reads the text again and compares the kit with the painted one. The
+[serve fixtures](../serve/README.md) hold the sessions that send the requests.
 
 ## The requests
 
@@ -126,6 +133,64 @@ one that names a section, that is the first such section in the order of the req
 `No letter left` is judged once every section passed the rows above it, and names the first paint
 that gets none.
 
+## Showing a section
+
+`R-GRID-15`. `ae/workspace/section` takes `{"text": <string>, "section": <string>}`, where `text` is
+the whole text of a kit, saved or not, and `section` is the name of one of its sections. Params that
+do not have the form of their
+[schema](../../../../contracts/schemas/serve-section-params.schema.json) are `-32602`
+`Invalid params`. The request reads no file and no open document. It is answered in every state in
+which the two requests above are, waits for no compile, starts none and is answered while one runs.
+
+`R-GRID-16`. The result has the form of its
+[schema](../../../../contracts/schemas/serve-section.schema.json) and holds `snapshot` and `rows`.
+`rows` has the shape of the section's grid in the kit result: the rows from the top down, each a list
+from left to right. A cell is null where the grid is empty, and otherwise holds `block` and
+`properties`. A cell painted with a role holds the role's block, and a cell painted with a brace
+holds the brace's `flat` block. No block is turned, since a kit's blocks are written for a path that
+runs east (`R-KIT-18`).
+
+`R-GRID-17`. The registry dump and the block pack families are those of the retained snapshot, the
+last binding the session keeps, and `snapshot` is its identity, as the other workspace results give
+it. A binding keeps them when its elements were lowered, which needs a stored snapshot of the site's
+dimension and a registry dump. With no retained snapshot, or with one that does not keep them,
+`snapshot` is null and each block is as the kit writes it: its id, and only the properties it
+writes.
+
+`R-GRID-18`. The section stands on an endless straight level path that runs east. A column of the
+grid places a cell across the path, south toward the right, and a row places it above or below the
+others, and the cells before and after a cell along the path hold what the cell holds. Every other
+cell is air, the cells where the grid is empty among them. Nothing of a stored world is read, and
+`at` and `bay` change nothing.
+
+`R-GRID-19`. A cell holds the state the plan would give it there: the registry dump's default state
+of the block with the written properties over it (`R-PLAN-60`), and then what the plan predicts from
+the cells around it. That is its corner (`R-NEAR-5` to `R-NEAR-8`), the sides its connection rules
+give, covered ones among them (`R-PLAN-65`, `R-PLAN-66`, `R-NEAR-1` to `R-NEAR-3`), its post
+(`R-PLAN-301` to `R-PLAN-306`) and the distance of a leaf that is not kept (`R-PLAN-200`). Every
+other property keeps its value (`R-PLAN-309`).
+
+The cells beside a cell along the path are copies of it, which settles two things. A stair's shape is
+predicted `straight`, since the stair beside it continues its run. A leaf's distance is counted from
+the logs through the leaves and never read from a neighbor's `distance`, so it is the least value the
+path gives however long it is: leaves with no log within reach across the path hold 7.
+
+`R-GRID-20`. A block that the registry dump does not list, or that the kit writes with a property or
+a value the dump does not give it, is given as the kit writes it. To the cells around it, its
+content is unknown. A side that would be predicted from it keeps its value, a corner that has to
+read it is not predicted (`R-NEAR-7`), a post that has to read it keeps its value
+(`R-PLAN-307`), a side of a wall under it that connects takes `connected` (`R-NEAR-3`), and no
+leaf's path leads through or to it.
+
+`R-GRID-21`. A kit is read as `ae/workspace/kit` reads it, with no registry. A request that cannot
+be answered gets the first of these errors that applies.
+
+| Error | Code | When | `data` |
+|---|---|---|---|
+| `Invalid params` | `-32602` | `R-GRID-15` | none |
+| `Unreadable kit` | `-32803` | The text has a finding | none |
+| `Unknown section` | `-32602` | The kit has no section of that name | `section` |
+
 ## Cases
 
 A row that asks for several variants is several directories, whose names start with the name of the
@@ -151,3 +216,12 @@ row.
 | `paint-utf16` | `R-GRID-11` | Positions after a character outside the basic plane, in UTF-16 |
 | `paint-part-named-as-section` | `R-GRID-8`, `R-GRID-11` | A part with the painted section's name keeps its text |
 | `refuse-` cases | `R-GRID-14` | Each row of the table, and each pair of neighboring rows that can meet |
+| `section-parapet` | `R-GRID-16`, `R-GRID-18`, `R-GRID-19` | Walls on a deck connect along the path and drop their posts, and an empty cell is null |
+| `section-wall-under-wall` | `R-GRID-19` | A wall under a wall takes `tall` where it is covered and `low` where it is not, and a post stays up where the sides form no line |
+| `section-beside-a-block` | `R-GRID-19` | A fence and a wall connect to the full face of a block and not to air |
+| `section-stairs` | `R-GRID-19` | Stairs that would turn a corner at a single station are straight, whatever shape the kit writes |
+| `section-leaves` | `R-GRID-18`, `R-GRID-19` | Leaves beside a log, leaves away from it, leaves with none in reach and kept leaves |
+| `section-brace` | `R-GRID-16`, `R-GRID-18` | A brace cell takes the `flat` block, and `at` and `bay` change nothing |
+| `section-unlisted` | `R-GRID-20` | A block the registry dump lacks and a state it does not give, each beside and above a wall |
+| `section-no-snapshot` | `R-GRID-17` | No retained snapshot, so each block is as written |
+| `refuse-section-` cases | `R-GRID-21` | Each row of the table of `R-GRID-21`, and each pair of neighboring rows that can meet |

@@ -1,0 +1,18 @@
+kit girder {
+  version = 1
+  roles = {}
+  legend = { b = web }
+}
+
+brace web {
+  flat = "minecraft:stone_brick_wall[waterlogged=true]"
+  gentle = "minecraft:smooth_stone"
+  diagonal = "minecraft:stone_brick_stairs[facing=east]"
+  steep = "minecraft:stone"
+}
+
+section chord {
+  bay = 3
+  at = [1, 0]
+  rows = ["bb"]
+}

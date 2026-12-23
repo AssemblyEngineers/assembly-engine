@@ -45,7 +45,10 @@ class KitGridsFixturesTest {
     Path directory = CASES.resolve(name);
     Path read = directory.resolve("read.json");
     assertTrue(
-        Files.exists(read) || Files.exists(directory.resolve("paint.json")), "a request to answer");
+        Files.exists(read)
+            || Files.exists(directory.resolve("paint.json"))
+            || Files.exists(directory.resolve("section.json")),
+        "a request to answer");
     if (!Files.exists(read)) return;
 
     JsonNode result = JSON.readTree(Files.readString(read));
@@ -83,7 +86,10 @@ class KitGridsFixturesTest {
     Path painted = directory.resolve("painted.aekit");
     assertEquals(Files.exists(edits), Files.exists(painted), "a painted text goes with edits");
     if (!Files.exists(request)) {
-      assertFalse(Files.exists(edits) || Files.exists(error), "an answer with no request");
+      assertFalse(Files.exists(edits), "an answer with no request");
+      assertTrue(
+          !Files.exists(error) || Files.exists(directory.resolve("section.json")),
+          "an answer with no request");
       return;
     }
     assertTrue(Files.exists(edits) != Files.exists(error), "one of the two answers");
@@ -119,6 +125,51 @@ class KitGridsFixturesTest {
     Language.Reading again = language().read("kit.aekit", result.getBytes(StandardCharsets.UTF_8));
     assertTrue(KitPaintReference.readable(again), "the painted text has no finding");
     assertEquals(expected.kit(), KitModel.of(again.source()), "the painted kit");
+  }
+
+  @ParameterizedTest
+  @MethodSource("cases")
+  void aSectionCaseHoldsWhatItsSectionAnswers(String name) throws IOException {
+    Path directory = CASES.resolve(name);
+    Path request = directory.resolve("section.json");
+    Path rows = directory.resolve("rows.json");
+    Path registry = directory.resolve("registry.json");
+    Path families = directory.resolve("families.json");
+    assertEquals(Files.exists(registry), Files.exists(families), "families go with a dump");
+    if (!Files.exists(request)) {
+      assertFalse(Files.exists(rows) || Files.exists(registry), "an answer with no request");
+      return;
+    }
+    Path error = directory.resolve("error.json");
+    assertTrue(Files.exists(rows) != Files.exists(error), "one of the two answers");
+
+    Optional<List<JsonNode>> dump =
+        Files.exists(registry)
+            ? Optional.of(
+                List.of(
+                    JSON.readTree(Files.readString(registry)),
+                    JSON.readTree(Files.readString(families))))
+            : Optional.empty();
+    Language.Reading reading = reading(directory);
+    JsonNode params = JSON.readTree(Files.readString(request));
+    KitSectionReference.Answer answer = KitSectionReference.answer(reading, params, dump);
+    int[] text = reading.source().text();
+    var sent = (ObjectNode) params.deepCopy();
+    sent.put("text", new String(text, 0, text.length));
+    if (answer instanceof KitSectionReference.Refused refused) {
+      assertEquals(JSON.readTree(Files.readString(error)), refused.error());
+      return;
+    }
+
+    assertValid("serve-section-params.schema.json", sent);
+    JsonNode written = JSON.readTree(Files.readString(rows));
+    ObjectNode result = JSON.createObjectNode().put("snapshot", dump.isPresent() ? "a" : null);
+    result.set("rows", written);
+    assertValid("serve-section.schema.json", result);
+    // Canonical text, since the model's numbers and a file's are held in other node types.
+    assertEquals(
+        ServeValues.canonical(((KitSectionReference.Shown) answer).rows()),
+        ServeValues.canonical(written));
   }
 
   @Test

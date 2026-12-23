@@ -1,0 +1,10 @@
+[
+  [
+    {"block": "minecraft:stone_brick_wall", "properties": {"east": "low", "north": "none", "south": "none", "up": "false", "waterlogged": "false", "west": "low"}},
+    null
+  ],
+  [
+    {"block": "minecraft:stone_brick_wall", "properties": {"east": "tall", "north": "none", "south": "low", "up": "true", "waterlogged": "false", "west": "tall"}},
+    {"block": "minecraft:stone_brick_wall", "properties": {"east": "low", "north": "low", "south": "none", "up": "true", "waterlogged": "false", "west": "low"}}
+  ]
+]

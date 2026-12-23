@@ -1,0 +1,3 @@
+Two cells of one brace in a section with a bay of 3. Each takes the brace's `flat` block, with the
+properties it writes and the sides a plan predicts, and no other band's block is read. Verifies
+`R-GRID-16` and `R-GRID-18`.

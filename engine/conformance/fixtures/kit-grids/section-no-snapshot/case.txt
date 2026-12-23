@@ -1,0 +1,2 @@
+With no retained snapshot each block is as written, with no default, side, post or shape, and a
+brace cell still takes the `flat` block. Verifies `R-GRID-17`.

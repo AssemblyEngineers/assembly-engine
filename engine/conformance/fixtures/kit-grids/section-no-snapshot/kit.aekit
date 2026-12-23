@@ -1,0 +1,24 @@
+kit plain {
+  version = 1
+  roles = {
+    wall = "minecraft:stone_brick_wall"
+    step = "minecraft:stone_brick_stairs[facing=east]"
+  }
+  legend = { w = wall s = step b = web }
+}
+
+brace web {
+  flat = "minecraft:stone_brick_wall[up=true]"
+  gentle = "minecraft:smooth_stone"
+  diagonal = "minecraft:stone_brick_stairs[facing=east]"
+  steep = "minecraft:stone"
+}
+
+section side {
+  bay = 1
+  at = [0, 0]
+  rows = [
+    "w.s",
+    "bbb"
+  ]
+}

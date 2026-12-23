@@ -1,0 +1,1 @@
+The kit has no section of the name. A role's name is no section's. Verifies `R-GRID-21`.

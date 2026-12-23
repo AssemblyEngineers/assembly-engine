@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ae serve section parameters",
+  "description": "The params object of ae/workspace/section.",
+  "type": "object",
+  "required": ["text", "section"],
+  "additionalProperties": false,
+  "properties": {
+    "text": {
+      "description": "The whole text of a kit file, saved or not.",
+      "type": "string"
+    },
+    "section": {
+      "description": "The name of a section of the kit.",
+      "type": "string"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+kit mixed {
+  version = 1
+  roles = {
+    foreign = "modded:rail[side=left]"
+    wall = "minecraft:stone_brick_wall"
+    tall_wall = "minecraft:stone_brick_wall[north=tall]"
+    dyed = "minecraft:oak_fence[color=red]"
+  }
+  legend = { u = foreign w = wall t = tall_wall f = dyed }
+}
+
+section gap {
+  bay = 1
+  at = [0, 1]
+  rows = [
+    "u....",
+    "w.utf"
+  ]
+}

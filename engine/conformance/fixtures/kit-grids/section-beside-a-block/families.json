@@ -1,0 +1,21 @@
+{
+  "minecraft:oak_fence": {
+    "mask": {"properties": ["east", "north", "south", "west"], "fields": [], "transition": []},
+    "connections": {
+      "east": {"direction": "east", "connected": "true", "unconnected": "false", "neighbors": [{"block": "minecraft:oak_fence"}, {"sturdy": "west"}]},
+      "north": {"direction": "north", "connected": "true", "unconnected": "false", "neighbors": [{"block": "minecraft:oak_fence"}, {"sturdy": "south"}]},
+      "south": {"direction": "south", "connected": "true", "unconnected": "false", "neighbors": [{"block": "minecraft:oak_fence"}, {"sturdy": "north"}]},
+      "west": {"direction": "west", "connected": "true", "unconnected": "false", "neighbors": [{"block": "minecraft:oak_fence"}, {"sturdy": "east"}]}
+    }
+  },
+  "minecraft:stone_brick_wall": {
+    "mask": {"properties": ["east", "north", "south", "west"], "fields": [], "transition": []},
+    "post": {"property": "up", "raised": "true", "lowered": "false"},
+    "connections": {
+      "east": {"direction": "east", "connected": "low", "unconnected": "none", "covered": "tall", "neighbors": [{"block": "minecraft:stone_brick_wall"}, {"sturdy": "west"}]},
+      "north": {"direction": "north", "connected": "low", "unconnected": "none", "covered": "tall", "neighbors": [{"block": "minecraft:stone_brick_wall"}, {"sturdy": "south"}]},
+      "south": {"direction": "south", "connected": "low", "unconnected": "none", "covered": "tall", "neighbors": [{"block": "minecraft:stone_brick_wall"}, {"sturdy": "north"}]},
+      "west": {"direction": "west", "connected": "low", "unconnected": "none", "covered": "tall", "neighbors": [{"block": "minecraft:stone_brick_wall"}, {"sturdy": "east"}]}
+    }
+  }
+}

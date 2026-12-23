@@ -1,0 +1,18 @@
+kit hedge {
+  version = 1
+  roles = {
+    trunk = "minecraft:oak_log"
+    leaf = "minecraft:oak_leaves"
+    clipped = "minecraft:oak_leaves[persistent=true]"
+  }
+  legend = { o = trunk l = leaf k = clipped }
+}
+
+section crown {
+  bay = 1
+  at = [0, 1]
+  rows = [
+    "k.l..l",
+    "oll.lk"
+  ]
+}

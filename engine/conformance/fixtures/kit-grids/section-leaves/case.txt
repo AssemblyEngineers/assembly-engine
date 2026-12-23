@@ -1,0 +1,3 @@
+A log with leaves beside it and above them, at 1, 2 and 3 steps, two leaves that share no path with
+the log, which hold 7 however long their run is, and two kept leaves, one of them on the log, which
+keep the default distance. Verifies `R-GRID-18` and `R-GRID-19`.

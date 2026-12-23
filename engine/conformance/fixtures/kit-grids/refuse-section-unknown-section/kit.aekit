@@ -1,0 +1,11 @@
+kit k {
+  version = 1
+  roles = { deck = "minecraft:smooth_stone" }
+  legend = { d = deck }
+}
+
+section footway {
+  bay = 1
+  at = [0, 0]
+  rows = ["dd"]
+}

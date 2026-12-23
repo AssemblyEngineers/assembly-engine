@@ -1,0 +1,15 @@
+kit edges {
+  version = 1
+  roles = {
+    fence = "minecraft:oak_fence"
+    core = "minecraft:stone"
+    wall = "minecraft:stone_brick_wall"
+  }
+  legend = { f = fence c = core w = wall }
+}
+
+section pier {
+  bay = 1
+  at = [1, 0]
+  rows = ["fcw"]
+}

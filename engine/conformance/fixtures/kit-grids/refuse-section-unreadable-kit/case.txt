@@ -1,0 +1,1 @@
+A text with a finding is no kit to show. Verifies `R-GRID-21`.

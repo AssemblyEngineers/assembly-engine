@@ -1,0 +1,9 @@
+[
+  [
+    {"block": "minecraft:stone_brick_stairs", "properties": {"facing": "east", "half": "bottom", "shape": "straight", "waterlogged": "false"}},
+    {"block": "minecraft:stone_brick_stairs", "properties": {"facing": "north", "half": "bottom", "shape": "straight", "waterlogged": "false"}},
+    {"block": "minecraft:stone_brick_stairs", "properties": {"facing": "west", "half": "bottom", "shape": "straight", "waterlogged": "false"}},
+    null,
+    {"block": "minecraft:stone_brick_stairs", "properties": {"facing": "south", "half": "top", "shape": "straight", "waterlogged": "false"}}
+  ]
+]

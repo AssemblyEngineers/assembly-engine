@@ -1,0 +1,4 @@
+Stairs facing four ways in one row. At a single station the middle stair of the first three would
+turn a corner from its neighbors, but beside it along the path stands the same stair, which continues
+its run, so it is straight. A shape the kit writes is predicted over, as in a plan, and `half` stays
+as written. Verifies `R-GRID-19`.

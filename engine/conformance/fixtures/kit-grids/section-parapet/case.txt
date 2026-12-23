@@ -1,0 +1,3 @@
+A parapet of one wall on each edge of a deck. Along the path each wall connects to itself at `low`,
+across it there is only air, and with a straight line of sides and air above, its post is down. The
+cell between the walls is empty, so it is null. Verifies `R-GRID-16`, `R-GRID-18` and `R-GRID-19`.

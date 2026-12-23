@@ -1,0 +1,12 @@
+[
+  [
+    {"block": "minecraft:stone_brick_wall", "properties": {}},
+    null,
+    {"block": "minecraft:stone_brick_stairs", "properties": {"facing": "east"}}
+  ],
+  [
+    {"block": "minecraft:stone_brick_wall", "properties": {"up": "true"}},
+    {"block": "minecraft:stone_brick_wall", "properties": {"up": "true"}},
+    {"block": "minecraft:stone_brick_wall", "properties": {"up": "true"}}
+  ]
+]

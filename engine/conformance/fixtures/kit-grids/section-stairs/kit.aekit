@@ -1,0 +1,16 @@
+kit treads {
+  version = 1
+  roles = {
+    ahead = "minecraft:stone_brick_stairs[facing=east]"
+    left = "minecraft:stone_brick_stairs[facing=north]"
+    back = "minecraft:stone_brick_stairs[facing=west,shape=inner_left]"
+    lintel = "minecraft:stone_brick_stairs[facing=south,half=top,shape=outer_right]"
+  }
+  legend = { a = ahead l = left b = back t = lintel }
+}
+
+section flight {
+  bay = 1
+  at = [0, 0]
+  rows = ["alb.t"]
+}

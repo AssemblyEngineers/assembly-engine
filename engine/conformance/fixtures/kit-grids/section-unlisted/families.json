@@ -1,0 +1,12 @@
+{
+  "minecraft:stone_brick_wall": {
+    "mask": {"properties": ["east", "north", "south", "west"], "fields": [], "transition": []},
+    "post": {"property": "up", "raised": "true", "lowered": "false"},
+    "connections": {
+      "east": {"direction": "east", "connected": "low", "unconnected": "none", "covered": "tall", "neighbors": [{"block": "minecraft:stone_brick_wall"}, {"block": "modded:rail"}]},
+      "north": {"direction": "north", "connected": "low", "unconnected": "none", "covered": "tall", "neighbors": [{"block": "minecraft:stone_brick_wall"}, {"block": "modded:rail"}]},
+      "south": {"direction": "south", "connected": "low", "unconnected": "none", "covered": "tall", "neighbors": [{"block": "minecraft:stone_brick_wall"}, {"block": "modded:rail"}]},
+      "west": {"direction": "west", "connected": "low", "unconnected": "none", "covered": "tall", "neighbors": [{"block": "minecraft:stone_brick_wall"}, {"block": "modded:rail"}]}
+    }
+  }
+}

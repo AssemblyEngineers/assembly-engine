@@ -1,0 +1,18 @@
+[
+  [
+    {"block": "minecraft:oak_leaves", "properties": {"distance": "7", "persistent": "true", "waterlogged": "false"}},
+    null,
+    {"block": "minecraft:oak_leaves", "properties": {"distance": "3", "persistent": "false", "waterlogged": "false"}},
+    null,
+    null,
+    {"block": "minecraft:oak_leaves", "properties": {"distance": "7", "persistent": "false", "waterlogged": "false"}}
+  ],
+  [
+    {"block": "minecraft:oak_log", "properties": {"axis": "y"}},
+    {"block": "minecraft:oak_leaves", "properties": {"distance": "1", "persistent": "false", "waterlogged": "false"}},
+    {"block": "minecraft:oak_leaves", "properties": {"distance": "2", "persistent": "false", "waterlogged": "false"}},
+    null,
+    {"block": "minecraft:oak_leaves", "properties": {"distance": "7", "persistent": "false", "waterlogged": "false"}},
+    {"block": "minecraft:oak_leaves", "properties": {"distance": "7", "persistent": "true", "waterlogged": "false"}}
+  ]
+]

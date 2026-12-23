@@ -1,0 +1,4 @@
+A wall on a wall, with a third beside the lower one. The lower wall's sides along the path are
+covered by the upper wall's and are `tall`; its side across to the third wall has nothing over it and
+is `low`. The upper wall and, under it, the sides along the path make lines, but the lower wall's
+third side breaks its line, so its post is up. Verifies `R-GRID-19`.

@@ -1,0 +1,14 @@
+kit walls {
+  version = 1
+  roles = { wall = "minecraft:stone_brick_wall" }
+  legend = { w = wall }
+}
+
+section stepped {
+  bay = 1
+  at = [0, 1]
+  rows = [
+    "w.",
+    "ww"
+  ]
+}

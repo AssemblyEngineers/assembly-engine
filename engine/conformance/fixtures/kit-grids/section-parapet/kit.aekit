@@ -1,0 +1,17 @@
+kit parapet {
+  version = 1
+  roles = {
+    deck = "minecraft:smooth_stone"
+    rail = "minecraft:stone_brick_wall"
+  }
+  legend = { r = rail d = deck }
+}
+
+section footway {
+  bay = 4
+  at = [1, 1]
+  rows = [
+    "r.r",
+    "ddd"
+  ]
+}

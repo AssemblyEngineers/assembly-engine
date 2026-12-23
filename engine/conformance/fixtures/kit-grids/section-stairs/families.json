@@ -1,0 +1,6 @@
+{
+  "minecraft:stone_brick_stairs": {
+    "mask": {"properties": ["shape"], "fields": [], "transition": []},
+    "corner": {"property": "shape", "facing": "facing", "half": "half", "straight": "straight", "inner_left": "inner_left", "inner_right": "inner_right", "outer_left": "outer_left", "outer_right": "outer_right"}
+  }
+}

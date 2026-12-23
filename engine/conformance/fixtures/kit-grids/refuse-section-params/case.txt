@@ -1,0 +1,1 @@
+A section name that is not a string has not the form of the params. Verifies `R-GRID-21`.

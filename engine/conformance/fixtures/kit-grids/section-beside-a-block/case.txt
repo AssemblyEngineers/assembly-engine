@@ -1,0 +1,3 @@
+A fence, a block of stone and a wall in a row. The fence and the wall each connect to the face of
+the stone and to themselves along the path, and not to the air on their other side. The wall's three
+sides make no line, so its post is up. Verifies `R-GRID-19`.

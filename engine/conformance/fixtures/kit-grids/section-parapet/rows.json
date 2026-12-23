@@ -1,0 +1,12 @@
+[
+  [
+    {"block": "minecraft:stone_brick_wall", "properties": {"east": "low", "north": "none", "south": "none", "up": "false", "waterlogged": "false", "west": "low"}},
+    null,
+    {"block": "minecraft:stone_brick_wall", "properties": {"east": "low", "north": "none", "south": "none", "up": "false", "waterlogged": "false", "west": "low"}}
+  ],
+  [
+    {"block": "minecraft:smooth_stone", "properties": {}},
+    {"block": "minecraft:smooth_stone", "properties": {}},
+    {"block": "minecraft:smooth_stone", "properties": {}}
+  ]
+]

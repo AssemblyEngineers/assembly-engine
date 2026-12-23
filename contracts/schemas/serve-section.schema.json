@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ae serve section result",
+  "description": "The result of ae/workspace/section: the state of each cell of a section's grid on a straight level path.",
+  "type": "object",
+  "required": ["snapshot", "rows"],
+  "additionalProperties": false,
+  "properties": {
+    "snapshot": {
+      "description": "The identity of the retained snapshot whose registry dump and families gave the states, or null where each block is as written.",
+      "type": ["string", "null"]
+    },
+    "rows": {
+      "description": "The rows of the grid from the top down, each from left to right. The schema does not state that they have one width.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "anyOf": [{"$ref": "#/$defs/block"}, {"type": "null"}]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "block": {
+      "type": "object",
+      "required": ["block", "properties"],
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$"
+        },
+        "properties": {
+          "type": "object",
+          "additionalProperties": {"type": "string"}
+        }
+      }
+    }
+  }
+}
