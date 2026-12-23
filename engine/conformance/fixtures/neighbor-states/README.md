@@ -203,9 +203,11 @@ receipts already hold:
 - A live rollback reads the world and judges it under the receipt's masks. With a receipt that lists
   no shape for a stair, one made on a server of 0.2.0 by writing that block over itself, it takes a
   stair that the game reshaped for one that someone changed and leaves it, on a server of 0.3.0 too.
-- A receipt made on a server of 0.3.0 and rolled back live on one of 0.2.0 can fail with
-  `EXPECTATION_FAILED`: the reading ignores a shape that the request then compares. Nothing wrong is
-  written.
+- A receipt made on a server of 0.3.0 and rolled back live on one of 0.2.0 can fail at a stair with
+  `EXPECTATION_FAILED`: the reading ignores a shape that the request then compares. The failed
+  request can leave some stairs turned back, those that the game reshaped while the mod was
+  restoring them. Every retry then leaves those as they are and fails at the same place. The way out
+  is to update that server's mod to 0.3.0 and run the rollback again.
 
 ## The vanilla pack
 
