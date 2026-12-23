@@ -65,11 +65,14 @@ public final class KitSections {
     Map<Position, BlockState> shown = recipe == null ? written : recipe.endless(written);
 
     var rows = new ArrayList<JsonValue>();
+    // The cells of one state share one object. A reply is measured only once it is built, and a
+    // large grid of a state with many properties does not fit in memory as a copy for each cell.
+    var states = new LinkedHashMap<BlockState, JsonValue>();
     for (int row = 0; row < section.height(); row++) {
       var cells = new ArrayList<JsonValue>();
       for (int column = 0; column < section.width(); column++) {
         BlockState block = shown.get(across(section, column, row));
-        cells.add(block == null ? JsonNull.NULL : json(block));
+        cells.add(block == null ? JsonNull.NULL : states.computeIfAbsent(block, KitSections::json));
       }
       rows.add(new JsonArray(List.copyOf(cells)));
     }
