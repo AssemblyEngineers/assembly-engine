@@ -113,6 +113,36 @@ class SolveJobTest {
         SolveJob.summary(new Nested("deep")));
   }
 
+  @Test
+  void aTextThatIsNotUnicodeFailsTheJob() {
+    String half = "half " + (char) 0xD83D;
+    var stops = List.of(new Stop(half, CELL));
+    var file = List.of(new DataFile("a", ByteBuffer.allocate(0)));
+    List<Outcome> solved =
+        List.of(
+            new Solution(SOLVED, ByteBuffer.allocate(0), half, List.of()),
+            new Solution(SOLVED, ByteBuffer.allocate(0), "", stops),
+            new Stopped(half, List.of()),
+            new Stopped("", stops));
+    var failed =
+        new JobEnd.Failed(
+            "java.lang.IllegalArgumentException: a text of the report is not valid Unicode");
+
+    for (Outcome outcome : solved) {
+      assertEquals(failed, run((problem, job) -> outcome, List.of(SOLVED)));
+    }
+    assertEquals(
+        failed, survey((problem, job) -> new SurveyProposal(file, List.of(), half, List.of())));
+    assertEquals(failed, survey((problem, job) -> new SurveyProposal(file, List.of(), "", stops)));
+    assertEquals(failed, survey((problem, job) -> new Stopped("", stops)));
+    // A pair is one character, which both can hold.
+    var whole = new Stopped("😀", List.of(new Stop("😀", CELL)));
+    assertInstanceOf(JobEnd.Stopped.class, run((problem, job) -> whole, List.of()));
+    assertEquals(
+        "java.lang.IllegalStateException: its message is not valid Unicode",
+        SolveJob.summary(new IllegalStateException(half)));
+  }
+
   /// A throwable whose binary name differs from its canonical name.
   static final class Nested extends RuntimeException {
     private static final long serialVersionUID = 1L;

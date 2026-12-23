@@ -1,5 +1,6 @@
 package org.assemblyengine.authoring;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.OptionalLong;
 import java.util.concurrent.Callable;
@@ -7,6 +8,7 @@ import org.assemblyengine.authoring.api.Job;
 import org.assemblyengine.authoring.api.Outcome;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.SurveyOutcome;
 import org.assemblyengine.authoring.api.SurveyProblem;
 import org.assemblyengine.extension.api.Name;
@@ -65,7 +67,8 @@ public final class SolveJob {
     return switch (called) {
       case Calls.Called.Threw<Outcome>(Throwable thrown) -> new JobEnd.Failed(summary(thrown));
       case Calls.Called.GaveNull<Outcome> _ -> new JobEnd.Failed(NO_OUTCOME);
-      case Calls.Called.Gave<Outcome>(Outcome outcome) -> checked(outcome, element, dataFiles);
+      case Calls.Called.Gave<Outcome>(Outcome outcome) ->
+          reportable(checked(outcome, element, dataFiles));
     };
   }
 
@@ -81,7 +84,8 @@ public final class SolveJob {
       case Calls.Called.Threw<SurveyOutcome>(Throwable thrown) ->
           new JobEnd.Failed(summary(thrown));
       case Calls.Called.GaveNull<SurveyOutcome> _ -> new JobEnd.Failed(NO_SURVEY_OUTCOME);
-      case Calls.Called.Gave<SurveyOutcome>(SurveyOutcome outcome) -> JobEnd.ofSurvey(outcome);
+      case Calls.Called.Gave<SurveyOutcome>(SurveyOutcome outcome) ->
+          reportable(JobEnd.ofSurvey(outcome));
     };
   }
 
@@ -115,12 +119,39 @@ public final class SolveJob {
     return JobEnd.of(outcome);
   }
 
-  /// The binary class name of a throwable, followed by `: ` and its message when it has one.
+  /// The end as it is, or a failure when its summary or the text of a stop cannot be written: the
+  /// job's report is JSON, and the message that carried such a text would end the worker.
+  private static JobEnd reportable(JobEnd end) {
+    boolean written =
+        switch (end) {
+          case JobEnd.Done(var solution) -> written(solution.summary(), solution.stops());
+          case JobEnd.Proposed(var proposal) -> written(proposal.summary(), proposal.stops());
+          case JobEnd.Stopped(var outcome) -> written(outcome.summary(), outcome.stops());
+          case JobEnd.Failed _, JobEnd.Ended _ -> true;
+        };
+    return written
+        ? end
+        : new JobEnd.Failed(
+            IllegalArgumentException.class.getName()
+                + ": a text of the report is not valid Unicode");
+  }
+
+  private static boolean written(String summary, List<Stop> stops) {
+    return unicode(summary) && stops.stream().allMatch(stop -> unicode(stop.reason()));
+  }
+
+  /// Whether a text has no half of a surrogate pair, which UTF-8 cannot write.
+  private static boolean unicode(String text) {
+    return StandardCharsets.UTF_8.newEncoder().canEncode(text);
+  }
+
+  /// The binary class name of a throwable, followed by `: ` and its message when it has one. A
+  /// message that cannot be written is said to be so.
   static String summary(Throwable thrown) {
+    String name = thrown.getClass().getName();
     String message = thrown.getMessage();
-    return message == null
-        ? thrown.getClass().getName()
-        : thrown.getClass().getName() + ": " + message;
+    if (message == null) return name;
+    return name + ": " + (unicode(message) ? message : "its message is not valid Unicode");
   }
 
   /// Gives a progress while the callback runs and before the cancel is taken.
