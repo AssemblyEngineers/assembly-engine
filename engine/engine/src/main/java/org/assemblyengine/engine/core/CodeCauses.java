@@ -450,6 +450,7 @@ final class CodeCauses {
         Cause.UNREAD_CELLS,
         Cause.WRONG_PLAN);
     define(definitions, Code.APPLY_RECONCILE, Cause.NOT_ENDED, Cause.NOT_EXPIRED, Cause.WRONG_PLAN);
+    define(definitions, Code.APPLY_NOT_PUT_BACK, Cause.CHANGED);
   }
 
   /// The renderer and scene store use the plan, view and assets to produce an inspection.

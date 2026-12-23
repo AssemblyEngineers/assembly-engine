@@ -1,0 +1,1 @@
+The same refusal of an apply that left 20 cells, as a JSON event stream: the AE6019 finding lists the lowest 16 and counts the other 4 in cells_omitted (R-ROLLBACK-216, R-APPLY-30).

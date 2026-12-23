@@ -1,0 +1,1 @@
+The rollback fails after it wrote 64 cells and the mod could not put two of them back: the store is the receipt fixture rollback-failed-not-put-back, and the finding AE6007 is followed by AE6019, placed at the rollback receipt, with a left line for each cell (R-ROLLBACK-215, R-APPLY-30).

@@ -1,0 +1,1 @@
+The case reconciled-not-put-back as a JSON event stream: the run is refused with the AE6019 finding of the receipt it settled (R-APPLY-29).

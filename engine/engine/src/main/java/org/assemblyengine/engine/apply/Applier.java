@@ -247,6 +247,11 @@ public final class Applier {
       if (!(reconciled instanceof Outcome.Done<Reconciler.Settled>(var done))) {
         return refused(reconciled);
       }
+      // Cells of an earlier transaction are still in the world, so the user decides about them
+      // before anything more is sent. The receipt is settled, and the next apply goes on.
+      if (!done.notPutBack().isEmpty()) {
+        return new ApplyOutcome.Refused(done.notPutBack());
+      }
 
       Info latest = done.infos().getOrDefault(run.targetName(), info);
       return stages(run, latest, new Held(Optional.of(lock), store, done.receipts()));

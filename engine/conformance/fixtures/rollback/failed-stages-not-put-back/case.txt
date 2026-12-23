@@ -1,0 +1,1 @@
+The case failed-stages with the door's rollback failing after it wrote both cells and put one back: the floor's stage is rolled_back, and the door's AE6007 is followed by its own AE6019 (R-ROLLBACK-215). The store is the receipt fixture staged-rollback-second-not-put-back.

@@ -1,0 +1,4 @@
+AE6007 expectation_failed at receipts/r-000000000002: The transaction failed: expectation_failed.
+AE6019 changed at receipts/r-000000000002: The failed receipt r-000000000002 left cells that could not be put back: changed.
+left: 1 0 12 changed
+left: 2 0 12 changed

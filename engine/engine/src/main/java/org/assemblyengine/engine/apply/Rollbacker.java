@@ -16,6 +16,7 @@ import java.util.function.Consumer;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.apply.fidelity.Fidelity;
 import org.assemblyengine.engine.apply.server.Answers;
+import org.assemblyengine.engine.apply.server.NotPutBack;
 import org.assemblyengine.engine.apply.server.ServerRules;
 import org.assemblyengine.engine.apply.server.Submission;
 import org.assemblyengine.engine.command.RollbackOutcome;
@@ -199,7 +200,7 @@ public final class Rollbacker {
       if (stages.isEmpty()) {
         // No stage is left to undo, so the named receipt is refused for what it is, as a rollback
         // without `--stage` would. It is not `done`, so a cause holds.
-        return new RollbackOutcome.Declined(run.receiptId(), declined(held, applied).orElseThrow());
+        return refusal(applied, declined(held, applied).orElseThrow());
       }
       applied = stages.getFirst();
       rest = stages.subList(1, stages.size());
@@ -273,7 +274,7 @@ public final class Rollbacker {
     String id = applied.id();
     Optional<RollbackOutcome.Reason> declined = declined(held, applied);
     if (declined.isPresent()) {
-      return new Check.Stop(new RollbackOutcome.Declined(id, declined.get()));
+      return new Check.Stop(refusal(applied, declined.get()));
     }
 
     Cells cells = cells(held.store(), applied);
@@ -303,6 +304,17 @@ public final class Rollbacker {
           new Check.Stop(new RollbackOutcome.Declined(id, RollbackOutcome.Reason.TOUCHED));
       case Reading.Accepted<IndexView> index -> new Check.Clear(cells, index.value().accepted(id));
     };
+  }
+
+  /// Declines the receipt for what it is. One that is not done can be an apply that failed and left
+  /// cells, which the refusal then names.
+  private static RollbackOutcome.Declined refusal(
+      StoredReceipt receipt, RollbackOutcome.Reason reason) {
+    Optional<Finding> notPutBack =
+        reason == RollbackOutcome.Reason.NOT_DONE
+            ? NotPutBack.finding(receipt.id(), receipt.status())
+            : Optional.empty();
+    return new RollbackOutcome.Declined(receipt.id(), reason, receipt.id(), notPutBack);
   }
 
   /// A done rollback blocks a second undo even if the original still says `done`. The reader

@@ -119,6 +119,7 @@ class LibraryFindingsTest {
           Code.APPLY_ANSWER,
           Code.APPLY_REFUSED,
           Code.APPLY_FAILED,
+          Code.APPLY_NOT_PUT_BACK,
           Code.APPLY_RECEIPTS,
           Code.ROLLBACK_RECEIPT,
           Code.CHECK_BUILD,

@@ -318,6 +318,17 @@ class RollbackComparisonTest {
     }
   }
 
+  /// A server's clients have no apply or rollback to run, and this comparison must not pass off a
+  /// rollback that failed, with cells it could not put back, as a restoration to look at.
+  @Test
+  void comparesNothingForAFailedRollbackThatLeftCells() throws IOException {
+    copyReceipts("rollback-failed-not-put-back");
+    Receipt receipt = claim(ROLLBACK, APPLY);
+    String snapshot = save(tile(OVERWORLD, 0, FINISHED, AIR));
+
+    assertEquals(new Unavailable(Reason.RECEIPTS), compare(PLAN, SERVER, snapshot, receipt));
+  }
+
   @Test
   void requiresTheNamedApplyToBeRolledBack() throws IOException {
     copyReceipts("rollback-interrupted-unmerged");

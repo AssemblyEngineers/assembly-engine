@@ -1,0 +1,4 @@
+rolled back: receipts/r-000000000003
+AE6007 durability_stalled at receipts/r-000000000004: The transaction failed: durability_stalled.
+AE6019 changed at receipts/r-000000000004: The failed receipt r-000000000004 left cells that could not be put back: changed.
+left: 3 0 1 changed

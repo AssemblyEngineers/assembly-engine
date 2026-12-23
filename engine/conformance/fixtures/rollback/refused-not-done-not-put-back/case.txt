@@ -1,0 +1,1 @@
+Naming an apply that failed and left two cells is AE6009 not_done, followed by that receipt's AE6019 (R-ROLLBACK-216, R-APPLY-30).

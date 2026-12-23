@@ -107,6 +107,8 @@ public enum Code {
   ROLLBACK_GATE("AE6016", "The live rollback of {name} is refused: {cause}."),
   SYNC_STREAM("AE6017", "The stream of the server did not finish as asked: {cause}."),
   SYNC_PROTOCOL("AE6018", "The sync mod does not speak the protocol of this engine: {cause}."),
+  APPLY_NOT_PUT_BACK(
+      "AE6019", "The failed receipt {name} left cells that could not be put back: {cause}."),
 
   // Rendering views of a plan, the inspection record of a render, and scene requests (AE7xxx).
   RENDER_VIEW("AE7001", "The view {name} cannot be rendered: {cause}."),

@@ -21,7 +21,9 @@ import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.command.ScenePruned;
 import org.assemblyengine.engine.command.ServerInfo;
 import org.assemblyengine.engine.command.Verification;
+import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCells;
 
 /// Writes a command's events in the rendering the command line chose. With `--json`, standard
 /// output carries only canonical JSON event lines. Otherwise findings print as finding lines on
@@ -216,8 +218,27 @@ final class EventSink {
     findings.forEach(this::finding);
   }
 
+  /// Draws a finding as its line, and after it the cells the user has to act on.
   private void finding(Finding finding) {
     out.print(Lines.finding(finding) + "\n");
+    if (finding.code() == Code.APPLY_NOT_PUT_BACK) {
+      notPutBack(finding);
+    }
+  }
+
+  /// Text output leaves a finding's cells out, but these are the ones the user has to go and set
+  /// right, so they are listed as the cells a rollback left are.
+  private void notPutBack(Finding finding) {
+    for (FindingCells.Cell at : finding.cells().listed()) {
+      left(at.x(), at.y(), at.z(), finding.cause().text());
+    }
+    if (finding.cells().omitted() > 0) {
+      out.print("cells omitted: " + finding.cells().omitted() + "\n");
+    }
+  }
+
+  private void left(long x, long y, long z, String cause) {
+    out.print("left: " + x + " " + y + " " + z + " " + cause + "\n");
   }
 
   /// Draws the review set of a run that solves every pending element: a line for each job in solve
@@ -336,8 +357,7 @@ final class EventSink {
   private void rolledBack(String path, List<RollbackOutcome.LeftCell> left) {
     out.print("rolled back: " + path + "\n");
     for (RollbackOutcome.LeftCell cell : left) {
-      out.print(
-          "left: " + cell.x() + " " + cell.y() + " " + cell.z() + " " + cell.cause().text() + "\n");
+      left(cell.x(), cell.y(), cell.z(), cell.cause().text());
     }
   }
 

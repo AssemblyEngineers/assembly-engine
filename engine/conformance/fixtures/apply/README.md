@@ -126,6 +126,26 @@ staged plan, and a dry run that passes prints
 A refusal prints one finding line for each finding. A finding about a receipt is placed at the receipt's directory, whatever state the receipt is left
 in.
 
+## Cells that could not be put back
+
+A transaction that ends `failed` lists in `skipped` the cells the mod could not put back
+(`R-SYNC-70`).
+
+`R-APPLY-28`. When a transaction of an apply ends `failed` and its `skipped` is not empty, the
+`AE6007` finding is followed directly by one `AE6019` `changed` finding, placed at the same receipt
+directory and named by the receipt id. Each stage of a staged plan gives its own. When `skipped`
+is empty there is no `AE6019` finding, and the output is the same as without this rule.
+
+`R-APPLY-29`. An apply whose lookup of a `prepared` receipt gives `failed` with a `skipped` that is
+not empty records the receipt as `failed`, as `R-RCPT-22` requires, and is then refused with the
+`AE6019` finding of that receipt, before it sends a protection list or a transaction. A later apply
+does not give the finding again. A dry run settles no receipt, so it gives none.
+
+`R-APPLY-30`. The `cells` of an `AE6019` finding are the lowest 16 cells of `skipped` by y, then z,
+then x, and `cells_omitted` counts the rest when there are more. Without `--json`, the finding line
+is followed by one line `left: <x> <y> <z> changed` for each of those cells, and then by
+`cells omitted: <n>` when `<n>` cells are not listed.
+
 ## Cases
 
 | Case | What it shows |
@@ -142,6 +162,9 @@ in.
 | `refused-stale-version` | A sandbox that refuses the list with 409 `stale_version` (`R-SYNC-113`), as one whose list another client changed since its info would, is `AE6001` `stale_version`, with no receipt prepared and no transaction sent |
 | `applied-json` | The same apply as a JSON event stream, with `--server` before `--servers` (`R-APPLY-10`) |
 | `failed-transaction` | The transaction fails with `expectation_failed`: the receipt is the receipt fixture `failed` and the finding `AE6007` is placed at it |
+| `failed-not-put-back` | The transaction fails and the mod could not put two cells back: `AE6007`, then `AE6019` with a `left` line for each cell; the receipt is the receipt fixture `failed-not-put-back` (`R-APPLY-28`, `R-APPLY-30`) |
+| `failed-not-put-back-json` | The same apply as a JSON event stream, the two cells in the finding's `cells` (`R-APPLY-28`, `R-APPLY-30`) |
+| `failed-not-put-back-capped` | The mod could not put 20 cells back: 16 `left` lines and `cells omitted: 4`; the receipt is the receipt fixture `failed-not-put-back-capped` (`R-APPLY-30`) |
 | `failed-fence-line` | The fence line of the plan directory fixture `fence-line`, whose site locks a block pack, sends the mask of its one family (`R-RCPT-83`, `R-RCPT-84`), and its transaction fails as `failed-transaction`'s does: the receipt is the receipt fixture `failed-fence-line` |
 | `refused-request-expired` | A refusal that reserves no key fails the receipt with no result, the receipt fixture `refused`, with the finding `AE6006` |
 | `refused-key-used` | A 409 `key_used`, a key another site sent first, fails the receipt with no result in the same way (`R-RCPT-26`), with the finding `AE6006` |
@@ -156,6 +179,8 @@ in.
 | `applied-staged` | The plan directory fixture `staged-door-and-floor`, made with `--stage 2`, is sent one stage to a transaction: the checks of the whole plan once, the door's receipt with `stage` 0, a second `GET /v1/info` for the floor's request, which expires 600 ticks after the tick it answers, and the floor's receipt with `stage` 1, each merged into the index as soon as it is `done` (`R-RCPT-161`, `R-RCPT-162`, `R-RCPT-163`, `R-RCPT-165`, `R-RCPT-169`, `R-RCPT-170`); the receipts are the receipt fixture `applied-staged` |
 | `applied-staged-json` | The same apply as a JSON event stream: `started`, a `stage_finished` for each stage, and `finished` (`R-RCPT-165`) |
 | `failed-staged` | The floor's transaction fails with `expectation_failed`: the door's stage is applied and merged, the floor's receipt is failed, no further request is made and the finding `AE6007` is placed at it (`R-RCPT-165`); the receipts are the receipt fixture `staged-failed` |
+| `failed-staged-not-put-back` | The floor's transaction fails with `durability_stalled` and its cell is not put back: the floor's `AE6007` is followed by its `AE6019`; the receipts are the receipt fixture `staged-failed-not-put-back` (`R-APPLY-28`) |
+| `failed-staged-not-put-back-json` | The same apply as a JSON event stream, after the door's `stage_finished` (`R-APPLY-28`) |
 | `staged-sandbox-after-live-failed` | The staged plan of `applied-staged-live`, whose every stage is applied on the live server, applied to the sandbox: it is not refused as `applied`, the sandbox's run starts at its first stage, the door's stage is applied and merged over the live server's records, the floor's transaction fails with `expectation_failed`, and no further request is made (`R-RCPT-165`, `R-RCPT-166`, `R-RCPT-204`); the receipts are the receipt fixture `staged-sandbox-after-live` and the index the index fixture `merged-staged-sandbox-after-live` |
 | `applied-staged-resumed` | An apply after `failed-staged` starts at the floor, the first stage that is not applied, and sends a new receipt with a new key and no request for the door (`R-RCPT-165`, `R-RCPT-166`, `R-RCPT-170`); the receipts are the receipt fixture `staged-resumed` |
 | `refused-stage-order` | The door's receipt rolled back while the floor's is `done` is `AE5002` `stage_order` (`R-RCPT-167`), after the infos and before the registry request, with no receipt written |
@@ -233,6 +258,8 @@ in.
 | `reconciled-done` | A receipt of the starting store left `prepared` by an answer cut off is reconciled first: the sandbox, the server the receipt names, receives one more info and the lookup, which gives the receipt's state `done`, so the receipt is done and merged, and the request is never sent again. The plan is then applied as `r-000000000002`, leaving the receipt fixture `applied-twice` and the index fixture `merged-twice` (`R-RCPT-67`, `R-RCPT-68`, `R-INDEX-67`) |
 | `reconciled-merge` | A receipt of the starting store `done` without `index`, the receipt fixture `applied-not-merged`, is merged with no request sent for it, then the plan is applied as in `reconciled-done` (`R-INDEX-67`) |
 | `reconciled-failed` | The lookup gives the receipt's state `failed`: the receipt is the receipt fixture `failed` and is not merged. The plan is then refused at step 4 by a protection of the case's `site/`, so the store shows only what reconciliation did (`R-RCPT-22`) |
+| `reconciled-not-put-back` | The lookup gives the receipt's state `failed` with two cells the mod could not put back: the receipt is the receipt fixture `failed-not-put-back`, and the apply is refused with its `AE6019` alone before it sends anything more (`R-APPLY-29`, `R-APPLY-30`) |
+| `reconciled-not-put-back-json` | The same refusal as a JSON event stream (`R-APPLY-29`) |
 | `reconciled-another-request` | The lookup gives another request's state: the receipt is failed with no result, the receipt fixture `refused`, and the plan is refused at step 4 in the same way (`R-RCPT-72`) |
 | `reconciled-expired` | An info whose `tick` is past the request's `not_after_tick` and a lookup answered 404 `transaction_unknown`: the receipt is failed with no result, the receipt fixture `refused`, and the plan is refused at step 4 in the same way (`R-RCPT-27`) |
 | `reconciled-rollback` | A rollback a stop interrupted, the receipt fixture `rollback-interrupted` over the index fixture `merged`, is completed with no request sent: the receipt it names is `rolled_back` and the index is unmerged, leaving the receipt fixture `rolled-back` and the index fixture `unmerged`, and the plan is refused at step 4 in the same way (`R-RCPT-80`, `R-INDEX-68`) |
