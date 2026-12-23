@@ -24,7 +24,7 @@ A case is a directory holding:
 | `site.base` | The plan directory fixture case the site starts from, without its `.ae/plans/`; absent when it is `one-box` |
 | `site/` | Files laid over that site, such as an `ae.lock`; absent when there are none |
 | `site.plans` | The plan directory fixture cases whose `.ae/plans/` the site keeps, one to a line, so that reconciliation can merge a done apply; absent when the site holds no plan |
-| `sandbox-info.json` | The body of the sandbox's answer to `GET /v1/info`; absent when the answer is the `info` case of the sync protocol fixtures |
+| `sandbox-info.json` | The body of the sandbox's answer to `GET /v1/info`; absent when the answer is the `info` case of the streamed fetch fixtures, a mod of protocol 0.2.0 |
 | `sandbox-info.<n>.json` | The body of the sandbox's answer to the nth `GET /v1/info` of the run, for n from 1 and the last repeated, instead of `sandbox-info.json`, for a run that asks for the info more than once; absent otherwise |
 | `sandbox-lookup.<id>.json` | The body of the sandbox's answer to the lookup of the receipt `<id>` of the store `receipts.base` names, which reconciliation sends (`R-RCPT-68`); absent when the sandbox gets no such lookup |
 | `sandbox-lookup.<id>.status` | The status of that answer; absent when it is 200 |
@@ -57,8 +57,8 @@ neither of which checks a key, and runs every case in a copy of the site with th
 - the `index/` of the case's `index.base`.
 
 The mod the command line's `--server` reaches, the live mod for `live` and `live-copy` and the
-sandbox mod for any other, answers `GET /v1/info` with the `info` case of the sync protocol fixtures
-unless the case gives its own. For each rollback receipt that `receipts.from` holds and
+sandbox mod for any other, answers `GET /v1/info` with the `info` case of the streamed fetch
+fixtures unless the case gives its own. For each rollback receipt that `receipts.from` holds and
 `receipts.base` does not and that has a `result`, that mod answers `POST /v1/transactions`, in the
 order of the receipt ids, with 202 and the transaction `queued` with nothing written, and a lookup
 of the transaction with that result. It answers `GET /v1/snapshot` with the case's
@@ -102,10 +102,11 @@ rollback leaves the settled store and index. For a completed rollback, the new r
 `index.after` fingerprints the manifest after the unmerge and the named receipt is
 `rolled_back`.
 
-Compare the request's expiry with the selected server's info plus 600 ticks. Its masks
-include the post property declared by each applicable family (`R-ROLLBACK-160`), and the corner
-property of a family that the rollback writes over no block of its own, though the apply's mask
-left it out (`R-NEAR-17`). A pack
+Compare the request's expiry with the selected server's info plus 600 ticks. Its masks take the
+form of that server's protocol (`R-NEAR-19`). For a server of 0.2.0 they include the post property
+declared by each applicable family (`R-ROLLBACK-160`), and the corner property of a family that the
+rollback writes over no block of its own, though the apply's mask left it out (`R-NEAR-17`). For a
+server of 0.3.0 both properties of each family are listed under `predicted` (`R-NEAR-18`). A pack
 read refusal precedes the sandbox's first request (`R-ROLLBACK-161`). A submission
 refused under `R-SYNC-31` or with `key_used` leaves a failed receipt. A refusal such as
 `refused-fault` leaves it prepared (`R-ROLLBACK-14`).
@@ -116,8 +117,9 @@ previous stage. For a live rollback, derive the decision from the case's site
 (`R-ROLLBACK-202`, `R-ROLLBACK-203`) and compare `live-snapshot` cells under the apply's
 masks with the post properties added. A corner property that the request adds for the cells
 it then sends plays no part in which cells changed (`R-NEAR-17`), so a stair whose shape differs
-from what an apply without that mask wrote is changed. The changed cells and `support_removed`
-failures determine `left`.
+from what an apply without that mask wrote is changed, on a server of either protocol. A property
+the apply's masks list under `predicted` is no difference here (`R-NEAR-18`). The changed cells and
+`support_removed` failures determine `left`.
 Use the info taken after the reads for expiry and compare the recorded review bytes
 with `review.json`.
 
@@ -203,6 +205,8 @@ with `review.json`.
 | `live-rolled-back` | `R-ROLLBACK-12`, `R-ROLLBACK-203`, `R-ROLLBACK-204`, `R-ROLLBACK-207`, `R-ROLLBACK-210`, `R-ROLLBACK-212` | The live apply of `adopt-partly-in-place` rolled back on its server, with no file of the plan in the site but the render the record names: every cell holds what the apply wrote, so nothing is left, and the store is the receipt fixture `live-rolled-back` |
 | `live-rolled-back-post` | `R-ROLLBACK-160`, `R-ROLLBACK-207`, `R-ROLLBACK-212` | A wall whose post `up` the game settled since the apply is no changed cell, since the rollback judges a cell under its own masks, which add the post: nothing is left and the cell goes back; the store is the receipt fixture `live-rolled-back-vanilla-walls-unset` |
 | `live-rolled-back-turned-stairs` | `R-NEAR-17`, `R-ROLLBACK-160`, `R-ROLLBACK-207`, `R-ROLLBACK-212` | The live apply of `turned-stairs` with stone where the turned stair stood: that cell is left, the two stairs of the corner go back, and the rollback's mask for the stair lists `shape`, which the apply's does not, since neither cell it sends writes a block over the same block. The store is the receipt fixture `live-rolled-back-turned-stairs` |
+| `rolled-back-turned-stairs-old-receipt` | `R-NEAR-19`, `R-ROLLBACK-160` | The receipt of `applied-turned-stairs`, an apply to a mod of 0.2.0, rolled back on a sandbox of 0.3.0: the rollback's masks list the stair's `shape` and the wall's `up` under `predicted`; the store is the receipt fixture `rolled-back-turned-stairs-old-receipt` |
+| `rolled-back-turned-stairs-old-server` | `R-NEAR-19`, `R-ROLLBACK-160` | The receipt of `applied-turned-stairs-predicted`, an apply to a mod of 0.3.0, rolled back on a sandbox of 0.2.0: the rollback's masks hold no `predicted`, list the wall's `up` under `properties` and list the stair's `shape` nowhere; the store is the receipt fixture `rolled-back-turned-stairs-old-server` |
 | `live-rolled-back-left-json` | `R-ROLLBACK-18`, `R-ROLLBACK-207`, `R-ROLLBACK-208` | A player changed one cell: it stays, the others go back, and `finished` holds `left` and counts the two cells sent; the store is the receipt fixture `live-rolled-back-left` |
 | `live-rolled-back-all-left` | `R-ROLLBACK-209`, `R-ROLLBACK-213` | A player changed every cell: the rollback receipt has no request and no submission is sent, the apply receipt is still rolled back and unmerged, and each cell has a line; the store is the receipt fixture `live-rolled-back-all-left` |
 | `live-rolled-back-support` | `R-ROLLBACK-13`, `R-ROLLBACK-208`, `R-ROLLBACK-211` | The mod fails the first receipt with `support_removed`, naming a torch beside a cell of the request: the next receipt leaves that cell, cause `support`, and is done; the store is the receipt fixture `live-rolled-back-support` |

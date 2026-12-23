@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: Assembly sync protocol
-  version: 0.2.0
+  version: 0.3.0
   summary: The HTTP protocol between Assembly Engine and the sync mod.
   description: |
     The sync mod serves this protocol on a Minecraft server. The engine fetches registry dumps
@@ -20,6 +20,16 @@ info:
     - A position is `[x, y, z]` and a chunk is `[cx, cz]`, in block and chunk coordinates. A tick
       is the server's game time, the count of ticks the world has run.
     - A block id and a dimension id are resource locations, such as `minecraft:stone`.
+
+    ## Versions
+
+    This document is protocol 0.3.0, and `Info` gives the version a mod serves. 0.3.0 adds the
+    `predicted` of a `Mask`. A mod of 0.2.0 refuses a mask that holds it, as it refuses any
+    member it does not know (`R-SYNC-7`).
+
+    - A client MUST take a server whose `Info` gives protocol 0.2.0 or 0.3.0, and MUST refuse a
+      server that gives any other. [R-SYNC-309]
+    - A client MUST NOT send a server of protocol 0.2.0 a mask with `predicted`. [R-SYNC-310]
 
     ## Transport
 
@@ -472,6 +482,8 @@ paths:
           mod would accept the transaction. [R-SYNC-143]
         - The mod MUST answer with 400 `invalid_members` when a mask lists a transition to a
           block whose mask does not list a transition back. [R-SYNC-44]
+        - The mod MUST answer with 400 `invalid_members` when a mask names a property under both
+          `properties` and `predicted`. [R-SYNC-308]
       requestBody:
         required: true
         content:
@@ -762,8 +774,8 @@ components:
       additionalProperties: false
       properties:
         protocol:
-          description: The version of this document the mod serves.
-          const: 0.2.0
+          description: The version of this document the mod serves. A mod of protocol 0.2.0 gives `0.2.0`, which a client takes too (`R-SYNC-309`).
+          const: 0.3.0
         protection_version:
           description: The greatest version among the protection lists the server holds, 0 before any is published.
           type: integer
@@ -863,8 +875,8 @@ components:
             $ref: '#/components/schemas/Family'
         biomes:
           description: |
-            Every biome the game registers, a mod's and a data pack's among them, by biome id. A server of protocol 0.2.0 always sends
-            it, with at least one biome; a dump stored before biomes were dumped lacks it.
+            Every biome the game registers, a mod's and a data pack's among them, by biome id. A server of protocol 0.2.0 or later always
+            sends it, with at least one biome; a dump stored before biomes were dumped lacks it.
           type: object
           minProperties: 1
           propertyNames:
@@ -1090,8 +1102,8 @@ components:
               enum: [ungenerated, unreadable, unsafe]
     Biomes:
       description: |
-        The biomes of an `ok` chunk at 4 by 4 by 4 cells, in the encoding of its cells. A snapshot of protocol 0.2.0 holds them on
-        every `ok` chunk, and a snapshot stored before biomes were dumped holds none.
+        The biomes of an `ok` chunk at 4 by 4 by 4 cells, in the encoding of its cells. A snapshot of protocol 0.2.0 or later holds
+        them on every `ok` chunk, and a snapshot stored before biomes were dumped holds none.
       type: object
       required: [palette, runs]
       additionalProperties: false
@@ -1124,16 +1136,23 @@ components:
         keeps the order it is given.
 
         - The mod MUST judge two contents equal exactly when all three of these hold, where the
-          mask is both blocks' masks together (the union of their `properties` and of their
-          `fields`): their blocks are the same or each block's mask lists the other under
-          `transition`; their properties are equal once the properties the mask names are
-          removed; and neither has a payload, or both do and the payloads are equal once the
-          tags the mask's `fields` name are removed. So `minecraft:dirt` with no properties
-          equals `minecraft:grass_block` with `snowy` false when grass_block's mask names
-          `snowy` and each lists the other under `transition`. [R-SYNC-56]
-        - The mod MUST NOT change a cell whose content already equals its `write`. [R-SYNC-57]
+          mask is both blocks' masks together (the union of their `properties`, of their
+          `predicted` and of their `fields`): their blocks are the same or each block's mask lists
+          the other under `transition`; their properties are equal once the properties the mask
+          names under `properties` or `predicted` are removed; and neither has a payload, or both
+          do and the payloads are equal once the tags the mask's `fields` name are removed. So
+          `minecraft:dirt` with no properties equals `minecraft:grass_block` with `snowy` false
+          when grass_block's mask names `snowy` and each lists the other under `transition`.
+          [R-SYNC-56]
+        - The mod MUST judge that a cell holds its `write` exactly when the cell's content and the
+          `write` would be equal by `R-SYNC-56` if no mask had `predicted`. So a stair of which
+          only a predicted `shape` differs does not hold its `write`, though it equals an `expect`
+          that differs the same way. [R-SYNC-307]
+        - The mod MUST NOT change a cell that holds its `write` (`R-SYNC-307`). [R-SYNC-57]
         - Writing a cell that holds the same block, the mod MUST keep the cell's values of the
-          properties and payload fields that block's mask names. [R-SYNC-58]
+          properties that block's mask names under `properties` and of the payload fields it names,
+          and MUST write the `write`'s value of each property the mask names under `predicted`.
+          [R-SYNC-58]
         - The mod MUST NOT suppress shape updates. [R-SYNC-59]
         - The mod MUST check every cell against its `expect` before the first write, and fail
           the transaction with `expectation_failed` when one does not equal it. [R-SYNC-60]
@@ -1248,8 +1267,8 @@ components:
           `neighbor_unavailable` (`R-SYNC-90`), `expectation_failed` (`R-SYNC-61`) and
           `no_safe_position` (`R-SYNC-66`). [R-SYNC-92]
 
-        A changed cell is a cell of the request that does not hold its `write` when the mod
-        checks it before the first write (`R-SYNC-57`, `R-SYNC-60`). A side neighbor of a cell is
+        A changed cell is a cell of the request that does not hold its `write` (`R-SYNC-307`) when
+        the mod checks it before the first write (`R-SYNC-57`, `R-SYNC-60`). A side neighbor of a cell is
         a cell next to it in x or in z, at the same y, within the range of `ChunkCoordinate`,
         that no cell of the request names. A vertical neighbor of a cell is the cell directly
         above it or directly below it, within the height of the request's dimension (`Info`), that
@@ -1381,14 +1400,26 @@ components:
             items:
               $ref: '#/components/schemas/Cell'
     Mask:
-      description: What equality ignores for a block.
+      description: What equality ignores for a block, and what a write keeps of a cell that holds it.
       type: object
       required: [fields, properties, transition]
       additionalProperties: false
       properties:
         properties:
-          description: Game-owned properties.
+          description: Game-owned properties. Equality ignores them and a write keeps the cell's values.
           type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Name'
+        predicted:
+          description: |
+            Properties the game works out from the blocks around the cell and the `write` states as
+            the game would, such as a stair's `shape`. Equality ignores them (`R-SYNC-56`), a write
+            keeps nothing of them (`R-SYNC-58`) and a cell that differs from its `write` in one is
+            written (`R-SYNC-307`). None is also under `properties` (`R-SYNC-308`). Left out when
+            there is none.
+          type: array
+          minItems: 1
           uniqueItems: true
           items:
             $ref: '#/components/schemas/Name'
@@ -1533,7 +1564,7 @@ components:
           minimum: 1
           maximum: 2000000
         written:
-          description: The count of the request's cells changed so far. A cell whose content already equaled its `write` is not changed (`R-SYNC-57`), so it is not counted, and neither is a collateral cell (`R-SYNC-103`).
+          description: The count of the request's cells changed so far. A cell that already held its `write` is not changed (`R-SYNC-57`, `R-SYNC-307`), so it is not counted, and neither is a collateral cell (`R-SYNC-103`).
           type: integer
           minimum: 0
           maximum: 2000000

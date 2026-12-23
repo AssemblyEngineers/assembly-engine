@@ -1,0 +1,1 @@
+{"dimension":"minecraft:overworld","key":"site-a:apply:0024","masks":{"minecraft:grass_block":{"fields":[],"predicted":["snowy"],"properties":["snowy"],"transition":[]}},"not_after_tick":1728600,"units":[[{"at":[10,64,10],"expect":{"block":"minecraft:grass_block","properties":{"snowy":"false"}},"write":{"block":"minecraft:grass_block","properties":{"snowy":"true"}}}]]}

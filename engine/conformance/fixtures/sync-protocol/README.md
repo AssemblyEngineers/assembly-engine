@@ -23,7 +23,7 @@ The `snapshot-storage-fault` case supplies an operational failure with its cause
 boundary. The core route conformance test checks the response; it does not classify failures from
 the version-specific storage implementation.
 
-A snapshot of protocol 0.2.0 gives each `ok` chunk its `biomes`, which the protocol leaves optional
+A snapshot of protocol 0.2.0 or later gives each `ok` chunk its `biomes`, which the protocol leaves optional
 in a document. `snapshot-queued-full` and `snapshot-held-corrupt-entry` hold them. The `snapshot`
 case does not: the snapshot stored for the plan directories and the fetch cases is its answer byte
 for byte, and the digest of that file is in many records, so the core route conformance test
@@ -56,7 +56,8 @@ independent of every implementation:
 
 - the answer is canonical JSON and matches the schema of its operation and status;
 - the status follows from the request: a body that is not canonical JSON is answered 400
-  `invalid_json`, a request its schemas refuse, whose masks are not symmetric or that holds a
+  `invalid_json`, a request its schemas refuse, whose masks are not symmetric (`R-SYNC-44`) or
+  name a property under both `properties` and `predicted` (`R-SYNC-308`), or that holds a
   protection whose `min` exceeds its `max` is answered 400 `invalid_members`, and any other
   request is answered with neither;
 - these rules a schema cannot state, and no others:
@@ -193,6 +194,8 @@ most 1,024 chunks but whose reach holds more (`R-SYNC-89`), and it fails when th
 | `transaction-invalid-key` | `POST /v1/transactions` | 400 | `R-SYNC-7`, `R-SYNC-11` | A key with a space, named by its member |
 | `transaction-missing-member` | `POST /v1/transactions` | 400 | `R-SYNC-7`, `R-SYNC-74` | A cell without its `expect`, named by the cell that lacks it |
 | `transaction-asymmetric-mask` | `POST /v1/transactions` | 400 | `R-SYNC-44` | A transition to dirt with no mask for dirt |
+| `transaction-predicted-accepted` | `POST /v1/transactions` | 202 | `R-SYNC-86` | A grass block written over a grass block, its mask naming `snowy` under `predicted`, queued with nothing written |
+| `transaction-predicted-kept` | `POST /v1/transactions` | 400 | `R-SYNC-308` | A mask that names `snowy` under `properties` and `predicted`, named by the predicted one |
 | `transaction-unauthorized` | `POST /v1/transactions` | 401 | `R-SYNC-3`, `R-SYNC-9` | A request without the key |
 | `transaction-active` | `POST /v1/transactions` | 409 | `R-SYNC-43` | Another transaction is running |
 | `transaction-key-used` | `POST /v1/transactions` | 409 | `R-SYNC-30` | The key of `transaction-accepted` again |

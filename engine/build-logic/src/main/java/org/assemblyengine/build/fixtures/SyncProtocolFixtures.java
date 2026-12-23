@@ -741,6 +741,7 @@ public final class SyncProtocolFixtures {
     invalid.addAll(errors(operation.bodySchema(), body));
     if (invalid.isEmpty()) {
       invalid.addAll(asymmetricMasks(body));
+      invalid.addAll(predictedAndKept(body));
       for (String box : invertedBoxes(body)) {
         invalid.add("the box " + box + " has a `min` above its `max`");
       }
@@ -888,6 +889,27 @@ public final class SyncProtocolFixtures {
                   + "` lists a transition to `"
                   + target.asString()
                   + "`, whose mask lists none back");
+        }
+      }
+    }
+    return invalid;
+  }
+
+  // A property a mask names under both `properties` and `predicted`, which would have a write both
+  // keep the cell's value and not.
+  private static List<String> predictedAndKept(JsonNode body) {
+    var invalid = new ArrayList<String>();
+    for (Map.Entry<String, JsonNode> mask : body.path("masks").properties()) {
+      for (JsonNode name : mask.getValue().path("predicted")) {
+        for (JsonNode kept : mask.getValue().path("properties")) {
+          if (kept.asString().equals(name.asString())) {
+            invalid.add(
+                "the mask of `"
+                    + mask.getKey()
+                    + "` names `"
+                    + name.asString()
+                    + "` under both `properties` and `predicted`");
+          }
         }
       }
     }

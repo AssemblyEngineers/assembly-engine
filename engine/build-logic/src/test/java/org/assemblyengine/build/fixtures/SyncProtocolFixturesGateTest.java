@@ -373,6 +373,26 @@ class SyncProtocolFixturesGateTest {
   }
 
   @Test
+  void aMaskThatPredictsAPropertyItKeepsMakesTheRequestInvalid() {
+    var build = new NestedBuild(temp);
+    copy(CONTRACT);
+    copy(FIXTURES);
+    replace(
+        FIXTURES + "transaction-accepted/request.json",
+        "\"properties\":[\"snowy\"]",
+        "\"predicted\":[\"snowy\"],\"properties\":[\"snowy\"]");
+
+    BuildResult result = build.fails("syncProtocolFixtures");
+
+    assertTrue(
+        result
+            .getOutput()
+            .contains(
+                "the mask of `minecraft:grass_block` names `snowy` under both `properties` and `predicted`"),
+        result::getOutput);
+  }
+
+  @Test
   void everyBreakOfARequestLineIsReported() {
     var build = new NestedBuild(temp);
     copy(CONTRACT);

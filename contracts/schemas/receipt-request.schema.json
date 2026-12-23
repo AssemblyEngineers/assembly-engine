@@ -106,14 +106,23 @@
       }
     },
     "Mask": {
-      "description": "What equality ignores for a block.",
+      "description": "What equality ignores for a block, and what a write keeps of a cell that holds it.",
       "type": "object",
       "required": ["fields", "properties", "transition"],
       "additionalProperties": false,
       "properties": {
         "properties": {
-          "description": "Game-owned properties.",
+          "description": "Game-owned properties. Equality ignores them and a write keeps the cell's values.",
           "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/Name"
+          }
+        },
+        "predicted": {
+          "description": "Properties the game works out from the blocks around the cell. Equality ignores them, a write keeps nothing of them and a cell that differs from its write in one is written. None is also under properties. Left out when there is none.",
+          "type": "array",
+          "minItems": 1,
           "uniqueItems": true,
           "items": {
             "$ref": "#/$defs/Name"

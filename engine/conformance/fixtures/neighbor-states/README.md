@@ -124,42 +124,66 @@ whose packs declare neither has the bytes it had before, and a recipe without th
 
 ### What a request masks
 
-`R-NEAR-17`. A cell writes a block over the same block when the content that the request expects
-there and the content that it writes have one block id. When some cell of a request does so for a
-block whose family declares a `corner`, the request's mask for that block does not list the corner's
-property. Every other request lists it. This holds for each request the Engine sends to the mod: an
-apply, each stage of a staged one, a fidelity run and a rollback. The order of the units plays no
-part.
+The game works out some properties of a block from the blocks around it, and reworks them when one
+of those changes: the property of a family's `corner`, a stair's `shape`, and the property of its
+`post`, a wall's `up`. A plan states both, as the game would settle them. How a request masks them
+depends on the protocol of the server it goes to, and holds for each request the Engine sends to the
+mod: an apply, each stage of a staged one, a fidelity run and a rollback.
+
+`R-NEAR-18`. In a request to a server of protocol 0.3.0, the mask of each block whose family
+declares a `corner` or a `post` lists those properties under `predicted` and does not list them
+under `properties`, though the pack's mask does.
+
+A comparison with expected content then ignores them, so a block that the game reshapes while the
+request runs fails no expectation and is restored like any other (`R-SYNC-56`). A write keeps
+nothing of them, so the written cell holds what its `write` gives (`R-SYNC-58`), and a cell of which
+only a shape or a post differs is written (`R-SYNC-307`). What this gives up is that a check, a live
+rollback's reading and a fidelity run compare under these masks too, and so take a stair that has
+another shape, or a wall that has another post, for the same content.
+
+`R-NEAR-17`. A server of protocol 0.2.0 takes no `predicted` (`R-SYNC-310`). A cell writes a block
+over the same block when the content that the request expects there and the content that it writes
+have one block id. When some cell of a request to such a server does so for a block whose family
+declares a `corner`, the request's mask for that block does not list the corner's property. Every
+other request to it lists it. The order of the units plays no part. A post is left out of an apply's
+mask, unless the pack's mask names it.
 
 The reason is that the mod keeps a cell's own value of each masked property when it writes the same
-block there (`R-SYNC-58`), and the game does not work the written cell out again. Under a masked
-shape, a stair that a design turns or flips would keep the shape it had. Everywhere else the mask
-keeps a shape that the game reworks while the request runs from failing an expectation, as when a
-corner that was built on air is rolled back.
+block there, and the game does not work the written cell out again. Under a masked shape, a stair
+that a design turns or flips would keep the shape it had. Everywhere else the mask keeps a shape that
+the game reworks while the request runs from failing an expectation, as when a corner that was built
+on air is rolled back.
 
 A receipt holds the masks that its request had. A rollback starts from the masks of the apply
-receipt it undoes and takes the corner properties from the block pack data it reads for the posts
-(`R-ROLLBACK-160`). Where none of its own cells writes a block over the same block, it adds that
-block's corner property to a mask that does not list it. That is the case of a live rollback that
-leaves each such cell. It takes no property out, so a corner property that the apply masked stays
-masked. A block with no mask in the apply gets none. When the site no longer locks the pack, the
-rollback adds nothing, and a newer pack can only add.
+receipt it undoes and takes the corner and post properties from the block pack data it reads
+(`R-ROLLBACK-160`). A block with no mask in the apply gets none. When the site no longer locks the
+pack, the rollback adds nothing, and a newer pack can only add.
 
-A receipt has no block pack data, so a reader takes one added property in a rollback's mask for any
-block, and a second only for a block that the apply writes over the same block and the rollback
-does not (`R-RCPT-33`). A rollback therefore leaves the corner property out in one more case: its
-family declares both a post and a corner, the rollback adds the post, and the apply, made before the
-pack declared the corner, masked neither and wrote the block over no block of its own.
+`R-NEAR-19`. A rollback takes the receipt's masks to the form of the server it goes to, so that a
+receipt made by either rule rolls back on either. To a server of 0.3.0, each corner and post
+property goes under `predicted` and out of `properties`, and what the apply listed under `predicted`
+stays there. To a server of 0.2.0, each property the apply listed under `predicted` goes back to
+`properties`, after the names there, unless the apply writes that block over itself, where it is
+left out. The rollback to that server then adds each post to `properties`, and adds the corner to a
+mask that does not list it where none of the rollback's own cells writes a block over the same
+block, which is the case of a live rollback that leaves each such cell. It takes no property out of
+`properties`.
 
-A check compares under the receipt's masks (`R-CHECK-51`), so after a request that writes a stair
-over the same block it also compares the shape of every stair of that block in the receipt. The
-comparisons the Engine makes before it sends a request, of the cells a plan confirms and of the
-supports of earlier stages, use the packs' masks, since they write nothing.
+A receipt has no block pack data, so a reader holds a rollback's masks to the apply's by count
+(`R-RCPT-33`). A rollback to a server of 0.2.0 therefore leaves the corner property out in one more
+case: its family declares both a post and a corner, the rollback adds the post, and the apply, made
+before the pack declared the corner, masked neither and wrote the block over no block of its own.
 
-The limits of the rule. A request that writes a stair over the same block compares the shape of
-every stair of that block that it reaches. When the game has reshaped one since its content was
-planned or recorded, the request fails with `EXPECTATION_FAILED` at that stair. Two things reshape
-one:
+A check compares under the receipt's masks (`R-CHECK-51`). After a request to a server of 0.3.0
+that compares no shape and no post. After a request to a server of 0.2.0 that writes a stair over
+the same block, it compares the shape of every stair of that block in the receipt. The comparisons
+the Engine makes before it sends a request, of the cells a plan confirms and of the supports of
+earlier stages, use the packs' masks, since they write nothing.
+
+The limits on a server of 0.2.0. A request that writes a stair over the same block compares the
+shape of every stair of that block that it reaches. When the game has reshaped one since its content
+was planned or recorded, the request fails with `EXPECTATION_FAILED` at that stair. Two things
+reshape one:
 
 - An earlier unit of the same request that writes beside it. A ring of eight stairs written upside
   down over itself is such a request. So is a rollback that takes down a stair of any kind and then
@@ -168,17 +192,28 @@ one:
   the later stage built. On a sandbox the rollback of the earlier stage then fails. A live rollback
   reads the world first, takes the reshaped stair for one that someone changed, and leaves it.
 
-A failed request restores the cells it wrote, except one that the game reshaped while it was
-restoring: the mod takes that one for changed by someone else, and lists it as skipped. Removing
-these limits needs the mod to tell a property that a comparison ignores from one that a write keeps,
-which this rule does not ask for.
+An apply that changes joined walls in place can fail the same way at a wall's post, which an earlier
+unit beside the wall has raised or lowered. A failed request restores the cells it wrote, except one
+that the game reshaped while it was restoring: the mod takes that one for changed by someone else,
+and lists it as skipped.
+
+Two limits remain that a server of 0.3.0 does not remove, because they follow from masks that
+receipts already hold:
+
+- A live rollback reads the world and judges it under the receipt's masks. With a receipt that lists
+  no shape for a stair, one made on a server of 0.2.0 by writing that block over itself, it takes a
+  stair that the game reshaped for one that someone changed and leaves it, on a server of 0.3.0 too.
+- A receipt made on a server of 0.3.0 and rolled back live on one of 0.2.0 can fail with
+  `EXPECTATION_FAILED`: the reading ignores a shape that the request then compares. Nothing wrong is
+  written.
 
 ## The vanilla pack
 
 The pack's source lists every block with the properties and values of a stair as `stairs`, and the
 generator fails when the registry dump has one that is missing. A stair's mask lists `shape`, which
-a request leaves out when it writes that stair's block over itself (`R-NEAR-17`). Each rule for a
-side of a wall has `covered` `tall`.
+a request to a server of 0.3.0 lists under `predicted` (`R-NEAR-18`) and one to a server of 0.2.0
+leaves out when it writes that stair's block over itself (`R-NEAR-17`). Each rule for a side of a
+wall has `covered` `tall`.
 
 The pack does not describe rails, redstone wire, tripwire, mushroom blocks and stems, chorus
 plants, glow lichen, sculk veins, vines or fire. A design that uses one writes its sides or shape
@@ -206,8 +241,13 @@ The implementation adds the cases below and names here the requirement each one 
 | `kits` | `undescribed`, `written-state` | A kit with an undescribed fence, stair and rail, and the same kit with their properties written out | `R-NEAR-10`, `R-NEAR-12`, `R-NEAR-13` |
 | `kits` | `no-families` | A kit read with a registry and no families | `R-NEAR-13` |
 | `plan-directory` | `turned-stairs` | A plan that writes one stair over another and builds a corner on air | `R-NEAR-17` |
-| `apply` | `applied-turned-stairs` | The apply of that plan, whose mask for the stair lists no shape | `R-NEAR-17` |
+| `apply` | `applied-turned-stairs` | The apply of that plan to a server of 0.2.0, whose mask for the stair lists no shape | `R-NEAR-17` |
+| `apply` | `applied-turned-stairs-predicted` | The apply of that plan to a server of 0.3.0, whose mask for the stair lists `shape` under `predicted` | `R-NEAR-18` |
 | `rollback` | `live-rolled-back-turned-stairs` | A live rollback that leaves the turned stair, whose mask lists the shape again | `R-NEAR-17` |
+| `rollback` | `rolled-back-turned-stairs-old-receipt` | The receipt of `applied-turned-stairs` rolled back on a sandbox of 0.3.0 | `R-NEAR-19` |
+| `rollback` | `rolled-back-turned-stairs-old-server` | The receipt of `applied-turned-stairs-predicted` rolled back on a sandbox of 0.2.0 | `R-NEAR-19` |
+| `check` | `landed-predicted-shape` | A check under the receipt of `applied-turned-stairs-predicted` of a world where a stair has another shape | `R-NEAR-18` |
+| `check` | `differs-turned-stair-shape` | The same world under the receipt of `applied-turned-stairs`, which lists no shape | `R-NEAR-17` |
 
 The expected states of the corner and wall cases are worked out from `R-NEAR-2` and `R-NEAR-6` and
 from the game's `WallBlock` and `StairBlock` of 1.20.1, not copied from a plan.

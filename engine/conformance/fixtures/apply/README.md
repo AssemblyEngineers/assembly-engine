@@ -36,7 +36,7 @@ A case is a directory holding:
 | `live.down` | An empty file, present when the live mod is stopped before the run, so that a request to its port is refused without an answer |
 | `live.silent` | An empty file, present when the live server takes connections and never answers, so that a request to its port is not answered at all |
 | `live.stalled` | An empty file, present when the live server sends the status line, the headers and the start of the body of its answer and then stops, so that a request to its port is answered in part and never in full |
-| `sandbox-info.json`, `live-info.json` | The body of that server's answer to `GET /v1/info`; absent when the answer is the `info` case of the sync protocol fixtures |
+| `sandbox-info.json`, `live-info.json` | The body of that server's answer to `GET /v1/info`; absent when the answer is the `info` case of the streamed fetch fixtures, a mod of protocol 0.2.0 |
 | `sandbox-info.status`, `live-info.status` | The status of that answer; absent when it is 200 |
 | `sandbox-info.<n>.json`, `live-info.<n>.json` | The body of that server's answer to its `n`th `GET /v1/info`, `n` counting from 1, instead of `sandbox-info.json` or `live-info.json`; the last is given to every later request too |
 | `sandbox-lookup.<id>.json`, `live-lookup.<id>.json` | The body of that server's answer to the lookup of the receipt `<id>` of the store `receipts.base` names, which reconciliation sends; absent when that server gets no such lookup |
@@ -78,8 +78,9 @@ one, so this is how a case's own `servers.json` names the two mods and the site 
 `refused-site-not-listed`, `refused-live-site-not-listed` and `refused-reconcile-site-not-listed`
 do.
 
-Both mods answer `GET /v1/info` with the `info` case of the sync protocol fixtures, whose `tick` is
-1728000, unless the case gives its own. Each mod answers `GET /v1/registry` 200 with the starting
+Both mods answer `GET /v1/info` with the `info` case of the streamed fetch fixtures, whose `tick` is
+1728000, unless the case gives its own. The masks of a request take the form of the protocol its
+server gives there (`R-NEAR-17`, `R-NEAR-18`). Each mod answers `GET /v1/registry` 200 with the starting
 site's stored registry dump unless the case gives its own answer, and `GET /v1/snapshot` with the
 case's answers for it in order. For each receipt that `receipts.from` names and the starting
 store does not hold, in the order of their ids, when it has a `result`, each mod answers the next
@@ -131,6 +132,7 @@ in.
 |---|---|
 | `applied-text` | The live server's info, then the sandbox's, then the sandbox's registry, then the site's empty protection list is published, the receipt is prepared, the transaction is sent once and followed to its end, and the receipt is the receipt fixture `applied`, merged into a site with no index, which leaves the index fixture `merged` |
 | `applied-turned-stairs` | The plan of the plan directory fixture `turned-stairs`, which turns one stair over itself and builds two on air, is applied: the transaction masks the four families of the locked pack, the stair's with no property, since a cell writes its block over the same block (`R-NEAR-17`), and the receipt is the receipt fixture `applied-turned-stairs`, merged into a site with no index, which leaves the index fixture `merged-turned-stairs` |
+| `applied-turned-stairs-predicted` | The same apply to a sandbox of protocol 0.3.0: the transaction lists the stair's `shape` and the wall's post `up` under `predicted` (`R-NEAR-18`), and the receipt is the receipt fixture `applied-turned-stairs-predicted`, merged into a site with no index, which leaves the index fixture `merged-turned-stairs` |
 | `applied-vanilla-lines` | The fence, pane and wall lines of the plan directory fixture `vanilla-lines`, whose site locks the vanilla block pack, are applied as `applied-text` is applied: the transaction masks the pack's 138 families (`R-RCPT-83`), and the receipt is the receipt fixture `applied-vanilla-lines`, merged into a site with no index, which leaves the index fixture `merged-vanilla-lines` |
 | `applied-protections` | A site with two protections that no cell of the plan lies in publishes both, in the file's order, as the list of the site `hall` that the file names, with the version one past the info's (`R-PLAN-43` to `R-PLAN-46`, `R-SYNC-115`, `R-SYNC-142`), and is applied as `applied-text` is |
 | `refused-protected` | A plan with cells inside a box of the site's `.ae/protections.json`, as a plan made before the protection was added has, is `AE5002` `protected` after both infos, with no registry request, protection list, receipt or transaction sent |

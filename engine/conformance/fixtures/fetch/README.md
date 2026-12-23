@@ -69,7 +69,7 @@ Every case that reaches the fake mod uses the server `main` of the `servers.json
 | `refused-unauthorized` | A 401 refusal is the finding `AE6001` with cause `unauthorized`, and nothing is stored |
 | `refused-info-unauthorized` | A 401 refusal of the info is mapped as one of any other request, and nothing else is asked for |
 | `refused-protocol-old` | A mod at protocol 0.1.0 is refused as `AE6018` `too_old` after its info, and nothing else is asked for |
-| `refused-protocol-new` | A mod at protocol 0.10.0 is later than 0.2.0 as numbers, so `AE6018` `too_new` |
+| `refused-protocol-new` | A mod at protocol 0.10.0 is later than 0.3.0 as numbers, so `AE6018` `too_new` |
 | `refused-unknown-dimension` | A 422 `unknown_dimension` refusal |
 | `refused-too-many-chunks` | A 422 `too_many_chunks` refusal for a box of 10,000 chunks |
 | `refused-fault-json` | A 500 `fault` refusal as a JSON event stream |
