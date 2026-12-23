@@ -8,6 +8,8 @@ import org.assemblyengine.authoring.Sessions;
 import org.assemblyengine.authoring.api.Handle;
 import org.assemblyengine.authoring.api.HandlePoint;
 import org.assemblyengine.authoring.api.Point;
+import org.assemblyengine.authoring.api.RangeLine;
+import org.assemblyengine.authoring.api.State;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 
@@ -16,6 +18,8 @@ final class ToolSession {
   private final OfferedTool tool;
   private final Sessions sessions;
   private List<HandlePoint> points = List.of();
+  // The lines of the last state whose message was sent, which are the ones the client has.
+  private List<RangeLine> given = List.of();
 
   ToolSession(Catalog catalog, OfferedTool tool) {
     this.tool = tool;
@@ -30,6 +34,19 @@ final class ToolSession {
   /// Opens a new element and records its initial state.
   Sessions.Answer scratch(Name kind, Name name) {
     return remember(sessions.scratch(tool, kind, name));
+  }
+
+  /// The lines that the message of this state has to have: all of them, in the order of the
+  /// declared ranges, when they differ from the ones given last, and empty when they do not.
+  Optional<List<RangeLine>> changedLines(State state) {
+    List<RangeLine> lines = ToolState.ordered(tool.declaration().ranges(), state);
+    return lines.equals(given) ? Optional.empty() : Optional.of(lines);
+  }
+
+  /// Records a state's lines as the client's. It is called once the state's message is sent, so
+  /// that a state that reaches no client does not count.
+  void gave(State state) {
+    given = ToolState.ordered(tool.declaration().ranges(), state);
   }
 
   /// Whether a declared handle admits this index in its current state.

@@ -3,6 +3,7 @@ package org.assemblyengine.cli;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -395,7 +396,9 @@ final class WorkerTools implements Worker.Tools {
     result(
         channel,
         message,
-        new JsonObject(
+        stateMessage(
+            next,
+            state,
             Map.of(
                 "session",
                 new JsonString(id),
@@ -407,6 +410,7 @@ final class WorkerTools implements Worker.Tools {
                 next.inputs().ranges(),
                 "handles",
                 ToolState.handles(tool.declaration().handles(), state))));
+    session.gave(state);
   }
 
   /// Applies a valid move and publishes its canonical preview.
@@ -431,16 +435,31 @@ final class WorkerTools implements Worker.Tools {
                 new JsonString("ae/tool/preview"),
                 "params",
                 params)));
+    current.session().gave(state);
   }
 
   /// Uses the canonical preview for either a move notification or a completed gesture response.
   private JsonObject preview(Open current, State state, ToolText.Current text) {
-    return new JsonObject(
+    return stateMessage(
+        current,
+        state,
         Map.of(
             "session", new JsonString(current.id()),
             "handles", ToolState.handles(current.tool().declaration().handles(), state),
             "overlay", ToolState.overlay(state),
             "edit", edit(current, state.proposal(), text)));
+  }
+
+  /// What a message says of a state: these members, and `lines` when the client does not have the
+  /// state's.
+  private static JsonObject stateMessage(
+      Open current, State state, Map<String, JsonValue> members) {
+    var message = new LinkedHashMap<>(members);
+    current
+        .session()
+        .changedLines(state)
+        .ifPresent(lines -> message.put("lines", ToolState.lines(lines)));
+    return new JsonObject(message);
   }
 
   /// Returns a valid point change's state after checking its proposal.
@@ -457,12 +476,15 @@ final class WorkerTools implements Worker.Tools {
     result(
         channel,
         message,
-        new JsonObject(
+        stateMessage(
+            current,
+            state,
             Map.of(
                 "handles",
                 ToolState.handles(current.tool().declaration().handles(), state),
                 "overlay",
                 ToolState.overlay(state))));
+    current.session().gave(state);
   }
 
   /// Checks the captured input before file freshness, then publishes only a valid state and edit.
@@ -499,6 +521,7 @@ final class WorkerTools implements Worker.Tools {
     State state = stated(answer);
     if (input instanceof ToolInputs.Checked.Placement) {
       result(channel, message, preview(current, state, text.orElseThrow()));
+      current.session().gave(state);
       return;
     }
     edit(current, state.proposal(), text.orElseThrow());
@@ -506,12 +529,15 @@ final class WorkerTools implements Worker.Tools {
     result(
         channel,
         message,
-        new JsonObject(
+        stateMessage(
+            current,
+            state,
             Map.of(
                 "handles", ToolState.handles(current.tool().declaration().handles(), state),
                 "overlay", ToolState.overlay(state),
                 "picks", current.inputs().picks(),
                 "ranges", current.inputs().ranges())));
+    current.session().gave(state);
   }
 
   /// Commits a valid session and returns its canonical edit.
