@@ -58,6 +58,7 @@ final class CodeCauses {
         Code.SYNTAX,
         Cause.INTEGER_OUT_OF_RANGE,
         Cause.INVALID_ENCODING,
+        Cause.NESTED_TOO_DEEP,
         Cause.UNEXPECTED_CHARACTER,
         Cause.UNEXPECTED_END);
     define(definitions, Code.NOT_CANONICAL, Cause.NOT_CANONICAL);

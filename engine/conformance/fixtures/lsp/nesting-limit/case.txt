@@ -1,0 +1,7 @@
+A design and a kit open with a record one level past the 64 that lists and records may nest. Each
+gets the one grammar finding `nested_too_deep` at the brace that is too deep, formatting either
+gives no edit, and the server goes on answering. The design changed to 64 levels is read again: its
+finding is the unknown member, and formatting writes its canonical form. The replay through
+`ae serve` shows that its compile process does not end.
+
+This case verifies `R-LSP-21`, `R-LSP-113`.

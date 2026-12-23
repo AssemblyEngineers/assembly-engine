@@ -1,0 +1,2 @@
+AE1001 nested_too_deep data/kits/deep.aekit 66:7
+AE1001 nested_too_deep floor.ae 66:7

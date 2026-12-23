@@ -43,7 +43,11 @@ scalar       ::= Integer | String | Word
    layout inside it, and neither has a sign on a zero. A zero denominator is a token of the
    grammar, but the syntax stage refuses it. Each part of a decimal or a fraction (the whole part, the
    digits after the point, the numerator and the denominator) is also limited to 256 digits, which
-   the syntax stage checks separately from the grammar. */
+   the syntax stage checks separately from the grammar.
+
+   Lists and records nest at most 64 deep. A list or a record that is the value of a block's member
+   is at depth 1, and one directly inside it is one deeper. The grammar does not say it, and the
+   syntax stage checks it apart. */
 
 Word       ::= Name
 

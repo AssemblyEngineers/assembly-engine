@@ -1,0 +1,4 @@
+invalid
+Lists and records 64 deep, the most a file may nest. `records.ae` opens 64 records one inside
+another and `lists.ae` 32 lists of records. Both files are read and formatted, and each gets only the
+binding finding for the member `a`, which `cells` does not have. Verifies `R-LANG-27`.

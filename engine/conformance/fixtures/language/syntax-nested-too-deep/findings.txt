@@ -1,0 +1,5 @@
+AE1001 nested_too_deep .ae/libraries/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/walls.ae 66:7
+AE1001 nested_too_deep depth-first.ae 67:7
+AE1001 unexpected_character grammar-first.ae 2:5
+AE1001 nested_too_deep lists.ae 34:7
+AE1001 nested_too_deep records.ae 66:7

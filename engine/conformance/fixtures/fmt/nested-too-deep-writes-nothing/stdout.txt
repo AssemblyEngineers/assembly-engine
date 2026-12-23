@@ -1,0 +1,2 @@
+AE1001 nested_too_deep at data/kits/deep.aekit:66:7: Lists and records nest at most 64 deep.
+AE1001 nested_too_deep at floor.ae:66:7: Lists and records nest at most 64 deep.
