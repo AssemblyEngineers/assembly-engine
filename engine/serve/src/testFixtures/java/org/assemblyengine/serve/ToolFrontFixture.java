@@ -48,6 +48,55 @@ public final class ToolFrontFixture {
         && ToolOverlay.valid(value);
   }
 
+  /// What reaches a client when the worker answers a tool request with these bytes, which need not
+  /// be a message the front can read.
+  public static List<String> answered(String response) throws Exception {
+    var front = Front.initialized(BOUND);
+    try {
+      front.send(Front.request("1", "ae/tool/range", "{\"session\":\"1\"}"));
+      var worker = front.worker();
+      front.take(worker);
+      front.take(worker);
+      worker.write(response.getBytes(StandardCharsets.UTF_8));
+      // A response that passes is the one message; a refused one is answered and then announced.
+      return front.await(1).getFirst().equals(response) ? front.waiting() : front.await(2);
+    } finally {
+      front.router.finish();
+    }
+  }
+
+  /// What waits for a client that reads nothing while its worker sends these previews.
+  public static List<String> unread(List<String> previews) throws Exception {
+    var front = Front.initialized(BOUND);
+    try {
+      front.send(Front.request("1", "ae/tool/begin", "{}"));
+      var worker = front.worker();
+      front.take(worker);
+      front.take(worker);
+      worker.channel().toolOpened("1");
+      front.reply(worker, Front.result("1", "{}"));
+      front.read();
+
+      // The response after the previews shows that the front has routed all of them.
+      front.send(Front.request("2", "ae/tool/range", "{\"session\":\"1\"}"));
+      front.take(worker);
+      for (String preview : previews) {
+        worker.write(preview.getBytes(StandardCharsets.UTF_8));
+      }
+      String last = Front.result("2", "null");
+      front.reply(worker, last);
+      List<String> waiting = front.awaitLast(last);
+      return List.copyOf(waiting.subList(0, waiting.size() - 1));
+    } finally {
+      front.router.finish();
+    }
+  }
+
+  /// Whether the router would pass on this message of a worker.
+  public static boolean passes(byte[] message) {
+    return Messages.sent(message).filter(ToolOverlay::valid).isPresent();
+  }
+
   /// Returns the front's actual refusal, translating the fixture's symbolic job id only.
   public static JsonObject refusal(Path site, String method, String params, Condition condition)
       throws Exception {

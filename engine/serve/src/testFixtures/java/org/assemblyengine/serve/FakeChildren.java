@@ -91,6 +91,11 @@ final class FakeChildren implements Launcher {
       return new ChildChannel(toChild.input(), reports.apply(toFront.output()));
     }
 
+    /// Writes a message of these bytes, as a child whose writer is not the channel's might.
+    void write(byte[] body) throws IOException {
+      Frames.writeMessage(toFront.output(), body);
+    }
+
     /// Writes a report without reading its response, as a child that loses an acknowledgment.
     void report(JsonObject value) throws IOException {
       new ControlTransfer.Writer(toFront.output()).write(value);
