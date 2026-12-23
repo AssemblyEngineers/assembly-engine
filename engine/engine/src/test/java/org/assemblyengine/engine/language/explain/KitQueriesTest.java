@@ -208,6 +208,29 @@ class KitQueriesTest {
   }
 
   @Test
+  void offersTheKeysOfTheCellThatFollowsAnOpenOne() {
+    String open = "part a {\n  cells = [\n    { at = [0, 0, 0]\n";
+
+    assertEquals(List.of("at"), labels(open + "    { role = rail | }\n  ]\n}\n"));
+    // The cell after two open ones, the second of which holds a position that is still open.
+    assertEquals(List.of("at"), labels(open + "    { at = [\n    { role = rail | }\n  ]\n}\n"));
+  }
+
+  /// Looking for each open cell's closing brace to the end of the value takes many minutes on this
+  /// kit.
+  @Test
+  void aHoverAmongManyOpenCellsGoesThroughThePartOnce() {
+    String kit =
+        KIT + "part p {\n  cells = [\n" + "    { role = rail at = [\n".repeat(100_000) + "  ]\n}\n";
+    var queries = new EditorQueries(result(kit, metadata()));
+    int last = kit.lastIndexOf("rail");
+
+    assertTimeoutPreemptively(
+        Duration.ofSeconds(30),
+        () -> assertEquals("role rail", queries.hover(PATH, last).orElseThrow().doc().title()));
+  }
+
+  @Test
   void offersNoNameInsideTheQuotesOfARoleOrAnElse() {
     assertEquals(List.of(), labels(KIT.replace("role = rail", "role = \"ra|\"")));
     assertEquals(List.of(), labels(KIT.replace("else = post", "else = \"po|\"")));

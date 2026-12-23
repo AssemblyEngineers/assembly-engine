@@ -200,22 +200,31 @@ final class KitOutline {
 
     for (int i = 1; i < value.size(); i++) {
       if (!value.get(i).spelling().equals("{")) continue;
-      List<Token> rest = value.subList(i, value.size());
-      int close = EditorSyntax.closing(rest, 0);
+      // The next brace settles whether the cell is closed. Looking further would go through the
+      // rest of the value once for each cell that is still open.
+      int brace = i + 1;
+      while (brace < value.size() && !isBrace(value.get(brace))) brace++;
+      List<Token> cell = value.subList(i, Math.min(brace + 1, value.size()));
+      int close = EditorSyntax.closing(cell, 0);
       if (close >= 0) {
-        braced(rest).ifPresent(records::add);
+        braced(cell).ifPresent(records::add);
         i += close;
         continue;
       }
 
-      int next = 1;
-      while (next < rest.size() && !rest.get(next).spelling().equals("{")) next++;
-      int end = next < rest.size() ? rest.get(next).start() : document.source().length();
-      records.add(new Braced(rest.getFirst(), end, EditorSyntax.members(rest, 1, next)));
-      i += next - 1;
+      int next = brace;
+      while (next < value.size() && !value.get(next).spelling().equals("{")) next++;
+      int end = next < value.size() ? value.get(next).start() : document.source().length();
+      List<Token> open = value.subList(i, next);
+      records.add(new Braced(open.getFirst(), end, EditorSyntax.members(open, 1, open.size())));
+      i = next - 1;
     }
 
     return records;
+  }
+
+  private static boolean isBrace(Token token) {
+    return token.spelling().equals("{") || token.spelling().equals("}");
   }
 
   /// The word a value is, when it is one.
