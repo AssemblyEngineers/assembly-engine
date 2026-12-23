@@ -329,6 +329,14 @@ public final class Engine {
     return DesignPrinter.refusedFile(site, libraries, captured, captured, path);
   }
 
+  /// Why a survey's new data file cannot be written at a path below `data/`, or nothing.
+  ///
+  /// @param open the paths of the open documents, which count as files
+  public static String refusedDataFile(Path site, Set<String> open, String path)
+      throws EngineIoException {
+    return SiteDirectory.refusedDataFile(site, open, path);
+  }
+
   /// Whether the site lists a data file, or has a document open, at a path below `data/`, with
   /// letter case and composition left out.
   public static boolean hasDataFile(Path site, Set<String> open, String path)

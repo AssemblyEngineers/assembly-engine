@@ -126,7 +126,7 @@ record DesignOffer(
   }
 
   /// Guards the captured text and places each replacement in it as a client counts positions.
-  private static DesignOffer offer(DesignRewrite.File file) {
+  static DesignOffer offer(DesignRewrite.File file) {
     var before =
         new String(
             file.before().map(EditorResult.Source::bytes).orElse(new byte[0]),

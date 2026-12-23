@@ -436,13 +436,10 @@ final class WorkerJobs implements Worker.Jobs {
         channel,
         job,
         end,
-        ended -> {
-          if (ended instanceof JobEnd.Proposed(var proposal)) {
-            WorkerSurveys.check(site, ready, file, proposal, texts);
-            throw new IllegalArgumentException("the Engine cannot offer a survey's proposal");
-          }
-          return Optional.empty();
-        });
+        ended ->
+            ended instanceof JobEnd.Proposed(var proposal)
+                ? Optional.of(SurveyOffer.stage(site, job, ready, file, proposal, texts))
+                : Optional.empty());
   }
 
   /// Refuses a start when no compile of the current inputs may run.
