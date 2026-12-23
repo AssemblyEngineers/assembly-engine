@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import org.assemblyengine.engine.command.ResourceLocation;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
@@ -33,8 +34,6 @@ import org.assemblyengine.extension.api.space.Position;
 /// A value of the wrong type has the `wrong_type` cause and no other, so a check that finds the
 /// type wrong never also judges what the value spells.
 final class MemberChecks {
-  // A namespace, a colon and a path, as Minecraft spells a resource id.
-  private static final Pattern RESOURCE_ID_SYNTAX = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
   // The path of a data file below `data/`: segments joined by `/`, each a `Name` and optionally a
   // `.` and an extension, so no segment is `.` or `..` and none is hidden.
   private static final Pattern DATA_PATH_SYNTAX =
@@ -280,13 +279,14 @@ final class MemberChecks {
     return accepted(new MemberValue.TextValue(word.text()));
   }
 
-  /// Checks that a value is a string holding a resource id.
+  /// Checks that a value is a string holding a resource id. Its length is checked here too, since
+  /// the content that cells are made of takes no longer id and would fail far from the member.
   static Outcome<MemberValue> resourceId(SourceText source, Member member) {
     if (!(member.value() instanceof StringValue string)) {
       return refused(wrongType(source, member));
     }
 
-    if (!RESOURCE_ID_SYNTAX.matcher(string.inner()).matches()) {
+    if (!ResourceLocation.isValid(string.inner())) {
       return refused(value(source, member, string.offset(), Cause.MALFORMED_RESOURCE_ID));
     }
     return accepted(new MemberValue.ResourceIdValue(string.inner()));

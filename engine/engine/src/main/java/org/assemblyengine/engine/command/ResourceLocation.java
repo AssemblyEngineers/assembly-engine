@@ -5,7 +5,9 @@ import java.util.regex.Pattern;
 /// The resource locations accepted by the saved engine files.
 public final class ResourceLocation {
   private static final Pattern FORM = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
-  private static final int MAX_LENGTH = 256;
+
+  /// The most characters a resource location holds, its namespace and colon included.
+  public static final int MAX_LENGTH = 256;
 
   private ResourceLocation() {}
 

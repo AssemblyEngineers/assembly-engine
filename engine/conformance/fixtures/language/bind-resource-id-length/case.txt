@@ -1,0 +1,4 @@
+invalid
+A resource id has at most 256 characters, its namespace and colon included. The block id of
+`floor.ae` has 256 and gets nothing. The one of `wall.ae` has 257, of the same form, and gets
+`malformed_resource_id` at its opening quote. Verifies `R-LANG-18`.

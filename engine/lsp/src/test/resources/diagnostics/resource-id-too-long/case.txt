@@ -1,0 +1,3 @@
+A block id of 257 characters, one more than a resource id may have: the message gives its length and the limit, and no edit is offered.
+base: one-box
+inputs: none
