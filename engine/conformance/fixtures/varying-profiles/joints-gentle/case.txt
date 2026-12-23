@@ -1,0 +1,1 @@
+Two braces of the band `gentle` with joints, a rise of 1 over a run of 3 and a rise of 2 over a run of 5. Each step up has one joint below it, at the height of the lower cell (`R-LOWER-435`), of the part for the band (`R-LOWER-436`).

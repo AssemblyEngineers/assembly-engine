@@ -1,0 +1,117 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 2 64 0 east
+station 3 3 64 0 east
+station 4 4 64 0 east
+station 5 5 64 0 east
+station 6 6 64 0 east
+station 7 7 64 0 east
+station 8 8 64 0 east
+station 9 8 64 1 east
+station 10 9 64 1 east
+station 11 9 64 2 south
+station 12 10 64 2 south
+station 13 10 64 3 south
+station 14 10 64 4 south
+station 15 10 64 5 south
+station 16 10 64 6 south
+station 17 10 64 7 south
+station 18 10 64 8 south
+station 19 10 64 9 south
+station 20 10 64 10 south
+brace 0 3 flat east 3 65 0 10 65 2
+brace 1 3 gentle east 3 66 0 10 69 2
+brace 2 4 diagonal east 4 68 0 9 72 2
+brace 3 8 steep east 8 65 0 9 72 1
+brace 4 9 steep west 8 72 1 10 65 3
+set 0 64 0 deck
+set 1 64 0 deck
+set 2 64 0 deck
+set 3 64 0 deck
+set 4 64 0 deck
+set 5 64 0 deck
+set 6 64 0 deck
+set 7 64 0 deck
+set 8 64 0 deck
+set 8 64 1 deck
+set 9 64 1 deck
+set 9 64 2 deck
+set 10 64 2 deck
+set 10 64 3 deck
+set 10 64 4 deck
+set 10 64 5 deck
+set 10 64 6 deck
+set 10 64 7 deck
+set 10 64 8 deck
+set 10 64 9 deck
+set 10 64 10 deck
+set 3 65 0 bf east
+set 4 65 0 bf east
+set 5 65 0 jf east
+set 8 65 0 bs east
+set 5 65 1 bf east
+set 6 65 1 bf east
+set 7 65 1 bf east
+set 8 65 1 bf east
+set 9 65 1 jf east
+set 9 65 2 bf east
+set 10 65 2 bf east
+set 10 65 3 bs west
+set 3 66 0 bg east
+set 4 66 0 bg east
+set 5 66 0 jg east
+set 8 66 0 bs east
+set 5 66 1 jg east
+set 9 66 2 js west
+set 9 66 3 js west
+set 10 66 3 bs west
+set 8 67 0 bs east
+set 5 67 1 bg east
+set 6 67 1 bg east
+set 7 67 1 jg east
+set 9 67 2 bs west
+set 4 68 0 bd east
+set 5 68 0 jd east
+set 8 68 0 bs east
+set 9 68 0 js east
+set 7 68 1 bg east
+set 8 68 1 bg east
+set 9 68 1 js east
+set 9 68 2 bs west
+set 5 69 0 bd east
+set 6 69 0 jd east
+set 6 69 1 jd east
+set 9 69 1 bs east
+set 9 69 2 bs west
+set 10 69 2 bg east
+set 6 70 1 bd east
+set 7 70 1 bd east
+set 8 70 1 js west
+set 9 70 1 bs east
+set 8 70 2 js west
+set 9 70 2 bs west
+set 8 71 1 bs west
+set 9 71 1 bs east
+set 8 71 2 bd east
+set 9 71 2 jd east
+set 0 72 0 chord
+set 1 72 0 chord
+set 2 72 0 chord
+set 3 72 0 chord
+set 4 72 0 chord
+set 5 72 0 chord
+set 6 72 0 chord
+set 7 72 0 chord
+set 8 72 0 chord
+set 8 72 1 chord
+set 9 72 1 chord
+set 9 72 2 chord
+set 10 72 2 chord
+set 10 72 3 chord
+set 10 72 4 chord
+set 10 72 5 chord
+set 10 72 6 chord
+set 10 72 7 chord
+set 10 72 8 chord
+set 10 72 9 chord
+set 10 72 10 chord

@@ -1,0 +1,8 @@
+corner 0 64 0 0
+corner 12 64 0 0
+section 0 0 0 deck deck
+brace deck 0 1 deck 0 6 5 100 0 l l l l
+joints k k k k
+brace deck 0 6 deck 0 1 5 100 1 m m m m
+joints j j j j
+brace deck 0 2 deck 0 4 2 100 4 a a a a

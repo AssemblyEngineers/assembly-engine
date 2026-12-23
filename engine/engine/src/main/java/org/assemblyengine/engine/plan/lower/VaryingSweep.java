@@ -58,12 +58,15 @@ final class VaryingSweep {
 
   /// Where a contribution comes in the order that settles two parts no rank orders, the later one
   /// winning: the sections, by index at the station, then by station, a station's stretch before
-  /// its join, then the braces in the order of their list, each by its instances.
+  /// its join, then the braces in the order of their list, each by its instances. Joints are
+  /// ordered so among themselves alone, since a joint takes no cell that another contribution
+  /// reaches.
   ///
   /// @param kind whether a section or a brace gives the cell
   /// @param index the section's index at its station, or the brace's in the list
   /// @param station the station of the section or of the brace's instance
-  /// @param step whether the cell is of a station's stretch or a brace's line, or of a join
+  /// @param step whether the cell is of a station's stretch or a brace's line, or of a join or
+  ///   joint
   record Rank(Kind kind, long index, long station, Step step) {
     static final Comparator<Rank> ORDER =
         Comparator.comparing(Rank::kind)
@@ -113,6 +116,10 @@ final class VaryingSweep {
 
     /// A part for each cell of a straight segment between two cells, turned by quarter turns.
     boolean segment(Position from, Position to, Part part, int turns, Rank rank);
+
+    /// A part for each joint of a brace's line, turned by quarter turns, in the cells that nothing
+    /// but joints reaches.
+    boolean joints(Joints joints, Part part, int turns, Rank rank);
 
     /// A brace whose end lies at a coordinate a `long` cannot hold.
     boolean beyond();
@@ -525,13 +532,14 @@ final class VaryingSweep {
     return true;
   }
 
-  /// Gives one instance of a brace: the part of its slope band, turned the way it climbs.
+  /// Gives one instance of a brace: the part of its slope band, turned the way it climbs, and then
+  /// its joints, if the brace gives any.
   private static boolean instance(
       Contributions sink, Brace brace, Path.Cell station, Position from, Position to, Rank rank) {
     BigInteger dx = BigInteger.valueOf(to.x()).subtract(BigInteger.valueOf(from.x()));
     BigInteger dy = BigInteger.valueOf(to.y()).subtract(BigInteger.valueOf(from.y()));
     BigInteger dz = BigInteger.valueOf(to.z()).subtract(BigInteger.valueOf(from.z()));
-    Part part = band(brace.parts(), dy.abs(), dx.abs().max(dz.abs()));
+    BigInteger run = dx.abs().max(dz.abs());
 
     // The climb runs from the lower end to the higher one.
     BigInteger climbX = dx.multiply(BigInteger.valueOf(dy.signum()));
@@ -540,7 +548,15 @@ final class VaryingSweep {
         dy.signum() == 0 || (climbX.signum() == 0 && climbZ.signum() == 0)
             ? station.facing()
             : facing(climbX, climbZ);
-    return sink.segment(from, to, part, CurvedGeometry.turns(facing), rank);
+    int turns = CurvedGeometry.turns(facing);
+    Optional<Part> joint = brace.joints().map(joints -> band(joints, dy.abs(), run));
+    return sink.segment(from, to, band(brace.parts(), dy.abs(), run), turns, rank)
+        && (joint.isEmpty()
+            || sink.joints(
+                Joints.of(from, to),
+                joint.orElseThrow(),
+                turns,
+                new Rank(rank.kind(), rank.index(), rank.station(), Step.JOIN)));
   }
 
   /// The part of a brace's slope band, by the rise and the run between its ends.
@@ -595,7 +611,7 @@ final class VaryingSweep {
   }
 
   /// Whether the sweep reaches a cell, wherever the bounds are: a section at one of its heights, a
-  /// brace, or a hole a section fills.
+  /// brace's line or one of its joints, or a hole a section fills.
   boolean reaches(Position target) {
     var finder = new Finder(target);
     try {
@@ -649,6 +665,12 @@ final class VaryingSweep {
     @Override
     public boolean segment(Position from, Position to, Part part, int turns, Rank rank) {
       found = CellGeometry.onSegment(from, to, target);
+      return !found;
+    }
+
+    @Override
+    public boolean joints(Joints joints, Part part, int turns, Rank rank) {
+      found = joints.hold(target);
       return !found;
     }
 

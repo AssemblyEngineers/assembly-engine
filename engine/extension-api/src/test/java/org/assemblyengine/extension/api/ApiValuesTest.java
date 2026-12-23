@@ -1183,6 +1183,11 @@ class ApiValuesTest {
     assertThrows(
         NullPointerException.class,
         () -> new Brace(new Brace.End(rib), new Brace.End(rib), 0, 1, 0, null));
+    assertThrows(
+        NullPointerException.class,
+        () ->
+            new Brace(
+                new Brace.End(rib), new Brace.End(rib), 0, 1, 0, new Brace.Parts(PART), null));
 
     var sections = new ArrayList<Section>(List.of(new Section(0, 0, PART)));
     var key = new Key(new Place.Station(0), sections);
@@ -1208,6 +1213,7 @@ class ApiValuesTest {
     assertThrows(IllegalArgumentException.class, () -> new Brace(end, end, 0, 0, 0, parts));
     assertThrows(IllegalArgumentException.class, () -> new Brace(end, end, 0, 1, -1, parts));
     assertEquals(-3, new Brace(end, end, -3, 1, 0, parts).step());
+    assertEquals(Optional.empty(), new Brace(end, end, -3, 1, 0, parts).joints());
   }
 
   @Test

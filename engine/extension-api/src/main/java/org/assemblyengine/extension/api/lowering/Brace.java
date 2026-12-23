@@ -1,11 +1,18 @@
 package org.assemblyengine.extension.api.lowering;
 
 import java.util.Objects;
+import java.util.Optional;
 import org.assemblyengine.extension.api.Name;
 
 /// A straight line of cells from a point on one section of a sweep to a point on another, `step`
 /// stations further along the path, laid at every `every`th station from `start`. Each line takes
 /// the part of its slope band, turned the way it climbs.
+///
+/// Two cells of a line that climbs, or that runs slantwise, can meet at an edge or a corner alone,
+/// and the cells of a plan hold each other up only where they share a face. A brace with joints
+/// closes its lines: wherever two cells in a row share no face, a joint is laid in each cell of a
+/// walk between them, no higher than the lower of the two. A joint never takes a cell that another
+/// part of the sweep is in.
 ///
 /// @param from the end at the brace's own station
 /// @param to the end `step` stations on
@@ -14,21 +21,39 @@ import org.assemblyengine.extension.api.Name;
 /// @param every how many stations from one line of the brace to the next, at least 1
 /// @param start the station of its first line, at least 0
 /// @param parts the part of each slope band
-public record Brace(End from, End to, long step, long every, long start, Parts parts) {
+/// @param joints the part that closes a line of each slope band, empty for lines left as they are
+public record Brace(
+    End from, End to, long step, long every, long start, Parts parts, Optional<Parts> joints) {
   /// Checks the ends, the parts and the spacing.
   ///
-  /// @throws NullPointerException when an end or the parts are null
+  /// @throws NullPointerException when an end, the parts or the joints are null
   /// @throws IllegalArgumentException when `every` is below 1 or `start` below 0
   public Brace {
     Objects.requireNonNull(from, "a brace needs an end from");
     Objects.requireNonNull(to, "a brace needs an end to");
     Objects.requireNonNull(parts, "a brace needs parts");
+    Objects.requireNonNull(joints, "a brace needs joints or none");
     if (every < 1) {
       throw new IllegalArgumentException("a brace's lines are every 1 or more stations");
     }
     if (start < 0) {
       throw new IllegalArgumentException("a brace starts at a station not below 0");
     }
+  }
+
+  /// A brace without joints. A component built against an earlier level links to this constructor
+  /// by its descriptor, so it stays beside the canonical one.
+  ///
+  /// @param from the end at the brace's own station
+  /// @param to the end `step` stations on
+  /// @param step how many stations further along the path its end `to` is
+  /// @param every how many stations from one line of the brace to the next, at least 1
+  /// @param start the station of its first line, at least 0
+  /// @param parts the part of each slope band
+  /// @throws NullPointerException when an end or the parts are null
+  /// @throws IllegalArgumentException when `every` is below 1 or `start` below 0
+  public Brace(End from, End to, long step, long every, long start, Parts parts) {
+    this(from, to, step, every, start, parts, Optional.empty());
   }
 
   /// An end of a brace: the place of the first section of a name at a station, moved across toward

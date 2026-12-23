@@ -1,0 +1,1 @@
+A brace whose joints for the band `steep` are of a block whose directional property no rule turns, and which stands straight up on a path that runs south. Its line has no joint, so nothing is turned and the sweep is laid (`R-LOWER-436`).

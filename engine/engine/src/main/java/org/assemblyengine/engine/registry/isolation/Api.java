@@ -19,7 +19,7 @@ public final class Api {
   static final long MINOR = 5;
 
   /// The patch of the API level.
-  static final long PATCH = 24;
+  static final long PATCH = 25;
 
   /// The packages of the API, which every component's class loader takes from the class loader that
   /// defines the engine's own API, and which no component's jar may hold a class of.

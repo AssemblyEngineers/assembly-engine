@@ -1,0 +1,15 @@
+corner 0 64 0 0
+corner 10 64 0 4
+corner 10 64 10 0
+section 0 0 0 deck deck
+section 0 8 8 chord top
+brace deck 0 1 deck 0 1 9 100 3 bf bg bd bs
+joints jf jg jd js
+brace deck 0 2 deck 0 5 9 100 3 bf bg bd bs
+joints jf jg jd js
+brace deck 0 4 top 0 0 7 100 4 bf bg bd bs
+joints jf jg jd js
+brace deck 0 1 top 0 0 2 100 8 bf bg bd bs
+joints jf jg jd js
+brace top 0 0 deck 0 1 4 100 9 bf bg bd bs
+joints jf jg jd js

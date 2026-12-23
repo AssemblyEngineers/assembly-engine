@@ -13,8 +13,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -29,6 +31,7 @@ import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.lower.Lowering;
 import org.assemblyengine.engine.registry.Lowers;
 import org.assemblyengine.engine.registry.Registration;
+import org.assemblyengine.engine.space.Boxes;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.Role;
@@ -149,6 +152,9 @@ class VaryingProfilesConformanceTest {
     kept(cells, "place").forEach(line -> place(given, road, line));
     List<String> stations = stations(given);
     kept(cells, "brace").forEach(line -> brace(road, stations, line));
+    kept(cells, "brace").stream()
+        .filter(line -> given.sweep().braces().get(index(line)).joints().isPresent())
+        .forEach(line -> closed(road, line));
     if (Files.exists(directory.resolve("seams.txt"))) {
       assertEquals(lines(directory.resolve("seams.txt")), seams(road), "the seams");
     }
@@ -243,6 +249,44 @@ class VaryingProfilesConformanceTest {
                 ? (cx >= 0 ? "east" : "west")
                 : (cz > 0 ? "south" : "north");
     assertEquals(facing, words[4], "the facing of " + line);
+  }
+
+  private static int index(String brace) {
+    return Integer.parseInt(brace.split(" ", -1)[1]);
+  }
+
+  // One end of an instance with joints is reached from the other through faces, over cells the
+  // sweep sets inside the box of the two.
+  private static void closed(Lowered.Composed road, String line) {
+    String[] words = line.split(" ", -1);
+    var from = new Position(number(words, 5), number(words, 6), number(words, 7));
+    var to = new Position(number(words, 8), number(words, 9), number(words, 10));
+    var box =
+        new Box(
+            new Position(
+                Math.min(from.x(), to.x()), Math.min(from.y(), to.y()), Math.min(from.z(), to.z())),
+            new Position(
+                Math.max(from.x(), to.x()),
+                Math.max(from.y(), to.y()),
+                Math.max(from.z(), to.z())));
+
+    var reached = new HashSet<Position>(List.of(from));
+    var frontier = new ArrayDeque<Position>(List.of(from));
+    while (!frontier.isEmpty()) {
+      Position at = frontier.remove();
+      Stream.of(
+              new Position(at.x() - 1, at.y(), at.z()),
+              new Position(at.x() + 1, at.y(), at.z()),
+              new Position(at.x(), at.y() - 1, at.z()),
+              new Position(at.x(), at.y() + 1, at.z()),
+              new Position(at.x(), at.y(), at.z() - 1),
+              new Position(at.x(), at.y(), at.z() + 1))
+          .filter(next -> Boxes.contains(box, new Box(next, next)))
+          .filter(next -> road.cells().containsKey(next))
+          .filter(reached::add)
+          .forEach(frontier::add);
+    }
+    assertTrue(reached.contains(to), "the joints close " + line);
   }
 
   private static List<String> stations(Case given) {
@@ -554,6 +598,7 @@ class VaryingProfilesConformanceTest {
                     number(words, 4),
                     words.length > 5 ? Optional.of(new Name(words[5])) : Optional.empty()));
         case "brace" -> braces.add(brace(words, braceParts));
+        case "joints" -> braces.add(joined(braces.removeLast(), bands(words, 1, braceParts)));
         case "unturned" -> unturned.add(words[1]);
         default -> throw new AssertionError("a line of sweep.txt that means nothing: " + line);
       }
@@ -587,23 +632,37 @@ class VaryingProfilesConformanceTest {
         new Rational(Long.parseLong(fraction[0]), Long.parseLong(fraction[1])));
   }
 
-  // A brace line: its ends, its step, every and start, and the parts of its bands, each a block
-  // whose `facing` is east.
+  // A brace line: its ends, its step, every and start, and the parts of its bands.
   private static Brace brace(String[] words, List<String> braceParts) {
-    var parts = new ArrayList<Part>();
-    for (int band = 0; band < BANDS.size(); band++) {
-      String name = words[10 + band];
-      braceParts.add(name);
-      parts.add(part(name, Map.of(FACING, "east")));
-    }
-
     return new Brace(
         new Brace.End(new Name(words[1]), number(words, 2), number(words, 3)),
         new Brace.End(new Name(words[4]), number(words, 5), number(words, 6)),
         number(words, 7),
         number(words, 8),
         number(words, 9),
-        new Brace.Parts(parts.get(0), parts.get(1), parts.get(2), parts.get(3)));
+        bands(words, 10, braceParts));
+  }
+
+  private static Brace joined(Brace brace, Brace.Parts joints) {
+    return new Brace(
+        brace.from(),
+        brace.to(),
+        brace.step(),
+        brace.every(),
+        brace.start(),
+        brace.parts(),
+        Optional.of(joints));
+  }
+
+  // The parts of the four bands, from the word of an index on, each a block whose `facing` is east.
+  private static Brace.Parts bands(String[] words, int first, List<String> braceParts) {
+    var parts = new ArrayList<Part>();
+    for (int band = 0; band < BANDS.size(); band++) {
+      String name = words[first + band];
+      braceParts.add(name);
+      parts.add(part(name, Map.of(FACING, "east")));
+    }
+    return new Brace.Parts(parts.get(0), parts.get(1), parts.get(2), parts.get(3));
   }
 
   private static long number(String[] words, int index) {

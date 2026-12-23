@@ -76,7 +76,7 @@ final class LoweringChecks {
   }
 
   /// The parts a sweep gives: those of the sections of its profile and of its keys, then each part
-  /// of each brace's slope bands.
+  /// of each brace's slope bands, those of its line and then those of its joints.
   static List<Part> parts(Form.Sweep sweep) {
     Stream<Section> sections =
         Stream.concat(
@@ -84,12 +84,9 @@ final class LoweringChecks {
             sweep.keys().stream().flatMap(key -> key.sections().stream()));
     Stream<Part> braces =
         sweep.braces().stream()
-            .flatMap(brace ->
-                Stream.of(
-                    brace.parts().flat(),
-                    brace.parts().gentle(),
-                    brace.parts().diagonal(),
-                    brace.parts().steep()));
+            .flatMap(brace -> Stream.concat(Stream.of(brace.parts()), brace.joints().stream()))
+            .flatMap(
+                bands -> Stream.of(bands.flat(), bands.gentle(), bands.diagonal(), bands.steep()));
     return Stream.concat(sections.map(Section::part), braces).toList();
   }
 

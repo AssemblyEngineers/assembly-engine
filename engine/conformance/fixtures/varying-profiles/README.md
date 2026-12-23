@@ -45,7 +45,8 @@ word being a name of lower-case letters, digits and `_` that starts with a lette
 | `key fraction <numerator>/<denominator>` | A `Key` at a `Place.Fraction` of that `Rational`, in lowest terms |
 | `slot <name> <across> <up> <every> [<follows>]` | A `Slot`, and the name of the section it follows, if it follows one |
 | `brace <from> <across> <up> <to> <across> <up> <step> <every> <start> <flat> <gentle> <diagonal> <steep>` | A `Brace`: its end `from`, a section name and its offsets, its end `to`, then `step`, `every` and `start`, then its parts for the four bands |
-| `unturned <part>` | A part of a brace whose block has a directional property that no rule turns, after the braces |
+| `joints <flat> <gentle> <diagonal> <steep>` | The joints of the brace on the line before it, a part for each band. A brace with no such line has none |
+| `unturned <part>` | A part or a joint of a brace whose block has a directional property that no rule turns, after the braces |
 
 A part is a tag, a word, which may be followed by `+` and a variant of letters and digits, such as
 `chord+top`. Every part is of one role of class `body`, so of two parts that reach one cell the one
@@ -64,6 +65,36 @@ The lines of `cells.txt` come in this order, a facing being `east`, `south`, `we
 | `brace <brace> <station> <band> <facing> <x> <y> <z> <x> <y> <z>` | An instance of the brace of that index in `sweep.txt` at that station, its slope band, the way it faces, and its ends `from` and `to`; by brace, then station |
 | `set <x> <y> <z> <part> [<facing>]` | A cell the sweep contributes to and the part it contributes there, then the way the part faces when a brace's instance gives it, turned from east; in ascending order of y, then z, then x |
 | `point <slot> <index> <x> <y> <z> <facing>` | A point of the slot, at the station of that index, for each slot in the order of `sweep.txt` and its points in the order of their indices |
+
+## Joined braces
+
+The cells of a brace's line can meet at an edge or at a corner alone. Cells hold each other up only
+where they share a face, so the middle of such a line gets `AE4090` `newly_floating` (`R-PLAN-121`)
+unless something else holds it. A brace that gives joints asks for the cells that close the line.
+
+`R-LOWER-434`. A brace can give joints, which are a second part for each slope band. A brace that
+gives none lays its line alone. The joints have no effect on the cells of the line, on their parts
+or on the points of a slot.
+
+`R-LOWER-435`. The line is followed from its lower end to its higher one, and from its end `from`
+when both are at one height. Where a cell and the next share no face, the joints between them are
+the cells of a walk from the one to the other that moves one axis at a time: first along the longer
+of the line's runs in x and in z, x when they are equal, then along the other of the two, then up.
+The walk leaves out an axis along which the two cells do not differ. So a joint is at the height of
+the lower of the two cells and inside the box of the line's ends, and the line with its joints is
+joined face to face from end to end.
+
+`R-LOWER-436`. A joint takes the part of the slope band of its line, turned as the line is
+(`R-LOWER-415`). A part it cannot turn that way is `undeclared_direction` as in the line, for an
+instance that has a joint.
+
+`R-LOWER-437`. A joint gives its part to a cell only where nothing else of its sweep does: no
+section, no join, no hole a section fills and no line of a brace, whatever the ranks of their parts.
+Where joints alone meet in a cell, they rank as the lines of their braces do (`R-LOWER-416`). A part
+that the element's `owns` block leaves out gives nothing, so it does not keep a joint away.
+
+`R-LOWER-438`. A sweep reaches the cells of its joints as it reaches any other, so a terminal on one
+is on the sweep. Joints have no seams.
 
 ## The seams
 
@@ -93,7 +124,8 @@ registry with a declared `facing` property, set to `east` in the part, except a 
 that no rule turns it, and the test compares the
 `facing` of each cell a brace gives with the facing of its `set` line. It compares the stations,
 the places and the brace lines with what it works out from the plan's cells and the `Path` of the
-corners. For
+corners, and holds the two ends of each instance of a brace with joints to be joined face to face
+through cells of the sweep between them. For
 `findings.txt` it expects those findings and no cell from a refused element, and for `thrown.txt`
 the exception from the record that the refused line makes. For `seams.txt` it compares the lines
 with the seam cells of the element and whether one lies outside the bounds.
@@ -127,6 +159,14 @@ with the seam cells of the element and whether one lies outside the bounds.
 | `inverted-run-fixed` | `R-LOWER-408` |
 | `inverted-run-keyed` | `R-LOWER-408` |
 | `join-needs-names-and-parts` | `R-LOWER-403` |
+| `joints-curved` | `R-LOWER-435`, `R-LOWER-436` |
+| `joints-diagonal` | `R-LOWER-435`, `R-LOWER-437` |
+| `joints-flat` | `R-LOWER-435`, `R-LOWER-436` |
+| `joints-gentle` | `R-LOWER-435`, `R-LOWER-436` |
+| `joints-overlap` | `R-LOWER-434`, `R-LOWER-437` |
+| `joints-steep` | `R-LOWER-435` |
+| `joints-unturned` | `R-LOWER-436` |
+| `joints-unturned-unused` | `R-LOWER-436` |
 | `key-beyond-path` | `R-LOWER-402`, `R-LOWER-405` |
 | `keyed-outside-bounds` | `R-LOWER-417` |
 | `keyed-rank-order` | `R-LOWER-416` |
