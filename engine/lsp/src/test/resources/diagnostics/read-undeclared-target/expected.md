@@ -55,7 +55,7 @@ Next steps:
    ```
    shadow echo {
      mode = 0
-     on = "lantern"
+     on = lantern
    }
    ```
 2. If you did mean `lantren`, it has to be an extension element, whose cells under `shapes:body` this read takes. Change its block type to such a kind.

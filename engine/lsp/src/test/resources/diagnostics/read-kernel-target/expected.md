@@ -72,7 +72,7 @@ Next steps:
    ```
    shadow bust {
      mode = 0
-     on = "podium"
+     on = podium
    }
    ```
 2. If you did mean `floor`, it has to be an extension element, whose cells under `shapes:body` this read takes. Change its block type to such a kind.
