@@ -1,0 +1,8 @@
+invalid
+Lists and records nest at most 64 deep, the value of a block's member being at depth 1. The design
+files open one level to a line. `records.ae` opens a 65th record, `lists.ae` 32 lists of records and
+then a list, and a locked library's `walls.ae` is as `records.ae`: each gets the finding at the
+bracket or brace that is too deep. The finding is the file's one grammar finding. `depth-first.ae`
+gets it alone, with no range finding for the integer above and nothing for the member below that the
+grammar refuses, and `grammar-first.ae`, where the grammar refuses a member above the nesting, gets
+the grammar's finding. Verifies `R-LANG-27`, `R-LANG-28`.

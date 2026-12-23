@@ -25,6 +25,7 @@ import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.MemberEdit;
 import org.assemblyengine.engine.language.syntax.BlockEdit;
 import org.assemblyengine.engine.language.syntax.Canonical;
+import org.assemblyengine.engine.language.syntax.Parser;
 import org.assemblyengine.engine.language.syntax.Syntax;
 import org.assemblyengine.engine.language.syntax.Tokens;
 import org.assemblyengine.engine.language.syntax.Utf8;
@@ -39,8 +40,6 @@ public final class DesignPrinter {
   // The blocks whose names are not held apart from the others.
   private static final Set<String> UNNAMED = Set.of("site", "settings", "owns", "downgrade");
 
-  // A deeper value can exhaust the stack of what reads it by recursion.
-  private static final int DEPTH_LIMIT = 64;
   private static final String NOT_UNICODE = "a text is not valid Unicode";
 
   private final Path site;
@@ -236,8 +235,9 @@ public final class DesignPrinter {
         case "]" -> brackets = Math.max(0, brackets - 1);
         default -> {}
       }
-      if (braces + brackets > DEPTH_LIMIT) {
-        return "a value nests more than " + DEPTH_LIMIT + " levels";
+      // The limit the parser reads by, so what is written here can be read back.
+      if (braces + brackets > Parser.NESTING_LIMIT) {
+        return "a value nests more than " + Parser.NESTING_LIMIT + " levels";
       }
     }
     return "";

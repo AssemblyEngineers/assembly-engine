@@ -25,10 +25,11 @@ import org.assemblyengine.engine.language.syntax.Syntax.Value;
 import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
 import org.assemblyengine.engine.language.syntax.Utf8;
 
-/// The syntax stage for one file, the first step of reading a site: UTF-8, then the grammar, then
-/// the range of every integer, decimal and fraction. The stages run in that order and stop at the
-/// first that fails, so a file gets one finding for bad encoding or bad grammar, and a finding for
-/// each number out of range only when the file otherwise parses.
+/// The syntax stage for one file, the first step of reading a site: UTF-8, then the grammar with
+/// the nesting limit, then the range of every integer, decimal and fraction. The stages run in that
+/// order and stop at the first that fails, so a file gets one finding for bad encoding, bad grammar
+/// or nesting that is too deep, and a finding for each number out of range only when the file
+/// otherwise parses.
 public final class SourceReader {
   // A signed 64-bit integer has at most 63 bits besides its sign, and BigInteger's bit length
   // counts those.
@@ -64,6 +65,8 @@ public final class SourceReader {
         Cause cause = atEnd ? Cause.UNEXPECTED_END : Cause.UNEXPECTED_CHARACTER;
         yield unreadable(source, cause, failed.offset(), failed.expectation());
       }
+      case Parser.Result.TooDeep deep ->
+          unreadable(source, Cause.NESTED_TOO_DEEP, deep.offset(), Parser.NESTING_EXPECTATION);
       case Parser.Result.Matched matched -> new Outcome.Done<>(new Parsed(source, matched.tree()));
     };
   }

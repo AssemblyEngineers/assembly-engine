@@ -11,12 +11,15 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 /// What the language contract says about reading a site, as far as a check can compute it from the
 /// grammar alone: which files a site reads, each file's syntax findings, and each file's canonical
 /// form. The fixture check uses it to hold the fixtures to the contract.
 public final class Language {
   static final String SITE_FILE = "site.ae";
+
+  private static final int NESTING_LIMIT = 64;
 
   private final Ebnf grammar;
 
@@ -98,7 +101,7 @@ public final class Language {
   }
 
   /// Reads one file with its syntax findings: invalid encoding, a file that does not match the
-  /// grammar, and an integer outside the signed 64-bit range.
+  /// grammar or nests too deep, and an integer outside the signed 64-bit range.
   public Reading read(String path, byte[] bytes) {
     CharsetDecoder decoder =
         StandardCharsets.UTF_8
@@ -119,6 +122,15 @@ public final class Language {
 
     int[] text = decoded.codePoints().toArray();
     Ebnf.Match match = grammar.match("file", text);
+    // The grammar does not bound the nesting. A file gets one grammar finding, the first, so the
+    // text is looked at only as far as the grammar reads it.
+    OptionalInt deep = tooDeep(text, match.tree().isPresent() ? text.length : match.farthest());
+    if (deep.isPresent()) {
+      int[] place = place(text, deep.getAsInt());
+      return new Reading(
+          new Source(path, text, Optional.empty()),
+          List.of(new Syntax(path, place[0], place[1], "nested_too_deep")));
+    }
     if (match.tree().isEmpty()) {
       int[] place = place(text, match.farthest());
       return new Reading(
@@ -141,6 +153,42 @@ public final class Language {
     }
 
     return new Reading(new Source(path, text, match.tree()), findings);
+  }
+
+  // The index of the first bracket or brace before `end` that opens a list or a record nested more
+  // than 64 deep. The text before `end` is the start of a valid file, so what is open at any place
+  // in it is a block's record and the lists and records inside it.
+  private static OptionalInt tooDeep(int[] text, int end) {
+    int open = 0;
+    for (int i = 0; i < end; i++) {
+      switch (text[i]) {
+        case '"' -> i = closingQuote(text, i, end);
+        case '#' -> {
+          while (i + 1 < end && text[i + 1] != '\n') {
+            i++;
+          }
+        }
+        case '{', '[' -> {
+          if (open > NESTING_LIMIT) {
+            return OptionalInt.of(i);
+          }
+          open++;
+        }
+        case '}', ']' -> open--;
+        default -> {}
+      }
+    }
+    return OptionalInt.empty();
+  }
+
+  // The index of the quote that ends the string whose first quote is at `start`, or `end` when
+  // none before it does.
+  private static int closingQuote(int[] text, int start, int end) {
+    int i = start + 1;
+    while (i < end && text[i] != '"') {
+      i += text[i] == '\\' ? 2 : 1;
+    }
+    return Math.min(i, end);
   }
 
   /// The canonical form of a file that matches the grammar.

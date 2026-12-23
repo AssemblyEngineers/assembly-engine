@@ -30,11 +30,23 @@ import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
 /// A list holds scalars and lists of scalars, or records, and a comment may stand among the items
 /// of an outer list.
 ///
+/// Lists and records also nest at most [#NESTING_LIMIT] deep, which the grammar does not say. The
+/// parser and everything that walks its tree recurse once for each level, so it stops at the first
+/// list or record that is too deep and never descends into it.
+///
 /// Every parse method returns empty once the parser has failed, and the failure is the offset it
 /// recorded first, so the parser never reports a later offset for the same file.
 public final class Parser {
   /// A string reached a line break or end of file between characters, outside an escape.
   public static final String CLOSING_QUOTE_EXPECTATION = "Expected a closing double quote.";
+
+  /// The most lists and records that may stand one inside another, the value of a block's member
+  /// being the first.
+  public static final int NESTING_LIMIT = 64;
+
+  /// A list or a record stands deeper than [#NESTING_LIMIT].
+  public static final String NESTING_EXPECTATION =
+      "Lists and records nest at most " + NESTING_LIMIT + " deep.";
 
   private static final int END = -1;
 
@@ -54,25 +66,36 @@ public final class Parser {
   private int pos;
   private int failure = -1;
   private String expectation = "";
+  private boolean tooDeep;
+  // The lists and records open around the current offset, a block's own record among them.
+  private int open;
 
   private Parser(SourceText source) {
     this.source = source;
   }
 
-  /// The outcome of parsing: a tree, or the offset of the first code point no sentence continues
-  /// with. That offset is the file's length when the file ends too soon.
+  /// The outcome of parsing: a tree, or the first place at which the file cannot be read. For a
+  /// grammar failure that is the offset of the first code point no sentence continues with, which
+  /// is the file's length when the file ends too soon.
   public sealed interface Result {
     /// The file matches the grammar.
     record Matched(FileTree tree) implements Result {}
 
     /// The first grammar failure, with precise wording when a delimiter is missing.
     record Failed(int offset, String expectation) implements Result {}
+
+    /// A list or a record stands too deep, before any grammar failure the file may hold. The offset
+    /// is that of its opening bracket or brace.
+    record TooDeep(int offset) implements Result {}
   }
 
-  /// Parses a whole file against the language grammar.
+  /// Parses a whole file against the language grammar and the nesting limit.
   public static Result parse(SourceText source) {
     var parser = new Parser(source);
     FileTree tree = parser.file();
+    if (parser.tooDeep) {
+      return new Result.TooDeep(parser.failure);
+    }
     return parser.failed()
         ? new Result.Failed(parser.failure, parser.expectation)
         : new Result.Matched(tree);
@@ -103,6 +126,20 @@ public final class Parser {
 
   private int peek() {
     return source.at(pos);
+  }
+
+  /// Takes the bracket or brace that is next, which opens a list or a record, unless what it opens
+  /// would stand too deep. The block's own record is not counted, so the value of a member is the
+  /// first level.
+  private boolean enter() {
+    if (open > NESTING_LIMIT) {
+      tooDeep = !failed();
+      fail();
+      return false;
+    }
+    open++;
+    pos++;
+    return true;
   }
 
   /// Matches `file ::= Gap? ( block ( Gap block )* Gap? )? Comment?`.
@@ -158,7 +195,9 @@ public final class Parser {
       fail();
       return Optional.empty();
     }
-    pos++;
+    if (!enter()) {
+      return Optional.empty();
+    }
 
     var entries = new ArrayList<Entry>();
     skipGap(entries);
@@ -185,6 +224,7 @@ public final class Parser {
       return Optional.empty();
     }
     pos++;
+    open--;
     return Optional.of(new RecordValue(start, entries));
   }
 
@@ -325,8 +365,10 @@ public final class Parser {
   /// records when its first item is one, and may hold comments wherever layout may stand.
   private Optional<ListValue> list(ListDepth depth) {
     int start = pos;
-    pos++;
     var entries = new ArrayList<ListEntry>();
+    if (!enter()) {
+      return Optional.empty();
+    }
 
     layout(depth, entries);
     Items items = depth == ListDepth.OUTER && peek() == '{' ? Items.RECORDS : Items.SCALARS;
@@ -355,6 +397,7 @@ public final class Parser {
     if (!expect(']')) {
       return Optional.empty();
     }
+    open--;
     return Optional.of(new ListValue(start, entries));
   }
 

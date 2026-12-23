@@ -1,0 +1,3 @@
+A kit and a design file that each open a 65th record inside one another are refused with the grammar
+finding `nested_too_deep`, one for each, with exit status 1, and then nothing is written: `tidy.ae`
+would change, and it stays as it was (R-FMT-2).

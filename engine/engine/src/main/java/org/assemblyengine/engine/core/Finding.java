@@ -98,7 +98,7 @@ public sealed interface Finding {
 
   /// A finding that does not name a catalog part, and may specify a grammar expectation.
   record Plain(Code code, Cause cause, Place place, String expectation) implements Finding {
-    /// Checks that the code takes the cause and only a grammar failure has an expectation.
+    /// Checks that the code takes the cause and only a file that cannot be read has an expectation.
     public Plain {
       if (code.named() || !code.causes().contains(cause)) {
         throw new EngineFault(
@@ -107,7 +107,9 @@ public sealed interface Finding {
       }
       if (!expectation.isEmpty()
           && !(code == Code.SYNTAX
-              && (cause == Cause.UNEXPECTED_CHARACTER || cause == Cause.UNEXPECTED_END))) {
+              && (cause == Cause.NESTED_TOO_DEEP
+                  || cause == Cause.UNEXPECTED_CHARACTER
+                  || cause == Cause.UNEXPECTED_END))) {
         throw new EngineFault(
             "finding-expectation-matches-grammar", code.text() + " with cause " + cause.text());
       }

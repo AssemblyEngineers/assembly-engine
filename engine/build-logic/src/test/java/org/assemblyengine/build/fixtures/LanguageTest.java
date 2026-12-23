@@ -111,6 +111,24 @@ class LanguageTest {
         reading.findings());
   }
 
+  @Test
+  void theSixtyFifthListOrRecordInsideOneAnotherIsTooDeep() {
+    String open = "cells a { b = " + "{ c = ".repeat(63);
+    String shut = " }".repeat(64);
+
+    Language.Reading held = language.read("a.ae", utf8(open + "{ s = \"{[\" }" + shut));
+    Language.Reading deep = language.read("a.ae", utf8(open + "{ c = [1] }" + shut));
+    Language.Reading unreadable = language.read("a.ae", utf8("cells a {\n  b 1\n}\n" + open));
+
+    assertEquals(List.of(), held.findings());
+    assertEquals(
+        List.of(new Language.Syntax("a.ae", 1, open.length() + 7, "nested_too_deep")),
+        deep.findings());
+    assertTrue(deep.source().tree().isEmpty());
+    assertEquals(
+        List.of(new Language.Syntax("a.ae", 2, 5, "unexpected_character")), unreadable.findings());
+  }
+
   private static byte[] utf8(String text) {
     return text.getBytes(StandardCharsets.UTF_8);
   }

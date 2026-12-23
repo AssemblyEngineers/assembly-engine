@@ -231,6 +231,26 @@ class PlanCommandTest {
   }
 
   @Test
+  void aDesignNestedTooDeepIsRefusedAtTheBraceThatIsTooDeep() throws IOException {
+    copyOneBox();
+    Files.writeString(
+        site.resolve("floor.ae"),
+        "cells floor {\n  a = " + "{ a = ".repeat(20_000) + "{}" + " }".repeat(20_000) + "\n}\n");
+
+    Result result = run("plan", "--snapshot", "bda5", "--registry", "0fd2");
+
+    assertEquals(ExitCode.REFUSED.status(), result.status(), result.err());
+    // The 65th brace, whatever stands after it.
+    assertTrue(
+        result
+            .out()
+            .contains(
+                "AE1001 nested_too_deep at floor.ae:2:391: Lists and records nest at most 64"
+                    + " deep."),
+        result.out());
+  }
+
+  @Test
   void aRefusalIsTheLastEventOfAJsonStreamWithTheNameTheFindingCarries() {
     Result result = run("--json", "plan", "--snapshot", "0000", "--registry", "sha256:0fd2");
 

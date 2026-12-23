@@ -644,7 +644,11 @@ final class LspFixtures {
         String[] parts = line.split(" ", 5);
         String name = parts.length == 5 ? parts[4] : "";
         int colon = parts[3].indexOf(':');
-        String message = catalog.path(parts[0]).path("message").asString();
+        // The one grammar finding of the corpus that says more than the catalog's message.
+        String message =
+            parts[1].equals("nested_too_deep")
+                ? "Lists and records nest at most 64 deep."
+                : catalog.path(parts[0]).path("message").asString();
         ObjectNode finding = JSON.createObjectNode().put("code", parts[0]).put("cause", parts[1]);
         finding.put("path", path);
         finding.put("line", Integer.parseInt(parts[3].substring(0, colon)));
