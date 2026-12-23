@@ -23,6 +23,15 @@ record Joints(Position low, Position high) {
     return to.y() < from.y() ? new Joints(to, from) : new Joints(from, to);
   }
 
+  /// Whether the segment has no joint, which is when it runs along one axis at most: along a second
+  /// one it has to move somewhere, and it moves along its longest one at every step.
+  boolean none() {
+    return Stream.of(low.x() == high.x(), low.y() == high.y(), low.z() == high.z())
+            .filter(level -> level)
+            .count()
+        >= 2;
+  }
+
   /// The joints, in the order the segment is followed.
   List<Position> cells() {
     List<Position> line = CellGeometry.segment(low, high);

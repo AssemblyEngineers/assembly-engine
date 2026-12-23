@@ -41,6 +41,7 @@ import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.extension.api.space.Side;
 import org.assemblyengine.extension.api.space.lines.Band;
+import org.assemblyengine.world.physics.FloatingComponents;
 import org.assemblyengine.world.physics.GroundRead;
 import org.assemblyengine.world.physics.GroundScan;
 
@@ -61,6 +62,10 @@ final class FormResolver {
       int rank = CellGeometry.PART_RANK.compare(part, other.part());
       return rank > 0
           || (rank == 0 && VaryingSweep.Rank.ORDER.compare(this.rank, other.rank()) > 0);
+    }
+
+    boolean air() {
+      return FloatingComponents.air(part.content().block());
     }
   }
 
@@ -694,10 +699,11 @@ final class FormResolver {
         return true;
       }
 
-      // The joints lie between the two ends, so they are inside the bounds when both ends are.
+      // The joints lie between the two ends, so they are inside the bounds when both ends are. A
+      // line with an end outside can be far too long to list.
       @Override
       public boolean joints(Joints joints, Part part, int turns, VaryingSweep.Rank rank) {
-        if (!owned.test(part.role())) {
+        if (!owned.test(part.role()) || joints.none()) {
           return true;
         }
 
@@ -705,11 +711,8 @@ final class FormResolver {
           return false;
         }
 
-        List<Position> closing = joints.cells();
-        if (!closing.isEmpty()) {
-          Part turnedPart = turned(part, turns);
-          closing.forEach(at -> take(this.joints, at, turnedPart, rank));
-        }
+        Part turnedPart = turned(part, turns);
+        joints.cells().forEach(at -> take(this.joints, at, turnedPart, rank));
         return true;
       }
 
@@ -786,10 +789,12 @@ final class FormResolver {
         taken.merge(at, new Won(part, rank), (was, now) -> now.outranks(was) ? now : was);
       }
 
-      /// The part of each cell, once the sweep has given everything: a joint's only where no other
-      /// contribution is, so that it cannot replace the chord beside the foot of its line.
+      /// The part of each cell, once the sweep has given everything. A joint takes no cell that has
+      /// a block already, so that it cannot replace the chord beside the foot of its line. Air
+      /// would leave the line open there, so against air it ranks as its line does.
       private SortedMap<Position, Won> settled() {
-        joints.forEach((at, joint) -> cells.putIfAbsent(at, joint));
+        joints.forEach((at, joint) ->
+            cells.merge(at, joint, (was, now) -> was.air() && now.outranks(was) ? now : was));
         return cells;
       }
     }

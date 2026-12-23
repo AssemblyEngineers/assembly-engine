@@ -122,6 +122,7 @@ class JointsTest {
         .forEach(to -> {
           Joints joints = Joints.of(ORIGIN, to);
           Set<Position> cells = new HashSet<>(joints.cells());
+          assertEquals(cells.isEmpty(), joints.none(), "to " + to);
           around(4)
               .forEach(cell ->
                   assertEquals(
@@ -246,6 +247,61 @@ class JointsTest {
     for (boolean curved : new boolean[] {false, true}) {
       assertEquals(List.of("AE4090"), findings(truss(curved)));
       assertEquals(List.of(), findings(joined(truss(curved), "dirt")));
+    }
+  }
+
+  // A section that clears the space between the chords gives way to the lines, and has to give way
+  // to their joints too, since air holds nothing up.
+  @Test
+  void aTrussWhosePanelsAreClearedStandsToo() {
+    for (boolean curved : new boolean[] {false, true}) {
+      Form.Sweep truss = joined(truss(curved), "dirt");
+      var sections = new ArrayList<>(truss.profile());
+      sections.add(new Section(0, 1, 4, part(CHORD, "air", "air"), Optional.empty()));
+      var cleared =
+          new Form.Sweep(
+              truss.path(),
+              truss.radii(),
+              truss.laying(),
+              sections,
+              truss.slots(),
+              truss.keys(),
+              truss.braces());
+      assertEquals(List.of(), findings(cleared));
+    }
+  }
+
+  // The site leaves the line out and keeps its joints. An upright line has none, so it is not
+  // outside where it leaves the site. A slanted one is, and is not listed to find that out.
+  @Test
+  void onlyALineWithJointsPutsThemOutside() {
+    var owns = Map.of("truss", Set.of(CHORD.name().text()));
+    var bands = new Brace.Parts(part(CHORD, "joint", "dirt"));
+    var foot = new Brace.End(new Name("low"), 0, 1);
+    long far = 1_000_000_000_000L;
+
+    for (long step : new long[] {0, 2}) {
+      var brace =
+          new Brace(
+              foot,
+              new Brace.End(new Name("low"), 0, far),
+              step,
+              100,
+              0,
+              new Brace.Parts(part(WEB, "web", "dirt")),
+              Optional.of(bands));
+      var sweep =
+          new Form.Sweep(
+              List.of(new Anchor.At(new Position(1, 1, 1)), new Anchor.At(new Position(9, 1, 1))),
+              List.of(0L, 0L),
+              Path.Laying.SEGMENTED,
+              List.of(chord(0, "low")),
+              List.of(),
+              List.of(),
+              List.of(brace));
+      var composed = assertInstanceOf(Lowered.Composed.class, lower(site(owns), sweep).getFirst());
+      assertEquals(step != 0, composed.outside(), "a line of " + step + " stations");
+      assertEquals(step != 0 ? 0 : 9, composed.cells().size());
     }
   }
 

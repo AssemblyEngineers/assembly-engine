@@ -248,7 +248,12 @@ public final class FloatingComponents {
   /// Whether the content is air, of the kinds of air the kernel knows, which the physical rules
   /// count alike.
   public static boolean air(Content content) {
-    return AIR.contains(content.block());
+    return air(content.block());
+  }
+
+  /// Whether a block is air, of the kinds of air the kernel knows.
+  public static boolean air(String block) {
+    return AIR.contains(block);
   }
 
   /// Whether the unknown cell lies more than the margin from every cell the plan writes, so that it

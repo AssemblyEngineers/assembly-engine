@@ -1,0 +1,1 @@
+A zigzag with joints between two chords, and a section that clears the space between them to air. Each joint of the first brace ranks above the air, by its tag, and takes the cell, so that the line is closed there. Those of the second brace have the tag `a`, which ranks below the air, and give way to it. A chord keeps its cell beside the foot of a line (`R-LOWER-437`).

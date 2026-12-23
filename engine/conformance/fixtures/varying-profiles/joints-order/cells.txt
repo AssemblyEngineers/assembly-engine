@@ -1,0 +1,191 @@
+station 0 0 64 0 east
+station 1 1 64 0 east
+station 2 2 64 0 east
+station 3 3 64 0 east
+station 4 4 64 0 east
+station 5 5 64 0 east
+station 6 6 64 0 east
+station 7 7 64 0 east
+station 8 8 64 0 east
+station 9 8 64 1 east
+station 10 9 64 1 east
+station 11 9 64 2 south
+station 12 10 64 2 south
+station 13 10 64 3 south
+station 14 10 64 4 south
+station 15 10 64 5 south
+station 16 10 64 6 south
+station 17 10 64 7 south
+station 18 10 64 8 south
+station 19 10 64 9 south
+station 20 10 64 10 south
+brace 0 0 diagonal east 0 65 -2 5 70 1
+brace 0 1 diagonal east 1 65 -2 6 70 1
+brace 0 2 diagonal east 2 65 -2 7 70 1
+brace 0 3 diagonal east 3 65 -2 8 70 1
+brace 0 4 diagonal east 4 65 -2 8 70 2
+brace 0 5 diagonal east 5 65 -2 9 70 2
+brace 0 6 diagonal south 6 65 -2 8 70 2
+brace 0 7 diagonal south 7 65 -2 9 70 2
+brace 0 8 diagonal south 8 65 -2 9 70 3
+brace 0 9 diagonal south 8 65 -1 9 70 4
+brace 0 10 diagonal south 9 65 -1 9 70 5
+brace 0 11 diagonal south 11 65 2 9 70 6
+brace 0 12 diagonal south 12 65 2 9 70 7
+brace 0 13 diagonal south 12 65 3 9 70 8
+brace 0 14 diagonal south 12 65 4 9 70 9
+brace 0 15 diagonal south 12 65 5 9 70 10
+set 0 64 0 deck
+set 1 64 0 deck
+set 2 64 0 deck
+set 3 64 0 deck
+set 4 64 0 deck
+set 5 64 0 deck
+set 6 64 0 deck
+set 7 64 0 deck
+set 8 64 0 deck
+set 8 64 1 deck
+set 9 64 1 deck
+set 9 64 2 deck
+set 10 64 2 deck
+set 10 64 3 deck
+set 10 64 4 deck
+set 10 64 5 deck
+set 10 64 6 deck
+set 10 64 7 deck
+set 10 64 8 deck
+set 10 64 9 deck
+set 10 64 10 deck
+set 0 65 -2 bd east
+set 1 65 -2 bd east
+set 2 65 -2 bd east
+set 3 65 -2 bd east
+set 4 65 -2 bd east
+set 5 65 -2 bd east
+set 6 65 -2 bd south
+set 7 65 -2 bd south
+set 8 65 -2 bd south
+set 1 65 -1 jd east
+set 2 65 -1 jd east
+set 3 65 -1 jd east
+set 4 65 -1 jd east
+set 5 65 -1 jd east
+set 6 65 -1 jd south
+set 7 65 -1 jd south
+set 8 65 -1 bd south
+set 9 65 -1 bd south
+set 8 65 0 jd south
+set 9 65 0 jd south
+set 11 65 2 bd south
+set 12 65 2 bd south
+set 11 65 3 jd south
+set 12 65 3 bd south
+set 11 65 4 jd south
+set 12 65 4 bd south
+set 11 65 5 jd south
+set 12 65 5 bd south
+set 11 65 6 jd south
+set 12 65 6 jd south
+set 1 66 -1 bd east
+set 2 66 -1 bd east
+set 3 66 -1 bd east
+set 4 66 -1 bd east
+set 5 66 -1 bd east
+set 6 66 -1 bd south
+set 7 66 -1 bd south
+set 8 66 -1 bd south
+set 6 66 0 jd south
+set 7 66 0 jd south
+set 8 66 0 bd south
+set 9 66 0 bd south
+set 8 66 1 jd south
+set 9 66 1 jd south
+set 11 66 3 bd south
+set 10 66 4 jd south
+set 11 66 4 bd south
+set 11 66 5 bd south
+set 11 66 6 bd south
+set 11 66 7 jd south
+set 2 67 -1 bd east
+set 3 67 -1 bd east
+set 4 67 -1 bd east
+set 5 67 -1 bd east
+set 6 67 -1 jd east
+set 3 67 0 jd east
+set 4 67 0 jd east
+set 5 67 0 jd east
+set 6 67 0 bd east
+set 7 67 0 bd south
+set 8 67 0 bd south
+set 8 67 1 bd south
+set 9 67 1 bd south
+set 8 67 2 jd south
+set 9 67 2 jd south
+set 10 67 4 bd south
+set 11 67 4 bd south
+set 10 67 5 jd south
+set 11 67 5 bd south
+set 10 67 6 jd south
+set 11 67 6 bd south
+set 10 67 7 jd south
+set 11 67 7 bd south
+set 10 67 8 jd south
+set 11 67 8 jd south
+set 3 68 0 bd east
+set 4 68 0 bd east
+set 5 68 0 bd east
+set 6 68 0 bd east
+set 7 68 0 bd south
+set 8 68 0 bd south
+set 7 68 1 jd south
+set 8 68 1 jd south
+set 9 68 1 bd south
+set 9 68 2 bd south
+set 9 68 3 bd south
+set 9 68 4 jd south
+set 10 68 4 bd south
+set 9 68 5 jd south
+set 10 68 5 bd south
+set 10 68 6 bd south
+set 10 68 7 bd south
+set 10 68 8 bd south
+set 10 68 9 jd south
+set 4 69 0 bd east
+set 5 69 0 bd east
+set 6 69 0 bd east
+set 7 69 0 bd east
+set 8 69 0 jd east
+set 5 69 1 jd east
+set 6 69 1 jd east
+set 7 69 1 bd east
+set 8 69 1 bd south
+set 9 69 1 bd south
+set 8 69 2 jd south
+set 9 69 2 bd south
+set 9 69 3 bd south
+set 9 69 4 bd south
+set 9 69 5 bd south
+set 9 69 6 jd south
+set 10 69 6 bd south
+set 9 69 7 jd south
+set 10 69 7 bd south
+set 9 69 8 jd south
+set 10 69 8 bd south
+set 9 69 9 jd south
+set 10 69 9 bd south
+set 9 69 10 jd south
+set 10 69 10 jd south
+set 5 70 1 bd east
+set 6 70 1 bd east
+set 7 70 1 bd east
+set 8 70 1 bd east
+set 8 70 2 bd south
+set 9 70 2 bd south
+set 9 70 3 bd south
+set 9 70 4 bd south
+set 9 70 5 bd south
+set 9 70 6 bd south
+set 9 70 7 bd south
+set 9 70 8 bd south
+set 9 70 9 bd south
+set 9 70 10 bd south

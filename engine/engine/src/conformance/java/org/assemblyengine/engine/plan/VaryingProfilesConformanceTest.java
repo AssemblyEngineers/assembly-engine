@@ -440,14 +440,15 @@ class VaryingProfilesConformanceTest {
     return "stud_" + slot.name().text();
   }
 
-  // A part of a case is a tag with a variant after `+`, or none; its block names both.
+  // A part of a case is a tag with a variant after `+`, or none; its block names both, apart from
+  // the part `air`.
   private static Part part(String name, Map<String, String> properties) {
     String tag = name.contains("+") ? name.substring(0, name.indexOf('+')) : name;
     return Part.of(BODY, tag, new BlockState(blockOf(name), properties));
   }
 
   private static String blockOf(String part) {
-    return "fixture:" + part.replace("+", "__");
+    return part.equals("air") ? AIR : "fixture:" + part.replace("+", "__");
   }
 
   private static String partOf(String block) {

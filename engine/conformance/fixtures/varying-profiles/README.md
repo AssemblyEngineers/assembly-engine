@@ -52,7 +52,8 @@ A part is a tag, a word, which may be followed by `+` and a variant of letters a
 `chord+top`. Every part is of one role of class `body`, so of two parts that reach one cell the one
 of the later tag in code point order ranks higher (`R-LOWER-42`), and of one tag the later of the
 two (`R-LOWER-416`). The variant makes two parts of one tag different, so that the case shows which
-of them a cell takes, and two keys whose parts differ only in their variants are not joined.
+of them a cell takes, and two keys whose parts differ only in their variants are not joined. The part
+`air` of a section is of the block `minecraft:air`.
 
 ## The cells
 
@@ -88,13 +89,18 @@ joined face to face from end to end.
 (`R-LOWER-415`). A part it cannot turn that way is `undeclared_direction` as in the line, for an
 instance that has a joint.
 
-`R-LOWER-437`. A joint gives its part to a cell only where nothing else of its sweep does: no
-section, no join, no hole a section fills and no line of a brace, whatever the ranks of their parts.
-Where joints alone meet in a cell, they rank as the lines of their braces do (`R-LOWER-416`). A part
-that the element's `owns` block leaves out gives nothing, so it does not keep a joint away.
+`R-LOWER-437`. A joint gives way to every other block of its sweep. In a cell where the sections,
+joins, filled holes and brace lines of the sweep settle on a part, the joint does not take the cell,
+whatever the ranks of the two, unless that part is air (`minecraft:air`, `minecraft:cave_air` or
+`minecraft:void_air`). Air holds nothing up, so against it a joint ranks as the line of its brace
+does (`R-LOWER-416`): a section that clears the space of a truss and gives way to its lines gives
+way to their joints too. Where joints alone meet in a cell, they rank as the lines of their braces
+do. A part that the element's `owns` block leaves out gives nothing, so it does not keep a joint
+away.
 
 `R-LOWER-438`. A sweep reaches the cells of its joints as it reaches any other, so a terminal on one
-is on the sweep. Joints have no seams.
+is on the sweep. The joints of a line count as outside the bounds when an end of the line is, and a
+line that runs along one axis has none. Joints have no seams.
 
 ## The seams
 
@@ -159,10 +165,12 @@ with the seam cells of the element and whether one lies outside the bounds.
 | `inverted-run-fixed` | `R-LOWER-408` |
 | `inverted-run-keyed` | `R-LOWER-408` |
 | `join-needs-names-and-parts` | `R-LOWER-403` |
+| `joints-air` | `R-LOWER-437` |
 | `joints-curved` | `R-LOWER-435`, `R-LOWER-436` |
 | `joints-diagonal` | `R-LOWER-435`, `R-LOWER-437` |
 | `joints-flat` | `R-LOWER-435`, `R-LOWER-436` |
 | `joints-gentle` | `R-LOWER-435`, `R-LOWER-436` |
+| `joints-order` | `R-LOWER-416`, `R-LOWER-437` |
 | `joints-overlap` | `R-LOWER-434`, `R-LOWER-437` |
 | `joints-steep` | `R-LOWER-435` |
 | `joints-unturned` | `R-LOWER-436` |
