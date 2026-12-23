@@ -257,6 +257,40 @@ class SiteDirectoryTest {
   }
 
   @Test
+  void aNewDataFileNeedsANameAMemberCanWriteAndRoomThatNothingHas() throws IOException {
+    file("data/Stone.aekit");
+    file("data/blocks");
+    Files.createDirectories(site.resolve("data/kits"));
+    Files.createSymbolicLink(site.resolve("data/linked"), site.resolve("data/kits"));
+    var open = List.of("data/drafts/open.aekit");
+    var refused =
+        List.of(
+            "stone.aekit",
+            "blocks",
+            "blocks/inner",
+            "kits",
+            "linked/new.aekit",
+            "drafts/open.aekit",
+            "drafts",
+            "Stone.aekit",
+            "../out",
+            "solved/x",
+            "stores/a.b/x",
+            "a".repeat(201));
+
+    for (String path : refused) {
+      assertFalse(SiteDirectory.refusedDataFile(site, open, path).isEmpty(), path);
+    }
+    for (String path : List.of("kits/new.aekit", "drafts/other", "a".repeat(200), "solved.txt")) {
+      assertEquals("", SiteDirectory.refusedDataFile(site, open, path), path);
+    }
+    assertTrue(SiteDirectory.holdsDataFile(site, open, "stone.AEKIT"));
+    assertTrue(SiteDirectory.holdsDataFile(site, open, "drafts/Open.aekit"));
+    assertFalse(SiteDirectory.holdsDataFile(site, open, "kits"));
+    assertFalse(SiteDirectory.holdsDataFile(site, open, "kits/new.aekit"));
+  }
+
+  @Test
   void ordersByCodePointNotByUtf16Unit() {
     // U+FF61 is one UTF-16 unit above the surrogates, U+1F600 is a pair; by code point U+FF61 is
     // first. The paths are not made on disk, because the file system's name encoding follows the

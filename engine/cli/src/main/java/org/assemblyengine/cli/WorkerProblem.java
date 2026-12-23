@@ -209,6 +209,11 @@ final class WorkerProblem implements Problem {
   /// The components whose kinds a solver of the given component may add: its own and those it
   /// requires, directly or through another.
   Set<String> reach(String component) {
+    return reach(parts, component);
+  }
+
+  /// The component and those of the captured ones that it requires, directly or through another.
+  static Set<String> reach(List<LockedComponent> parts, String component) {
     var reach = new TreeSet<String>(CodePointOrder.INSTANCE);
     reach.add(component);
     parts.stream()

@@ -14,6 +14,8 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.DesignRewrite;
 import org.assemblyengine.engine.editor.EditorResult.SolveState;
+import org.assemblyengine.engine.kit.Kit;
+import org.assemblyengine.engine.kit.KitReader;
 import org.assemblyengine.engine.language.DesignPrinter;
 import org.assemblyengine.engine.language.Formatter;
 import org.assemblyengine.engine.language.Kinds;
@@ -31,9 +33,11 @@ import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.sync.protocol.Registry;
 import org.jspecify.annotations.Nullable;
 
-/// Judges a solve's changes by binding the site they leave, under the captured components, and
-/// comparing it with the captured site.
+/// Judges the changes of a solve or a survey by binding the site they leave, under the captured
+/// components, and comparing it with the captured site.
 public final class DesignCheck {
+  private static final String NOT_LOADED = "design edits: the captured components cannot be loaded";
+
   private final Path site;
   private final DesignRewrite.Request request;
   private final Kinds kinds;
@@ -52,8 +56,61 @@ public final class DesignCheck {
 
   /// The files the changes rewrite, or why the changes are refused: a change that cannot be made, a
   /// finding of syntax, binding or form that the captured site does not have, or a solved file that
-  /// the edited site would call stale.
+  /// the edited site would call stale. The data files of a survey are judged first: where each
+  /// would be, and then each kit among them, whether or not anything names it.
   public static DesignRewrite check(Path site, DesignRewrite.Request request)
+      throws EngineIoException {
+    if (request.origin() instanceof DesignRewrite.Origin.Surveyed survey) {
+      var files =
+          survey.data().stream()
+              .sorted(Comparator.comparing(DesignRewrite.DataFile::path, CodePointOrder.INSTANCE))
+              .toList();
+      String refusal = refusedPaths(site, request, files);
+      if (refusal.isEmpty()) refusal = refusedKits(request, files);
+      if (!refusal.isEmpty()) return new DesignRewrite.Refused(refusal);
+    }
+    return printed(site, request);
+  }
+
+  /// Why the first of the data files that cannot be written is refused, or nothing. Each has to
+  /// leave room for the open documents and for the other data files.
+  private static String refusedPaths(
+      Path site, DesignRewrite.Request request, List<DesignRewrite.DataFile> files)
+      throws EngineIoException {
+    for (int index = 0; index < files.size(); index++) {
+      var others = new ArrayList<>(request.open().keySet());
+      for (int other = 0; other < files.size(); other++) {
+        if (other != index) others.add("data/" + files.get(other).path());
+      }
+      String path = files.get(index).path();
+      String refusal = SiteDirectory.refusedDataFile(site, others, path);
+      if (!refusal.isEmpty()) return "data/" + path + ": " + refusal;
+    }
+    return "";
+  }
+
+  /// Why the first kit that has a finding is refused, or nothing.
+  private static String refusedKits(
+      DesignRewrite.Request request, List<DesignRewrite.DataFile> files) throws EngineIoException {
+    var kits = files.stream().filter(file -> Formatter.isKit(file.path())).toList();
+    if (kits.isEmpty()) return "";
+    var constraints = request.authoring().constraints().orElseThrow();
+    var generation = CapturedRegistration.generation(request.load(), request.metadata());
+    if (generation.isEmpty()) return NOT_LOADED;
+    var families = Planner.declarationsOf(generation.orElseThrow().loaded().families());
+    var registry = CapturedPhysics.capturedRegistry(constraints.registry().orElse(null));
+    for (var kit : kits) {
+      String path = "data/" + kit.path();
+      if (KitReader.read(path, kit.bytes().bytes(), registry, families)
+          instanceof Outcome.Refused<Kit> refused) {
+        return path + ": " + said(SiteCheck.ordered(refused.findings()).getFirst());
+      }
+    }
+    return "";
+  }
+
+  /// Prints the changes into the captured design files and judges the site they leave.
+  private static DesignRewrite printed(Path site, DesignRewrite.Request request)
       throws EngineIoException {
     DesignRewrite printed = DesignPrinter.print(site, request);
     if (!(printed instanceof DesignRewrite.Written written) || written.files().isEmpty()) {
@@ -65,9 +122,7 @@ public final class DesignCheck {
         generation.isEmpty()
             ? Optional.<CapturedSolverInputs>empty()
             : CapturedPhysics.prepare(generation.orElseThrow(), constraints);
-    if (inputs.isEmpty()) {
-      return new DesignRewrite.Refused("design edits: the captured components cannot be loaded");
-    }
+    if (inputs.isEmpty()) return new DesignRewrite.Refused(NOT_LOADED);
     var check =
         new DesignCheck(
             site,
@@ -89,7 +144,11 @@ public final class DesignCheck {
     var captured = inspect(designs, data);
 
     files.forEach(file -> designs.put(file.path(), file.after().bytes()));
-    data.put(request.solved(), request.envelope().bytes());
+    switch (request.origin()) {
+      case DesignRewrite.Origin.Solved solve -> data.put(solve.path(), solve.envelope().bytes());
+      case DesignRewrite.Origin.Surveyed survey ->
+          survey.data().forEach(file -> data.put("data/" + file.path(), file.bytes().bytes()));
+    }
     var edited = inspect(designs, data);
 
     var held = new ArrayList<String>();
@@ -101,11 +160,23 @@ public final class DesignCheck {
     if (!added.isEmpty()) return first(added, files);
 
     if (edited.boundSite().isEmpty()) return labels() + ": the edited site does not bind";
+    return request.origin() instanceof DesignRewrite.Origin.Solved solve
+        ? stale(solve, edited, data, world)
+        : "";
+  }
+
+  /// Why the edited site would call the proposed solved file stale, or nothing.
+  private String stale(
+      DesignRewrite.Origin.Solved solve,
+      SiteCheck.Inspection edited,
+      Map<String, byte[]> data,
+      CapturedWorld world)
+      throws EngineIoException {
     var bound = edited.boundSite().orElseThrow();
     var binding = Planner.solvedBinding(edited, request.metadata(), bound);
     var facts = SolvedPreflight.editorFacts(bound, data, binding, world);
-    String member = request.solved().substring(request.solved().lastIndexOf('.') + 1);
-    var state = facts.getOrDefault(request.element().name(), Map.of()).get(member);
+    String member = solve.path().substring(solve.path().lastIndexOf('.') + 1);
+    var state = facts.getOrDefault(solve.element().name(), Map.of()).get(member);
     return state == SolveState.CURRENT
         ? ""
         : labels()
@@ -191,9 +262,24 @@ public final class DesignCheck {
     Blamed first = added.stream().map(finding -> blame(finding, files)).min(order).orElseThrow();
     String label =
         first.change() < request.changes().size()
-            ? request.changes().get(first.change()).label(request.element().name())
-            : labels();
+            ? request.changes().get(first.change()).label(subject())
+            : unaccounted(first.finding());
     return label + ": " + said(first.finding());
+  }
+
+  /// What a refusal calls a finding that no one change accounts for. A survey can add too many
+  /// elements to list them all, so its finding goes by the file it is in.
+  private String unaccounted(Finding finding) {
+    if (request.origin() instanceof DesignRewrite.Origin.Solved) return labels();
+    return finding.place() instanceof Place.Position position ? position.path() : "the proposal";
+  }
+
+  /// The name of the element being solved, which a change to it is labeled with. A survey solves
+  /// none and makes no change to one.
+  private String subject() {
+    return request.origin() instanceof DesignRewrite.Origin.Solved solve
+        ? solve.element().name()
+        : "";
   }
 
   /// A finding comes from the change whose block it is placed in, or, placed in none of them, from
@@ -201,7 +287,7 @@ public final class DesignCheck {
   /// name in a kit's finding is never that of a block. A finding that neither accounts for comes
   /// from every change, and stands after those that one change accounts for.
   private Blamed blame(Finding finding, List<DesignRewrite.File> files) {
-    String solved = request.element().name();
+    String solved = subject();
     var blocks = request.changes().stream().map(change -> change.block(solved)).toList();
     Spot spot =
         finding.place() instanceof Place.Position position
@@ -249,7 +335,7 @@ public final class DesignCheck {
   }
 
   private String labels() {
-    String solved = request.element().name();
+    String solved = subject();
     return String.join(
         ", ", request.changes().stream().map(change -> change.label(solved)).toList());
   }

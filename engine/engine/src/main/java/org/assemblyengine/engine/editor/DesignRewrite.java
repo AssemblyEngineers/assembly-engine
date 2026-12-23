@@ -6,7 +6,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-/// The design files a solve's changes rewrite, or why the changes are refused.
+/// The design files that the changes of a solve or a survey rewrite, or why they are refused.
 public sealed interface DesignRewrite {
   /// The files whose text changes, in code point order of path, which may be none.
   record Written(List<File> files) implements DesignRewrite {
@@ -47,31 +47,56 @@ public sealed interface DesignRewrite {
   /// One replacement, by offset in UTF-16 code units of the captured text.
   record Splice(int start, int end, String text) {}
 
-  /// What the changes of one solve are checked against.
+  /// What proposes the changes, with the data that comes with them.
+  sealed interface Origin {
+    /// The solve of an element. Its solved file stands in the edited site, which has to call it
+    /// current.
+    ///
+    /// @param element the solved element
+    /// @param path the solved file's path in the site
+    /// @param envelope the solved file the job proposes
+    record Solved(EditorResult.Element element, String path, EditorResult.Source envelope)
+        implements Origin {}
+
+    /// A survey, which adds elements beside new data files and changes nothing that the site has.
+    ///
+    /// @param file the design file for a new element that names none
+    /// @param data the proposed data files, in the order of the proposal
+    record Surveyed(String file, List<DataFile> data) implements Origin {
+      /// Copies the files.
+      public Surveyed {
+        data = List.copyOf(data);
+      }
+    }
+  }
+
+  /// A data file that a survey proposes.
+  ///
+  /// @param path the path below `data/` as proposed, which nothing has judged
+  /// @param bytes the file contents
+  record DataFile(String path, EditorResult.Source bytes) {}
+
+  /// What the changes of one job are checked against.
   ///
   /// @param sources the captured design files
   /// @param metadata the declarations captured with them
   /// @param load the registered load, whose components judge the edited site
   /// @param authoring the captured data files and site constraints
   /// @param inputs the captured inputs, which list the data files a value may name
-  /// @param element the solved element
-  /// @param components the components whose kinds a change may add: the solver's own and those it
-  ///   requires
-  /// @param solved the solved file's path in the site
-  /// @param envelope the solved file the job proposes
+  /// @param origin the solve or the survey
+  /// @param components the components whose kinds a change may add: that of the solver or survey
+  ///   and those it requires
   /// @param changes the changes, with new blocks written in this order
-  /// @param open the text of each document that was open when the solve started, by path relative
-  ///   to the site
+  /// @param open the text of each document that was open when the job started, by path relative to
+  ///   the site
   record Request(
       Map<String, EditorResult.Source> sources,
       EditorResult.Metadata metadata,
       EditorResult.RegisteredLoad load,
       EditorResult.AuthoringCapture authoring,
       List<EditorResult.Input> inputs,
-      EditorResult.Element element,
+      Origin origin,
       Set<String> components,
-      String solved,
-      EditorResult.Source envelope,
       List<DesignChange> changes,
       Map<String, EditorResult.Source> open) {
     /// Copies the collections.

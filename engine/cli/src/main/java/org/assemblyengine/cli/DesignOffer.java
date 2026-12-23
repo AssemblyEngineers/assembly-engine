@@ -72,10 +72,11 @@ record DesignOffer(
             facts.load().orElseThrow(),
             facts.authoring().orElseThrow(),
             facts.inputs().orElse(List.of()),
-            target,
+            new DesignRewrite.Origin.Solved(
+                target,
+                "data/solved/" + element + "." + solution.member().text(),
+                new EditorResult.Source(envelope)),
             problem.reach(component),
-            "data/solved/" + element + "." + solution.member().text(),
-            new EditorResult.Source(envelope),
             solution.edits().stream().map(edit -> change(edit, problem)).toList(),
             open);
     return switch (Engine.rewriteDesign(site, request)) {
@@ -100,18 +101,22 @@ record DesignOffer(
                   ? "the solver saved digest(), which these edits change, and did not call"
                       + " digestWith with them"
                   : "");
-      case DesignEdit.NewElement added ->
-          new DesignChange.NewElement(
-              added.component(),
-              added.kind().text(),
-              added.name().text(),
-              values(added.members()),
-              added.file());
+      case DesignEdit.NewElement added -> added(added);
       case DesignEdit.GuardBox guard ->
           new DesignChange.Guard(
               guard.name().text(), WorkerProblem.boundBox(guard.box()), guard.file());
       case DesignEdit.RemoveGuard removed -> new DesignChange.RemoveGuard(removed.name().text());
     };
+  }
+
+  /// A new element, which a solve or a survey proposes, in the engine's terms.
+  static DesignChange added(DesignEdit.NewElement added) {
+    return new DesignChange.NewElement(
+        added.component(),
+        added.kind().text(),
+        added.name().text(),
+        values(added.members()),
+        added.file());
   }
 
   private static Map<String, String> values(List<Edit> edits) {

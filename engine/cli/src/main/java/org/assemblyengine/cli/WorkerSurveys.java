@@ -3,16 +3,22 @@ package org.assemblyengine.cli;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.assemblyengine.authoring.Catalog;
 import org.assemblyengine.authoring.OfferedSurvey;
 import org.assemblyengine.authoring.SurveySettings;
+import org.assemblyengine.authoring.api.DataFile;
+import org.assemblyengine.authoring.api.SurveyProposal;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.editor.DesignRewrite;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.serve.SurveyParams;
 import org.assemblyengine.serve.ToolBinding;
@@ -25,8 +31,14 @@ final class WorkerSurveys {
   /// A survey ready to run, or why it may not.
   sealed interface Admission {
     /// Everything the job runs with.
+    ///
+    /// @param reach the components whose kinds a new element may have
     record Ready(
-        Catalog catalog, OfferedSurvey survey, ToolBinding binding, WorkerSurveyProblem problem)
+        Catalog catalog,
+        OfferedSurvey survey,
+        ToolBinding binding,
+        WorkerSurveyProblem problem,
+        Set<String> reach)
         implements Admission {}
 
     /// The response that refuses the start.
@@ -66,7 +78,49 @@ final class WorkerSurveys {
 
     var open = ToolText.texts(load.current()).keySet();
     var problem = new WorkerSurveyProblem(site, capture, survey, params, open);
-    return new Admission.Ready(catalog.orElseThrow(), survey, binding, problem);
+    var reach = WorkerProblem.reach(capture.inputs().parts(), survey.component());
+    return new Admission.Ready(catalog.orElseThrow(), survey, binding, problem, reach);
+  }
+
+  /// Checks what a survey proposed against the capture it started from, and gives the design files
+  /// that its new elements rewrite.
+  ///
+  /// @param open the text of each document that was open when the survey started
+  /// @throws IllegalArgumentException when the proposal is refused, with why
+  static List<DesignRewrite.File> check(
+      Path site,
+      Admission.Ready ready,
+      String file,
+      SurveyProposal proposal,
+      Map<String, EditorResult.Source> open)
+      throws IOException {
+    var binding = ready.binding();
+    var facts = binding.facts();
+    var request =
+        new DesignRewrite.Request(
+            binding.sources(),
+            binding.metadata().orElseThrow(),
+            facts.load().orElseThrow(),
+            facts.authoring().orElseThrow(),
+            facts.inputs().orElse(List.of()),
+            new DesignRewrite.Origin.Surveyed(
+                file, proposal.files().stream().map(WorkerSurveys::data).toList()),
+            ready.reach(),
+            proposal.elements().stream().map(DesignOffer::added).toList(),
+            open);
+    return switch (Engine.rewriteDesign(site, request)) {
+      case DesignRewrite.Refused refusal ->
+          throw new IllegalArgumentException("refused proposal, " + refusal.reason());
+      case DesignRewrite.Written written -> written.files();
+    };
+  }
+
+  /// A proposed file in the engine's terms.
+  private static DesignRewrite.DataFile data(DataFile file) {
+    var data = file.data();
+    var bytes = new byte[data.remaining()];
+    data.get(bytes);
+    return new DesignRewrite.DataFile(file.path(), new EditorResult.Source(bytes));
   }
 
   private static Admission invalid(String message, String member, String value) {

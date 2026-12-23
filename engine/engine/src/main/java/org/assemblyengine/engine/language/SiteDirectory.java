@@ -134,6 +134,29 @@ public final class SiteDirectory {
     return free(site, libraries, path) ? "" : none;
   }
 
+  /// Why a new data file cannot be written at `data/` and a path, or nothing. A data file member
+  /// has to be able to name it, it may not be in a folder that the Engine keeps, and nothing may be
+  /// there or in the way, with letter case and composition left out.
+  ///
+  /// @param others the other files that it has to leave room for, relative to the site: the open
+  ///   documents and the other new files
+  /// @param path the path below `data/` as proposed
+  public static String refusedDataFile(Path site, Collection<String> others, String path)
+      throws EngineIoException {
+    if (!MemberChecks.dataPath(path)) return "no data file member can name the path";
+    var names = Arrays.asList(path.split("/", -1));
+    if (names.getFirst().equals("solved") || names.getFirst().equals("stores")) {
+      return "the Engine keeps what is in data/" + names.getFirst();
+    }
+    // A path of this form is ASCII, so a name has as many bytes as characters.
+    if (names.stream().anyMatch(name -> name.length() > NAME_LIMIT)) {
+      return "a name in the path is longer than " + NAME_LIMIT + " bytes of UTF-8";
+    }
+    return collides(site, others, "data/" + path)
+        ? "a file is there or in the way, or a link is, when letter case and composition are ignored"
+        : "";
+  }
+
   /// Whether the path is that of another file, is below one or is a folder on the way to one, with
   /// letter case and composition left out. The files are those given and those the directories of
   /// the site list.
