@@ -12,8 +12,9 @@ import org.assemblyengine.extension.api.Name;
 /// and the cells of a plan hold each other up only where they share a face. A brace with joints
 /// closes its lines: wherever two cells in a row share no face, a joint is laid in each cell of a
 /// walk between them, no higher than the lower of the two. A joint never takes a cell that another
-/// block of the sweep is in. Against a section of air it ranks as its line does. A component that
-/// gives joints declares extension API 0.5.25 or later.
+/// block of the sweep is in. Against a section of air it ranks by its own class and tag, which can
+/// differ from those of its line, so a section that clears the space around a brace has to rank
+/// below the joints too. A component that gives joints declares extension API 0.5.25 or later.
 ///
 /// @param from the end at the brace's own station
 /// @param to the end `step` stations on
