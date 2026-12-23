@@ -92,15 +92,16 @@ instance that has a joint.
 `R-LOWER-437`. A joint gives way to every other block of its sweep. In a cell where the sections,
 joins, filled holes and brace lines of the sweep settle on a part, the joint does not take the cell,
 whatever the ranks of the two, unless that part is air (`minecraft:air`, `minecraft:cave_air` or
-`minecraft:void_air`). Air holds nothing up, so against it a joint ranks as the line of its brace
-does (`R-LOWER-416`): a section that clears the space of a truss and gives way to its lines gives
-way to their joints too. Where joints alone meet in a cell, they rank as the lines of their braces
-do. A part that the element's `owns` block leaves out gives nothing, so it does not keep a joint
-away.
+`minecraft:void_air`). Air holds nothing up, so against it a joint ranks as a cell of a brace does
+(`R-LOWER-416`), by the class and the tag of the joint's own part and then by the place of its
+brace. A section that clears the space of a truss therefore has to rank below the joints as well as
+below the lines. Where joints alone meet in a cell, they rank in the same way. A part that the
+element's `owns` block leaves out gives nothing, so it does not keep a joint away.
 
 `R-LOWER-438`. A sweep reaches the cells of its joints as it reaches any other, so a terminal on one
-is on the sweep. The joints of a line count as outside the bounds when an end of the line is, and a
-line that runs along one axis has none. Joints have no seams.
+is on the sweep. Joints put their sweep outside the bounds when an end of their line is outside,
+even if every joint is inside. A line that runs along one axis has no joints, so it does not. Joints
+have no seams.
 
 ## The seams
 

@@ -791,7 +791,7 @@ final class FormResolver {
 
       /// The part of each cell, once the sweep has given everything. A joint takes no cell that has
       /// a block already, so that it cannot replace the chord beside the foot of its line. Air
-      /// would leave the line open there, so against air it ranks as its line does.
+      /// would leave the line open there, so against air it ranks by its own part.
       private SortedMap<Position, Won> settled() {
         joints.forEach((at, joint) ->
             cells.merge(at, joint, (was, now) -> was.air() && now.outranks(was) ? now : was));
