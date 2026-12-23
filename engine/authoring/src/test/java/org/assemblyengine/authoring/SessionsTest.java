@@ -18,14 +18,17 @@ import org.assemblyengine.authoring.api.Handle;
 import org.assemblyengine.authoring.api.HandlePoint;
 import org.assemblyengine.authoring.api.Point;
 import org.assemblyengine.authoring.api.Proposal;
+import org.assemblyengine.authoring.api.RangeLine;
 import org.assemblyengine.authoring.api.Session;
 import org.assemblyengine.authoring.api.State;
 import org.assemblyengine.authoring.api.Tool;
 import org.assemblyengine.authoring.api.ToolDeclaration;
+import org.assemblyengine.authoring.api.ToolRange;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.solve.PartClasses;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 
 /// Pins the worker's sessions where the session cases of the fixtures do not reach: what a tool's
@@ -105,6 +108,14 @@ class SessionsTest {
 
   private static State state(List<HandlePoint> points) {
     return new State(points, new Proposal(List.of()));
+  }
+
+  private static State state(List<HandlePoint> points, List<RangeLine> lines) {
+    return new State(points, new Proposal(List.of()), List.of(), lines);
+  }
+
+  private static RangeLine line(Name range) {
+    return new RangeLine(range, 0, List.of(new Position(0, 0, 0)));
   }
 
   private static Sessions sessions(Given tool, OfferedTool[] offered) {
@@ -221,6 +232,31 @@ class SessionsTest {
             offered,
             state(
                 List.of(point(PATH, 0), point(PIER, 0), point(PATH, 1), point(new Name("x"), 0)))));
+  }
+
+  @Test
+  void aLineOfAnUndeclaredRangeIsAFaultAfterTheHandleFaults() {
+    var station = new ToolRange(new Name("station"));
+    OfferedTool offered =
+        new OfferedTool(
+            "fixture.roads",
+            new ToolDeclaration(
+                new Name("draw"),
+                List.of(new Name("road")),
+                List.of(new Handle(PATH, List.of(Axis.X), 1)),
+                new Given(),
+                List.of(),
+                List.of(station)));
+    var declared = line(station.name());
+    var undeclared = line(new Name("width"));
+
+    assertEquals(Optional.empty(), Sessions.fault(offered, state(List.of(), List.of(declared))));
+    assertEquals(
+        Optional.of(Sessions.Fault.UNDECLARED_RANGE),
+        Sessions.fault(offered, state(List.of(), List.of(declared, undeclared))));
+    assertEquals(
+        Optional.of(Sessions.Fault.INDEX_GAP),
+        Sessions.fault(offered, state(List.of(point(PATH, 1)), List.of(undeclared))));
   }
 
   @Test
