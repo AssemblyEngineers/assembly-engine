@@ -17,10 +17,21 @@ import org.assemblyengine.extension.api.space.Position;
 final class JobReport {
   private JobReport() {}
 
-  /// Carries the solver's stops in their original order only for publishable outcomes.
+  /// The outcome a job's result names.
+  static String outcome(JobEnd end) {
+    return switch (end) {
+      case JobEnd.Done _, JobEnd.Proposed _ -> "done";
+      case JobEnd.Stopped _ -> "stopped";
+      case JobEnd.Failed _ -> "failed";
+      case JobEnd.Ended _ -> "cancelled";
+    };
+  }
+
+  /// Carries the callback's stops in their original order only for publishable outcomes.
   static List<Stop> stops(JobEnd end) {
     return switch (end) {
       case JobEnd.Done done -> done.solution().stops();
+      case JobEnd.Proposed proposed -> proposed.proposal().stops();
       case JobEnd.Stopped stopped -> stopped.outcome().stops();
       case JobEnd.Failed _, JobEnd.Ended _ -> List.of();
     };
@@ -31,6 +42,7 @@ final class JobReport {
     String summary =
         switch (end) {
           case JobEnd.Done done -> done.solution().summary();
+          case JobEnd.Proposed proposed -> proposed.proposal().summary();
           case JobEnd.Stopped stopped -> stopped.outcome().summary();
           case JobEnd.Failed failed -> failed.summary();
           case JobEnd.Ended _ -> "";

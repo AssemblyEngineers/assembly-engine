@@ -2,6 +2,7 @@ package org.assemblyengine.cli;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -10,6 +11,7 @@ import java.util.TreeMap;
 import org.assemblyengine.authoring.AuthoringParts;
 import org.assemblyengine.authoring.Catalog;
 import org.assemblyengine.authoring.OfferedSolver;
+import org.assemblyengine.authoring.OfferedSurvey;
 import org.assemblyengine.authoring.OfferedTool;
 import org.assemblyengine.authoring.PartsLoad;
 import org.assemblyengine.authoring.api.BoxGesture;
@@ -20,6 +22,7 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
@@ -28,6 +31,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.solve.LockedComponent;
+import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.serve.Delivery;
 import org.assemblyengine.serve.Worker;
@@ -54,7 +58,7 @@ final class WorkerLists implements Worker.Lists {
 
   @Override
   public JsonArray entries(Delivery.Load load, String member) throws IOException {
-    if (!member.equals("tools") && !member.equals("jobs")) {
+    if (!member.equals("tools") && !member.equals("jobs") && !member.equals("surveys")) {
       throw new IllegalArgumentException("unknown list " + member);
     }
     Optional<Catalog> catalog = catalog(load);
@@ -74,6 +78,12 @@ final class WorkerLists implements Worker.Lists {
               registered.solvers().stream()
                   .filter(solver -> load.uses().contains(solver.component()))
                   .map(WorkerLists::solver)
+                  .toList());
+      case "surveys" ->
+          new JsonArray(
+              registered.surveys().stream()
+                  .filter(survey -> load.uses().contains(survey.component()))
+                  .map(WorkerLists::survey)
                   .toList());
       default -> throw new IllegalArgumentException("unknown list " + member);
     };
@@ -202,6 +212,36 @@ final class WorkerLists implements Worker.Lists {
             new JsonString(declaration.name().text()),
             "kinds",
             names(declaration.kinds())));
+  }
+
+  /// A listed survey and its settings in the order declared, each with the facts of its
+  /// presentation beside its name, type, presence and words.
+  private static JsonValue survey(OfferedSurvey survey) {
+    var settings = new ArrayList<JsonValue>();
+    for (Member setting : survey.declaration().settings()) {
+      var fields = new LinkedHashMap<String, JsonValue>();
+      var presented = survey.presentation().members().get(setting.name().text());
+      if (presented != null) fields.putAll(presented.facts().members());
+      fields.put("name", new JsonString(setting.name().text()));
+      fields.put("type", new JsonString(setting.type().name()));
+      fields.put(
+          "presence",
+          new JsonString(setting.presence() == Member.Presence.REQUIRED ? "required" : "optional"));
+      fields.put(
+          "words",
+          setting.type() == Member.Type.CHOICE
+              ? new JsonArray(setting.choices().stream().<JsonValue>map(JsonString::new).toList())
+              : JsonNull.NULL);
+      settings.add(new JsonObject(fields));
+    }
+    return new JsonObject(
+        Map.of(
+            "component",
+            new JsonString(survey.component()),
+            "name",
+            new JsonString(survey.declaration().name().text()),
+            "settings",
+            new JsonArray(settings)));
   }
 
   /// Kind names in code point order.

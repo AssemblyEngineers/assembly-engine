@@ -162,6 +162,45 @@ class WorkerTest {
         answer(request("5", "ae/tool/begin", "{" + begin + TARGET + "}")));
   }
 
+  @Test
+  void aSurveyStartIsRefusedInTheOrderOfASolveAndSurveysAreListedOnlyWhenThereAreAny()
+      throws Exception {
+    String params =
+        "{\"boxes\":[{\"max\":[0,0,0],\"min\":[0,0,0]}],\"component\":\"fixture.gate\","
+            + "\"path\":\"ends.ae\",\"settings\":{},\"survey\":";
+    String profile = params + "\"profile\"}";
+    hear(new Delivery.Retained(Optional.empty(), true, Optional.empty()));
+    assertEquals(
+        error("1", -32602, "Invalid params"),
+        answer(request("1", "ae/job/start", "{\"survey\":\"profile\"}")));
+    assertEquals(
+        "{\"error\":{\"code\":-32803,\"data\":{\"reason\":\"time_limit\"},"
+            + "\"message\":\"Compile stopped\"},\"id\":2,\"jsonrpc\":\"2.0\"}",
+        answer(request("2", "ae/job/start", profile)));
+    hear(new Delivery.Retained(Optional.of("abc"), false, Optional.empty()));
+    assertEquals(
+        error("3", -32801, "Content modified"), answer(request("3", "ae/job/start", profile)));
+    hear(
+        new Delivery.Retained(
+            Optional.of("abc"),
+            false,
+            Optional.of(
+                new Delivery.Load(Map.of(), List.of("fixture.gate"), java.util.List.of()))));
+    assertEquals(
+        error("4", -32601, "Method not found"), answer(request("4", "ae/job/start", profile)));
+    assertEquals(
+        unknown("5", "Unknown survey", "survey", "other"),
+        answer(request("5", "ae/job/start", params + "\"other\"}")));
+    String entry = "[{\"component\":\"fixture.gate\",\"name\":\"profile\"}]";
+    assertEquals(
+        "{\"id\":6,\"jsonrpc\":\"2.0\",\"result\":{\"jobs\":"
+            + entry
+            + ",\"surveys\":"
+            + entry
+            + "}}",
+        answer(request("6", "ae/job/list", "")));
+  }
+
   /// Sends a message and returns the worker's next message, skipping its asks for input.
   private String answer(String message) throws Exception {
     Frames.writeMessage(front, message.getBytes(StandardCharsets.UTF_8));

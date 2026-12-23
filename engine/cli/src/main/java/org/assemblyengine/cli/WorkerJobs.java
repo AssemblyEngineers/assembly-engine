@@ -34,10 +34,11 @@ import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.lsp.ToolProjection;
 import org.assemblyengine.serve.ChildChannel;
 import org.assemblyengine.serve.Delivery;
+import org.assemblyengine.serve.SurveyParams;
 import org.assemblyengine.serve.ToolBinding;
 import org.assemblyengine.serve.Worker;
 
-/// Runs registered solvers on the worker's serialized authoring executor.
+/// Runs registered solvers and surveys on the worker's serialized authoring executor.
 final class WorkerJobs implements Worker.Jobs {
   static final int INVALID_PARAMS = -32602;
   private static final int METHOD_NOT_FOUND = -32601;
@@ -66,19 +67,51 @@ final class WorkerJobs implements Worker.Jobs {
     SEPARATE
   }
 
-  /// Captured values used to resolve another start without loading authoring code.
-  private record PinnedStart(
-      Delivery.Retained retained, String element, ToolBinding binding, ToolProjection projection) {}
+  /// Captured values used to answer later requests of a job without loading authoring code.
+  private sealed interface PinnedStart {
+    /// The delivery the job started under.
+    Delivery.Retained retained();
 
-  /// A request past the snapshot guards can resolve its target against a running job's binding.
-  private record ShareableStart(WorkerJobStart request, WorkerCheckpoint checkpoint) {
-    /// Uses the directory's identity to check scope before resolving the requested position.
-    boolean names(String job, PinnedStart pinned) {
-      return job.equals(request.jobId(checkpoint, pinned.element()))
-          && WorkerBinding.target(pinned.binding(), pinned.projection(), request.target())
-              .filter(element -> pinned.element().equals(element.name()))
-              .isPresent();
+    /// The capture the job started from.
+    ToolBinding binding();
+
+    /// The text that a result request takes for the solved element's file, or none for a survey,
+    /// which starts from no element.
+    default Optional<ToolText.Current> current(Path site, Delivery.Retained taken)
+        throws IOException {
+      return Optional.empty();
     }
+  }
+
+  /// A solve, which starts from an element.
+  private record PinnedSolve(
+      Delivery.Retained retained, String element, ToolBinding binding, ToolProjection projection)
+      implements PinnedStart {
+    @Override
+    public Optional<ToolText.Current> current(Path site, Delivery.Retained taken)
+        throws IOException {
+      return WorkerResult.current(site, binding, element, taken);
+    }
+  }
+
+  /// A survey, which starts from boxes.
+  private record PinnedSurvey(Delivery.Retained retained, ToolBinding binding)
+      implements PinnedStart {}
+
+  /// A request past the snapshot guards, which may name a job that is running.
+  @FunctionalInterface
+  private interface ShareableStart {
+    /// Whether the request is the one that started the running job of this name.
+    boolean names(String job, PinnedStart pinned);
+  }
+
+  /// What a successful end stages in the job's directory, and leaves for acceptance.
+  @FunctionalInterface
+  private interface Staging {
+    /// The acceptance facts, or none for an end that offers nothing.
+    ///
+    /// @throws IllegalArgumentException when what the job returned is refused, with why
+    Optional<JsonObject> acceptance(JobEnd end) throws IOException;
   }
 
   /// A catalog and the solver it offers for this request.
@@ -210,7 +243,7 @@ final class WorkerJobs implements Worker.Jobs {
               WorkerResult.response(site, Objects.requireNonNull(record), retained));
         } else {
           var start = active.start();
-          var text = WorkerResult.current(site, start.binding(), start.element(), retained);
+          var text = start.current(site, retained);
           var designs = WorkerResult.designs(site, start.binding(), retained);
           active.results().add(new ResultRequest(message, retained, text, designs));
         }
@@ -271,27 +304,45 @@ final class WorkerJobs implements Worker.Jobs {
   private static Optional<ShareableStart> shareableStart(
       JsonObject message, Delivery.Retained retained) {
     if (retained.blocked()) return Optional.empty();
+    JsonValue params = message.members().get("params");
+    if (params != null && SurveyParams.names(params)) {
+      return SurveyParams.read(params)
+          .flatMap(request ->
+              WorkerCheckpoint.current(retained, request.snapshot().orElse(null))
+                  .map(checkpoint -> WorkerSurveys.jobId(checkpoint, request)))
+          .map(named -> (job, _) -> job.equals(named));
+    }
     return WorkerJobStart.read(message)
         .flatMap(request ->
             WorkerCheckpoint.current(retained, request.target().snapshot().orElse(null))
-                .map(checkpoint -> new ShareableStart(request, checkpoint)));
+                .map(checkpoint -> (job, pinned) -> names(request, checkpoint, job, pinned)));
+  }
+
+  /// Uses the directory's identity to check scope before resolving the requested position.
+  private static boolean names(
+      WorkerJobStart request, WorkerCheckpoint checkpoint, String job, PinnedStart pinned) {
+    return pinned instanceof PinnedSolve solve
+        && job.equals(request.jobId(checkpoint, solve.element()))
+        && WorkerBinding.target(solve.binding(), solve.projection(), request.target())
+            .filter(element -> solve.element().equals(element.name()))
+            .isPresent();
   }
 
   /// Orders the refusals before any job is registered with the front.
   private void start(ChildChannel channel, JsonObject message, Delivery.Retained retained)
       throws IOException {
+    JsonValue params = message.members().get("params");
+    if (params != null && SurveyParams.names(params)) {
+      startSurvey(channel, message, retained, params);
+      return;
+    }
     var parsed = WorkerJobStart.read(message);
     if (parsed.isEmpty()) {
       error(channel, message, INVALID_PARAMS, "Invalid params", Map.of());
       return;
     }
     if (retained.blocked()) {
-      error(
-          channel,
-          message,
-          BLOCKED_REQUEST,
-          "Compile stopped",
-          Map.of("reason", new JsonString("time_limit")));
+      compileStopped(channel, message);
       return;
     }
     var request = parsed.orElseThrow();
@@ -325,8 +376,79 @@ final class WorkerJobs implements Worker.Jobs {
     }
     var selection = admitted.orElseThrow();
     String element = selection.target().element().name();
-    var start = new PinnedStart(retained, element, captured.binding(), captured.projection());
+    var start = new PinnedSolve(retained, element, captured.binding(), captured.projection());
     launch(channel, message, request.jobId(checkpoint, element), start, registered, selection);
+  }
+
+  /// Orders a survey's refusals as [#start] orders a solve's, then runs it.
+  private void startSurvey(
+      ChildChannel channel, JsonObject message, Delivery.Retained retained, JsonValue params)
+      throws IOException {
+    var parsed = SurveyParams.read(params);
+    if (parsed.isEmpty()) {
+      error(channel, message, INVALID_PARAMS, "Invalid params", Map.of());
+      return;
+    }
+    if (retained.blocked()) {
+      compileStopped(channel, message);
+      return;
+    }
+    var request = parsed.orElseThrow();
+    var current = WorkerCheckpoint.current(retained, request.snapshot().orElse(null));
+    if (current.isEmpty()) {
+      error(channel, message, CONTENT_MODIFIED, "Content modified", Map.of());
+      return;
+    }
+    var checkpoint = current.orElseThrow();
+    switch (WorkerSurveys.admit(site, tools, checkpoint, request)) {
+      case WorkerSurveys.Admission.Refused(int code, String refusal, var data) ->
+          error(channel, message, code, refusal, data);
+      case WorkerSurveys.Admission.Ready ready -> {
+        if (noSession(channel, message)) {
+          String job = WorkerSurveys.jobId(checkpoint, request);
+          survey(channel, message, job, new PinnedSurvey(retained, ready.binding()), ready);
+        }
+      }
+    }
+  }
+
+  /// Runs the survey once its owned directory and running record are ready.
+  private void survey(
+      ChildChannel channel,
+      JsonObject message,
+      String job,
+      PinnedSurvey start,
+      WorkerSurveys.Admission.Ready ready)
+      throws IOException {
+    var run = new SolveJob(ready.catalog(), (done, total) -> progress(channel, job, done, total));
+    Path directory =
+        openJob(channel, Objects.requireNonNull(message.members().get("id")), job, start, run);
+    started(channel, message, job);
+    JobEnd end;
+    log.begin(directory);
+    try (log) {
+      end = StopSubjects.checked(run.run(ready.survey(), ready.problem()), start.binding());
+    }
+    finish(
+        channel,
+        job,
+        end,
+        ended -> {
+          if (ended instanceof JobEnd.Proposed) {
+            throw new IllegalArgumentException("the Engine cannot offer a survey's proposal");
+          }
+          return Optional.empty();
+        });
+  }
+
+  /// Refuses a start when no compile of the current inputs may run.
+  private static void compileStopped(ChildChannel channel, JsonObject message) throws IOException {
+    error(
+        channel,
+        message,
+        BLOCKED_REQUEST,
+        "Compile stopped",
+        Map.of("reason", new JsonString("time_limit")));
   }
 
   /// Loads a validated checkpoint's catalog only if this generation can register authoring parts.
@@ -386,10 +508,8 @@ final class WorkerJobs implements Worker.Jobs {
     return Optional.of(new AdmittedTarget(target, members.orElseThrow()));
   }
 
-  /// Checks mutable admission state on the shared authoring executor before requesting a job.
-  private boolean admitLaunch(
-      ChildChannel channel, JsonObject message, String component, ToolBinding binding)
-      throws IOException {
+  /// Refuses a start while a tool session is open.
+  private boolean noSession(ChildChannel channel, JsonObject message) throws IOException {
     var session = tools.openSession();
     if (session.isPresent()) {
       error(
@@ -398,8 +518,15 @@ final class WorkerJobs implements Worker.Jobs {
           BLOCKED_REQUEST,
           "Session open",
           Map.of("session", new JsonString(session.orElseThrow())));
-      return false;
     }
+    return session.isEmpty();
+  }
+
+  /// Checks mutable admission state on the shared authoring executor before requesting a job.
+  private boolean admitLaunch(
+      ChildChannel channel, JsonObject message, String component, ToolBinding binding)
+      throws IOException {
+    if (!noSession(channel, message)) return false;
     var refusal = SolverStore.admission(site, component, binding.facts().elements());
     if (refusal.isPresent()) {
       var finding = refusal.orElseThrow();
@@ -419,7 +546,7 @@ final class WorkerJobs implements Worker.Jobs {
       ChildChannel channel,
       JsonObject message,
       String job,
-      PinnedStart start,
+      PinnedSolve start,
       RegisteredSolver registered,
       AdmittedTarget admitted)
       throws IOException {
@@ -442,7 +569,25 @@ final class WorkerJobs implements Worker.Jobs {
               start.binding(),
               WorkerSolveTarget.orderedMembers(admitted.members()));
     }
-    finish(channel, job, end, registered.solver().component(), pinned);
+    var texts = ToolText.texts(start.retained().load().orElseThrow().current());
+    finish(
+        channel,
+        job,
+        end,
+        ended -> {
+          if (!(ended instanceof JobEnd.Done done)) return Optional.empty();
+          var offered =
+              WorkerResult.done(
+                  site,
+                  job,
+                  start.binding(),
+                  start.element(),
+                  registered.solver().component(),
+                  pinned,
+                  done.solution(),
+                  texts);
+          return Optional.of(offered.acceptance());
+        });
   }
 
   /// Keeps registration and directory reuse ordered with discard under the jobs monitor.
@@ -503,37 +648,18 @@ final class WorkerJobs implements Worker.Jobs {
   }
 
   /// Retains the end before releasing waiting requests and the front's job barrier.
-  private synchronized void finish(
-      ChildChannel channel, String job, JobEnd end, String component, WorkerProblem problem)
+  private synchronized void finish(ChildChannel channel, String job, JobEnd end, Staging staging)
       throws IOException {
     Running active = Objects.requireNonNull(running.get(job));
     if (!active.cancels().isEmpty()) end = new JobEnd.Ended();
     Optional<JsonObject> acceptance = Optional.empty();
-    if (end instanceof JobEnd.Done done) {
-      try {
-        var offered =
-            WorkerResult.done(
-                site,
-                job,
-                active.start().binding(),
-                active.start().element(),
-                component,
-                problem,
-                done.solution(),
-                ToolText.texts(active.start().retained().load().orElseThrow().current()));
-        acceptance = Optional.of(offered.acceptance());
-      } catch (IllegalArgumentException invalid) {
-        remove(directory(job));
-        Files.createDirectories(directory(job));
-        end = new JobEnd.Failed(invalid.getClass().getName() + ": " + invalid.getMessage());
-      }
+    try {
+      acceptance = staging.acceptance(end);
+    } catch (IllegalArgumentException invalid) {
+      remove(directory(job));
+      Files.createDirectories(directory(job));
+      end = new JobEnd.Failed(invalid.getClass().getName() + ": " + invalid.getMessage());
     }
-    String outcome =
-        end instanceof JobEnd.Done
-            ? "done"
-            : end instanceof JobEnd.Stopped
-                ? "stopped"
-                : end instanceof JobEnd.Ended ? "cancelled" : "failed";
     JsonArray files;
     if (end instanceof JobEnd.Ended) {
       remove(directory(job));
@@ -548,7 +674,7 @@ final class WorkerJobs implements Worker.Jobs {
                 "job",
                 new JsonString(job),
                 "outcome",
-                new JsonString(outcome),
+                new JsonString(JobReport.outcome(end)),
                 "files",
                 files,
                 "report",

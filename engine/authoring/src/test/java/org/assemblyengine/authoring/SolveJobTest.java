@@ -10,12 +10,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import org.assemblyengine.authoring.api.DataFile;
 import org.assemblyengine.authoring.api.Outcome;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.Solver;
 import org.assemblyengine.authoring.api.SolverDeclaration;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.authoring.api.SurveyDeclaration;
+import org.assemblyengine.authoring.api.SurveyProposal;
+import org.assemblyengine.authoring.api.Surveyor;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.solve.PartClasses;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
@@ -115,6 +120,52 @@ class SolveJobTest {
     Nested(String message) {
       super(message);
     }
+  }
+
+  private static JobEnd survey(Surveyor surveyor) {
+    var offered =
+        new OfferedSurvey(
+            "fixture.roads",
+            new SurveyDeclaration(new Name("copy"), List.of(), surveyor),
+            EditorResult.Presentation.EMPTY);
+    return job(new ArrayList<>()).run(offered, null);
+  }
+
+  @Test
+  void aSurveyGivesItsProposalOrStopWholeAndFailsForNeither() {
+    var proposal =
+        new SurveyProposal(
+            List.of(new DataFile("kits/stone.aekit", ByteBuffer.allocate(0))),
+            List.of(),
+            "one kit",
+            List.of());
+    var stopped = new Stopped("nothing there", List.of());
+
+    var proposed = assertInstanceOf(JobEnd.Proposed.class, survey((problem, job) -> proposal));
+    assertSame(proposal, proposed.proposal());
+    assertSame(
+        stopped,
+        assertInstanceOf(JobEnd.Stopped.class, survey((problem, job) -> stopped)).outcome());
+    assertEquals(new JobEnd.Failed("survey returned no outcome"), survey((problem, job) -> null));
+    assertEquals(
+        new JobEnd.Failed("java.lang.IllegalStateException: no ground"),
+        survey((problem, job) -> {
+          throw new IllegalStateException("no ground");
+        }));
+  }
+
+  @Test
+  void aCancelledSurveyGivesNothing() {
+    var job = job(new ArrayList<>());
+    job.cancel();
+    var offered =
+        new OfferedSurvey(
+            "fixture.roads",
+            new SurveyDeclaration(
+                new Name("copy"), List.of(), (problem, given) -> new Stopped("", List.of())),
+            EditorResult.Presentation.EMPTY);
+
+    assertInstanceOf(JobEnd.Ended.class, job.run(offered, null));
   }
 
   @Test

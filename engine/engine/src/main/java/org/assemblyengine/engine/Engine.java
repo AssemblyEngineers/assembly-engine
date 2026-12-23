@@ -314,6 +314,28 @@ public final class Engine {
     return DesignCheck.check(site, request);
   }
 
+  /// The names that the named blocks of captured design files hold, which no new block takes.
+  public static Set<String> blockNames(Map<String, EditorResult.Source> sources) {
+    return DesignPrinter.names(sources);
+  }
+
+  /// Why new blocks cannot go to a design file, or nothing: it has to be a captured design file
+  /// other than `site.ae` and those of libraries, or one that the site could have and has nothing.
+  ///
+  /// @param libraries the roots of the site's locked libraries
+  public static String refusedDesignFile(
+      Path site, Set<String> libraries, Set<String> captured, String path)
+      throws EngineIoException {
+    return DesignPrinter.refusedFile(site, libraries, captured, captured, path);
+  }
+
+  /// Whether the site lists a data file, or has a document open, at a path below `data/`, with
+  /// letter case and composition left out.
+  public static boolean hasDataFile(Path site, Set<String> open, String path)
+      throws EngineIoException {
+    return SiteDirectory.holdsDataFile(site, open, path);
+  }
+
   /// The digest that `digest()` gives for an element once member values are written in its block,
   /// or empty when the block cannot be written with them. The arguments are those of
   /// [#printProposal].

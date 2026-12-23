@@ -215,6 +215,7 @@ final class JobCases {
   private static String given(JobEnd end) {
     return switch (end) {
       case JobEnd.Done done -> "done " + done.solution().stops().size();
+      case JobEnd.Proposed _ -> throw new AssertionError("a solve proposes no survey");
       case JobEnd.Stopped stopped -> "stopped " + stopped.outcome().stops().size();
       case JobEnd.Failed failed -> "failed " + failed.summary();
       case JobEnd.Ended _ -> "ended";

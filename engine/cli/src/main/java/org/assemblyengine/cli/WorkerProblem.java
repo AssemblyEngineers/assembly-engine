@@ -268,7 +268,8 @@ final class WorkerProblem implements Problem {
     return Optional.of(names);
   }
 
-  private static Box box(EditorResult.Box box) {
+  /// The API's box of an engine box.
+  static Box box(EditorResult.Box box) {
     return new Box(
         new Position(box.minX(), box.minY(), box.minZ()),
         new Position(box.maxX(), box.maxY(), box.maxZ()));
