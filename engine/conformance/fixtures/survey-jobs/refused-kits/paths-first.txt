@@ -1,0 +1,2 @@
+file kits/a.aekit bad.aekit
+file solved/z bad.aekit

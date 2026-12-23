@@ -1,0 +1,1 @@
+new test.chain sign board sketch="kits/none.aekit"

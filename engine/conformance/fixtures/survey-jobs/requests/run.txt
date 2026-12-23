@@ -1,0 +1,60 @@
+start {"solver":"lay"}
+error -32602 Invalid params
+start {"target":{"path":"design.ae","start":{"line":0,"character":0}}}
+error -32602 Invalid params
+start {"boxes":[]}
+error -32602 Invalid params
+start {"snapshot":"0000000000000000000000000000000000000000000000000000000000000000","survey":"other"}
+error -32801 Content modified
+start {"survey":"other","settings":{"width":0},"path":"site.ae"}
+error -32602 Unknown survey {"survey":"other"}
+start {"settings":{},"path":"site.ae"}
+error -32602 Invalid setting {"setting":"edge"}
+start {"settings":{"width":0,"edge":"ajar"}}
+error -32602 Invalid setting {"setting":"edge"}
+start {"settings":{"edge":"open","width":0,"depth":1}}
+error -32602 Invalid setting {"setting":"depth"}
+start {"settings":{"edge":"open","width":10}}
+error -32602 Invalid setting {"setting":"width"}
+start {"settings":{"edge":"open","width":"3"}}
+error -32602 Invalid setting {"setting":"width"}
+start {"settings":{"edge":"open","grade":"2/4"}}
+error -32602 Invalid setting {"setting":"grade"}
+start {"settings":{"edge":"open","grade":"3"}}
+error -32602 Invalid setting {"setting":"grade"}
+start {"settings":{"edge":"open","surface":"Stone"}}
+error -32602 Invalid setting {"setting":"surface"}
+start {"settings":{"edge":"open","style":"A"}}
+error -32602 Invalid setting {"setting":"style"}
+start {"path":"site.ae"}
+error -32602 Invalid path {"path":"site.ae"}
+start {"path":"notes.txt"}
+error -32602 Invalid path {"path":"notes.txt"}
+start {"path":"../out.ae"}
+error -32602 Invalid path {"path":"../out.ae"}
+start {"path":".ae/hidden.ae"}
+error -32602 Invalid path {"path":".ae/hidden.ae"}
+start {"path":"Design.ae"}
+error -32602 Invalid path {"path":"Design.ae"}
+start
+started 1
+start
+started 1
+release
+result
+outcome stopped
+summary held
+stop held {"max":[3,64,0],"min":[3,64,0]}
+use stop.txt
+start {"settings":{"edge":"open","width":3}}
+started 2
+start {"settings":{"width":3,"edge":"open"}}
+started 2
+start {"boxes":[{"min":[0,64,0],"max":[0,64,0]},{"min":[3,64,0],"max":[3,64,0]}]}
+started 3
+start
+started 1
+result 1
+outcome stopped
+summary again
+stop again {"max":[3,64,0],"min":[3,64,0]}

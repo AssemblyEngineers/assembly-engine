@@ -1,0 +1,11 @@
+road old {
+  width = 5
+}
+
+sign board {
+  sketch = "kits/stone.aekit"
+}
+
+road spur {
+  width = 2
+}

@@ -1,0 +1,37 @@
+list
+job test.chain lay
+survey test.chain copy
+setting {"default":3,"maximum":9,"minimum":1,"name":"width","presence":"optional","type":"INTEGER","words":null}
+setting {"default":"1/2","maximum":"2","minimum":"1/4","name":"grade","presence":"optional","type":"NUMBER","words":null}
+setting {"name":"edge","presence":"required","type":"CHOICE","words":["open","closed"]}
+setting {"name":"surface","presence":"optional","type":"RESOURCE_ID","words":null}
+setting {"name":"style","presence":"optional","type":"NAME","words":null}
+start
+started 1
+result
+outcome done
+summary read minecraft:stone minecraft:air old true kits/old.aekit true width 3 grade 1/2 edge 0 surface absent
+stop unsure of the edge {"max":[3,64,0],"min":[3,64,0]}
+file 0-stone.aekit
+file 1-read.txt
+change dataFile data/kits/stone.aekit
+change dataFile data/notes/read.txt
+change designFile design.ae
+change designFile extra.ae create
+discard
+start
+started 1
+result
+outcome done
+summary read minecraft:stone minecraft:air old true kits/old.aekit true width 3 grade 1/2 edge 0 surface absent
+stop unsure of the edge {"max":[3,64,0],"min":[3,64,0]}
+file 0-stone.aekit
+file 1-read.txt
+change dataFile data/kits/stone.aekit
+change dataFile data/notes/read.txt
+change designFile design.ae
+change designFile extra.ae create
+accept
+plan
+AE3005 absent old pending
+AE3005 absent spur pending

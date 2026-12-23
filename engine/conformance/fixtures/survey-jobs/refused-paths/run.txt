@@ -1,0 +1,60 @@
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, data/kits/stone.aekit: a file is there or in the way, or a link is, when letter case and composition are ignored
+use exact.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, data/notes: a file is there or in the way, or a link is, when letter case and composition are ignored
+use through.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, data/notes/a: a file is there or in the way, or a link is, when letter case and composition are ignored
+use folder.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, data/kits: a file is there or in the way, or a link is, when letter case and composition are ignored
+use solved.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, data/solved/x: the Engine keeps what is in data/solved
+use stores.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, data/stores/test.chain/x: the Engine keeps what is in data/stores
+use upper.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, data/Kits/new: no data file member can name the path
+use both.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, data/twice: a file is there or in the way, or a link is, when letter case and composition are ignored
+use first.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, data/kits/stone.aekit: a file is there or in the way, or a link is, when letter case and composition are ignored
+open data/drafts/open.aekit draft.aekit
+use open.txt
+start
+started 2
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, data/drafts/open.aekit: a file is there or in the way, or a link is, when letter case and composition are ignored

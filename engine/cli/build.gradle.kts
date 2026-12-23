@@ -59,6 +59,8 @@ tasks.named<Test>("conformance") {
     inputs.files(layout.projectDirectory.file("src/conformance/resources/solve-offer-fields.txt"),
         rootProject.file("../contracts/schemas/serve-job.schema.json"),
         rootProject.file("../contracts/schemas/serve-pending-solves.schema.json"),
+        rootProject.file("../contracts/schemas/serve-jobs.schema.json"),
+        rootProject.file("../contracts/schemas/serve-survey-params.schema.json"),
         rootProject.file("../contracts/schemas/solve-events.schema.json"))
         .withPropertyName("offerContracts")
 }

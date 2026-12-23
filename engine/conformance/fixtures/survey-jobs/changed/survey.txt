@@ -1,0 +1,2 @@
+file notes/sign.txt sign.txt
+new test.chain sign board sketch="notes/sign.txt"

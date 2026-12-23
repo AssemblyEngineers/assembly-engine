@@ -1,0 +1,1 @@
+A proposed kit is read whether or not an element names it, and a finding in it refuses the proposal and names its file: the first kit by path, before an element that cannot be printed, and after a path that cannot be written. Verifies `R-SURVEY-12` and `R-SURVEY-13`.

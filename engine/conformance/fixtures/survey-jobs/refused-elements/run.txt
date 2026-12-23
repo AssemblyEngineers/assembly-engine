@@ -1,0 +1,43 @@
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, new road wide: AE2003 missing: The member width is missing.
+use missing.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, new sign board: a value does not fit the declaration of its member
+use taken.txt
+start
+started 1
+result
+outcome done
+summary taken keep true free false
+file 0-taken.txt
+change dataFile data/notes/taken.txt
+use protection.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, new sign keep: the name belongs to a protection block
+use same-kind.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, new road old: the name belongs to a road block
+use foreign.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, new sign board: test.other is neither the survey's component nor one that it requires
+use order.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, new road old: the name belongs to a road block

@@ -1,0 +1,39 @@
+start
+started 1
+result
+outcome done
+file 0-sign.txt
+change dataFile data/notes/sign.txt
+change designFile design.ae
+write design.ae changes/design.ae
+accept
+client refused design_modified
+result
+outcome done
+file 0-sign.txt
+refused content_modified
+write design.ae changes/first.ae
+result
+outcome done
+file 0-sign.txt
+change dataFile data/notes/sign.txt
+change designFile design.ae
+write data/notes/sign.txt proposed/sign.txt
+accept
+client refused destination_exists
+result
+outcome done
+file 0-sign.txt
+refused content_modified
+open design.ae changes/broken.ae
+result
+outcome done
+file 0-sign.txt
+refused syntax
+delete data/notes/sign.txt
+start
+started 1
+result
+outcome done
+file 0-sign.txt
+refused syntax

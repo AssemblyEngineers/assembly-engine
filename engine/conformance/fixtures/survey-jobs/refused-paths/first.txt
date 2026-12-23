@@ -1,0 +1,2 @@
+file solved/z text
+file kits/stone.aekit text

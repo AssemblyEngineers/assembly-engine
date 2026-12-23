@@ -1,0 +1,17 @@
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, data/kits/unnamed.aekit: AE2602 undeclared_letter: The kit does not declare x: undeclared_letter.
+use order.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, data/kits/a.aekit: AE2602 undeclared_letter: The kit does not declare x: undeclared_letter.
+use paths-first.txt
+start
+started 1
+result
+outcome failed
+summary java.lang.IllegalArgumentException: refused proposal, data/solved/z: the Engine keeps what is in data/solved
