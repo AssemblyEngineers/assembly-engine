@@ -15,6 +15,7 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.schema.Forms;
 
 /// The lock of a site for a command that adds to it: the lock as the registry reads it, and the
 /// text of a lock the command writes. The registry stays the one reader of the lock.
@@ -25,7 +26,7 @@ public final class SiteLock {
 
   /// Whether a text is a component id: lowercase names joined by `.`.
   public static boolean isComponentId(String text) {
-    return Lock.ID.matcher(text).matches();
+    return Forms.COMPONENT_ID.matcher(text).matches();
   }
 
   /// A lock the registry accepts, with the exact bytes it read.

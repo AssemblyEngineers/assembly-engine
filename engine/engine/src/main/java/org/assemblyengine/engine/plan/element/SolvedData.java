@@ -23,6 +23,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.engine.solve.BlockDefaultObservations;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
 import org.assemblyengine.engine.solve.CapturedWorld;
@@ -363,7 +364,7 @@ public final class SolvedData {
     for (JsonValue item : groups) {
       List<JsonValue> group = exact(item, GROUP_SIZE);
       String component = text(group.get(FIRST_INDEX));
-      if (!component.matches("[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*")) throw invalid();
+      if (!Forms.COMPONENT_ID.matcher(component).matches()) throw invalid();
 
       String groupName = name(group.get(SECOND_INDEX));
       boolean firstGroupOfName = names.add(groupName);

@@ -19,6 +19,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.schema.Forms;
 
 /// A read-only compile for an editor, including the binding checkpoint when binding succeeded.
 ///
@@ -950,7 +951,7 @@ public record EditorResult(
             "the site's uses must name distinct registered components");
       }
       fingerprints.forEach((id, fingerprint) -> {
-        if (!id.matches("[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*")) {
+        if (!Forms.COMPONENT_ID.matcher(id).matches()) {
           throw new IllegalArgumentException("invalid component id");
         }
         new Fingerprint(fingerprint);

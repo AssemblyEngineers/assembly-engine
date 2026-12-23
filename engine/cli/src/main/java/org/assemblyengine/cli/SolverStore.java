@@ -42,7 +42,9 @@ final class SolverStore {
   private static final long MAX_TOTAL_BYTES = 268_435_456;
   private static final int READ_BLOCK_BYTES = 65_536;
   private static final int EOF_PROBE_BYTES = 1;
-  private static final Pattern COMPONENT = Pattern.compile("[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*");
+  // A component id. The repeats are possessive, since Java's matcher recurses once for each repeat
+  // of a group that it may have to take back.
+  static final Pattern COMPONENT = Pattern.compile("[a-z][a-z0-9_]*+(?:\\.[a-z][a-z0-9_]*+)*+");
   private static final HexFormat HEX = HexFormat.of();
 
   private final String component;

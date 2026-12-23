@@ -37,6 +37,7 @@ import org.assemblyengine.engine.plan.core.Reports;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
+import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.engine.schema.Tree;
 import org.assemblyengine.engine.store.NameMatch;
 import org.assemblyengine.engine.store.StoreReader;
@@ -87,11 +88,9 @@ public final class PlanReader {
   private static final String RULE_MARGIN = "rule_margin";
   private static final String DATA_FILES = "data_files";
   // The path of a data file relative to the site: `data/` of the site or of a library, and a path
-  // of segments that are a `Name` and optionally a `.` and an extension.
-  private static final Pattern DATA_FILE =
-      Pattern.compile(
-          "(\\.ae/libraries/[0-9a-f]{64}/)?data/[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?"
-              + "(/[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?)*");
+  // below it.
+  static final Pattern DATA_FILE =
+      Pattern.compile("(?:\\.ae/libraries/[0-9a-f]{64}/)?data/" + Forms.DATA_PATH.pattern());
   private static final String RELEASES = "releases";
   private static final String RELEASED_THROUGH = "released_through";
   // The highest receipt number, of `r-999999999999`.

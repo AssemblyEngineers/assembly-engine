@@ -23,6 +23,7 @@ import org.assemblyengine.engine.language.syntax.Syntax.Scalar;
 import org.assemblyengine.engine.language.syntax.Syntax.StringValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Value;
 import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
+import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -34,10 +35,6 @@ import org.assemblyengine.extension.api.space.Position;
 /// A value of the wrong type has the `wrong_type` cause and no other, so a check that finds the
 /// type wrong never also judges what the value spells.
 final class MemberChecks {
-  // The path of a data file below `data/`: segments joined by `/`, each a `Name` and optionally a
-  // `.` and an extension, so no segment is `.` or `..` and none is hidden.
-  private static final Pattern DATA_PATH_SYNTAX =
-      Pattern.compile("[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?(/[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?)*");
   // A bare word, which the grammar calls a `Name`.
   private static final Pattern WORD_SYNTAX = Pattern.compile("[a-z][a-z0-9_]*");
   // The most characters a block state property name or value holds in a plan, which the sync
@@ -380,7 +377,7 @@ final class MemberChecks {
 
   /// Whether a string has the form of a path below `data/`.
   static boolean dataPath(String path) {
-    return DATA_PATH_SYNTAX.matcher(path).matches();
+    return Forms.DATA_PATH.matcher(path).matches();
   }
 
   /// Checks a string with a colon. An id the lock does not name has no directory to look in.

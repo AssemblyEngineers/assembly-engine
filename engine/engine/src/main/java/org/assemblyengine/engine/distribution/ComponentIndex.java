@@ -14,6 +14,7 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
+import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.engine.schema.Tree;
 
 /// The component index a host serves: each component by id, with each version it offers and the
@@ -22,7 +23,6 @@ import org.assemblyengine.engine.schema.Tree;
 ///
 /// @param components each component id with its versions
 record ComponentIndex(NavigableMap<String, NavigableMap<ComponentVersion, Listed>> components) {
-  private static final Pattern ID = Pattern.compile("[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*");
   private static final Pattern FINGERPRINT = Pattern.compile("sha256:[0-9a-f]{64}");
   private static final int SMALLEST_JAR = 22;
   // Twice the bound on the entries of a jar, which leaves room for the zip structure around them.
@@ -61,7 +61,7 @@ record ComponentIndex(NavigableMap<String, NavigableMap<ComponentVersion, Listed
       var components =
           new TreeMap<String, NavigableMap<ComponentVersion, Listed>>(CodePointOrder.INSTANCE);
       for (Map.Entry<String, Tree> component : root.member("components").entries().entrySet()) {
-        if (!ID.matcher(component.getKey()).matches()) {
+        if (!Forms.COMPONENT_ID.matcher(component.getKey()).matches()) {
           throw component.getValue().mismatch("must be listed under a component id");
         }
         components.put(component.getKey(), versions(component.getValue()));
