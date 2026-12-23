@@ -137,6 +137,7 @@ class SessionsTest {
             List.of("fixture.roads"),
             List.of(offered[0]),
             List.of(),
+            List.of(),
             new TreeMap<>(Map.of("fixture.roads", loader)),
             new Calls()));
   }

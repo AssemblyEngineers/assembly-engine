@@ -21,6 +21,7 @@ public final class ToolCatalogFixture {
     var loader = new PartClassLoader(component, classes, ToolCatalogFixture.class.getClassLoader());
     var loaders = new TreeMap<String, PartClassLoader>(CodePointOrder.INSTANCE);
     loaders.put(component, loader);
-    return new Catalog(List.of(component), registrar.tools(), List.of(), loaders, new Calls());
+    return new Catalog(
+        List.of(component), registrar.tools(), List.of(), List.of(), loaders, new Calls());
   }
 }

@@ -1,7 +1,7 @@
 package org.assemblyengine.authoring.api;
 
-/// Progress and cooperative cancellation for one solve. The engine forwards progress only while the
-/// callback runs and before cancellation.
+/// Progress and cooperative cancellation for one solve or survey. The engine forwards progress only
+/// while the callback runs and before cancellation.
 public interface Job {
   /// Reports progress toward a known total.
   ///

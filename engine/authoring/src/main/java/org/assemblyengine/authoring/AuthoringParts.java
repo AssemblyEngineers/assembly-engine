@@ -61,6 +61,7 @@ public final class AuthoringParts {
     var calls = new Calls();
     var tools = new ArrayList<OfferedTool>();
     var solvers = new ArrayList<OfferedSolver>();
+    var surveys = new ArrayList<OfferedSurvey>();
     for (LockedComponent component : components) {
       PartClassLoader loader = loaders.get(component.id());
       if (loader == null) {
@@ -75,9 +76,10 @@ public final class AuthoringParts {
       }
       tools.addAll(registrar.tools());
       solvers.addAll(registrar.solvers());
+      surveys.addAll(registrar.surveys());
     }
     return new PartsLoad.Loaded(
-        new Catalog(List.copyOf(loaders.keySet()), tools, solvers, loaders, calls));
+        new Catalog(List.copyOf(loaders.keySet()), tools, solvers, surveys, loaders, calls));
   }
 
   /// Loads and initializes a part's entry class, constructs it with its constructor of no argument

@@ -54,6 +54,7 @@ final class SessionCases {
                 List.of(COMPONENT),
                 List.of(offered),
                 List.of(),
+                List.of(),
                 new TreeMap<>(Map.of(COMPONENT, loader)),
                 new Calls()));
     Element element =

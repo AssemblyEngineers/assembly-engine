@@ -52,6 +52,7 @@ class SolveJobTest {
             List.of("fixture.roads"),
             List.of(),
             List.of(),
+            List.of(),
             new TreeMap<>(Map.of("fixture.roads", loader)),
             new Calls());
     return new SolveJob(

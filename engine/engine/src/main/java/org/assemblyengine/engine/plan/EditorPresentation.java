@@ -17,7 +17,7 @@ import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.Rational;
 
 /// Captures a kind's presentation independently of the declarations used by binding and lowering.
-final class EditorPresentation {
+public final class EditorPresentation {
   private EditorPresentation() {}
 
   /// Projects the registered member and field facts in wire value form.
@@ -26,7 +26,7 @@ final class EditorPresentation {
   }
 
   /// Projects a settings declaration using the same fact encodings as a kind.
-  static EditorResult.Presentation settings(MemberPresentation.Kind presentation) {
+  public static EditorResult.Presentation settings(MemberPresentation.Kind presentation) {
     return of(presentation, Kind.OTHER);
   }
 
