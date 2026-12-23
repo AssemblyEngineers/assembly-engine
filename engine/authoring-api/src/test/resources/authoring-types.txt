@@ -9,7 +9,8 @@
 | `HandlePoint` | record | `Name handle`, `int index`, `Point position`, `Optional<Range> range` |
 | `Tool` | interface | `Session begin(Element element)`, `Session scratch(Name kind, Name element)` |
 | `Session` | interface | `State state()`, `State move(Name handle, int index, Point to)`, `State insert(Name handle, int index, Point at)`, `State remove(Name handle, int index)`, `State pick(Name pick, List<Name> elements)`, `State range(Name range, Rational from, Rational to)`, `Proposal commit()`, `void cancel()` |
-| `State` | record | `List<HandlePoint> handles`, `Proposal proposal`, `List<OverlayMark> overlay` |
+| `State` | record | `List<HandlePoint> handles`, `Proposal proposal`, `List<OverlayMark> overlay`, `List<RangeLine> lines` |
+| `RangeLine` | record | `Name range`, `long start`, `List<Position> cells` |
 | `Proposal` | record | `List<Edit> edits` |
 | `Edit` | record | `Name member`, `String text`; factories `static Edit word(Name member, Name word)`, `static Edit words(Name member, List<Name> words)` and `static Edit string(Name member, String text)` |
 | `SolverDeclaration` | record | `Name name`, `List<Name> kinds`, `Solver solver` |

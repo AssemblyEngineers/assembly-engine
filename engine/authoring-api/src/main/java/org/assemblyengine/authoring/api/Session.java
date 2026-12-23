@@ -15,10 +15,16 @@ import org.assemblyengine.extension.api.Rational;
 /// gesture leaves the previous state in effect. Other callback failures and invalid states or
 /// proposals end the session. A session receives no further calls after it ends, and failure does
 /// not trigger [#cancel()].
+///
+/// When the numbers of a range are stations along something, such as a road, a state can give the
+/// cell of each station as a [RangeLine]. The client turns a place into a station from it and sends
+/// that to [#range]. The engine does not compare the numbers with the line, so the session accepts
+/// or refuses a station past an end or between two stations.
 public interface Session {
   /// Reports the session's current edit without changing it.
   ///
-  /// @return the complete state, including the current proposal and any drawing marks
+  /// @return the complete state, including the current proposal, any drawing marks and any range
+  ///   lines
   State state();
 
   /// Moves an existing point. The engine keeps fixed axes at their current coordinates and snaps
