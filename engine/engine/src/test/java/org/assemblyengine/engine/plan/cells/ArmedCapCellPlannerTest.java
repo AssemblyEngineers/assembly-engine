@@ -41,6 +41,12 @@ class ArmedCapCellPlannerTest {
   private static final String STAIR = "minecraft:oak_stairs";
   // A block whose family raises a post and has rules for the north and south sides alone.
   private static final String RAIL = "fixture:rail";
+  // A block whose family raises a post and has no rules.
+  private static final String TORCH = "fixture:torch";
+  // A block with rules for all four sides whose family neither has nor raises a post.
+  private static final String PIPE = "fixture:pipe";
+  // A block with a `shape` that no family describes.
+  private static final String TRACK = "fixture:track";
 
   private static final Position AT = new Position(5, 1, 5);
   private static final Position ABOVE = new Position(5, 2, 5);
@@ -82,6 +88,13 @@ class ArmedCapCellPlannerTest {
     blocks.put(WALL, RegistryFixtures.family(sided(List.of("none", "low", "tall"), "none")));
     blocks.put(FENCE, RegistryFixtures.family(sided(List.of("true", "false"), "false")));
     blocks.put(RAIL, RegistryFixtures.family(sided(List.of("true", "false"), "false")));
+    blocks.put(PIPE, RegistryFixtures.family(sided(List.of("true", "false"), "false")));
+    blocks.put(TORCH, RegistryFixtures.family(new Registry.States(Map.of(), Map.of())));
+    blocks.put(
+        TRACK,
+        RegistryFixtures.family(
+            new Registry.States(
+                Map.of("shape", List.of("straight", "curved")), Map.of("shape", "straight"))));
     var stair =
         new Registry.States(
             Map.of(
@@ -165,7 +178,16 @@ class ArmedCapCellPlannerTest {
             block(
                 STAIR,
                 new Family.Behavior(
-                    none, Optional.empty(), Optional.empty(), false, Optional.of(corner))));
+                    none, Optional.empty(), Optional.empty(), false, Optional.of(corner))),
+        TORCH, block(TORCH, new Family.Behavior(none, Optional.empty(), Optional.empty(), true)),
+        PIPE,
+            block(
+                PIPE,
+                new Family.Behavior(
+                    rules(SIDES, "true", "false", PIPE),
+                    Optional.empty(),
+                    Optional.empty(),
+                    false)));
   }
 
   // A content of a sided block with the sides named by their letters connected.
@@ -338,5 +360,214 @@ class ArmedCapCellPlannerTest {
     held.put(new Position(6, 2, 5), stair("north", "inner_left"));
     assertEquals(
         List.of("AE5270 unsettled_neighbor wall"), untold(planned(holding(held), wall(), far)));
+  }
+
+  @Test
+  void aBlockThatRaisesAPostAndHasNoArmsIsNotChangedByAWriteBesideIt() {
+    var held = lined();
+    held.put(ABOVE, new Content.Plain(TORCH, Map.of()));
+    var beside = element("beside", "minecraft:stone", new Position(5, 2, 4), new Position(5, 2, 4));
+
+    assertEquals(List.of(), untold(planned(holding(held), wall(), beside)));
+  }
+
+  @Test
+  void theArmsOfABlockThatNeitherHasNorRaisesAPostDoNotCoverASide() {
+    var held = lined();
+    held.put(ABOVE, arms(PIPE, "nswe"));
+
+    assertEquals("low", to(planned(holding(held), wall()), AT).get("west"));
+  }
+
+  @Test
+  void aStairWhoseFacesAlsoFollowAPropertyItsCornerDoesNotNameIsNotSettled() {
+    var blocks = new LinkedHashMap<>(registry().blocks());
+    var lit =
+        new Registry.States(
+            Map.of(
+                "facing", List.of("north", "south", "west", "east"),
+                "half", List.of("bottom", "top"),
+                "shape",
+                    List.of("straight", "inner_left", "inner_right", "outer_left", "outer_right"),
+                "lit", List.of("true", "false")),
+            Map.of("facing", "north", "half", "bottom", "shape", "straight", "lit", "false"));
+    blocks.put(
+        STAIR,
+        sturdyWhen(
+            lit,
+            faces(
+                Map.of("facing", "north", "shape", "straight", "lit", "false"),
+                Registry.Direction.NORTH)));
+    var other = new Registry("1.20.1", Map.of("minecraft", "1.20.1"), blocks);
+    var content =
+        new Content.Plain(
+            STAIR,
+            Map.of("facing", "north", "half", "bottom", "shape", "straight", "lit", "false"));
+    var held = holding(Map.of(EAST, content));
+
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"),
+        untold(predicted(other, families(), held, List.of(), wall())));
+  }
+
+  @Test
+  void aStairBesideABlockWithAShapeNoFamilyDescribesIsNotSettled() {
+    var held = new TreeMap<Position, Content>(Coordinates.BOTTOM_UP);
+    held.put(EAST, stair("north", "straight"));
+    held.put(new Position(6, 1, 4), STONE);
+
+    assertEquals(List.of(), untold(planned(holding(held), wall())));
+
+    // The game may turn the stair for a block like this one, as it does for another stair.
+    held.put(new Position(6, 1, 4), new Content.Plain(TRACK, Map.of("shape", "straight")));
+    assertEquals(List.of("AE5270 unsettled_neighbor wall"), untold(planned(holding(held), wall())));
+  }
+
+  @Test
+  void aSetBlockWithArmsAndNoPostIsAsUnsettledAsTheCellsAtItsSides() {
+    var cap = element("cap", FENCE, ABOVE, ABOVE);
+    var held = lined();
+    held.put(new Position(6, 2, 5), stair("north", "straight"));
+
+    assertEquals(List.of(), untold(planned(holding(held), wall(), cap)));
+
+    held.put(new Position(6, 2, 5), stair("north", "inner_left"));
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"), untold(planned(holding(held), wall(), cap)));
+
+    // An end is raised whatever stands on it.
+    held.remove(EAST);
+    assertEquals(List.of(), untold(planned(holding(held), wall(), cap)));
+
+    // A wall set above has a post, so the finding is its own and the wall below gets none.
+    held.put(EAST, STONE);
+    var capping = element("cap", WALL, ABOVE, ABOVE);
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor cap"), untold(planned(holding(held), wall(), capping)));
+  }
+
+  @Test
+  void wallsRewrittenUnderALineOfFencesAreNotUnsettledByEachOther() {
+    var walls = element("walls", WALL, AT, EAST);
+    var held = new TreeMap<Position, Content>(Coordinates.BOTTOM_UP);
+    held.put(WEST, STONE);
+    held.put(new Position(7, 1, 5), STONE);
+    held.put(ABOVE, arms(FENCE, "we"));
+    held.put(new Position(6, 2, 5), arms(FENCE, "we"));
+
+    assertEquals(List.of(), untold(planned(holding(held), walls)));
+
+    // The fence beside the one above changes its own arm for this write, and no other.
+    held.put(EAST, STONE);
+    var side = element("side", "minecraft:stone", new Position(6, 2, 4), new Position(6, 2, 4));
+    assertEquals(List.of(), untold(planned(holding(held), wall(), side)));
+  }
+
+  @Test
+  void aWriteAboveABlockWithArmsChangesItOnlyWhenItHasAPost() {
+    var above = element("above", "minecraft:stone", new Position(5, 3, 5), new Position(5, 3, 5));
+    var held = lined();
+    held.put(ABOVE, arms(FENCE, ""));
+
+    assertEquals(List.of(), untold(planned(holding(held), wall(), above)));
+
+    held.put(ABOVE, capping(true, ""));
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"), untold(planned(holding(held), wall(), above)));
+  }
+
+  @Test
+  void aWriteReachesAWallThroughTheWallAboveItAndTheBlockWithArmsOverThat() {
+    var held = lined();
+    held.put(ABOVE, capping(true, ""));
+    held.put(new Position(5, 3, 5), arms(FENCE, ""));
+    var beside = element("beside", "minecraft:stone", new Position(5, 3, 4), new Position(5, 3, 4));
+
+    assertEquals(
+        List.of("AE5270 unsettled_neighbor wall"), untold(planned(holding(held), wall(), beside)));
+  }
+
+  @Test
+  void aBlockWithArmsThatIsInPlaceKeepsTheArmsAtSidesThatAreNotWritten() {
+    var cap = element("cap", FENCE, ABOVE, ABOVE);
+    var held = lined();
+    // Arms on every side with nothing beside them, as a block placed without an update holds them.
+    held.put(ABOVE, arms(FENCE, "nswe"));
+
+    CellPlanner.Planned armed = planned(holding(held), wall(), cap);
+
+    assertEquals("tall", to(armed, AT).get("west"));
+    assertEquals("false", to(armed, AT).get("up"));
+
+    // No arm between two stones.
+    held.put(ABOVE, arms(FENCE, ""));
+    held.put(new Position(4, 2, 5), STONE);
+    held.put(new Position(6, 2, 5), STONE);
+
+    CellPlanner.Planned bare = planned(holding(held), wall(), cap);
+
+    assertEquals("low", to(bare, AT).get("west"));
+    assertEquals("true", to(bare, AT).get("up"));
+  }
+
+  @Test
+  void aWriteAtASideOfABlockWithArmsThatIsInPlaceReworksThatArmOnly() {
+    var cap = element("cap", FENCE, ABOVE, ABOVE);
+    var west = element("west", "minecraft:stone", new Position(4, 2, 5), new Position(4, 2, 5));
+    var held = lined();
+    held.put(ABOVE, arms(FENCE, ""));
+    held.put(new Position(6, 2, 5), STONE);
+
+    CellPlanner.Planned planned = planned(holding(held), wall(), cap, west);
+
+    assertEquals("tall", to(planned, AT).get("west"));
+    assertEquals("low", to(planned, AT).get("east"));
+  }
+
+  @Test
+  void anArmBesideAStairThatIsNotWrittenFollowsTheStairWhenAWriteTurnsIt() {
+    var families = new LinkedHashMap<>(families());
+    // The shape is masked, so a stair that holds another shape than the plan gives it is in place.
+    var masked = new Mask(List.of("shape"), List.of(), List.of());
+    var writes = new Family.Writes(Optional.empty(), masked, List.of(), List.of());
+    families.put(STAIR, family(STAIR, writes, families().get(STAIR).behavior()));
+    var cap = element("cap", FENCE, ABOVE, ABOVE);
+    var turned = element("turned", STAIR, new Position(6, 2, 5), new Position(6, 2, 5));
+    var beside = element("beside", "minecraft:stone", new Position(7, 2, 5), new Position(7, 2, 5));
+    var held = lined();
+    // The fence holds the arm the stair's west face gives it in the shape the stair holds.
+    held.put(ABOVE, arms(FENCE, "e"));
+    held.put(new Position(6, 2, 5), stair("north", "inner_left"));
+
+    CellPlanner.Planned still =
+        predicted(registry(), families, holding(held), List.of(), wall(), cap, turned);
+    CellPlanner.Planned reshaped =
+        predicted(registry(), families, holding(held), List.of(), wall(), cap, turned, beside);
+
+    assertEquals("tall", to(still, AT).get("east"));
+    assertEquals("low", to(reshaped, AT).get("east"));
+  }
+
+  @Test
+  void anArmBesideABlockWithArmsIsReworkedWhenAWriteChangesThatBlock() {
+    var cap = element("cap", FENCE, ABOVE, ABOVE);
+    var beside = element("beside", "minecraft:stone", new Position(4, 2, 4), new Position(4, 2, 4));
+    var held = lined();
+    // No arm toward the fence beside it, as a block placed without an update holds it.
+    held.put(ABOVE, arms(FENCE, ""));
+    held.put(new Position(4, 2, 5), arms(FENCE, ""));
+
+    assertEquals("low", to(planned(holding(held), wall(), cap), AT).get("west"));
+    assertEquals("tall", to(planned(holding(held), wall(), cap, beside), AT).get("west"));
+  }
+
+  // A wall as the block above, raised or not, with `low` arms at the sides named by their letters.
+  private static Content capping(boolean up, String connected) {
+    var properties = new TreeMap<String, String>();
+    properties.put("up", Boolean.toString(up));
+    for (Registry.Direction side : SIDES) {
+      properties.put(side(side), connected.contains(side(side).substring(0, 1)) ? "low" : "none");
+    }
+    return new Content.Plain(WALL, properties);
   }
 }

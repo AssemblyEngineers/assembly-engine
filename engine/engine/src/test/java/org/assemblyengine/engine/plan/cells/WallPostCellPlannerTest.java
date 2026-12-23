@@ -409,7 +409,7 @@ class WallPostCellPlannerTest {
   }
 
   @Test
-  void aWriteReachesTheWallAboveThroughUnsetWallsAndBlocksWhoseFacesDependOnTheirState() {
+  void aWriteReachesTheWallAboveFromItsSidesAndFromAboveAndThroughBlocksWhoseFacesCanChange() {
     var middle = element("middle", WALL, new Position(2, 1, 1), new Position(2, 1, 1));
     var next = new Position(3, 2, 1);
     var beyond = element("beyond", "minecraft:stone", new Position(4, 2, 1), new Position(4, 2, 1));
@@ -418,13 +418,21 @@ class WallPostCellPlannerTest {
     var snapshot = new TreeMap<Position, Content>(Coordinates.BOTTOM_UP);
     snapshot.putAll(course());
 
-    // The cell beside the lowered wall is a wall, which the game recomputes: a write next to it
-    // reaches the lowered wall through it.
+    // The cell beside the lowered wall is a wall, which the game recomputes, but a wall's new arm
+    // or post does not change the arm of the wall beside it.
+    assertEquals(List.of(), untold(walled(holding(snapshot), middle, beyond)));
+
+    // A wall above the lowered wall is worked out again, post and all, and passes its post down.
+    var stacked = new TreeMap<Position, Content>(snapshot);
+    stacked.put(new Position(2, 3, 1), wall(true, "----"));
+    var besideStacked =
+        element("top", "minecraft:stone", new Position(3, 3, 1), new Position(3, 3, 1));
+
     assertEquals(
         List.of("AE5270 unsettled_neighbor middle"),
-        untold(walled(holding(snapshot), middle, beyond)));
+        untold(walled(holding(stacked), middle, besideStacked)));
 
-    // A trapdoor's faces depend on its state, so a trapdoor is joined likewise.
+    // A trapdoor's faces depend on its state, so a write next to it reaches the wall through it.
     snapshot.put(next, trapdoor());
 
     assertEquals(

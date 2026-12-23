@@ -16,11 +16,13 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.plan.core.Connection;
+import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
 import org.assemblyengine.engine.plan.core.Post;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.sync.protocol.Equality;
 import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.world.Coordinates;
 import org.assemblyengine.world.physics.Physics;
@@ -35,7 +37,8 @@ import org.jspecify.annotations.Nullable;
 /// A prediction reads the world as the design will leave it: the content a set cell is set to
 /// before its own prediction where an element sets it, the stored snapshot's content elsewhere, and
 /// no content where the snapshot gives none. A property whose neighbor has no such content is left
-/// as the design sets it.
+/// as the design sets it. The block above a cell is read as the game will hold it, which for a cell
+/// that is in place, and so not written, can keep arms the snapshot holds.
 final class CellPrediction {
   /// The property a leaf's distance is in.
   private static final String LEAF_DISTANCE = "distance";
@@ -107,6 +110,12 @@ final class CellPrediction {
   private final SnapshotView view;
   private final Function<Position, Optional<Content>> setting;
   private final CornerRule corners;
+  private final Equality equality;
+
+  /// Whether the plan writes each cell that has been asked about. Telling it predicts the cell,
+  /// which asks about cells higher up, so without this a stack of walls is worked out over and
+  /// over.
+  private final Map<Position, Boolean> writes = new TreeMap<>(BOTTOM_UP);
 
   /// A prediction against the snapshot and the registry dump, with the block pack data of the
   /// families and the cells the elements set.
@@ -128,7 +137,16 @@ final class CellPrediction {
     this.raisers = families.raisers();
     this.view = view;
     this.setting = setting;
-    this.corners = new CornerRule(registry, families.corners(), this::stated);
+    this.equality = new Equality(families.masks());
+    this.corners =
+        new CornerRule(
+            registry,
+            families.corners(),
+            this::stated,
+            content -> {
+              Registry.Family listed = registry.blocks().get(content.block());
+              return listed != null && families.leavesShapeUndescribed(content.block(), listed);
+            });
   }
 
   /// The registry dump the prediction reads.
@@ -151,22 +169,35 @@ final class CellPrediction {
   /// seen content of its neighbor, its post when the post rule tells it, and the rest as `set`
   /// gives it, and for a leaf that is not kept its distance.
   Content planned(Position at, Content set) {
-    Content predicted = predicted(at, corners.cornered(at, set));
+    // Working out the block above reads up the column, so it is done once for the sides and the
+    // post together.
+    Content over = readsAbove(set.block()) ? above(at).orElse(null) : null;
+    Content predicted = sides(at, corners.cornered(at, set), over);
 
-    if (postOf(at, set) instanceof PostOf.Told(Post post, String value)) {
+    if (postOf(at, set, over) instanceof PostOf.Told(Post post, String value)) {
       SortedMap<String, String> properties = new TreeMap<>(CodePointOrder.INSTANCE);
       properties.putAll(predicted.properties());
       properties.put(post.property(), value);
-
-      Content source = predicted;
-      predicted =
-          source
-              .optionalPayload()
-              .<Content>map(payload -> new Content.WithPayload(source.block(), properties, payload))
-              .orElseGet(() -> new Content.Plain(source.block(), properties));
+      predicted = holding(predicted, properties);
     }
 
     return leafDistance(at, predicted);
+  }
+
+  /// Whether the prediction of a block reads the cell above it: for its post, or for the covered
+  /// value of a side.
+  private boolean readsAbove(String block) {
+    return posts.containsKey(block)
+        || connections.getOrDefault(block, new TreeMap<>()).values().stream()
+            .anyMatch(rule -> rule.covered().isPresent());
+  }
+
+  /// The content with other properties and the same payload.
+  private static Content holding(Content content, SortedMap<String, String> properties) {
+    return content
+        .optionalPayload()
+        .<Content>map(payload -> new Content.WithPayload(content.block(), properties, payload))
+        .orElseGet(() -> new Content.Plain(content.block(), properties));
   }
 
   /// What the post rule says about a write cell, for the findings of `AE5270`.
@@ -180,7 +211,7 @@ final class CellPrediction {
   ///
   /// @param written the cells the plan writes
   PostCheck postCheck(Position at, Content set, Set<Position> written) {
-    PostOf told = postOf(at, set);
+    PostOf told = postOf(at, set, posts.containsKey(set.block()) ? above(at).orElse(null) : null);
     Optional<Cause> untold =
         told instanceof PostOf.Untold(Cause cause) ? Optional.of(cause) : Optional.empty();
     boolean unsettled = !(told instanceof PostOf.None) && unsettled(at, set, written);
@@ -191,6 +222,32 @@ final class CellPrediction {
   /// Whether a write cell the post rule applies to is unsettled by a side or from above, so that
   /// the game can change the post the rule tells as the plan writes.
   private boolean unsettled(Position at, Content set, Set<Position> written) {
+    if (besideUnsettledFaces(at)) {
+      return true;
+    }
+
+    // What stands above matters only over a line.
+    if (connecting(at, set).filter(PostSides::lined).isEmpty()) {
+      return false;
+    }
+
+    Position up = step(at, Registry.Direction.UP);
+    Optional<Content> setAbove = setting.apply(up);
+    if (setAbove.isEmpty()) {
+      return snapshotContent(up).filter(over -> armed(over.block())).isPresent()
+          && reaches(up, at, written);
+    }
+
+    // A set block above that has a post gets the finding of its own cell. One with arms and no
+    // post gets none, so the cells that decide its arms are judged here.
+    return setAbove
+            .filter(over -> armed(over.block()) && !posts.containsKey(over.block()))
+            .isPresent()
+        && besideUnsettledFaces(up);
+  }
+
+  /// Whether a cell has at one of its sides an unset block that shows it faces the game can change.
+  private boolean besideUnsettledFaces(Position at) {
     for (Registry.Direction side : SIDES) {
       Position next = step(at, side);
       if (setting.apply(next).isEmpty()
@@ -199,13 +256,7 @@ final class CellPrediction {
       }
     }
 
-    Position up = step(at, Registry.Direction.UP);
-    if (setting.apply(up).isPresent()
-        || snapshotContent(up).filter(over -> armed(over.block())).isEmpty()) {
-      return false;
-    }
-
-    return connecting(at, set).filter(PostSides::lined).isPresent() && reaches(up, at, written);
+    return false;
   }
 
   /// The content the stored snapshot gives a cell, or none when it gives it none.
@@ -239,15 +290,14 @@ final class CellPrediction {
 
   /// The post the post rule gives a set cell the design sets to `set`, as the game's
   /// `WallBlock.shouldRaisePost` settles it from the cell's sides and the content above it.
-  private PostOf postOf(Position at, Content set) {
+  private PostOf postOf(Position at, Content set, @Nullable Content above) {
     Post post = posts.get(set.block());
     if (post == null || !supportsPost(set.block(), post)) {
       return new PostOf.None();
     }
 
     // An upper raised post settles the result even when a side below it is unknown.
-    Optional<Content> above = above(at);
-    if (above.filter(content -> holdsPost(content, PostHeight.RAISED)).isPresent()) {
+    if (above != null && holdsPost(above, PostHeight.RAISED)) {
       return new PostOf.Told(post, post.raised());
     }
 
@@ -261,9 +311,9 @@ final class CellPrediction {
       return new PostOf.Told(post, post.raised());
     }
 
-    return above.isEmpty()
+    return above == null
         ? new PostOf.Untold(Cause.UNKNOWN_NEIGHBOR)
-        : postUnder(post, sides, above.get());
+        : postUnder(post, sides, above);
   }
 
   /// A pack's post declaration can predict a property only when both values can be written.
@@ -332,23 +382,87 @@ final class CellPrediction {
     return overhangs(block) && SIDES.stream().anyMatch(side -> sideRule(block, side).isPresent());
   }
 
-  /// The content above a set cell: the planned content of the cell above when it is a set cell,
-  /// else its seen content, or none.
+  /// The content above a set cell as the game will hold it: what stands there once the plan is
+  /// written when it is a set cell, else its seen content, or none.
   private Optional<Content> above(Position at) {
     Position up = step(at, Registry.Direction.UP);
-    return setting.apply(up).map(set -> planned(up, set)).or(() -> snapshotContent(up));
+    return setting.apply(up).map(set -> standing(up, set)).or(() -> snapshotContent(up));
   }
 
-  /// The content above a set cell as far as it can cover a side of that cell: the content of a set
-  /// cell above with its own sides predicted, else its seen content, or none. Nothing above that
-  /// cell changes whether its sides connect, so this reads no higher, and a column of walls is
-  /// worked out one cell at a time.
-  private Optional<Content> cover(Position at) {
-    Position up = step(at, Registry.Direction.UP);
-    return setting
-        .apply(up)
-        .map(set -> sides(up, corners.cornered(up, set), null))
-        .or(() -> snapshotContent(up));
+  /// What the game holds at a set cell once the plan is written. A written cell holds its planned
+  /// content. A cell in place is left as it is, and the game reworks an arm only when the block at
+  /// its side changes, so a block with arms keeps the arm the snapshot holds at each side whose
+  /// neighbor the writes cannot change.
+  private Content standing(Position at, Content set) {
+    Content planned = planned(at, set);
+    Optional<Content> kept =
+        snapshotContent(at)
+            .filter(held -> held.block().equals(planned.block()) && inPlace(held, planned));
+    if (kept.isEmpty() || !armed(planned.block())) {
+      return planned;
+    }
+
+    Content held = kept.get();
+    SortedMap<String, String> properties = new TreeMap<>(CodePointOrder.INSTANCE);
+    properties.putAll(planned.properties());
+    for (Registry.Direction side : SIDES) {
+      // Only an arm that the two disagree on asks about the neighbor, which predicts cells.
+      if (holdsArm(held, side) != holdsArm(planned, side) && !changes(step(at, side))) {
+        String property = rule(planned.block(), side).property();
+        properties.computeIfPresent(
+            property, (name, value) -> held.properties().getOrDefault(name, value));
+      }
+    }
+
+    return holding(planned, properties);
+  }
+
+  /// Whether the writes can change the block at a cell: the plan writes it, or it has arms or faces
+  /// that follow its neighbors and the plan writes a cell beside it, as with a stair that is not
+  /// written and turns. What is below is not asked, since it changes no arm and no stair, and
+  /// asking it could come back to the cell that is being told.
+  private boolean changes(Position at) {
+    if (writes(at)) {
+      return true;
+    }
+
+    Optional<Content> held =
+        snapshotContent(at)
+            .filter(content -> armed(content.block()) || unsettledFaces(at, content));
+    if (held.isEmpty()) {
+      return false;
+    }
+
+    for (Registry.Direction toward : Registry.Direction.values()) {
+      if (toward != Registry.Direction.DOWN
+          && changedFrom(held.get(), toward)
+          && writes(step(at, toward))) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /// Whether the plan writes a cell: an element sets it and the snapshot does not hold what it is
+  /// planned to hold.
+  private boolean writes(Position at) {
+    Boolean known = writes.get(at);
+    if (known == null) {
+      known =
+          setting
+              .apply(at)
+              .flatMap(set -> snapshotContent(at).map(held -> !inPlace(held, planned(at, set))))
+              .orElse(false);
+      writes.put(at, known);
+    }
+
+    return known;
+  }
+
+  /// Compares as the planner does when it decides which cells are in place.
+  private boolean inPlace(Content held, Content planned) {
+    return ContentEquality.equal(equality, held, planned);
   }
 
   /// Whether a content covers a side of the cell below it: an arm at the same side, or a full
@@ -404,10 +518,11 @@ final class CellPrediction {
         .map(rule -> new SideRule(rule.getKey(), rule.getValue()));
   }
 
-  /// Whether a write reaches the unset cell `start` for the set cell `owner`: a written cell other
-  /// than `owner` is next to `start`, or next to a cell of a chain of unset cells that starts at
-  /// it, each next to the one before it and each with a seen content that a write beside it can
-  /// change.
+  /// Whether a write can change the unset block with arms at `start`, above the set cell `owner`. A
+  /// block with arms changes for a written cell at its sides, or above it when it has a post, and
+  /// passes the change on only upward from a post. A block whose faces follow its state changes for
+  /// a written cell on any side, and passes it on to any such block beside it. A written cell
+  /// reaches `start` through a chain of unset cells that changes this way.
   private boolean reaches(Position start, Position owner, Set<Position> written) {
     var chain = new TreeSet<Position>(BOTTOM_UP);
     var queue = new ArrayDeque<Position>();
@@ -416,9 +531,11 @@ final class CellPrediction {
 
     while (!queue.isEmpty()) {
       Position here = queue.poll();
+      Content content = known(here);
+      boolean faces = unsettledFaces(here, content);
       for (Registry.Direction toward : Registry.Direction.values()) {
         Position next = step(here, toward);
-        if (next.equals(owner)) {
+        if (next.equals(owner) || !(faces || changedFrom(content, toward))) {
           continue;
         }
 
@@ -426,9 +543,12 @@ final class CellPrediction {
           return true;
         }
 
+        boolean armsCarry = !faces && toward == Registry.Direction.UP;
         if (!chain.contains(next)
             && setting.apply(next).isEmpty()
-            && snapshotContent(next).filter(content -> shapeDepends(next, content)).isPresent()) {
+            && snapshotContent(next)
+                .filter(held -> unsettledFaces(next, held) || (armsCarry && armed(held.block())))
+                .isPresent()) {
           chain.add(next);
           queue.add(next);
         }
@@ -436,6 +556,13 @@ final class CellPrediction {
     }
 
     return false;
+  }
+
+  /// Whether a change in a direction from a block with arms can change it: at a side, its arm
+  /// there, and above, the post of a block that has one. A change below changes nothing either, but
+  /// in a chain the cell below is `owner` or already in it, so it is not told apart here.
+  private boolean changedFrom(Content content, Registry.Direction toward) {
+    return toward != Registry.Direction.UP || posts.containsKey(content.block());
   }
 
   /// Whether the faces an unset block shows a neighbor can change as the plan writes: a rule of its
@@ -458,12 +585,6 @@ final class CellPrediction {
   private static boolean followsSlabType(Registry.Family listed, Set<String> named) {
     List<String> types = listed.states().properties().get(SLAB_TYPE);
     return named.equals(Set.of(SLAB_TYPE)) && types != null && Set.copyOf(types).equals(SLAB_TYPES);
-  }
-
-  /// Whether a content has arms or faces that follow its neighbors, so that the game can change its
-  /// shape when a neighbor changes.
-  private boolean shapeDepends(Position at, Content content) {
-    return armed(content.block()) || unsettledFaces(at, content);
   }
 
   /// Whether the registry dump lists the content's block and gives its state `down` among its
@@ -500,22 +621,11 @@ final class CellPrediction {
     properties.putAll(content.properties());
     properties.put(LEAF_DISTANCE, distance);
 
-    return content
-        .optionalPayload()
-        .<Content>map(payload -> new Content.WithPayload(content.block(), properties, payload))
-        .orElseGet(() -> new Content.Plain(content.block(), properties));
+    return holding(content, properties);
   }
 
   /// The content `set` with each property a connection rule of its family predicts from the seen
-  /// content of the neighbor, a side that the content above covers at its covered value.
-  private Content predicted(Position at, Content set) {
-    boolean coverable =
-        connections.getOrDefault(set.block(), new TreeMap<>()).values().stream()
-            .anyMatch(rule -> rule.covered().isPresent());
-    return sides(at, set, coverable ? cover(at).orElse(null) : null);
-  }
-
-  /// The content `set` with the properties of its family's connection rules predicted. With no
+  /// content of the neighbor, a side that the content above covers at its covered value. With no
   /// content above, no side is covered.
   private Content sides(Position at, Content set, @Nullable Content over) {
     SortedMap<String, Connection> rules = connections.get(set.block());

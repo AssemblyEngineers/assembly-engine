@@ -1,0 +1,23 @@
+cells under_fence {
+  box = {
+    min = [11, -1, 14]
+    max = [11, -1, 14]
+  }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells cap {
+  box = {
+    min = [11, 0, 14]
+    max = [11, 0, 14]
+  }
+  block = "minecraft:oak_fence"
+}
+
+cells gap {
+  box = {
+    min = [12, 0, 15]
+    max = [12, 0, 15]
+  }
+  block = "minecraft:air"
+}

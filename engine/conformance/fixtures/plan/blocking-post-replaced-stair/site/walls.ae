@@ -1,0 +1,15 @@
+cells under_fence {
+  box = {
+    min = [5, 0, 5]
+    max = [5, 0, 5]
+  }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells cap {
+  box = {
+    min = [5, 1, 5]
+    max = [5, 1, 5]
+  }
+  block = "minecraft:oak_fence"
+}

@@ -1,0 +1,5 @@
+plan
+--snapshot
+6a41
+--registry
+2798
