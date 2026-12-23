@@ -2,20 +2,25 @@ package org.assemblyengine.authoring;
 
 import java.util.List;
 import java.util.OptionalLong;
+import java.util.concurrent.Callable;
 import org.assemblyengine.authoring.api.Job;
 import org.assemblyengine.authoring.api.Outcome;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.SurveyOutcome;
+import org.assemblyengine.authoring.api.SurveyProblem;
 import org.assemblyengine.extension.api.Name;
 
-/// One job of the worker: one call of a solver, its progress on the way and the cancel it sees.
+/// One job of the worker: one call of a solver or a survey, its progress on the way and the cancel
+/// it sees.
 ///
-/// The solve runs on the thread that calls [#run], and [#cancel] comes from the thread that takes
-/// `ae serve`'s requests, so the worker reads its input while a solve runs. A progress reaches `ae
-/// serve` in the order of the calls, only while the solve runs and only until the cancel is taken.
-/// Once it is taken, nothing of what the solve gives reaches `ae serve` but that the job ended.
+/// The call runs on the thread that calls `run`, and [#cancel] comes from the thread that takes `ae
+/// serve`'s requests, so the worker reads its input while a job runs. A progress reaches `ae serve`
+/// in the order of the calls, only while the call runs and only until the cancel is taken. Once it
+/// is taken, nothing of what the callback gives reaches `ae serve` but that the job ended.
 public final class SolveJob {
   private static final String NO_OUTCOME = "solve returned no outcome";
+  private static final String NO_SURVEY_OUTCOME = "survey returned no outcome";
 
   private final Catalog catalog;
   private final ProgressSink sink;
@@ -41,7 +46,8 @@ public final class SolveJob {
     this.sink = sink;
   }
 
-  /// Takes `ae serve`'s cancel of the job: the solve sees it from now on, and gives nothing more.
+  /// Takes `ae serve`'s cancel of the job: the callback sees it from now on, and gives nothing
+  /// more.
   public synchronized void cancel() {
     cancelled = true;
   }
@@ -52,31 +58,47 @@ public final class SolveJob {
   /// @param dataFiles the members of type `DATA_FILE` that the solved element's kind declares
   /// @throws IllegalStateException when the job has run before
   public JobEnd run(OfferedSolver solver, Problem problem, Name element, List<Name> dataFiles) {
-    synchronized (this) {
-      if (started) {
-        throw new IllegalStateException("a job runs one solve");
-      }
-      started = true;
-      running = true;
-    }
     Calls.Called<Outcome> called =
-        catalog
-            .calls()
-            .call(
-                catalog.loader(solver.component()),
-                () -> solver.declaration().solver().solve(problem, job));
-    synchronized (this) {
-      running = false;
-      if (cancelled) {
-        return new JobEnd.Ended();
-      }
-    }
+        call(solver.component(), () -> solver.declaration().solver().solve(problem, job));
+    if (isCancelled()) return new JobEnd.Ended();
 
     return switch (called) {
       case Calls.Called.Threw<Outcome>(Throwable thrown) -> new JobEnd.Failed(summary(thrown));
       case Calls.Called.GaveNull<Outcome> _ -> new JobEnd.Failed(NO_OUTCOME);
       case Calls.Called.Gave<Outcome>(Outcome outcome) -> checked(outcome, element, dataFiles);
     };
+  }
+
+  /// Runs the survey and gives what the worker gives `ae serve` when it returns or throws.
+  ///
+  /// @throws IllegalStateException when the job has run before
+  public JobEnd run(OfferedSurvey survey, SurveyProblem problem) {
+    Calls.Called<SurveyOutcome> called =
+        call(survey.component(), () -> survey.declaration().surveyor().survey(problem, job));
+    if (isCancelled()) return new JobEnd.Ended();
+
+    return switch (called) {
+      case Calls.Called.Threw<SurveyOutcome>(Throwable thrown) ->
+          new JobEnd.Failed(summary(thrown));
+      case Calls.Called.GaveNull<SurveyOutcome> _ -> new JobEnd.Failed(NO_SURVEY_OUTCOME);
+      case Calls.Called.Gave<SurveyOutcome>(SurveyOutcome outcome) -> JobEnd.ofSurvey(outcome);
+    };
+  }
+
+  /// Makes the job's one call into a part, during which its progress is taken.
+  private <T> Calls.Called<T> call(String component, Callable<T> callback) {
+    synchronized (this) {
+      if (started) {
+        throw new IllegalStateException("a job runs one callback");
+      }
+      started = true;
+      running = true;
+    }
+    Calls.Called<T> called = catalog.calls().call(catalog.loader(component), callback);
+    synchronized (this) {
+      running = false;
+    }
+    return called;
   }
 
   /// The end of an outcome, failing a solution whose member is no data file member of the kind as a
@@ -101,7 +123,7 @@ public final class SolveJob {
         : thrown.getClass().getName() + ": " + message;
   }
 
-  /// Gives a progress while the solve runs and before the cancel is taken.
+  /// Gives a progress while the callback runs and before the cancel is taken.
   private synchronized void report(long done, OptionalLong total) {
     if (running && !cancelled) {
       sink.progress(done, total);
@@ -112,7 +134,7 @@ public final class SolveJob {
     return cancelled;
   }
 
-  /// The job's channel a solver is given.
+  /// The job's channel a callback is given.
   private final class Channel implements Job {
     @Override
     public void progress(long done, long total) {

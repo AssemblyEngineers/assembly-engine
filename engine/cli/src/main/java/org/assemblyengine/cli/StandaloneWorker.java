@@ -162,11 +162,9 @@ final class StandaloneWorker {
       JobEnd end,
       Earlier earlier)
       throws IOException {
-    String outcome =
-        end instanceof JobEnd.Done ? "done" : end instanceof JobEnd.Stopped ? "stopped" : "failed";
     var members = new LinkedHashMap<String, JsonValue>();
     members.put("job", new JsonString(job));
-    members.put("outcome", new JsonString(outcome));
+    members.put("outcome", new JsonString(JobReport.outcome(end)));
     members.put("report", JobReport.wire(end));
     members.put("edit", JsonNull.NULL);
     members.put("refused", JsonNull.NULL);

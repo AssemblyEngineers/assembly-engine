@@ -152,6 +152,39 @@ public final class SiteDirectory {
     }
   }
 
+  /// Whether the site lists a file, or has a document open, at `data/` and the path, with letter
+  /// case and composition left out. A folder is no file.
+  ///
+  /// @param open the paths of the open documents, relative to the site
+  /// @param path a path below `data/`, which need not be one that a file can have
+  public static boolean holdsDataFile(Path site, Collection<String> open, String path)
+      throws EngineIoException {
+    String folded = fold("data/" + path);
+    if (open.stream().anyMatch(document -> fold(document).equals(folded))) return true;
+    try {
+      return listsFile(site, List.of(folded.split("/", -1)));
+    } catch (IOException e) {
+      throw new EngineIoException(ROOT, "listing the site", e);
+    }
+  }
+
+  /// Whether a directory lists what is no folder under the folded names, going through folders
+  /// only.
+  private static boolean listsFile(Path directory, List<String> names) throws IOException {
+    if (!Files.isDirectory(directory)) return false;
+    try (var entries = Files.newDirectoryStream(directory)) {
+      for (Path entry : entries) {
+        if (!fold(entry.getFileName().toString()).equals(names.getFirst())) continue;
+        boolean folder = Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS);
+        if (names.size() == 1 && !folder) return true;
+        if (names.size() > 1 && folder && listsFile(entry, names.subList(1, names.size()))) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   /// Whether a directory lists a file, or a folder, where the folded names would put a new one.
   private static boolean occupied(Path directory, List<String> names) throws IOException {
     try (var entries = Files.newDirectoryStream(directory)) {

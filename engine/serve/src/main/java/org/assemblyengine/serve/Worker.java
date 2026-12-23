@@ -2,6 +2,7 @@ package org.assemblyengine.serve;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -222,7 +223,10 @@ public final class Worker {
       case "ae/job/list" -> list(id, params, "jobs", retained, lists);
       case "ae/tool/begin" -> targeted(id, params, retained, lists, Target.BEGIN);
       case "ae/tool/scratch" -> targeted(id, params, retained, lists, Target.SCRATCH);
-      case "ae/job/start" -> targeted(id, params, retained, lists, Target.START);
+      case "ae/job/start" ->
+          params.value().filter(SurveyParams::names).isPresent()
+              ? survey(id, params, retained, lists)
+              : targeted(id, params, retained, lists, Target.START);
       case "ae/tool/insert", "ae/tool/remove", "ae/tool/commit", "ae/tool/cancel" ->
           unknown(id, params, "session", "Unknown session");
       case "ae/job/cancel", "ae/job/result", "ae/job/discard" ->
@@ -241,8 +245,60 @@ public final class Worker {
     if (retained.load().isEmpty()) {
       return Messages.error(id, -32801, "Content modified");
     }
-    JsonArray entries = lists.entries(retained.load().orElseThrow(), member);
-    return Messages.result(id, new JsonObject(Map.of(member, entries)));
+    var load = retained.load().orElseThrow();
+    var listed = new LinkedHashMap<String, JsonValue>();
+    listed.put(member, lists.entries(load, member));
+    // A site without surveys lists its jobs as it did before there were any.
+    if (member.equals("jobs")) {
+      JsonArray surveys = lists.entries(load, "surveys");
+      if (!surveys.elements().isEmpty()) listed.put("surveys", surveys);
+    }
+    return Messages.result(id, new JsonObject(listed));
+  }
+
+  /// Refuses a survey's start in the order [#targeted] refuses a solve's.
+  private static JsonObject survey(
+      JsonValue id, Params params, Delivery.Retained retained, Lists lists) throws IOException {
+    var read = params.value().flatMap(SurveyParams::read);
+    if (read.isEmpty()) {
+      return invalid(id);
+    }
+    if (retained.blocked()) {
+      return compileStopped(id);
+    }
+    var request = read.orElseThrow();
+    if (stale(retained, request.snapshot().map(JsonString::new).orElse(null))) {
+      return Messages.error(id, -32801, "Content modified");
+    }
+    var name = new JsonString(request.survey());
+    if (registered(
+        lists.entries(retained.load().orElseThrow(), "surveys"),
+        new JsonString(request.component()),
+        name)) {
+      return Messages.error(id, -32601, "Method not found");
+    }
+    return Messages.error(id, -32602, "Unknown survey", new JsonObject(Map.of("survey", name)));
+  }
+
+  private static JsonObject compileStopped(JsonValue id) {
+    var data = new JsonObject(Map.of("reason", new JsonString("time_limit")));
+    return Messages.error(id, -32803, "Compile stopped", data);
+  }
+
+  /// Whether no snapshot or load is retained, or the request names another snapshot.
+  private static boolean stale(Delivery.Retained retained, @Nullable JsonValue named) {
+    boolean other =
+        named != null && !retained.snapshot().map(JsonString::new).equals(Optional.of(named));
+    return retained.snapshot().isEmpty() || other || retained.load().isEmpty();
+  }
+
+  /// Whether a list has an entry of this component and name.
+  private static boolean registered(JsonArray entries, JsonValue component, JsonValue name) {
+    return entries.elements().stream()
+        .anyMatch(entry ->
+            entry instanceof JsonObject object
+                && component.equals(object.members().get("component"))
+                && name.equals(object.members().get("name")));
   }
 
   /// Refuses a begin, a scratch or a start by its parameters, then by a compile that may not run
@@ -262,28 +318,16 @@ public final class Worker {
     }
 
     if (retained.blocked()) {
-      var data = new JsonObject(Map.of("reason", new JsonString("time_limit")));
-      return Messages.error(id, -32803, "Compile stopped", data);
+      return compileStopped(id);
     }
 
-    boolean other =
-        snapshot.isPresent() && !snapshot.equals(retained.snapshot().map(JsonString::new));
-    if (retained.snapshot().isEmpty() || other) {
-      return Messages.error(id, -32801, "Content modified");
-    }
-    if (retained.load().isEmpty()) {
+    if (stale(retained, snapshot.orElse(null))) {
       return Messages.error(id, -32801, "Content modified");
     }
     String member = target == Target.START ? "jobs" : "tools";
     JsonValue component = params.member("component").orElseThrow();
     JsonValue name = params.member(target.member).orElseThrow();
-    boolean registered =
-        lists.entries(retained.load().orElseThrow(), member).elements().stream()
-            .anyMatch(entry ->
-                entry instanceof JsonObject object
-                    && component.equals(object.members().get("component"))
-                    && name.equals(object.members().get("name")));
-    if (registered) {
+    if (registered(lists.entries(retained.load().orElseThrow(), member), component, name)) {
       return Messages.error(id, -32601, "Method not found");
     }
     return unknown(id, params, target.member, target.unknown);

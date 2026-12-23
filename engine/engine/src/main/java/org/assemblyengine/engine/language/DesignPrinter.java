@@ -3,6 +3,8 @@ package org.assemblyengine.engine.language;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -63,16 +65,50 @@ public final class DesignPrinter {
     this.site = site;
     this.request = request;
     this.libraries = List.copyOf(request.metadata().libraries().keySet());
+    named.putAll(index(request.sources()));
+  }
+
+  /// The named blocks of design files by name, those of a later path over those of an earlier one.
+  /// A file that does not parse has none.
+  private static Map<String, Found> index(Map<String, EditorResult.Source> sources) {
+    var found = new LinkedHashMap<String, Found>();
     var paths = new TreeSet<String>(CodePointOrder.INSTANCE);
-    paths.addAll(request.sources().keySet());
+    paths.addAll(sources.keySet());
     for (String path : paths) {
-      if (!(SourceReader.read(path, bytes(path)) instanceof Outcome.Done<Parsed> done)) continue;
+      var read = SourceReader.read(path, Objects.requireNonNull(sources.get(path)).bytes());
+      if (!(read instanceof Outcome.Done<Parsed> done)) continue;
       for (Syntax.Block block : done.value().blocks()) {
         if (!UNNAMED.contains(block.type().text())) {
-          named.put(block.name().text(), new Found(done.value(), block));
+          found.put(block.name().text(), new Found(done.value(), block));
         }
       }
     }
+    return found;
+  }
+
+  /// The names that the named blocks of the captured design files hold, which no new block takes.
+  public static Set<String> names(Map<String, EditorResult.Source> sources) {
+    return Collections.unmodifiableSet(index(sources).keySet());
+  }
+
+  /// Why a new block cannot go to a file, or nothing. A file that the capture has takes it, unless
+  /// it is `site.ae` or a library's, and any other file has to be one to create.
+  ///
+  /// @param libraries the roots of the site's locked libraries
+  /// @param captured the captured design files
+  /// @param others the files that a new one must not collide with
+  public static String refusedFile(
+      Path site,
+      Collection<String> libraries,
+      Set<String> captured,
+      Collection<String> others,
+      String file)
+      throws EngineIoException {
+    boolean held =
+        captured.contains(file)
+            && !file.equals(Language.SITE_FILE)
+            && libraries.stream().noneMatch(library -> file.startsWith(library + "/"));
+    return held ? "" : SiteDirectory.refusedCreation(site, List.copyOf(libraries), others, file);
   }
 
   /// The files the changes rewrite, or the first change that cannot be made and why. Each change is
@@ -347,12 +383,10 @@ public final class DesignPrinter {
   /// Why a new block cannot go to a file, or nothing. A file that this solution already creates
   /// takes further blocks, and any other file that the capture lacks has to be one to create.
   private String refusedFile(String file) throws EngineIoException {
-    boolean captured =
-        request.sources().containsKey(file) && !file.equals(Language.SITE_FILE) && !inLibrary(file);
-    if (captured || appended.containsKey(file)) return "";
+    if (appended.containsKey(file)) return "";
     var others = new ArrayList<>(request.sources().keySet());
     others.addAll(appended.keySet());
-    return SiteDirectory.refusedCreation(site, libraries, others, file);
+    return refusedFile(site, libraries, request.sources().keySet(), others, file);
   }
 
   private Optional<EditorResult.Kind> kind(String component, String name) {
