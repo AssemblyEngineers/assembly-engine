@@ -222,7 +222,7 @@ final class CellPrediction {
   /// Whether a write cell the post rule applies to is unsettled by a side or from above, so that
   /// the game can change the post the rule tells as the plan writes.
   private boolean unsettled(Position at, Content set, Set<Position> written) {
-    if (besideUnsettledFaces(at)) {
+    if (besideUnsettledFaces(at, written)) {
       return true;
     }
 
@@ -238,20 +238,31 @@ final class CellPrediction {
           && reaches(up, at, written);
     }
 
-    // A set block above that has a post gets the finding of its own cell. One with arms and no
-    // post gets none, so the cells that decide its arms are judged here.
-    return setAbove
-            .filter(over -> armed(over.block()) && !posts.containsKey(over.block()))
-            .isPresent()
-        && besideUnsettledFaces(up);
+    Content over = setAbove.get();
+    if (!armed(over.block())) {
+      return false;
+    }
+
+    // A block with no post never has a finding of its own, so the cells that decide its arms are
+    // judged here.
+    if (!posts.containsKey(over.block())) {
+      return besideUnsettledFaces(up, written);
+    }
+
+    // One with a post has its own finding when it is written. One in place is checked nowhere
+    // else, so it is judged here as a written one is.
+    return !written.contains(up) && unsettled(up, over, written);
   }
 
   /// Whether a cell has at one of its sides an unset block that shows it faces the game can change.
-  private boolean besideUnsettledFaces(Position at) {
+  /// Beside a written cell such a block is next to a write. Beside a cell in place, a write has to
+  /// reach it.
+  private boolean besideUnsettledFaces(Position at, Set<Position> written) {
     for (Registry.Direction side : SIDES) {
       Position next = step(at, side);
       if (setting.apply(next).isEmpty()
-          && snapshotContent(next).filter(content -> unsettledFaces(next, content)).isPresent()) {
+          && snapshotContent(next).filter(content -> unsettledFaces(next, content)).isPresent()
+          && (written.contains(at) || reaches(next, at, written))) {
         return true;
       }
     }
@@ -518,11 +529,13 @@ final class CellPrediction {
         .map(rule -> new SideRule(rule.getKey(), rule.getValue()));
   }
 
-  /// Whether a write can change the unset block with arms at `start`, above the set cell `owner`. A
-  /// block with arms changes for a written cell at its sides, or above it when it has a post, and
-  /// passes the change on only upward from a post. A block whose faces follow its state changes for
-  /// a written cell on any side, and passes it on to any such block beside it. A written cell
-  /// reaches `start` through a chain of unset cells that changes this way.
+  /// Whether a write can change the unwritten block at `start`, which has arms or faces that follow
+  /// its state, for the set cell `owner`. A block with arms changes for a written cell at its
+  /// sides, or above it when it has a post, and passes the change on only upward from a post. A
+  /// block whose faces follow its state changes for a written cell on any side, and passes it on to
+  /// any such block beside it. A written cell reaches `start` through a chain of cells that changes
+  /// this way. None of them is written, but an element can set one that is in place: the game
+  /// changes it from the content the snapshot holds, which is the content judged.
   private boolean reaches(Position start, Position owner, Set<Position> written) {
     var chain = new TreeSet<Position>(BOTTOM_UP);
     var queue = new ArrayDeque<Position>();
@@ -545,7 +558,6 @@ final class CellPrediction {
 
         boolean armsCarry = !faces && toward == Registry.Direction.UP;
         if (!chain.contains(next)
-            && setting.apply(next).isEmpty()
             && snapshotContent(next)
                 .filter(held -> unsettledFaces(next, held) || (armsCarry && armed(held.block())))
                 .isPresent()) {

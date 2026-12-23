@@ -1,0 +1,25 @@
+cells under_fence {
+  box = {
+    min = [5, 0, 5]
+    max = [5, 0, 5]
+  }
+  block = "minecraft:cobblestone_wall"
+}
+
+cells standing {
+  box = {
+    min = [6, 1, 5]
+    max = [6, 1, 5]
+  }
+  block = "minecraft:oak_stairs"
+  properties = { facing = north }
+}
+
+cells turned {
+  box = {
+    min = [6, 1, 6]
+    max = [6, 1, 6]
+  }
+  block = "minecraft:oak_stairs"
+  properties = { facing = west }
+}

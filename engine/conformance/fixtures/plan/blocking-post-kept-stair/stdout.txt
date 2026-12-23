@@ -1,0 +1,3 @@
+AE5270 unsettled_neighbor at walls.ae:1:7: The post of a wall under_fence sets cannot be predicted: unsettled_neighbor.
+AE5007 nothing_written at walls.ae:9:7: standing wrote nothing: nothing_written.
+planned: .ae/plans/p-6fec013df1b2cae3

@@ -56,9 +56,11 @@ stored snapshot is `bda5...` and stored registry dump `d824...`, so they lay no 
 `blocking-undescribed` and `planned-beside-undescribed`, which use their
 `vanilla-walls-unset` site, whose stored snapshot is `2e53...` and stored registry dump `2798...`,
 and `blocking-post-unset-cap`, `blocking-post-turned-stair`, `blocking-post-gate`,
-`blocking-post-turned-cap`, `blocking-post-replaced-stair` and `kept-cap-arms`, which use their
-`capped-walls` site, whose stored snapshot is `d142...` and stored registry dump `2798...`. The last
-two of these lay the snapshot `6a41...` of `snapshot-moved-caps` over it.
+`blocking-post-turned-cap`, `blocking-post-replaced-stair`, `kept-cap-arms`,
+`blocking-post-kept-stair` and `blocking-post-kept-fence`, which use their `capped-walls` site, whose
+stored snapshot is `d142...` and stored registry dump `2798...`. `blocking-post-replaced-stair` and
+`kept-cap-arms` lay the snapshot `6a41...` of `snapshot-moved-caps` over it, and the last two lay the
+snapshot `d68d...` of `snapshot-chained-caps` over it.
 The first three sites' stored snapshot is `bda5...`, the stored
 registry dump of the `one-box` and `chest-payload` sites is `0fd2...` and that of the lowering base
 site is `9e13...`, and those of the door sites are `7bdb...` and `f72c...`, but the stored snapshot
@@ -175,6 +177,8 @@ Cases with blocking findings include:
 | `blocking-post-turned-cap` | A wall under a fence that the design sets, with beside the fence an oak stair that the snapshot holds and a write turns: the fence is planned with an arm to the stair's west face, which the turned stair no longer has, so the element of the wall is `AE5270` `unsettled_neighbor` (`R-NEAR-21`, `R-NEAR-23`); the plan is written and blocks |
 | `blocking-post-replaced-stair` | A wall under a fence that replaces a stair, which had given the stair beside it its outer shape: that stair turns straight and the fence takes an arm to it that the plan does not give it, so the element of the wall is `AE5270` `unsettled_neighbor` (`R-NEAR-21`, `R-NEAR-23`); the plan is written and blocks |
 | `kept-cap-arms` | Two walls under fences that are in place and are not written, whose arms are not what their neighbors give: with no write beside them they keep their arms, so one wall is planned lowered under arms over nothing and the other raised under a fence with no arm between two stones (`R-NEAR-3`); the fences write nothing (`AE5007`) and the plan has no `AE5270` and does not block |
+| `blocking-post-kept-stair` | A wall under a fence that no element sets, beside an oak stair that the design sets as it stands and that turns with a second stair the design turns: the first stair is in place and is not written, and the chain to a write runs through it, so the wall's element is `AE5270` `unsettled_neighbor` (`R-NEAR-21`, `R-NEAR-23`); the plan is written and blocks |
+| `blocking-post-kept-fence` | A wall under a wall that no element sets, under a fence that the design sets as the snapshot holds it, with stone set on both sides of the fence: the fence is in place and is not written, and the chain to a write runs through it, so the element of the lowest wall is `AE5270` `unsettled_neighbor` (`R-NEAR-21`); the plan is written and blocks |
 | `blocking-post-unset-cap` | A straight run of wall under an oak fence that the snapshot holds with no arm and the design does not set, with a fence set on each end of the run beside it: the fence between them gets arms along the wall, so the run's element is `AE5270` `unsettled_neighbor` (`R-NEAR-21`), keeping its cell with the `up` the rule tells from the snapshot, `true` (`R-PLAN-312`); the plan is written and blocks |
 | `blocking-post-turned-stair` | A wall beside an oak stair that the snapshot holds in the inner left shape and the design does not set, with the stair behind it set to air: the corner rule over what the plan leaves gives another shape than the stair holds, so it is not settled and the element is `AE5270` `unsettled_neighbor` (`R-NEAR-23`), keeping its cell with the `up` the rule tells from the snapshot, `false` (`R-PLAN-312`); the plan is written and blocks |
 | `blocking-undescribed` | Two oak stairs in a site whose packs declare none: the element that writes no shape is `AE5271` `undescribed_state` and the element that writes it has no finding; both cells are planned and the plan is written and blocks (`R-NEAR-10`, `R-NEAR-11`, `R-NEAR-12`, `R-NEAR-14`) |
