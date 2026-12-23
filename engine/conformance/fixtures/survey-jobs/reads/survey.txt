@@ -7,5 +7,4 @@ default minecraft:nothing
 has kits/draft.aekit
 unnamed
 progress 1 2
-progress 2 2
 new test.chain road spur width=2
