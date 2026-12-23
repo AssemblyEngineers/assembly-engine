@@ -3,6 +3,7 @@ package org.assemblyengine.sync.core;
 import static org.assemblyengine.sync.core.ExecutionTestFixtures.at;
 import static org.assemblyengine.sync.core.ExecutionTestFixtures.writtenPositions;
 import static org.assemblyengine.sync.core.TransactionTestSupport.KEY;
+import static org.assemblyengine.sync.core.TransactionTestSupport.TWENTY_MS;
 import static org.assemblyengine.sync.core.TransactionTestSupport.runToEnd;
 import static org.assemblyengine.sync.core.TransactionTestSupport.unit;
 import static org.assemblyengine.sync.core.TransactionTestSupport.worldFor;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import org.assemblyengine.sync.core.game.ItemDrops;
 import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.sync.protocol.FailureCode;
 import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.TransactionRequest;
@@ -160,6 +162,121 @@ class TransactionContentTest {
       assertEquals(List.of(), failed.skipped());
       assertEquals(held, game.memoryAt(TxFixtures.WORLD, 4, 5, 5));
     }
+  }
+
+  /// The wall loses its post with the stone on top of it, and nothing touches it again.
+  @Test
+  void aRestoreGivesAWallBackThePostItLostAlone() {
+    TransactionRequest request = theStoneOffAWallThenALaterCell();
+    FakeGame game = wallThatLosesItsPost(request);
+
+    try (var mod = Harness.over(game)) {
+      mod.post(request);
+      game.tickUntil(() -> mod.state(KEY).written() == 1);
+      assertEquals(wall("none", "false"), game.memoryAt(TxFixtures.WORLD, 5, 10, 5));
+
+      game.change(TxFixtures.WORLD, 9, 5, 9, TxFixtures.AIR);
+      runToEnd(mod);
+
+      var failed = assertInstanceOf(Progress.Failed.class, mod.state(KEY).progress());
+      assertEquals(List.of(), failed.skipped());
+      assertEquals(wall("none", "true"), game.memoryAt(TxFixtures.WORLD, 5, 10, 5));
+    }
+  }
+
+  /// Someone builds a wall beside one that lost its post, and the game connects the two. The cell
+  /// still equals what the batch left, since the mask predicts both properties, and putting it back
+  /// would take the connection away.
+  @Test
+  void aRestoreLeavesAWallTheGameHasWorkedOutAgain() {
+    TransactionRequest request = theStoneOffAWallThenALaterCell();
+    FakeGame game = wallThatLosesItsPost(request);
+
+    try (var mod = Harness.over(game)) {
+      mod.post(request);
+      game.tickUntil(() -> mod.state(KEY).written() == 1);
+
+      game.change(TxFixtures.WORLD, 5, 10, 4, wall("none", "true"));
+      game.change(TxFixtures.WORLD, 5, 10, 5, wall("low", "true"));
+      game.change(TxFixtures.WORLD, 9, 5, 9, TxFixtures.AIR);
+      runToEnd(mod);
+
+      var failed = assertInstanceOf(Progress.Failed.class, mod.state(KEY).progress());
+      assertEquals(List.of(), failed.skipped());
+      assertEquals(wall("low", "true"), game.memoryAt(TxFixtures.WORLD, 5, 10, 5));
+      assertEquals(wall("none", "true"), game.memoryAt(TxFixtures.WORLD, 5, 10, 4));
+    }
+  }
+
+  /// A corner stair goes straight when its partner goes. Someone sets another stair there before a
+  /// restart restores the batch from the journal, and the game turns the corner the other way.
+  @Test
+  void aRestartLeavesAStairTheGameHasWorkedOutAgain() throws Exception {
+    var masks =
+        Map.of("minecraft:oak_stairs", new Mask(List.of(), List.of(), List.of(), List.of("shape")));
+    Content partner = TxFixtures.stairs("east", "bottom");
+    TransactionRequest request =
+        TxFixtures.request(
+            KEY,
+            masks,
+            List.of(
+                unit(TxFixtures.cell(5, 10, 4, partner, TxFixtures.AIR)),
+                unit(TxFixtures.over(9, 5, 9, TxFixtures.DIRT))));
+    FakeGame game =
+        worldFor(request)
+            .nanosPerReading(TWENTY_MS)
+            .cell(TxFixtures.WORLD, 5, 10, 4, partner)
+            .cell(TxFixtures.WORLD, 5, 10, 5, corner("inner_right"))
+            .reacts(at(5, 10, 4), TxFixtures.AIR, at(5, 10, 5), corner("straight"));
+    var first = Harness.over(game);
+    first.post(request);
+    game.tickUntil(() -> first.state(KEY).written() == 1);
+
+    Content other = TxFixtures.stairs("west", "bottom");
+    game.change(TxFixtures.WORLD, 5, 10, 4, other);
+    game.change(TxFixtures.WORLD, 5, 10, 5, corner("inner_left"));
+    game.save(first.transactions.fence);
+    assertEquals(corner("inner_left"), game.diskAt(TxFixtures.WORLD, 5, 10, 5));
+
+    first.kill();
+    try (var second = Harness.over(game)) {
+      var failed = assertInstanceOf(Progress.Failed.class, second.state(KEY).progress());
+      assertEquals(FailureCode.STOPPED, failed.failure().code());
+      assertEquals(List.of(at(5, 10, 4)), failed.skipped());
+      assertEquals(corner("inner_left"), game.memoryAt(TxFixtures.WORLD, 5, 10, 5));
+      assertEquals(other, game.memoryAt(TxFixtures.WORLD, 5, 10, 4));
+    }
+  }
+
+  /// Takes the stone off a wall, then writes a cell elsewhere in a batch of its own, under a mask
+  /// that predicts the wall's post and its connection to the north.
+  private static TransactionRequest theStoneOffAWallThenALaterCell() {
+    var masks =
+        Map.of(
+            "minecraft:cobblestone_wall",
+            new Mask(List.of(), List.of(), List.of(), List.of("north", "up")));
+    return TxFixtures.request(
+        KEY,
+        masks,
+        List.of(
+            unit(TxFixtures.over(5, 11, 5, TxFixtures.AIR)),
+            unit(TxFixtures.over(9, 5, 9, TxFixtures.DIRT))));
+  }
+
+  private static FakeGame wallThatLosesItsPost(TransactionRequest request) {
+    return worldFor(request)
+        .nanosPerReading(TWENTY_MS)
+        .cell(TxFixtures.WORLD, 5, 10, 5, wall("none", "true"))
+        .reacts(at(5, 11, 5), TxFixtures.AIR, at(5, 10, 5), wall("none", "false"));
+  }
+
+  private static Content wall(String north, String up) {
+    return new Content.Plain("minecraft:cobblestone_wall", Map.of("north", north, "up", up));
+  }
+
+  private static Content corner(String shape) {
+    return new Content.Plain(
+        "minecraft:oak_stairs", Map.of("facing", "north", "half", "bottom", "shape", shape));
   }
 
   /// The cells of a unit of more than one cell go through air on their way back, one of which the
