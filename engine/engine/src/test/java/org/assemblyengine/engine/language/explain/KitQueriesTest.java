@@ -212,8 +212,45 @@ class KitQueriesTest {
     String open = "part a {\n  cells = [\n    { at = [0, 0, 0]\n";
 
     assertEquals(List.of("at"), labels(open + "    { role = rail | }\n  ]\n}\n"));
-    // The cell after two open ones, the second of which holds a position that is still open.
-    assertEquals(List.of("at"), labels(open + "    { at = [\n    { role = rail | }\n  ]\n}\n"));
+    // The cell after two open ones.
+    assertEquals(
+        List.of("at"), labels(open + "    { at = [0, 0, 1]\n    { role = rail | }\n  ]\n}\n"));
+  }
+
+  @Test
+  void aCellWithBracesInItAnswersAsAWholeCell() {
+    for (String at : List.of("{}", "{ x = 0 y = 1 z = 2 }")) {
+      String kit = KIT.replace("at = [0, 0, 0]", "at = " + at);
+      String marked = kit.replace("role = rail", "role = ra|il");
+
+      assertEquals(
+          List.of("role rail", "Block `minecraft:lantern[hanging=true]`"), hover(marked), at);
+      assertEquals(List.of("rail"), definition(marked), at);
+      assertEquals(
+          List.of(kit.indexOf("rail ="), kit.indexOf("rail }")),
+          references(marked, EditorQuery.Declaration.INCLUDE),
+          at);
+      assertEquals(List.of("rail"), labels(kit.replace("role = rail", "role = ra|")), at);
+    }
+  }
+
+  @Test
+  void offersTheRolesBetweenBracesWrittenAsARole() {
+    assertEquals(
+        List.of("deck", "rail"),
+        labels(KIT.replace("at = [0, 0, 0] role = rail", "role = { | } at = [0, 0, 0]")));
+  }
+
+  @Test
+  void aCellStartedInsideAnotherAnswersByWhetherTheOuterOneIsClosed() {
+    // While the outer cell is open, it ends where the inner one starts and takes none of its keys.
+    assertEquals(List.of("role"), labels(KIT.replace("role = rail }", "| { role = rail }")));
+    assertEquals(
+        List.of("deck", "rail"), labels(KIT.replace("role = rail }", "role = rail { role = | }")));
+    // Once it is closed it is one cell, and a key written in the inner braces is read as its own.
+    assertEquals(
+        List.of("role rail", "Block `minecraft:lantern[hanging=true]`"),
+        hover(KIT.replace("role = rail }", "{ role = ra|il } }")));
   }
 
   /// Looking for each open cell's closing brace to the end of the value takes many minutes on this
