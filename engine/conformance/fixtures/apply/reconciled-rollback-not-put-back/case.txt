@@ -1,0 +1,1 @@
+The store holds a rollback still prepared, as the receipt fixture rollback-prepared has it, and the lookup gives the rollback failed with two cells the mod could not put back. The rollback receipt is failed with that state, as the receipt fixture rollback-failed-not-put-back has it, and the apply is refused with its AE6019 finding before it sends anything more (R-APPLY-29).

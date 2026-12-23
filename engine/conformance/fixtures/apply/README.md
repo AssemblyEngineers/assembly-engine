@@ -136,10 +136,13 @@ A transaction that ends `failed` lists in `skipped` the cells the mod could not 
 directory and named by the receipt id. Each stage of a staged plan gives its own. When `skipped`
 is empty there is no `AE6019` finding, and the output is the same as without this rule.
 
-`R-APPLY-29`. An apply whose lookup of a `prepared` receipt gives `failed` with a `skipped` that is
-not empty records the receipt as `failed`, as `R-RCPT-22` requires, and is then refused with the
-`AE6019` finding of that receipt, before it sends a protection list or a transaction. A later apply
-does not give the finding again. A dry run settles no receipt, so it gives none.
+`R-APPLY-29`. An apply whose lookup of a `prepared` receipt, of an apply or of a rollback, gives
+`failed` with a `skipped` that is not empty records the receipt as `failed`, as `R-RCPT-22`
+requires. Once every receipt is settled the apply is refused with the `AE6019` finding of each such
+receipt, in ascending order of id, whichever server the receipt was sent to, and before it sends a
+protection list or a transaction. When a later receipt is refused, the findings of that refusal
+come first and the `AE6019` findings follow them. A later apply does not give them again. A dry run
+settles no receipt, so it gives none.
 
 `R-APPLY-30`. The `cells` of an `AE6019` finding are the lowest 16 cells of `skipped` by y, then z,
 then x, and `cells_omitted` counts the rest when there are more. Without `--json`, the finding line
@@ -260,6 +263,10 @@ is followed by one line `left: <x> <y> <z> changed` for each of those cells, and
 | `reconciled-failed` | The lookup gives the receipt's state `failed`: the receipt is the receipt fixture `failed` and is not merged. The plan is then refused at step 4 by a protection of the case's `site/`, so the store shows only what reconciliation did (`R-RCPT-22`) |
 | `reconciled-not-put-back` | The lookup gives the receipt's state `failed` with two cells the mod could not put back: the receipt is the receipt fixture `failed-not-put-back`, and the apply is refused with its `AE6019` alone before it sends anything more (`R-APPLY-29`, `R-APPLY-30`) |
 | `reconciled-not-put-back-json` | The same refusal as a JSON event stream (`R-APPLY-29`) |
+| `reconciled-not-put-back-other-server` | The apply names a second sandbox and the prepared receipt was sent to the first: refused with its `AE6019` all the same (`R-APPLY-29`) |
+| `reconciled-rollback-not-put-back` | The prepared receipt is a rollback's, and the lookup gives it `failed` with two cells left: the apply is refused with its `AE6019` alone (`R-APPLY-29`) |
+| `reconciled-two-not-put-back` | Two prepared applies both settle as `failed` with cells left: one `AE6019` for each, in ascending order of id (`R-APPLY-29`) |
+| `reconciled-not-put-back-then-not-ended` | The first of two prepared applies settles as `failed` with cells left and the second has not ended: `AE6014` `not_ended`, followed by the first's `AE6019` (`R-APPLY-29`) |
 | `reconciled-another-request` | The lookup gives another request's state: the receipt is failed with no result, the receipt fixture `refused`, and the plan is refused at step 4 in the same way (`R-RCPT-72`) |
 | `reconciled-expired` | An info whose `tick` is past the request's `not_after_tick` and a lookup answered 404 `transaction_unknown`: the receipt is failed with no result, the receipt fixture `refused`, and the plan is refused at step 4 in the same way (`R-RCPT-27`) |
 | `reconciled-rollback` | A rollback a stop interrupted, the receipt fixture `rollback-interrupted` over the index fixture `merged`, is completed with no request sent: the receipt it names is `rolled_back` and the index is unmerged, leaving the receipt fixture `rolled-back` and the index fixture `unmerged`, and the plan is refused at step 4 in the same way (`R-RCPT-80`, `R-INDEX-68`) |

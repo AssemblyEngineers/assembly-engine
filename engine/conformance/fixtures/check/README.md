@@ -110,10 +110,11 @@ cell ends with `, cells claimed: <c>, cells judged: <j>`.
 
 ## Cells that could not be put back
 
-`R-CHECK-403`. When the named receipt is a `failed` apply receipt whose transaction's `skipped`
-is not empty, the `AE6010` `not_done` finding is followed directly by one `AE6019` `changed`
-finding, placed at the receipt's directory and named by its id. The verdict is still `not_checked`.
-The `cells` of the finding and its text lines are those of `R-APPLY-30`.
+`R-CHECK-403`. When the named receipt is a `failed` receipt, of an apply or of a rollback, whose
+transaction's `skipped` is not empty, the `AE6010` finding, `not_done` for an apply and `not_apply`
+for a rollback, is followed directly by one `AE6019` `changed` finding, placed at the receipt's
+directory and named by its id. The verdict is still `not_checked`. The `cells` of the finding and
+its text lines are those of `R-APPLY-30`.
 
 ## Run the checks
 
@@ -176,6 +177,7 @@ a file the plan leaves unlisted.
 | `not-checked-not-apply` | `R-CHECK-7`, `R-CHECK-15` | A rollback receipt is `AE6010` `not_apply` |
 | `not-checked-failed` | `R-CHECK-7` | A failed apply receipt is `AE6010` `not_done` |
 | `not-checked-failed-not-put-back` | `R-CHECK-403`, `R-APPLY-30` | A failed apply receipt that left two cells is `AE6010` `not_done` and then `AE6019` |
+| `not-checked-failed-rollback-not-put-back` | `R-CHECK-403`, `R-APPLY-30` | A failed rollback receipt that left two cells is `AE6010` `not_apply` and then `AE6019` |
 | `not-checked-failed-not-put-back-capped` | `R-CHECK-403`, `R-APPLY-30` | The same for a receipt that left 20 cells, as a JSON event stream: 16 `cells` and `cells_omitted` 4 |
 | `not-checked-prepared` | `R-CHECK-7` | A prepared apply receipt is `AE6010` `not_done` |
 | `not-checked-rolled-back` | `R-CHECK-7` | An apply receipt that was rolled back is `AE6010` `not_done` |

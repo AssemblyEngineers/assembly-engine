@@ -1,0 +1,1 @@
+A rollback's answer was lost and the rollback is tried again. The store holds it still prepared, as the receipt fixture rollback-prepared has it, and the lookup gives it failed with two cells the mod could not put back: it is failed, as rollback-failed-not-put-back has it, and the retry is refused with its AE6019 finding alone before it sends a transaction (R-ROLLBACK-217).

@@ -1,0 +1,1 @@
+The same two prepared applies, and the second lookup answers that its transaction is still queued. The first receipt is settled as failed and stays so, as the receipt fixture planted-on-floor-first-not-put-back has it, so no later run would say which cells it left: the refusal AE6014 not_ended of the second is followed by the first's AE6019 finding (R-APPLY-29).

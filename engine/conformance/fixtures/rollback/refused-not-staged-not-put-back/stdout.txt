@@ -1,0 +1,4 @@
+AE6009 not_staged at receipts/r-000000000001: The receipt r-000000000001 cannot be rolled back: not_staged.
+AE6019 changed at receipts/r-000000000001: The failed receipt r-000000000001 left cells that could not be put back: changed.
+left: 1 0 0 changed
+left: 2 0 0 changed

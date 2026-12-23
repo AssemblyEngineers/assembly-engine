@@ -1,1 +1,1 @@
-Naming a failed rollback receipt that left cells is AE6009 not_apply alone, since AE6019 follows the refusal of a failed apply receipt only (R-ROLLBACK-216).
+A failed rollback receipt that left two cells is AE6009 not_apply, followed by its AE6019 finding, so the cells of a failed rollback can be asked about later (R-ROLLBACK-216).

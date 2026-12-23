@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.assemblyengine.engine.apply.server.Answers;
 import org.assemblyengine.engine.apply.server.NotPutBack;
 import org.assemblyengine.engine.core.Cause;
@@ -71,6 +72,12 @@ final class Reconciler {
   /// The resolved receipt status and the server info read before the lookup.
   record Ended(StoredReceipt.Status status, Info info) {}
 
+  /// The refusal that stops recovery, followed by the findings of the receipts already made failed.
+  /// Those receipts are settled, so no later run would give their findings.
+  private static Outcome<Settled> stopped(List<Finding> refusal, List<Finding> notPutBack) {
+    return new Outcome.Refused<>(Stream.concat(refusal.stream(), notPutBack.stream()).toList());
+  }
+
   /// Settles the receipts to reconcile, one at a time in ascending order of id, given the receipts
   /// as the reader accepted them and a pending change completed.
   Outcome<Settled> run(List<StoredReceipt> accepted) throws EngineIoException {
@@ -89,7 +96,7 @@ final class Reconciler {
       } else if (receipt.status() instanceof StoredReceipt.Status.Prepared) {
         switch (lookUp(receipt)) {
           case Outcome.Refused<Ended> refused -> {
-            return refused.refusedAs();
+            return stopped(refused.findings(), notPutBack);
           }
           case Outcome.Done<Ended> done -> {
             Ended ended = done.value();
@@ -109,7 +116,7 @@ final class Reconciler {
                   unmerge(current, receipt, rollback.rollsBack());
             };
         if (refused.isPresent()) {
-          return new Outcome.Refused<>(List.of(refused.get()));
+          return stopped(List.of(refused.get()), notPutBack);
         }
       }
     }

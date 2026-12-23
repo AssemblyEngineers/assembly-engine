@@ -173,6 +173,12 @@ public final class Rollbacker {
       if (!(reconciled instanceof Outcome.Done<Reconciler.Settled>(var settled))) {
         return new RollbackOutcome.Refused(Refusals.findings(reconciled));
       }
+      // Cells of an earlier transaction are still in the world, so the user sees to them before
+      // anything is decided about the named receipt. Its receipt is settled, so the next run goes
+      // on.
+      if (!settled.notPutBack().isEmpty()) {
+        return new RollbackOutcome.Refused(settled.notPutBack());
+      }
 
       return decide(run, new Held(lock, store, settled.receipts()));
     }
@@ -194,7 +200,7 @@ public final class Rollbacker {
     if (run.stages()) {
       Optional<RollbackOutcome.Reason> unstaged = unstaged(applied);
       if (unstaged.isPresent()) {
-        return new RollbackOutcome.Declined(run.receiptId(), unstaged.get());
+        return refusal(applied, unstaged.get());
       }
       List<StoredReceipt> stages = doneStages(held.receipts(), applied);
       if (stages.isEmpty()) {
@@ -306,15 +312,13 @@ public final class Rollbacker {
     };
   }
 
-  /// Declines the receipt for what it is. One that is not done can be an apply that failed and left
-  /// cells, which the refusal then names.
+  /// Declines the named receipt for what it is. It can be a failed apply or rollback that left
+  /// cells, which the refusal then names, so that they can be asked about after the run that
+  /// learned of them.
   private static RollbackOutcome.Declined refusal(
       StoredReceipt receipt, RollbackOutcome.Reason reason) {
-    Optional<Finding> notPutBack =
-        reason == RollbackOutcome.Reason.NOT_DONE
-            ? NotPutBack.finding(receipt.id(), receipt.status())
-            : Optional.empty();
-    return new RollbackOutcome.Declined(receipt.id(), reason, receipt.id(), notPutBack);
+    return new RollbackOutcome.Declined(
+        receipt.id(), reason, receipt.id(), NotPutBack.finding(receipt.id(), receipt.status()));
   }
 
   /// A done rollback blocks a second undo even if the original still says `done`. The reader

@@ -105,11 +105,22 @@ fixed:
 - in `staged-failed-not-put-back` the second stage ends `failed` with `durability_stalled` at tick
   1728001, having written its cell and not put it back, and in
   `staged-rollback-second-not-put-back` the rollback of the door does at tick 1728101, having written
-  both its cells and put back `[3, 1, 1]` alone.
+  both its cells and put back `[3, 1, 1]` alone;
+- in `staged-floor-prepared` the floor's request is never answered; in
+  `staged-first-failed-not-put-back` the door's stage ends `failed` with `durability_stalled` at
+  tick 1728001, having written both its cells and not put back `[3, 0, 1]`; and in
+  `staged-failed-not-put-back-first-rolled-back` the rollback of the door ends `done` at tick
+  1728003, writing both cells, after a `GET /v1/info` that answers `tick` 1728100;
+- in `planted-on-floor-both-prepared` and `planted-on-floor-done-first-prepared` the first apply is
+  never answered; in the three `planted-on-floor` stores whose names end in `not-put-back` it ends
+  as in `failed-not-put-back`, and in `planted-on-floor-both-not-put-back` the second apply ends
+  `failed` with `durability_stalled` at tick 1728001, having written both its cells and not put back
+  `[7, 1, 1]`.
 
 A done apply receipt and a done rollback receipt hold the `index.after` of the merge or unmerge
 in every case but `applied-not-merged`, the second apply
-receipt of `adopting-done-unmerged` and of `planted-on-floor-done`, the rollback receipt of
+receipt of `adopting-done-unmerged`, of `planted-on-floor-done` and of the two stores that start
+from it, the rollback receipt of
 `applied-twice-unmerge-interrupted` and `doorway-twice-unmerge-interrupted`, and the third and
 fourth apply receipts of `doorway-unreconciled`.
 The index each names is a case under `engine/conformance/fixtures/index/`, except in
@@ -255,6 +266,11 @@ the saved `result-of-another-request` and `result-without-request` cases below.
 | `doorway-unreconciled` | none | `door-and-floor-removed`, `door-removed` | | `R-RCPT-22`, `R-RCPT-45` | The floor and the door removed and merged, and then three more applies of the door that the index does not show: the second `prepared`, the third and fourth `done` with a `result` and no `index`, as applies stopped between the answer and the merge leave them |
 | `planted` | none | `tall-grass-stacked` | | `R-RCPT-16`, `R-RCPT-19`, `R-RCPT-20`, `R-RCPT-21`, `R-RCPT-45`, `R-RCPT-100` | The tall grass of `tall-grass-stacked` prepared and not yet answered: the lower half at `[7, 1, 1]` stands on `[7, 0, 1]`, which is no cell of the request, so the receipt's `supports` is that one position, while the upper half at `[7, 2, 1]` has no support of its own (the `tall-grass-stacked` registry gives tall grass a support only when its `half` is `lower`) and adds none |
 | `planted-on-floor` | none | `one-box`, `tall-grass-stacked` | | `R-RCPT-45`, `R-RCPT-100` | The applied store of `applied`, and then the same tall grass prepared as its second receipt: its `supports` position `[7, 0, 1]` is a cell of the floor the first receipt wrote |
+| `planted-on-floor-both-prepared` | none | `one-box`, `tall-grass-stacked` | `planted-on-floor` | `R-RCPT-45`, `R-RCPT-100` | The store of `planted-on-floor` with the floor's apply still `prepared` too, so two applies were never answered |
+| `planted-on-floor-first-not-put-back` | none | `one-box`, `tall-grass-stacked` | `planted-on-floor-both-prepared` | `R-RCPT-22`, `R-RCPT-45`, `R-RCPT-100` | The floor's apply settled as `failed` with two cells in `skipped`, and the tall grass still `prepared` |
+| `planted-on-floor-both-not-put-back` | none | `one-box`, `tall-grass-stacked` | `planted-on-floor-first-not-put-back` | `R-RCPT-22`, `R-RCPT-45`, `R-RCPT-100` | The tall grass settled as `failed` too, with one cell in `skipped` |
+| `planted-on-floor-done-first-prepared` | none | `one-box`, `tall-grass-stacked` | `planted-on-floor-done` | `R-RCPT-45`, `R-RCPT-100` | The store of `planted-on-floor-done` with the floor's apply still `prepared`, before a second receipt that is `done` with no `index` |
+| `planted-on-floor-done-first-not-put-back` | none | `one-box`, `tall-grass-stacked` | `planted-on-floor-done-first-prepared` | `R-RCPT-22`, `R-RCPT-45`, `R-RCPT-100` | The floor's apply of that store settled as `failed` with two cells in `skipped`, the second receipt left as it was |
 | `planted-on-floor-done` | none | `one-box`, `tall-grass-stacked` | | `R-RCPT-22`, `R-RCPT-25`, `R-RCPT-45`, `R-RCPT-100` | The store of `planted-on-floor` with the mod's `done` answer to the second receipt stored and the stop before its merge: the second receipt is `done` with a `result` and no `index`, and keeps `supports` `[7, 0, 1]`, a cell of the floor |
 | `planted-on-floor-merged` | none | `one-box`, `tall-grass-stacked` | `planted-on-floor-done` | `R-RCPT-43`, `R-RCPT-45`, `R-RCPT-100` | The store of `planted-on-floor-done` with the second receipt merged, as a reconciliation that settled it leaves it: the second receipt gains `index`, whose `after` is the manifest of the index case `merged-planted-on-floor`, and no member it had changes, so it keeps `supports` `[7, 0, 1]` |
 | `planted-far-merged` | none | `one-box`, `tall-grass-stacked` | `planted-on-floor-done` | `R-RCPT-43`, `R-RCPT-45`, `R-RCPT-100` | The store of `planted-on-floor-done` with the second receipt merged into the index case `merged-planted-far`, a hand-made index that is `merged-planted-on-floor` and four records beyond the first chunk: the second receipt's `index.after` is that manifest. The index is where the release fixtures start from, with records of `floor` and `tuft` in the chunks `[0, 0]`, `[0, 1]` and `[1, 0]` |
@@ -286,6 +302,9 @@ the saved `result-of-another-request` and `result-without-request` cases below.
 | `lever-on-wall` | none | `lever-on-wall` | | `R-RCPT-16`, `R-RCPT-19`, `R-RCPT-20`, `R-RCPT-21`, `R-RCPT-45`, `R-RCPT-100`, `R-RCPT-101` | The lever and the wall of `lever-on-wall` prepared and not yet answered, the wall's stone first: the lever at `[1, 0, 1]` stands on `[1, 0, 2]`, which is a cell of the request, so that position is not recorded and the receipt has no `supports`, since no other cell of the request has a support outside it |
 | `applied-staged` | none | `staged-door-and-floor` | | `R-RCPT-20`, `R-RCPT-21`, `R-RCPT-25`, `R-RCPT-45`, `R-RCPT-161`, `R-RCPT-162` | The plan of `staged-door-and-floor`, whose two stages are the door and the floor, applied stage by stage with every transaction `done` at tick 1728003: `r-000000000001` has `stage` 0 and the door's unit, and `r-000000000002` `stage` 1 and the floor's unit. Each has its own `index.after`, the second the manifest of the index case `merged-staged`, and the `GET /v1/info` before the second answers `tick` 1728100, so its `not_after_tick` is 1728700 |
 | `staged-failed` | none | `staged-door-and-floor` | | `R-RCPT-22`, `R-RCPT-23`, `R-RCPT-24`, `R-RCPT-25`, `R-RCPT-45`, `R-RCPT-161`, `R-RCPT-162` | The same apply with the second stage's transaction ended `failed` with `expectation_failed` at `[3, -1, 1]` at tick 1728001: the first receipt is `done` with the `index.after` of the index case `merged-staged-first`, and the second is `failed`, so the floor is the stage that is not applied |
+| `staged-floor-prepared` | none | `staged-door-and-floor` | | `R-RCPT-45`, `R-RCPT-161`, `R-RCPT-162` | The store of `staged-failed` with the floor's transaction never answered, so its receipt is `prepared` |
+| `staged-first-failed-not-put-back` | none | `staged-door-and-floor` | | `R-RCPT-22`, `R-RCPT-45`, `R-RCPT-161` | The door's transaction ended `failed` with `[3, 0, 1]` in `skipped`, so no stage is applied |
+| `staged-failed-not-put-back-first-rolled-back` | none | `staged-door-and-floor` | `staged-failed-not-put-back` | `R-RCPT-31`, `R-RCPT-200`, `R-RCPT-38`, `R-RCPT-40`, `R-RCPT-45`, `R-RCPT-161` | The door's receipt rolled back after the floor's apply failed: `r-000000000003`, whose `index.after` is the manifest of the index case `unmerged-staged-first` |
 | `staged-failed-not-put-back` | none | `staged-door-and-floor` | | `R-RCPT-22`, `R-RCPT-25`, `R-RCPT-45`, `R-RCPT-161`, `R-RCPT-162` | The store of `staged-failed` with the floor's transaction ended `failed` with `durability_stalled` and its cell in `skipped` |
 | `staged-resumed` | none | `staged-door-and-floor` | `staged-failed` | `R-RCPT-43`, `R-RCPT-44`, `R-RCPT-45`, `R-RCPT-161`, `R-RCPT-166` | An apply after `staged-failed` starts at the floor, the stage that is not applied, and writes a third receipt with `stage` 1 and its own key; `GET /v1/info` answers `tick` 1728200 before it, so its `not_after_tick` is 1728800. The failed receipt keeps its id and its members, and the third receipt's `index.after` is the manifest of the index case `merged-staged-resumed` |
 | `staged-first-rolled-back` | none | `staged-door-and-floor` | `applied-staged` | `R-RCPT-31`, `R-RCPT-200`, `R-RCPT-38`, `R-RCPT-40`, `R-RCPT-45`, `R-RCPT-161` | The door's receipt rolled back while the floor's is still `done`: a rollback receipt `r-000000000003` without `stage` undoes `r-000000000001`, which is `rolled_back`, and the plan is left in `stage_order` |

@@ -1,0 +1,1 @@
+--stage names a failed rollback receipt that left cells: AE6009 not_apply, followed by its AE6019 finding (R-ROLLBACK-216).

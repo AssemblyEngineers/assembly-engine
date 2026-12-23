@@ -1,0 +1,1 @@
+--stage names the door's failed receipt while no stage of the plan is done, so it is refused as ae rollback of it alone would be: AE6009 not_done, followed by its AE6019 finding (R-ROLLBACK-216).
