@@ -2,6 +2,7 @@ package org.assemblyengine.sync.protocol;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.assemblyengine.canonical.json.JsonValue;
 
 /// What equality ignores for a block, and what a write keeps of a cell that holds it: the
@@ -44,8 +45,10 @@ public record Mask(
     predicted = List.copyOf(predicted);
     Rules.names(predicted, "/predicted");
     Rules.distinct(predicted, "/predicted");
+    // A set, since a body may name as many properties as its size allows.
+    var owned = Set.copyOf(properties);
     for (int i = 0; i < predicted.size(); i++) {
-      if (properties.contains(predicted.get(i))) {
+      if (owned.contains(predicted.get(i))) {
         throw Violation.at("/predicted/" + i, "must not name a property `properties` names");
       }
     }
