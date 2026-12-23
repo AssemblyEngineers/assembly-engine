@@ -327,6 +327,8 @@ final class SourceExplanations {
   static void blockType(Explainer explainer, Draft draft, Located at) {
     String type = ((Finding.Named) draft.finding()).name();
     draft.fact("block_type", type).fact("file", at.path());
+    // A library's design files use what its `library.json` lists, not what the site does.
+    boolean library = explainer.queries().library(at.path()).isPresent();
     if (draft.finding().cause() == Cause.AMBIGUOUS) {
       List<String> owners = registeredBy(explainer, type, explainer.queries().used(at.path()));
       draft
@@ -335,7 +337,8 @@ final class SourceExplanations {
                   + type
                   + "` is registered by "
                   + String.join(" and ", quoted(owners))
-                  + ", which the site uses together, so no single kind can be chosen for it.")
+                  + (library ? ", which the library uses" : ", which the site uses")
+                  + " together, so no single kind can be chosen for it.")
           .fact("components", String.join(", ", owners))
           .step(
               "Keep only one of "
@@ -364,7 +367,8 @@ final class SourceExplanations {
     List<String> unused = registeredBy(explainer, type, List.of());
     unused.removeAll(explainer.queries().used(at.path()));
     if (!unused.isEmpty()) {
-      unusedComponent(explainer, draft, type, unused);
+      if (library) unusedByLibrary(draft, type, unused.getFirst());
+      else unusedComponent(explainer, draft, type, unused);
       return;
     }
 
@@ -396,6 +400,20 @@ final class SourceExplanations {
             + String.join(", ", quoted(List.copyOf(visible)))
             + ". A kind of another component becomes available once its id is in `uses` in"
             + " `site.ae` and the component is locked in `ae.lock`.");
+  }
+
+  /// The block's kind belongs to a component the library does not list, which no file of the site
+  /// can change.
+  private static void unusedByLibrary(Draft draft, String type, String component) {
+    draft
+        .summary(
+            "`"
+                + type
+                + "` is a kind of `"
+                + component
+                + "`, which is not in the `uses` of this file's library, so this file cannot use"
+                + " it.")
+        .fact("component", component);
   }
 
   /// The block's kind belongs to a locked component that the file does not use.
@@ -1104,7 +1122,8 @@ final class SourceExplanations {
                   + "` names a file of the library `"
                   + named.library()
                   + "`, which `ae.lock` does not lock.")
-          .step("Add `" + named.library() + "` under `libraries` in `ae.lock`, or correct the id.");
+          .step("Add `" + named.library() + "` under `libraries` in `ae.lock`, or correct the id.")
+          .stepIfLocked("Add `" + named.library() + "` under `libraries` in `ae.lock`.");
       return;
     }
     if (named.file(directory.orElseThrow()).isEmpty()) {

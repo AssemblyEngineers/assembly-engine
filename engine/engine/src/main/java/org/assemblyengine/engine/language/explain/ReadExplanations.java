@@ -168,7 +168,7 @@ final class ReadExplanations {
     }
 
     replacementStep(explainer, draft, element, broken, preferredCandidate(broken));
-    intendedTargetStep(draft, broken);
+    intendedTargetStep(explainer, draft, broken);
   }
 
   /// A verified publisher, with whether the written name uniquely suggests this publisher.
@@ -247,8 +247,8 @@ final class ReadExplanations {
   }
 
   /// A reader that wants the original target needs a publisher of the required kind.
-  private static void intendedTargetStep(Draft draft, Broken broken) {
-    draft.step(
+  private static void intendedTargetStep(Explainer explainer, Draft draft, Broken broken) {
+    String text =
         "If you did mean `"
             + broken.target()
             + "`, it has to be an extension element"
@@ -258,7 +258,20 @@ final class ReadExplanations {
               case FACET, COMPOSED_FACET ->
                   ", whose cells under `" + broken.read().target() + "` this read takes";
             }
-            + ". Change its block type to such a kind.");
+            + ". Change its block type to such a kind.";
+    // The block type to change is the target's, which may be in the site's own files.
+    if (isSiteElement(explainer, broken.target())) {
+      draft.stepElsewhere(text);
+    } else {
+      draft.step(text);
+    }
+  }
+
+  /// Whether the one declaration of a name is in the site's own files.
+  private static boolean isSiteElement(Explainer explainer, String name) {
+    return declaration(explainer, name)
+        .filter(found -> explainer.queries().library(found.path()).isEmpty())
+        .isPresent();
   }
 
   /// Whether a read takes the cells its publisher sets, which are only known once it is lowered.
@@ -441,8 +454,14 @@ final class ReadExplanations {
                   + root.cause().text()
                   + "). This is a consequence: fix `"
                   + publisher
-                  + "` and this finding clears with it.")
-          .step("Fix the finding on `" + publisher + "` first.");
+                  + "` and this finding clears with it.");
+      String first = "Fix the finding on `" + publisher + "` first.";
+      // A missing setting is the site's to write, wherever the element that needs it is.
+      if (root.code() == Code.SETTING || isSiteElement(explainer, publisher)) {
+        draft.stepElsewhere(first);
+      } else {
+        draft.step(first);
+      }
       return;
     }
   }
@@ -461,6 +480,19 @@ final class ReadExplanations {
                 + " them.")
         .fact("loop", String.join(" -> ", path))
         .step("Break the loop by changing one element member so it names an element outside it.");
+    // The path ends at the element it starts from.
+    List<String> own =
+        path.stream()
+            .distinct()
+            .filter(name -> isSiteElement(explainer, name))
+            .map(name -> "`" + name + "`")
+            .toList();
+    if (!own.isEmpty()) {
+      draft.stepIfLocked(
+          "Break the loop by changing an element member of "
+              + String.join(" or ", own)
+              + " so it names an element outside it.");
+    }
   }
 
   /// A path of read edges from an element back to the start, or none.
@@ -555,7 +587,7 @@ final class ReadExplanations {
                 + "). This is a defect in the component, not in the design, and no change to `"
                 + element.name()
                 + "` is known to fix it.")
-        .step(
+        .stepElsewhere(
             "Report it to the author of `"
                 + component
                 + "` with this finding's code and cause, the kind `"

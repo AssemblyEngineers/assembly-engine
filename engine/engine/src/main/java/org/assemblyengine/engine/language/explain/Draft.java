@@ -17,6 +17,8 @@ final class Draft {
   private final List<Explanation.Fact> facts = new ArrayList<>();
   private final List<String> details = new ArrayList<>();
   private final List<Explanation.Step> steps = new ArrayList<>();
+  // What can be done with the finding's file left as it is, which is all a locked library allows.
+  private final List<Explanation.Step> leavingFile = new ArrayList<>();
   private final List<Explanation.Related> related = new ArrayList<>();
   private final List<Explanation.Fix> fixes = new ArrayList<>();
   private final List<String> references = new ArrayList<>();
@@ -54,11 +56,27 @@ final class Draft {
     return this;
   }
 
+  /// A next step that changes the file the finding is in.
   Draft step(String text) {
     steps.add(new Explanation.Step(text, Optional.empty()));
     return this;
   }
 
+  /// A next step that leaves the finding's file as it is, since it changes another of the site's
+  /// own files or none of them.
+  Draft stepElsewhere(String text) {
+    leavingFile.add(new Explanation.Step(text, Optional.empty()));
+    return step(text);
+  }
+
+  /// The part of a step that leaves the finding's file as it is, given in place of the step only
+  /// when that file cannot be changed.
+  Draft stepIfLocked(String text) {
+    leavingFile.add(new Explanation.Step(text, Optional.empty()));
+    return this;
+  }
+
+  /// A next step that changes the file the finding is in, with the text it would leave there.
   Draft step(String text, String example) {
     steps.add(new Explanation.Step(text, Optional.of(example)));
     return this;
@@ -79,10 +97,11 @@ final class Draft {
     return fixes.removeIf(fix -> fix.edits().stream().anyMatch(refused));
   }
 
-  /// Puts one step in place of whatever the handlers said to do.
-  Draft onlyStep(String text) {
+  /// Keeps only the steps that leave the finding's file as it is.
+  Draft leaveFile() {
     steps.clear();
-    return step(text);
+    steps.addAll(leavingFile);
+    return this;
   }
 
   Draft reference(String path) {
