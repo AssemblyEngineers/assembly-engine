@@ -115,8 +115,8 @@ file.
 `designs` line), and `edits.txt` gives the edits each element's solver proposes. `run.txt` lists
 the runs and what each offered, and `after/` holds the design files that accepting leaves. A
 client in the tests applies the offers in solve order, checks each guard and refuses a whole set
-that holds a kind of change it does not know. `served` and `served-held` are run through
-`ae serve`.
+that holds a kind of change it does not know. `served`, `served-held` and `served-kits` are run
+through `ae serve`, the last with the documents under its `open` directory open in the editor.
 
 ```sh
 ./gradlew :cli:conformance --tests '*SolveDesignEditsConformanceTest'
@@ -136,6 +136,8 @@ that holds a kind of change it does not know. `served` and `served-held` are run
 | `guard-updated` | `R-SOLVEEDIT-4`, `R-SOLVEEDIT-5`, `R-SOLVEEDIT-7`, `R-SOLVEEDIT-9` |
 | `kept-members` | `R-SOLVEEDIT-7`, `R-SOLVEEDIT-10` |
 | `kernel-blocks` | `R-SOLVEEDIT-3`, `R-SOLVEEDIT-10` |
+| `kit-named` | `R-SOLVEEDIT-8` |
+| `kit-registry` | `R-SOLVEEDIT-8` |
 | `library-guard` | `R-SOLVEEDIT-1` |
 | `locked-file` | `R-SOLVEEDIT-1` |
 | `member-data` | `R-SOLVEEDIT-10` |
@@ -153,6 +155,7 @@ that holds a kind of change it does not know. `served` and `served-held` are run
 | `required-kind` | `R-SOLVEEDIT-2` |
 | `served` | `R-SOLVEEDIT-12`, `R-SOLVEEDIT-13` |
 | `served-held` | `R-SOLVEEDIT-13`, `R-SOLVEEDIT-19` |
+| `served-kits` | `R-SOLVEEDIT-8` |
 | `site-file` | `R-SOLVEEDIT-1` |
 | `stale-failed` | `R-SOLVEEDIT-11` |
 | `stale-names` | `R-SOLVEEDIT-19` |

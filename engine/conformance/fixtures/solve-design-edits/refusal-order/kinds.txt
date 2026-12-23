@@ -7,5 +7,6 @@ member width INTEGER required
 member piece NAME optional defines
 member zed NAME optional refers
 member alpha NAME optional refers
+member sketch DATA_FILE optional
 solved solved
 designs

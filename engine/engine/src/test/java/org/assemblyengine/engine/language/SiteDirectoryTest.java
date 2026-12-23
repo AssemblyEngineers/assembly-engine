@@ -238,6 +238,24 @@ class SiteDirectoryTest {
     assertTrue(SiteDirectory.editorDataPath(site, List.of(), alias).isEmpty());
   }
 
+  /// The answer has to be the collision whatever the volume does with letter case, so it cannot
+  /// come from asking the volume about the path.
+  @Test
+  void aNewDesignStandsApartFromWhatAnyFolderListsUnderAnotherSpelling() throws Exception {
+    file("Parts/Inner.ae");
+    Path held = Files.createDirectories(site.resolve("held"));
+    Files.createSymbolicLink(site.resolve("Linked"), held);
+
+    for (String path : List.of("parts/inner.ae", "linked/new.ae")) {
+      assertEquals(
+          path + " collides with another file when letter case and composition are ignored",
+          SiteDirectory.refusedCreation(site, List.of(), List.of(), path));
+    }
+    for (String path : List.of("parts/other.ae", "linked-too/new.ae")) {
+      assertEquals("", SiteDirectory.refusedCreation(site, List.of(), List.of(), path));
+    }
+  }
+
   @Test
   void ordersByCodePointNotByUtf16Unit() {
     // U+FF61 is one UTF-16 unit above the surrogates, U+1F600 is a pair; by code point U+FF61 is

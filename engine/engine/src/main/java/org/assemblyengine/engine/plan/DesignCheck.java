@@ -15,6 +15,7 @@ import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.DesignRewrite;
 import org.assemblyengine.engine.editor.EditorResult.SolveState;
 import org.assemblyengine.engine.language.DesignPrinter;
+import org.assemblyengine.engine.language.Formatter;
 import org.assemblyengine.engine.language.Kinds;
 import org.assemblyengine.engine.language.Parsed;
 import org.assemblyengine.engine.language.SiteCheck;
@@ -84,6 +85,7 @@ public final class DesignCheck {
     request.sources().forEach((path, source) -> designs.put(path, source.bytes()));
     var data = new LinkedHashMap<String, byte[]>();
     request.authoring().data().forEach((path, source) -> data.put(path, source.bytes()));
+    addOpenKits(data);
     var captured = inspect(designs, data);
 
     files.forEach(file -> designs.put(file.path(), file.after().bytes()));
@@ -111,11 +113,31 @@ public final class DesignCheck {
             + "which no longer gives what the solver read";
   }
 
+  /// Adds each open kit that the captured data lacks, as an editor compile reads it: by its open
+  /// text in place of the file, so a kit that a change names for the first time is judged by what
+  /// the editor shows. A document with no file yet adds nothing, and a member that names it is
+  /// refused as one that names a missing file.
+  private void addOpenKits(Map<String, byte[]> data) throws EngineIoException {
+    List<String> libraries = libraries();
+    for (var open : request.open().entrySet()) {
+      String path = open.getKey();
+      if (!data.containsKey(path)
+          && SiteDirectory.isKitOf(site, libraries, path)
+          && SiteDirectory.isDataFile(site, libraries, path)) {
+        data.put(path, SiteDirectory.openKitText(site, path, open.getValue().bytes()));
+      }
+    }
+  }
+
+  private List<String> libraries() {
+    return List.copyOf(kinds.libraries().keySet());
+  }
+
   /// Runs the language's stages and the kit check on designs, with the captured data standing for
   /// the files it holds. A data file that nothing captured is looked for on disk.
   private SiteCheck.Inspection inspect(Map<String, byte[]> designs, Map<String, byte[]> data)
       throws EngineIoException {
-    List<String> libraries = List.copyOf(kinds.libraries().keySet());
+    List<String> libraries = libraries();
     var solved =
         data.keySet().stream()
             .filter(SolvedFiles::reserved)
@@ -131,7 +153,21 @@ public final class DesignCheck {
                     || (!SolvedFiles.reserved(path)
                         && SiteDirectory.isDataFile(site, libraries, path)),
             solved);
-    return SiteKits.read(site, inspection, data, registry, families).inspection();
+    var kits = SiteKits.read(site, inspection, data, registry, families).inspection();
+    return kits.equals(inspection) ? inspection : both(inspection, kits);
+  }
+
+  /// The form findings and the kit findings together. The kit step gives its own in place of the
+  /// others, which would let the fault of a later change hide that of an earlier one.
+  private static SiteCheck.Inspection both(SiteCheck.Inspection form, SiteCheck.Inspection kits) {
+    var findings = new ArrayList<>(form.findings());
+    findings.addAll(kits.findings());
+    return new SiteCheck.Inspection(
+        SiteCheck.ordered(findings),
+        form.boundSite(),
+        form.elements(),
+        form.settings(),
+        form.uses());
   }
 
   /// What a finding says, without where it is, since an edit moves lines.
@@ -160,8 +196,10 @@ public final class DesignCheck {
     return label + ": " + said(first.finding());
   }
 
-  /// A finding comes from the change whose block it names or is placed in. One that does neither
-  /// comes from every change, and stands after those that one change accounts for.
+  /// A finding comes from the change whose block it is placed in, or, placed in none of them, from
+  /// the one whose block it names. A name comes second because it can be that of a member, and a
+  /// name in a kit's finding is never that of a block. A finding that neither accounts for comes
+  /// from every change, and stands after those that one change accounts for.
   private Blamed blame(Finding finding, List<DesignRewrite.File> files) {
     String solved = request.element().name();
     var blocks = request.changes().stream().map(change -> change.block(solved)).toList();
@@ -169,8 +207,13 @@ public final class DesignCheck {
         finding.place() instanceof Place.Position position
             ? spot(position, files)
             : new Spot("", "");
-    int named = finding instanceof Finding.Named of ? blocks.indexOf(of.name()) : -1;
-    int change = named >= 0 ? named : blocks.indexOf(spot.block());
+    int placed = blocks.indexOf(spot.block());
+    boolean inKit =
+        finding.place() instanceof Place.Position position && Formatter.isKit(position.path());
+    int change =
+        placed < 0 && !inKit && finding instanceof Finding.Named of
+            ? blocks.indexOf(of.name())
+            : placed;
     if (change < 0) return new Blamed(finding, blocks.size(), "");
     String member = spot.block().equals(blocks.get(change)) ? spot.member() : "";
     return new Blamed(finding, change, member);

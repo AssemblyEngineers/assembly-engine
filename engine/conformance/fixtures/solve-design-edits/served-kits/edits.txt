@@ -1,0 +1,9 @@
+broken members sketch="saved.aekit"
+broken digest-with
+mended members sketch="draft.aekit"
+mended digest-with
+unsaved new test.chain sign board sketch="unsaved.aekit"
+latin members sketch="latin.aekit"
+latin digest-with
+deleted hold
+deleted new test.chain sign board sketch="deleted.aekit"

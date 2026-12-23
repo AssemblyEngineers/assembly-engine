@@ -180,7 +180,8 @@ final class StandaloneWorker {
               element,
               selected.solver().component(),
               selected.problem(),
-              done.solution());
+              done.solution(),
+              Map.of());
       var initialization =
           new JsonObject(
               Map.of(

@@ -1,0 +1,6 @@
+solver test.chain lay road
+accepted broken
+accepted mended
+accepted unsaved
+accepted latin
+accepted deleted

@@ -45,6 +45,7 @@ record DesignOffer(
   ///
   /// @param envelope the solved file the job proposes, which the edited site is judged with
   /// @param component the solver's component
+  /// @param open the text of each document that was open when the solve started
   /// @throws IllegalArgumentException when the solution is refused, with why
   static List<DesignOffer> of(
       Path site,
@@ -53,7 +54,8 @@ record DesignOffer(
       String element,
       String component,
       Solution solution,
-      byte[] envelope)
+      byte[] envelope,
+      Map<String, EditorResult.Source> open)
       throws IOException {
     if (solution.edits().isEmpty()) return List.of();
 
@@ -74,7 +76,8 @@ record DesignOffer(
             problem.reach(component),
             "data/solved/" + element + "." + solution.member().text(),
             new EditorResult.Source(envelope),
-            solution.edits().stream().map(edit -> change(edit, problem)).toList());
+            solution.edits().stream().map(edit -> change(edit, problem)).toList(),
+            open);
     return switch (Engine.rewriteDesign(site, request)) {
       case DesignRewrite.Refused refusal -> throw refused(refusal.reason());
       case DesignRewrite.Written written ->

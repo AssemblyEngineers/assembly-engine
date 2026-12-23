@@ -1,0 +1,7 @@
+solve unlisted
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, member edits of unlisted: AE2340 unreadable_kit: The data file nope.aekit cannot be used: unreadable_kit.
+solve listed
+outcome done
+change listed solvedFile
+change listed designFile design.ae edit

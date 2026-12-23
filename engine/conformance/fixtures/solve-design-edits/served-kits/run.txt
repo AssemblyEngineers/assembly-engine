@@ -1,0 +1,16 @@
+solve broken
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, member edits of broken: AE2340 unreadable_kit: The data file saved.aekit cannot be used: unreadable_kit.
+solve mended
+outcome done
+change mended solvedFile
+change mended designFile design.ae edit
+solve unsaved
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, new sign board: a value does not fit the declaration of its member
+solve latin
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, member edits of latin: AE2340 unreadable_kit: The data file latin.aekit cannot be used: unreadable_kit.
+solve deleted
+outcome failed
+summary java.lang.IllegalArgumentException: refused design edit, new sign board: AE2340 missing: The data file deleted.aekit cannot be used: missing.

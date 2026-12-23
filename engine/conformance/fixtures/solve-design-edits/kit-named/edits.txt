@@ -1,0 +1,5 @@
+broken members sketch="bad.aekit"
+broken digest-with
+added new test.chain sign board sketch="bad.aekit"
+good members sketch="good.aekit"
+good digest-with

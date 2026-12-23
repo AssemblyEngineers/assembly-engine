@@ -5,6 +5,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
@@ -41,6 +43,19 @@ final class ToolText {
 
   /// The accepted buffer of a path, when its document is open.
   static Optional<Current> open(String path, Delivery.Current current) {
+    return Optional.ofNullable(buffers(current).get(path));
+  }
+
+  /// The text of each accepted buffer, by path.
+  static Map<String, EditorResult.Source> texts(Delivery.Current current) {
+    var texts = new LinkedHashMap<String, EditorResult.Source>();
+    buffers(current).forEach((path, buffer) -> texts.put(path, buffer.source()));
+    return texts;
+  }
+
+  /// The accepted buffers by path, each of which has its text and version.
+  private static Map<String, Current> buffers(Delivery.Current current) {
+    var buffers = new LinkedHashMap<String, Current>();
     for (JsonObject buffer : current.buffers()) {
       if (!(buffer.members().get("path") instanceof JsonString(String name))
           || !(buffer.members().get("text") instanceof JsonString(String text))
@@ -49,13 +64,12 @@ final class ToolText {
           || version > Integer.MAX_VALUE) {
         throw new IllegalStateException("an accepted buffer is invalid");
       }
-      if (name.equals(path)) {
-        return Optional.of(
-            new Current(
-                new EditorResult.Source(text.getBytes(StandardCharsets.UTF_8)),
-                new JsonInteger(version)));
-      }
+      buffers.put(
+          name,
+          new Current(
+              new EditorResult.Source(text.getBytes(StandardCharsets.UTF_8)),
+              new JsonInteger(version)));
     }
-    return Optional.empty();
+    return buffers;
   }
 }

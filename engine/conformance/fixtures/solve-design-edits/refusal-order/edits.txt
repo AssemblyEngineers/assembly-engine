@@ -13,3 +13,16 @@ rim members zed=gone_zed alpha=gone_alpha
 rim digest-with
 passes new test.chain post five height=1 to=gone_five
 passes members width="x"
+overlapfirst guard wide 1,70,0 3,70,0
+overlapfirst members sketch="bad.aekit"
+overlapfirst digest-with
+kitfirst members sketch="bad.aekit"
+kitfirst digest-with
+kitfirst guard wide 1,70,0 3,70,0
+guardfirst guard height 9,70,0 11,70,0
+guardfirst new test.chain post six
+newfirst new test.chain post seven
+newfirst guard height 9,70,0 11,70,0
+rolename guard deck 9,70,0 11,70,0
+rolename members sketch="roles.aekit"
+rolename digest-with
