@@ -1,6 +1,8 @@
 package org.assemblyengine.engine.language.explain;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -198,21 +200,16 @@ final class KitOutline {
     var records = new ArrayList<Braced>();
     if (value.isEmpty() || !value.getFirst().spelling().equals("[")) return records;
 
+    int[] closings = closings(value);
     for (int i = 1; i < value.size(); i++) {
       if (!value.get(i).spelling().equals("{")) continue;
-      // The next brace settles whether the cell is closed. Looking further would go through the
-      // rest of the value once for each cell that is still open.
-      int brace = i + 1;
-      while (brace < value.size() && !isBrace(value.get(brace))) brace++;
-      List<Token> cell = value.subList(i, Math.min(brace + 1, value.size()));
-      int close = EditorSyntax.closing(cell, 0);
-      if (close >= 0) {
-        braced(cell).ifPresent(records::add);
-        i += close;
+      if (closings[i] >= 0) {
+        braced(value.subList(i, closings[i] + 1)).ifPresent(records::add);
+        i = closings[i];
         continue;
       }
 
-      int next = brace;
+      int next = i + 1;
       while (next < value.size() && !value.get(next).spelling().equals("{")) next++;
       int end = next < value.size() ? value.get(next).start() : document.source().length();
       List<Token> open = value.subList(i, next);
@@ -223,8 +220,27 @@ final class KitOutline {
     return records;
   }
 
-  private static boolean isBrace(Token token) {
-    return token.spelling().equals("{") || token.spelling().equals("}");
+  /// Where each opening delimiter closes, as [EditorSyntax#closing] finds it from that delimiter,
+  /// and -1 for any other token and for one it finds no end of. One pass answers for all of them,
+  /// since a closer of the wrong kind fails every delimiter open at it. Asking for each cell that
+  /// is still open would go through the rest of the value every time.
+  private static int[] closings(List<Token> tokens) {
+    var closings = new int[tokens.size()];
+    Arrays.fill(closings, -1);
+    var open = new ArrayDeque<Integer>();
+    for (int i = 0; i < tokens.size(); i++) {
+      String text = tokens.get(i).spelling();
+      if (text.equals("{") || text.equals("[")) open.addLast(i);
+      if (text.equals("}") || text.equals("]")) {
+        String expected = text.equals("}") ? "{" : "[";
+        if (!open.isEmpty() && tokens.get(open.getLast()).spelling().equals(expected)) {
+          closings[open.removeLast()] = i;
+        } else {
+          open.clear();
+        }
+      }
+    }
+    return closings;
   }
 
   /// The word a value is, when it is one.
