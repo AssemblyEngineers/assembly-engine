@@ -353,6 +353,33 @@ class SiteKitsTest {
   }
 
   @Test
+  void aCompileThatStopsBeforeItReadsDataJudgesTheOpenTextOfASoundSavedKit() throws Exception {
+    writeTwoElements(SOUND);
+    // A component the store does not hold stops the compile before it reads any data.
+    write(
+        "ae.lock",
+        "{\"components\": {\"fixture.kits\": \"sha256:"
+            + "e".repeat(64)
+            + "\"}, \"libraries\": {}}");
+    String open = "kit plain { version = 1 }\n";
+    var inputs = new EditorInputs(Optional.empty(), Optional.empty());
+
+    EditorResult stopped =
+        planner().editor(inputs, Map.of(SHARED, open.getBytes(StandardCharsets.UTF_8)));
+
+    assertEquals(
+        List.of(Code.LOCK_COMPONENT),
+        stopped.findings().stream().map(found -> found.finding().code()).toList());
+    assertEquals(
+        List.of("legend", "roles"),
+        stopped.kitFindings().stream()
+            .map(found -> ((Finding.Named) found.finding()).name())
+            .toList());
+    assertEquals(
+        open, new String(stopped.placed(SHARED).orElseThrow().bytes(), StandardCharsets.UTF_8));
+  }
+
+  @Test
   void anOpenKitWhoseLibraryLeftTheLockIsNoLongerJudged() throws Exception {
     write("site.ae", SITE_DESIGN);
     String kit = LIBRARY + "/" + SHARED;
