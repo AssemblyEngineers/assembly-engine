@@ -1323,10 +1323,12 @@ components:
         batch is a cell for which all four of these hold: the game changes it while the mod
         writes a cell of the batch; it lies in a chunk of the reach of the unit that lists that
         cell; no unit of the batch changes it (`R-SYNC-57`); and once the mod has written the
-        batch's last cell, its content does not equal (`R-SYNC-56`) the content it held before
-        the batch's first write. A change the game makes in a later tick, by a scheduled tick, a
-        random tick or a falling block, is not made while the mod writes a cell, so it makes no
-        cell collateral. Restoring a collateral cell retains its chunk, which can be a neighbor
+        batch's last cell, its content and the content it held before the batch's first write
+        would not be equal by `R-SYNC-56` if no mask had `predicted`. A predicted property counts
+        here as it does for a write (`R-SYNC-307`), so that a wall whose post alone the game
+        changed beside the cells of a batch gets its post back with them. A change the game makes
+        in a later tick, by a scheduled tick, a random tick or a falling block, is not made while
+        the mod writes a cell, so it makes no cell collateral. Restoring a collateral cell retains its chunk, which can be a neighbor
         chunk of the unit; `R-SYNC-184` bars only retaining one to restore the unit's own cells.
 
         - The mod MUST NOT let the game save a chunk that holds a collateral cell of a batch
