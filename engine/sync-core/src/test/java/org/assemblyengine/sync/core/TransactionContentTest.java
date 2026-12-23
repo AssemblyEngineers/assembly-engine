@@ -131,6 +131,39 @@ class TransactionContentTest {
     }
   }
 
+  /// The cells of a unit of more than one cell go through air on their way back, one of which the
+  /// game has changed a predicted property among them.
+  @Test
+  void aCellThatDiffersOnlyInAPredictedPropertyStillGoesBackThroughAir() {
+    var masks =
+        Map.of("minecraft:oak_stairs", new Mask(List.of(), List.of(), List.of(), List.of("half")));
+    Content planned = TxFixtures.stairs("north", "bottom");
+    TransactionRequest request =
+        TxFixtures.request(
+            KEY,
+            masks,
+            List.of(
+                unit(TxFixtures.over(1, 5, 5, planned), TxFixtures.over(2, 5, 5, planned)),
+                unit(TxFixtures.over(3, 5, 5, TxFixtures.DIRT)),
+                unit(TxFixtures.over(5, 5, 5, TxFixtures.DIRT))));
+    FakeGame game =
+        worldFor(request)
+            .reacts(at(3, 5, 5), TxFixtures.DIRT, at(1, 5, 5), TxFixtures.stairs("north", "top"))
+            .reacts(at(3, 5, 5), TxFixtures.DIRT, at(5, 5, 5), TxFixtures.grass("false"));
+
+    try (var mod = Harness.over(game)) {
+      mod.post(request);
+
+      runToEnd(mod);
+
+      assertTrue(
+          game.writes().stream()
+              .anyMatch(write ->
+                  write.at().equals(at(1, 5, 5)) && write.content().equals(TxFixtures.AIR)));
+      assertEquals(TxFixtures.STONE, game.memoryAt(TxFixtures.WORLD, 1, 5, 5));
+    }
+  }
+
   /// A masked property.
   @Test
   void aWriteOfTheSameBlockKeepsWhatTheMaskNamesOfTheCell() {
