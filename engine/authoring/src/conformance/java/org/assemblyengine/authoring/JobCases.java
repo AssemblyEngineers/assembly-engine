@@ -94,6 +94,7 @@ final class JobCases {
             List.of(COMPONENT),
             List.of(),
             List.of(offered),
+            List.of(),
             new TreeMap<>(Map.of(COMPONENT, loader)),
             new Calls());
     job.set(new SolveJob(catalog, (done, total) -> sent.add(progress(done, total))));

@@ -9,6 +9,8 @@ import org.assemblyengine.extension.api.space.Box;
 /// A change to the design that a [Solution] proposes beside its solved file. A person accepts or
 /// refuses the edits together with the file.
 ///
+/// A [SurveyProposal] uses [NewElement] too, for which [SurveyProposal] gives the rules.
+///
 /// The engine prints each edit into the captured design and checks the whole site with the result
 /// and the solved file. It refuses the solution, and offers nothing, when an edit uses a name or a
 /// design file that it may not use, when the edited site has a finding of syntax, binding or form
@@ -55,7 +57,8 @@ public sealed interface DesignEdit {
   /// @param kind the kind of the element
   /// @param name the name of the element
   /// @param members the values of its members, at most one per member
-  /// @param file the design file to write in, or empty for the file that holds the solved element
+  /// @param file the design file to write in, or empty for the file that holds the solved element,
+  ///   which in a survey is the file the request names
   record NewElement(
       String component, Name kind, Name name, List<Edit> members, Optional<String> file)
       implements DesignEdit {

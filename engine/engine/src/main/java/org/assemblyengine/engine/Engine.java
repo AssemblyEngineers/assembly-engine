@@ -95,6 +95,7 @@ import org.assemblyengine.engine.language.syntax.Parser;
 import org.assemblyengine.engine.plan.CapturedPhysics;
 import org.assemblyengine.engine.plan.CapturedRegistration;
 import org.assemblyengine.engine.plan.DesignCheck;
+import org.assemblyengine.engine.plan.EditorPresentation;
 import org.assemblyengine.engine.plan.EngineBuild;
 import org.assemblyengine.engine.plan.Planner;
 import org.assemblyengine.engine.plan.SolvedContext;
@@ -109,6 +110,7 @@ import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.LockedJars;
 import org.assemblyengine.engine.registry.LockedLibraries;
 import org.assemblyengine.engine.registry.LockedParts;
+import org.assemblyengine.engine.registry.PresentationChecks;
 import org.assemblyengine.engine.registry.SiteLock;
 import org.assemblyengine.engine.render.Renderer;
 import org.assemblyengine.engine.render.scene.ColumnProbe;
@@ -130,6 +132,8 @@ import org.assemblyengine.engine.store.SnapshotPruner;
 import org.assemblyengine.engine.store.SnapshotStore;
 import org.assemblyengine.engine.store.StoredKind;
 import org.assemblyengine.engine.sync.ServerInfoReader;
+import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.world.snapshot.SnapshotView;
 
 /// The engine, on one site directory: one method for each operation the command line runs.
@@ -222,6 +226,24 @@ public final class Engine {
   public static <T, X extends Throwable> T sharingDecodedSnapshots(
       ScopedValue.CallableOp<T, X> operation) throws X {
     return DecodedSnapshots.sharing(operation);
+  }
+
+  /// Checks the presentation of a survey's settings and gives its wire facts. A survey's setting
+  /// takes what a member of a kind takes. With no group to name, no site setting to inherit and
+  /// none of the member types that a footprint, a `closedWhen` or a `singular` goes with, the kind
+  /// check refuses each of those.
+  ///
+  /// @throws IllegalArgumentException when the presentation does not describe the settings
+  public static EditorResult.Presentation surveySettings(
+      List<Member> settings, List<MemberPresentation.Declaration> presentation) {
+    var facts = new MemberPresentation.Kind(presentation, List.of());
+    Optional<PresentationChecks.Refusal> refused =
+        PresentationChecks.kind(settings, facts, List.of());
+    if (refused.isPresent()) {
+      throw new IllegalArgumentException(
+          "the presentation of the setting " + refused.orElseThrow().subject() + " is refused");
+    }
+    return EditorPresentation.settings(facts);
   }
 
   /// Checks captured bounds and protections against the retained effective design sources.

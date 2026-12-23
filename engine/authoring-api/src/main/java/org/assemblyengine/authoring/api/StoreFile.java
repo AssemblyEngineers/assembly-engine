@@ -10,8 +10,7 @@ import java.util.Objects;
 public record StoreFile(StoreName name, ByteBuffer data) {
   static final int MAX_FILES = 1_024;
   static final long MAX_TOTAL_BYTES = 268_435_456;
-
-  private static final int MAX_FILE_BYTES = 67_108_864;
+  static final int MAX_FILE_BYTES = 67_108_864;
 
   /// Copies the buffer's remaining bytes without changing its position.
   ///

@@ -23,7 +23,7 @@ import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
 
 /// Checks that presentation facts describe the declarations they are attached to.
-final class PresentationChecks {
+public final class PresentationChecks {
   private static final int LABEL_LIMIT = 80;
   private static final int DESCRIPTION_LIMIT = 240;
   private static final int UNIT_LIMIT = 24;
@@ -31,10 +31,10 @@ final class PresentationChecks {
   private PresentationChecks() {}
 
   /// A refused presentation with the member, field or group name to report.
-  record Refusal(Cause cause, String subject) {}
+  public record Refusal(Cause cause, String subject) {}
 
   /// Gives the first kind presentation refusal using the component's accepted settings.
-  static Optional<Refusal> kind(
+  public static Optional<Refusal> kind(
       List<Member> members, MemberPresentation.Kind facts, List<Member> settings) {
     return of(members, facts, Scope.KIND, settings);
   }

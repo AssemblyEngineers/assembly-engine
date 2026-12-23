@@ -1,6 +1,12 @@
 ### Types
 | `Authoring` | interface | `void register(AuthoringRegistry registry)` |
-| `AuthoringRegistry` | interface | `void tool(ToolDeclaration tool)`, `void solver(SolverDeclaration solver)` |
+| `AuthoringRegistry` | interface | `void tool(ToolDeclaration tool)`, `void solver(SolverDeclaration solver)`, `void survey(SurveyDeclaration survey)` |
+| `SurveyDeclaration` | record | `Name name`, `List<Member> settings`, `List<Declaration> presentation`, `Surveyor surveyor` |
+| `Surveyor` | interface | `SurveyOutcome survey(SurveyProblem problem, Job job)` |
+| `SurveyProblem` | interface | `List<Box> boxes()`, `RecordValue settings()`, `SnapshotWorld world()`, `Optional<BlockState> defaultBlockState(String block)`, `Box bounds()`, `List<Box> protections()`, `Setting setting(Name group, Name setting)`, `boolean hasElement(Name name)`, `boolean hasDataFile(String path)` |
+| `SurveyOutcome` | sealed interface | permits `SurveyProposal`, `Stopped` |
+| `SurveyProposal` | record | implements `SurveyOutcome`: `List<DataFile> files`, `List<NewElement> elements`, `String summary`, `List<Stop> stops` |
+| `DataFile` | record | `String path`, `ByteBuffer data` |
 | `ToolDeclaration` | record | `Name name`, `List<Name> kinds`, `List<Handle> handles`, `Tool tool`, `List<Pick> picks`, `List<ToolRange> ranges` |
 | `Handle` | record | `Name name`, `List<Axis> axes`, `long snap` |
 | `Range` | record | `Point min`, `Point max` |
@@ -20,7 +26,7 @@
 | `Outcome` | sealed interface | permits `Solution`, `Stopped` |
 | `Solution` | record | implements `Outcome`: `Name member`, `ByteBuffer data`, `String summary`, `List<Stop> stops`, `List<StoreFile> storeFiles`, `List<DesignEdit> edits` |
 | `DesignEdit` | sealed interface | permits `Members`, `NewElement`, `GuardBox`, `RemoveGuard` |
-| `Stopped` | record | implements `Outcome`: `String summary`, `List<Stop> stops` |
+| `Stopped` | record | implements `Outcome`, `SurveyOutcome`: `String summary`, `List<Stop> stops` |
 | `Stop` | record | `String reason`, `Box box` |
 | `Pick` | record | `Name name`, `List<Name> kinds`, `int min`, `int max` |
 | `ToolRange` | record | `Name name` |

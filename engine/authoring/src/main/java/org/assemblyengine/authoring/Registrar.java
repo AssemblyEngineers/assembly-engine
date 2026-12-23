@@ -6,19 +6,23 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import org.assemblyengine.authoring.api.AuthoringRegistry;
 import org.assemblyengine.authoring.api.SolverDeclaration;
+import org.assemblyengine.authoring.api.SurveyDeclaration;
 import org.assemblyengine.authoring.api.ToolDeclaration;
 import org.assemblyengine.authoring.kernel.KernelTool;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.editor.EditorResult;
 
-/// The registry one part declares its tools and solvers to. A name is unique among a part's tools,
-/// and among its solvers, and the registry takes nothing once the part's `register` has returned.
+/// The registry one part declares its tools, solvers and surveys to. A name is unique among a
+/// part's tools, among its solvers and among its surveys, and the registry takes nothing once the
+/// part's `register` has returned.
 final class Registrar implements AuthoringRegistry {
   private final String component;
   private final List<EditorResult.Kind> kinds;
   private final SortedMap<String, ToolDeclaration> tools = new TreeMap<>(CodePointOrder.INSTANCE);
   private final SortedMap<String, SolverDeclaration> solvers =
       new TreeMap<>(CodePointOrder.INSTANCE);
+  private final SortedMap<String, OfferedSurvey> surveys = new TreeMap<>(CodePointOrder.INSTANCE);
   // Written by the worker's thread after `register` returns, and read on whatever thread the part
   // calls from later.
   private volatile boolean closed;
@@ -51,6 +55,19 @@ final class Registrar implements AuthoringRegistry {
     }
   }
 
+  @Override
+  public synchronized void survey(SurveyDeclaration survey) {
+    Objects.requireNonNull(survey, "a survey needs a declaration");
+    open();
+    String name = survey.name().text();
+    var offered =
+        new OfferedSurvey(
+            component, survey, Engine.surveySettings(survey.settings(), survey.presentation()));
+    if (surveys.putIfAbsent(name, offered) != null) {
+      throw new IllegalArgumentException(component + " already registered a survey named " + name);
+    }
+  }
+
   /// Takes no more declarations.
   void close() {
     closed = true;
@@ -64,6 +81,11 @@ final class Registrar implements AuthoringRegistry {
   /// The solvers the part declared, in code point order of name.
   synchronized List<OfferedSolver> solvers() {
     return solvers.values().stream().map(solver -> new OfferedSolver(component, solver)).toList();
+  }
+
+  /// The surveys the part declared, in code point order of name.
+  synchronized List<OfferedSurvey> surveys() {
+    return List.copyOf(surveys.values());
   }
 
   /// Rejects every listed kind that lacks a handled spatial member before publishing the tool.

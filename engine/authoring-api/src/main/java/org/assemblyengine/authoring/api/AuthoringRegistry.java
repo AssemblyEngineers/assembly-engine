@@ -1,8 +1,10 @@
 package org.assemblyengine.authoring.api;
 
-/// Registers a component's tools and solvers within [Authoring#register(AuthoringRegistry)]. Both
-/// are identified by component ID and declaration name, with separate name spaces for tools and
-/// solvers.
+import java.util.Objects;
+
+/// Registers a component's tools, solvers and surveys within
+/// [Authoring#register(AuthoringRegistry)]. Each is identified by component ID and declaration
+/// name, with separate name spaces for tools, solvers and surveys.
 public interface AuthoringRegistry {
   /// Makes a tool available for its declared kinds.
   ///
@@ -20,4 +22,18 @@ public interface AuthoringRegistry {
   /// @throws IllegalArgumentException when the solver name is already registered
   /// @throws IllegalStateException when registration has closed
   void solver(SolverDeclaration solver);
+
+  /// Makes a survey available, which starts from boxes in the world and not from an element.
+  ///
+  /// @param survey the settings and callback to register
+  /// @throws NullPointerException when the declaration is null
+  /// @throws IllegalArgumentException when the survey name is already registered or the
+  ///   presentation of a setting is refused
+  /// @throws IllegalStateException when registration has closed
+  /// @throws UnsupportedOperationException if this implementation does not support surveys
+  /// @since 0.2.5
+  default void survey(SurveyDeclaration survey) {
+    Objects.requireNonNull(survey, "a survey needs a declaration");
+    throw new UnsupportedOperationException("Surveys are not supported");
+  }
 }

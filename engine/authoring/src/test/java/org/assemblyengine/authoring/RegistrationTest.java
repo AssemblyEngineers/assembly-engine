@@ -18,11 +18,16 @@ import org.assemblyengine.authoring.api.AuthoringRegistry;
 import org.assemblyengine.authoring.api.Session;
 import org.assemblyengine.authoring.api.SolverDeclaration;
 import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.authoring.api.SurveyDeclaration;
 import org.assemblyengine.authoring.api.Tool;
 import org.assemblyengine.authoring.api.ToolDeclaration;
+import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.solve.LockedComponent;
 import org.assemblyengine.engine.solve.PartClasses;
 import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.Name;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -169,6 +174,44 @@ class RegistrationTest {
   }
 
   @Test
+  void surveysAreHeldInNameOrderUnderNamesOfTheirOwn() {
+    var registrar = new Registrar("fixture.roads", List.of());
+    registrar.solver(solver("copy"));
+    registrar.survey(survey("z", List.of()));
+    registrar.survey(survey("copy", List.of()));
+
+    assertThrows(IllegalArgumentException.class, () -> registrar.survey(survey("copy", List.of())));
+    assertEquals(
+        List.of("copy", "z"),
+        registrar.surveys().stream().map(offered -> offered.declaration().name().text()).toList());
+    registrar.close();
+    assertThrows(IllegalStateException.class, () -> registrar.survey(survey("late", List.of())));
+  }
+
+  @Test
+  void aSurveysPresentationIsThatOfAMemberWithoutTheFactsASettingCannotUse() {
+    var registrar = new Registrar("fixture.roads", List.of());
+    var width = Member.optional(new Name("width"), Member.Type.INTEGER);
+    var shown =
+        width.withPresentation(MemberPresentation.builder().label("Width").defaultValue(3).build());
+    registrar.survey(survey("copy", List.of(width), shown));
+
+    var facts = registrar.surveys().getFirst().presentation().members().get("width").facts();
+    assertEquals(new JsonString("Width"), facts.members().get("label"));
+    assertEquals(new JsonInteger(3), facts.members().get("default"));
+
+    var inherits =
+        width.withPresentation(MemberPresentation.builder().inherits(new Name("width")).build());
+    var grouped =
+        width.withPresentation(MemberPresentation.builder().group(new Name("shape")).build());
+    for (var refused : List.of(inherits, grouped)) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> registrar.survey(survey("refused", List.of(width), refused)));
+    }
+  }
+
+  @Test
   void aBrokenLaterPartPreventsTheEarlierPartFromRegistering() throws IOException {
     byte[] bytes;
     try (InputStream input = Roads.class.getResourceAsStream("RegistrationTest$Roads.class")) {
@@ -229,5 +272,14 @@ class RegistrationTest {
   private static SolverDeclaration solver(String name) {
     return new SolverDeclaration(
         new Name(name), List.of(new Name("road")), (problem, job) -> new Stopped("", List.of()));
+  }
+
+  private static SurveyDeclaration survey(
+      String name, List<Member> settings, MemberPresentation.Declaration... presentation) {
+    return new SurveyDeclaration(
+        new Name(name),
+        settings,
+        List.of(presentation),
+        (problem, job) -> new Stopped("", List.of()));
   }
 }

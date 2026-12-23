@@ -29,6 +29,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.rule.WorldView;
@@ -319,6 +320,122 @@ class AuthoringApiTest {
     assertThrows(UnsupportedOperationException.class, () -> legacy.digestWith(List.of()));
     assertThrows(NullPointerException.class, () -> legacy.digestWith(null));
     assertThrows(IllegalArgumentException.class, () -> legacy.digestWith(List.of(edit, edit)));
+  }
+
+  @Test
+  void registriesFromBeforeSurveysRefuseThem() {
+    var legacy =
+        (AuthoringRegistry)
+            Proxy.newProxyInstance(
+                AuthoringRegistry.class.getClassLoader(),
+                new Class<?>[] {AuthoringRegistry.class},
+                (proxy, method, arguments) -> {
+                  assertTrue(method.isDefault());
+                  return InvocationHandler.invokeDefault(proxy, method, arguments);
+                });
+    var survey = surveyWith(List.of());
+
+    assertThrows(UnsupportedOperationException.class, () -> legacy.survey(survey));
+    assertThrows(NullPointerException.class, () -> legacy.survey(null));
+  }
+
+  @Test
+  void aSurveyTakesSettingsThatARequestCanWrite() {
+    var name = new Name("width");
+    var scope = new Name("part");
+    var settings =
+        List.of(
+            new Member(name, Member.Type.INTEGER),
+            Member.number(new Name("grade")),
+            Member.choice(new Name("edge"), "open", "closed"),
+            Member.optional(new Name("surface"), Member.Type.RESOURCE_ID),
+            Member.openName(new Name("style"), scope));
+
+    assertEquals(settings, surveyWith(settings).settings());
+    for (Member refused :
+        List.of(
+            new Member(name, Member.Type.BOX),
+            new Member(name, Member.Type.ELEMENT),
+            new Member(name, Member.Type.DATA_FILE),
+            new Member(name, Member.Type.POSITIONS),
+            Member.elements(name),
+            Member.integers(name),
+            Member.records(name, new Member(scope, Member.Type.INTEGER)),
+            Member.definesName(name, scope),
+            Member.refersToName(name, scope),
+            Member.choice(name),
+            Member.choice(name, "open", "open"),
+            Member.choice(name, "Open"))) {
+      assertThrows(IllegalArgumentException.class, () -> surveyWith(List.of(refused)));
+    }
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> surveyWith(List.of(new Member(name, Member.Type.INTEGER), Member.number(name))));
+  }
+
+  @Test
+  void aSurveyTakesAtMost32Settings() {
+    var settings = new ArrayList<Member>();
+    for (int index = 0; index < 32; index++) {
+      settings.add(Member.number(new Name("setting_" + index)));
+    }
+    assertEquals(32, surveyWith(settings).settings().size());
+    settings.add(Member.number(new Name("one_more")));
+    assertThrows(IllegalArgumentException.class, () -> surveyWith(settings));
+  }
+
+  @Test
+  void aProposalProposesSomethingAndAddsEachNameOnce() {
+    var road = element("road");
+    var file = new DataFile("kits/stone.aekit", ByteBuffer.allocate(1));
+
+    assertEquals(1, proposal(List.of(file), List.of()).files().size());
+    assertEquals(1, proposal(List.of(), List.of(road)).elements().size());
+    assertThrows(IllegalArgumentException.class, () -> proposal(List.of(), List.of()));
+    assertThrows(
+        IllegalArgumentException.class, () -> proposal(List.of(), List.of(road, element("road"))));
+  }
+
+  @Test
+  void aProposalHoldsAtMost1024FilesAnd1024Elements() {
+    var elements = new ArrayList<DesignEdit.NewElement>();
+    var files = new ArrayList<DataFile>();
+    for (int index = 0; index < 1024; index++) {
+      elements.add(element("road_" + index));
+      files.add(new DataFile("kits/k" + index + ".aekit", ByteBuffer.allocate(0)));
+    }
+    assertEquals(1024, proposal(files, elements).elements().size());
+
+    var file = new DataFile("kits/last.aekit", ByteBuffer.allocate(0));
+    var moreFiles = Stream.concat(files.stream(), Stream.of(file)).toList();
+    var moreElements = Stream.concat(elements.stream(), Stream.of(element("last"))).toList();
+    assertThrows(IllegalArgumentException.class, () -> proposal(moreFiles, List.of()));
+    assertThrows(IllegalArgumentException.class, () -> proposal(List.of(), moreElements));
+  }
+
+  @Test
+  void aDataFileCopiesWhatIsLeftOfItsBuffer() {
+    var buffer = ByteBuffer.wrap(new byte[] {1, 2, 3}).position(1);
+    var file = new DataFile("a", buffer);
+    buffer.put(1, (byte) 9);
+
+    assertEquals(ByteBuffer.wrap(new byte[] {2, 3}), file.data());
+    assertEquals(1, buffer.position());
+  }
+
+  private static SurveyDeclaration surveyWith(List<Member> settings) {
+    return new SurveyDeclaration(
+        new Name("copy"), settings, (problem, job) -> new Stopped("", List.of()));
+  }
+
+  private static DesignEdit.NewElement element(String name) {
+    return new DesignEdit.NewElement(
+        "fixture.extension", new Name("road"), new Name(name), List.of());
+  }
+
+  private static SurveyProposal proposal(
+      List<DataFile> files, List<DesignEdit.NewElement> elements) {
+    return new SurveyProposal(files, elements, "", List.of());
   }
 
   private static Solution solutionWith(DesignEdit... edits) {
