@@ -3,7 +3,7 @@ kit mixed {
   roles = {
     foreign = "modded:rail[side=left]"
     wall = "minecraft:stone_brick_wall"
-    tall_wall = "minecraft:stone_brick_wall[north=tall]"
+    tall_wall = "minecraft:stone_brick_wall[north=tall,south=tall]"
     dyed = "minecraft:oak_fence[color=red]"
   }
   legend = { u = foreign w = wall t = tall_wall f = dyed }

@@ -1,4 +1,4 @@
 A block the dump does not list and a fence with a property the dump does not give it are given as
 written. A wall under the first has `low` sides along the path and keeps its post, since what covers
-it is unknown. A wall between the two keeps the `north` the kit writes and the default `south`, and
-keeps its post. Verifies `R-GRID-20`.
+it is unknown. A wall between the two keeps the `north` and `south` the kit writes, where air
+would leave either `none`, and keeps its post. Verifies `R-GRID-20`.

@@ -10,7 +10,7 @@
     {"block": "minecraft:stone_brick_wall", "properties": {"east": "low", "north": "none", "south": "none", "up": "true", "waterlogged": "false", "west": "low"}},
     null,
     {"block": "modded:rail", "properties": {"side": "left"}},
-    {"block": "minecraft:stone_brick_wall", "properties": {"east": "low", "north": "tall", "south": "none", "up": "true", "waterlogged": "false", "west": "low"}},
+    {"block": "minecraft:stone_brick_wall", "properties": {"east": "low", "north": "tall", "south": "tall", "up": "true", "waterlogged": "false", "west": "low"}},
     {"block": "minecraft:oak_fence", "properties": {"color": "red"}}
   ]
 ]
