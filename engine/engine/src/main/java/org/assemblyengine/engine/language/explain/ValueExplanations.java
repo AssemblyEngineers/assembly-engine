@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.assemblyengine.engine.command.ResourceLocation;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
@@ -289,11 +290,27 @@ final class ValueExplanations {
             true));
   }
 
-  /// A resource id without a namespace or with characters it may not hold.
+  /// A resource id that is too long, without a namespace or with characters it may not hold.
   private static void resourceId(
       Explainer explainer, Draft draft, Located at, String owner, String name) {
     Optional<Token> token = stringAt(at);
     String written = token.map(EditorQueries::string).orElse("");
+    // The string is not repeated, and no other id is near enough to one so long to be offered.
+    if (written.length() > ResourceLocation.MAX_LENGTH) {
+      draft.summary(
+          "`"
+              + name
+              + "` of "
+              + owner
+              + " holds a string of "
+              + written.length()
+              + " characters, which is not a resource id: a resource id has at most "
+              + ResourceLocation.MAX_LENGTH
+              + " characters, its namespace and colon included.");
+      draft.step(
+          "Write the id of the thing you mean, which is shorter than what the string holds.");
+      return;
+    }
     List<String> blocks =
         explainer.result().metadata().map(EditorResult.Metadata::blockIds).orElse(List.of());
     draft.summary(

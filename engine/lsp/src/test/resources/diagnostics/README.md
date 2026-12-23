@@ -37,6 +37,7 @@ remaining gaps.
 | `member-typo` | yes | yes | yes, one rename clears both findings | yes | yes, the missing member points at the misspelling as its root |
 | `member-missing` | yes | yes | yes, example with a marked placeholder | yes, declared members listed | yes |
 | `member-duplicate` | yes, both places | yes | yes, the decision is named | yes, both values shown | partly |
+| `resource-id-too-long` | yes | yes | yes, says the 256 character limit, no edit is offered | yes | yes |
 | `property-wrong-type` | yes | yes | yes, says what a property takes | yes | yes |
 | `property-too-long` | yes | yes | yes, says the 64 character limit | yes | yes |
 | `property-name-too-long` | yes | yes | yes, asks for a shorter name | yes | yes |
